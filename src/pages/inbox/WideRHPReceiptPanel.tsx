@@ -9,12 +9,13 @@ import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getAllNonDeletedTransactions, shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID, isTransactionThread} from '@libs/ReportActionsUtils';
-import {isInvoiceReport, isMoneyRequestReport} from '@libs/ReportUtils';
+import {isInvoiceReport, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -47,6 +48,7 @@ function WideRHPReceiptPanelGate() {
     const routeParams = route.params as {reportID?: string; reportActionID?: string} | undefined;
     const reportIDFromRoute = getNonEmptyStringOnyxID(routeParams?.reportID);
     const {isOffline} = useNetwork();
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`);
@@ -63,20 +65,25 @@ function WideRHPReceiptPanelGate() {
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
 
     const isMoneyRequestOrInvoiceReport = isMoneyRequestReport(report) || isInvoiceReport(report);
-    const hasMultipleTransactions = (visibleTransactions?.length ?? 0) > 1;
-    const isConfirmedMultiTransactionReport = isMoneyRequestOrInvoiceReport && hasMultipleTransactions && shouldDisplayReportTableView(report, visibleTransactions ?? []);
+    const isConfirmedTableReport =
+        isMoneyRequestOrInvoiceReport && visibleTransactions.length > 0 && shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, reportActions);
+
+    // A bill with no expense or several expenses keeps the narrow view because it doesn't show the expense table yet.
+    // The loaded expenses can be incomplete, so this uses the count from the server.
+    const isOneExpenseBill = report?.type === CONST.REPORT.TYPE.BILL && isOneTransactionReport(report);
 
     const shouldShowWideRHP =
-        !isConfirmedMultiTransactionReport &&
+        !isConfirmedTableReport &&
         (isTransactionThread(parentReportAction) ||
             parentReportAction?.childType === CONST.REPORT.TYPE.EXPENSE ||
             parentReportAction?.childType === CONST.REPORT.TYPE.IOU ||
             report?.type === CONST.REPORT.TYPE.EXPENSE ||
+            isOneExpenseBill ||
             report?.type === CONST.REPORT.TYPE.IOU ||
             report?.type === CONST.REPORT.TYPE.INVOICE);
 
     let rhpWidth: RHPWidth = 'narrow';
-    if (isConfirmedMultiTransactionReport) {
+    if (isConfirmedTableReport) {
         rhpWidth = 'super-wide';
     } else if (shouldShowWideRHP) {
         rhpWidth = 'wide';

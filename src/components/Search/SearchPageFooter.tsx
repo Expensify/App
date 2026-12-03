@@ -2,11 +2,11 @@ import Button from '@components/Button';
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
-import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -19,13 +19,12 @@ import CONST from '@src/CONST';
 import type {LayoutChangeEvent} from 'react-native';
 
 import React, {useState} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 
 import type {SingleSelectItem} from './FilterComponents/SingleSelect';
 import type {ButtonComponentProps, FilterPopupButtonProps} from './FilterDropdowns/FilterPopupButton';
 import type {SearchFooterCount, SearchFooterTotal} from './types';
 
-import CurrencyPopup from './FilterDropdowns/CurrencyPopup';
 import FilterPopupButton from './FilterDropdowns/FilterPopupButton';
 import SearchFooterPopup from './FilterDropdowns/SearchFooterPopup';
 import SearchPageFooterSkeleton from './SearchPageFooterSkeleton';
@@ -94,19 +93,20 @@ function SearchPageFooter({
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
 
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {isBetaEnabled} = usePermissions();
-    const isFooterSelectorsEnabled = isBetaEnabled(CONST.BETAS.SPEND_FOOTER_SELECTORS);
+    // The vertical bar takes the create and scan buttons along with the tab bar, so nothing sits over the footer's right end then.
+    const isTabBarVertical = useHasVerticalBar();
 
     const [isFooterButtonFocused, setIsFooterButtonFocused] = useState(false);
-    // The height the real total last occupied, which is what the skeleton stands in at.
-    const [loadedTotalHeight, setLoadedTotalHeight] = useState<number | undefined>(undefined);
+    // The size the real total last occupied, which is what the skeleton stands in at.
+    const [loadedTotalSize, setLoadedTotalSize] = useState<{width: number; height: number} | undefined>(undefined);
 
     const handleTotalLayout = (event: LayoutChangeEvent) => {
+        const width = Math.round(event.nativeEvent.layout.width);
         const height = Math.round(event.nativeEvent.layout.height);
-        if (!height || height === loadedTotalHeight) {
+        if (!width || !height || (width === loadedTotalSize?.width && height === loadedTotalSize?.height)) {
             return;
         }
-        setLoadedTotalHeight(height);
+        setLoadedTotalSize({width, height});
     };
 
     const valueTextStyle = isOffline ? [styles.textLabelSupporting, styles.labelStrong] : [styles.labelStrong];
@@ -127,88 +127,6 @@ function SearchPageFooter({
         }
         onCurrencyChange(nextCurrency);
     };
-
-    const renderCurrencyPopup: FilterPopupButtonProps['PopoverComponent'] = ({closeOverlay, isExpanded}) => (
-        <CurrencyPopup
-            key={currency ?? defaultCurrency}
-            value={currency}
-            closeOverlay={closeOverlay}
-            onChange={handleCurrencyChange}
-            searchPlaceholder={translate('common.search')}
-            defaultValue={defaultCurrency}
-            shouldShowList={isExpanded}
-            shouldUseFixedPopoverHeight
-        />
-    );
-
-    const totalButton = (props: ButtonComponentProps) => (
-        <Button
-            ref={props.ref}
-            accessibilityLabel={translate('common.totalSpend')}
-            innerStyles={[styles.bgTransparent, styles.gap1, styles.mnh0, styles.ph0, styles.pv0]}
-            contentContainerStyle={styles.gap1}
-            isDisabled={isOffline || isTotalLoading}
-            size={CONST.BUTTON_SIZE.SMALL}
-            hoverStyles={styles.bgTransparent}
-            onPress={props.onPress}
-            onFocus={() => setIsFooterButtonFocused(true)}
-            onBlur={() => setIsFooterButtonFocused(false)}
-        >
-            <Button.Text
-                style={valueTextStyle}
-                hoverStyle={styles.textSupporting}
-            >
-                {convertToDisplayString(total, currency)}
-            </Button.Text>
-            <Button.Icon
-                src={icons.DownArrow}
-                fill={theme.icon}
-                hoverFill={theme.iconHovered}
-            />
-        </Button>
-    );
-
-    if (!isFooterSelectorsEnabled) {
-        return (
-            <View style={[styles.borderTop, styles.ph5, styles.pv3, StyleUtils.getBackgroundColorStyle(theme.appBG)]}>
-                <View
-                    style={[
-                        shouldUseNarrowLayout ? styles.justifyContentStart : styles.justifyContentEnd,
-                        styles.flexRow,
-                        styles.alignItemsCenter,
-                        styles.gap3,
-                        isTotalLoading && styles.opacity0,
-                    ]}
-                    pointerEvents={isTotalLoading ? 'none' : undefined}
-                >
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
-                        <Text style={styles.textLabelSupporting}>{`${translate('common.expenses')}:`}</Text>
-                        <Text style={valueTextStyle}>{count}</Text>
-                    </View>
-                    {typeof total === 'number' && (
-                        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
-                            <Text style={styles.textLabelSupporting}>{`${translate('common.totalSpend')}:`}</Text>
-                            <FilterPopupButton
-                                PopoverComponent={renderCurrencyPopup}
-                                renderButton={totalButton}
-                                popoverAnchorAlignment={{
-                                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
-                                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM,
-                                }}
-                            />
-                        </View>
-                    )}
-                </View>
-                {isTotalLoading && (
-                    <View
-                        style={[StyleSheet.absoluteFill, styles.flexRow, styles.alignItemsCenter, styles.ph5, shouldUseNarrowLayout ? styles.justifyContentStart : styles.justifyContentEnd]}
-                    >
-                        <SearchPageFooterSkeleton shouldStandInForWholeRow />
-                    </View>
-                )}
-            </View>
-        );
-    }
 
     const renderFooterPopup: FilterPopupButtonProps['PopoverComponent'] = ({closeOverlay, isExpanded}) => (
         <SearchFooterPopup
@@ -241,38 +159,54 @@ function SearchPageFooter({
     // not read out on its own.
     const footerAccessibilityLabel = [`${countLabel}: ${count ?? ''}`, hasTotal ? `${totalLabel}: ${totalDisplayValue}` : undefined].filter(Boolean).join(', ');
 
+    // Rendered inside the last group, so it wraps along with the total and stays visible.
+    const arrow = (
+        <Button.Icon
+            src={icons.DownArrow}
+            fill={theme.icon}
+            hoverFill={theme.iconHovered}
+        />
+    );
+
     // The whole content is the trigger, not just the total: every figure it shows is changed from the same menu.
     // It stays pressable while the total reloads and offline, since the count row needs no request; the rows that do
     // wait inside the menu.
     const footerButton = (props: ButtonComponentProps) => (
         <Button
+            sentryLabel={CONST.SENTRY_LABEL.SEARCH.FOOTER_BUTTON}
             ref={props.ref}
             accessibilityLabel={footerAccessibilityLabel}
-            innerStyles={[styles.bgTransparent, styles.mnh0, styles.ph0, styles.pv0]}
-            contentContainerStyle={styles.gap1}
+            style={[styles.flexShrink1, shouldUseNarrowLayout && styles.flexGrow1]}
+            innerStyles={[styles.bgTransparent, styles.mnh0, styles.ph0, styles.pv0, styles.flexShrink1, shouldUseNarrowLayout && [styles.flexGrow1, styles.justifyContentStart]]}
             size={CONST.BUTTON_SIZE.SMALL}
             hoverStyles={styles.bgTransparent}
             onPress={props.onPress}
             onFocus={() => setIsFooterButtonFocused(true)}
             onBlur={() => setIsFooterButtonFocused(false)}
         >
-            <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+            <View style={[styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.flexShrink1, styles.columnGap3, styles.rowGap1, shouldUseNarrowLayout && styles.flexGrow1]}>
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
                     <Text style={[styles.textLabelSupporting, styles.pointerEventsNone]}>{`${countLabel}:`}</Text>
                     {/* The count never loads: both counts come back on every search, so it holds still while the total reloads. */}
                     <Text style={[valueTextStyle, styles.pointerEventsNone]}>{count}</Text>
+                    {!hasTotal && arrow}
                 </View>
                 {hasTotal && (
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
-                        {/* Both labels stay rendered while the total reloads, so the footer keeps its height and nothing shifts. */}
+                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.flexShrink1, styles.gap1]}>
+                        {/* Both labels stay rendered while the total reloads, so the footer keeps its size and nothing shifts. */}
                         <Text style={[styles.textLabelSupporting, styles.pointerEventsNone]}>{`${totalLabel}:`}</Text>
                         {isTotalLoading ? (
-                            <SearchPageFooterSkeleton height={loadedTotalHeight} />
+                            <SearchPageFooterSkeleton
+                                width={loadedTotalSize?.width}
+                                height={loadedTotalSize?.height}
+                            />
                         ) : (
-                            // Measured so the skeleton stands in at the same height. Anything else resizes the footer,
-                            // which shifts the count beside it as the row grows.
+                            // Measured so the skeleton stands in at the same size. Anything else resizes the footer or
+                            // moves the total between one line and two. It shrinks so a total too long even for a line
+                            // of its own ends in an ellipsis, keeping its label and the arrow visible.
                             <View
                                 testID="searchPageFooterTotal"
+                                style={styles.flexShrink1}
                                 onLayout={handleTotalLayout}
                             >
                                 <Button.Text
@@ -283,21 +217,27 @@ function SearchPageFooter({
                                 </Button.Text>
                             </View>
                         )}
+                        {arrow}
                     </View>
                 )}
             </View>
-            <Button.Icon
-                src={icons.DownArrow}
-                fill={theme.icon}
-                hoverFill={theme.iconHovered}
-            />
         </Button>
     );
 
     return (
-        <View style={[styles.borderTop, styles.ph5, styles.pv3, StyleUtils.getBackgroundColorStyle(theme.appBG)]}>
+        <View
+            style={[
+                styles.borderTop,
+                styles.ph5,
+                styles.pv3,
+                shouldUseNarrowLayout && !isTabBarVertical && styles.searchPageFooterFABClearance,
+                StyleUtils.getBackgroundColorStyle(theme.appBG),
+            ]}
+        >
             <View style={[shouldUseNarrowLayout ? styles.justifyContentStart : styles.justifyContentEnd, styles.flexRow, styles.alignItemsCenter]}>
+                {/* On narrow layouts the trigger fills the row, so its figures wrap against the row's width instead of flipping between one and two lines as the footer moves with the keyboard. */}
                 <FilterPopupButton
+                    wrapperStyle={[styles.flexShrink1, shouldUseNarrowLayout && styles.flexGrow1]}
                     PopoverComponent={renderFooterPopup}
                     renderButton={footerButton}
                     popoverAnchorAlignment={{

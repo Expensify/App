@@ -1,7 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import BlockingView from '@components/BlockingViews/BlockingView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
@@ -187,7 +187,7 @@ function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPagePro
             testID="FixPersonalCardConnectionPage"
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('personalCard.fixCard')}
                 onBackButtonPress={handleBackButtonPress}
             />
@@ -203,7 +203,13 @@ function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPagePro
                         CustomSubtitle={
                             <Text style={[styles.textAlignCenter, styles.textSupporting]}>
                                 {bankDisplayName && translate('workspace.moreFeatures.companyCards.pendingBankDescription', bankDisplayName)}
-                                <TextLink onPress={onOpenBankConnectionFlow}>{translate('workspace.moreFeatures.companyCards.pendingBankLink')}</TextLink>.
+                                <TextLink
+                                    sentryLabel={CONST.SENTRY_LABEL.PERSONAL_CARD.FIX_CONNECTION_PENDING_BANK_LINK}
+                                    onPress={onOpenBankConnectionFlow}
+                                >
+                                    {translate('workspace.moreFeatures.companyCards.pendingBankLink')}
+                                </TextLink>
+                                .
                             </Text>
                         }
                         onLinkPress={onOpenBankConnectionFlow}

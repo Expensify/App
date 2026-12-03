@@ -11,9 +11,11 @@ import {
     getDownloadFileName,
     getExportFileName,
     getExtensionFromMimeType,
+    getFileName,
     getFileNameWithFallback,
     getFileValidationErrorText,
     getImageDimensionsAfterResize,
+    isErrorResponseForFileDownload,
     isHighResolutionImage,
     isLabelledDng,
     isLabelledTiff,
@@ -55,6 +57,34 @@ describe('FileUtils', () => {
             const file = splitExtensionFromFileName('image');
             expect(file.fileName).toEqual('image');
             expect(file.fileExtension).toEqual('');
+        });
+    });
+
+    describe('getFileName', () => {
+        it('should decode the last URL segment and replace illegal characters', () => {
+            // Given an image URL whose file name is percent-encoded and contains a character illegal in file names
+            const url = 'https://example.com/images/bank%20statement%3A2026.png?v=1#preview';
+
+            // When the file name is read from it
+            const fileName = getFileName(url);
+
+            // Then it is decoded, stripped of the query and hash, and the illegal character is replaced
+            expect(fileName).toBe('bank statement_2026.png');
+        });
+
+        it.each([
+            ['a lone percent sign', 'https://example.com/images/100%.png', '100%.png'],
+            ['an invalid escape', 'https://example.com/images/image%zz.png', 'image%zz.png'],
+            ['a truncated multi-byte escape', 'https://example.com/images/price%E2%82.png', 'price%E2%82.png'],
+            ['malformed encoding and illegal characters', 'https://example.com/images/a:b*100%.png', 'a_b_100%.png'],
+        ])('should return the raw segment for %s instead of throwing', (_, url, expected) => {
+            // Given an image URL from a chat message whose last segment has malformed percent-encoding, which
+            // would otherwise throw while rendering the message
+            // When the file name is read from it
+            const fileName = getFileName(url);
+
+            // Then the raw segment is returned, with illegal file name characters still replaced
+            expect(fileName).toBe(expected);
         });
     });
 
@@ -151,6 +181,46 @@ describe('FileUtils', () => {
 
         it('honors a custom extension', () => {
             expect(getExportFileName('Current view', 'abc', 'xlsx')).toEqual('expensify_current_view_abc.xlsx');
+        });
+    });
+
+    describe('isErrorResponseForFileDownload', () => {
+        it('treats a JSON response to a CSV download as an API error', () => {
+            expect(isErrorResponseForFileDownload('application/json', 'expensify_export.csv')).toBe(true);
+        });
+
+        it('treats a JSON response to a PDF download as an API error', () => {
+            // Given the API responded to a Wise receipt PDF download with JSON
+            const contentType = 'application/json';
+
+            // When checking whether the response is an error
+            const isError = isErrorResponseForFileDownload(contentType, 'Wise_Receipt_123.pdf');
+
+            // Then it is, since the command that returns the receipt only responds with JSON when it fails
+            expect(isError).toBe(true);
+        });
+
+        it('accepts a JSON response to a file that only mentions the extension in its name', () => {
+            // Given the API responded with JSON to a download whose file is JSON, although its name contains .pdf
+            const contentType = 'application/json';
+
+            // When checking whether the response is an error
+            const isError = isErrorResponseForFileDownload(contentType, 'file.pdf.json');
+
+            // Then it is the file, since only the extension at the end of the name says what file was asked for
+            expect(isError).toBe(false);
+        });
+
+        it('accepts the response when it is the CSV file', () => {
+            expect(isErrorResponseForFileDownload('text/csv', 'expensify_export.csv')).toBe(false);
+        });
+
+        it('accepts a JSON response to a download that is not a CSV', () => {
+            expect(isErrorResponseForFileDownload('application/json', 'data.json')).toBe(false);
+        });
+
+        it('accepts the response when there is no file name to check', () => {
+            expect(isErrorResponseForFileDownload('application/json')).toBe(false);
         });
     });
 
@@ -560,6 +630,29 @@ describe('FileUtils', () => {
 
             expect(clonedFile).toEqual({uri: 'file://image.jpeg', name: 'image.jpeg', type: 'image/jpeg'});
         });
+
+        it('should keep the width and height when creating a file on native', () => {
+            // Given a native file that carries its dimensions
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
+            const file = Object.assign(new File(['content'], 'image.jpeg', {type: 'image/jpeg'}), {uri: 'file://image.jpeg', width: 4000, height: 3000});
+
+            const clonedFile = createFile(file);
+
+            // Then the dimensions are kept, because the optimistic attachment uses them to render at the right aspect ratio
+            expect(clonedFile).toEqual({uri: 'file://image.jpeg', name: 'image.jpeg', type: 'image/jpeg', width: 4000, height: 3000});
+        });
+
+        it('should not add width and height keys on native when the dimensions are missing', () => {
+            // Given a native file without dimensions
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.ANDROID);
+            const file = Object.assign(new File(['content'], 'image.jpeg', {type: 'image/jpeg'}), {uri: 'file://image.jpeg', width: undefined, height: undefined});
+
+            const clonedFile = createFile(file);
+
+            // Then the keys are absent, because the optimistic HTML would otherwise write data-expensify-width="undefined"
+            expect(clonedFile).not.toHaveProperty('width');
+            expect(clonedFile).not.toHaveProperty('height');
+        });
     });
 
     describe('resizeImageIfNeeded', () => {
@@ -582,6 +675,48 @@ describe('FileUtils', () => {
             // Then the result keeps the resized blob uri, so the attachment preview can load it instead of spinning forever
             expect(result).toBeInstanceOf(File);
             expect(result.uri).toBe('blob:http://localhost/resized');
+        });
+
+        it('should keep the resized width and height on native when the image is larger than the max size', async () => {
+            // Given an image on iOS that is larger than the max attachment size, and an image manipulator that returns the resized dimensions
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
+            jest.mocked(ImageSize.getSize).mockResolvedValue({width: 6000, height: 4000});
+            jest.mocked(getImageManipulator).mockResolvedValue(
+                Object.assign(new File(['resized'], 'large.jpg', {type: 'image/jpeg'}), {uri: 'file://resized.jpg', width: 3000, height: 2000}),
+            );
+            const file = {uri: 'file://large.jpg', name: 'large.jpg', type: 'image/jpeg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1};
+
+            const result = await resizeImageIfNeeded(file);
+
+            // Then the result keeps the resized dimensions, so the optimistic thumbnail doesn't jump from a square to the real aspect ratio
+            expect(result).toEqual({uri: 'file://resized.jpg', name: 'large.jpg', type: 'image/jpeg', width: 3000, height: 2000});
+        });
+
+        it('should resize a 12 MiB image when given the receipt limit', async () => {
+            // Given a 12 MiB receipt: over the 10 MiB receipt limit, under the 24 MiB attachment limit
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
+            jest.mocked(ImageSize.getSize).mockResolvedValue({width: 8000, height: 6000});
+            jest.mocked(getImageManipulator).mockResolvedValue(Object.assign(new File(['resized'], 'receipt.jpg', {type: 'image/jpeg'}), {uri: 'file://resized.jpg'}));
+            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: 12 * 1024 * 1024};
+
+            // When it is resized against the receipt limit
+            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE);
+
+            // Then it is resized instead of being uploaded over the receipt limit
+            expect(getImageManipulator).toHaveBeenCalled();
+            expect(result.uri).toBe('file://resized.jpg');
+        });
+
+        it('should not resize a 12 MiB image when no limit is given', async () => {
+            // Given a 12 MiB image sent as a regular attachment
+            const file = {uri: 'file://photo.jpg', name: 'photo.jpg', type: 'image/jpeg', size: 12 * 1024 * 1024};
+
+            // When it is resized without a limit
+            const result = await resizeImageIfNeeded(file);
+
+            // Then it is returned untouched, because attachments still use the 24 MiB limit
+            expect(getImageManipulator).not.toHaveBeenCalled();
+            expect(result).toBe(file);
         });
     });
 
@@ -631,6 +766,16 @@ describe('FileUtils', () => {
 
             expect(result.title).toBe('attachmentPicker.someFilesCantBeUploaded');
             expect(result.reason).toBe('attachmentPicker.folderNotAllowedMessage');
+        });
+
+        it('should return the generic selection error for an unreadable file instead of the corrupted-file copy', () => {
+            // Given a file that could not be read, e.g. its OS file changed after it was pasted
+            // When the error text is built
+            const result = getFileValidationErrorText(mockTranslate, {error: CONST.FILE_VALIDATION_ERRORS.FILE_INVALID});
+
+            // Then it asks the user to try again rather than calling the file corrupted
+            expect(result.title).toBe('attachmentPicker.attachmentError');
+            expect(result.reason).toBe('attachmentPicker.errorWhileSelectingAttachment');
         });
 
         it('should return empty strings for null validation error', () => {

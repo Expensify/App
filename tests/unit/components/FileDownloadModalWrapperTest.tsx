@@ -70,6 +70,45 @@ describe('FileDownloadModalWrapper', () => {
         expect(closeModal).toHaveBeenCalledWith({action: ModalActions.CLOSE});
     });
 
+    it('settles the show promise on dismiss when asked to, and still leaves the stack only after hiding', () => {
+        // Given a caller that wants to run its cleanup while the modal fades out, so UI changes behind it stay hidden
+        const closeModal = jest.fn();
+        const resolveModal = jest.fn();
+        render(getWrapperElement({closeModal, resolveModal, shouldResolveOnDismiss: true}));
+
+        // When the user closes the modal while the file is still generating
+        act(() => {
+            getLatestModalProps()?.onClose?.();
+        });
+
+        // Then the show promise resolves right away as a cancel, but the modal stays on the stack while it hides
+        expect(resolveModal).toHaveBeenCalledTimes(1);
+        expect(resolveModal).toHaveBeenCalledWith({action: ModalActions.CLOSE});
+        expect(closeModal).not.toHaveBeenCalled();
+
+        // When the hide animation ends
+        act(() => {
+            getLatestModalProps()?.onModalHide?.();
+        });
+
+        // Then the modal removes itself from the stack
+        expect(closeModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not settle the show promise on dismiss by default', () => {
+        // Given a caller that relies on cleanup running after the modal is gone
+        const resolveModal = jest.fn();
+        render(getWrapperElement({resolveModal}));
+
+        // When the user closes the modal
+        act(() => {
+            getLatestModalProps()?.onClose?.();
+        });
+
+        // Then the show promise is left for closeModal to settle once the modal has hidden
+        expect(resolveModal).not.toHaveBeenCalled();
+    });
+
     it.each([CONST.FILE_DOWNLOAD_STATUS.READY, CONST.FILE_DOWNLOAD_STATUS.FAILED])('confirms when dismissed once the file is %s', (status) => {
         // Given a file that is no longer generating, so there is nothing left to cancel
         const closeModal = jest.fn();
@@ -123,6 +162,29 @@ describe('FileDownloadModalWrapper', () => {
         expect(screen.getByText('reportDetailsPage.waitForPDF')).toBeOnTheScreen();
         expect(mockedActivityIndicator).toHaveBeenCalled();
         expect(screen.getByText('common.cancel')).toBeOnTheScreen();
+    });
+
+    it("can't be closed while generating a file that closing wouldn't stop, until the file is ready", () => {
+        // Given a file that keeps generating whether or not the modal is open
+        const closeModal = jest.fn();
+        const {rerender} = render(getWrapperElement({closeModal, shouldPreventDismissWhileGenerating: true}));
+
+        // Then there's no way to close the modal while it generates, since the user would only lose track of the file
+        expect(screen.queryByText('common.cancel')).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText('common.close')).not.toBeOnTheScreen();
+        act(() => {
+            getLatestModalProps()?.onClose?.();
+        });
+        act(() => {
+            getLatestModalProps()?.onModalHide?.();
+        });
+        expect(closeModal).not.toHaveBeenCalled();
+
+        // When the file is ready
+        rerender(getWrapperElement({closeModal, shouldPreventDismissWhileGenerating: true, status: CONST.FILE_DOWNLOAD_STATUS.READY}));
+
+        // Then the user can close the modal again
+        expect(screen.getByLabelText('common.close')).toBeOnTheScreen();
     });
 
     it('stops the spinner and offers a close button when the file generation fails', () => {

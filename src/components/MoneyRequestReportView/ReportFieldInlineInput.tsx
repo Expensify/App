@@ -186,12 +186,13 @@ function ReportFieldInlineInput({reportField, fieldKey, value, isDisabled, error
                 // backdrop by default, so the report behind them would not be dimmed.
                 shouldEnableMonthYearBackdropInNarrowPane={isInNarrowPaneModal}
                 textInputContainerStyles={textInputContainerStyles}
+                shouldShowLabelTooltipWhenTruncated
             />,
         );
     }
 
     if (reportField.type === CONST.REPORT_FIELD_TYPES.LIST && !isReadOnly) {
-        const enabledOptions = reportField.values.filter((_option: string, index: number) => !reportField.disabledOptions.at(index));
+        const enabledOptions = reportField.values.filter((_option: string, index: number) => !reportField.disabledOptions?.at(index));
 
         // A short list is quicker to scan than to search, so the search input is dropped and its height is not reserved.
         const shouldShowSearchInput = enabledOptions.length >= CONST.REPORT_FIELD_LIST_SEARCH_THRESHOLD;
@@ -273,6 +274,7 @@ function ReportFieldInlineInput({reportField, fieldKey, value, isDisabled, error
                                 // `disableKeyboard` only suppresses the software keyboard, it does not hide the caret.
                                 caretHidden
                                 textInputContainerStyles={textInputContainerStyles}
+                                shouldShowLabelTooltipWhenTruncated
                             />
                         </View>
                     );
@@ -298,6 +300,7 @@ function ReportFieldInlineInput({reportField, fieldKey, value, isDisabled, error
             onSubmitEditing={() => textInputRef.current?.blur()}
             ref={textInputRef}
             textInputContainerStyles={textInputContainerStyles}
+            shouldShowLabelTooltipWhenTruncated
         />,
     );
 }

@@ -1,5 +1,5 @@
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -12,6 +12,7 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import {requestUnlockAccount} from '@userActions/User';
 
+import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
 import React from 'react';
@@ -27,7 +28,7 @@ function UnlockAccountPage() {
             testID="UnlockAccountPage"
             includeSafeAreaPaddingBottom
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 onBackButtonPress={() => Navigation.dismissModal()}
                 title={translate('unlockAccountPage.accountLocked')}
             />
@@ -38,6 +39,7 @@ function UnlockAccountPage() {
                     description={translate('unlockAccountPage.chatToConciergeToUnlock')}
                     descriptionStyle={styles.colorMuted}
                     buttonText={translate('unlockAccountPage.chatWithConcierge')}
+                    buttonSentryLabel={CONST.SENTRY_LABEL.SETTINGS_SECURITY.UNLOCK_ACCOUNT_CHAT_WITH_CONCIERGE}
                     onButtonPress={() => {
                         requestUnlockAccount(currentUserPersonalDetails.accountID);
                         Navigation.navigate(ROUTES.CONCIERGE);

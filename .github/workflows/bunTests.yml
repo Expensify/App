@@ -4,16 +4,18 @@ on:
   workflow_call:
   pull_request:
     types: [opened, synchronize]
-    branches-ignore: [staging, production]
     paths:
       - 'server/**'
       - 'src/**'
       - 'tests/tooling/**'
+      - '.claude/skills/**'
       - 'tests/utils/**'
       - '.github/actions/javascript/**'
       - '.github/libs/**'
       - '.github/scripts/**'
       - 'scripts/**'
+      # tests/tooling reads the committed animations to check that they are readable and already fixed.
+      - 'assets/animations/**'
       - 'bunfig.toml'
       - '.bun-version'
       - 'package.json'
@@ -30,6 +32,7 @@ concurrency:
 jobs:
   test:
     name: Bun tests
+    if: ${{ github.event_name != 'pull_request' || github.actor != 'os-botify[bot]' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     steps:
       - name: Checkout
@@ -37,6 +40,8 @@ jobs:
 
       - name: Setup Node
         uses: ./.github/actions/composite/setupNode
+        with:
+          WORKSPACES: '["server/victory-chart-renderer", "web/cloudflare-worker"]'
 
       - name: Run Bun tests
         run: npm run test:bun

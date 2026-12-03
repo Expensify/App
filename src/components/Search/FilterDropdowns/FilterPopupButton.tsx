@@ -6,9 +6,13 @@ import useKeyboardState from '@hooks/useKeyboardState';
 import useOnyx from '@hooks/useOnyx';
 import usePopoverPosition from '@hooks/usePopoverPosition';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
+
+import getModalKeyboardPadding from '@libs/getModalKeyboardPadding';
+import isTablet from '@libs/isTablet';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -21,7 +25,9 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import {useIsFocused} from '@react-navigation/core';
 import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
 import React, {useRef, useState} from 'react';
-import {View} from 'react-native';
+import {Dimensions, View} from 'react-native';
+import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
+import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 
 type PopoverComponentProps = {
     isExpanded: boolean;
@@ -45,6 +51,9 @@ type FilterPopupButtonProps = {
 
     /** Called instead of opening the popover when device is in landscape mode */
     onLandscapePress?: () => void;
+
+    /** Called once the popover has finished opening */
+    onModalShow?: () => void;
 };
 
 const ANCHOR_ORIGIN = {
@@ -60,6 +69,7 @@ function FilterPopupButton({
     PopoverComponent,
     renderButton,
     onLandscapePress,
+    onModalShow,
 }: FilterPopupButtonProps) {
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to distinguish RHP and narrow layout
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -73,7 +83,21 @@ function FilterPopupButton({
         addOfflineIndicatorBottomSafeAreaPadding: false,
     });
     const StyleUtils = useStyleUtils();
+    const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom} = useSafeAreaPaddings(true);
+    // The modal's avoidKeyboard pads from a modal-local frame and falls short when the modal window is inset, so on phones the sheet pads itself and drops the landscape height cap that would clip it.
+    const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
+    const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
     const {windowHeight} = useWindowDimensions();
+    const modalWindowHeight = Dimensions.get('window').height;
+    const keyboardRoomStyle = useAnimatedStyle(() => ({
+        paddingBottom: getModalKeyboardPadding({
+            keyboardHeight: -keyboardOffset.get(),
+            frameHeight: windowHeight,
+            windowHeight: modalWindowHeight,
+            safeAreaPaddingTop,
+            safeAreaPaddingBottom,
+        }),
+    }));
     const triggerRef = useRef<ComponentRef<typeof View> | null>(null);
     const anchorRef = useRef<ComponentRef<typeof View> | null>(null);
     const [isOverlayVisible, setIsOverlayVisible] = useState(false);
@@ -138,9 +162,11 @@ function FilterPopupButton({
             {isFocused && hasEverExpanded && (
                 <PopoverWithMeasuredContent
                     anchorRef={triggerRef}
-                    avoidKeyboard
+                    avoidKeyboard={!shouldPadForKeyboard}
+                    shouldLimitHeightIfBottomDockedInLandscapeMode={!shouldPadForKeyboard}
                     isVisible={isOverlayVisible}
                     onClose={toggleOverlay}
+                    onModalShow={onModalShow}
                     anchorPosition={popoverTriggerPosition}
                     anchorAlignment={popoverAnchorAlignment}
                     restoreFocusType={CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE}
@@ -160,7 +186,7 @@ function FilterPopupButton({
                     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
                     enableEdgeToEdgeBottomSafeAreaPadding
                 >
-                    <View style={[containerStyles, bottomSafeAreaPaddingStyle]}>{popoverContent}</View>
+                    <Animated.View style={[containerStyles, shouldPadForKeyboard ? keyboardRoomStyle : bottomSafeAreaPaddingStyle]}>{popoverContent}</Animated.View>
                 </PopoverWithMeasuredContent>
             )}
         </View>

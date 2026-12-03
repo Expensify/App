@@ -12,7 +12,7 @@ import type {
     UpdateBillingCurrencyParams,
 } from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
-import {getLastFourDigits} from '@libs/BankAccountUtils';
+import {getLastFourDigits, hasBrokenPlaidConnectionBankAccount} from '@libs/BankAccountUtils';
 import * as CardUtils from '@libs/CardUtils';
 import GoogleTagManager from '@libs/GoogleTagManager';
 import Log from '@libs/Log';
@@ -91,6 +91,13 @@ function getPaymentMethods(params?: OpenPaymentsPageParams) {
 }
 
 /**
+ * Loads the reimbursement details of the user's policies, which decide which payment options can be shown
+ */
+function openPaymentMethods() {
+    API.read(READ_COMMANDS.OPEN_PAYMENT_METHODS, null);
+}
+
+/**
  * Sets the default bank account or debit card for an Expensify Wallet
  *
  */
@@ -119,6 +126,7 @@ function makeDefaultPaymentMethod(
     const accountData = currentPaymentMethod?.accountData;
     if (bankAccountID && accountID) {
         const memberBankAccount = {
+            hasBankAccount: true,
             bankName: accountData?.additionalData?.bankName,
             bankAccountLastFour: getLastFourDigits(accountData && 'accountNumber' in accountData ? (accountData.accountNumber ?? '') : ''),
         };
@@ -128,7 +136,18 @@ function makeDefaultPaymentMethod(
             }
             const key = `${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}` as const;
             optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {[accountID]: memberBankAccount}});
-            failureData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {[accountID]: policyMemberBankAccounts?.[key]?.[accountID] ?? null}});
+            const previousMemberBankAccount = policyMemberBankAccounts?.[key]?.[accountID];
+
+            // The previous entry may have no bank name or last four, so they are set back to null instead of keeping the optimistic ones
+            failureData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key,
+                value: {
+                    [accountID]: previousMemberBankAccount
+                        ? {hasBankAccount: true, bankName: previousMemberBankAccount.bankName ?? null, bankAccountLastFour: previousMemberBankAccount.bankAccountLastFour ?? null}
+                        : null,
+                },
+            });
         }
     }
 
@@ -430,7 +449,8 @@ function hasPaymentMethodError(
     session?: OnyxEntry<Session>,
     policies?: OnyxCollection<Policy>,
 ): boolean {
-    const hasBankOrFundError = Object.values({...(bankList ?? {}), ...(fundList ?? {})}).some((item) => Object.keys(item?.errors ?? {}).length > 0);
+    const hasBankOrFundError =
+        Object.values({...(bankList ?? {}), ...(fundList ?? {})}).some((item) => Object.keys(item?.errors ?? {}).length > 0) || hasBrokenPlaidConnectionBankAccount(bankList);
     const currentUserLogin = session?.email;
     const cardsWithErrors = Object.values(cardList ?? {}).filter((card) => Object.keys(card?.errors ?? {}).length > 0);
 
@@ -614,6 +634,7 @@ export {
     deletePaymentCard,
     addPaymentCard,
     getPaymentMethods,
+    openPaymentMethods,
     makeDefaultPaymentMethod,
     continueSetup,
     addSubscriptionPaymentCard,

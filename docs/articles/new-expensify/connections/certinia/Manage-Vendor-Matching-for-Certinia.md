@@ -20,7 +20,7 @@ This feature is available to workspace admins whose workspace:
 
 Certinia vendor matching isn't available for Certinia PSA or SRP connections.
 
-Certinia vendor matching is rolling out gradually. If the **Vendors** feature and the **Vendor** field don't appear on a configured Certinia FFA workspace, they aren't enabled for your workspace yet.
+The **Vendors** feature and the **Vendor** field are available to all workspaces with a configured Certinia FFA connection.
 
 If your workspace isn't connected to Certinia yet, learn how to [connect to Certinia](/articles/new-expensify/connections/certinia/Connect-To-Certinia).
 
@@ -56,8 +56,8 @@ Vendors are managed in Certinia, so the list is read-only in Expensify and refre
 ## How to set a default vendor for Certinia
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
-2. Select **Accounting**.
-3. On the Certinia connection, select **Export**.
+2. Select **Connections**, then select **Configure** next to Certinia.
+3. Select **Export**.
 4. Select **Default vendor**.
 5. Select a vendor from your imported Certinia vendor list.
 

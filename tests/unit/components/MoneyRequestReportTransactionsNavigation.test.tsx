@@ -2,7 +2,7 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import MoneyRequestReportTransactionsNavigation from '@components/MoneyRequestReportView/MoneyRequestReportTransactionsNavigation';
 
-import {createTransactionThreadReport} from '@libs/actions/Report';
+import {createTransactionThreadReport, openReport} from '@libs/actions/Report';
 import {clearActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import {getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
 
@@ -27,10 +27,10 @@ type MockOnyxState = {
     snapshot: {data: Record<string, unknown>} | undefined;
     siblingDescriptors: Record<string, unknown> | undefined;
     transactionsCollection: Record<string, unknown>;
-    /** Fetch status of the `transactions_` subscription, which is how the carousel tells "not loaded" from "gone" */
-    transactionsStatus: 'loading' | 'loaded';
     reportActionsCollection: Record<string, unknown>;
     reportsCollection: Record<string, unknown>;
+    modal: Record<string, unknown> | undefined;
+    onboarding: Record<string, unknown> | undefined;
 };
 
 const mockState: MockOnyxState = {
@@ -39,10 +39,31 @@ const mockState: MockOnyxState = {
     snapshot: undefined,
     siblingDescriptors: undefined,
     transactionsCollection: {},
-    transactionsStatus: 'loaded',
     reportActionsCollection: {},
     reportsCollection: {},
+    modal: undefined,
+    onboarding: undefined,
 };
+
+type KeyboardShortcutRegistration = {
+    callback: (event?: KeyboardEvent) => void;
+    config: {captureOnInputs?: boolean; isActive?: boolean; shouldPreventDefault?: boolean};
+};
+
+// The latest registration per key, so a test can check whether a shortcut is active and fire it like a key press would.
+const mockKeyboardShortcuts = new Map<string, KeyboardShortcutRegistration>();
+
+jest.mock('@hooks/useKeyboardShortcut', () => ({
+    __esModule: true,
+    default: (shortcut: {shortcutKey: string}, callback: KeyboardShortcutRegistration['callback'], config: KeyboardShortcutRegistration['config']) => {
+        mockKeyboardShortcuts.set(shortcut.shortcutKey, {callback, config});
+    },
+}));
+
+jest.mock('@libs/getPlatform', () => ({
+    __esModule: true,
+    default: () => 'web',
+}));
 
 const mockUseOnyx = jest.fn();
 const mockMarkReportRHPWidth = jest.fn();
@@ -170,9 +191,11 @@ const resetMockState = () => {
     mockState.snapshot = undefined;
     mockState.siblingDescriptors = undefined;
     mockState.transactionsCollection = {};
-    mockState.transactionsStatus = 'loaded';
     mockState.reportActionsCollection = {};
     mockState.reportsCollection = {};
+    mockState.modal = undefined;
+    mockState.onboarding = undefined;
+    mockKeyboardShortcuts.clear();
     mockGetRootState.mockReturnValue(makeRootState('testRoute'));
     mockIsOffline.value = false;
 };
@@ -180,8 +203,7 @@ const resetMockState = () => {
 const setupUseOnyx = () => {
     mockUseOnyx.mockImplementation((key: string, options?: {selector?: (data: unknown) => unknown}) => {
         const selector = options?.selector;
-        // Every branch returns the full `[value, metadata]` tuple `useOnyx` returns. Consumers read the metadata
-        // (`useCarouselTransactionIDs` gates on its `status`), so a value-only mock isn't the hook's contract.
+        // Every branch returns the full `[value, metadata]` tuple `useOnyx` returns.
         const loaded = (value: unknown) => [value, {status: 'loaded'}];
         if (key === ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS) {
             return loaded(mockState.transactionIDsList);
@@ -196,15 +218,21 @@ const setupUseOnyx = () => {
             return loaded(mockState.siblingDescriptors);
         }
         if (key === ONYXKEYS.COLLECTION.TRANSACTION) {
-            return [selector ? selector(mockState.transactionsCollection) : undefined, {status: mockState.transactionsStatus}];
+            return loaded(selector ? selector(mockState.transactionsCollection) : undefined);
         }
         if (key === ONYXKEYS.COLLECTION.REPORT_ACTIONS) {
             return loaded(selector ? selector(mockState.reportActionsCollection) : undefined);
         }
+        if (key === ONYXKEYS.MODAL) {
+            return loaded(selector ? selector(mockState.modal) : mockState.modal);
+        }
+        if (key === ONYXKEYS.NVP_ONBOARDING) {
+            return loaded(selector ? selector(mockState.onboarding) : mockState.onboarding);
+        }
         if (key.startsWith(ONYXKEYS.COLLECTION.REPORT)) {
             return loaded(mockState.reportsCollection[key]);
         }
-        // NVP_ONBOARDING (selector-based), NVP_INTRO_SELECTED, BETAS and anything else are not relevant to resolution.
+        // NVP_INTRO_SELECTED, BETAS and anything else are not relevant to resolution.
         return loaded(undefined);
     });
 };
@@ -224,6 +252,20 @@ const press = (testID: string) => {
     };
     fireEvent.press(screen.getByTestId(testID));
 };
+
+const pressKey = (shortcutKey: string, {defaultPrevented = false} = {}) => {
+    global.requestAnimationFrame = (callback: FrameRequestCallback) => {
+        callback(0);
+        return 0;
+    };
+    const event = new KeyboardEvent('keydown', {key: shortcutKey, cancelable: true});
+    if (defaultPrevented) {
+        event.preventDefault();
+    }
+    mockKeyboardShortcuts.get(shortcutKey)?.callback(event);
+};
+
+const isShortcutActive = (shortcutKey: string) => !!mockKeyboardShortcuts.get(shortcutKey)?.config.isActive;
 
 describe('MoneyRequestReportTransactionsNavigation', () => {
     beforeEach(() => {
@@ -332,6 +374,119 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         });
     });
 
+    describe('left and right arrow keys', () => {
+        beforeEach(() => {
+            mockState.transactionsCollection = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${CURRENT_ID}`]: {transactionID: CURRENT_ID, reportID: 'rCur'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${PREV_ID}`]: {transactionID: PREV_ID, reportID: 'rPrev'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${NEXT_ID}`]: {transactionID: NEXT_ID, reportID: 'rNext'},
+            };
+            mockState.reportActionsCollection = {
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rPrev`]: {actionPrev: makeIOUAction(PREV_ID, {childReportID: 'threadPrev', reportID: 'rPrev'})},
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {actionNext: makeIOUAction(NEXT_ID, {childReportID: 'threadNext', reportID: 'rNext'})},
+            };
+            mockState.reportsCollection = {
+                [`${ONYXKEYS.COLLECTION.REPORT}rPrev`]: {reportID: 'rPrev', transactionCount: 2},
+                [`${ONYXKEYS.COLLECTION.REPORT}rNext`]: {reportID: 'rNext', transactionCount: 2},
+            };
+        });
+
+        it('moves to the next expense on the right arrow and the previous one on the left arrow', () => {
+            // Given an expense with a sibling on each side
+            renderNavigation();
+
+            // When the right arrow is pressed
+            pressKey(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey);
+
+            // Then it navigates to the next expense, the same as the on-screen next arrow
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'threadNext', anchorTransactionID: NEXT_ID}));
+
+            // When the left arrow is pressed
+            pressKey(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey);
+
+            // Then it navigates to the previous expense, the same as the on-screen previous arrow
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'threadPrev', anchorTransactionID: PREV_ID}));
+        });
+
+        it('leaves the arrow keys to text inputs', () => {
+            // Given the expense navigation is rendered
+            renderNavigation();
+
+            // Then neither shortcut captures keys typed into a text input, so editing keeps moving the cursor
+            expect(mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey)?.config.captureOnInputs).toBe(false);
+            expect(mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey)?.config.captureOnInputs).toBe(false);
+        });
+
+        it('does nothing at the last expense, the same as the disabled next arrow', () => {
+            // Given the current expense is the last one in the list
+            mockState.transactionIDsList = [PREV_ID, CURRENT_ID];
+            renderNavigation();
+
+            // When the right arrow is pressed
+            pressKey(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey);
+
+            // Then it stays on the current expense
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        it('does nothing at the first expense, the same as the disabled previous arrow', () => {
+            // Given the current expense is the first one in the list
+            mockState.transactionIDsList = [CURRENT_ID, NEXT_ID];
+            renderNavigation();
+
+            // When the left arrow is pressed
+            pressKey(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey);
+
+            // Then it stays on the current expense
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        it('keeps both arrow keys active at the last expense so the browser does not scroll the page behind the RHP', () => {
+            // Given the current expense is the last one in the list, and nothing in the RHP has focus to take the key
+            mockState.transactionIDsList = [PREV_ID, CURRENT_ID];
+            renderNavigation();
+
+            // When the registered shortcuts are inspected before any key is pressed, since the bug is about what's registered at the edge
+
+            // Then both shortcuts stay active and keep preventing the default, so an arrow press with nowhere to go
+            // doesn't fall through to the browser and scroll the report table behind the expense
+            expect(isShortcutActive(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey)).toBe(true);
+            expect(isShortcutActive(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey)).toBe(true);
+            expect(mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey)?.config.shouldPreventDefault).not.toBe(false);
+        });
+
+        it('gives the arrow keys up while a modal or popover opens on top of the expense', () => {
+            // Given a popover (e.g. a context menu) is opening over the expense, which uses the arrow keys itself
+            mockState.modal = {isVisible: true, willAlertModalBecomeVisible: true, isPopover: true};
+            renderNavigation();
+
+            // Then neither shortcut is active
+            expect(isShortcutActive(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey)).toBe(false);
+            expect(isShortcutActive(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey)).toBe(false);
+        });
+
+        it('keeps the arrow keys while only the RHP the expense lives in marks the modal visible', () => {
+            // Given the RHP marks the modal visible on focus, with nothing opened on top of it
+            mockState.modal = {isVisible: true, type: CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED};
+            renderNavigation();
+
+            // Then both shortcuts stay active
+            expect(isShortcutActive(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey)).toBe(true);
+            expect(isShortcutActive(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey)).toBe(true);
+        });
+
+        it('ignores an arrow key that something focused has already handled', () => {
+            // Given the expense navigation is rendered
+            renderNavigation();
+
+            // When an arrow key arrives that a focused menu or list already handled
+            pressKey(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey, {defaultPrevented: true});
+
+            // Then it doesn't also move to another expense, so keyboard and assistive tech navigation keep working
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+    });
+
     describe('live report actions take precedence over a stale snapshot copy', () => {
         beforeEach(() => {
             mockState.transactionsCollection = {
@@ -418,6 +573,71 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
                 expect.anything(),
             );
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'createdPrev', anchorTransactionID: PREV_ID}));
+        });
+    });
+
+    describe('fetching a sibling parent report whose actions are not loaded', () => {
+        beforeEach(() => {
+            // Reported siblings on multi-expense reports whose actions were never fetched, so a press has to load the parent report first.
+            mockState.transactionsCollection = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${CURRENT_ID}`]: {transactionID: CURRENT_ID, reportID: 'rCur'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${PREV_ID}`]: {transactionID: PREV_ID, reportID: 'rPrev'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${NEXT_ID}`]: {transactionID: NEXT_ID, reportID: 'rNext'},
+            };
+            mockState.reportsCollection = {
+                [`${ONYXKEYS.COLLECTION.REPORT}rPrev`]: {reportID: 'rPrev', transactionCount: 2},
+                [`${ONYXKEYS.COLLECTION.REPORT}rNext`]: {reportID: 'rNext', transactionCount: 2},
+            };
+        });
+
+        it('passes a pending guided setup to openReport so the onboarding data is still sent', () => {
+            // Given a user who hasn't finished the guided setup
+            mockState.onboarding = {hasCompletedGuidedSetupFlow: false};
+            renderNavigation();
+
+            // When they move to the next expense, whose parent report actions still need to be fetched
+            press('next-button');
+
+            // Then openReport gets the completion state from the component, not from a module-level Onyx subscription
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: false}));
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        it('passes a completed guided setup to openReport so no onboarding data is added', () => {
+            // Given a user who finished the guided setup
+            mockState.onboarding = {hasCompletedGuidedSetupFlow: true};
+            renderNavigation();
+
+            // When they move to the previous expense, whose parent report actions still need to be fetched
+            press('prev-button');
+
+            // Then openReport is told the setup is complete, so fetching the parent report doesn't post the guided setup again
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', hasCompletedGuidedSetupFlow: true}));
+        });
+
+        it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', () => {
+            // Given an onboarding NVP without the completion flag
+            mockState.onboarding = {};
+            renderNavigation();
+
+            // When they move to the next expense, whose parent report actions still need to be fetched
+            press('next-button');
+
+            // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: undefined}));
+        });
+
+        it('does not fetch the parent report while offline', () => {
+            // Given a user who is offline
+            mockState.onboarding = {hasCompletedGuidedSetupFlow: false};
+            mockIsOffline.value = true;
+            renderNavigation();
+
+            // When they move to the next expense
+            press('next-button');
+
+            // Then no fetch is staged, because there is nothing to wait for offline
+            expect(openReport).not.toHaveBeenCalled();
         });
     });
 
@@ -520,15 +740,24 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(Navigation.setParams).not.toHaveBeenCalled();
         });
 
-        // A transaction that hasn't loaded yet is not a transaction that is gone: dropping those would shrink the
-        // carousel under the user on a cold open (https://github.com/Expensify/App/issues/99641).
-        it('keeps siblings while the transaction collection is still loading', () => {
-            mockState.transactionsCollection = {};
-            mockState.transactionsStatus = 'loading';
+        // Regression guard for https://github.com/Expensify/App/issues/104307: splitting moves the original expense to the
+        // hidden split report, and its arrow led to a "not here" page.
+        it('drops a sibling that was split', () => {
+            // Given a seeded list whose previous sibling is a split original, moved to the hidden split report
+            mockState.transactionsCollection = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${CURRENT_ID}`]: {transactionID: CURRENT_ID, reportID: 'rCur'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${PREV_ID}`]: {transactionID: PREV_ID, reportID: CONST.REPORT.SPLIT_REPORT_ID},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${NEXT_ID}`]: {transactionID: NEXT_ID, reportID: 'rNext'},
+            };
 
+            // When the navigation renders
             renderNavigation();
 
-            expect(screen.getByText(counterFor(2, 3))).toBeTruthy();
+            // Then the split original isn't counted and its arrow can't open it, since there is no page for it
+            expect(screen.getByText(counterFor(1, 2))).toBeTruthy();
+            expectArrowDisabled('prev-button', true);
+            press('prev-button');
+            expect(Navigation.setParams).not.toHaveBeenCalled();
         });
 
         // The other half of that rule, and the regression guard that matters: a confirmed delete SETs

@@ -7,6 +7,11 @@ import {differenceInDays} from 'date-fns';
 
 const NEW_DOT_MIN_DAYS_BEFORE_HIDING_CLASSIC_REDIRECT = 30;
 
+/** After a cache reset, loaded storage metadata does not mean OpenApp has resolved Classic eligibility. */
+function isTryNewDotLoading(tryNewDot: OnyxEntry<TryNewDot>, isLoadingFromStorage: boolean, isLoadingApp: OnyxEntry<boolean>): boolean {
+    return isLoadingFromStorage || (tryNewDot === undefined && isLoadingApp !== false);
+}
+
 function isLockedToNewApp(tryNewDot: OnyxEntry<TryNewDot>): boolean {
     return tryNewDot?.isLockedToNewApp === true;
 }
@@ -53,4 +58,12 @@ function shouldUseOldApp(tryNewDot: TryNewDot): boolean | undefined {
     return tryNewDot.classicRedirect.dismissed;
 }
 
-export {hasBeenInNewDot30Days, isLockedToNewApp, isOldAppRedirectBlocked, shouldBlockOldAppExit, shouldHideOldAppRedirect, shouldUseOldApp};
+/**
+ * Whether the account uses Expensify Classic on the web. This matches the backend's choice of product, so the app and Classic never
+ * disagree about where the account belongs. Unlike `shouldUseOldApp`, the mobile app lock doesn't count, because it only applies to the mobile app.
+ */
+function shouldUseClassicOnWeb(tryNewDot: OnyxEntry<TryNewDot>): boolean {
+    return tryNewDot?.classicRedirect?.dismissed !== false;
+}
+
+export {isTryNewDotLoading, hasBeenInNewDot30Days, isLockedToNewApp, isOldAppRedirectBlocked, shouldBlockOldAppExit, shouldHideOldAppRedirect, shouldUseClassicOnWeb, shouldUseOldApp};

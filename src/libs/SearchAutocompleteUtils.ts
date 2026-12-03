@@ -1,20 +1,28 @@
 import type {SubstitutionMap} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
-import type {SearchAutocompleteQueryRange, SearchFilterKey} from '@components/Search/types';
+import {getSubstitutionMapKey, getSubstitutionMapKeyWithIndex} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
+import type {Filter, SearchAutocompleteQueryRange, SearchFilterKey} from '@components/Search/types';
 
 import CONST from '@src/CONST';
-import type {PolicyCategories, PolicyTagLists, RecentlyUsedCategories, RecentlyUsedTags} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyTagLists, RecentlyUsedCategories, RecentlyUsedTags} from '@src/types/onyx';
 
 import type {MarkdownRange} from '@expensify/react-native-live-markdown';
 import type {OnyxCollection} from 'react-native-onyx';
-import type {SharedValue} from 'react-native-reanimated/lib/typescript/commonTypes';
 
+import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName} from './AccountingUtils';
 import {getTagNamesFromTagsLists} from './PolicyUtils';
 import {parse} from './SearchParser/autocompleteParser';
-import {getUserFriendlyKey, getUserFriendlyValue} from './SearchQueryUtils';
+import {getUserFriendlyKey, getUserFriendlyValue, isGroupBySupportedBySearch, resolvePolicyIDFromName, sanitizeSearchValue} from './SearchQueryUtils';
+import StringUtils from './StringUtils';
+
+const exportedToKeyPattern = [CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO, CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO].map(StringUtils.escapeRegExp).join('|');
+const EXPORTED_TO_HEADER = new RegExp(String.raw`(?:${exportedToKeyPattern})\s*(!=|[:=])\s*$`, 'i');
 
 const CONTINUATION_DETECTION_SEARCH_FILTER_KEYS: SearchFilterKey[] = [
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.TO,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ASSIGNEE,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAYER,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY,
@@ -22,8 +30,15 @@ const CONTINUATION_DETECTION_SEARCH_FILTER_KEYS: SearchFilterKey[] = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ATTENDEE,
 ];
 
-type AutocompleteParserRange = Pick<SearchAutocompleteQueryRange, 'value' | 'start' | 'length'> & {key: string};
+type AutocompleteParserRange = Pick<SearchAutocompleteQueryRange, 'value' | 'start' | 'length' | 'negated'> & {key: string};
 type AutocompleteParserResult = {autocomplete: AutocompleteParserRange | null; ranges: AutocompleteParserRange[]};
+type KnownFilterValues = {
+    userLogins: ReadonlySet<string>;
+    currencies: ReadonlySet<string>;
+    categories: ReadonlySet<string>;
+    tags: ReadonlySet<string>;
+    exportedTo: ReadonlySet<string>;
+};
 
 /** The generated parser also produces non-canonical keys. Only prove the fields used by ordinary query consumers. */
 function isAutocompleteParserResult(value: unknown): value is AutocompleteParserResult {
@@ -85,6 +100,47 @@ function getAutocompleteTags(allPoliciesTagsLists: OnyxCollection<PolicyTagLists
         }
     }
     return Array.from(uniqueTagNames);
+}
+
+/** Resolves each typed workspace clause while retaining all selected IDs for autocomplete exclusion. */
+function getAutocompletePolicyData(
+    query: string,
+    ranges: AutocompleteParserRange[],
+    policies: OnyxCollection<Policy>,
+    substitutions?: SubstitutionMap,
+): {policyFilter: Filter; selectedPolicyIDs: string[]} {
+    const policyIdRanges = ranges.filter((range) => range.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    const keyValueCount = new Map<string, number>();
+    const selectedPolicyIDs: string[] = [];
+    const positiveClauses: string[][] = [];
+    const excludedPolicyIDs = new Set<string>();
+    let previousRange: AutocompleteParserRange | undefined;
+    for (const range of policyIdRanges) {
+        const baseKey = getSubstitutionMapKey(CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID, range.value);
+        const index = keyValueCount.get(baseKey) ?? 0;
+        keyValueCount.set(baseKey, index + 1);
+        const fullKey = getSubstitutionMapKeyWithIndex(CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID, range.value, index);
+        const policyID = substitutions?.[fullKey] ?? resolvePolicyIDFromName(range.value, policies);
+        selectedPolicyIDs.push(policyID);
+
+        if (range.negated) {
+            excludedPolicyIDs.add(policyID);
+        } else if (previousRange && !previousRange.negated && query.slice(previousRange.start + previousRange.length, range.start) === ',') {
+            positiveClauses.at(-1)?.push(policyID);
+        } else {
+            positiveClauses.push([policyID]);
+        }
+        previousRange = range;
+    }
+
+    if (positiveClauses.length > 0) {
+        // Comma-separated values are alternatives; separate workspace clauses must all match.
+        const policyIDs = [...new Set(positiveClauses.at(0))].filter((id) => !excludedPolicyIDs.has(id) && positiveClauses.every((clause) => clause.includes(id)));
+        return {policyFilter: {value: policyIDs, isNegated: false}, selectedPolicyIDs};
+    }
+
+    // An explicit unscoped filter prevents falling back to the submitted workspace after it is removed from the input.
+    return {policyFilter: {value: excludedPolicyIDs.size > 0 ? [...excludedPolicyIDs] : undefined, isNegated: excludedPolicyIDs.size > 0}, selectedPolicyIDs};
 }
 
 /**
@@ -176,12 +232,16 @@ function getAutocompleteQueryWithComma(prevQuery: string, newQuery: string) {
 const userFriendlyExpenseTypeList = Object.values(CONST.SEARCH.TRANSACTION_TYPE).map((value) => getUserFriendlyValue(value));
 const userFriendlyReceiptTypeList = Object.values(CONST.SEARCH.RECEIPT_TYPE).map((value) => getUserFriendlyValue(value));
 const userFriendlyTransactionStatusList = Object.values(CONST.SEARCH.TRANSACTION_STATUS).map((value) => getUserFriendlyValue(value));
-const userFriendlyGroupByList = Object.values(CONST.SEARCH.GROUP_BY).map((value) => getUserFriendlyValue(value));
+// Insights-only group-bys aren't highlighted because Search can't group by them
+const userFriendlyGroupByList = Object.values(CONST.SEARCH.GROUP_BY)
+    .filter(isGroupBySupportedBySearch)
+    .map((value) => getUserFriendlyValue(value));
 const userFriendlyViewList = Object.values(CONST.SEARCH.VIEW).map((value) => getUserFriendlyValue(value));
 const userFriendlyStatusList = Object.values({
     ...CONST.SEARCH.STATUS.EXPENSE,
     ...CONST.SEARCH.STATUS.INVOICE,
     ...CONST.SEARCH.STATUS.TRIP,
+    ...CONST.SEARCH.TRIP_STATUS,
     ...CONST.SEARCH.STATUS.TASK,
 }).map((value) => getUserFriendlyValue(value));
 
@@ -198,12 +258,10 @@ const userFriendlyColumnList = new Set(
 function filterOutRangesWithCorrectValue(
     range: AutocompleteParserRange,
     substitutionMap: SubstitutionMap,
-    userLogins: SharedValue<string[]>,
-    currencyList: SharedValue<string[]>,
-    categoryList: SharedValue<string[]>,
-    tagList: SharedValue<string[]>,
-    exportedToList: SharedValue<string[]>,
+    knownValues: KnownFilterValues,
     currentType: string,
+    hasExplicitType: boolean,
+    shouldReturnTripRooms: boolean,
 ) {
     'worklet';
 
@@ -221,6 +279,7 @@ function filterOutRangesWithCorrectValue(
     const actionList = Object.values(CONST.SEARCH.ACTION_FILTERS) as string[];
     const datePresetList = Object.values(CONST.SEARCH.DATE_PRESETS) as string[];
     const hasList = Object.values(CONST.SEARCH.HAS_VALUES) as string[];
+    const violationNameList = Object.values(CONST.VIOLATIONS) as string[];
     const isList = Object.values(CONST.SEARCH.IS_VALUES) as string[];
     const footerCountList = Object.values(CONST.SEARCH.FOOTER_COUNT) as string[];
     const footerTotalList = Object.values(CONST.SEARCH.FOOTER_TOTAL) as string[];
@@ -231,6 +290,11 @@ function filterOutRangesWithCorrectValue(
 
     switch (range.key) {
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.IN:
+            // `in:` is only supported for chats and tasks. A bare `in:` with no explicit type resolves to `type:chat`.
+            if (hasExplicitType && currentType !== CONST.SEARCH.DATA_TYPES.CHAT && currentType !== CONST.SEARCH.DATA_TYPES.TASK) {
+                return false;
+            }
+            return substitutionMap[`${range.key}:${range.value}`] !== undefined;
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID:
@@ -240,17 +304,18 @@ function filterOutRangesWithCorrectValue(
 
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TO:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.ASSIGNEE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PAYER:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTER:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.ATTENDEE:
-            return substitutionMap[`${range.key}:${range.value}`] !== undefined || userLogins.get().includes(range.value) || range.value === CONST.SEARCH.ME;
+            return substitutionMap[`${range.key}:${range.value}`] !== undefined || knownValues.userLogins.has(range.value) || range.value === CONST.SEARCH.ME;
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.CURRENCY:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_CURRENCY:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY:
-            return currencyList.get().includes(range.value);
+            return knownValues.currencies.has(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT:
             return footerCountList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL:
@@ -261,6 +326,8 @@ function filterOutRangesWithCorrectValue(
             return expenseTypeList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE:
             return receiptTypeList.includes(range.value);
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION:
+            return substitutionMap[`${range.key}:${range.value}`] !== undefined || violationNameList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_STATUS:
             return transactionStatusList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_TYPE:
@@ -274,11 +341,14 @@ function filterOutRangesWithCorrectValue(
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION:
             return actionList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY:
-            return categoryList.get().includes(range.value) || range.value === CONST.SEARCH.CATEGORY_EMPTY_VALUE;
+            return knownValues.categories.has(range.value) || range.value === CONST.SEARCH.CATEGORY_EMPTY_VALUE;
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG:
-            return tagList.get().includes(range.value);
+            return knownValues.tags.has(range.value);
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY:
             if (currentType !== CONST.SEARCH.DATA_TYPES.EXPENSE && currentType !== CONST.SEARCH.DATA_TYPES.INVOICE && currentType !== CONST.SEARCH.DATA_TYPES.TRIP) {
+                return false;
+            }
+            if (shouldReturnTripRooms) {
                 return false;
             }
             return groupByList.includes(range.value);
@@ -291,6 +361,7 @@ function filterOutRangesWithCorrectValue(
             return booleanList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID:
@@ -305,12 +376,16 @@ function filterOutRangesWithCorrectValue(
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.VENDOR:
             return range.value.length > 0;
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE:
+            return range.value.length > 0;
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO:
-            return exportedToList.get().includes(range.value);
+            return knownValues.exportedTo.has(range.value) || knownValues.exportedTo.has(`${EXPORT_TEMPLATE_SEARCH_PREFIX}${range.value}`);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_ID:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_ID:
             return !['', 'null', 'undefined', '0', '-1'].includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TOTAL:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.CONVERTED_AMOUNT:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_DEBITED:
@@ -318,6 +393,8 @@ function filterOutRangesWithCorrectValue(
             // This uses the same regex as the AmountWithoutCurrencyInput component (allowing for 3 digit decimals as some currencies support that)
             return new RegExp(`^-?(?!.*[.,].*[.,])\\d{0,${CONST.IOU.AMOUNT_MAX_LENGTH}}(?:[.,]\\d{0,2})?$`).test(range.value);
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS:
+        case CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS:
+        case CONST.SEARCH.SYNTAX_ROOT_KEYS.RIGHT_PINNED_COLUMNS:
             return userFriendlyColumnList.has(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.IS:
             return isList.includes(range.value);
@@ -334,16 +411,7 @@ function filterOutRangesWithCorrectValue(
  * Parses input string using the autocomplete parser and returns array of markdown ranges that can be used by RNMarkdownTextInput.
  * It is a simpler version of search parser that can be run on UI thread.
  */
-function parseForLiveMarkdown(
-    input: string,
-    currentUserName: string,
-    map: SubstitutionMap,
-    userLogins: SharedValue<string[]>,
-    currencyList: SharedValue<string[]>,
-    categoryList: SharedValue<string[]>,
-    tagList: SharedValue<string[]>,
-    exportedToList: SharedValue<string[]>,
-): MarkdownRange[] {
+function parseForLiveMarkdown(input: string, currentUserName: string, map: SubstitutionMap, knownValues: KnownFilterValues, isTravelApprovalBetaEnabled = false): MarkdownRange[] {
     'worklet';
 
     const parsedAutocomplete: unknown = parse(input);
@@ -351,13 +419,16 @@ function parseForLiveMarkdown(
         return [];
     }
     const ranges = parsedAutocomplete.ranges;
-    const typeRange = ranges.find((range) => range.key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE);
+
+    // The search parser applies repeated `type:` filters in order, so the last one decides the query type.
+    const typeRange = ranges.findLast((range) => range.key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE);
     const currentType = typeRange?.value ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
+    const shouldReturnTripRooms = currentType === CONST.SEARCH.DATA_TYPES.TRIP && isTravelApprovalBetaEnabled;
 
     return ranges
-        .filter((range) => filterOutRangesWithCorrectValue(range, map, userLogins, currencyList, categoryList, tagList, exportedToList, currentType))
+        .filter((range) => filterOutRangesWithCorrectValue(range, map, knownValues, currentType, !!typeRange, shouldReturnTripRooms))
         .map((range) => {
-            const isCurrentUserMention = userLogins.get().includes(range.value) || range.value === currentUserName || range.value === CONST.SEARCH.ME;
+            const isCurrentUserMention = knownValues.userLogins.has(range.value) || range.value === currentUserName || range.value === CONST.SEARCH.ME;
             const type = isCurrentUserMention ? 'mention-here' : 'mention-user';
 
             return {start: range.start, type, length: range.length};
@@ -374,6 +445,14 @@ function parseForLiveMarkdown(
 function getTrimmedUserSearchQueryPreservingComma(textInputValue: string, fieldKey: string | undefined): string {
     if (!fieldKey) {
         return getQueryWithoutAutocompletedPart(textInputValue);
+    }
+
+    if (fieldKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO || fieldKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE) {
+        const parsedQuery = parseForAutocomplete(textInputValue);
+        const activeRange = parsedQuery?.autocomplete ?? parsedQuery?.ranges.at(-1);
+
+        // Parser ranges distinguish commas inside quoted template names from value separators.
+        return activeRange?.key === fieldKey ? textInputValue.slice(0, activeRange.start) : getQueryWithoutAutocompletedPart(textInputValue);
     }
 
     const nameFieldKey = CONTINUATION_DETECTION_SEARCH_FILTER_KEYS.find((key) => key === fieldKey);
@@ -406,9 +485,47 @@ function getTrimmedUserSearchQueryPreservingComma(textInputValue: string, fieldK
     return keyIndex !== -1 ? textInputValue.substring(0, keyIndex + fieldKey.length + 1) : getQueryWithoutAutocompletedPart(textInputValue);
 }
 
+/** Builds the query after choosing an autocomplete destination, preserving literal template names. */
+function getQueryWithAutocompleteSelection(textInputValue: string, fieldKey: string | undefined, selectedValue: string): string {
+    let queryPrefix = getTrimmedUserSearchQueryPreservingComma(textInputValue, fieldKey);
+    let value = selectedValue;
+    if (fieldKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO && selectedValue.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX)) {
+        value = getExportedToDisplayName(selectedValue);
+        const templateKey = CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE;
+        const headerMatch = queryPrefix.match(EXPORTED_TO_HEADER);
+        // Template values use a separate key so an existing name beginning with "template:" stays literal.
+        if (headerMatch) {
+            queryPrefix = queryPrefix.replace(EXPORTED_TO_HEADER, `${templateKey}${headerMatch[1] === '!=' ? '!=' : ':'}`);
+        } else {
+            const parsedQuery = parseForAutocomplete(textInputValue);
+            const activeRange = parsedQuery?.autocomplete ?? parsedQuery?.ranges.at(-1);
+            const ranges = parsedQuery?.ranges ?? [];
+            let firstValueStart = activeRange?.start ?? queryPrefix.length;
+
+            // Comma-separated destinations share the operator before the first value.
+            for (let index = ranges.length - 1; index >= 0; index--) {
+                const range = ranges[index];
+                if (!range || range.start >= firstValueStart) {
+                    continue;
+                }
+                if (range.key !== fieldKey || textInputValue.slice(range.start + range.length, firstValueStart).trim() !== ',') {
+                    break;
+                }
+                firstValueStart = range.start;
+            }
+            const operator = textInputValue.slice(0, firstValueStart).match(EXPORTED_TO_HEADER)?.[1] === '!=' ? '!=' : ':';
+            const negation = activeRange?.negated ? CONST.SEARCH.NOT_PREFIX : '';
+            queryPrefix = `${queryPrefix.replace(/,\s*$/, '')} ${negation}${templateKey}${operator}`;
+        }
+    }
+    return `${queryPrefix}${sanitizeSearchValue(value)}\u00A0`;
+}
+
 export {
+    getQueryWithAutocompleteSelection,
     CONTINUATION_DETECTION_SEARCH_FILTER_KEYS,
     getAutocompleteCategories,
+    getAutocompletePolicyData,
     getAutocompleteQueryWithComma,
     getAutocompleteRecentCategories,
     getAutocompleteRecentTags,
@@ -418,3 +535,4 @@ export {
     parseForAutocomplete,
     parseForLiveMarkdown,
 };
+export type {KnownFilterValues};

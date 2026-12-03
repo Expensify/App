@@ -1,6 +1,6 @@
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 
@@ -60,7 +60,7 @@ function ReportVirtualCardFraudPage({route}: ReportVirtualCardFraudPageProps) {
     return (
         <ScreenWrapper testID="ReportVirtualCardFraudPage">
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('reportFraudPage.title')}
                     onBackButtonPress={() => {
                         if (isDomainCardRoute) {
@@ -73,6 +73,7 @@ function ReportVirtualCardFraudPage({route}: ReportVirtualCardFraudPageProps) {
                 <View style={[styles.flex1, styles.justifyContentBetween]}>
                     <Text style={[styles.webViewStyles.baseFontStyle, styles.mh5]}>{translate('reportFraudPage.description')}</Text>
                     <FormAlertWithSubmitButton
+                        sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REPORT_FRAUD_DEACTIVATE}
                         isAlertVisible={!!virtualCardError}
                         onSubmit={handleSubmit}
                         message={virtualCardError}

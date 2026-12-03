@@ -1,39 +1,44 @@
 import LinkButton from '@components/Button/composed/LinkButton';
-import type FlatListRefType from '@components/FlashList/types';
+import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
+import SortableColumnMenu from '@components/Search/SortableColumnMenu';
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useMobileSelectionMenuModal from '@hooks/useMobileSelectionMenuModal';
 import useNavigateToTransactionThread from '@hooks/useNavigateToTransactionThread';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {turnOnMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {CAROUSEL_SOURCE} from '@libs/actions/TransactionThreadNavigation';
-import {getMoneyRequestSpendBreakdown, getReportOfflinePendingActionAndErrors, isExpenseReport, isIOUReport} from '@libs/ReportUtils';
+import {canMeasureText} from '@libs/measureTextWidth';
+import {getReportRowPolicy, getReportRowReport} from '@libs/MoneyRequestReportUtils';
+import {getMoneyRequestSpendBreakdown, getReportOfflinePendingActionAndErrors, isExpenseOrBillReport, isIOUReport} from '@libs/ReportUtils';
+import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {getTransactionPendingAction} from '@libs/TransactionUtils';
 
-import Navigation from '@navigation/Navigation';
+import type ActionListRefType from '@pages/inbox/ActionListTypes';
 
 import {resolveLayoutSpacing} from '@styles/layoutSpacing';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type {StableReport} from '@src/selectors/Report';
 import type * as OnyxTypes from '@src/types/onyx';
-import {getEmptyObject} from '@src/types/utils/EmptyObject';
-import type {ViewableItemsChanged} from '@src/types/utils/ReactNativeCompat';
 
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
-import type {MoneyRequestReportTransactionLongPressModalHandle} from './MoneyRequestReportTransactionLongPressModal';
+import type {ReportTableColumnSizingProps} from './ReportTableColumnSizing';
 import type {TransactionListItemData} from './useMoneyRequestReportGroupedTransactions';
 
 import MoneyRequestReportGroupByButton from './MoneyRequestReportGroupByButton';
@@ -42,7 +47,6 @@ import MoneyRequestReportListFooter from './MoneyRequestReportListFooter';
 import MoneyRequestReportTableHeaderRow from './MoneyRequestReportTableHeaderRow';
 import MoneyRequestReportTotalSpend from './MoneyRequestReportTotalSpend';
 import MoneyRequestReportTransactionItem from './MoneyRequestReportTransactionItem';
-import MoneyRequestReportTransactionLongPressModal from './MoneyRequestReportTransactionLongPressModal';
 import MoneyRequestReportUnifiedList from './MoneyRequestReportUnifiedList';
 import SearchMoneyRequestReportEmptyState from './SearchMoneyRequestReportEmptyState';
 import useMoneyRequestReportActiveTransactionIDs from './useMoneyRequestReportActiveTransactionIDs';
@@ -52,6 +56,7 @@ import useMoneyRequestReportLayout from './useMoneyRequestReportLayout';
 import useMoneyRequestReportPendingExpense from './useMoneyRequestReportPendingExpense';
 import useMoneyRequestReportSortedTransactions from './useMoneyRequestReportSortedTransactions';
 import useMoneyRequestReportTransactionSelection from './useMoneyRequestReportTransactionSelection';
+import useReportColumnEditing from './useReportColumnEditing';
 
 /**
  * Bundle of data + JSX nodes the parent needs to render the unified list around the transaction-list state.
@@ -81,6 +86,9 @@ type MoneyRequestReportTransactionListController = {
     /** Pixel width of the table at full column visibility — passed to the horizontal scroll wrapper as `contentWidth`. */
     tableMinWidth: number;
 
+    /** How the horizontally scrolling table sizes and resizes its columns. */
+    columnSizing: Omit<ReportTableColumnSizingProps, 'minTableWidth' | 'children'>;
+
     /** True when this report has no transactions; the parent should still render report actions but skip the transactions section. */
     isEmptyTransactions: boolean;
 };
@@ -100,9 +108,6 @@ type MoneyRequestReportTransactionListProps = {
 
     /** List of transactions that arrived when the report was open */
     newTransactions: OnyxTypes.Transaction[];
-
-    /** Whether the report table is visible — gates the new-row highlight (background on wide, on-close on narrow) */
-    isReportVisible?: boolean;
 
     /** Array of report actions for the report that these transactions belong to */
     reportActions: OnyxTypes.ReportAction[];
@@ -127,8 +132,11 @@ type MoneyRequestReportTransactionListProps = {
     /** Report action ID the unified list should initially scroll to, when deep-linked. */
     linkedReportActionID: string | undefined;
 
+    /** First revealed action to mount for a manual expansion's focus handoff. */
+    focusRequestedReportActionID?: string;
+
     /** Ref forwarded to the underlying FlashList. */
-    listRef: FlatListRefType;
+    listRef: ActionListRefType;
 
     /** Reports the unified list's last item index so the parent can jump to the bottom via scrollToIndex. */
     onLastItemIndexChange?: (index: number) => void;
@@ -138,6 +146,9 @@ type MoneyRequestReportTransactionListProps = {
 
     /** FlashList onLayout callback (distinct from the empty-state `onLayout` above). */
     onListLayout: (event: LayoutChangeEvent) => void;
+
+    /** Called after FlashList finishes measuring and committing its rows. */
+    onCommitLayoutEffect?: () => void;
 
     /** FlashList onScroll callback. */
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
@@ -149,7 +160,7 @@ type MoneyRequestReportTransactionListProps = {
     onContentSizeChange: (width: number, height: number) => void;
 
     /** FlashList onViewableItemsChanged callback. */
-    onViewableItemsChanged: ViewableItemsChanged;
+    onViewableItemsChanged: ViewableItemsChangedHandler;
 
     /** FlashList onEndReached callback. */
     onEndReached: () => void;
@@ -174,7 +185,6 @@ function MoneyRequestReportTransactionList({
     report,
     transactions,
     newTransactions,
-    isReportVisible = true,
     reportActions,
     hasPendingDeletionTransaction = false,
     policy,
@@ -185,10 +195,12 @@ function MoneyRequestReportTransactionList({
     renderReportAction,
     reportActionsExtraData,
     linkedReportActionID,
+    focusRequestedReportActionID,
     listRef,
     onLastItemIndexChange,
     accessibilityLabel,
     onListLayout,
+    onCommitLayoutEffect,
     onScroll,
     onScrollBeginDrag,
     onContentSizeChange,
@@ -201,17 +213,22 @@ function MoneyRequestReportTransactionList({
 }: MoneyRequestReportTransactionListProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Columns']);
+    // The icon map is a new object on every render, so only the icon is kept. Depending on the map would rebuild the list
+    // header, and with it every row of the list, on each render.
+    const {Columns: columnsIcon} = useMemoizedLazyExpensifyIcons(['Columns']);
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {isSmallScreenWidth} = useResponsiveLayout();
+    const {isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const {shouldUseNarrowLayout} = useResponsiveLayoutOnWideRHP();
     const {isOffline} = useNetwork();
     const navigateToTransactionThread = useNavigateToTransactionThread();
+    const {showMobileSelectionMenuModal} = useMobileSelectionMenuModal();
 
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`);
     const [policyTagLists] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`);
+    const [rowReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.reportID}`, {selector: getReportRowReport});
+    const [rowPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`, {selector: getReportRowPolicy});
 
     const reportID = report?.reportID;
     const showPendingExpensePlaceholder = useMoneyRequestReportPendingExpense(reportID, transactions);
@@ -227,7 +244,7 @@ function MoneyRequestReportTransactionList({
             policyTagLists,
         });
 
-    const shouldShowGroupedTransactions = isExpenseReport(report) && !isIOUReport(report);
+    const shouldShowGroupedTransactions = isExpenseOrBillReport(report) && !isIOUReport(report);
     const {currentSelection, currentGroupBy, shouldGroupTransactions, selectLayout} = useMoneyRequestReportLayout(shouldShowGroupedTransactions);
 
     const {groupedTransactions, listItems, visualOrderTransactions, visualOrderTransactionIDs, lastTransactionID} = useMoneyRequestReportGroupedTransactions({
@@ -249,7 +266,6 @@ function MoneyRequestReportTransactionList({
     const {columnsToShow, dateColumnSize, postedColumnSize, amountColumnSize, taxAmountColumnSize, minTableWidth, shouldScrollHorizontally, isExpenseReportViewFromIOUReport} =
         useMoneyRequestReportColumns({report, policy, transactions, reportActions});
 
-    const longPressModalRef = useRef<MoneyRequestReportTransactionLongPressModalHandle>(null);
     // The toggle is rebuilt whenever the ordered transactions change, so rows read the latest one through a ref instead of re-rendering every time
     const toggleTransactionRef = useRef(toggleTransaction);
 
@@ -290,7 +306,13 @@ function MoneyRequestReportTransactionList({
             toggleRowTransaction(transactionID);
             return;
         }
-        longPressModalRef.current?.show(transactionID);
+        showMobileSelectionMenuModal({sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTION_MODE_MENU_ITEM}).then(({action}) => {
+            if (action !== ModalActions.CONFIRM) {
+                return;
+            }
+            turnOnMobileSelectionMode();
+            toggleRowTransaction(transactionID);
+        });
     };
 
     const handleOnPress = (transactionID: string) => {
@@ -306,9 +328,10 @@ function MoneyRequestReportTransactionList({
         navigateToTransactionRef.current(transactionID);
     };
 
-    const openColumnsPage = () => {
-        Navigation.navigate(ROUTES.REPORT_SETTINGS_COLUMNS.getRoute(report.reportID));
-    };
+    const columnEditing = useReportColumnEditing(report.reportID, columnsToShow);
+
+    // A medium window lays the rows out as cards unless the table already scrolls, so only a wide one resizes.
+    const isColumnResizingEnabled = !isEmptyTransactions && !shouldUseNarrowLayout && !isMediumScreenWidth && canMeasureText() && isBetaEnabled(CONST.BETAS.RESIZABLE_TABLE_COLUMNS);
 
     useCopySelectionEvent();
     useMoneyRequestReportActiveTransactionIDs(visualOrderTransactionIDs, report?.reportID);
@@ -360,11 +383,11 @@ function MoneyRequestReportTransactionList({
                     <MoneyRequestReportTransactionItem
                         transactionID={transaction.transactionID}
                         reportOwnerLogin={ownerLogin}
-                        shouldBeHighlighted={isReportVisible && highlightedTransactionIDs.has(transaction.transactionID)}
+                        shouldBeHighlighted={highlightedTransactionIDs.has(transaction.transactionID)}
                         columns={columnsToShow}
-                        report={report}
-                        policy={policy}
-                        policyCategories={policyCategories}
+                        policyID={report.policyID}
+                        report={rowReport}
+                        policy={rowPolicy}
                         policyTagLists={policyTagLists}
                         isSelectionModeEnabled={isMobileSelectionModeEnabled}
                         toggleTransaction={toggleRowTransaction}
@@ -376,7 +399,6 @@ function MoneyRequestReportTransactionList({
                         amountColumnSize={amountColumnSize}
                         taxAmountColumnSize={taxAmountColumnSize}
                         onArrowRightPress={handleArrowRightPress}
-                        nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards ?? getEmptyObject<OnyxTypes.CardList>()}
                         isLastItem={!showPendingExpensePlaceholder && transaction.transactionID === lastTransactionID}
                         shouldScrollHorizontally={shouldScrollHorizontally}
                         transactionThreadReportID={transactionThreadReportIDByTransactionID.get(transaction.transactionID)}
@@ -413,11 +435,12 @@ function MoneyRequestReportTransactionList({
                 )}
                 {!shouldUseNarrowLayout && !isExpenseReportViewFromIOUReport && (
                     <LinkButton
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.COLUMNS_BUTTON}
                         size={CONST.BUTTON_SIZE.SMALL}
-                        onPress={openColumnsPage}
+                        onPress={columnEditing.editColumns}
                     >
                         <LinkButton.Icon
-                            src={expensifyIcons.Columns}
+                            src={columnsIcon}
                             fill={theme.link}
                             hoverFill={theme.linkHover}
                         />
@@ -446,7 +469,15 @@ function MoneyRequestReportTransactionList({
                 amountColumnSize={amountColumnSize}
                 taxAmountColumnSize={taxAmountColumnSize}
                 shouldScrollHorizontally={shouldScrollHorizontally}
-            />
+            >
+                {isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS) && (
+                    <SortableColumnMenu
+                        columnEditing={isExpenseReportViewFromIOUReport ? undefined : columnEditing}
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.COLUMN_MENU}
+                        itemSentryLabels={CONST.SENTRY_LABEL.REPORT.COLUMN_MENU_ITEM}
+                    />
+                )}
+            </MoneyRequestReportTableHeaderRow>
         );
 
     const afterListContent = isEmptyTransactions ? null : (
@@ -465,43 +496,55 @@ function MoneyRequestReportTransactionList({
         transactionListItems: isEmptyTransactions ? [] : listItems,
         renderTransactionListItem,
         afterListContent,
-        shouldScrollHorizontally,
+        // Resized columns can outgrow the page at any width, so the table always gets its own scroller while they can.
+        shouldScrollHorizontally: shouldScrollHorizontally || isColumnResizingEnabled,
         tableMinWidth: minTableWidth,
+        columnSizing: {
+            isResizable: isColumnResizingEnabled,
+            columns: columnsToShow,
+            transactions: isColumnResizingEnabled ? sortedTransactions.map((transaction) => ({...transaction, report, policy})) : [],
+            measurementContext: {
+                policyCategories: {[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`]: policyCategories},
+                policyTags: {[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`]: policyTagLists},
+            },
+            columnSizeOptions: {
+                isDateColumnWide: dateColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+                isPostedColumnWide: postedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+                isAmountColumnWide: amountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+                isTaxAmountColumnWide: taxAmountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+                shouldRemoveTotalColumnFlex: hasFlexColumn(columnsToShow),
+            },
+        },
         isEmptyTransactions,
     };
 
     return (
-        <>
-            <MoneyRequestReportUnifiedList
-                controller={controller}
-                report={report}
-                policy={policy}
-                visibleReportActions={visibleReportActions}
-                renderReportAction={renderReportAction}
-                reportActionsExtraData={reportActionsExtraData}
-                linkedReportActionID={linkedReportActionID}
-                newTransactionID={isReportVisible ? newTransactions.at(0)?.transactionID : undefined}
-                listRef={listRef}
-                onLastItemIndexChange={onLastItemIndexChange}
-                accessibilityLabel={accessibilityLabel}
-                onLayout={onListLayout}
-                onScroll={onScroll}
-                onScrollBeginDrag={onScrollBeginDrag}
-                onContentSizeChange={onContentSizeChange}
-                onViewableItemsChanged={onViewableItemsChanged}
-                onEndReached={onEndReached}
-                onStartReached={onStartReached}
-                contentContainerStyle={contentContainerStyle}
-                isOffline={isOffline}
-                isLoadingInitialActions={isLoadingInitialActions}
-                listFooterComponent={listFooterComponent}
-            />
-            <MoneyRequestReportTransactionLongPressModal
-                ref={longPressModalRef}
-                isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
-                toggleTransaction={toggleTransaction}
-            />
-        </>
+        <MoneyRequestReportUnifiedList
+            controller={controller}
+            report={report}
+            policy={policy}
+            visibleReportActions={visibleReportActions}
+            renderReportAction={renderReportAction}
+            reportActionsExtraData={reportActionsExtraData}
+            linkedReportActionID={linkedReportActionID}
+            focusRequestedReportActionID={focusRequestedReportActionID}
+            newTransactionID={newTransactions.at(0)?.transactionID}
+            listRef={listRef}
+            onLastItemIndexChange={onLastItemIndexChange}
+            accessibilityLabel={accessibilityLabel}
+            onLayout={onListLayout}
+            onCommitLayoutEffect={onCommitLayoutEffect}
+            onScroll={onScroll}
+            onScrollBeginDrag={onScrollBeginDrag}
+            onContentSizeChange={onContentSizeChange}
+            onViewableItemsChanged={onViewableItemsChanged}
+            onEndReached={onEndReached}
+            onStartReached={onStartReached}
+            contentContainerStyle={contentContainerStyle}
+            isOffline={isOffline}
+            isLoadingInitialActions={isLoadingInitialActions}
+            listFooterComponent={listFooterComponent}
+        />
     );
 }
 

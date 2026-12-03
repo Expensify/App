@@ -1,5 +1,5 @@
 import {getExpensifyCardFeedsForDisplay} from '@libs/CardFeedUtils';
-import {hasActiveExpensifyCard, hasAssignedCardMatching, isActiveCard, isCard, isCardHiddenFromSearch, isCSVFeedOrExpensifyCard, isExpensifyCard, isPersonalCard} from '@libs/CardUtils';
+import {hasActiveExpensifyCard, hasAssignedCardMatching, isActiveCard, isCard, isCardHiddenFromSearch, isCSVFeedOrExpensifyCard, isPersonalCard} from '@libs/CardUtils';
 import {filterObject} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
@@ -92,16 +92,6 @@ const defaultExpensifyCardSelector = (allCards: OnyxEntry<NonPersonalAndWorkspac
  */
 const cardByIdSelector = (cardID: string) => (cardList: OnyxEntry<CardList>) => cardList?.[cardID];
 
-/**
- * Checks if all Expensify cards have been shipped (state is not STATE_NOT_ISSUED).
- * Only considers valid Expensify cards - ignores personal cards, company cards, and invalid entries.
- * Returns true if there are no Expensify cards pending issue, or if there are no Expensify cards at all.
- */
-const areAllExpensifyCardsShipped = (cardList: OnyxEntry<CardList>): boolean =>
-    Object.values(cardList ?? {})
-        .filter((card) => isCard(card) && isExpensifyCard(card))
-        .every((card) => card.state !== CONST.EXPENSIFY_CARD.STATE.STATE_NOT_ISSUED);
-
 const isExpensifyCardContinuousReconciliationEnabledSelector = (value: boolean | string | undefined): boolean | undefined => {
     return typeof value === 'string' ? value === '1' : value;
 };
@@ -122,17 +112,22 @@ const hasIssuedExpensifyCardSelector = (cardsList: OnyxEntry<WorkspaceCardsList>
 /** Reduces the card list to a boolean so consumers don't re-render on unrelated card changes. */
 const hasActiveExpensifyCardSelector = (cardList: OnyxEntry<CardList>): boolean => hasActiveExpensifyCard(cardList ?? undefined);
 
+const selectNoCardList = (): CardList | undefined => undefined;
+
+const selectNoWorkspaceCardsLists = (): OnyxCollection<WorkspaceCardsList> => undefined;
+
 export {
     filterCardsHiddenFromSearch,
     filterOutPersonalCards,
     defaultExpensifyCardSelector,
     expensifyCardFeedsForDisplaySelector,
     cardByIdSelector,
-    areAllExpensifyCardsShipped,
     buildFeedKeysWithAssignedCards,
     getBankLinkedPersonalCards,
     isExpensifyCardContinuousReconciliationEnabledSelector,
     companyCardCustomNamesSelector,
     hasIssuedExpensifyCardSelector,
     hasActiveExpensifyCardSelector,
+    selectNoCardList,
+    selectNoWorkspaceCardsLists,
 };

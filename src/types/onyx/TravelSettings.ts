@@ -9,13 +9,17 @@ type TravelSettings = {
     /** Whether the user is setup for staging travelDot */
     testAccount?: boolean;
 
-    lastTravelSignupRequestTime?: string;
+    /** When the user last requested travel access that is waiting on a guide review, or null once the request no longer needs one */
+    lastTravelSignupRequestTime?: string | null;
 };
 
 /** Model of workspace travel information to connect with Spotnana */
 type WorkspaceTravelSettings = {
     /** The UUID that spotnana provides us when we create a "company" in their system. Absent until the workspace is provisioned. */
     spotnanaCompanyID?: string;
+
+    /** The policy entity used for Travel bookings. */
+    spotnanaEntityID?: string;
 
     /** The UUID of the associated Spotnana Entity. Absent until the workspace is provisioned. */
     associatedTravelDomainAccountID?: string;

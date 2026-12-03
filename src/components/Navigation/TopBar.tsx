@@ -1,4 +1,4 @@
-import Icon from '@components/Icon';
+import EnvironmentBadge from '@components/EnvironmentBadge';
 import LoadingBar from '@components/LoadingBar';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import SearchButton from '@components/Search/SearchRouter/SearchButton';
@@ -8,11 +8,10 @@ import {useWideRHPState} from '@components/WideRHPContextProvider';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
-import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
 
 import SignInButton from '@pages/inbox/sidebar/SignInButton';
 
@@ -31,6 +30,7 @@ import {Keyboard, View} from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import AccountAvatarButton from './AccountAvatarButton';
+import useShouldUseFlatNavigationBar from './FlatNavigationBar/useShouldUseFlatNavigationBar';
 
 type TopBarProps = {
     breadcrumbLabel: string;
@@ -40,31 +40,21 @@ type TopBarProps = {
     cancelSearch?: () => void;
     children?: React.ReactNode;
     breadcrumbAnimatedStyle?: StyleProp<AnimatedStyle<ViewStyle>>;
-    /** Shows a back arrow before the breadcrumb that calls this when pressed. */
-    onBackButtonPress?: () => void;
 };
 
 const authTokenTypeSelector = (session: OnyxEntry<Session>) => session && {authTokenType: session.authTokenType};
 
-function TopBar({
-    breadcrumbLabel,
-    shouldDisplaySearch = true,
-    shouldDisplayHelpButton = false,
-    cancelSearch,
-    shouldShowLoadingBar,
-    children,
-    breadcrumbAnimatedStyle,
-    onBackButtonPress,
-}: TopBarProps) {
+function TopBar({breadcrumbLabel, shouldDisplaySearch = true, shouldDisplayHelpButton = false, cancelSearch, shouldShowLoadingBar, children, breadcrumbAnimatedStyle}: TopBarProps) {
     const styles = useThemeStyles();
-    const theme = useTheme();
-    const icons = useMemoizedLazyExpensifyIcons(['BackArrow']);
     const {translate} = useLocalize();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isAnonymousUser = isAnonymousUserUtil(session);
+    const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
 
     const isInLandscapeMode = useIsInLandscapeMode();
     const {contentHeaderHeightStyle} = useContentHeaderHeight();
+    const headerStyle = [styles.w100, styles.zIndex10];
+    const topInsetHeaderStyle = useTopInsetHeaderStyle(headerStyle);
     const {wideRHPRouteKeys} = useWideRHPState();
     const isWideRHPVisible = !!wideRHPRouteKeys.length;
 
@@ -72,27 +62,13 @@ function TopBar({
     const displaySearch = !isAnonymousUser && shouldDisplaySearch;
 
     return (
-        <View style={[styles.w100, styles.zIndex10]}>
+        <View style={[headerStyle, topInsetHeaderStyle]}>
             <View
-                style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, onBackButtonPress ? styles.ml2 : styles.ml5, styles.mr3, contentHeaderHeightStyle]}
+                style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.ml5, styles.mr3, contentHeaderHeightStyle]}
                 dataSet={{dragArea: true}}
                 onTouchStart={isInLandscapeMode ? () => Keyboard.dismiss() : undefined}
             >
                 <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.pr2]}>
-                    {!!onBackButtonPress && (
-                        <PressableWithoutFeedback
-                            onPress={onBackButtonPress}
-                            style={styles.touchableButtonImage}
-                            role={CONST.ROLE.BUTTON}
-                            accessibilityLabel={translate('common.back')}
-                            sentryLabel={CONST.SENTRY_LABEL.HEADER.BACK_BUTTON}
-                        >
-                            <Icon
-                                src={icons.BackArrow}
-                                fill={theme.icon}
-                            />
-                        </PressableWithoutFeedback>
-                    )}
                     <Animated.View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, breadcrumbAnimatedStyle]}>
                         <Text
                             numberOfLines={1}
@@ -101,6 +77,7 @@ function TopBar({
                         >
                             {breadcrumbLabel}
                         </Text>
+                        {!shouldUseFlatNavigationBar && <EnvironmentBadge />}
                     </Animated.View>
                 </View>
                 {children}

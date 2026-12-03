@@ -1,7 +1,7 @@
 import CardFeedIcon from '@components/CardFeedIcon';
 import FeedSelector from '@components/FeedSelector';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -43,6 +43,7 @@ import type {TupleToUnion} from 'type-fest';
 import {isExpensifyCardContinuousReconciliationEnabledSelector} from '@selectors/Card';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type CardReconciliationPageProps = WithPolicyConnectionsProps & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.CARD_RECONCILIATION>;
 
@@ -77,7 +78,6 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
         selector: isExpensifyCardContinuousReconciliationEnabledSelector,
     });
     const [continuousReconciliationPendingAction] = useOnyx(`${ONYXKEYS.COLLECTION.EXPENSIFY_CARD_USE_CONTINUOUS_RECONCILIATION_PENDING_ACTION}${effectiveDomainID}`);
-    const [currentConnectionName] = useOnyx(`${ONYXKEYS.COLLECTION.EXPENSIFY_CARD_CONTINUOUS_RECONCILIATION_CONNECTION}${effectiveDomainID}`);
     const [reconciliationBankAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.EXPENSIFY_CARD_RECONCILIATION_BANK_ACCOUNT_ID}${effectiveDomainID}`);
 
     const resolvedCardSettings = getCardSettings(cardSettings);
@@ -91,10 +91,11 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
     const connectionBankAccounts = getConnectionBankAccountsForReconciliation(policy?.connections, connectionName);
     const bankAccountTitle = connectionBankAccounts.find((account) => account.id === reconciliationBankAccountID)?.name ?? '';
 
-    const handleToggleContinuousReconciliation = (value: boolean) => {
+    const toggleReconciliation = async (value: boolean) => {
         if (!policyID) {
             return;
         }
+        const currentConnectionName = await Onyx.get(`${ONYXKEYS.COLLECTION.EXPENSIFY_CARD_CONTINUOUS_RECONCILIATION_CONNECTION}${effectiveDomainID}`);
         toggleContinuousReconciliation(effectiveDomainID, policyID, value, connectionName, currentConnectionName);
         if (value) {
             Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_RECONCILIATION_ACCOUNT_SETTINGS.path));
@@ -149,7 +150,7 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
                 shouldEnableMaxHeight
                 testID="CardReconciliationPage"
             >
-                <HeaderWithBackButton title={translate('workspace.accounting.cardReconciliation')} />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.accounting.cardReconciliation')} />
                 <ScrollView
                     contentContainerStyle={styles.pb5}
                     addBottomSafeAreaPadding
@@ -182,9 +183,10 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
                         subtitle={translate('workspace.accounting.saveHoursOnReconciliation')}
                         shouldPlaceSubtitleBelowSwitch
                         switchAccessibilityLabel={translate('workspace.accounting.continuousReconciliation')}
+                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CONTINUOUS_RECONCILIATION_SWITCH}
                         disabled={!autoSync}
                         isActive={!!continuousReconciliation}
-                        onToggle={handleToggleContinuousReconciliation}
+                        onToggle={toggleReconciliation}
                         wrapperStyle={styles.ph5}
                         pendingAction={continuousReconciliationPendingAction}
                     />
@@ -201,13 +203,14 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
                     )}
                     <OfflineWithFeedback pendingAction={continuousReconciliationPendingAction}>
                         {!!paymentBankAccountID && !!continuousReconciliation && (
-                            <MenuItemWithTopDescription
-                                style={styles.mt5}
-                                title={bankAccountTitle}
-                                description={translate('workspace.accounting.reconciliationAccount')}
-                                shouldShowRightIcon
-                                onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_RECONCILIATION_ACCOUNT_SETTINGS.path))}
-                            />
+                            <View style={styles.mt5}>
+                                <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CARD_RECONCILIATION_ACCOUNT}
+                                    name={translate('workspace.accounting.reconciliationAccount')}
+                                    value={bankAccountTitle}
+                                    onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_RECONCILIATION_ACCOUNT_SETTINGS.path))}
+                                />
+                            </View>
                         )}
                     </OfflineWithFeedback>
                 </ScrollView>

@@ -8,7 +8,7 @@ import type {ReadDirItem} from 'react-native-fs';
 import type * as RNKeyboardController from 'react-native-keyboard-controller';
 
 import 'react-native-gesture-handler/jestSetup';
-import type Animated from 'react-native-reanimated';
+import type * as Reanimated from 'react-native-reanimated';
 
 import {useMemo} from 'react';
 import 'setimmediate';
@@ -33,6 +33,20 @@ setupMockLegendList();
 
 // Polyfill necessary for Onyx.init in jest/setupAfterEnv.ts
 Object.assign(global, {TextDecoder, TextEncoder});
+
+// jsdom 20 has no AbortSignal.timeout. Expo SDK 57's runtime used to add it, but SDK 58 dropped that because React Native 0.88
+// ships its own AbortSignal, which Jest never installs since the preset mocks React Native's environment setup.
+if (!('timeout' in AbortSignal)) {
+    Object.defineProperty(AbortSignal, 'timeout', {
+        value(milliseconds: number): AbortSignal {
+            const controller = new AbortController();
+            setTimeout(() => controller.abort(new DOMException('The signal timed out.', 'TimeoutError')), milliseconds);
+            return controller.signal;
+        },
+        configurable: true,
+        writable: true,
+    });
+}
 
 // This mock is required as per setup instructions for react-navigation testing
 // https://reactnavigation.org/docs/testing/#mocking-native-modules
@@ -146,18 +160,24 @@ jest.mock('react-native-share', () => ({
     default: jest.fn(),
 }));
 
-jest.mock('react-native-reanimated', () => ({
-    ...jest.requireActual<typeof Animated>('react-native-reanimated/mock'),
-    createAnimatedPropAdapter: jest.fn,
-    // react-native-reanimated/mock leaves dispatchCommand out (see its own "ADD ME IF NEEDED" comment). forceClearInput
-    // (src/libs/ComponentUtils) dispatches it from a UI-thread worklet, so any test exercising that path needs it mocked.
-    dispatchCommand: jest.fn(),
-    useReducedMotion: jest.fn,
-    useScrollViewOffset: jest.fn(() => 0),
-    useAnimatedRef: jest.fn(() => jest.fn()),
-    LayoutAnimationConfig: ({children}: {children: React.ReactNode}) => children,
-    makeShareableCloneRecursive: jest.fn,
-}));
+jest.mock('react-native-reanimated', () => {
+    const reanimatedMock = jest.requireActual<typeof Reanimated>('react-native-reanimated/mock');
+    return {
+        ...reanimatedMock,
+        // The mock's makeMutable returns the raw value, so module-level shared values would have no get or set.
+        makeMutable: reanimatedMock.useSharedValue,
+        createAnimatedPropAdapter: jest.fn,
+        // react-native-reanimated/mock leaves dispatchCommand out (see its own "ADD ME IF NEEDED" comment). forceClearInput
+        // (src/libs/ComponentUtils) dispatches it from a UI-thread worklet, so any test exercising that path needs it mocked.
+        dispatchCommand: jest.fn(),
+        useReducedMotion: jest.fn,
+        useScrollViewOffset: jest.fn(() => 0),
+        // A real animated ref is callable and has observe, which useKeyboardDrivenScroll uses to listen to the scroll view's events
+        useAnimatedRef: jest.fn(() => Object.assign(jest.fn(), {observe: jest.fn()})),
+        LayoutAnimationConfig: ({children}: {children: React.ReactNode}) => children,
+        makeShareableCloneRecursive: jest.fn,
+    };
+});
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-return
 jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
@@ -165,13 +185,6 @@ jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock
 jest.mock('react-native-keyboard-controller', () => require<typeof RNKeyboardController>('react-native-keyboard-controller/jest'));
 
 jest.mock('react-native-app-logs', () => require<typeof RNAppLogs>('react-native-app-logs/jest'));
-
-jest.mock('@libs/scheduleOnLiveMarkdownRuntime', () => {
-    const scheduleOnLiveMarkdownRuntime = <Args extends unknown[], ReturnValue>(worklet: (...args: Args) => ReturnValue, ...args: Args): void => {
-        worklet(...args);
-    };
-    return scheduleOnLiveMarkdownRuntime;
-});
 
 jest.mock('@src/setup/telemetry', () => ({
     __esModule: true,
@@ -344,7 +357,7 @@ jest.mock('react-native-nitro-fetch', () => ({
     removeAllFromAutoprefetch: jest.fn(() => Promise.resolve()),
 }));
 
-jest.mock('@shopify/react-native-skia', () => ({
+jest.mock('react-native-skia', () => ({
     useFont: jest.fn(() => null),
     matchFont: jest.fn(() => null),
     listFontFamilies: jest.fn(() => []),
@@ -352,7 +365,6 @@ jest.mock('@shopify/react-native-skia', () => ({
 
 // The native tab bar icons are drawn with Skia's imperative API, which the mock above leaves out, so the tabs get no icons.
 jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer', () => jest.fn(() => undefined));
-jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useTabAvatarImage', () => jest.fn(() => undefined));
 
 jest.mock('@sbaiahmed1/react-native-biometrics', () => ({
     isSensorAvailable: jest.fn(() => Promise.resolve({available: false})),

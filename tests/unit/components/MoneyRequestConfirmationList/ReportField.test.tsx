@@ -6,6 +6,7 @@ import ReportField from '@components/MoneyRequestConfirmationList/sections/Repor
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
 import CONST from '@src/CONST';
+import type {IOUAction} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
@@ -74,12 +75,12 @@ const submittedReport: Report = {
     statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
 };
 
-const renderReportField = () =>
+const renderReportField = (action: IOUAction = CONST.IOU.ACTION.CREATE) =>
     render(
         <ConfirmationFieldsProvider
             transactionID={TRANSACTION_ID}
             reportID={CHAT_REPORT_ID}
-            action={CONST.IOU.ACTION.CREATE}
+            action={action}
             iouType={CONST.IOU.TYPE.SUBMIT}
         >
             <ReportField
@@ -87,7 +88,7 @@ const renderReportField = () =>
                 iouType={CONST.IOU.TYPE.SUBMIT}
                 reportID={CHAT_REPORT_ID}
                 reportActionID={undefined}
-                action={CONST.IOU.ACTION.CREATE}
+                action={action}
                 transactionID={TRANSACTION_ID}
                 isPerDiemRequest={false}
                 isPolicyExpenseChat
@@ -149,6 +150,42 @@ describe('ReportField', () => {
 
         // And the row stays editable, so the user can still pick the submitted report by hand
         expect(screen.getByText('iou.newReport')).toBeEnabled();
+    });
+
+    it('keeps the row editable after the user picks the only report, which is awaiting approval', async () => {
+        // Given the submitter only has a report awaiting approval, and the user picked it on the confirmation form
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, chatReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${SUBMITTED_REPORT_ID}`, submittedReport);
+        await givenExpense();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {reportID: SUBMITTED_REPORT_ID});
+        await waitForBatchedUpdates();
+
+        // When the confirmation form renders the report row
+        renderReportField();
+
+        // Then the row shows the picked report
+        await waitFor(() => {
+            expect(screen.getByText('Submitted report')).toBeOnTheScreen();
+        });
+
+        // And the row stays editable, so the user can switch back to a new report
+        expect(screen.getByText('Submitted report')).toBeEnabled();
+    });
+
+    it('keeps the row read-only when a tracked expense is moved and the only report is awaiting approval', async () => {
+        // Given the submitter only has a report awaiting approval, and they move a tracked expense from their self DM to the workspace
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, chatReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${SUBMITTED_REPORT_ID}`, submittedReport);
+        await givenExpense();
+
+        // When the confirmation form renders the report row for the move
+        renderReportField(CONST.IOU.ACTION.SUBMIT);
+
+        // Then the row says New report and is not editable, because the server only adds a tracked expense to an open report
+        await waitFor(() => {
+            expect(screen.getByText('iou.newReport')).toBeOnTheScreen();
+        });
+        expect(screen.getByText('iou.newReport')).toBeDisabled();
     });
 
     it('shows the newest open report rather than a newer report awaiting approval', async () => {

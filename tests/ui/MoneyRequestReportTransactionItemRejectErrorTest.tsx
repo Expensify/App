@@ -102,6 +102,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
                         <MoneyRequestReportTransactionItem
                             transactionID={transaction.transactionID}
                             reportOwnerLogin={undefined}
+                            policyID={report.policyID}
                             report={report}
                             policy={undefined}
                             isSelectionModeEnabled={false}
@@ -115,7 +116,6 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
                             taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
                             columns={[CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]}
                             shouldBeHighlighted={false}
-                            nonPersonalAndWorkspaceCards={{}}
                         />
                     </PortalProvider>
                 </ScreenWrapper>
@@ -141,6 +141,15 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
 
         // Then: Only the dismissible message is shown, so the row itself carries no duplicate of it
         expect(screen.getAllByText(translateLocal('iou.rejectReport.couldNotRejectExpense'))).toHaveLength(1);
+        expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+    });
+
+    it('should show an edit error once, not again inside the row', async () => {
+        // Given: An expense whose move to another report failed, so it carries a plain message error
+        await renderTransactionItem(buildTransaction({errors: {[ERROR_TIMESTAMP]: translateLocal('iou.error.genericEditFailureMessage')}}));
+
+        // Then: Only the dismissible message is shown, so the row's own red line does not repeat it
+        expect(screen.getAllByText(translateLocal('iou.error.genericEditFailureMessage'))).toHaveLength(1);
         expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
     });
 

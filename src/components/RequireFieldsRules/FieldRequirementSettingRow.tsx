@@ -26,7 +26,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {RequireFieldsRuleForm, RequireFieldsRuleSettingFieldKey} from '@src/types/form/RequireFieldsRuleForm';
 import type {PolicyCategory} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -65,18 +64,13 @@ function FieldRequirementSettingRow({
     const theme = useTheme();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Close', 'Lightbulb']);
-    const [dismissedProductTraining, dismissedProductTrainingMetadata] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING);
+    const [dismissedProductTraining] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING);
 
     const isCouplingDisabled = isRequireFieldsFieldCouplingDisabled(fieldKey, effectiveForm, category, touchedFields, isEditing, clearedFields);
     const couplingTooltipKey = getRequireFieldsFieldCouplingTooltipKey(fieldKey, effectiveForm, category, touchedFields, isEditing, clearedFields, couplingInteractionFields);
     const couplingTooltip = couplingTooltipKey ? translate(`workspace.rules.requireFieldsRule.${couplingTooltipKey}`) : undefined;
     const couplingTooltipName = couplingTooltipKey ? REQUIRE_FIELDS_COUPLING_TOOLTIP_NAMES[couplingTooltipKey] : undefined;
-    // Wait for the NVP so an already-dismissed tooltip doesn't flash before the dismissal arrives.
-    const shouldDisplayCouplingTooltip =
-        !!couplingTooltip &&
-        !!couplingTooltipName &&
-        !isLoadingOnyxValue(dismissedProductTrainingMetadata) &&
-        !isProductTrainingElementDismissed(couplingTooltipName, dismissedProductTraining);
+    const shouldDisplayCouplingTooltip = !!couplingTooltip && !!couplingTooltipName && !isProductTrainingElementDismissed(couplingTooltipName, dismissedProductTraining);
 
     const hideCouplingTooltip = (isDismissedUsingCloseButton = false) => {
         if (!couplingTooltipName) {
@@ -145,6 +139,7 @@ function FieldRequirementSettingRow({
                     isOn={setting === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE}
                     disabled={isDisabled}
                     accessibilityLabel={label}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_RULE_FIELD_TOGGLE}
                     onToggle={(isOn) => handleSelectSetting(isOn ? CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE : CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE)}
                 />
             )}

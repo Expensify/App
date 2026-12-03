@@ -1,6 +1,7 @@
 import AnchorForAttachmentsOnly from '@components/AnchorForAttachmentsOnly';
 import AnchorForCommentsOnly from '@components/AnchorForCommentsOnly';
 import * as HTMLEngineUtils from '@components/HTMLEngineProvider/htmlEngineUtils';
+import {useSession} from '@components/OnyxListItemProvider';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
@@ -18,6 +19,7 @@ import CONST from '@src/CONST';
 
 import type {StyleProp, TextStyle} from 'react-native';
 import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {Writable} from 'type-fest';
 
 import {Str} from 'expensify-common';
 import React, {useContext} from 'react';
@@ -36,6 +38,7 @@ function AnchorRenderer({tnode, style, key}: AnchorRendererProps) {
     const StyleUtils = useStyleUtils();
     const htmlAttribs = tnode.attributes;
     const {environmentURL} = useEnvironment();
+    const session = useSession();
     const {hovered, bind} = useHover();
     // An auth token is needed to download Expensify chat attachments. An edited comment comes back without the source
     // attribute, so the comment fragment restores the ID before this runs.
@@ -62,7 +65,7 @@ function AnchorRenderer({tnode, style, key}: AnchorRendererProps) {
     // The `styles.link` used by the non-comment link path above already handles this, but AnchorForCommentsOnly does not use it.
     const highContrastUnderlineStyle = theme.isHighContrast ? styles.underline : {};
 
-    const onLinkPress = internalNewExpensifyPath || internalExpensifyPath ? () => openLink(attrHref, environmentURL, isAttachment) : undefined;
+    const onLinkPress = internalNewExpensifyPath || internalExpensifyPath ? () => openLink(attrHref, environmentURL, isAttachment, session) : undefined;
 
     // The table row already navigates to this link's destination, so the cell shows the link text as plain content
     // rather than a second target styled as a link.
@@ -112,17 +115,19 @@ function AnchorRenderer({tnode, style, key}: AnchorRendererProps) {
 
         if (tnode.classes.includes('no-style-link')) {
             // If the link has a class of a no-style-link, we don't apply any styles
-            linkStyle = {...(style as TextStyle)};
-            delete linkStyle.color;
-            delete linkStyle.textDecorationLine;
-            delete linkStyle.textDecorationColor;
+            const noStyleLinkStyle: Writable<TextStyle> = {...(style as TextStyle)};
+            delete noStyleLinkStyle.color;
+            delete noStyleLinkStyle.textDecorationLine;
+            delete noStyleLinkStyle.textDecorationColor;
+            linkStyle = noStyleLinkStyle;
         }
 
         return (
             <TextLink
                 style={linkStyle}
-                onPress={() => openLink(attrHref, environmentURL, isAttachment)}
+                onPress={() => openLink(attrHref, environmentURL, isAttachment, session)}
                 suppressDefaultStyle
+                sentryLabel={CONST.SENTRY_LABEL.HTML_RENDERER.LINK}
             >
                 <TNodeChildrenRenderer tnode={tnode} />
             </TextLink>

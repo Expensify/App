@@ -831,6 +831,10 @@ export default {
         paddingBottom: '10%',
     },
 
+    gap0: {
+        gap: 0,
+    },
+
     gap1: {
         gap: 4,
     },
@@ -873,6 +877,10 @@ export default {
 
     gap96: {
         gap: 96,
+    },
+
+    rowGap1: {
+        rowGap: 4,
     },
 
     rowGap4: {

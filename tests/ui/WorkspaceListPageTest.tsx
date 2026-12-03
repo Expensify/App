@@ -52,48 +52,6 @@ describe('WorkspaceListPage', () => {
         jest.clearAllMocks();
     });
 
-    it('should not show new workspace button when the restrict creation policy in the group domain is enabled', async () => {
-        const TEST_DOMAIN = 'domain.com';
-        const TEST_SECURITY_GROUP_ID = 'test-id';
-        const TEST_POLICY_ID = 'test-policy-id';
-        const TEST_EMAIL = 'test@domain.com';
-        const TEST_ACCOUNT_ID = 1;
-
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {
-            [TEST_DOMAIN]: TEST_SECURITY_GROUP_ID,
-        });
-
-        await Onyx.set(`${ONYXKEYS.COLLECTION.SECURITY_GROUP}${TEST_SECURITY_GROUP_ID}`, {
-            enableRestrictedPolicyCreation: true,
-        });
-
-        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`, {
-            id: TEST_POLICY_ID,
-            name: 'Test Policy',
-            role: 'admin',
-        });
-
-        await Onyx.set(`${ONYXKEYS.SESSION}`, {
-            email: TEST_EMAIL,
-            accountID: TEST_ACCOUNT_ID,
-        });
-
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-            [TEST_ACCOUNT_ID]: {
-                login: TEST_EMAIL,
-                accountID: TEST_ACCOUNT_ID,
-                displayName: TEST_EMAIL,
-            },
-        });
-
-        renderPage();
-
-        await waitForBatchedUpdatesWithAct();
-
-        const newWorkspaceButton = screen.queryByAccessibilityHint('New');
-        expect(newWorkspaceButton).not.toBeOnTheScreen();
-    });
-
     it('should not show new workspace button when the restrict creation policy in the group domain is enabled and the restricting group is under the sharedNVP key', async () => {
         const TEST_DOMAIN = 'domain.com';
         const TEST_SECURITY_GROUP_ID = '123456';
@@ -143,16 +101,17 @@ describe('WorkspaceListPage', () => {
 
     it('should show new workspace button when the restrict creation policy in the group domain is disabled', async () => {
         const TEST_DOMAIN = 'domain.com';
-        const TEST_SECURITY_GROUP_ID = 'test-id';
+        const TEST_SECURITY_GROUP_ID = '123456';
+        const TEST_OWNER_ACCOUNT_ID = 42;
         const TEST_POLICY_ID = 'test-policy-id';
         const TEST_EMAIL = 'test@domain.com';
         const TEST_ACCOUNT_ID = 1;
 
         await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {
-            [TEST_DOMAIN]: TEST_SECURITY_GROUP_ID,
+            [TEST_DOMAIN]: {securityGroupID: TEST_SECURITY_GROUP_ID, ownerAccountID: TEST_OWNER_ACCOUNT_ID},
         });
 
-        await Onyx.set(`${ONYXKEYS.COLLECTION.SECURITY_GROUP}${TEST_SECURITY_GROUP_ID}`, {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${TEST_SECURITY_GROUP_ID}_${TEST_OWNER_ACCOUNT_ID}`, {
             enableRestrictedPolicyCreation: false,
         });
 
@@ -231,5 +190,50 @@ describe('WorkspaceListPage', () => {
 
         const newWorkspaceButton = screen.queryByAccessibilityHint('New');
         expect(newWorkspaceButton).toBeOnTheScreen();
+    });
+
+    it('should show the workspace status filter when the only workspace is an archived Submit workspace where the user is an Editor', async () => {
+        const TEST_POLICY_ID = 'submit-policy-id';
+
+        // Given the archive beta is enabled and the user's only workspace is an archived Submit workspace,
+        // where every member (the owner included) is locked to the Editor role
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`, {
+            id: TEST_POLICY_ID,
+            name: 'Submit Workspace',
+            type: CONST.POLICY.TYPE.SUBMIT,
+            role: CONST.POLICY.ROLE.EDITOR,
+            archivedDate: '2026-10-28 00:00:00.000',
+        });
+
+        // When the workspaces list renders
+        renderPage();
+
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the filter is offered, because a Submit Editor can manage the workspace like an Admin and so can browse it once archived
+        expect(screen.getByLabelText('Filters')).toBeOnTheScreen();
+    });
+
+    it('should not show the workspace status filter when the only archived workspace is one where the user is a regular member', async () => {
+        const TEST_POLICY_ID = 'collect-policy-id';
+
+        // Given the archive beta is enabled and the user's only workspace is an archived Collect workspace where they are a regular member
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`, {
+            id: TEST_POLICY_ID,
+            name: 'Collect Workspace',
+            type: CONST.POLICY.TYPE.TEAM,
+            role: CONST.POLICY.ROLE.USER,
+            archivedDate: '2026-10-28 00:00:00.000',
+        });
+
+        // When the workspaces list renders
+        renderPage();
+
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the filter is hidden, because only Admins, Auditors and Submit Editors can access archived workspaces
+        expect(screen.queryByLabelText('Filters')).not.toBeOnTheScreen();
     });
 });
