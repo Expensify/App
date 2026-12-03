@@ -845,12 +845,13 @@ diff --git a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmana
 index 09badce..a44c245 100644
 --- a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
 +++ b/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
-@@ -211,19 +211,52 @@ inline static CGFloat RCTEffectiveFontSizeMultiplierFromTextAttributes(const Tex
+@@ -211,20 +211,53 @@ inline static CGFloat RCTEffectiveFontSizeMultiplierFromTextAttributes(const Tex
          textAttributes.borderTopRightRadius.has_value() ||
          textAttributes.borderBottomLeftRadius.has_value() ||
          textAttributes.borderBottomRightRadius.has_value();
 -
--    if (textAttributes.backgroundColor || !isnan(textAttributes.opacity)) {
+-    // A clear background draws nothing, but TextKit still computes and fills its rects on every draw.
+-    if (textAttributes.backgroundColor && textAttributes.backgroundColor != clearColor()) {
 -      UIColor *bgColor = RCTEffectiveBackgroundColorFromTextAttributes(textAttributes);
 -      if (hasAnyRadius) {
 -        // Store color alongside radii and skip NSBackgroundColorAttributeName so
@@ -868,8 +869,9 @@ index 09badce..a44c245 100644
 +        textAttributes.borderLeftColor;
 +    const bool useCustomDraw = hasAnyRadius || hasAnyBorderWidth || hasBorderColor;
 +
-+    if (textAttributes.backgroundColor || !isnan(textAttributes.opacity) || useCustomDraw) {
-+      const bool hasBackground = textAttributes.backgroundColor || !isnan(textAttributes.opacity);
++    // A clear background draws nothing, but TextKit still computes and fills its rects on every draw.
++    const bool hasBackground = textAttributes.backgroundColor && textAttributes.backgroundColor != clearColor();
++    if (hasBackground || useCustomDraw) {
 +      UIColor *bgColor = hasBackground
 +          ? RCTEffectiveBackgroundColorFromTextAttributes(textAttributes)
 +          : [UIColor clearColor];
