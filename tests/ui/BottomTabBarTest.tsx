@@ -330,19 +330,21 @@ describe('DebugTabView', () => {
             expect(StyleSheet.flatten(placeholder?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
         });
 
-        it('does not reserve bottom space for the top-anchored Account banner', () => {
+        it('does not reserve bottom space for the top-anchored Account banner', async () => {
             // Given a wide Account tab with a contact method error
             setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
 
-            // When the bottom placeholder is rendered
+            // When the real banner and the bottom placeholder are rendered
             renderWithNavigation(
                 <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabView selectedTab={NAVIGATION_TABS.SETTINGS} />
                     <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.SETTINGS} />
                 </NavigatorTabBarVisibleContext.Provider>,
             );
 
-            // Then no invisible bottom banner leaves a gap
-            expect(screen.queryByText("There's a problem with a contact method", {includeHiddenElements: true})).toBeNull();
+            // Then the banner shows, but no invisible bottom copy leaves a gap
+            expect(await screen.findByTestId('DebugTabView')).toBeOnTheScreen();
+            expect(screen.getAllByText("There's a problem with a contact method", {includeHiddenElements: true})).toHaveLength(1);
         });
 
         it('positions at sidebar width for settings tab', async () => {
