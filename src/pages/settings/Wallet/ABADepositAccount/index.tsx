@@ -22,7 +22,7 @@ function ABADepositAccountPage({route}: ABADepositAccountPageProps) {
     return (
         <ABADepositDetails
             onBackButtonPress={() => Navigation.goBack()}
-            onSuccess={() => Navigation.navigate(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute(CONST.ABA_DEPOSIT_ACCOUNT.SUB_PAGE_NAMES.SUCCESS))}
+            onSuccess={() => Navigation.navigate(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute(CONST.ABA_DEPOSIT_ACCOUNT.SUB_PAGE_NAMES.SUCCESS), {forceReplace: true})}
         />
     );
 }
