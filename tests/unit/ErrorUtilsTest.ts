@@ -223,4 +223,29 @@ describe('ErrorUtils', () => {
             expect(ErrorUtils.isTranslationKeyError(errorValue)).toBe(true);
         });
     });
+
+    describe('getErrorCode', () => {
+        test('returns the code of a native module error without its message', () => {
+            // Given an error rejected by a native module, whose message names the file it failed on
+            const error = Object.assign(new Error("ENOENT: no such file or directory, open '/data/user/0/com.expensify.chat/files/Expensify/receipt.pdf'"), {code: 'ENOENT'});
+
+            // When its code is read
+            const code = ErrorUtils.getErrorCode(error);
+
+            // Then only the code comes back, so a log of it holds no file name
+            expect(code).toBe('ENOENT');
+        });
+
+        test('returns undefined when there is no code to read', () => {
+            // Given errors that carry no code, a plain Error and a thrown string
+            const plainError = new Error('Something failed');
+            const thrownString = 'Something failed';
+
+            // When their codes are read
+            const codes = [ErrorUtils.getErrorCode(plainError), ErrorUtils.getErrorCode(thrownString)];
+
+            // Then neither has one, so callers log nothing rather than the message
+            expect(codes).toEqual([undefined, undefined]);
+        });
+    });
 });

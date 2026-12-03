@@ -17,10 +17,12 @@ import {
     getApproverChainKey,
     getApproversFromImportedApprovers,
     getDefaultFlaggedSubmittersOutsideWorkflow,
+    getMembersApprovalWorkflowRuleEntries,
     getNonMemberApproverError,
     getWorkflowMemberEmails,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
+    isOverLimitAmountBelowPreviousApprover,
     mergeApprovalWorkflowRulesDiffs,
     mergeWorkflowMembersWithAvailableMembers,
     reconcileApprovalWorkflowRulesForCreate,
@@ -496,6 +498,44 @@ function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow,
     updatePolicyDefaultApprover(approvalWorkflow, policy);
 }
 
+type RemoveApprovalWorkflowForksParams = {
+    /** Workflow whose employee settings fork some reports away from it, as shown, with its forks */
+    approvalWorkflow: ApprovalWorkflow;
+    policy: OnyxEntry<Policy>;
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Remove every fork of a workflow by saving it as approval workflow rules, which send each report along the approvers
+ * shown. The employee settings that forked the reports stay as they are, since other workflows can still go through them.
+ */
+function removeApprovalWorkflowForks({approvalWorkflow, policy, rules}: RemoveApprovalWorkflowForksParams) {
+    updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow: approvalWorkflow, policy, rules});
+}
+
+type ClearApprovalWorkflowRulesErrorsParams = {
+    /** Members of the workflow whose failed rules save is dismissed */
+    members: Member[];
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Dismiss the error of a failed save of the rules that route a workflow's members. A rule that failed to be added never
+ * reached the server, so it's removed, and the members go back to the routing they had.
+ */
+function clearApprovalWorkflowRulesErrors({members, rules}: ClearApprovalWorkflowRulesErrorsParams) {
+    for (const [ruleKey, rule] of getMembersApprovalWorkflowRuleEntries(members, rules)) {
+        if (isEmptyObject(rule.errors)) {
+            continue;
+        }
+        if (rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
+            Onyx.set(ruleKey, null);
+            continue;
+        }
+        Onyx.merge(ruleKey, {errors: null});
+    }
+}
+
 type BuildReturnToDefaultWorkflowDiffParams = {
     /** The workflow these members are leaving, because it is deleted or they are taken out of it, listing only them. */
     approvalWorkflow: ApprovalWorkflow;
@@ -660,7 +700,12 @@ function importApprovalWorkflowRules({policy, rules, members, addedMemberEmails,
 
 /** Set the members of the approval workflow that is currently edited */
 function setApprovalWorkflowMembers(members: Member[]) {
-    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {members, errors: null});
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {members, pendingInviteMembers: null, errors: null});
+}
+
+/** Stage a selection for invitation confirmation without changing the parent editor's accepted members. */
+function setApprovalWorkflowPendingInviteMembers(members: Member[] | null) {
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {pendingInviteMembers: members});
 }
 
 /**
@@ -866,12 +911,8 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
             errors[`approver-${approverIndex}`] = nonMemberApproverError;
         }
 
-        // Without approval workflow rules, an approver sends reports on to a single over-limit approver, over a single amount,
-        // so optional over-limit approvers in a row only work with amounts that go up. Rules keep to it too, so a workflow saves
-        // the same way either way.
-        const overLimitAmount = approver?.overLimitAmount;
         const previousOverLimitAmount = approverIndex > 0 ? approvalWorkflow.approvers.at(approverIndex - 1)?.overLimitAmount : undefined;
-        if (overLimitAmount !== undefined && previousOverLimitAmount !== undefined && overLimitAmount < previousOverLimitAmount) {
+        if (isOverLimitAmountBelowPreviousApprover(approver?.overLimitAmount, previousOverLimitAmount)) {
             errors[`approver-${approverIndex}`] = 'workflowsPage.overLimitAmountBelowPreviousApprover';
         }
     }
@@ -893,10 +934,13 @@ export {
     createApprovalWorkflowRules,
     importApprovalWorkflowRules,
     removeApprovalWorkflowRules,
+    removeApprovalWorkflowForks,
+    clearApprovalWorkflowRulesErrors,
     updateApprovalWorkflow,
     updateApprovalWorkflowRules,
     removeApprovalWorkflow,
     setApprovalWorkflowMembers,
+    setApprovalWorkflowPendingInviteMembers,
     setApprovalWorkflowApprover,
     setApprovalWorkflow,
     selectApprovalWorkflowForEdit,
