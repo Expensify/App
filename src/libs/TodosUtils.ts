@@ -1,6 +1,17 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccountList, PersonalDetailsList, Policy, Report, ReportActions, ReportMetadata, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
+import type {
+    BankAccountList,
+    PersonalDetailsList,
+    Policy,
+    Report,
+    ReportActions,
+    ReportMetadata,
+    ReportNameValuePairs,
+    Rule,
+    ApprovalRulesByPolicyIDDerivedValue,
+    Transaction,
+} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -45,8 +56,8 @@ type CreateTodosReportsAndTransactionsParams = {
     /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
     areTransactionsLoaded: boolean;
 
-    /** Every approval workflow rule, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
-    rules: OnyxCollection<Rule>;
+    /** The workspace approval workflow rules grouped by policy ID - the submit predicate uses them to resolve rule-based approvers */
+    approvalRulesByPolicyID: OnyxEntry<ApprovalRulesByPolicyIDDerivedValue>;
 };
 
 /**
@@ -106,8 +117,8 @@ type TodoBucketContext = {
     /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
     areTransactionsLoaded: boolean;
 
-    /** Every approval workflow rule, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
-    rules: OnyxCollection<Rule>;
+    /** The approval workflow rules of the report's workspace, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
+    approvalRules: OnyxCollection<Rule>;
 };
 
 /**
@@ -126,7 +137,7 @@ function buildTodoBucketContext(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rules,
+        approvalRulesByPolicyID,
     }: CreateTodosReportsAndTransactionsParams,
 ): TodoBucketContext {
     const reportTransactions = transactionsByReportID[report.reportID] ?? [];
@@ -147,7 +158,7 @@ function buildTodoBucketContext(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rules,
+        approvalRules: report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined,
     };
 }
 
@@ -173,9 +184,10 @@ function reportMatchesTodoBucket(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rules,
+        approvalRules,
     }: TodoBucketContext,
 ): boolean {
+    // The submit, approve, and pay buckets check the held expenses before their action check, because the context already holds those values, while the action checks loop over the expenses
     switch (searchKey) {
         case CONST.SEARCH.SEARCH_KEYS.SUBMIT:
             if (report.ownerAccountID !== currentUserAccountID || !canSubmitOwnReportOnPolicy(policy, login)) {
@@ -189,11 +201,12 @@ function reportMatchesTodoBucket(
             }
 
             // isSubmitAction also allows workflow approvers to submit on the owner's behalf; the to-do only nudges the owner.
-            return isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, rules, policy, undefined, login, currentUserAccountID) && !allExpensesHeld;
+            return !allExpensesHeld && isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, approvalRules, policy, undefined, login, currentUserAccountID);
         case CONST.SEARCH.SEARCH_KEYS.APPROVE:
-            return isApproveAction(report, reportTransactions, currentUserAccountID, reportMetadata, policy) && (!allExpensesHeld || currentUserPlacedHold);
+            return (!allExpensesHeld || currentUserPlacedHold) && isApproveAction(report, reportTransactions, currentUserAccountID, reportMetadata, policy);
         case CONST.SEARCH.SEARCH_KEYS.PAY:
             return (
+                (!allExpensesHeld || currentUserPlacedHold) &&
                 isPrimaryPayAction({
                     report,
                     reportTransactions,
@@ -206,8 +219,7 @@ function reportMatchesTodoBucket(
                     // payable, so keep it in the pay to-do to match the server's action:pay results.
                     isSecondaryAction: true,
                 }) &&
-                !isPayOptional(report, reportTransactions) &&
-                (!allExpensesHeld || currentUserPlacedHold)
+                !isPayOptional(report, reportTransactions)
             );
         case CONST.SEARCH.SEARCH_KEYS.EXPORT: {
             const reportActions = Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`] ?? []);

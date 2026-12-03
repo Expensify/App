@@ -34,20 +34,12 @@ const NO_INDICATOR: IndicatorStatusMock = {status: undefined, indicatorColor: un
 const REVIEW_REQUIRED: IndicatorStatusMock = {status: 'review-required', indicatorColor: 'red'};
 
 const mockNavigateToInbox = jest.fn();
-const mockNavigateToSearch = jest.fn();
 const mockNavigateToInsights = jest.fn();
 const mockNavigateToWorkspaces = jest.fn();
 let mockInboxIndicator = NO_INDICATOR;
 let mockWorkspacesIndicator = NO_INDICATOR;
-let mockSearchKey: string | undefined;
-
-jest.mock('@components/Search/SearchContext', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@components/Search/SearchContext'),
-    useSearchQueryContext: () => ({currentSearchKey: mockSearchKey}),
-}));
 
 jest.mock('@components/Navigation/NavigationTabBar/useWideInboxNavigation', () => () => mockNavigateToInbox);
-jest.mock('@components/Navigation/NavigationTabBar/useSearchTabNavigation', () => () => mockNavigateToSearch);
 jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => () => mockNavigateToInsights);
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateToWorkspaces);
 jest.mock('@hooks/useInboxTabIndicatorStatus', () => () => mockInboxIndicator);
@@ -71,16 +63,21 @@ jest.mock('@components/Navigation/FlatNavigationBar/FlatNavCreateButton', () => 
     return null;
 });
 let mockPeekSurface: PeekSurfaceContextValue | undefined;
-// Reads the peek hold from the same context a saved search's menu does, and still draws the real subnav.
-jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSpendSubnav', () => (props: Record<string, unknown>) => {
+type MockSpendSectionsProps = {
+    isSearchSelected: boolean;
+    isVisuallyCollapsed: boolean;
+};
+let mockSpendSectionsProps: MockSpendSectionsProps | undefined;
+// The section rows are tested in FlatNavSpendSectionsTest. The mock keeps their props and the peek hold a saved search menu uses.
+jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSpendSections', () => (props: MockSpendSectionsProps) => {
     // The factory is hoisted above the imports, so it loads what it needs itself.
-    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
-    const {useContext, createElement} = require('react');
+    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+    const {useContext} = require('react');
     const PeekSurfaceContext = require('@components/Navigation/PeekSurfaceContext').default;
-    const RealSpendSubnav = jest.requireActual('@components/Navigation/FlatNavigationBar/FlatNavSpendSubnav').default;
     mockPeekSurface = useContext(PeekSurfaceContext);
-    return createElement(RealSpendSubnav, props);
     /* eslint-enable */
+    mockSpendSectionsProps = props;
+    return null;
 });
 let mockIsElementHovered = false;
 let mockIsFocusMovingInside = false;
@@ -185,6 +182,7 @@ describe('FlatNavigationBar', () => {
         mockCreateButtonProps = undefined;
         mockSupportalItemProps = undefined;
         mockPeekSurface = undefined;
+        mockSpendSectionsProps = undefined;
         mockIsElementHovered = false;
         mockIsFocusMovingInside = false;
         mockHasKeyboardFocusInside = false;
@@ -194,7 +192,6 @@ describe('FlatNavigationBar', () => {
         mockIsAccountAreaHoverNative = undefined;
         mockInboxIndicator = NO_INDICATOR;
         mockWorkspacesIndicator = NO_INDICATOR;
-        mockSearchKey = undefined;
         setIsSearchTabHovered(false);
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'user@example.com'});
@@ -210,15 +207,13 @@ describe('FlatNavigationBar', () => {
         renderBar(NAVIGATION_TABS.HOME);
         await waitForBatchedUpdatesWithAct();
 
-        // When every row other than Home is pressed
+        // When every row other than Home and the Spend sections is pressed
         fireEvent.press(getRow('Inbox'));
-        fireEvent.press(getRow('Spend'));
         fireEvent.press(getRow('Insights'));
         fireEvent.press(getRow('Workspaces'));
 
         // Then each row reuses its tab's navigation, so the bar navigates exactly as the icon bar does today
         expect(mockNavigateToInbox).toHaveBeenCalledTimes(1);
-        expect(mockNavigateToSearch).toHaveBeenCalledTimes(1);
         expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
         expect(mockNavigateToWorkspaces).toHaveBeenCalledTimes(1);
     });
@@ -226,7 +221,6 @@ describe('FlatNavigationBar', () => {
     it.each([
         [NAVIGATION_TABS.HOME, 'Home'],
         [NAVIGATION_TABS.INBOX, 'Inbox'],
-        [NAVIGATION_TABS.SEARCH, 'Spend'],
         [NAVIGATION_TABS.INSIGHTS, 'Insights'],
         [NAVIGATION_TABS.WORKSPACES, 'Workspaces'],
         [NAVIGATION_TABS.SETTINGS, 'Account, My settings'],
@@ -243,27 +237,11 @@ describe('FlatNavigationBar', () => {
         expect(getRow(rowName)).toBeSelected();
     });
 
-    it('reports the pointer resting on the Spend row', async () => {
-        // Given the bar on the Home tab
-        renderBar(NAVIGATION_TABS.HOME);
-        await waitForBatchedUpdatesWithAct();
-
-        // When the pointer moves onto the Spend row
-        fireEvent(getRow('Spend'), 'hoverIn');
-
-        // Then the preloaded Spend tab hears about it, so it can catch up on skipped updates before the click, as with the icon bar
-        expect(getIsSearchTabHovered()).toBe(true);
-
-        // And when the pointer leaves, it can freeze again
-        fireEvent(getRow('Spend'), 'hoverOut');
-        expect(getIsSearchTabHovered()).toBe(false);
-    });
-
     it('drops the Spend hover when the bar goes away while hovered', async () => {
-        // Given the pointer rests on the Spend row
+        // Given the pointer rests on a section row, which the preloaded Spend tab heard about
         const {unmount} = renderBar(NAVIGATION_TABS.HOME);
         await waitForBatchedUpdatesWithAct();
-        fireEvent(getRow('Spend'), 'hoverIn');
+        setIsSearchTabHovered(true);
 
         // When the bar unmounts with no hover out, e.g. on a switch to the narrow layout
         unmount();
@@ -404,19 +382,17 @@ describe('FlatNavigationBar', () => {
         });
 
         it('keeps every row reachable by its name while collapsed', async () => {
-            // Given a collapsed bar with the Inbox flagged for review
+            // Given the Inbox flagged for review
             mockInboxIndicator = REVIEW_REQUIRED;
+
+            // When the bar renders collapsed
             await Onyx.set(ONYXKEYS.NVP_SEARCH_SIDEBAR, {isCollapsed: true});
             renderBar(NAVIGATION_TABS.HOME);
             await waitForBatchedUpdatesWithAct();
 
-            // When the rows are read and one is pressed
-            fireEvent.press(getRow('Spend'));
-
-            // Then the labels are still the rows' accessible names, since only their drawing fades, and a press still navigates
+            // Then the labels are still the rows' accessible names, since only their drawing fades
             expect(getRow(`Inbox. ${REVIEW_REQUIRED_SUFFIX}`)).toBeOnTheScreen();
             expect(getRow('Workspaces')).toBeOnTheScreen();
-            expect(mockNavigateToSearch).toHaveBeenCalledTimes(1);
             expect(screen.getAllByTestId('FlatNavItemStatusIndicator')).toHaveLength(1);
         });
 
@@ -956,96 +932,51 @@ describe('FlatNavigationBar', () => {
         });
     });
 
-    describe('Spend subnav', () => {
-        function getSubnav() {
-            return screen.getByTestId('FlatNavSubnav', {
-                includeHiddenElements: true,
-            });
-        }
-
-        it.each([NAVIGATION_TABS.HOME, NAVIGATION_TABS.INBOX, NAVIGATION_TABS.INSIGHTS])('has no subnav on the %s tab', async (selectedTab) => {
+    describe('Spend sections', () => {
+        it.each([NAVIGATION_TABS.HOME, NAVIGATION_TABS.INBOX, NAVIGATION_TABS.INSIGHTS])('tells the sections that Search is not on screen on the %s tab', async (selectedTab) => {
             // Given the bar on a tab other than Spend
             // When the bar renders
             renderBar(selectedTab);
             await waitForBatchedUpdatesWithAct();
 
-            // Then the Spend searches are not there, so other tabs stay short and none of their data is read
-            expect(screen.queryByTestId('FlatNavSubnav', {includeHiddenElements: true})).toBeNull();
+            // Then the sections know, so none of them is selected and none reads the data behind its subnav
+            expect(mockSpendSectionsProps?.isSearchSelected).toBe(false);
         });
 
-        it('shows the subnav on the Spend tab', async () => {
+        it('replaces the Spend row with the sections on the Spend tab', async () => {
             // Given the bar on the Spend tab
             // When the bar renders
             renderBar(NAVIGATION_TABS.SEARCH);
             await waitForBatchedUpdatesWithAct();
 
-            // Then the Spend searches are listed under the Spend row and can be reached
-            expect(getSubnav().props.accessibilityElementsHidden).toBe(false);
-            expect(getSubnav().props.pointerEvents).toBe('auto');
+            // Then the sections own the selection, so the bar has no Spend row and selects none of its own rows
+            expect(mockSpendSectionsProps?.isSearchSelected).toBe(true);
+            expect(screen.queryByRole(CONST.ROLE.TAB, {name: 'Spend'})).toBeNull();
+            expect(screen.queryAllByRole(CONST.ROLE.TAB, {selected: true})).toHaveLength(0);
         });
 
-        it('hides the subnav while the bar is a rail', async () => {
-            // Given a collapsed bar on the Spend tab
-            await Onyx.set(ONYXKEYS.NVP_SEARCH_SIDEBAR, {isCollapsed: true});
-
-            // When the bar renders
-            renderBar(NAVIGATION_TABS.SEARCH);
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the rail has no room for the subnav, so it is closed
-            expect(getSubnav().props.accessibilityElementsHidden).toBe(true);
-        });
-
-        it('shows the subnav while a collapsed bar peeks and hides it again after the peek', async () => {
-            // Given a collapsed bar on the Spend tab
+        it('tells the sections when the bar is a rail, when it peeks and when the peek ends', async () => {
+            // Given a collapsed bar on the Spend tab, whose rail has no room for a subnav
             await Onyx.set(ONYXKEYS.NVP_SEARCH_SIDEBAR, {isCollapsed: true});
             renderBar(NAVIGATION_TABS.SEARCH);
             await waitForBatchedUpdatesWithAct();
+            expect(mockSpendSectionsProps?.isVisuallyCollapsed).toBe(true);
 
             // When the pointer moves onto the rows
             act(() => {
                 mockInnerHoverIn?.();
             });
 
-            // Then the bar widens over the page and the subnav shows with the labels, so every search is one click away
-            expect(getSubnav().props.accessibilityElementsHidden).toBe(false);
+            // Then the bar widens over the page and the sections get their room back, so every search is one click away
+            expect(mockSpendSectionsProps?.isVisuallyCollapsed).toBe(false);
 
             // When the pointer leaves the bar
             act(() => {
                 mockOuterHoverOut?.();
             });
 
-            // Then the subnav closes with the rest of the labels
-            expect(getSubnav().props.accessibilityElementsHidden).toBe(true);
-        });
-
-        it('navigates to the search when a subnav row is pressed', async () => {
-            // Given the bar on the Spend tab
-            renderBar(NAVIGATION_TABS.SEARCH);
-            await waitForBatchedUpdatesWithAct();
-
-            // When a subnav row is pressed
-            fireEvent.press(within(getSubnav()).getByText('Expenses'));
-
-            // Then it delegates navigation to open the corresponding search
-            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: 'type:expense sortBy:date sortOrder:desc', searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
-        });
-
-        it('highlights the active search item in the subnav', async () => {
-            // Given the Spend tab on screen with the Expenses search active
-            mockSearchKey = CONST.SEARCH.SEARCH_KEYS.EXPENSES;
-
-            // When the bar renders
-            renderBar(NAVIGATION_TABS.SEARCH);
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the Expenses row is marked as selected
-            const expensesRow = within(getSubnav()).getByRole(CONST.ROLE.TAB, {name: 'Expenses'});
-            expect(expensesRow.props.accessibilityState.selected).toBe(true);
-
-            // And other rows are not selected
-            const reportsRow = within(getSubnav()).getByRole(CONST.ROLE.TAB, {name: 'Reports'});
-            expect(reportsRow.props.accessibilityState.selected).toBe(false);
+            // Then the sections close with the rest of the labels
+            expect(mockSpendSectionsProps?.isVisuallyCollapsed).toBe(true);
         });
     });
 

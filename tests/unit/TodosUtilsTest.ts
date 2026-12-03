@@ -3,6 +3,7 @@ import {getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
 import createTodosReportsAndTransactions, {buildTransactionsByReportID, getTodoReportsForSearchKey, getTodosReportsAndTransactions, peekTodosReportsAndTransactions} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
+import * as ReportPrimaryActionUtils from '@src/libs/ReportPrimaryActionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {Connections} from '@src/types/onyx/Policy';
@@ -131,7 +132,7 @@ const baseParams = {
     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
     login: CURRENT_USER_EMAIL,
     areTransactionsLoaded: true,
-    rules: undefined,
+    approvalRulesByPolicyID: undefined,
 };
 
 describe('TodosUtils', () => {
@@ -407,6 +408,29 @@ describe('TodosUtils', () => {
                 const result = createTodosReportsAndTransactions(params);
 
                 expect(result.reportsToSubmit).toEqual([]);
+            });
+
+            it.each([
+                {
+                    searchKey: CONST.SEARCH.SEARCH_KEYS.SUBMIT,
+                    actionCheck: 'isSubmitAction' as const,
+                    buildReport: () => createMockReport('held_submit_other', {ownerAccountID: CURRENT_USER_ACCOUNT_ID}),
+                },
+                {searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE, actionCheck: 'isApproveAction' as const, buildReport: approveReport},
+                {searchKey: CONST.SEARCH.SEARCH_KEYS.PAY, actionCheck: 'isPrimaryPayAction' as const, buildReport: payReport},
+            ])('skips $actionCheck for an all-held report when another user placed the hold', async ({searchKey, actionCheck, buildReport}) => {
+                // Given an all-held report whose hold another user placed, so the held check alone keeps it out of the to-do
+                const {params, transactionThreadReportID} = buildParams(buildReport());
+                await seedHoldAction(transactionThreadReportID, OTHER_USER_ACCOUNT_ID);
+                const actionCheckSpy = jest.spyOn(ReportPrimaryActionUtils, actionCheck);
+
+                // When the to-do bucket is classified
+                const result = getTodoReportsForSearchKey(searchKey, params);
+
+                // Then the report stays out of the to-do, and the action check, which loops over the expenses, never runs
+                expect(result.reports).toEqual([]);
+                expect(actionCheckSpy).not.toHaveBeenCalled();
+                actionCheckSpy.mockRestore();
             });
         });
 

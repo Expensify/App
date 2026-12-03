@@ -14,7 +14,6 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React, {useEffect} from 'react';
 
@@ -25,18 +24,9 @@ type EnableTravelProps = PlatformStackScreenProps<TravelNavigatorParamList, type
 function EnableTravel({route}: EnableTravelProps) {
     const {policyID} = route.params;
     const policy = usePolicy(policyID);
-    const [privatePersonalDetails, privatePersonalDetailsMetadata] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
-    const [account, accountMetadata] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [travelProvisioning, travelProvisioningMetadata] = useOnyx(ONYXKEYS.TRAVEL_PROVISIONING);
-
-    // travelProvisioning's loading metadata only gates mid-flow mounts (URL already has a subPage), not the
-    // flow-entry mount. Entry mounts recompute and overwrite the persisted step list anyway, and gating them on
-    // an optional session key with no guaranteed write could stick them on the loading indicator. Mid-flow the
-    // gate is required: steps like tax ID and domain selector merge into TRAVEL_PROVISIONING in the same tick as
-    // the forward navigation, and useOnyx treats a first connection with a pending merge on the key as
-    // "loading" (value undefined). Without the gate, the new mount would freeze a freshly recomputed — and
-    // wrong — step list and persist it over the real one, shrinking the stepper mid-flow.
-    const isMidFlowMount = !!route.params.subPage;
+    const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
+    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [travelProvisioning] = useOnyx(ONYXKEYS.TRAVEL_PROVISIONING);
     const isUserValidated = account?.validated ?? false;
 
     // Verify account is a gate in front of the whole stepper, not a numbered step in it: redirect there first
@@ -45,14 +35,14 @@ function EnableTravel({route}: EnableTravelProps) {
     // validation. setTravelProvisioningNextStep tells VerifyAccountPage where to forward-navigate back to once
     // validated, which re-triggers the redirect-to-first-step logic in EnableTravelContent.
     useEffect(() => {
-        if (isLoadingOnyxValue(accountMetadata) || isUserValidated) {
+        if (isUserValidated) {
             return;
         }
         setTravelProvisioningNextStep(ROUTES.TRAVEL_ENABLE.getRoute(policyID));
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_VERIFY_ACCOUNT.getRoute(policyID)), {forceReplace: true});
-    }, [isUserValidated, accountMetadata, policyID]);
+    }, [isUserValidated, policyID]);
 
-    if (isLoadingOnyxValue(privatePersonalDetailsMetadata, accountMetadata) || !isUserValidated || (isMidFlowMount && isLoadingOnyxValue(travelProvisioningMetadata))) {
+    if (!isUserValidated) {
         return <FullScreenLoadingIndicator />;
     }
 
