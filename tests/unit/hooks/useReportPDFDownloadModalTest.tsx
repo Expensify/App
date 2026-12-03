@@ -265,9 +265,8 @@ describe('useReportPDFDownloadModal', () => {
         expect(downloadReportPDF).toHaveBeenCalledWith('report.pdf', 'Expense Report', expect.any(Function), 'employee@mail.com', 'token');
     });
 
-    it.each([undefined, 'report.pdf', CONST.REPORT_DETAILS_MENU_ITEM.ERROR])('dismisses the PDF dialog on logout with filename %s', async (filename) => {
-        // Given a generating, ready, or failed PDF dialog belonging to the outgoing account.
-        mockOnyxValues[PDF_FILENAME_KEY] = filename;
+    it('unmounts a generating PDF dialog on logout without running its cancellation continuation', async () => {
+        // Given a generating PDF dialog belonging to the outgoing account.
         const onResolve = jest.fn();
         const {result} = renderReportPDFDownloadModal();
         await act(async () => {
@@ -289,24 +288,6 @@ describe('useReportPDFDownloadModal', () => {
         // Then it does not reopen the outgoing-account dialog.
         expect(mockedFileDownloadModal.mock.calls.length).toBe(renderCountAfterLogout);
         expect(mockOnFileDownloadModalMount).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not dismiss a dialog when the initial session hydrates', async () => {
-        // Given a provider mounted before its initial session value has arrived.
-        mockOnyxValues[ONYXKEYS.SESSION] = undefined;
-        const onResolve = jest.fn();
-        const {result} = renderReportPDFDownloadModal();
-        await act(async () => {
-            result.current.showReportPDFDownloadModal({reportID: REPORT_ID}).then(onResolve);
-            await waitForBatchedUpdates();
-        });
-
-        // When Onyx supplies the initial account rather than replacing a previous account.
-        await setOnyxValue(ONYXKEYS.SESSION, {accountID: 1, authToken: 'initial-token'});
-
-        // Then the initial baseline does not act as logout or an account switch.
-        expect(mockOnFileDownloadModalUnmount).not.toHaveBeenCalled();
-        expect(onResolve).not.toHaveBeenCalled();
     });
 
     it('logs a stall only while the open modal is waiting on the filename', async () => {

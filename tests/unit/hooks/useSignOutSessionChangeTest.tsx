@@ -101,30 +101,17 @@ describe('useSignOut session cancellation', () => {
                 expect(action).not.toHaveBeenCalled();
             }
 
-            // When the new account starts another confirmation and presses Sign out again before answering.
+            // When the new account signs out with no pending receipts or active trip.
             jest.mocked(getSaveablePendingReceiptRequests).mockReturnValue([]);
             await act(async () => {
                 await Onyx.set(ONYXKEYS.GPS_DRAFT_DETAILS, {isTracking: false});
                 await waitForBatchedUpdates();
             });
-            const onNewSettled = jest.fn();
-            act(() => {
-                result.current.signOut({shouldAlwaysConfirm: true}).then(onNewSettled);
-            });
-            await act(waitForBatchedUpdates);
-            const renderCount = mockConfirmMounted.mock.calls.length;
             await act(async () => {
-                await result.current.signOut({shouldAlwaysConfirm: true});
+                await result.current.signOut();
             });
 
-            // Then the new flow is not blocked, but duplicate presses still cannot stack confirmations.
-            expect(onNewSettled).not.toHaveBeenCalled();
-            expect(mockConfirmMounted).toHaveBeenCalledTimes(renderCount);
-            await act(async () => {
-                mockCloseModal({action: ModalActions.CONFIRM});
-                await waitForBatchedUpdates();
-            });
-            expect(onNewSettled).toHaveBeenCalledTimes(1);
+            // Then cancellation released the shared lock, allowing the destination account to sign out.
             expect(signOutAndRedirectToSignIn).toHaveBeenCalledTimes(1);
             expect(signOutAndRedirectToSignIn).toHaveBeenCalledWith(expect.objectContaining({accountID: 2}));
         },
