@@ -13,7 +13,6 @@ type UsePermissions = Partial<Record<Exclude<PermissionKey, 'isBetaEnabled'>, bo
     isBetaEnabled: (beta: Beta) => boolean;
     isBetaEnabledOrUnknown: (beta: Beta) => boolean | undefined;
 };
-let permissionKey: PermissionKey;
 
 export default function usePermissions(): UsePermissions {
     const betas = useContext(BetasContext);
@@ -26,11 +25,12 @@ export default function usePermissions(): UsePermissions {
             isBetaEnabled: (beta: Beta) => Permissions.isBetaEnabled(beta, betas ?? undefined, betaConfiguration ?? undefined, betaOverrides ?? undefined, environment),
 
             // Prefer isBetaEnabled. This exists for the consumers that must tell "off" apart from "not loaded yet",
-            // currently the inactive vendor violation and the approval mode next steps, reached from many components
+            // currently the inactive vendor violation, the approval mode next steps and the experience cookie repair
             isBetaEnabledOrUnknown: (beta: Beta) =>
                 betas === undefined ? undefined : Permissions.isBetaEnabled(beta, betas ?? undefined, betaConfiguration ?? undefined, betaOverrides ?? undefined, environment),
         };
 
+        let permissionKey: PermissionKey;
         for (permissionKey in Permissions) {
             if (permissionKey !== 'isBetaEnabled') {
                 const checkerFunction = Permissions[permissionKey];
