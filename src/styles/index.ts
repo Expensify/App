@@ -2175,19 +2175,6 @@ const staticStyles = (theme: ThemeColors) =>
             boxShadow: theme.shadow,
         },
 
-        // The view of a button in the vertical bar. UIKit pads it above and below, so it is shorter than the button by that
-        // padding: the button spills into it and two buttons keep the same gap they have when they float.
-        verticalBarItem: {
-            width: variables.iosVerticalBarItemSize,
-            height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
-        },
-
-        // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
-        verticalBarItemButton: {
-            width: variables.iosVerticalBarItemSize,
-            height: variables.iosVerticalBarItemSize,
-        },
-
         floatingActionButtonSmall: {
             width: variables.componentSizeNormal,
             height: variables.componentSizeNormal,

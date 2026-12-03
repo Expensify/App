@@ -8,11 +8,9 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-import type {FloatingCameraButtonProps} from './BaseFloatingCameraButton';
-
 import BaseFloatingCameraButton from './BaseFloatingCameraButton';
 
-function FloatingCameraButton({style, buttonStyle}: FloatingCameraButtonProps) {
+function FloatingCameraButton() {
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Camera', 'ReceiptPlus']);
     const styles = useThemeStyles();
     const isInLandscapeMode = useIsInLandscapeMode();
@@ -21,8 +19,7 @@ function FloatingCameraButton({style, buttonStyle}: FloatingCameraButtonProps) {
     return (
         <BaseFloatingCameraButton
             icon={icon}
-            style={style ?? [styles.floatingCameraButton, isInLandscapeMode && styles.floatingCameraButtonLandscape]}
-            buttonStyle={buttonStyle}
+            style={isInLandscapeMode && styles.floatingCameraButtonLandscape}
         />
     );
 }

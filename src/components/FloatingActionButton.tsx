@@ -11,7 +11,7 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, ForwardedRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
-import type {GestureResponderEvent, Role, StyleProp, Text as TextType, View as ViewType, ViewStyle} from 'react-native';
+import type {GestureResponderEvent, Role, Text as TextType, View as ViewType} from 'react-native';
 
 import React, {useEffect, useRef} from 'react';
 import Animated, {Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
@@ -35,13 +35,10 @@ type FloatingActionButtonProps = WithRequiredSentryLabel & {
     isActive: boolean;
     accessibilityLabel: string;
     role: Role;
-
-    /** Styles for the round button itself, for a place that draws it at another size */
-    buttonStyle?: StyleProp<ViewStyle>;
     ref?: ForwardedRef<HTMLDivElement | ComponentRef<typeof ViewType> | ComponentRef<typeof TextType>>;
 };
 
-function FloatingActionButton({onPress, onLongPress, isActive, accessibilityLabel, role, buttonStyle, ref, sentryLabel}: FloatingActionButtonProps) {
+function FloatingActionButton({onPress, onLongPress, isActive, accessibilityLabel, role, ref, sentryLabel}: FloatingActionButtonProps) {
     const {buttonDefaultBG, buttonHoveredBG, icon} = useTheme();
     const styles = useThemeStyles();
     const borderRadius = styles.floatingActionButton.borderRadius;
@@ -126,7 +123,6 @@ function FloatingActionButton({onPress, onLongPress, isActive, accessibilityLabe
                                 {borderRadius},
                                 isLHBVisible && styles.floatingActionButtonSmall,
                                 shouldUseGlass && styles.floatingActionButtonGlass,
-                                buttonStyle,
                                 animatedStyle,
                             ]}
                             testID="fab-animated-container"
