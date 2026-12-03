@@ -7,6 +7,7 @@ import Accessibility from '@libs/Accessibility';
 import {playHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
+import {useNavigation, useRoute} from '@react-navigation/native';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -33,6 +34,8 @@ type HomeTodoReportNavigationProps = {
 
 function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: HomeTodoReportNavigationProps) {
     const styles = useThemeStyles();
+    const route = useRoute();
+    const navigation = useNavigation();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
     const availableReportIDs = useAvailableHomeTodoReportIDs(reportID, reportIDs);
     const currentIndex = availableReportIDs.indexOf(reportID);
@@ -41,7 +44,9 @@ function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: Home
         if (!nextReportID) {
             return;
         }
-        playHomeTodoContentSwap(direction, () => openReportInPlace(nextReportID), isReduceMotionEnabled);
+        // The report is targeted directly because another screen may be focused by the time the exit ends.
+        const navigatorKey = navigation.getState()?.key;
+        playHomeTodoContentSwap(route.key, direction, () => openReportInPlace(nextReportID, route.key, navigatorKey), isReduceMotionEnabled);
     };
 
     if (currentIndex === -1 || availableReportIDs.length < 2) {

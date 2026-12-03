@@ -1,6 +1,7 @@
 import {easing} from '@components/Modal/ReanimatedModal/utils';
 
 import Accessibility from '@libs/Accessibility';
+import {resetHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
 import {finishHomeTodoReportTransition, homeTodoPanelOpacity, homeTodoPanelTranslateX, registerHomeTodoReportTransition, resetHomeTodoReportTransition} from '@libs/HomeTodoReportTransition';
 
 import CONST from '@src/CONST';
@@ -59,6 +60,7 @@ function useHomeTodoReportTransition(routeKey: string, reportID: string | undefi
             clearTimeout(enterFallbackTimeoutRef.current);
             // The panel is shared by every RHP screen, so it must not stay hidden when this screen goes away mid-swap.
             resetHomeTodoReportTransition(routeKey);
+            resetHomeTodoContentSwap(routeKey);
         };
     }, [routeKey, offset]);
 

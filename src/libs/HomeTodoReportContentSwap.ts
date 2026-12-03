@@ -19,8 +19,8 @@ const homeTodoContentOpacity = makeMutable(1);
 /** Horizontal offset of the report content, moved only while the arrows swap reports */
 const homeTodoContentTranslateX = makeMutable(0);
 
-/** 1 when the user pressed next, -1 when they pressed previous, undefined when no swap is playing */
-let activeDirection: 1 | -1 | undefined;
+/** The report screen whose swap is moving the content right now */
+let activeRouteKey: string | undefined;
 let isEnterPending = false;
 let enterFallbackTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -28,7 +28,7 @@ const contentMovingListeners = new Set<() => void>();
 
 /** Whether a swap is moving the content, so the report view applies the content values only then */
 function isHomeTodoContentMoving() {
-    return activeDirection !== undefined;
+    return activeRouteKey !== undefined;
 }
 
 function subscribeToHomeTodoContentMoving(listener: () => void) {
@@ -38,9 +38,9 @@ function subscribeToHomeTodoContentMoving(listener: () => void) {
     };
 }
 
-function setActiveDirection(direction: 1 | -1 | undefined) {
+function setActiveRouteKey(routeKey: string | undefined) {
     const wasMoving = isHomeTodoContentMoving();
-    activeDirection = direction;
+    activeRouteKey = routeKey;
     if (wasMoving === isHomeTodoContentMoving()) {
         return;
     }
@@ -53,7 +53,7 @@ function finishContentSwap() {
     if (isEnterPending) {
         return;
     }
-    setActiveDirection(undefined);
+    setActiveRouteKey(undefined);
 }
 
 /** Moves the next report in, once the report view renders it */
@@ -75,24 +75,58 @@ function playHomeTodoContentEnter() {
     );
 }
 
-/** Fades the current report content out toward `direction`, shows the next report, then lets it move in */
-function playHomeTodoContentSwap(direction: 1 | -1, showNextReport: () => void, isReduceMotionEnabled: boolean) {
+function showNextReportAfterExit(routeKey: string, enterOffset: number, showNextReport: () => void) {
+    // The screen went away during the exit, so it must not open another report.
+    if (activeRouteKey !== routeKey) {
+        return;
+    }
+    homeTodoContentTranslateX.set(enterOffset);
+    isEnterPending = true;
+    clearTimeout(enterFallbackTimeout);
+    // Shows the content again even if the report view never renders a new report, so it cannot stay hidden.
+    enterFallbackTimeout = setTimeout(playHomeTodoContentEnter, ENTER_FALLBACK_DELAY);
+    showNextReport();
+}
+
+/**
+ * Fades the content of the report screen with `routeKey` out toward `direction`, shows the next report, then lets it
+ * move in
+ */
+function playHomeTodoContentSwap(routeKey: string, direction: 1 | -1, showNextReport: () => void, isReduceMotionEnabled: boolean) {
     const offset = isReduceMotionEnabled ? 0 : CONTENT_OFFSET;
     isEnterPending = false;
     clearTimeout(enterFallbackTimeout);
-    setActiveDirection(direction);
+    setActiveRouteKey(routeKey);
     homeTodoContentTranslateX.set(withTiming(-direction * offset, {duration: CONTENT_EXIT_DURATION, easing}));
     homeTodoContentOpacity.set(
-        withTiming(0, {duration: CONTENT_EXIT_DURATION, easing}, () =>
-            scheduleOnRN(() => {
-                homeTodoContentTranslateX.set(direction * offset);
-                isEnterPending = true;
-                // Shows the content again even if the report view never renders a new report, so it cannot stay hidden.
-                enterFallbackTimeout = setTimeout(playHomeTodoContentEnter, ENTER_FALLBACK_DELAY);
-                showNextReport();
-            }),
-        ),
+        withTiming(0, {duration: CONTENT_EXIT_DURATION, easing}, (finished) => {
+            // A next arrow press or the screen going away cancels this exit, and it now owns the content.
+            if (!finished) {
+                return;
+            }
+            scheduleOnRN(showNextReportAfterExit, routeKey, direction * offset, showNextReport);
+        }),
     );
 }
 
-export {playHomeTodoContentSwap, playHomeTodoContentEnter, isHomeTodoContentMoving, subscribeToHomeTodoContentMoving, homeTodoContentOpacity, homeTodoContentTranslateX};
+/** Puts the content back in view when the report screen with `routeKey` goes away mid-swap */
+function resetHomeTodoContentSwap(routeKey: string) {
+    if (activeRouteKey !== routeKey) {
+        return;
+    }
+    isEnterPending = false;
+    clearTimeout(enterFallbackTimeout);
+    setActiveRouteKey(undefined);
+    homeTodoContentOpacity.set(1);
+    homeTodoContentTranslateX.set(0);
+}
+
+export {
+    playHomeTodoContentSwap,
+    playHomeTodoContentEnter,
+    resetHomeTodoContentSwap,
+    isHomeTodoContentMoving,
+    subscribeToHomeTodoContentMoving,
+    homeTodoContentOpacity,
+    homeTodoContentTranslateX,
+};
