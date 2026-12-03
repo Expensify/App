@@ -13,7 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {normalizeBSB} from '@libs/BankAccountUtils';
+import {getABABankDetailsErrors, normalizeBSB} from '@libs/BankAccountUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import {clearCreateWithdrawalABAAccount, createWithdrawalABAAccount} from '@userActions/BankAccounts';
@@ -63,17 +63,12 @@ function ABAWithdrawalDetails({policyID, onBackButtonPress, onSuccess}: ABAWithd
     }, [isSuccess, onSuccess]);
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM> => {
-        const errors = getFieldRequiredErrors(values, REQUIRED_FIELDS, translate);
-        const bsbNumber = values[INPUT_IDS.BSB_NUMBER];
-        const accountNumber = values[INPUT_IDS.ACCOUNT_NUMBER];
+        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM> = {
+            ...getFieldRequiredErrors(values, REQUIRED_FIELDS, translate),
+            ...getABABankDetailsErrors(values[INPUT_IDS.BSB_NUMBER], values[INPUT_IDS.ACCOUNT_NUMBER], translate),
+        };
         const bankUserIdentificationNumber = values[INPUT_IDS.BANK_USER_IDENTIFICATION_NUMBER];
 
-        if (bsbNumber && !CONST.BANK_ACCOUNT.REGEX.AU_BSB_NUMBER.test(bsbNumber)) {
-            errors[INPUT_IDS.BSB_NUMBER] = translate('abaWithdrawalDetailsStep.error.bsbNumber');
-        }
-        if (accountNumber && !CONST.BANK_ACCOUNT.REGEX.AU_ACCOUNT_NUMBER.test(accountNumber)) {
-            errors[INPUT_IDS.ACCOUNT_NUMBER] = translate('bankAccount.error.accountNumber');
-        }
         if (bankUserIdentificationNumber && !CONST.BANK_ACCOUNT.REGEX.AU_BANK_USER_IDENTIFICATION_NUMBER.test(bankUserIdentificationNumber)) {
             errors[INPUT_IDS.BANK_USER_IDENTIFICATION_NUMBER] = translate('abaWithdrawalDetailsStep.error.bankUserIdentificationNumber');
         }
