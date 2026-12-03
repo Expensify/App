@@ -55,4 +55,3 @@ function markHomeTodoReviewActionUndone(reportID: string) {
 }
 
 export {subscribeToHomeTodoReviewPause, getHomeTodoReviewPause, pauseHomeTodoReview, resumeHomeTodoReview, markHomeTodoReviewActionUndone};
-export type {HomeTodoReviewPause};
