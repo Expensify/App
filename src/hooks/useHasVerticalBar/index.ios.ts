@@ -1,6 +1,9 @@
-import useVerticalBarEdge from '@hooks/useVerticalBarEdge';
+import {VERTICAL_BAR_EDGE, WindowBarsNitroModule} from '@expensify/nitro-utils';
+import {useSyncExternalStore} from 'react';
 
-import {VERTICAL_BAR_EDGE} from '@expensify/nitro-utils';
+const subscribe = (onChange: () => void) => WindowBarsNitroModule.addChangeListener(onChange);
+
+const getHasVerticalBar = () => WindowBarsNitroModule.verticalBarEdge !== VERTICAL_BAR_EDGE.UNSPECIFIED;
 
 /**
  * Whether the window has a vertical bar: the column a foldable iPhone gives the status bar, the tab bar and the bar items
@@ -8,7 +11,7 @@ import {VERTICAL_BAR_EDGE} from '@expensify/nitro-utils';
  * is the side safe area inset of that edge.
  */
 function useHasVerticalBar(): boolean {
-    return useVerticalBarEdge() !== VERTICAL_BAR_EDGE.UNSPECIFIED;
+    return useSyncExternalStore(subscribe, getHasVerticalBar, getHasVerticalBar);
 }
 
 export default useHasVerticalBar;
