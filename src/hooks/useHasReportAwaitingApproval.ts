@@ -2,11 +2,21 @@ import {getTodoReportsForSearchKey} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {ApprovalRulesByPolicyIDDerivedValue, Policy, Report, ReportMetadata, Transaction} from '@src/types/onyx';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import {useState} from 'react';
 // We need direct access to useOnyx from react-native-onyx to avoid reading search snapshots instead of live report data
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx} from 'react-native-onyx';
+
+// While idle, every write to a collection selects the same `undefined`, so Onyx skips the re-render.
+const idleReportsSelector = (): OnyxCollection<Report> => undefined;
+const idleTransactionsSelector = (): OnyxCollection<Transaction> => undefined;
+const idlePoliciesSelector = (): OnyxCollection<Policy> => undefined;
+const idleReportMetadataSelector = (): OnyxCollection<ReportMetadata> => undefined;
+const idleApprovalRulesSelector = (): ApprovalRulesByPolicyIDDerivedValue | undefined => undefined;
 
 /**
  * Lightweight check for whether the current user has at least one expense report awaiting their approval.
@@ -16,18 +26,37 @@ import {useOnyx} from 'react-native-onyx';
  * recompute on the frequent report-action / NVP writes the full to-do classification listens to.
  *
  * Pass `shouldWatchForApprovals: false` (e.g. an unfocused screen) to freeze the result: while off it skips the
- * classification and returns the last computed value, so it stops recomputing on background Onyx writes.
+ * classification and returns the last computed value, so it stops recomputing on background Onyx writes. Writes to the
+ * collections still re-render the consumer.
+ *
+ * Also pass `shouldStayIdleWhileNotWatching: true` for an always mounted consumer that does not need the flag while not
+ * watching. It then never classifies and writes to the collections stop re-rendering it, until it watches again.
  */
-function useHasReportAwaitingApproval(shouldWatchForApprovals = true): boolean {
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allTransactions, transactionsMetadata] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allReportMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA);
+function useHasReportAwaitingApproval(shouldWatchForApprovals = true, shouldStayIdleWhileNotWatching = false): boolean {
+    const isIdle = shouldStayIdleWhileNotWatching && !shouldWatchForApprovals;
+
+    // Switching a selector on and off is safe: `useOnyx` re-selects from the current snapshot in the same render.
+    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+        selector: isIdle ? idleReportsSelector : undefined,
+    });
+    const [allTransactions, transactionsMetadata] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: isIdle ? idleTransactionsSelector : undefined});
+    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: isIdle ? idlePoliciesSelector : undefined,
+    });
+    const [allReportMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA, {
+        selector: isIdle ? idleReportMetadataSelector : undefined,
+    });
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {
+        selector: isIdle ? idleApprovalRulesSelector : undefined,
+    });
 
     // Holds the last computed result so a frozen (inactive) consumer can keep returning it without recomputing.
     const [frozen, setFrozen] = useState<boolean | null>(null);
+
+    if (isIdle) {
+        return frozen ?? false;
+    }
 
     // While frozen, reuse the last captured result and skip the classification below.
     if (!shouldWatchForApprovals && frozen !== null) {
@@ -47,7 +76,7 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true): boolean {
         currentUserAccountID,
         login: '',
         areTransactionsLoaded: transactionsMetadata.status === 'loaded',
-        rules,
+        approvalRulesByPolicyID,
     });
     const hasReportAwaitingApproval = reports.length > 0;
 

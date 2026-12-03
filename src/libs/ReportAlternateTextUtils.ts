@@ -198,10 +198,13 @@ import {
     isReimbursementQueuedAction,
     isRenamedAction,
     isReportActionVisible,
+    isReportActionVisibleAsLastAction,
     isReportPreviewAction,
+    isSplitBillAction,
     isTagModificationAction,
     isTaskAction,
     isThreadParentMessage,
+    isTrackExpenseAction,
     isUnapprovedAction,
     wasActionTakenByCurrentUser,
     withDEWRoutedActionsArray,
@@ -244,7 +247,7 @@ import {
     isDM,
     isDeprecatedGroupDM,
     isDomainRoom,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isGroupChat as isGroupChatUtil,
     isInvoiceRoom,
     isMoneyRequestReport as reportUtilsIsMoneyRequestReport,
@@ -456,6 +459,36 @@ function getActorDetailsWithActionName(
     };
 }
 
+/**
+ * Returns the IDs of the transactions the chat preview line needs for split and track actions.
+ * Their transaction isn't part of the chat, so the caller has to pass it into getReportAlternateText.
+ * The ID comes from the last visible action, the one the preview renders. The newest action can be a different one,
+ * for example a deleted comment or one that is pending delete.
+ */
+function getSplitAndTrackTransactionIDs(
+    reportOptions: Array<{item: Report; private_isArchived?: boolean}>,
+    sortedActions: Record<string, ReportAction[]> | undefined,
+    visibleReportActionsData: VisibleReportActionsDerivedValue = {},
+): string[] {
+    const transactionIDs: string[] = [];
+    for (const {item: report, private_isArchived: isReportArchived} of reportOptions) {
+        const actions = sortedActions?.[report.reportID];
+        if (!actions?.length) {
+            continue;
+        }
+        const canUserPerformWrite = canUserPerformWriteAction(report, isReportArchived);
+        const lastVisibleAction = actions.find((action) => isReportActionVisibleAsLastAction(action, canUserPerformWrite, visibleReportActionsData, report.reportID));
+        if (!isSplitBillAction(lastVisibleAction) && !isTrackExpenseAction(lastVisibleAction)) {
+            continue;
+        }
+        const transactionID = getOriginalMessage(lastVisibleAction)?.IOUTransactionID;
+        if (transactionID) {
+            transactionIDs.push(transactionID);
+        }
+    }
+    return transactionIDs;
+}
+
 function getLastActorDisplayNameFromLastVisibleActions(
     report: OnyxEntry<Report>,
     lastActorDetails: Partial<PersonalDetails> | null,
@@ -636,10 +669,11 @@ function getLastMessageTextForReport({
         const lastIOUMoneyReportAction =
             iouReportID && iouReportActions ? getLatestVisibleMoneyRequestAction(iouReportID, canPerformWrite, iouReportActions, visibleReportActionsForIOUReport) : undefined;
 
-        // For workspace chats, use the report title
-        if (reportUtilsIsPolicyExpenseChat(report) && !isEmptyObject(iouReport)) {
-            const reportName = reportAttributesDerived?.[iouReport.reportID]?.reportName ?? '';
-            lastMessageTextFromReport = formatReportLastMessageText(reportName);
+        const derivedReportName = iouReportID ? reportAttributesDerived?.[iouReportID]?.reportName : undefined;
+        // The invoice card can show the stored title before the derived name is ready.
+        const invoiceReportName = isInvoiceRoom(report) ? getReportName(iouReport ?? undefined, derivedReportName) : '';
+        if (invoiceReportName || (reportUtilsIsPolicyExpenseChat(report) && !isEmptyObject(iouReport))) {
+            lastMessageTextFromReport = formatReportLastMessageText(invoiceReportName || derivedReportName || '');
         } else {
             const reportPreviewMessage = getReportPreviewMessage(
                 translate,
@@ -823,7 +857,7 @@ function getLastMessageTextForReport({
     } else if (isInviteOrRemovedAction(lastReportAction)) {
         lastMessageTextFromReport = getRoomChangeLogMessage(translate, lastReportAction);
     } else if (isRenamedAction(lastReportAction)) {
-        lastMessageTextFromReport = getRenamedAction(translate, lastReportAction, isExpenseReport(report));
+        lastMessageTextFromReport = getRenamedAction(translate, lastReportAction, isExpenseOrBillReport(report));
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION)) {
         lastMessageTextFromReport = getDeletedTransactionMessage(translate, lastReportAction, convertToDisplayString);
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION)) {
@@ -1014,9 +1048,9 @@ function getLastMessageTextForReport({
             lastMessageTextFromReport = translate('iou.receiptScanning', {count: scanningTransactions.length});
         } else if (report?.transactionCount && report?.transactionCount > 0 && report?.currency) {
             const latestVisibleMoneyRequestAction = getLatestVisibleMoneyRequestAction(reportID, canUserPerformWrite, sortedActions?.[reportID], visibleReportActionsDataParam);
-            if (isExpenseReport(report) && latestVisibleMoneyRequestAction) {
+            if (isExpenseOrBillReport(report) && latestVisibleMoneyRequestAction) {
                 lastMessageTextFromReport = getExpenseReportPreviewText(report, latestVisibleMoneyRequestAction, translate, transactions, convertToDisplayString);
-            } else if (!isExpenseReport(report)) {
+            } else if (!isExpenseOrBillReport(report)) {
                 lastMessageTextFromReport = lastVisibleMessage?.lastMessageText;
             } else if (!isCreatedAction(lastReportAction)) {
                 lastMessageTextFromReport =
@@ -1305,7 +1339,7 @@ function getReportAlternateText({
     const isThreadReport = isChatThread(report);
     const isTaskReportFlag = isTaskReport(report);
     const isAllowedToComment = canUserPerformWriteAction(report, isReportArchived);
-    const isExpense = isExpenseReport(report);
+    const isExpense = isExpenseOrBillReport(report);
     const reportMetadata = reportMetadataParam ?? getReportMetadata(report.reportID);
     // eslint-disable-next-line @typescript-eslint/no-deprecated
     const resolvedOneTransactionThreadReportID = oneTransactionThreadReportID ?? deprecatedCachedOneTransactionThreadReportIDs[report.reportID];
@@ -1798,6 +1832,7 @@ export {
     getExpensifyCardFromReportAction,
     getLastActorDisplayName,
     getLastActorDisplayNameFromLastVisibleActions,
+    getSplitAndTrackTransactionIDs,
     getLastMessageTextForReport,
     getReportAlternateText,
     getWelcomeMessage,

@@ -19,6 +19,8 @@ import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
+
 // The last GetInsights request sent for each dashboard key, so a slower, older response can't replace the tag levels a newer one stored
 const latestTagLevelsRequestIDs = new Map<string, string>();
 
@@ -34,11 +36,16 @@ function requestInsights<TKey extends OnyxKey>(
     jsonQuery: string,
     key: `${typeof ONYXKEYS.COLLECTION.INSIGHTS | typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${string}`,
     onyxData: OnyxData<TKey>,
+    snapshotHashes: number[],
 ): Promise<Response<TKey> | undefined> {
+    trackSearchSnapshotAccess(snapshotHashes);
+
     return waitForWrites(command).then(() =>
         // API.read() hides the response code and network rejections, which are needed to tell backend errors from failed requests, same as Search
         makeRequestWithSideEffects(command, {jsonQuery}, onyxData)
             .then((result) => {
+                // The response rewrites the snapshots, so they need an access record even if they were evicted mid-flight
+                trackSearchSnapshotAccess(snapshotHashes);
                 if (!result || result.jsonCode === CONST.JSON_CODE.SUCCESS) {
                     return result ?? undefined;
                 }
@@ -127,7 +134,7 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
     const responseTagLevelsKey = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboard}_${hash}` as const;
     const requestedAt = Date.now();
     latestTagLevelsRequestIDs.set(responseTagLevelsKey, requestID);
-    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, key, {optimisticData, successData, failureData}).then((response) => {
+    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, key, {optimisticData, successData, failureData}, snapshotHashes).then((response) => {
         if (!response || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
             return;
         }
@@ -175,7 +182,7 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
         },
     ];
 
-    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, successData, failureData});
+    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
 }
 
 function setInsightsFilters(searchKey: InsightsSearchKey, query: SearchQueryString) {
