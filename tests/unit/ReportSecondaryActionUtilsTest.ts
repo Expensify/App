@@ -7101,6 +7101,77 @@ describe('getSecondaryTransactionThreadActions', () => {
             expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
             hasOnlyNonReimbursableTransactionsSpy.mockRestore();
         });
+
+        describe('reportActions threading', () => {
+            // A submitter who is not an admin can split only while the report awaits its first approver, which the forward check decides
+            const memberPolicy = createMock<Policy>({
+                ...adminPolicy,
+                role: CONST.POLICY.ROLE.USER,
+                employeeList: {[EMPLOYEE_EMAIL]: {email: EMPLOYEE_EMAIL, role: CONST.POLICY.ROLE.USER, submitsTo: MANAGER_EMAIL}},
+            });
+            const submittedAction = createMock<ReportAction>({reportActionID: 'SUBMITTED_ACTION_ID', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2025-01-02 10:00:00'});
+            const forwardedAction = createMock<ReportAction>({reportActionID: 'FORWARDED_ACTION_ID', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2025-01-02 11:00:00'});
+
+            beforeEach(async () => {
+                // The forward check compares the login the report submits to with the manager's, which it reads from the personal details store
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MANAGER_ACCOUNT_ID]: {accountID: MANAGER_ACCOUNT_ID, login: MANAGER_EMAIL}});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, memberPolicy);
+            });
+
+            it('lets the submitter split when the passed report actions show no forward, even though the cached ones do', async () => {
+                // Given cached actions that already hold a forward after the submit, while the caller's list stops at the submit
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                    [submittedAction.reportActionID]: submittedAction,
+                    [forwardedAction.reportActionID]: forwardedAction,
+                });
+                const checkSplit = (reportActions?: ReportAction[]) =>
+                    isSplitAction(
+                        submittedReport,
+                        [submittedTransaction],
+                        createMock<Transaction>({}),
+                        EMPLOYEE_EMAIL,
+                        EMPLOYEE_ACCOUNT_ID,
+                        {},
+                        EMPLOYEE_EMAIL,
+                        memberPolicy,
+                        undefined,
+                        reportActions,
+                    );
+
+                // When the split check gets the caller's list, Then the submitter can split, because the report still awaits its first approver there
+                expect(checkSplit([submittedAction])).toBe(true);
+
+                // And a caller that leaves the list out still reads the cache, where the forward hides the split
+                expect(checkSplit()).toBe(false);
+            });
+
+            it('hides Split in the transaction thread when the parent report actions show a forward that the cache does not have yet', async () => {
+                // Given cached actions that stop at the submit, while the parent report actions the thread holds include the forward after it
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[submittedAction.reportActionID]: submittedAction});
+
+                const getThreadActions = (parentReportActions: ReportAction[]) =>
+                    getSecondaryTransactionThreadActions({
+                        currentUserLogin: EMPLOYEE_EMAIL,
+                        currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                        parentReport: submittedReport,
+                        parentReportOwnerLogin: EMPLOYEE_EMAIL,
+                        parentReportActions: Object.fromEntries(parentReportActions.map((action) => [action.reportActionID, action])),
+                        reportTransaction: submittedTransaction,
+                        reportAction: undefined,
+                        originalTransaction: createMock<Transaction>({}),
+                        policy: memberPolicy,
+                        isChatReportArchived: false,
+                        rules: {},
+                        cardList: undefined,
+                    });
+
+                // When the thread's secondary actions are built from the parent history the thread holds,
+                // Then Split is offered while that history stops at the submit, and hidden once it holds the forward the cache lacks,
+                // because the split check reads the same parent history as the delete check
+                expect(getThreadActions([submittedAction])).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
+                expect(getThreadActions([submittedAction, forwardedAction])).not.toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
+            });
+        });
     });
 
     describe('isMergeAction', () => {

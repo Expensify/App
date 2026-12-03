@@ -596,6 +596,8 @@ function useSelectedTransactionsActions({
                 getLoginByAccountID(report?.ownerAccountID, personalDetails),
                 policy,
                 parentReport,
+                // The paginated `reportActions` prop can miss the report's latest forward, so the split check reads its combined history like the delete check
+                getCombinedReportActions(report?.reportID),
             );
 
         if (canSplitTransaction) {

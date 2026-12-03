@@ -171,6 +171,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             getLoginByAccountID(currentReport?.ownerAccountID, personalDetails),
             effectivePolicy,
             parentReport,
+            allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentReport?.reportID}`],
         );
 
     const transactionDetails: Partial<TransactionDetails> = getTransactionDetails(transaction, effectivePolicy, true) ?? {};
