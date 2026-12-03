@@ -10299,6 +10299,12 @@ ${reportName}`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `已移除 ${fieldType} 报告字段“${fieldName}”`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `已将“禁止自我审批”更新为“${newValue === 'true' ? '已启用' : '已禁用'}”（之前为“${oldValue === 'true' ? '已启用' : '已禁用'}”）`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `将每月两次的报告提交安排中的第二次提交日期设置为“${newValue}”`;
+            }
+            return `将每月两次的报告提交安排中的第二次提交日期更新为“${newValue}”（之前为“${oldValue}”）`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `将月度报告提交日期设置为“${newValue}”`;

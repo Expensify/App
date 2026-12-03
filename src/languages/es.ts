@@ -10790,6 +10790,12 @@ ${reportName}`,
         removedMaxExpenseAge: (oldValue) => `eliminó la antigüedad máxima del gasto (anteriormente "${oldValue}" días)`,
         updateDefaultBillable: (oldValue, newValue) => `actualizó "Volver a facturar gastos a clientes" a "${newValue}" (previamente "${oldValue}")`,
         updateDefaultReimbursable: (oldValue, newValue) => `actualizó "Valor predeterminado para gastos en efectivo" a "${newValue}" (previamente "${oldValue}")`,
+        updateSecondSemiMonthlyOffset: (oldValue, newValue) => {
+            if (!oldValue) {
+                return `establecer la segunda fecha de envío del informe semimensual a "${newValue}"`;
+            }
+            return `actualizar la segunda fecha de envío del informe semimensual a "${newValue}" (previamente "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue, newValue) => {
             if (!oldValue) {
                 return `establecer la fecha de envío del informe mensual a "${newValue}"`;

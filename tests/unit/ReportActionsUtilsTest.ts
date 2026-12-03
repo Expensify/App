@@ -5950,6 +5950,67 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getWorkspaceUpdateFieldMessage', () => {
+        it.each([
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: undefined,
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 'lastDayOfMonth',
+                newValue: '20',
+                expected: 'updated the second semi-monthly report submission date to "20th" (previously "Last day of the month")',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 20,
+                newValue: 'lastBusinessDayOfMonth',
+                expected: 'updated the second semi-monthly report submission date to "Last business day of the month" (previously "20th")',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'establecer la segunda fecha de envío del informe semimensual a "Último día del mes"',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: 'lastDayOfMonth',
+                newValue: 20,
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'actualizar la segunda fecha de envío del informe semimensual a "20º" (previamente "Último día del mes")',
+            },
+        ])('localizes the second submission date in $locale from $oldValue to $newValue', async ({locale, oldValue, newValue, expected}) => {
+            // Given a second-date action whose server message contains untranslated internal keys
+            await IntlStore.load(locale);
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FIELD,
+                reportActionID: '1',
+                created: '',
+                message: [{type: 'COMMENT', text: 'set autoReportingOffsetSecondSemiMonthly to "lastDayOfMonth"'}],
+                originalMessage: {
+                    updatedField: CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY,
+                    oldValue,
+                    newValue,
+                },
+            } as ReportAction;
+
+            // When formatting the admins-room entry in the selected language
+            const result = getWorkspaceUpdateFieldMessage(translateLocal, action);
+
+            // Then the second date and any previous date are localized rather than using server text
+            expect(result).toBe(expected);
+        });
+
         describe.each([
             [1, '1st'],
             [2, '2nd'],
