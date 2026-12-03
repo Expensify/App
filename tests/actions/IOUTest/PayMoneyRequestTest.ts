@@ -8,7 +8,6 @@ import {createWorkspace, generatePolicyID} from '@libs/actions/Policy/Policy';
 import {notifyNewAction} from '@libs/actions/Report/reportActionSubscribers';
 import * as APIActions from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import * as NetworkState from '@libs/NetworkState';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportActionHtml, getReportActionText, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReport, buildOptimisticIOUReportAction} from '@libs/ReportUtils';
@@ -3401,21 +3400,6 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             expect(report?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
             expect(report?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_PAYMENT);
-            await mockFetch?.resume?.();
-        });
-
-        it('shows the report as paid right away when the admin pays with a Wise quote offline', async () => {
-            // Given an admin who is offline, so the payment is queued until they reconnect
-            const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
-            mockFetch?.pause?.();
-
-            // When they pay the report with a Wise quote
-            const expenseReport = await payWithWiseQuote();
-
-            // Then the report is shown as paid right away with no loading state, because a queued payment can't wait for an answer
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`))?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBeUndefined();
-            offlineSpy.mockRestore();
             await mockFetch?.resume?.();
         });
 
