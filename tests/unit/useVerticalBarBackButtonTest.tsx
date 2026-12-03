@@ -231,7 +231,7 @@ describe('useVerticalBarBackButton', () => {
         // Given a header rendered in a modal that has a bar of its own, as the modal covers the bars of the screen under it
         const screen = createNavigation();
         const removeBackButton = jest.fn();
-        const addBackButton = jest.fn<() => void, [() => void]>(() => removeBackButton);
+        const addBackButton = jest.fn<() => void, [string, () => void]>(() => removeBackButton);
         const goBack = jest.fn();
         const onRender = jest.fn<void, [boolean]>();
 
@@ -245,7 +245,7 @@ describe('useVerticalBarBackButton', () => {
                 onRender={onRender}
             />,
         );
-        addBackButton.mock.calls.at(0)?.[0]();
+        addBackButton.mock.calls.at(0)?.[1]();
         unmount();
 
         // Then the button went to the modal's bar and not to the screen under the modal, the header was told to leave
@@ -255,6 +255,32 @@ describe('useVerticalBarBackButton', () => {
         expect(onRender).toHaveBeenLastCalledWith(true);
         expect(goBack).toHaveBeenCalledTimes(1);
         expect(removeBackButton).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives the modal the same header ID each time the header adds its button again, so the header keeps its place', () => {
+        // Given a header in a modal that has a bar of its own
+        const screen = createNavigation();
+        const addBackButton = jest.fn<() => void, [string, () => void]>(() => jest.fn());
+        const {rerender} = render(
+            <Header
+                screenNavigation={screen.navigation}
+                isInModal
+                modalVerticalBar={{addBackButton}}
+            />,
+        );
+
+        // When the header adds its button again, as it does when the screen under the modal changes
+        rerender(
+            <Header
+                screenNavigation={createNavigation().navigation}
+                isInModal
+                modalVerticalBar={{addBackButton}}
+            />,
+        );
+
+        // Then both times the modal was given the same ID for the header
+        expect(addBackButton).toHaveBeenCalledTimes(2);
+        expect(addBackButton.mock.calls.at(1)?.[0]).toBe(addBackButton.mock.calls.at(0)?.[0]);
     });
 
     it('adds no back button for a header inside a modal without a bar of its own, which keeps its own', () => {

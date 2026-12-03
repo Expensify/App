@@ -11,7 +11,7 @@ import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import {addVerticalBarBackButton} from '@libs/Navigation/verticalBarHost';
 
 import {NavigationContext} from '@react-navigation/native';
-import {useContext, useEffect, useEffectEvent} from 'react';
+import {useContext, useEffect, useEffectEvent, useId} from 'react';
 
 import type UseVerticalBarBackButton from './types';
 
@@ -29,6 +29,8 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
     // The handler gets a new identity on most renders. Read through an effect event, a press runs the latest one
     // without the button being handed over again each time.
     const pressBackButton = useEffectEvent(goBack);
+    // Lets a modal keep this header under the headers that came after it each time the header adds its button again.
+    const headerID = useId();
 
     // Not useLayoutEffect: a covered screen is frozen and loses its layout effects, so the button would blink on return.
     useEffect(() => {
@@ -36,13 +38,13 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
             return;
         }
         if (isInModal) {
-            return modalVerticalBar?.addBackButton(() => pressBackButton());
+            return modalVerticalBar?.addBackButton(headerID, () => pressBackButton());
         }
         if (!screenNavigation) {
             return;
         }
         return addVerticalBarBackButton(screenNavigation, () => pressBackButton());
-    }, [isInVerticalBar, isInModal, modalVerticalBar, screenNavigation]);
+    }, [isInVerticalBar, isInModal, modalVerticalBar, screenNavigation, headerID]);
 
     return isInVerticalBar;
 };

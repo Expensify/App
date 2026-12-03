@@ -5,19 +5,20 @@ import ModalVerticalBarContext from '@components/Modal/ModalVerticalBar/ModalVer
 
 import variables from '@styles/variables';
 
+import type {VerticalBarEdge} from '@expensify/nitro-utils';
 import type {ReactNode} from 'react';
 import type ReactNative from 'react-native';
-import type {StyleProp, ViewStyle} from 'react-native';
+import type {Insets, StyleProp, ViewStyle} from 'react-native';
 import type {EdgeInsets} from 'react-native-safe-area-context';
 import type {ScreenStackHeaderConfigProps} from 'react-native-screens';
 
-import React, {useContext, useEffect} from 'react';
+import React, {useContext, useEffect, useId} from 'react';
 import {StyleSheet} from 'react-native';
 
-let mockHasVerticalBar = true;
+let mockVerticalBarEdge: VerticalBarEdge = 'trailing';
 let mockInsets: EdgeInsets = {top: 0, right: 84, bottom: 34, left: 0};
 
-jest.mock('@hooks/useHasVerticalBar', () => () => mockHasVerticalBar);
+jest.mock('@hooks/useVerticalBarEdge', () => () => mockVerticalBarEdge);
 jest.mock('@hooks/useSafeAreaInsets', () => () => mockInsets);
 jest.mock('@components/VerticalBarBackButton', () => {
     const {Pressable: MockPressable} = jest.requireActual<typeof ReactNative>('react-native');
@@ -34,10 +35,11 @@ jest.mock('@components/VerticalBarBackButton', () => {
 jest.mock('react-native-screens', () => {
     const {View: MockView} = jest.requireActual<typeof ReactNative>('react-native');
     return {
-        ScreenStack: ({children, style}: {children: ReactNode; style: StyleProp<ViewStyle>}) => (
+        ScreenStack: ({children, style, hitSlop}: {children: ReactNode; style: StyleProp<ViewStyle>; hitSlop: Insets}) => (
             <MockView
                 testID="modalVerticalBarStack"
                 style={style}
+                hitSlop={hitSlop}
             >
                 {children}
             </MockView>
@@ -55,13 +57,14 @@ jest.mock('react-native-screens', () => {
 /** Stands in for a header in the modal that has a back button. */
 function Header({goBack}: {goBack: () => void}) {
     const modalVerticalBar = useContext(ModalVerticalBarContext);
-    useEffect(() => modalVerticalBar?.addBackButton(goBack), [modalVerticalBar, goBack]);
+    const headerID = useId();
+    useEffect(() => modalVerticalBar?.addBackButton(headerID, goBack), [modalVerticalBar, headerID, goBack]);
     return null;
 }
 
 describe('ModalVerticalBar', () => {
     beforeEach(() => {
-        mockHasVerticalBar = true;
+        mockVerticalBarEdge = 'trailing';
         mockInsets = {top: 0, right: 84, bottom: 34, left: 0};
     });
 
@@ -86,17 +89,18 @@ describe('ModalVerticalBar', () => {
         fireEvent.press(screen.getByTestId('verticalBarBackButton'));
 
         // Then the bar covers the right edge, a little wider than the vertical bar so UIKit keeps the button at its size,
-        // and each press went to the header shown at the time
-        expect(StyleSheet.flatten(screen.getByTestId('modalVerticalBarStack').props.style)).toEqual(
-            expect.objectContaining({right: 0, width: variables.iosVerticalBarNavigationBarMinWidth}),
-        );
+        // but takes touches only over the vertical bar, and each press went to the header shown at the time
+        const stack = screen.getByTestId('modalVerticalBarStack');
+        expect(StyleSheet.flatten(stack.props.style)).toEqual(expect.objectContaining({right: 0, width: variables.iosVerticalBarNavigationBarMinWidth}));
+        expect(stack.props.hitSlop).toEqual({left: 84 - variables.iosVerticalBarNavigationBarMinWidth});
         expect(goBackFromFirst).toHaveBeenCalledTimes(1);
         expect(goBackFromSecond).toHaveBeenCalledTimes(1);
     });
 
-    it('puts the bar on the left edge when the vertical bar is there', () => {
-        // Given a folded iPhone in landscape, whose vertical bar is on the left
-        mockInsets = {top: 0, right: 0, bottom: 21, left: 84};
+    it('puts the bar on the edge UIKit names for the vertical bar, whatever the other side inset is', () => {
+        // Given a folded iPhone in landscape, whose vertical bar is on the left, and a right inset as large as the left one
+        mockVerticalBarEdge = 'leading';
+        mockInsets = {top: 0, right: 84, bottom: 21, left: 84};
 
         // When a header in the modal has a back button
         render(
@@ -105,8 +109,38 @@ describe('ModalVerticalBar', () => {
             </ModalVerticalBar>,
         );
 
-        // Then the bar covers the left edge
-        expect(StyleSheet.flatten(screen.getByTestId('modalVerticalBarStack').props.style)).toEqual(expect.objectContaining({left: 0}));
+        // Then the bar covers the left edge, and takes touches only over the vertical bar
+        const stack = screen.getByTestId('modalVerticalBarStack');
+        expect(StyleSheet.flatten(stack.props.style)).toEqual(expect.objectContaining({left: 0}));
+        expect(stack.props.hitSlop).toEqual({right: 84 - variables.iosVerticalBarNavigationBarMinWidth});
+    });
+
+    it('keeps a header under the headers that came after it when it adds its button again', () => {
+        // Given a modal with a second page over the first, each with a header that has a back button
+        const goBackFromFirst = jest.fn();
+        const goBackFromSecond = jest.fn();
+        const {rerender} = render(
+            <ModalVerticalBar>
+                <Header goBack={goBackFromFirst} />
+                <Header goBack={goBackFromSecond} />
+            </ModalVerticalBar>,
+        );
+
+        // When the covered first header adds its button again, as it does when what its effect depends on changes, and
+        // the button is pressed
+        const newGoBackFromFirst = jest.fn();
+        rerender(
+            <ModalVerticalBar>
+                <Header goBack={newGoBackFromFirst} />
+                <Header goBack={goBackFromSecond} />
+            </ModalVerticalBar>,
+        );
+        fireEvent.press(screen.getByTestId('verticalBarBackButton'));
+
+        // Then the press still goes back from the second page, the one shown
+        expect(goBackFromSecond).toHaveBeenCalledTimes(1);
+        expect(goBackFromFirst).not.toHaveBeenCalled();
+        expect(newGoBackFromFirst).not.toHaveBeenCalled();
     });
 
     it('removes the bar once no header in the modal has a back button', () => {
@@ -143,9 +177,25 @@ describe('ModalVerticalBar', () => {
         expect(goBack).not.toHaveBeenCalled();
     });
 
+    it('shows no button while the modal closes when no header in it had one left', () => {
+        // Given a modal whose header had a back button, then moved to a page whose header has none
+        const {rerender} = render(
+            <ModalVerticalBar>
+                <Header goBack={jest.fn()} />
+            </ModalVerticalBar>,
+        );
+        rerender(<ModalVerticalBar>{null}</ModalVerticalBar>);
+
+        // When the modal starts closing
+        rerender(<ModalVerticalBar isClosing>{null}</ModalVerticalBar>);
+
+        // Then the button the modal had earlier does not come back
+        expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
+    });
+
     it('gives headers no bar without a vertical bar, so they keep their own back button', () => {
         // Given a window without a vertical bar
-        mockHasVerticalBar = false;
+        mockVerticalBarEdge = 'unspecified';
         const onRead = jest.fn<void, [React.ContextType<typeof ModalVerticalBarContext>]>();
         function Reader() {
             onRead(useContext(ModalVerticalBarContext));
