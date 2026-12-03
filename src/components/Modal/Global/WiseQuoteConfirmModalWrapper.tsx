@@ -30,7 +30,7 @@ type WiseQuoteConfirmModalWrapperProps = ModalProps & {
     onQuoteExpired: () => void;
 };
 
-/** Pay stays disabled until the quote is on screen, since Wise requires the admin to see it before paying, or until the server answers that the payment needs none */
+/** Pay stays disabled until the quote is on screen or answered as not needed, since Wise requires the admin to see it before paying */
 function WiseQuoteConfirmModalWrapper({closeModal, resolveModal, reportID, isPayingUnheldOnly, onConfirm, onQuoteExpired}: WiseQuoteConfirmModalWrapperProps) {
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();

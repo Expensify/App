@@ -15,11 +15,8 @@ import type {OnyxKey} from 'react-native-onyx';
 import type Middleware from './types';
 
 /**
- * Middleware that detects the global reimbursements signals sent by the backend instead of writing an inline error onto the report action:
- * - enableGlobalReimbursementsModal, when a pay attempt fails because the bank account isn't set up for global reimbursements (Corpay or Wise).
- *   The setup explains the rejection.
- * - wiseQuoteRequired, when a pay attempt without a Wise quote fails because the payment converts currency. App shows the quote and pays again.
- * Either way the middleware drops the failed PAY action and the report error.
+ * Middleware that drops the failed PAY action and the report error when the backend answers a payment with a global reimbursements signal,
+ * since the setup or the Wise quote it opens explains the rejection.
  *
  * It also tells Search bulk pay how each of its payments ended, and holds the signals back for them, so one modal lists
  * the unpaid reports of a click instead of the setup opening once per rejected report. A bulk payment that needs a quote keeps its error.

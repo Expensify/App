@@ -43,11 +43,11 @@ type QuoteState = {
     expiresAt?: string;
     hasError: boolean;
 
-    /** True when the server answered that the report's payment needs no quote, so it is paid without one */
+    /** True when the server answered that the payment needs no quote */
     isPaidWithoutQuote: boolean;
 };
 
-/** Pay all stays disabled until every quoted report's quote is loaded, or answered as not needed, since Wise requires the admin to be able to see each one */
+/** Pay all stays disabled until every quote is loaded or answered as not needed, since Wise requires the admin to see each one */
 function WiseQuoteCarouselModalWrapper({closeModal, resolveModal, reports, quotedReportIDs, onConfirm, onQuoteExpired}: WiseQuoteCarouselModalWrapperProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();

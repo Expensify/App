@@ -1,9 +1,6 @@
 /**
- * Follows the payments sent from a Wise account without a quote until the backend answers them. App can't always tell a payment converts currency,
- * so when the backend asks for a quote, the payment is paid again once the admin confirms one. Writes go through the SequentialQueue, so the
- * payment can't wait for its own response. GlobalReimbursementPayError settles each one here instead.
- *
- * The payments are kept in memory, because only the leader tab flushes the SequentialQueue and gets their responses.
+ * Keeps the payments sent from a Wise account without a quote until GlobalReimbursementPayError settles them, so one can be paid again with a quote
+ * if the backend asks for it. They live in memory, since only the leader tab gets the responses of the SequentialQueue.
  */
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 
@@ -36,10 +33,7 @@ function settlePaymentWithoutWiseQuote(reportID: string, isQuoteRequired: boolea
     return true;
 }
 
-/**
- * Returns every payment the backend asked a quote for, and forgets them. The responses of queued writes reach Onyx together, and the backend
- * signal then names only the last report, so the signal can't tell which payments to pay again.
- */
+/** Returns and forgets every payment the backend asked a quote for, since the backend signal names only the last rejected report */
 function takePaymentsToPayWithQuote(): PayMoneyRequestFunctionParams[] {
     const payments = [...paymentsToQuoteByReportID.values()];
     paymentsToQuoteByReportID.clear();
