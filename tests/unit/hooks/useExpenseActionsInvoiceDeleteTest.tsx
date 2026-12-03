@@ -221,6 +221,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
     it('should pass the stored bank account list to deleteAppReport when the user deletes a report', async () => {
         // Given an open expense report the user owns with no single own expense, so Delete removes the whole report, and a stored bank account list
         jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            isSingleExpenseTableView: false,
             iouTransactionID: undefined,
             requestParentReportAction: null,
             transactionThreadReportID: undefined,
