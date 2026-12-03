@@ -5,7 +5,7 @@ import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 import StatusBadge from '@components/StatusBadge';
 import TransactionItemRow from '@components/TransactionItemRow';
 
-import {buildAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
@@ -20,7 +20,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
 import {getReportStatusColorStyle, getReportStatusTooltipTranslation, getReportStatusTranslation, isOneTransactionReport} from '@libs/ReportUtils';
 import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
-import {createAndOpenSearchTransactionThread, getSections, getSortedSections, isCreatedDateType} from '@libs/SearchUIUtils';
+import {createAndOpenSearchTransactionThread, getSections, getSortedSections, isCreatedDateType, isTransactionEntry} from '@libs/SearchUIUtils';
 import {isDeletedTransaction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -101,6 +101,14 @@ function SearchStaticList({
     const {type, sortBy, sortOrder, groupBy} = queryJSON;
     const validGroupBy = getValidGroupBy(groupBy);
     const searchData = searchResults?.data;
+    const mentionHtml = searchData
+        ? Object.keys(searchData)
+              .filter(isTransactionEntry)
+              .map((key) => searchData[key]?.comment?.comment)
+              .filter(Boolean)
+              .join(' ')
+        : undefined;
+    const accountIDToName = useMentionedAccountIDToNameMap(mentionHtml);
 
     const sortedData = (() => {
         if (!searchData) {
@@ -120,7 +128,7 @@ function SearchStaticList({
             conciergeReportID,
             convertToDisplayString,
             reportAttributesDerivedValue: undefined,
-            accountIDToName: buildAccountIDToNameMap(searchData.personalDetailsList),
+            accountIDToName,
         });
 
         return getSortedSections(type, filteredData, localeCompare, translate, getEffectiveSortBy(queryJSON), sortOrder, validGroupBy)

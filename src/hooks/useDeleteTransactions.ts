@@ -33,7 +33,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import type {CurrencyListActionsContextType} from './useCurrencyList';
 
-import useAccountIDToNameMap from './useAccountIDToNameMap';
+import {buildAccountIDToNameMap, getMentionedAccountIDs} from './useAccountIDToNameMap';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -108,7 +108,6 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const [personalDetails] = useAllPersonalDetails();
-    const accountIDToName = useAccountIDToNameMap();
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
@@ -295,6 +294,10 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
             const parentTransactionReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
             const expenseReport = report?.type === CONST.REPORT.TYPE.EXPENSE ? report : parentTransactionReport;
             const activeGroupSearchHashes = currentSearchHash !== undefined && currentSearchHash >= 0 ? getActiveGroupSearchHashes(currentSearchResults?.data, currentSearchQueryJSON) : [];
+
+            const affectedComments = [originalTransaction?.comment?.comment, ...childTransactions.map((child) => child?.comment?.comment)].filter(Boolean).join(' ');
+            const mentionedIDs = getMentionedAccountIDs(affectedComments);
+            const accountIDToName = mentionedIDs.length > 0 ? buildAccountIDToNameMap(personalDetails ?? undefined, mentionedIDs) : undefined;
 
             updateSplitTransactions({
                 isVendorMatchingBetaEnabled,
