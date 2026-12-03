@@ -7707,7 +7707,7 @@ function setPolicyAutomaticJoiningEnabled(policyID: string, automaticJoiningEnab
         enabled: automaticJoiningEnabled,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_AUTOMATIC_JOINING_ENABLED, parameters, onyxData);
+    API.write(WRITE_COMMANDS.POLICY_SET_AUTO_JOINING, parameters, onyxData);
 }
 
 /**

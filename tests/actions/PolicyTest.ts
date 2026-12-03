@@ -8835,6 +8835,22 @@ describe('actions/Policy', () => {
     });
 
     describe('setPolicyAutomaticJoiningEnabled', () => {
+        it.each([true, false])('should send the confirmed auto-joining command with enabled=%s and no lastModified', (enabled) => {
+            // Given the backend accepts only the confirmed command and requires no lastModified value
+            const policyID = '1';
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            try {
+                // When an admin changes automatic joining
+                Policy.setPolicyAutomaticJoiningEnabled(policyID, enabled, !enabled);
+
+                // Then the action sends the exact command and payload accepted by the backend
+                expect(apiWriteSpy).toHaveBeenCalledWith('Policy_SetAutoJoining', {policyID, enabled}, expect.anything());
+            } finally {
+                apiWriteSpy.mockRestore();
+            }
+        });
+
         it('should enable automatic joining optimistically and clear only its own error on success', async () => {
             // Given a policy with pre-approval disabled and errors for both this setting and an unrelated setting
             const policyID = '1';
