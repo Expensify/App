@@ -46,14 +46,12 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type Rule from '@src/types/onyx/Rule';
-
-import type {OnyxCollection} from 'react-native-onyx';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 import {useSharedValue} from 'react-native-reanimated';
 
 function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
@@ -63,9 +61,10 @@ function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const {showConfirmModal} = useConfirmModal();
     const canConfigureCurrencyConversionFees = useCanConfigureCurrencyConversionFees(policy);
     const policyID = policy?.id ?? CONST.DEFAULT_NUMBER_ID.toString();
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rulesCollection: OnyxCollection<Rule>) => filterRulesForPolicy(rulesCollection, policyID)});
 
-    const toggleSyncPeople = (isEnabled: boolean) => {
+    const toggleSyncPeople = async (isEnabled: boolean) => {
+        const rules = filterRulesForPolicy(await Onyx.get(ONYXKEYS.COLLECTION.RULE), policyID);
+
         // Importing employees in every approval mode but Configure manually has NetSuite set the approvers, so the
         // backend deletes the workspace's approval workflow rules
         const shouldDeleteApprovalWorkflowRules = isEnabled && doesNetSuiteApprovalModeSetApprovers(policy) && hasApprovalWorkflowRules(rules, policyID);
