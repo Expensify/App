@@ -80,6 +80,9 @@ const LINE_STYLE: React.CSSProperties = {
     pointerEvents: 'none',
 };
 
+// Delayed, so a pointer sweeping past the edge doesn't flash the line.
+const HOVER_REVEAL_TRANSITION = `opacity ${CONST.RESIZE_HANDLE.HOVER_REVEAL_DURATION}ms ease-out ${CONST.RESIZE_HANDLE.HOVER_REVEAL_DELAY}ms`;
+
 /**
  * Pressing and dragging left widens the pane, a click resets it, and coming near the default snaps onto it.
  * Focused, the arrow keys step the edge and Enter or Space reset it.
@@ -90,6 +93,9 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
     const [isHovered, setIsHovered] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
     const [isFocusVisible, setIsFocusVisible] = useState(false);
+
+    // Leaving the handle hides the line at once, and a press or focus mid-delay cuts the fade short.
+    const isOnlyHovered = isHovered && !isDragging && !isFocusVisible;
 
     const dragRef = useRef<Drag | null>(null);
     const keyboardResizeRef = useRef<KeyboardResize<null> | null>(null);
@@ -210,17 +216,17 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
                 }}
                 {...pointerDrag.handlers}
             >
-                {(isHovered || isDragging || isFocusVisible) && (
-                    <div
-                        ref={lineRef}
-                        aria-hidden
-                        style={{
-                            ...LINE_STYLE,
-                            width: isDragging ? CONST.RESIZE_HANDLE.PANE_ACTIVE_INDICATOR_WIDTH : CONST.RESIZE_HANDLE.INDICATOR_WIDTH,
-                            ...styles.resizeIndicator,
-                        }}
-                    />
-                )}
+                <div
+                    ref={lineRef}
+                    aria-hidden
+                    style={{
+                        ...LINE_STYLE,
+                        width: isDragging ? CONST.RESIZE_HANDLE.PANE_ACTIVE_INDICATOR_WIDTH : CONST.RESIZE_HANDLE.INDICATOR_WIDTH,
+                        opacity: isHovered || isDragging || isFocusVisible ? 1 : 0,
+                        transition: isOnlyHovered ? HOVER_REVEAL_TRANSITION : 'none',
+                        ...styles.resizeIndicator,
+                    }}
+                />
             </div>
         </View>
     );

@@ -25,14 +25,19 @@ const BAR_STYLE: React.CSSProperties = {
     width: CONST.RESIZE_HANDLE.INDICATOR_WIDTH,
 };
 
+const GRIP_OPACITY = `calc(var(${RESIZE_GRIP_HOVER_VARIABLE}, 0) * (1 - var(${RESIZE_INDICATOR_OPACITY_VARIABLE}, 0)))`;
+
 const GRIP_STYLE: React.CSSProperties = {
     ...BAR_STYLE,
     top: `${((1 - CONST.TABLES.COLUMN_RESIZE.GRIP_HEIGHT_RATIO) / 2) * 100}%`,
     height: `${CONST.TABLES.COLUMN_RESIZE.GRIP_HEIGHT_RATIO * 100}%`,
     borderRadius: CONST.RESIZE_HANDLE.INDICATOR_WIDTH / 2,
     // Hidden while the line shows, since the line grew out of it.
-    opacity: `calc(var(${RESIZE_GRIP_HOVER_VARIABLE}, 0) * (1 - var(${RESIZE_INDICATOR_OPACITY_VARIABLE}, 0)))`,
-    transition: `opacity ${CONST.TABLES.COLUMN_RESIZE.INDICATOR_MORPH_DURATION}ms`,
+    opacity: GRIP_OPACITY,
+    transitionProperty: 'opacity',
+    transitionDuration: `${CONST.TABLES.COLUMN_RESIZE.INDICATOR_MORPH_DURATION}ms`,
+    // A transition takes the delay of the state it heads to, so only fading in waits, and a pointer sweeping across the headings doesn't flash every grip.
+    transitionDelay: `calc(${GRIP_OPACITY} * ${CONST.RESIZE_HANDLE.HOVER_REVEAL_DELAY}ms)`,
 };
 
 const INDICATOR_STYLE: React.CSSProperties = {
