@@ -149,16 +149,15 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
                                     pendingAction={policy?.pendingFields?.automaticJoiningEnabled}
                                     errors={policy?.errorFields?.automaticJoiningEnabled ?? undefined}
                                     onCloseError={() => clearPolicyErrorField(policyID, 'automaticJoiningEnabled')}
-                                    customTitle={
-                                        <View style={[styles.flex1, styles.mr6, styles.renderHTML]}>
-                                            <RenderHTML html={`<comment>${preApproveJoinRequestsTitle}</comment>`} />
-                                        </View>
-                                    }
                                     switchAccessibilityLabel={Parser.htmlToText(preApproveJoinRequestsTitle)}
                                     switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.SHARE_PRE_APPROVE_JOIN_REQUESTS}
                                     isActive={!!policy?.automaticJoiningEnabled}
                                     onToggle={(isEnabled) => setPolicyAutomaticJoiningEnabled(policyID, isEnabled, policy?.automaticJoiningEnabled)}
-                                />
+                                >
+                                    <View style={[styles.flex1, styles.mr6, styles.renderHTML]}>
+                                        <RenderHTML html={`<comment>${preApproveJoinRequestsTitle}</comment>`} />
+                                    </View>
+                                </ToggleSettingOptionRow>
                             )}
                         </View>
                     </View>
