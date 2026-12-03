@@ -2339,10 +2339,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return false;
             }
 
-            // Each copy goes to its report's own workspace when that workspace can still receive reports, so a default workspace is only needed otherwise
-            return hasDefaultExpensePolicy || canCreateReportOnPolicy(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`], currentUserLogin);
+            if (hasDefaultExpensePolicy) {
+                return true;
+            }
+
+            // Without a default workspace, bulkDuplicateReports can only put the copy in the report's own workspace, which needs that workspace to still receive reports and its chat to be found
+            const sourceChatReport = getReportFromSearchSnapshot(report.chatReportID ?? report.parentReportID, currentSearchResults?.data, allReports);
+            return !!sourceChatReport && canCreateReportOnPolicy(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`], currentUserLogin);
         });
-    }, [isExpenseReportType, defaultExpensePolicy, selectedReports, accountID, policies, currentUserLogin]);
+    }, [isExpenseReportType, defaultExpensePolicy, selectedReports, accountID, policies, currentUserLogin, currentSearchResults?.data, allReports]);
 
     const allReportsShouldMarkAsDone = useMemo(() => {
         if (selectedReports.length > 0) {

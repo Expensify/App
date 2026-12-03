@@ -134,6 +134,35 @@ describe('useExpenseActions Duplicate report target', () => {
         expect(params?.parentChatReport?.reportID).toBe(SOURCE_CHAT_ID);
     });
 
+    it("duplicates into the default workspace when the report's chat isn't loaded", async () => {
+        // Given a report on an eligible workspace whose chat isn't in Onyx, while the user's default workspace is another eligible one
+        await setUpExpenseReport(makePolicy(SOURCE_POLICY_ID), makePolicy(DEFAULT_POLICY_ID));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SOURCE_CHAT_ID}`, null);
+        const {result} = renderHook(() => useExpenseActions({reportID: EXPENSE_REPORT_ID}), {wrapper});
+        await waitFor(() => expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.shouldShow).toBe(true));
+
+        // When Duplicate report is selected from the report's actions
+        act(() => result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.onSelected?.());
+
+        // Then the copy goes to the default workspace, since the source workspace has no chat to hold it
+        const params = jest.mocked(duplicateReport).mock.calls.at(0)?.at(0);
+        expect(params?.targetPolicy?.id).toBe(DEFAULT_POLICY_ID);
+        expect(params?.parentChatReport?.reportID).toBe(DEFAULT_CHAT_ID);
+    });
+
+    it("hides Duplicate report when the report's chat isn't loaded and there is no single default", async () => {
+        // Given a report on an eligible workspace whose chat isn't in Onyx, and an archived default with two eligible workspaces, so there is no single default
+        await setUpExpenseReport(makePolicy(SOURCE_POLICY_ID), makePolicy(DEFAULT_POLICY_ID, {archivedDate: '2024-01-01'}), [makePolicy(OTHER_POLICY_ID)]);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SOURCE_CHAT_ID}`, null);
+
+        // When the report's actions are built
+        const {result} = renderHook(() => useExpenseActions({reportID: EXPENSE_REPORT_ID}), {wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Duplicate report isn't offered, since selecting it would create nothing
+        expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.shouldShow).toBe(false);
+    });
+
     it('hides Duplicate report when neither the report workspace nor a default workspace can receive the copy', async () => {
         // Given a report on an archived workspace, and an archived default with two eligible workspaces left, so there is no single default
         await setUpExpenseReport(makePolicy(SOURCE_POLICY_ID, {archivedDate: '2024-01-01'}), makePolicy(DEFAULT_POLICY_ID, {archivedDate: '2024-01-01'}), [
