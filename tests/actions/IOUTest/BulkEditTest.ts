@@ -2463,6 +2463,7 @@ describe('actions/IOU/BulkEdit', () => {
                 personalDetailsList: undefined,
                 transactionIDs: ['txn-shared-1', 'txn-shared-2'],
                 changes: {merchant: 'Shared Report Test'},
+                translate: translateLocal,
                 policy,
                 reports,
                 transactions,
