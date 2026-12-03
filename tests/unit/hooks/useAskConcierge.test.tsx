@@ -272,6 +272,26 @@ describe('useAskConcierge', () => {
             expect(mockAddComment).not.toHaveBeenCalled();
         });
 
+        it('moves Help to the Concierge chat for a `[] task` sent while Help shows a Concierge thread', async () => {
+            // Given web, with Help showing a reply nested inside a Concierge thread
+            mockIsInSidePanel = true;
+            await seedReports();
+            const conciergeThread = {reportID: '300', parentReportID: CONCIERGE_REPORT_ID} as Report;
+            const nestedThread = {reportID: '400', parentReportID: conciergeThread.reportID} as Report;
+            await Promise.all([conciergeThread, nestedThread].map((report) => Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report)));
+            mockSidePanelReportID = nestedThread.reportID;
+            mockCreateTaskFromMarkdown.mockReturnValueOnce(true);
+            const {result} = renderAskConcierge();
+            await waitFor(() => expect(result.current.conciergeTargetReportID).toBe(CONCIERGE_REPORT_ID));
+
+            // When the shorthand is sent from Search
+            result.current.askConcierge('[] Buy milk');
+
+            // Then the task goes to the Concierge chat and Help is forced there, since an open Help panel ignores a plain open
+            expect(mockCreateTaskFromMarkdown).toHaveBeenCalledWith(expect.objectContaining({parentReport: CONCIERGE_REPORT}));
+            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true});
+        });
+
         it('expands the main pane history for a `[] task` on native, where Concierge opens in the main pane', async () => {
             // Given native, where Concierge opens as its own page instead of in the side panel
             mockIsInSidePanel = false;

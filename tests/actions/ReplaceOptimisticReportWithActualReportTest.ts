@@ -578,6 +578,44 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(parentChatReportActions?.['1']?.childReportID).toBe(preexistingReportID);
     });
 
+    it('should move the side panel to the preexisting thread when it shows the optimistic thread', async () => {
+        // Given the side panel showing an optimistic thread that Reply in thread created
+        const chatReportID = '9999';
+        const optimisticReportID = '1234';
+        const preexistingReportID = '5555';
+        await Onyx.set(ONYXKEYS.NVP_SIDE_PANEL, {open: true, reportID: optimisticReportID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {
+            reportID: optimisticReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: chatReportID,
+            parentReportActionID: '1',
+        });
+
+        // When OpenReport says the thread already exists under another ID
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {preexistingReportID});
+        await waitForBatchedUpdates();
+
+        // Then the side panel follows the preexisting thread instead of pointing at the removed report
+        const sidePanel = await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL);
+        expect(sidePanel?.reportID).toBe(preexistingReportID);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeFalsy();
+    });
+
+    it('should leave the side panel alone when it shows another report', async () => {
+        // Given the side panel showing a report other than the optimistic one
+        const optimisticReportID = '1234';
+        await Onyx.set(ONYXKEYS.NVP_SIDE_PANEL, {open: true, reportID: '7777'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {reportID: optimisticReportID, type: CONST.REPORT.TYPE.CHAT});
+
+        // When OpenReport replaces the optimistic report
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {preexistingReportID: '5555'});
+        await waitForBatchedUpdates();
+
+        // Then the side panel keeps its report
+        const sidePanel = await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL);
+        expect(sidePanel?.reportID).toBe('7777');
+    });
+
     it('should transfer draft comment to preexisting report when the user is not on the report', async () => {
         // Given an optimistic DM report with a draft comment and user on a different report
         const reportID = '1';

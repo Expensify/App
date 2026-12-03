@@ -2,7 +2,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
-import {reportAvatarFieldsSelector, reportAvatarKindSelector, reportParentChainSelector, reportPolicyFieldsSelector} from '@selectors/Report';
+import {isConciergeDescendantSelector, reportAvatarFieldsSelector, reportAvatarKindSelector, reportParentChainSelector, reportPolicyFieldsSelector} from '@selectors/Report';
 
 const REPORT_ID = 'report123';
 const PARENT_REPORT_ID = 'parentReport123';
@@ -166,5 +166,48 @@ describe('reportParentChainSelector', () => {
         // Then nothing is returned, so the caller's walk does not fall back to stale data
         expect(reportParentChainSelector(undefined)({[reportKey(REPORT_ID)]: createReport(threadFields)})).toEqual({});
         expect(reportParentChainSelector(REPORT_ID)(undefined)).toEqual({});
+    });
+});
+
+describe('isConciergeDescendantSelector', () => {
+    const CONCIERGE_REPORT_ID = 'concierge123';
+    const NESTED_REPORT_ID = 'nested123';
+
+    const reportKey = (reportID: string) => `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    const conciergeThread = createReport({reportID: PARENT_REPORT_ID, parentReportID: CONCIERGE_REPORT_ID});
+    const nestedReply = createReport({reportID: NESTED_REPORT_ID, parentReportID: PARENT_REPORT_ID});
+
+    it('should match a direct Concierge thread and a reply nested inside one', () => {
+        // Given a Concierge thread and a reply thread started inside it
+        const reports = {[reportKey(PARENT_REPORT_ID)]: conciergeThread, [reportKey(NESTED_REPORT_ID)]: nestedReply};
+
+        // When the selector is applied to each
+        // Then both count as Concierge threads, so the nested reply gets the same header and Ask Concierge behavior
+        expect(isConciergeDescendantSelector(PARENT_REPORT_ID, CONCIERGE_REPORT_ID)(reports)).toBe(true);
+        expect(isConciergeDescendantSelector(NESTED_REPORT_ID, CONCIERGE_REPORT_ID)(reports)).toBe(true);
+    });
+
+    it('should not match the Concierge chat itself, a report outside it, or missing IDs', () => {
+        // Given a thread from another chat next to the Concierge chat
+        const reports = {[reportKey(REPORT_ID)]: createReport(threadFields), [reportKey(CONCIERGE_REPORT_ID)]: createReport({reportID: CONCIERGE_REPORT_ID})};
+
+        // When the selector is applied
+        // Then only reports below the Concierge chat match
+        expect(isConciergeDescendantSelector(CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID)(reports)).toBe(false);
+        expect(isConciergeDescendantSelector(REPORT_ID, CONCIERGE_REPORT_ID)(reports)).toBe(false);
+        expect(isConciergeDescendantSelector(undefined, CONCIERGE_REPORT_ID)(reports)).toBe(false);
+        expect(isConciergeDescendantSelector(REPORT_ID, undefined)(reports)).toBe(false);
+    });
+
+    it('should terminate when the parent links form a cycle', () => {
+        // Given two reports that list each other as parent (corrupt data must not hang the UI thread)
+        const reports = {
+            [reportKey(REPORT_ID)]: createReport(threadFields),
+            [reportKey(PARENT_REPORT_ID)]: createReport({reportID: PARENT_REPORT_ID, parentReportID: REPORT_ID}),
+        };
+
+        // When the selector is applied
+        // Then it stops and reports no match
+        expect(isConciergeDescendantSelector(REPORT_ID, CONCIERGE_REPORT_ID)(reports)).toBe(false);
     });
 });

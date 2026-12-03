@@ -109,7 +109,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import {useRoute} from '@react-navigation/native';
 import {accountGuideDetailsSelector} from '@selectors/Account';
 import {accountIDSelector, isPersonalDetailOptimistic} from '@selectors/PersonalDetails';
-import {getStableReportSelector} from '@selectors/Report';
+import {getStableReportSelector, isConciergeDescendantSelector} from '@selectors/Report';
 import {pendingChatMembersSelector} from '@selectors/ReportMetaData';
 import {latestCalendlyCallSelector} from '@selectors/ReportNameValuePairs';
 import {authTokenTypeSelector} from '@selectors/Session';
@@ -181,7 +181,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const isGroupChat = isGroupChatReportUtils(report) || isDeprecatedGroupDM(report, isReportArchived);
     const isConciergeChat = isConciergeChatReport(report, conciergeReportID);
     const {collapseHistory: collapseConciergeHistory} = useConciergeChatHistoryActions();
-    const isConciergeThread = !!conciergeReportID && report?.parentReportID === conciergeReportID;
+    const [isConciergeThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: isConciergeDescendantSelector(report?.reportID, conciergeReportID)});
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
     const allParticipants = getParticipantsAccountIDsForDisplay(report, reportMetadata, false, true);
@@ -353,7 +353,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
         Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeReportID}));
     };
 
-    const newConciergeChatButton = (
+    const newConciergeChatButtonBase = (
         <Button
             sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.NEW_CONCIERGE_CHAT_BUTTON}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
@@ -363,6 +363,13 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
             <Button.Icon src={icons.Plus} />
             {!isInSidePanel && <Button.Text>{translate('common.concierge.newChat')}</Button.Text>}
         </Button>
+    );
+    const newConciergeChatButton = isInSidePanel ? (
+        <Tooltip text={translate('common.concierge.newChat')}>
+            <View>{newConciergeChatButtonBase}</View>
+        </Tooltip>
+    ) : (
+        newConciergeChatButtonBase
     );
 
     const renderAdditionalText = () => {

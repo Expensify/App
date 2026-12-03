@@ -57,6 +57,15 @@ Onyx.connectWithoutView({
     },
 });
 
+let sidePanelReportID: string | undefined;
+// Read only to move Help off a removed optimistic report. The side panel UI reads the NVP itself, so connectWithoutView() is used.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.NVP_SIDE_PANEL,
+    callback: (value) => {
+        sidePanelReportID = value?.reportID;
+    },
+});
+
 let allReportActions: OnyxCollection<ReportActions> = {};
 // Report actions are cached only to resolve parent actions for IOU cleanup; no UI subscribes, so connectWithoutView() is used.
 Onyx.connectWithoutView({
@@ -116,6 +125,9 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                 };
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, null);
+                if (sidePanelReportID === reportID) {
+                    Onyx.merge(ONYXKEYS.NVP_SIDE_PANEL, {reportID: preexistingReportID});
+                }
 
                 if (!parentReportActionID) {
                     // DMs and group-DMs don't have parent actions, so we only need to merge report data and preserve existing participants

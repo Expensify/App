@@ -229,6 +229,47 @@ describe('HeaderView', () => {
         expect(navigateSpy).not.toHaveBeenCalled();
     });
 
+    it('should keep the New chat icon in the side panel for a reply nested inside a Concierge thread', async () => {
+        // Given the header of a reply thread started from an answer inside a Concierge thread, open in the side panel
+        const conciergeReportID = '10';
+        const conciergeThread: Report = {...createRandomReport(11, undefined), type: CONST.REPORT.TYPE.CHAT, parentReportID: conciergeReportID, parentReportActionID: '100'};
+        const nestedReply: Report = {...createRandomReport(12, undefined), type: CONST.REPORT.TYPE.CHAT, parentReportID: conciergeThread.reportID, parentReportActionID: '200'};
+        const answerAction: ReportAction = {
+            reportActionID: '200',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2024-06-01 10:00:00.000',
+            actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+            childReportID: nestedReply.reportID,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Open the Create menu', text: 'Open the Create menu'}],
+        };
+        await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeReportID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${conciergeThread.reportID}`, conciergeThread);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${nestedReply.reportID}`, nestedReply);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeThread.reportID}`, {[answerAction.reportActionID]: answerAction});
+        await waitForBatchedUpdates();
+        const openSidePanel = jest.fn();
+
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <SidePanelActionsContext.Provider value={{openSidePanel, closeSidePanel: () => {}}}>
+                    <IsInSidePanelContext.Provider value>
+                        <HeaderView
+                            onNavigationMenuButtonClicked={() => {}}
+                            reportID={nestedReply.reportID}
+                        />
+                    </IsInSidePanelContext.Provider>
+                </SidePanelActionsContext.Provider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses the New chat icon
+        fireEvent.press(screen.getByLabelText(translateLocal('common.concierge.newChat')));
+
+        // Then the side panel goes back to the Concierge chat, since the back button is hidden in the wide side panel
+        expect(openSidePanel).toHaveBeenCalledWith({forceConcierge: true});
+    });
+
     it('should display join button', async () => {
         // Given an policy room header
         const report = {
