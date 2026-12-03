@@ -4883,6 +4883,7 @@ const translations = {
         thisBankAccount: 'This bank account will be used for business payments on your workspace',
         accountNumber: 'Account number',
         routingNumber: 'Routing number',
+        bsbNumber: 'BSB',
         chooseAnAccountBelow: 'Choose an account below',
         addBankAccount: 'Add bank account',
         chooseAnAccount: 'Choose an account',
@@ -4934,6 +4935,7 @@ const translations = {
             restrictedBusiness: "Please confirm the business isn't on the list of restricted businesses",
             routingNumber: 'Please enter a valid routing number',
             accountNumber: 'Please enter a valid account number',
+            bsbNumber: 'Please enter a valid BSB, like 123-456',
             routingAndAccountNumberCannotBeSame: "Routing and account numbers can't match",
             companyType: 'Please select a valid company type',
             tooManyAttempts: 'Due to a high number of login attempts, this option has been disabled for 24 hours. Please try again later or enter details manually instead.',
@@ -5446,12 +5448,10 @@ const translations = {
     },
     abaWithdrawalDetailsStep: {
         title: 'What are your account details?',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: 'Bank user identification number',
         companyName: 'Company name',
         includeSelfBalancingTransaction: 'Include self-balancing transaction in the ABA file',
         error: {
-            bsbNumber: 'Please enter a valid BSB, like 123-456',
             bankUserIdentificationNumber: 'Please enter a valid bank user identification number of up to 6 digits',
         },
     },

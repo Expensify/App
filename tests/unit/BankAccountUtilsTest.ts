@@ -655,7 +655,7 @@ describe('BankAccountUtils', () => {
 
             // Then each field gets its own error, so the user sees what to fix in both
             expect(errors).toEqual({
-                bsbNumber: translateLocal('abaWithdrawalDetailsStep.error.bsbNumber'),
+                bsbNumber: translateLocal('bankAccount.error.bsbNumber'),
                 accountNumber: translateLocal('bankAccount.error.accountNumber'),
             });
         });

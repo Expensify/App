@@ -22,8 +22,8 @@ function ABABankDetailsInputs() {
                 InputComponent={TextInput}
                 ref={inputCallbackRef}
                 inputID={ABA_BANK_DETAILS_INPUT_IDS.BSB_NUMBER}
-                label={translate('abaWithdrawalDetailsStep.bsbNumber')}
-                aria-label={translate('abaWithdrawalDetailsStep.bsbNumber')}
+                label={translate('bankAccount.bsbNumber')}
+                aria-label={translate('bankAccount.bsbNumber')}
                 role={CONST.ROLE.PRESENTATION}
                 containerStyles={styles.mt3}
                 shouldSaveDraft

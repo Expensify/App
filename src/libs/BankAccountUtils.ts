@@ -53,7 +53,7 @@ function normalizeBSB(bsbNumber: string): string {
 function getABABankDetailsErrors(bsbNumber: string, accountNumber: string, translate: LocalizedTranslate): Partial<Record<ValueOf<typeof ABA_BANK_DETAILS_INPUT_IDS>, string>> {
     const errors: Partial<Record<ValueOf<typeof ABA_BANK_DETAILS_INPUT_IDS>, string>> = {};
     if (bsbNumber && !CONST.BANK_ACCOUNT.REGEX.AU_BSB_NUMBER.test(bsbNumber)) {
-        errors[ABA_BANK_DETAILS_INPUT_IDS.BSB_NUMBER] = translate('abaWithdrawalDetailsStep.error.bsbNumber');
+        errors[ABA_BANK_DETAILS_INPUT_IDS.BSB_NUMBER] = translate('bankAccount.error.bsbNumber');
     }
     if (accountNumber && !CONST.BANK_ACCOUNT.REGEX.AU_ACCOUNT_NUMBER.test(accountNumber)) {
         errors[ABA_BANK_DETAILS_INPUT_IDS.ACCOUNT_NUMBER] = translate('bankAccount.error.accountNumber');
