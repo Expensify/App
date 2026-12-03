@@ -4,7 +4,7 @@ import {useIsListScrollingBothAxes, useListScroller} from '@components/Search/pr
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 import SearchListScrollLockContext, {useSearchListScrollLockStyle} from '@components/Search/SearchListScrollLockContext';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
-import {TABLE_COLUMN_CONTENT_START_DATA_KEY} from '@components/Table/columnResize/columnWidthExpressions';
+import {TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY} from '@components/Table/columnResize/columnWidthExpressions';
 
 import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
@@ -222,7 +222,7 @@ function BaseSearchList({
             // Reserves the scrollbar's width up front, before the columns are sized. Starts after the page margin, so rows are cut off at the table's edge.
             return {
                 style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable, pageGutterMarginLeft],
-                dataSet: {...listScroller?.scrollerDataSet, [TABLE_COLUMN_CONTENT_START_DATA_KEY]: pageGutterEdgeToEdgeLeft.marginLeft},
+                dataSet: {...listScroller?.scrollerDataSet, [TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY]: pageGutterMarginLeft.marginLeft},
             };
         }
         return scrollLockStyle ? {style: scrollLockStyle} : undefined;

@@ -6,7 +6,7 @@ import {
     RESIZE_INDICATOR_HEIGHT_VARIABLE,
     RESIZE_INDICATOR_OPACITY_VARIABLE,
     SCROLL_EXTENT_FLOOR_VARIABLE,
-    TABLE_COLUMN_CONTENT_START_DATA_KEY,
+    TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY,
     TABLE_COLUMN_SCROLLER_DATA_SET,
     getColumnWidthVariableName,
 } from '@components/Table/columnResize/columnWidthExpressions';
@@ -518,7 +518,7 @@ describe('useColumnResize', () => {
         // Given a table scrolled fully right, whose scroller declares its content starts 20px early (like the Spend list's margin)
         const {scopeElement, handleElement, getHandleProps} = renderColumnResize();
         const scroller = document.createElement('div');
-        Object.assign(scroller.dataset, TABLE_COLUMN_SCROLLER_DATA_SET, {[TABLE_COLUMN_CONTENT_START_DATA_KEY]: '-20'});
+        Object.assign(scroller.dataset, TABLE_COLUMN_SCROLLER_DATA_SET, {[TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY]: '20'});
         scroller.appendChild(scopeElement);
 
         // jsdom has no layout.

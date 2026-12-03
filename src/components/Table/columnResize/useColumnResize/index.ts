@@ -7,7 +7,7 @@ import getDraggedSize from '@components/ResizeHandle/getDraggedSize';
 import useKeyboardResize from '@components/ResizeHandle/useKeyboardResize';
 import type {KeyboardResize} from '@components/ResizeHandle/useKeyboardResize';
 import usePointerDrag from '@components/ResizeHandle/usePointerDrag';
-import {SCROLL_EXTENT_FLOOR_VARIABLE, TABLE_COLUMN_CONTENT_START_DATA_KEY, TABLE_COLUMN_SCROLLER_SELECTOR} from '@components/Table/columnResize/columnWidthExpressions';
+import {SCROLL_EXTENT_FLOOR_VARIABLE, TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY, TABLE_COLUMN_SCROLLER_SELECTOR} from '@components/Table/columnResize/columnWidthExpressions';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -194,9 +194,9 @@ function useColumnResize({
                 // Only endDrag clears it, so a click, whose fit or reset may shrink the table, must never set it.
                 const scroller = drag.handle.closest<HTMLElement>(TABLE_COLUMN_SCROLLER_SELECTOR);
                 if (scroller) {
-                    // Measured from the content start, which a list that starts it early declares on the scroller.
-                    const contentStart = Number(scroller.dataset[TABLE_COLUMN_CONTENT_START_DATA_KEY] ?? 0);
-                    scopeElementRef.current?.style.setProperty(SCROLL_EXTENT_FLOOR_VARIABLE, `${scroller.scrollLeft + scroller.clientWidth - contentStart}px`);
+                    // Measured from the content start, so it adds what a list whose content starts early declares on the scroller.
+                    const contentOverhang = Number(scroller.dataset[TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY] ?? 0);
+                    scopeElementRef.current?.style.setProperty(SCROLL_EXTENT_FLOOR_VARIABLE, `${scroller.scrollLeft + scroller.clientWidth + contentOverhang}px`);
                 }
             }
 
