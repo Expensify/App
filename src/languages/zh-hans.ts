@@ -2521,6 +2521,7 @@ const translations: TranslationDeepObject<typeof en> = {
         newContactMethod: '新联系方式',
         yourContactMethods: '你的联系方式',
         alerts: '提醒',
+        alertsHelpText: `<muted-text>提醒是紧急通知，例如需要收据的卡片消费。<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">了解更多</a>。</muted-text>`,
         usedForNotifications: '用于通知',
         usedForAlerts: '用于紧急提醒',
         usedForNotificationsAndAlerts: '用于通知和紧急提醒',

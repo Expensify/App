@@ -6274,6 +6274,7 @@ const CONST = {
         Certinia: 'https://help.expensify.com/articles/expensify-classic/connections/certinia/Connect-To-Certinia',
         MERGE_EXPENSES: 'https://help.expensify.com/articles/new-expensify/reports-and-expenses/Merging-expenses',
         WORKSPACE_ROLES_AND_PERMISSIONS: 'https://help.expensify.com/articles/new-expensify/workspaces/Understand-Workspace-Roles-and-Permissions',
+        ALERT_CONTACT_METHOD: 'https://help.expensify.com/articles/new-expensify/settings/Choose-Where-Alerts-Are-Sent',
     },
 
     CUSTOM_UNITS: {

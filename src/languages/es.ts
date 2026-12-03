@@ -2601,6 +2601,7 @@ const translations: TranslationDeepObject<typeof en> = {
         newContactMethod: 'Nuevo método de contacto',
         yourContactMethods: 'Tus métodos de contacto',
         alerts: 'Alertas',
+        alertsHelpText: `<muted-text>Las alertas son notificaciones urgentes, como una compra con tarjeta que necesita un recibo. <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">Más información</a>.</muted-text>`,
         usedForNotifications: 'Usado para notificaciones',
         usedForAlerts: 'Usado para alertas urgentes',
         usedForNotificationsAndAlerts: 'Usado para notificaciones y alertas urgentes',

@@ -2769,6 +2769,7 @@ const translations = {
         newContactMethod: 'New contact method',
         yourContactMethods: 'Your contact methods',
         alerts: 'Alerts',
+        alertsHelpText: `<muted-text>Alerts are time-sensitive notifications, like a card purchase that needs a receipt. <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">Learn more</a>.</muted-text>`,
         usedForNotifications: 'Used for notifications',
         usedForAlerts: 'Used for time-sensitive alerts',
         usedForNotificationsAndAlerts: 'Used for notifications and time-sensitive alerts',
