@@ -1174,6 +1174,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Prüfen Sie 1 Domain-Admin-Anfrage',
                 other: `Prüfen Sie ${count} Domain-Admin-Anfragen`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '1 Kontozusammenführungsanfrage genehmigen',
+                other: `${count} Kontozusammenführungsanfragen genehmigen`,
+            }),
             reportSubmitted: 'Bericht eingereicht',
             reportApproved: 'Bericht genehmigt',
             reportPaid: 'Bericht bezahlt',
@@ -1388,6 +1392,39 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Markierte Ausgaben',
         noFlaggedExpensesInRange: 'Keine markierten Ausgaben in diesem Zeitraum',
+        exclude: {
+            title: 'Ausschließen',
+            titleWithCount: (count: number) => `Ausschließen (${count})`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Wählen Sie Ausgebende aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Wählen Sie Händler aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Wählen Sie Kategorien aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Tags zum Ausschließen wählen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wählen Sie Einreichende aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wählen Sie Genehmigende aus, die ausgeschlossen werden sollen. Summen in anderen Grafiken ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wählen Sie Zahler aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 Ausgebender ausgeschlossen', other: `${count} Ausgebende ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: '1 Händler ausgeschlossen', other: `${count} Händler ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: '1 Kategorie ausgeschlossen', other: `${count} Kategorien ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: '1 Tag ausgeschlossen', other: `${count} Tags ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 Einreichender ausgeschlossen', other: `${count} Einreichende ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 Genehmigender ausgeschlossen', other: `${count} Genehmigende ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 Zahlender ausgeschlossen', other: `${count} Zahlende ausgeschlossen`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Alle Ausgebenden sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Alle Händler sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Alle Kategorien sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Alle Tags sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Alle Einreichenden sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Alle Genehmigenden sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Alle Zahlenden sind ausgeschlossen',
+            },
+            removeAnExclusion: 'Entfernen Sie einen Ausschluss, um sie hier zu sehen.',
+            editExclusions: 'Ausschlüsse bearbeiten',
+        },
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -8325,6 +8362,8 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8571,6 +8610,14 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Anbieter werden synchronisiert';
                         case 'odooSyncConnection':
                             return 'Verbindung zu Odoo wird initialisiert';
+                        case 'countSyncTitle':
+                            return 'COUNT-Daten werden synchronisiert';
+                        case 'countSyncConnection':
+                            return 'Verbindung zu COUNT wird initialisiert';
+                        case 'countSyncImportData':
+                            return 'Daten werden geladen';
+                        case 'countSyncPayments':
+                            return 'Synchronisiere Lieferantenzahlungen';
                         case 'campfireSyncImportData':
                             return 'Daten werden geladen';
                         case 'campfireSyncPayments':
@@ -8645,6 +8692,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 '<muted-text-label>Die fortlaufende Abstimmung wird pro Kartenfeed konfiguriert. Wählen Sie einen Feed aus, um zu ändern, welchen Sie konfigurieren.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung läuft am ${date} ab.`,
             qboConnectionExpired: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung ist am ${date} abgelaufen.`,
             netSuiteOAuthMigrationRequired: 'Aktualisieren Sie Ihre NetSuite-Verbindung bis Februar 2027 auf OAuth 2.0.',
@@ -11739,6 +11787,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             description: 'Wow, das sind aber viele Elemente! Wir bündeln sie, und Concierge schickt dir in Kürze eine Datei.',
         },
         exportedTo: 'Exportiert nach',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, Integration`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, Exportvorlage`,
         exportAll: {
             selectAllMatchingItems: 'Alle passenden Einträge auswählen',
             allMatchingItemsSelected: 'Alle passenden Elemente ausgewählt',
@@ -11833,6 +11883,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
     },
     paidStatus: {markedAsPaid: 'Als bezahlt markiert', withdrawing: 'Wird abgehoben', confirmed: 'Bestätigt'},
     reportLayout: {
+        switchToTableView: 'Zur Tabellenansicht wechseln',
+        switchToExpenseView: 'Zur Ausgabenansicht wechseln',
         reportLayout: 'Berichts-Layout',
         groupByLabel: 'Gruppieren nach:',
         selectGroupByOption: 'Wähle aus, wie die Berichtsausgaben gruppiert werden sollen',

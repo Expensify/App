@@ -1162,6 +1162,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `${count} 件のドメイン管理者リクエストを確認`,
                 other: `${count} 件のドメイン管理者リクエストを確認`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '1件のアカウント統合リクエストを承認',
+                other: `${count} 件のアカウント統合リクエストを承認します`,
+            }),
             reportSubmitted: 'レポートを送信しました',
             reportApproved: 'レポートを承認しました',
             reportPaid: 'レポートは支払済みです',
@@ -1376,6 +1380,39 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'フラグ付き経費',
         noFlaggedExpensesInRange: 'この範囲にはフラグ付き経費はありません',
+        exclude: {
+            title: '除外',
+            titleWithCount: (count: number) => `除外（${count}）`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: '除外する支出者を選択してください。他のグラフの合計には影響しません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: '除外する加盟店を選択します。他のグラフの合計は変わりません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: '除外するカテゴリを選択してください。他のグラフの合計は変わりません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: '除外するタグを選択します。他のグラフの合計は変わりません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: '除外する申請者を選択します。他のグラフの合計は変わりません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: '除外する承認者を選択します。他のグラフの合計は変更されません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: '除外する支払者を選択してください。他のグラフの合計は変わりません。',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 名の支出者を除外中', other: `${count} 名の支出者を除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: '1 件の加盟店を除外中', other: `${count} 件の加盟店を除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: '1 件のカテゴリを除外中', other: `${count} 件のカテゴリを除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: '1 件のタグを除外中', other: `${count} 件のタグを除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 名の提出者を除外中', other: `${count} 名の提出者を除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 名の承認者を除外中', other: `${count} 名の承認者を除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 名の支払者を除外中', other: `${count} 名の支払者を除外中`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'すべての支出者が除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'すべての加盟店が除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'すべてのカテゴリが除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'すべてのタグが除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'すべての提出者が除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'すべての承認者が除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'すべての支払者が除外されています',
+            },
+            removeAnExclusion: '除外を解除すると、ここに表示されます。',
+            editExclusions: '除外設定を編集',
+        },
     },
     allSettingsScreen: {
         subscription: 'サブスクリプション',
@@ -8160,6 +8197,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8407,6 +8446,14 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return '取引先を同期しています';
                         case 'odooSyncConnection':
                             return 'Odoo への接続を初期化しています';
+                        case 'countSyncTitle':
+                            return 'COUNT データを同期しています';
+                        case 'countSyncConnection':
+                            return 'COUNT への接続を初期化しています';
+                        case 'countSyncImportData':
+                            return 'データを読み込んでいます';
+                        case 'countSyncPayments':
+                            return 'ベンダー支払いを同期しています';
                         case 'campfireSyncImportData':
                             return 'データを読み込んでいます';
                         case 'campfireSyncPayments':
@@ -8480,6 +8527,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 '<muted-text-label>継続的な照合はカードフィードごとに設定されます。設定するフィードを変更するには、フィードを選択してください。</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に有効期限が切れます。`,
             qboConnectionExpired: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に期限切れになりました。`,
             netSuiteOAuthMigrationRequired: '2027年2月までに、NetSuite 接続を OAuth 2.0 にアップグレードしてください。',
@@ -11496,6 +11544,8 @@ ${reportName}`,
             description: 'おっと、アイテムがたくさんありますね！まとめて整理して、間もなくConciergeからファイルをお送りします。',
         },
         exportedTo: 'エクスポート先',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}、インテグレーション`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}、エクスポートテンプレート`,
         exportAll: {selectAllMatchingItems: '一致する項目をすべて選択', allMatchingItemsSelected: '一致する項目をすべて選択済み', selectAllOnThisPage: 'このページのすべてを選択'},
         errors: {
             pleaseSelectDatesForBothFromAndTo: '開始日と終了日の両方を選択してください',
@@ -11585,6 +11635,8 @@ ${reportName}`,
     },
     paidStatus: {markedAsPaid: '支払い済みにマークしました', withdrawing: '出金中', confirmed: '確認済み'},
     reportLayout: {
+        switchToTableView: 'テーブル表示に切り替え',
+        switchToExpenseView: '経費表示に切り替え',
         reportLayout: 'レポートレイアウト',
         groupByLabel: 'グループ化基準:',
         selectGroupByOption: 'レポート内の経費のグループ化方法を選択',

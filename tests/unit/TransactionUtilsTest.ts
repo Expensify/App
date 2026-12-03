@@ -350,7 +350,7 @@ describe('TransactionUtils', () => {
 
     describe('getCategoryTaxCode', () => {
         const POLICY_ID = '0';
-        const policyWithTaxTracking: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}};
+        const policyWithTaxTracking: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
 
         it('should return the associated tax when the category matches a category rule', () => {
             // Given a policy with an expense default that sets a tax for a category
@@ -378,6 +378,48 @@ describe('TransactionUtils', () => {
             // Then neither the rule nor its workspace fallback writes a tax
             expect(categoryTaxCode).toBeUndefined();
             expect(categoryTaxDetails).toEqual({categoryTaxCode: undefined, categoryTaxAmount: undefined, categoryTaxValue: undefined});
+        });
+
+        it('ignores a matching category rule while Rules is off (Case A)', () => {
+            // Given a workspace with Rules off that still holds a rule setting 5% for Advertising
+            const category = 'Advertising';
+            const policyWithRulesOff = {...policyWithTaxTracking, areRulesEnabled: false};
+            const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
+            const transaction = generateTransaction();
+
+            // When resolving tax after editing to that category
+            const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, transaction, policyWithRulesOff, rules);
+            const categoryTaxDetails = TransactionUtils.getCategoryTaxDetails(category, transaction, policyWithRulesOff, rules, getCurrencyDecimalsLocal);
+
+            // Then the rule is not applied, matching the server, which ignores rules while Rules is off
+            expect(categoryTaxCode).toBeUndefined();
+            expect(categoryTaxDetails).toEqual({categoryTaxCode: undefined, categoryTaxAmount: undefined, categoryTaxValue: undefined});
+        });
+
+        it('does not reset tax to the workspace default while Rules is off (Case B)', () => {
+            // Given a workspace with Rules off that holds a rule for Advertising, editing to Insurance which has no rule
+            const policyWithRulesOff = {...policyWithTaxTracking, areRulesEnabled: false};
+            const rules = createCategoryTaxRulesCollection(POLICY_ID, 'Advertising', 'id_TAX_RATE_1');
+            const transaction = generateTransaction({taxCode: 'id_TAX_RATE_1', taxValue: '5%'});
+
+            // When resolving tax after editing to the ruleless category
+            const categoryTaxDetails = TransactionUtils.getCategoryTaxDetails('Insurance', transaction, policyWithRulesOff, rules, getCurrencyDecimalsLocal);
+
+            // Then nothing is written, so the manually picked rate is preserved instead of reset to the workspace default
+            expect(categoryTaxDetails).toEqual({categoryTaxCode: undefined, categoryTaxAmount: undefined, categoryTaxValue: undefined});
+        });
+
+        it('treats an undefined Rules flag as off, matching the server', () => {
+            // Given a workspace whose areRulesEnabled is undefined, as migrated Control workspaces can be
+            const category = 'Advertising';
+            const policyWithRulesUndefined = {...policyWithTaxTracking, areRulesEnabled: undefined};
+            const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
+
+            // When resolving the category tax
+            const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, generateTransaction(), policyWithRulesUndefined, rules);
+
+            // Then no rule applies, because the server reads an undefined flag as off
+            expect(categoryTaxCode).toBeUndefined();
         });
 
         it("should return undefined when the category doesn't match any category rule", () => {
@@ -546,6 +588,7 @@ describe('TransactionUtils', () => {
             ({
                 ...createRandomPolicy(0),
                 tax: {trackingEnabled: true},
+                areRulesEnabled: true,
                 taxRates: {
                     ...CONST.DEFAULT_TAX,
                     taxes: {
@@ -724,6 +767,7 @@ describe('TransactionUtils', () => {
 
             // When the merchant is edited and marked pending while offline
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'Zero Scan edited'},
@@ -750,6 +794,7 @@ describe('TransactionUtils', () => {
 
             // When the merchant is edited and marked pending while offline
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'Failed Scan edited'},
@@ -770,6 +815,7 @@ describe('TransactionUtils', () => {
 
             // When its amount is edited
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {amount: 2500},
@@ -788,6 +834,7 @@ describe('TransactionUtils', () => {
 
             // When its amount is edited
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {amount: 2500},
@@ -806,6 +853,7 @@ describe('TransactionUtils', () => {
 
             // When only its merchant is edited
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'New merchant'},
@@ -921,6 +969,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: undefined,
@@ -968,6 +1017,7 @@ describe('TransactionUtils', () => {
 
             // When: changing the rate while waypoints are still pending
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1016,6 +1066,7 @@ describe('TransactionUtils', () => {
 
             // When: changing the rate while waypoints are still pending
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1079,6 +1130,7 @@ describe('TransactionUtils', () => {
 
             // When: changing the rate before the new route arrives
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1142,6 +1194,7 @@ describe('TransactionUtils', () => {
                 });
 
                 const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction,
                     isFromExpenseReport: false,
                     policy: fakePolicy,
@@ -1211,6 +1264,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1289,6 +1343,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1360,6 +1415,7 @@ describe('TransactionUtils', () => {
 
             const updateRate = (transactionToUpdate: Transaction, policy: Policy | undefined, policies?: OnyxCollection<Policy>) =>
                 TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction: transactionToUpdate,
                     isFromExpenseReport: false,
                     policy,
@@ -1440,6 +1496,7 @@ describe('TransactionUtils', () => {
                 });
 
                 const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction,
                     isFromExpenseReport: false,
                     policy: undefined,
@@ -1482,6 +1539,7 @@ describe('TransactionUtils', () => {
 
                 // 32186.88 m ≈ 20 mi; at the EUR P2P rate of 30¢ the amount is 600.
                 const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction,
                     isFromExpenseReport: false,
                     policy: undefined,
@@ -1548,6 +1606,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1603,6 +1662,7 @@ describe('TransactionUtils', () => {
 
             // When its waypoints are edited to a 20 mile trip, the preview having been cleared with the routes
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1658,6 +1718,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1682,6 +1743,7 @@ describe('TransactionUtils', () => {
             const newAmount = 500;
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {amount: newAmount},
@@ -1698,6 +1760,7 @@ describe('TransactionUtils', () => {
             const newAmount = 500;
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {amount: newAmount},
@@ -1713,6 +1776,7 @@ describe('TransactionUtils', () => {
             const transaction = generateTransaction();
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {taxCode: 'id_TAX_RATE_1', taxAmount: 50, taxValue: '5%'},
@@ -1730,6 +1794,7 @@ describe('TransactionUtils', () => {
             const transaction = generateTransaction({taxValue: '10%'});
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {taxValue: '5%'},
@@ -1744,11 +1809,12 @@ describe('TransactionUtils', () => {
         it("resolves the category rule's tax when an existing expense's category changes", () => {
             // Given an expense on a policy whose expense default sets a tax for the category being picked
             const transaction = generateTransaction({category: 'Meals', taxCode: 'id_TAX_EXEMPT', taxValue: '0%', taxAmount: 0});
-            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}};
+            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
             const rules = createCategoryTaxRulesCollection('0', 'Advertising', 'id_TAX_RATE_1');
 
             // When the category is edited, which an existing expense does without passing through the confirmation page
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {category: 'Advertising'},
@@ -1768,11 +1834,12 @@ describe('TransactionUtils', () => {
         it('leaves the tax alone when the category is cleared on a server backed edit', () => {
             // Given an expense carrying the tax its category rule set
             const transaction = generateTransaction({category: 'Advertising', taxCode: 'id_TAX_RATE_1', taxValue: '5%', taxAmount: 5});
-            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}};
+            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
             const rules = createCategoryTaxRulesCollection('0', 'Advertising', 'id_TAX_RATE_1');
 
             // When the category is cleared
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {category: ''},
@@ -3530,12 +3597,28 @@ describe('TransactionUtils', () => {
         });
 
         it('should return report owner as attendee for reported expense', () => {
+            // Given a reported card expense whose card holder differs from the report owner
             const transaction = generateTransaction({
                 reportID: FAKE_OPEN_REPORT_SECOND_USER_ID,
             });
 
-            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, secondUserOpenReport.ownerAccountID);
+            // When resolving the default attendee with both owners available
+            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, secondUserOpenReport.ownerAccountID, CURRENT_USER_ID);
 
+            // Then the report owner still takes precedence over the card holder
+            expect(result).toBe(SECOND_USER_ID);
+        });
+
+        it('should return the card holder instead of the viewing admin for an unreported card expense', () => {
+            // Given another member's unreported card expense viewed by the current user
+            const transaction = generateTransaction({
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            });
+
+            // When resolving the default attendee with the card holder available
+            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, CURRENT_USER_ID, undefined, SECOND_USER_ID);
+
+            // Then the attendee is the card holder, not the admin viewing the expense
             expect(result).toBe(SECOND_USER_ID);
         });
 

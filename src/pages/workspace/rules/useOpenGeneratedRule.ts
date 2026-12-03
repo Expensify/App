@@ -3,7 +3,6 @@
  */
 import useDefaultFundID from '@hooks/useDefaultFundID';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 
 import {setDraftFlagForReviewRule, setDraftMerchantRule, setDraftRequireFieldsRule, setDraftSpendRule} from '@libs/actions/User';
 import {filterInactiveCards} from '@libs/CardUtils';
@@ -15,31 +14,12 @@ import {getEligibleSpendRuleCards, getSpendRuleDraftFromGeneratedValues} from '@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import MERCHANT_RULE_INPUT_IDS from '@src/types/form/MerchantRuleForm';
-import type {GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
-
-/**
- * The expense default conditions the editor shows only on the EXPENSE_DEFAULT_CONDITIONS beta, with the match types
- * that belong to them. A generated rule is free to name any of them, so a seeded draft has to be held to the same
- * list, or a condition the admin cannot see would be saved with the rule.
- */
-const BETA_CONDITION_FIELDS = [MERCHANT_RULE_INPUT_IDS.TAX_RATES_TO_MATCH, MERCHANT_RULE_INPUT_IDS.HAS_TO_MATCH, MERCHANT_RULE_INPUT_IDS.HAS_MATCH_TYPE] as const;
-
-function getValuesWithoutBetaConditions(values: GeneratedRuleValues): GeneratedRuleValues {
-    const draft = {...values};
-    for (const field of BETA_CONDITION_FIELDS) {
-        delete draft[field];
-    }
-    return draft;
-}
 
 function useOpenGeneratedRule(policyID: string) {
-    const {isBetaEnabled} = usePermissions();
     const domainAccountID = useDefaultFundID(policyID);
     const [expensifyCardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${domainAccountID}`);
     const [cardsList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainAccountID}_${CONST.EXPENSIFY_CARD.BANK}`, {selector: filterInactiveCards});
     const eligibleCardIDs = expensifyCardSettings ? getEligibleSpendRuleCards(cardsList, expensifyCardSettings).map((card) => String(card.cardID)) : undefined;
-    const canUseBetaConditions = isBetaEnabled(CONST.BETAS.EXPENSE_DEFAULT_CONDITIONS);
 
     /** Seeds the draft of the editor for the generated rule type and opens that editor */
     const openGeneratedRule = ({values, ruleType}: GeneratedRuleDraft) => {
@@ -59,7 +39,7 @@ function useOpenGeneratedRule(policyID: string) {
             // A category tax default is an expense default that matches on a category, so both open the same editor.
             case CONST.GENERATED_RULE.RULE_TYPE.EXPENSE_DEFAULTS:
             case CONST.GENERATED_RULE.RULE_TYPE.CATEGORY_TAX_RATE:
-                setDraftMerchantRule(canUseBetaConditions ? values : getValuesWithoutBetaConditions(values));
+                setDraftMerchantRule(values);
                 Navigation.navigate(ROUTES.RULES_MERCHANT_NEW.getRoute(policyID));
                 break;
             default:

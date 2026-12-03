@@ -108,7 +108,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
         policy,
     });
 
-    const {transactionThreadReportID, reportActions} = useTransactionThreadReport(reportID);
+    const {transactionThreadReportID, isSingleExpenseTableView, reportActions} = useTransactionThreadReport(reportID);
     const {transactions: reportTransactions, violations} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
 
     const allTransactionValues = Object.values(reportTransactions);
@@ -343,7 +343,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
 
     const popoverUseScrollView = shouldPopoverUseScrollView(selectedTransactionsOptions);
 
-    if (!selectedTransactionsOptions.length || transactionThreadReportID) {
+    if (!selectedTransactionsOptions.length || (transactionThreadReportID && !isSingleExpenseTableView)) {
         return null;
     }
 
