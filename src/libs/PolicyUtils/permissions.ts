@@ -311,7 +311,7 @@ const POLICY_ROLE_RANKING = [
  * Returns the highest-privilege role held across the given policies.
  * Defaults to user when no ranked role is found, so a member on any workspace is not reported as a guest.
  */
-function getHighestPolicyRole(policyList: Array<OnyxInputOrEntry<Pick<Policy, 'role'>>>): TupleToUnion<typeof POLICY_ROLE_RANKING> {
+function getHighestPolicyRole(policyList: ReadonlyArray<OnyxInputOrEntry<Pick<Policy, 'role'>>>): TupleToUnion<typeof POLICY_ROLE_RANKING> {
     const roles = new Set(policyList.map((policy) => policy?.role));
     for (const rankedRole of POLICY_ROLE_RANKING) {
         if (roles.has(rankedRole)) {
@@ -337,6 +337,8 @@ const PAYER_ROLES = Object.values(CONST.POLICY.ROLE).filter(canRolePay);
 function canRoleCreateExpenses(role: string | undefined): boolean {
     return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
 }
+
+const EXPENSE_CREATOR_ROLES = Object.values(CONST.POLICY.ROLE).filter(canRoleCreateExpenses);
 
 function canCreateExpensesOnPolicy(policy: OnyxInputOrEntry<Policy>, login?: string): boolean {
     return canRoleCreateExpenses(getPolicyRole(policy, login, false) ?? policy?.role);
@@ -448,6 +450,7 @@ export {
     canCreateExpensesOnPolicy,
     canCreateRoomsOnPolicy,
     canSubmitOwnReportOnPolicy,
+    EXPENSE_CREATOR_ROLES,
     PAYER_ROLES,
     isPolicyApprover,
     getPolicyApproverLogins,

@@ -10,6 +10,7 @@ import {
     FAB_OUT as ANIMATION_TIMING_FAB_OUT,
     MENU_ANIMATION_DURATION as ANIMATION_TIMING_MENU_ANIMATION_DURATION,
 } from '@libs/Animation/animationTiming';
+import EXPERIENCE_COOKIE from '@libs/ExperienceCookie/EXPERIENCE_COOKIE';
 import MULTIFACTOR_AUTHENTICATION_VALUES from '@libs/MultifactorAuthentication/VALUES';
 
 import type {TranslationPaths} from '@src/languages/types';
@@ -139,7 +140,9 @@ type UnofferedOnboardingAccountingConnection =
     | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
     | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
     // Still behind the ODOO beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO;
+    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO
+    // Still behind the COUNT beta.
+    | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT;
 
 type UnhandledAccountingConnection = Exclude<TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>, OnboardingAccountingOption | UnofferedOnboardingAccountingConnection>;
 
@@ -1018,6 +1021,9 @@ const CONST = {
             // The back-end is always returning account number with 4 last digits and mask the rest with X
             MASKED_US_ACCOUNT_NUMBER: /^[X]{0,13}[0-9]{4}$/,
             SWIFT_BIC: /^[A-Za-z0-9]{8,11}$/,
+            AU_BSB_NUMBER: /^[0-9]{3}-?[0-9]{3}$/,
+            AU_ACCOUNT_NUMBER: /^[0-9]{5,9}$/,
+            AU_BANK_USER_IDENTIFICATION_NUMBER: /^[0-9]{1,6}$/,
         },
         STATE: {
             VERIFYING: 'VERIFYING',
@@ -1425,6 +1431,11 @@ const CONST = {
             TECHNICAL_ISSUE_RETRYABLE: 'technicalIssueRetryable',
         },
     },
+    ABA_WITHDRAWAL_ACCOUNT: {
+        SUB_PAGE_NAMES: {
+            SUCCESS: 'success',
+        },
+    },
     NON_USD_BANK_ACCOUNT: {
         PURPOSE_OF_TRANSACTION_ID: 'Intercompany_Payment',
         CURRENT_USER_KEY: 'currentUser',
@@ -1441,6 +1452,7 @@ const CONST = {
         },
         PAGE_NAME: {
             CURRENCY_AND_COUNTRY: 'currency-and-country',
+            REIMBURSEMENT_INTENT: 'reimbursement-intent',
             BANK_INFO: 'bank-info',
             BUSINESS_INFO: 'business-info',
             BENEFICIAL_OWNER_INFO: 'beneficial-owner-info',
@@ -1634,6 +1646,7 @@ const CONST = {
         BUSINESS_CENTRAL: 'businessCentral',
         EXACT_ONLINE: 'exactOnline2026',
         ODOO: 'odoo2026',
+        COUNT: 'count',
         SAGE_ACCOUNTING: 'sageAccounting',
         COMMUTER_EXCLUSIONS: 'commuterExclusions',
         COMMUTER_EXCLUSIONS_ARRANGEMENTS: 'commuterExclusionsArrangements',
@@ -1647,7 +1660,6 @@ const CONST = {
         SUPPORT_TICKET: 'supportTicket',
         RESIZABLE_TABLE_COLUMNS: 'resizableTableColumns',
         PINNABLE_TABLE_COLUMNS: 'pinnableTableColumns',
-        RESIZABLE_SIDE_PANEL: 'resizableSidePanel',
         TRAVEL_APPROVAL: 'travelApproval',
         FLAT_NAV: 'flatNav',
         RECEIPT_TRANSLATION: 'receiptTranslation',
@@ -2104,6 +2116,7 @@ const CONST = {
         POLICY_CONNECTIONS_URL: (policyID: string) => `policy?param={"policyID":"${policyID}"}#connections`,
         POLICY_CONNECTIONS_URL_ENCODED: (policyID: string) => `policy?param=%7B%22policyID%22%3A%22${policyID}%22%7D#connections`,
         PRINTABLE_REPORT: (reportID: string) => `printablereport.php?promptPrint=true&reportID=${reportID}`,
+        SIGN_IN: 'signin',
         SIGN_OUT: 'signout',
         SUPPORTAL_RESTORE_STASHED_LOGIN: '_support/index?action=restoreStashedLogin',
         SUPPORTAL_LOGIN_NEWDOT: (supportEmail: string, reason: string) =>
@@ -2676,6 +2689,7 @@ const CONST = {
         TYPE: {
             CHAT: 'chat',
             EXPENSE: 'expense',
+            BILL: 'bill',
             IOU: 'iou',
             TASK: 'task',
             SUPPORT_TICKET: 'supportTicket',
@@ -2683,7 +2697,6 @@ const CONST = {
         },
         UNSUPPORTED_TYPE: {
             PAYCHECK: 'paycheck',
-            BILL: 'bill',
         },
         CHAT_TYPE: chatTypes,
         WORKSPACE_CHAT_ROOMS: {
@@ -3180,6 +3193,10 @@ const CONST = {
         // report list, so durations that include the openApp wait can be excluded from render measurements.
         ATTRIBUTE_SKELETON_SHOWN: 'skeleton_shown',
         ATTRIBUTE_IS_PRELOADED: 'is_preloaded',
+        // A preloaded Spend tab only saves work when the tap opens the search it was built with. This stays apart from
+        // is_preloaded so that attribute keeps meaning a built tab, and a tap that opens another search is not grouped with taps on a
+        // tab that was never preloaded.
+        ATTRIBUTE_OPENS_PRELOADED_SEARCH: 'opens_preloaded_search',
         // Leaving a tab is paid inside the navigate-to-inbox-tab span, so the same tap costs more from some tabs.
         ATTRIBUTE_SOURCE_TAB: 'source_tab',
         ATTRIBUTE_MS_SINCE_PRELOAD: 'ms_since_preload',
@@ -4819,6 +4836,24 @@ const CONST = {
 
     ODOO_CONFIG: {
         SUBSIDIARY_ID: 'subsidiaryID',
+        ENABLE_NEW_CATEGORIES: 'enableNewCategories',
+        SYNC_TAX_RATES: 'syncTaxRates',
+        FIELD_MAPPING_PREFIX: 'fieldMapping_',
+    },
+
+    ODOO_MAPPING_VALUE: {
+        NONE: 'NONE',
+        TAG: 'TAG',
+    },
+
+    COUNT_CONFIG: {
+        ENABLE_NEW_CATEGORIES: 'enableNewCategories',
+        FIELD_MAPPING_PREFIX: 'fieldMapping_',
+    },
+
+    COUNT_MAPPING_VALUE: {
+        NONE: 'NONE',
+        TAG: 'TAG',
     },
 
     ZOHO_BOOKS_CONFIG: {
@@ -5838,6 +5873,7 @@ const CONST = {
                 BUSINESS_CENTRAL: 'businessCentral',
                 EXACT_ONLINE: 'exactOnline',
                 ODOO: 'odoo',
+                COUNT: 'count',
                 SAGE_ACCOUNTING: 'sageAccounting',
                 ACUMATICA: 'acumatica',
                 GUSTO: 'gusto',
@@ -5863,6 +5899,7 @@ const CONST = {
                 ZOHO_BOOKS: 'zoho-books',
                 BUSINESS_CENTRAL: 'business-central',
                 ODOO: 'odoo',
+                COUNT: 'count',
                 GUSTO: 'gusto',
                 ZENEFITS: 'zenefits',
                 MERGE_HR: 'merge-hr',
@@ -5883,6 +5920,7 @@ const CONST = {
                 businessCentral: 'Dynamics 365 Business Central',
                 exactOnline: 'Exact Online',
                 odoo: 'Odoo',
+                count: 'COUNT',
                 sageAccounting: 'Sage Accounting',
                 acumatica: 'Acumatica',
                 gusto: 'Gusto',
@@ -5914,6 +5952,7 @@ const CONST = {
                     this.NAME.CAMPFIRE,
                     this.NAME.ZOHO_BOOKS,
                     this.NAME.BUSINESS_CENTRAL,
+                    this.NAME.COUNT,
                 ] as const;
             },
             // Integrations that aren't available yet, so the Connections page offers their waitlist instead of connecting
@@ -5942,6 +5981,8 @@ const CONST = {
                     [this.NAME.BUSINESS_CENTRAL]: 'businessCentral',
                     // Odoo doesn't import report fields, so nothing is stamped with this origin yet
                     [this.NAME.ODOO]: 'odoo',
+                    // COUNT doesn't import report fields either
+                    [this.NAME.COUNT]: 'count',
                 } as const;
             },
             get HR_CONNECTION_NAMES() {
@@ -5962,6 +6003,7 @@ const CONST = {
                     'https://help.expensify.com/articles/expensify-classic/connections/netsuite/Netsuite-Troubleshooting#expensierror-ns0109-failed-to-login-to-netsuite-please-verify-your-credentials',
                 businessCentral: 'https://help.expensify.com/new-expensify/hubs/connections/',
                 digits: 'https://help.expensify.com/new-expensify/hubs/connections/',
+                odoo: 'https://help.expensify.com/new-expensify/hubs/connections/',
             },
             SYNC_STAGE_NAME: {
                 STARTING_IMPORT_QBO: 'startingImportQBO',
@@ -6080,6 +6122,10 @@ const CONST = {
                 ODOO_SYNC_TAX_RATES: 'odooSyncTaxRates',
                 ODOO_SYNC_VENDORS: 'odooSyncVendors',
                 ODOO_SYNC_CONNECTION: 'odooSyncConnection',
+                COUNT_SYNC_TITLE: 'countSyncTitle',
+                COUNT_SYNC_CONNECTION: 'countSyncConnection',
+                COUNT_SYNC_IMPORT_DATA: 'countSyncImportData',
+                COUNT_SYNC_PAYMENTS: 'countSyncPayments',
             },
             SYNC_STAGE_TIMEOUT_MINUTES: 20,
             /** How many days before a QuickBooks Online refresh token expires the workspace starts warning admins to reconnect */
@@ -8317,6 +8363,7 @@ const CONST = {
         NONDEFAULT_REIMBURSABLE: 'nonDefaultReimbursable',
         NONDEFAULT_TAG: 'nonDefaultTag',
         NONDEFAULT_TAX: 'nonDefaultTax',
+        NONDEFAULT_VENDOR: 'nonDefaultVendor',
         MODIFIED_AMOUNT: 'modifiedAmount',
         MODIFIED_DATE: 'modifiedDate',
         INCREASED_DISTANCE: 'increasedDistance',
@@ -8531,15 +8578,7 @@ const CONST = {
         ATTACHMENTS: 'attachments',
     },
 
-    // Tells expensify.com whether to serve New Expensify or Expensify Classic. The server writes the same cookie, so the name, values and lifetime must match.
-    EXPERIENCE_COOKIE: {
-        NAME: 'experience',
-        VALUES: {
-            NEW: 'new',
-            CLASSIC: 'classic',
-        },
-        MAX_AGE_SECONDS: 365 * 24 * 60 * 60,
-    },
+    EXPERIENCE_COOKIE,
 
     SESSION_STORAGE_KEYS: {
         INITIAL_URL: 'INITIAL_URL',
@@ -8547,6 +8586,7 @@ const CONST = {
         EXPERIENCE_COOKIE_REPAIR: 'EXPERIENCE_COOKIE_REPAIR',
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',
+        CLASSIC_SIGN_IN_OPENED_AT: 'CLASSIC_SIGN_IN_OPENED_AT',
         LAST_VISITED_PATH: {
             WORKSPACES_TAB: 'LAST_VISITED_PATH_WORKSPACES_TAB',
             SETTINGS_TAB: 'LAST_VISITED_PATH_SETTINGS_TAB',
@@ -8555,6 +8595,7 @@ const CONST = {
 
     LOCAL_STORAGE_KEYS: {
         QA_AUTH_REDIRECT_FLOW_PREFIX: 'QA_AUTH_REDIRECT_FLOW:',
+        CLASSIC_SIGN_OUT: 'CLASSIC_SIGN_OUT',
     },
 
     RESERVATION_TYPE,
@@ -8624,6 +8665,10 @@ const CONST = {
 
     SEARCH: {
         RESULTS_PAGE_SIZE: 50,
+        /** How many snapshots of ordinary searches stay cached. Saved and suggested searches don't count toward it */
+        MAX_CACHED_SNAPSHOTS: 25,
+        /** How many snapshots of saved and suggested searches stay cached, so pins of edited or deleted saved searches age out */
+        MAX_CACHED_PINNED_SNAPSHOTS: 25,
         // Keep in sync with FilterUtils::MAX_KEYWORD_TOKENS in Auth.
         MAX_KEYWORD_TOKENS: 50,
         QUERY_ERROR_UUID: {
@@ -9688,6 +9733,17 @@ const CONST = {
                 [this.TABLE_COLUMNS.AMOUNT_REIMBURSED]: 'amount-reimbursed',
             };
         },
+        /** For each key, the backend values whose user-friendly spelling (from `SEARCH_USER_FRIENDLY_VALUES_MAP`) the parser reads back, so a merchant named `drafts` is not rewritten to `draft`. */
+        get SEARCH_USER_FRIENDLY_VALUES_BY_KEY(): Readonly<Record<string, readonly string[]>> {
+            const columns = Object.values(this.TABLE_COLUMNS);
+            return {
+                [this.SYNTAX_FILTER_KEYS.EXPENSE_TYPE]: [this.TRANSACTION_TYPE.PER_DIEM],
+                [this.SYNTAX_FILTER_KEYS.STATUS]: [this.STATUS.EXPENSE.DRAFTS],
+                [this.SYNTAX_ROOT_KEYS.COLUMNS]: columns,
+                [this.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS]: columns,
+                [this.SYNTAX_ROOT_KEYS.RIGHT_PINNED_COLUMNS]: columns,
+            };
+        },
         NOT_PREFIX: '-',
         NOT_MODIFIER: 'Not',
         DATE_MODIFIERS: {
@@ -10240,6 +10296,11 @@ const CONST = {
             POLICY: 'policy',
             ACCOUNT: 'account',
         },
+        FETCH_STATUS: {
+            LOADING: 'loading',
+            LOADED: 'loaded',
+            FAILED: 'failed',
+        },
         TRIGGERS: RULE_TRIGGERS,
         /** Every action a rule can perform, across all rule kinds. */
         ACTIONS: {
@@ -10351,8 +10412,8 @@ const CONST = {
 
         // The members import has these columns for every approver of a member's workflow, so their roles end with the approver's position, like `approverLimit2`
         APPROVER: 'approver',
+        APPROVER_APPROVAL_TYPE: 'approverApprovalType',
         APPROVER_LIMIT: 'approverLimit',
-        APPROVER_OVER_LIMIT_APPROVER: 'approverOverLimitApprover',
     },
 
     IMPORT_SPREADSHEET: {
@@ -10361,6 +10422,7 @@ const CONST = {
 
         CATEGORIES_ARTICLE_LINK: 'https://help.expensify.com/articles/expensify-classic/workspaces/Create-categories#import-custom-categories',
         MEMBERS_ARTICLE_LINK: 'https://help.expensify.com/articles/expensify-classic/workspaces/Invite-members-and-assign-roles#import-a-group-of-members',
+        APPROVAL_WORKFLOWS_ARTICLE_LINK: 'https://help.expensify.com/articles/new-expensify/workspaces/Add-Approvals#how-to-import-approval-workflows-from-a-spreadsheet',
         TAGS_ARTICLE_LINK: 'https://help.expensify.com/articles/new-expensify/workspaces/Create-expense-tags',
         MULTI_LEVEL_TAGS_ARTICLE_LINK: 'https://help.expensify.com/articles/new-expensify/workspaces/Create-expense-tags#import-multi-level-tags-from-a-spreadsheet',
         IMPORT_TRANSACTIONS_ARTICLE_LINK:
@@ -10368,6 +10430,13 @@ const CONST = {
 
         // How many approvers the members import reads for each member
         MAX_APPROVERS: 10,
+
+        // What an approver's approval type column holds in the members import and export. Over limit approvers only get the
+        // reports over their limit, and an empty approval type means Always.
+        APPROVER_APPROVAL_TYPE: {
+            ALWAYS: 'Always',
+            OVER_LIMIT: 'Over limit',
+        },
     },
 
     // The timeout duration (1 minute) (in milliseconds) before the window reloads due to an error.
@@ -11106,9 +11175,24 @@ const FRAUD_PROTECTION_EVENT = {
     MERGE_ACCOUNT: 'MergeAccount',
     TOGGLE_TWO_FACTOR_AUTH: 'ToggleTwoFactorAuth',
     DISABLE_TWO_FACTOR_AUTH: 'DisableTwoFactorAuth',
+    REPLACE_TWO_FACTOR_DEVICE: 'ReplaceTwoFactorDevice',
     ADD_SECONDARY_LOGIN: 'AddSecondaryLogin',
     REMOVE_SECONDARY_LOGIN: 'RemoveSecondaryLogin',
     REMOVE_DEVICE: 'RemoveDevice',
+    CHANGE_PRIMARY_LOGIN: 'ChangePrimaryLogin',
+    REQUEST_VALIDATE_CODE: 'RequestValidateCode',
+    USE_VALIDATE_CODE: 'UseValidateCode',
+    ADD_DELEGATE: 'AddDelegate',
+    REMOVE_DELEGATE: 'RemoveDelegate',
+    RESOLVE_FRAUD_ALERT: 'ResolveFraudAlert',
+    FREEZE_CARD: 'FreezeCard',
+    UNFREEZE_CARD: 'UnfreezeCard',
+    REVEAL_CARD_PIN: 'RevealCardPIN',
+    CHANGE_CARD_PIN: 'ChangeCardPIN',
+    ADD_POLICY_MEMBER: 'AddPolicyMember',
+    ADD_POLICY_ADMIN: 'AddPolicyAdmin',
+    ADD_DOMAIN_MEMBER: 'AddDomainMember',
+    ADD_DOMAIN_ADMIN: 'AddDomainAdmin',
     ADD_BILLING_CARD: 'AddBillingCard',
     VIEW_VIRTUAL_CARD_PAN: 'ViewVirtualCardPAN',
     BUSINESS_BANK_ACCOUNT_SETUP: 'BusinessBankAccountSetup',

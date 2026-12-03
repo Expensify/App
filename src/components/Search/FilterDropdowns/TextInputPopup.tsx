@@ -12,20 +12,38 @@ import React, {useState} from 'react';
 import BasePopup from './BasePopup';
 
 type TextInputPopupProps = {
-    style?: StyleProp<ViewStyle>;
-    defaultValue: string;
+    /** The value the input starts with when the popup opens */
+    initialValue: string;
+
+    /** The value restored when Reset is pressed, defaults to an empty string */
+    defaultValue?: string;
+
     label?: string;
     placeholder?: string;
+    shouldShowResetButton?: boolean;
+    applySentryLabel: SentryLabel;
+    resetSentryLabel: SentryLabel;
+    style?: StyleProp<ViewStyle>;
     onBackButtonPress?: () => void;
     closeOverlay: () => void;
     onChange: (value: string) => void;
-    applySentryLabel: SentryLabel;
-    resetSentryLabel: SentryLabel;
 };
 
-function TextInputPopup({style, defaultValue, label, placeholder, onBackButtonPress, closeOverlay, onChange, applySentryLabel, resetSentryLabel}: TextInputPopupProps) {
+function TextInputPopup({
+    style,
+    initialValue,
+    defaultValue = '',
+    label,
+    placeholder,
+    shouldShowResetButton = true,
+    onBackButtonPress,
+    closeOverlay,
+    onChange,
+    applySentryLabel,
+    resetSentryLabel,
+}: TextInputPopupProps) {
     const styles = useThemeStyles();
-    const [value, setValue] = useState(defaultValue);
+    const [value, setValue] = useState(initialValue);
 
     const applyChanges = () => {
         onChange(value);
@@ -33,14 +51,14 @@ function TextInputPopup({style, defaultValue, label, placeholder, onBackButtonPr
     };
 
     const resetChanges = () => {
-        onChange('');
+        onChange(defaultValue);
         closeOverlay();
     };
 
     return (
         <BasePopup
             label={label}
-            onReset={resetChanges}
+            onReset={shouldShowResetButton ? resetChanges : undefined}
             onApply={applyChanges}
             onBackButtonPress={onBackButtonPress}
             resetSentryLabel={resetSentryLabel}
