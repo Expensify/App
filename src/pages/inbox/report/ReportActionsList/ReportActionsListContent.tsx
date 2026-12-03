@@ -289,7 +289,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderItem={renderItem}
                     drawDistance={1500}
                     renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={[styles.chatContentScrollView, isInConciergePage && shouldBeAlignedToTop && styles.pb3]}
+                    contentContainerStyle={[styles.chatContentScrollView, isInConciergePage && shouldBeAlignedToTop && styles.pb5]}
                     ListHeaderComponent={listHeaderComponent}
                     ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}
