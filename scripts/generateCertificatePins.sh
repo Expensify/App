@@ -281,13 +281,16 @@ ensure_roots() {
   # cache until the whole bundle has been scanned.
   local staging="${tmpdir}/roots"
   mkdir -p "$staging"
-  local split fp
+  local split fp i needed_fps=()
+  for name in "${needed[@]}"; do
+    needed_fps+=("$(manifest_fingerprint "$name")")
+  done
   for split in "$tmpdir"/split_*.pem; do
     [ -s "$split" ] || continue
     fp="$(fingerprint_of "$split")"
-    for name in "${needed[@]}"; do
-      if [ "$fp" = "$(manifest_fingerprint "$name")" ]; then
-        openssl x509 -in "$split" -out "${staging}/${name}.pem" 2>/dev/null
+    for i in "${!needed[@]}"; do
+      if [ "$fp" = "${needed_fps[$i]}" ]; then
+        openssl x509 -in "$split" -out "${staging}/${needed[$i]}.pem" 2>/dev/null
       fi
     done
   done

@@ -20,7 +20,7 @@ type MoreFeatureToggleProps = {
     /** Title of the feature (e.g. "Workflows", "Categories"). */
     title: string;
 
-    /** Description rendered below the title; also used as the switch's accessibility label. */
+    /** Description rendered below the title. */
     subtitle: string;
 
     /** Whether the feature is currently enabled. */
@@ -30,7 +30,7 @@ type MoreFeatureToggleProps = {
     pendingAction?: PendingAction;
 
     /** Called when the user flips the switch. Receives the next enabled state. */
-    onToggle: (isEnabled: boolean) => void;
+    onToggle: (isEnabled: boolean) => void | Promise<void>;
 
     /**
      * Called when the row body (not the switch) is pressed. When provided the row renders as a clickable
@@ -78,7 +78,7 @@ function MoreFeatureToggle({icon, title, subtitle, isActive, pendingAction, onTo
                         title={title}
                         titleStyle={styles.textStrong}
                         subtitle={subtitle}
-                        switchAccessibilityLabel={subtitle}
+                        switchAccessibilityLabel={title}
                         isActive={isActive}
                         pendingAction={pendingAction}
                         onToggle={onToggle}
