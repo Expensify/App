@@ -1,7 +1,7 @@
 ---
 title: Set Distance Rates
 description: Set and manage rates for distance reimbursement in your Expensify workspace.
-keywords: [New Expensify, distance rates, mileage reimbursement, enable distance rates, workspace settings, bulk edit rates, auto-update government rate, EUR government mileage rates, IRS standard rate, mileage rates, distance bands, auto-generated rate, lightning bolt icon, default currency change, miles kilometers unit, require GPS or map entry, disable manual distance, disable odometer entry, restrict distance expense types, UK Advisory Fuel Rates, HMRC advisory fuel rates, AFR, approved mileage allowance payments, VAT on mileage, reclaim VAT on mileage, fuel rate distance rates, 20% tax rate error, Standard VAT (20%), Tax reclaimable on]
+keywords: [New Expensify, distance rates, mileage reimbursement, enable distance rates, workspace settings, bulk edit rates, auto-update government rate, EUR government mileage rates, IRS standard rate, mileage rates, distance bands, auto-generated rate, lightning bolt icon, default currency change, miles kilometers unit, require GPS or map entry, disable manual distance, disable odometer entry, restrict distance expense types, UK Advisory Fuel Rates, HMRC advisory fuel rates, AFR, approved mileage allowance payments, VAT on mileage, reclaim VAT on mileage, fuel rate distance rates, 20% tax rate error, missing VAT rate error, standard VAT rate, Standard VAT (20%), Tax reclaimable on]
 internalScope: Audience is workspace admins. Covers configuring and auto-updating distance rates, requiring GPS or map entry, excluding commutes, and managing office locations used for commute calculations. Does not cover creating distance expenses or detailed member management.
 ---
 
@@ -220,13 +220,13 @@ UK businesses can reclaim VAT on the fuel portion of mileage. HMRC publishes Adv
 - **Taxes**
 - **Track tax** on **Distance rates**
 
-The workspace gets 8 rates, such as **Cars & Vans (Diesel/Hybrid) - Up to 1600cc** and **Cars & Vans (Electric) - Home charged**. Each rate:
+The workspace gets a rate for each fuel type and engine size, such as **Cars & Vans (Diesel/Hybrid) - Up to 1600cc** and **Cars & Vans (Electric) - Home charged**. Each rate:
 
 - Uses the standard HMRC mileage rate as its amount, for example £0.55 per mile.
 - Uses the band's Advisory Fuel Rate as its **Tax reclaimable on** amount, for example £0.15.
-- Uses the workspace's enabled 20% tax rate, whatever its name. If there isn't one, Expensify adds a **Standard VAT (20%)** tax rate.
+- Uses the workspace's enabled tax rate that matches the UK standard VAT rate, whatever its name. If there isn't one, Expensify adds a standard VAT tax rate.
 
-Expensify adds new rates when HMRC publishes new Advisory Fuel Rates, on 1 March, 1 June, 1 September, and 1 December, or a new standard mileage rate. Each earlier rate gets an **End date**, and its name shows the dates it applied, such as **Cars & Vans (Diesel/Hybrid) - Up to 1600cc - 9/1/26 - 11/30/26**.
+Expensify adds new rates when HMRC publishes new Advisory Fuel Rates, usually each quarter, or a new standard mileage rate. Each earlier rate gets an **End date**, and its name shows the dates it applied, such as **Cars & Vans (Diesel/Hybrid) - Up to 1600cc - 9/1/26 - 11/30/26**.
 
 The standard HMRC mileage rate stays enabled alongside them, without a tax rate. If you want members to use only the Advisory Fuel Rates, disable the standard rate.
 
@@ -236,21 +236,21 @@ If you disable **Taxes** or **Track tax**, future updates add the single standar
 
 ---
 
-## How to fix the 20% tax rate error on UK Advisory Fuel Rates
+## How to fix the missing VAT rate error on UK Advisory Fuel Rates
 
-If an Advisory Fuel Rate distance rate has no valid 20% tax rate, a red dot leads from the workspace to **Workspaces > [workspace name] > Distance rates > Settings**. There, under **Track tax**, you'll see an error, and each affected rate shows the same error under its **Tax rate** field.
+If an enabled Advisory Fuel Rate distance rate has no valid tax rate, a red dot leads from the workspace to **Workspaces > [workspace name] > Distance rates > Settings**. There, under **Track tax**, you'll see an error, and each affected rate shows the same error under its **Tax rate** field.
 
 This happens when:
 
-- The workspace imports tax rates from an accounting integration that has no 20% tax rate. Expensify doesn't add one, because the next sync would remove it. The error reads "Please add a 20% tax rate in [integration name] to track tax on the UK Advisory Fuel Rates."
-- The workspace has no accounting integration and its 20% tax rate was deleted or disabled. The error reads "Please add a 20% tax rate to track tax on the UK Advisory Fuel Rates."
+- The workspace imports tax rates from an accounting integration that has no standard VAT tax rate. Expensify doesn't add one, because the next sync would remove it. The error reads "Please add a 20% tax rate in [integration name] to track tax on the UK Advisory Fuel Rates."
+- The workspace has no accounting integration and its standard VAT tax rate was deleted or disabled. The error reads "Please add a 20% tax rate to track tax on the UK Advisory Fuel Rates."
 
-To fix the error, add a 20% tax rate:
+To fix the error, add a tax rate that matches the UK standard VAT rate:
 
-- **With an accounting integration:** Add a 20% tax rate in the accounting integration, then sync the connection in Expensify.
-- **Without an accounting integration:** Add a 20% tax rate in **Workspaces > [workspace name] > Taxes**.
+- **With an accounting integration:** Add it in the accounting integration, then sync the connection in Expensify.
+- **Without an accounting integration:** Add it in **Workspaces > [workspace name] > Taxes**.
 
-While **Auto-update government rate** is enabled, Expensify links the Advisory Fuel Rate distance rates to the 20% tax rate, and the error clears. Otherwise, select the 20% tax rate in each rate's **Tax rate** field.
+While **Auto-update government rate** is enabled, Expensify links the Advisory Fuel Rate distance rates to the standard VAT tax rate, and the error clears. Otherwise, select the standard VAT tax rate in each rate's **Tax rate** field.
 
 If you want the Advisory Fuel Rate distance rates without VAT, select the **Close** icon on the error to dismiss it. This hides the error for every admin on the workspace, and it won't appear again.
 
