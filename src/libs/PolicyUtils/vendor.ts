@@ -160,10 +160,7 @@ function hasVendorFeature(policy: OnyxEntry<Policy>, isVendorMatchingBetaEnabled
     ) {
         return true;
     }
-    return (
-        isVendorMatchingBetaEnabled &&
-        (isBusinessCentralVendorMatchingActive(policy) || isQuickbooksDesktopVendorMatchingActive(policy) || isNetSuiteVendorMatchingActive(policy))
-    );
+    return isVendorMatchingBetaEnabled && (isBusinessCentralVendorMatchingActive(policy) || isQuickbooksDesktopVendorMatchingActive(policy) || isNetSuiteVendorMatchingActive(policy));
 }
 
 /**
