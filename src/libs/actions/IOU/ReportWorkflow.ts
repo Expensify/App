@@ -1179,8 +1179,9 @@ function submitReport({
     // A manager who submits still has to approve, except on a Submit workspace where they can't approve their own expense.
     // A sibling the current user still has to add to or submit must keep the dot. Clearing it here drops the Add chip
     // after the submitter submits one report and leaves an empty one behind.
+    // Submit is not offered on an archived chat, and this function does not receive the archived flag.
     const siblingStillNeedsCurrentUser =
-        !!parentReport && hasOutstandingChildRequest(parentReport, expenseReport.reportID, currentUserEmailParam, currentUserAccountIDParam, undefined, undefined);
+        !!parentReport && hasOutstandingChildRequest(parentReport, expenseReport.reportID, currentUserEmailParam, currentUserAccountIDParam, undefined, undefined, false);
     const submittedReportNeedsCurrentUser = isCurrentUserManager && !isSubmitterApproveBlockedOnSubmitWorkspace(policy, expenseReport.ownerAccountID, currentUserAccountIDParam);
     if (parentReport?.reportID) {
         optimisticData.push({
