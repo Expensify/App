@@ -20,6 +20,7 @@ import {
     getReportTransactions,
     getTransactionDetails,
     hasViolations as hasViolationsReportUtils,
+    isExpenseOrBillReport,
     isExpenseReport,
     isInvoiceReport as isInvoiceReportReportUtils,
     isOneTransactionThread,
@@ -108,6 +109,8 @@ type UpdateMoneyRequestDateParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
+    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 type SearchSnapshotOnyxData = {
@@ -266,6 +269,7 @@ function updateMoneyRequestDate({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateMoneyRequestDateParams) {
     const isTrackExpense = isTrackExpenseReport(transactionThreadReport) && isSelfDM(parentReport);
     const effectivePolicy = isTrackExpense ? policyForTrackExpense : policy;
@@ -368,6 +372,7 @@ function updateMoneyRequestDate({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
         removeTransactionFromDuplicateTransactionViolation(data.onyxData, transactionID, transactions, transactionViolations);
     }
@@ -576,6 +581,7 @@ function updateMoneyRequestMerchant({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -600,6 +606,8 @@ function updateMoneyRequestMerchant({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
+    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         merchant: value,
@@ -645,6 +653,7 @@ function updateMoneyRequestMerchant({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
     }
     const {params, onyxData} = data;
@@ -1575,6 +1584,7 @@ function updateMoneyRequestDescription({
     rules,
     isVendorMatchingBetaEnabled,
     policyVendors,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -1599,6 +1609,8 @@ function updateMoneyRequestDescription({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
+    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const parsedComment = getParsedComment(comment);
     const transactionChanges: TransactionChanges = {
@@ -1645,6 +1657,7 @@ function updateMoneyRequestDescription({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
     }
     const {params, onyxData} = data;
@@ -1968,6 +1981,8 @@ type GetUpdateMoneyRequestParamsType = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     policyVendors?: OnyxEntry<OnyxTypes.PolicyVendors>;
+    /** RNVP of `iouReport`. Falls back to the module-level Onyx cache when omitted */
+    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 type UpdateMoneyRequestDataKeys =
@@ -2023,6 +2038,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         rules,
         isVendorMatchingBetaEnabled,
         policyVendors: policyVendorsParam,
+        iouReportNameValuePairs,
     } = params;
     const optimisticData: Array<
         OnyxUpdate<
@@ -2095,7 +2111,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     const errorFields = Object.fromEntries(Object.keys(pendingFields).map((key) => [key, getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericEditFailureMessage')]));
 
     const isTransactionOnHold = isOnHold(transaction);
-    const isFromExpenseReport = isExpenseReport(iouReport) || isInvoiceReportReportUtils(iouReport);
+    const isFromExpenseReport = isExpenseOrBillReport(iouReport) || isInvoiceReportReportUtils(iouReport);
     // Drop the waypoints from the changes fed to getUpdatedTransaction when they didn't actually change,
     // so we skip the waypoints branch that flips isLoading and clobbers amount/merchant before being
     // re-overridden by the distance branch.
@@ -2282,6 +2298,8 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         getCurrencyDecimals,
         updatedReportAction?.actorAccountID,
         transactionChanges,
+        undefined, // additionalTransactionsForFormula
+        iouReportNameValuePairs,
     );
 
     optimisticData.push(
