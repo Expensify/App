@@ -8275,6 +8275,8 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8521,6 +8523,14 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                             return 'Sincronizando fornecedores';
                         case 'odooSyncConnection':
                             return 'Inicializando conexão com o Odoo';
+                        case 'countSyncTitle':
+                            return 'Sincronizando dados do COUNT';
+                        case 'countSyncConnection':
+                            return 'Inicializando conexão com o COUNT';
+                        case 'countSyncImportData':
+                            return 'Carregando dados';
+                        case 'countSyncPayments':
+                            return 'Sincronizando pagamentos a fornecedores';
                         case 'campfireSyncImportData':
                             return 'Carregando dados';
                         case 'campfireSyncPayments':
@@ -8595,6 +8605,7 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 '<muted-text-label>A Conciliação Contínua é configurada por feed de cartão. Selecione um feed para alterar qual você está configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Sua conexão com o QuickBooks Online expira em ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Sua conexão com o QuickBooks Online expirou em ${date}.`,
             netSuiteOAuthMigrationRequired: 'Atualize sua conexão com o NetSuite para OAuth 2.0 até fevereiro de 2027.',
