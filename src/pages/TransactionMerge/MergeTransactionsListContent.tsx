@@ -198,7 +198,13 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
               getCurrencySymbol,
               reportAction: undefined,
               linkedTransaction: targetTransaction,
-              report: getReportOrDraftReport(targetTransaction?.reportID, targetTransactionReport ? [targetTransactionReport] : [], undefined, undefined, targetTransactionReport),
+              // Only chats of a workspace being created are ever drafts, so an expense report has none to resolve
+              report: getReportOrDraftReport({
+                  reportID: targetTransaction?.reportID,
+                  searchReports: targetTransactionReport ? [targetTransactionReport] : [],
+                  report: targetTransactionReport,
+                  reportDraft: {},
+              }),
           })
         : '';
 
@@ -213,7 +219,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     );
 
     const subTitleContent = (
-        <View style={[styles.renderHTML, styles.textNormal]}>
+        <View style={[styles.renderHTML, styles.textNormal, styles.textAlignCenter, styles.alignItemsCenter]}>
             <RenderHTML html={translate('transactionMerge.listPage.noEligibleExpenseFoundSubtitle')} />
         </View>
     );
@@ -224,7 +230,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         }
 
         const reports = targetTransactionReport && sourceTransactionReport ? [targetTransactionReport, sourceTransactionReport] : undefined;
-        setupMergeTransactionDataAndNavigate(transactionID, [targetTransaction, sourceTransaction], localeCompare, getCurrencyDecimals, reports, true, undefined, [
+        setupMergeTransactionDataAndNavigate(transactionID, [targetTransaction, sourceTransaction], localeCompare, translate, getCurrencyDecimals, reports, true, undefined, [
             targetTransactionPolicy,
             sourceTransactionPolicy,
         ]);

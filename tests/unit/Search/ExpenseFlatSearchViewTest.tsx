@@ -1,19 +1,25 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import {ActiveElementRoleContext} from '@components/ActiveElementRoleProvider';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScrollOffsetContextProvider from '@components/ScrollOffsetContextProvider';
 import ExpenseFlatSearchView from '@components/Search/ExpenseFlatSearchView';
+import type BaseSearchList from '@components/Search/SearchList/BaseSearchList';
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 import type {SearchColumnType, SearchQueryJSON} from '@components/Search/types';
 import ThemeProvider from '@components/ThemeProvider';
 import ThemeStylesProvider from '@components/ThemeStylesContextProvider';
 
+import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
+
 import {setHasRadio} from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+
+import type {View, ViewProps} from 'react-native';
 
 import React, {Profiler, useCallback, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
@@ -21,6 +27,11 @@ import Onyx from 'react-native-onyx';
 import * as TestHelper from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../../utils/wrapOnyxWithWaitForBatchedUpdates';
+
+jest.mock('@hooks/useKeyboardShortcut');
+
+// Exercise the web list's keyboard handling rather than the native list chosen by Jest's resolver.
+jest.mock('@components/Search/SearchList/BaseSearchList', () => jest.requireActual<{default: typeof BaseSearchList}>('@components/Search/SearchList/BaseSearchList/index.tsx'));
 
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
@@ -78,12 +89,12 @@ jest.mock('@src/components/ConfirmedRoute.tsx');
 const mockRowSelect: Record<string, () => void> = {};
 jest.mock('@components/Search/SearchList/ListItem/TransactionListItem', () => {
     const ReactLocal = jest.requireActual<typeof React>('react');
-    const {View: RNView} = jest.requireActual<{View: React.ComponentType<{testID?: string}>}>('react-native');
+    const {View: RNView} = jest.requireActual<{View: typeof View}>('react-native');
     return {
         __esModule: true,
-        default: (props: {item: SearchListItem; onSelectRow: (item: SearchListItem) => void}) => {
+        default: (props: {item: SearchListItem; onSelectRow: (item: SearchListItem) => void; onFocus?: ViewProps['onFocus']}) => {
             mockRowSelect[props.item?.keyForList ?? ''] = () => props.onSelectRow?.(props.item);
-            return ReactLocal.createElement(RNView, {testID: `row-${props.item?.keyForList ?? 'unknown'}`});
+            return ReactLocal.createElement(RNView, {testID: `row-${props.item?.keyForList ?? 'unknown'}`, onFocus: props.onFocus});
         },
     };
 });
@@ -105,6 +116,7 @@ const mockSelectedTransactions: {current: Record<string, {isSelected: boolean}>}
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchRowSelectionActions: () => ({toggle: mockToggle, toggleAll: mockToggleAll}),
     useSearchSelectionContext: () => ({selectedTransactions: mockSelectedTransactions.current}),
+    useSearchQueryContext: () => ({currentSearchKey: undefined}),
 }));
 
 function selectKeys(...keys: string[]): Record<string, {isSelected: boolean}> {
@@ -221,11 +233,23 @@ function renderView(overrides: RenderOverrides = {}) {
         );
     }
 
-    return render(
-        <ComposeProviders components={[ThemeProviderWithLight, ThemeStylesProvider, OnyxListItemProvider, LocaleContextProvider, ScrollOffsetContextProvider]}>
-            <Wrapper />
-        </ComposeProviders>,
+    const renderWithActiveRole = (role: string | null) => (
+        <ActiveElementRoleContext.Provider value={{role}}>
+            <ComposeProviders components={[ThemeProviderWithLight, ThemeStylesProvider, OnyxListItemProvider, LocaleContextProvider, ScrollOffsetContextProvider]}>
+                <Wrapper />
+            </ComposeProviders>
+        </ActiveElementRoleContext.Provider>
     );
+    const result = render(renderWithActiveRole(null));
+    return {...result, setActiveRole: (role: string | null) => result.rerender(renderWithActiveRole(role))};
+}
+
+function pressEnter() {
+    const shortcut = jest.mocked(useKeyboardShortcut).mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER);
+    if (!shortcut?.[2]?.isActive) {
+        return;
+    }
+    act(() => shortcut[1](new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter'})));
 }
 
 beforeAll(() => Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT]}));
@@ -238,6 +262,7 @@ beforeEach(() => {
     mockToggleAll.mockClear();
     mockSelectedTransactions.current = {};
     mockTopBar.current = null;
+    jest.mocked(useKeyboardShortcut).mockClear();
     for (const key of Object.keys(mockRowSelect)) {
         delete mockRowSelect[key];
     }
@@ -248,6 +273,26 @@ beforeEach(() => {
 afterEach(() => Onyx.clear());
 
 describe('ExpenseFlatSearchView', () => {
+    it.each([0, 1])('does not open remembered row %i while a checkbox is focused, and restores Enter after leaving it', async (rowIndex) => {
+        // Given a previously focused expense, Enter must not activate that retained row from a checkbox.
+        const data = createMockData(2);
+        const onSelectRow = jest.fn();
+        const {setActiveRole} = renderView({data, onSelectRow});
+        await waitForBatchedUpdates();
+        fireEvent(screen.getByTestId(`row-transaction-${rowIndex}`), 'focus', {nativeEvent: {}});
+
+        // When focus moves to the select-all checkbox, the list must leave Enter to that control.
+        setActiveRole(CONST.ROLE.CHECKBOX);
+        pressEnter();
+
+        // Then no expense opens, but moving focus back to a row restores normal Enter navigation.
+        expect(onSelectRow).not.toHaveBeenCalled();
+        setActiveRole(null);
+        pressEnter();
+        expect(onSelectRow).toHaveBeenCalledTimes(1);
+        expect(onSelectRow).toHaveBeenCalledWith(data.at(rowIndex));
+    });
+
     it('does not exceed the max render count on initial mount with stable props', async () => {
         let renderCount = 0;
         renderView({data: createMockData(100), onRenderCount: () => (renderCount += 1)});

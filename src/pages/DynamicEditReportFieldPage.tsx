@@ -11,8 +11,10 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
 import useSaveReportField from '@hooks/useSaveReportField';
+import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 
 import {deleteReportField} from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
@@ -35,6 +37,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import {loginSelector} from '@src/selectors/PersonalDetails';
 
 import {Str} from 'expensify-common';
 import React from 'react';
@@ -70,7 +73,12 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
 
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const isDisabled = isReportFieldDisabledForUser(report, reportField, policy, currentUserAccountID, rules) && reportField?.type !== CONST.REPORT_FIELD_TYPES.FORMULA;
+    const [reportOwnerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
+    const [reportManagerLogin] = usePersonalDetail(report?.managerID, loginSelector);
+    const submittedAndForwardedActions = useSubmittedAndForwardedReportActions(reportID);
+    const isDisabled =
+        isReportFieldDisabledForUser(report, reportField, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, submittedAndForwardedActions) &&
+        reportField?.type !== CONST.REPORT_FIELD_TYPES.FORMULA;
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const icons = useMemoizedLazyExpensifyIcons(['Trashcan']);
@@ -139,6 +147,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
         menuItems.push({
             icon: icons.Trashcan,
             text: translate('common.delete'),
+            sentryLabel: CONST.SENTRY_LABEL.REPORT.EDIT_REPORT_FIELD_DELETE,
             onSelected: () => {
                 handleReportFieldDelete();
             },
@@ -186,7 +195,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
                 <EditReportFieldDropdown
                     fieldKey={fieldKey}
                     fieldValue={fieldValue}
-                    fieldOptions={policyField.values.filter((_value: string, index: number) => !policyField.disabledOptions.at(index))}
+                    fieldOptions={policyField.values.filter((_value: string, index: number) => !policyField.disabledOptions?.at(index))}
                     onSubmit={handleReportFieldChange}
                 />
             )}

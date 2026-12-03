@@ -21,7 +21,13 @@ type CurrencySelectionListProps = Partial<SelectionListWithSectionsProps<Currenc
     /** List of excluded currency codes */
     excludedCurrencies?: string[];
 
+    /** Whether Any currency is offered at the top of the All section. */
+    shouldAllowEmptySelection?: boolean;
+
     didScreenTransitionEnd?: boolean;
+
+    /** Whether the search input takes focus when the list opens. Off on touch screens in a bottom sheet, so the keyboard does not cover the list */
+    shouldAutoFocusSearchInput?: boolean;
 };
 
 export type {CurrencyListItem, CurrencySelectionListProps};

@@ -1,9 +1,19 @@
 /* cspell:disable */
-import {formatTransitLocationLabel, getAirReservations, getPNRReservationDataFromTripReport, getReservationsFromTripReport, isPnrCancelled} from '@libs/TripReservationUtils';
+import DateUtils from '@libs/DateUtils';
+import {
+    formatTransitLocationLabel,
+    getAirReservations,
+    getPNRReservationDataFromTripReport,
+    getReservationDetailsFromSequence,
+    getReservationsFromTripReport,
+    isPnrCancelled,
+} from '@libs/TripReservationUtils';
+import type {ReservationData} from '@libs/TripReservationUtils';
 
 import CONST from '@src/CONST';
 import type {ReportNameValuePairs} from '@src/types/onyx';
-import type {Pnr, RailPnr, TripData} from '@src/types/onyx/TripData';
+import type {Reservation} from '@src/types/onyx/Transaction';
+import type {HotelPnr, Pnr, RailPnr, TripData} from '@src/types/onyx/TripData';
 
 import cloneDeep from 'lodash/cloneDeep';
 import unset from 'lodash/unset';
@@ -2093,7 +2103,7 @@ const hotelPnr: Pnr = {
             room: {
                 roomName: 'Deluxe Suite',
                 cancellationPolicy: {
-                    policy: 'Non-refundable',
+                    policy: CONST.CANCELLATION_POLICY.FREE_CANCELLATION_UNTIL,
                     deadline: {iso8601: '2023-10-04T15:00:00Z'},
                     deadlineUtc: {
                         iso8601: '',
@@ -2786,7 +2796,7 @@ describe('TripReservationUtils', () => {
             {pnr: airPnrDirect, field: 'airPnr.legs.0.flights.0.duration.iso8601', reservationCount: 7, expectedDetails: {duration: 0}},
             {pnr: hotelPnrWithTraveler, field: 'hotelPnr.travelerInfos', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: ''}}},
             {pnr: hotelPnrWithTraveler, field: 'hotelPnr.travelerInfos.0.userId', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: ''}}},
-            {pnr: hotelPnr, field: 'hotelPnr.room.cancellationPolicy.deadlineUtc', reservationCount: 7, expectedDetails: {cancellationDeadline: undefined}},
+            {pnr: hotelPnr, field: 'hotelPnr.room.cancellationPolicy.deadlineUtc', reservationCount: 7, expectedDetails: {cancellationDeadline: '2023-10-04T15:00:00Z'}},
             {pnr: airPnrDirect, field: 'pnrTravelers.0.personalInfo', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: ''}}},
             {pnr: airPnrDirect, field: 'pnrTravelers.0.personalInfo.name', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: 'john.doe@example.com'}}},
             {pnr: carPnr, field: 'carPnr.cancellationPolicy', reservationCount: 7, expectedDetails: {cancellationPolicy: null, cancellationDeadline: null}},
@@ -2961,6 +2971,109 @@ describe('TripReservationUtils', () => {
             expect(trainReservation?.type).toEqual(CONST.RESERVATION_TYPE.TRAIN);
             expect(trainReservation?.start?.shortName).toEqual('STX');
             expect(trainReservation?.end?.shortName).toEqual('STY');
+        });
+    });
+
+    describe('hotel cancellation deadline', () => {
+        function getHotelCancellationDeadline(cancellationPolicy: HotelPnr['room']['cancellationPolicy'], checkIn: string) {
+            const pnr: Pnr = {
+                ...hotelPnr,
+                data: {
+                    ...hotelPnr.data,
+                    hotelPnr: {...hotelPnrData, checkInDateTime: {iso8601: checkIn}, room: {...hotelPnrData.room, cancellationPolicy}},
+                },
+            };
+            const result = getReservationsFromTripReport(createRandomReport(1, undefined), {tripData: {tripID: 'trip123', payload: {...basicTripData, pnrs: [pnr]}}});
+            return result.at(0)?.reservation.cancellationDeadline;
+        }
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        it('should show the deadline Spotnana returns instead of check-in minus the duration', () => {
+            // Given a London booking whose deadline is 23:59 two days before check-in, while check-in minus `P1D` would give Oct 20 3:00 PM
+            jest.useFakeTimers();
+            jest.setSystemTime(new Date('2026-10-01T00:00:00Z'));
+            const cancellationDeadline = getHotelCancellationDeadline(
+                {
+                    policy: 'Free cancellation',
+                    deadline: {iso8601: '2026-10-19T23:59:00'},
+                    deadlineUtc: {iso8601: '2026-10-19T23:59:00+01:00'},
+                    durationBeforeArrivalDeadline: {iso8601: 'P1D'},
+                },
+                '2026-10-21T15:00:00',
+            );
+
+            // When the deadline is formatted for the hotel details page
+            const formattedDeadline = DateUtils.getFormattedCancellationDate(cancellationDeadline ?? '', undefined);
+
+            // Then it matches the deadline Spotnana shows, in the hotel's timezone
+            expect(cancellationDeadline).toBe('2026-10-19T23:59:00+01:00');
+            expect(formattedDeadline).toBe('Monday, Oct 19 11:59 PM, GMT+1');
+        });
+
+        it('should fall back to the hotel-local deadline when deadlineUtc has no offset', () => {
+            // Given a booking whose deadlineUtc is empty but whose hotel-local deadline is set
+            // When the hotel reservation is parsed
+            const cancellationDeadline = getHotelCancellationDeadline(
+                {
+                    policy: 'Free cancellation',
+                    deadline: {iso8601: '2026-10-19T23:59:00'},
+                    deadlineUtc: {iso8601: ''},
+                },
+                '2026-10-21T15:00:00',
+            );
+
+            // Then the hotel-local deadline is used instead of dropping to the generic policy text
+            expect(cancellationDeadline).toBe('2026-10-19T23:59:00');
+        });
+
+        it('should prefer the hotel-local deadline when deadlineUtc ends in Z', () => {
+            // Given a deadlineUtc normalized to UTC and a hotel-local deadline
+            // When the hotel reservation is parsed
+            const cancellationDeadline = getHotelCancellationDeadline(
+                {
+                    policy: 'Free cancellation',
+                    deadline: {iso8601: '2026-10-19T23:59:00'},
+                    deadlineUtc: {iso8601: '2026-10-19T22:59:00Z'},
+                },
+                '2026-10-21T15:00:00',
+            );
+
+            // Then the hotel-local time is used so it matches what Spotnana shows, not the UTC time
+            expect(cancellationDeadline).toBe('2026-10-19T23:59:00');
+        });
+
+        it('should fall back to deadlineUtc ending in Z when there is no hotel-local deadline', () => {
+            // Given a deadlineUtc normalized to UTC and no hotel-local deadline
+            // When the hotel reservation is parsed
+            const cancellationDeadline = getHotelCancellationDeadline(
+                {
+                    policy: 'Free cancellation',
+                    deadlineUtc: {iso8601: '2026-10-19T22:59:00Z'},
+                },
+                '2026-10-21T15:00:00',
+            );
+
+            // Then the UTC deadline is still shown rather than dropping to the generic policy text
+            expect(cancellationDeadline).toBe('2026-10-19T22:59:00Z');
+        });
+
+        it('should not return a deadline for a non-refundable room', () => {
+            // Given a non-refundable room that still has deadlines set
+            // When the hotel reservation is parsed
+            const cancellationDeadline = getHotelCancellationDeadline(
+                {
+                    policy: CONST.CANCELLATION_POLICY.NON_REFUNDABLE,
+                    deadline: {iso8601: '2026-10-19T23:59:00'},
+                    deadlineUtc: {iso8601: '2026-10-19T23:59:00+01:00'},
+                },
+                '2026-10-21T15:00:00',
+            );
+
+            // Then no deadline is returned, so the page shows "Non-refundable" instead of "Free cancellation until …"
+            expect(cancellationDeadline).toBeUndefined();
         });
     });
 
@@ -3209,6 +3322,116 @@ describe('TripReservationUtils', () => {
                 },
             };
             expect(isPnrCancelled(cancelledOneWayRail)).toBe(true);
+        });
+    });
+
+    describe('getReservationDetailsFromSequence', () => {
+        // Icons don't affect the layover logic under test, so each one is a placeholder image source.
+        const icons: Parameters<typeof getReservationDetailsFromSequence>[0] = {
+            Plane: 1,
+            PlaneCircleSlash: 1,
+            Bed: 1,
+            BedCircleSlash: 1,
+            CarWithKey: 1,
+            CarCircleSlash: 1,
+            Train: 1,
+            TrainCircleSlash: 1,
+            Luggage: 1,
+        };
+
+        const buildFlight = (reservationID: string, legId: number, startDate: string, endDate: string): Reservation => ({
+            type: CONST.RESERVATION_TYPE.FLIGHT,
+            reservationID,
+            legId,
+            start: {date: startDate},
+            end: {date: endDate},
+        });
+
+        // Mirrors a round trip with a hotel stay in between: outbound flight, hotel, then a direct return flight.
+        const outboundFlight = buildFlight('2333585128', 0, '2026-11-17T14:10:00', '2026-11-17T17:25:00');
+        const hotel: Reservation = {
+            type: CONST.RESERVATION_TYPE.HOTEL,
+            reservationID: '5453124981',
+            start: {date: '2026-11-17T15:00:00'},
+            end: {date: '2026-11-20T12:00:00'},
+        };
+        const returnFlight = buildFlight('2333585128', 1, '2026-11-20T18:10:00', '2026-11-20T19:55:00');
+
+        const toReservationData = (reservations: Reservation[]): ReservationData[] =>
+            reservations.map((reservation, index) => ({
+                reservation,
+                transactionID: '1',
+                reportID: '1',
+                reservationIndex: index,
+                sequenceIndex: index,
+            }));
+
+        it('does not treat a hotel stay before a flight as a layover', () => {
+            // Given a round trip where the reservation right before the return flight is a hotel stay, not a flight
+            const tripReservations = toReservationData([outboundFlight, hotel, returnFlight]);
+
+            // When the details of the return flight are computed
+            const {reservation, previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 2);
+
+            // Then no layover is shown, because a hotel stay is not a connecting flight
+            expect(reservation).toBe(returnFlight);
+            expect(previousConnectingFlight).toBeUndefined();
+        });
+
+        it('does not treat the flight from a previous leg as a layover', () => {
+            // Given the outbound (leg 0) and return (leg 1) flights of the same booking placed next to each other
+            const tripReservations = toReservationData([outboundFlight, returnFlight]);
+
+            // When the details of the return flight are computed
+            const {previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 1);
+
+            // Then no layover is shown, because the time between two legs is a stay at the destination, not a connection
+            expect(previousConnectingFlight).toBeUndefined();
+        });
+
+        it('does not treat a flight from a different PNR with the same leg index as a layover', () => {
+            // Given a flight from another booking that shares leg index 0 and departs just before the outbound flight
+            const otherBookingFlight = buildFlight('9999999999', 0, '2026-11-17T08:00:00', '2026-11-17T10:00:00');
+            const tripReservations = toReservationData([otherBookingFlight, outboundFlight]);
+
+            // When the details of the outbound flight are computed
+            const {previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 1);
+
+            // Then no layover is shown, because flights from separate bookings are not connections of the same leg
+            expect(previousConnectingFlight).toBeUndefined();
+        });
+
+        it('returns the previous flight when it is a connection in the same leg', () => {
+            // Given two segments of the same booking and the same leg, with a two-hour gap between them
+            const firstSegment = buildFlight('2333585128', 0, '2026-11-17T08:00:00', '2026-11-17T10:00:00');
+            const connectingSegment = buildFlight('2333585128', 0, '2026-11-17T12:00:00', '2026-11-17T14:00:00');
+            const tripReservations = toReservationData([firstSegment, connectingSegment]);
+
+            // When the details of the second segment are computed
+            const {previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 1);
+
+            // Then the first segment is returned so the layover between them can be shown
+            expect(previousConnectingFlight).toBe(firstSegment);
+        });
+
+        it('returns the closest earlier flight of the same leg when other reservations sit in between', () => {
+            // Given three segments of the same leg, with an overnight hotel between the second and third segments
+            const firstSegment = buildFlight('2333585128', 0, '2026-11-17T08:00:00', '2026-11-17T10:00:00');
+            const secondSegment = buildFlight('2333585128', 0, '2026-11-17T12:00:00', '2026-11-17T20:00:00');
+            const overnightHotel: Reservation = {
+                type: CONST.RESERVATION_TYPE.HOTEL,
+                reservationID: '5453124981',
+                start: {date: '2026-11-17T21:00:00'},
+                end: {date: '2026-11-18T06:00:00'},
+            };
+            const thirdSegment = buildFlight('2333585128', 0, '2026-11-18T09:00:00', '2026-11-18T11:00:00');
+            const tripReservations = toReservationData([firstSegment, secondSegment, overnightHotel, thirdSegment]);
+
+            // When the details of the third segment are computed
+            const {previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 3);
+
+            // Then the second segment is returned, because it is the closest earlier flight in the same leg, even with the hotel in between
+            expect(previousConnectingFlight).toBe(secondSegment);
         });
     });
 });

@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TaxPicker from '@components/TaxPicker';
 
@@ -34,7 +34,7 @@ function PolicyDistanceRateTaxRateEditPage({route, policy}: PolicyDistanceRateTa
     const customUnit = getDistanceRateCustomUnit(policy);
     const rate = customUnit?.rates[rateID];
     const taxRateExternalID = rate?.attributes?.taxRateExternalID;
-    const selectedTaxRate = taxRateExternalID ? getWorkspaceTaxesSettingsName(policy, taxRateExternalID) : undefined;
+    const selectedTaxRate = taxRateExternalID ? getWorkspaceTaxesSettingsName(translate, policy, taxRateExternalID) : undefined;
 
     const onTaxRateChange = (newTaxRate: TaxRatesOption) => {
         if (taxRateExternalID === newTaxRate.code) {
@@ -72,10 +72,7 @@ function PolicyDistanceRateTaxRateEditPage({route, policy}: PolicyDistanceRateTa
                 shouldEnableMaxHeight
                 testID="PolicyDistanceRateTaxRateEditPage"
             >
-                <HeaderWithBackButton
-                    title={translate('workspace.taxes.taxRate')}
-                    shouldShowBackButton
-                />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.taxes.taxRate')} />
                 <TaxPicker
                     selectedTaxRate={selectedTaxRate}
                     policyID={policyID}

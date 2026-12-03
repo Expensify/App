@@ -1,12 +1,14 @@
-import {render} from '@testing-library/react-native';
+import {render, waitFor} from '@testing-library/react-native';
 
 import VacationDelegateMenuItem from '@components/VacationDelegateMenuItem';
 
+import {closeUserAccount} from '@libs/actions/Domain';
 import {clearDraftValues} from '@libs/actions/FormActions';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
+import BaseDomainMemberDetailsComponent from '@pages/domain/BaseDomainMemberDetailsComponent';
 import DomainMemberDetailsPage from '@pages/domain/Members/DomainMemberDetailsPage';
 
 import CONST from '@src/CONST';
@@ -21,8 +23,10 @@ import React from 'react';
 
 const DOMAIN_ACCOUNT_ID = 1;
 const MEMBER_ACCOUNT_ID = 2;
+const SECURITY_GROUP_KEY = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}1`;
 
-let mockDomain: Record<string, BaseVacationDelegate> | undefined;
+let mockDomain: Record<string, BaseVacationDelegate | {shared: Record<string, string>}> | undefined;
+const mockShowCloseAccountModal = jest.fn();
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -34,13 +38,17 @@ jest.mock('@libs/actions/FormActions', () => ({
     clearDraftValues: jest.fn(),
 }));
 
+jest.mock('@libs/actions/Domain', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Domain'),
+    closeUserAccount: jest.fn(),
+}));
+
 // Renders only the page's own rows, so the test can reach the vacation delegate row without the member header and its data
 jest.mock('@pages/domain/BaseDomainMemberDetailsComponent', () => jest.fn(({children}: PropsWithChildren) => children));
 jest.mock('@components/OfflineWithFeedback', () => jest.fn(({children}: PropsWithChildren) => children));
 jest.mock('@components/VacationDelegateMenuItem', () => jest.fn(() => null));
 jest.mock('@components/MenuItem/presets/MenuItemField', () => jest.fn(() => null));
 jest.mock('@components/MenuItem/presets/MenuItemAction', () => jest.fn(() => null));
-jest.mock('@components/DecisionModal', () => jest.fn(() => null));
 jest.mock('@components/MenuItem', () => ({__esModule: true, default: new Proxy({}, {get: () => () => null})}));
 jest.mock('@components/Button', () => ({__esModule: true, default: new Proxy({}, {get: () => () => null})}));
 
@@ -48,6 +56,7 @@ jest.mock('@hooks/useThemeStyles', () => jest.fn(() => new Proxy({}, {get: () =>
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: jest.fn(() => ({}))}));
 jest.mock('@hooks/useConfirmModal', () => jest.fn(() => ({showConfirmModal: jest.fn()})));
+jest.mock('@hooks/useCloseDomainAccountModal', () => jest.fn(() => ({showCloseAccountModal: mockShowCloseAccountModal})));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({isSmallScreenWidth: false})));
 jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetail: jest.fn(() => [{accountID: 2, login: 'member@example.com'}])}));
 // Every domain read goes through a selector, so each one is applied to the same mock domain record
@@ -72,6 +81,19 @@ function pressVacationDelegateRow() {
         />,
     );
     jest.mocked(VacationDelegateMenuItem).mock.lastCall?.[0].onPress?.();
+}
+
+function pressCloseAccountButton() {
+    render(
+        <DomainMemberDetailsPage
+            route={route}
+            navigation={navigation}
+        />,
+    );
+    const avatarButton = jest.mocked(BaseDomainMemberDetailsComponent).mock.lastCall?.[0].avatarButton;
+    if (React.isValidElement<{onPress?: () => void}>(avatarButton)) {
+        avatarButton.props.onPress?.();
+    }
 }
 
 describe('DomainMemberDetailsPage', () => {
@@ -100,5 +122,49 @@ describe('DomainMemberDetailsPage', () => {
         // Then the same form opens with a fresh draft, so the saved delegate, date and time are shown rather than a stale pick
         expect(clearDraftValues).toHaveBeenCalledWith(ONYXKEYS.FORMS.VACATION_DELEGATE_FORM);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.DOMAIN_VACATION_DELEGATE.getRoute(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID));
+    });
+
+    describe('close account', () => {
+        beforeEach(() => {
+            mockDomain = {[SECURITY_GROUP_KEY]: {shared: {[MEMBER_ACCOUNT_ID]: 'read'}}};
+        });
+
+        it('does nothing when the admin leaves the close account flow', async () => {
+            // Given the admin leaves the close account flow without confirming
+            mockShowCloseAccountModal.mockResolvedValueOnce(undefined);
+
+            // When the admin presses the close account button
+            pressCloseAccountButton();
+
+            // Then the flow is shown for one member, but the account stays open and the member page stays
+            await waitFor(() => expect(mockShowCloseAccountModal).toHaveBeenCalledWith(1));
+            expect(closeUserAccount).not.toHaveBeenCalled();
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+        });
+
+        it('safely closes the account after the admin confirms a safe close', async () => {
+            // Given the admin picks the safe close option and then confirms
+            mockShowCloseAccountModal.mockResolvedValueOnce(false);
+
+            // When the admin presses the close account button
+            pressCloseAccountButton();
+
+            // Then the account is closed without forcing it, and the member page is dismissed
+            await waitFor(() => expect(closeUserAccount).toHaveBeenCalledTimes(1));
+            expect(jest.mocked(closeUserAccount).mock.lastCall?.at(-1)).toBe(false);
+            expect(Navigation.dismissModal).toHaveBeenCalled();
+        });
+
+        it('force closes the account after the admin confirms a force close', async () => {
+            // Given the admin picks the force close option and then confirms
+            mockShowCloseAccountModal.mockResolvedValueOnce(true);
+
+            // When the admin presses the close account button
+            pressCloseAccountButton();
+
+            // Then the account is force closed
+            await waitFor(() => expect(closeUserAccount).toHaveBeenCalledTimes(1));
+            expect(jest.mocked(closeUserAccount).mock.lastCall?.at(-1)).toBe(true);
+        });
     });
 });

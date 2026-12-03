@@ -31,7 +31,7 @@ import {View} from 'react-native';
 const ICON_SIZE = variables.componentSizeNormal;
 
 function EarlyRenewalOfferSection() {
-    const [eligibility, eligibilityMetadata] = useOnyx(ONYXKEYS.EARLY_RENEWAL_OFFER_ELIGIBILITY);
+    const [eligibility] = useOnyx(ONYXKEYS.EARLY_RENEWAL_OFFER_ELIGIBILITY);
     const {isNonIncentivizedPeriod, isIncentivizedPeriod} = useEarlyRenewalPeriod();
     const policy = usePolicy(eligibility?.nudgePolicyID);
     const {translate} = useLocalize();
@@ -63,7 +63,7 @@ function EarlyRenewalOfferSection() {
         });
     };
 
-    if (eligibilityMetadata.status !== 'loaded' || (!canClaim && !canNudge)) {
+    if (!canClaim && !canNudge) {
         return null;
     }
 
@@ -91,6 +91,7 @@ function EarlyRenewalOfferSection() {
                         <Text style={styles.widgetItemTitle}>{canClaim ? claimSubtitle : translate('earlyRenewal.adminSubtitle')}</Text>
                     </View>
                     <Button
+                        sentryLabel={canClaim ? CONST.SENTRY_LABEL.HOME_PAGE.EARLY_RENEWAL_CLAIM_BUTTON : CONST.SENTRY_LABEL.HOME_PAGE.EARLY_RENEWAL_NUDGE_BUTTON}
                         isDisabled={canClaim && isOffline}
                         isLoading={canClaim && !!eligibility.pendingAction}
                         onPress={canClaim ? showEarlyRenewalConfirmation : openEarlyRenewalDraft}

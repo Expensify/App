@@ -1,54 +1,33 @@
-import {openWorkspaceMembersPage} from '@libs/actions/Policy/Member';
-import {arePaymentsEnabled, shouldFilterExpensifyTeam, isDeletedPolicyEmployee, isExpensifyTeam, isPolicyAdmin, canMemberRead, getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
+import {shouldFilterExpensifyTeam, isDeletedPolicyEmployee, isExpensifyTeam, getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
 import {generateAccountID} from '@libs/UserUtils';
 
-import CONST from '@src/CONST';
 import type {PersonalDetails, Policy, PolicyEmployee} from '@src/types/onyx';
 import {isEmptyValueObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {useEffectEvent, useEffect} from 'react';
-
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import {usePersonalDetailsByLogins} from './usePersonalDetailByLogin';
-import {useAllPersonalDetails} from './usePersonalDetails';
+import {usePersonalDetailsByIDs} from './usePersonalDetails';
 
 /**
  * Hook that returns a workspace's members joined with personal details, filling in fallback identities when details haven't loaded and filtering out Expensify team members on Expensify-owned policies.
  */
 function useWorkspaceMembers(policy: OnyxEntry<Policy>) {
-    const policyID = policy?.id;
     const policyOwner = policy?.owner;
-
     const {formatPhoneNumber} = useLocalize();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const currentUserLogin = currentUserPersonalDetails.login;
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
     const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true);
+    const policyMemberAccountIDs = Object.values(policyMemberEmailsToAccountIDs);
     const shouldFilter = shouldFilterExpensifyTeam(policyOwner, currentUserLogin);
-    const [personalDetails] = useAllPersonalDetails();
+    const [personalDetails] = usePersonalDetailsByIDs(policyMemberAccountIDs);
+    const {isOffline} = useNetwork();
 
-    const getWorkspaceMembers = () => {
-        if (!policyID) {
-            return;
-        }
-        if (!canMemberRead(policy, currentUserPersonalDetails.login ?? '', CONST.POLICY.POLICY_FEATURE.MEMBERS)) {
-            return;
-        }
-        const clientMemberEmails = Object.keys(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails));
-        openWorkspaceMembersPage(policyID, clientMemberEmails);
-    };
-    const {isOffline} = useNetwork({onReconnect: getWorkspaceMembers});
-    const getWorkspaceMembersEvent = useEffectEvent(() => getWorkspaceMembers());
-    const shouldShowMemberBankAccounts = isPolicyAdmin(policy) && arePaymentsEnabled(policy);
-
-    // The bank accounts are only returned while the workspace shows them, so load the members again when that changes.
-    useEffect(() => getWorkspaceMembersEvent(), [shouldShowMemberBankAccounts]);
-
-    const result: Array<{email: string; policyEmployee: PolicyEmployee; accountID: number; details: PersonalDetails}> = [];
+    const result: Array<{email: string; policyEmployee: PolicyEmployee; accountID: number; details: PersonalDetails; hasKnownAccountID: boolean}> = [];
     for (const [email, policyEmployee] of Object.entries(policy?.employeeList ?? {})) {
         // Inviting a secondary login leaves an empty employeeList entry: the backend nulls that key, then
         // successData merges {pendingAction: null} back onto it. Skip it so it doesn't render as a second
@@ -61,7 +40,9 @@ function useWorkspaceMembers(policy: OnyxEntry<Policy>) {
         // haven't loaded (e.g. the backend under-returns them), that join is empty, so we fall back to a
         // generated accountID. This keeps the rendered count in sync with employeeList and matches OldDot,
         // which shows every member rather than silently dropping the ones without loaded details.
-        const accountID = policyMemberEmailsToAccountIDs[email] ? Number(policyMemberEmailsToAccountIDs[email]) : generateAccountID(email);
+        // A generated accountID is a stand-in for display only, so anything that stores one has to tell the two apart.
+        const hasKnownAccountID = !!policyMemberEmailsToAccountIDs[email];
+        const accountID = hasKnownAccountID ? Number(policyMemberEmailsToAccountIDs[email]) : generateAccountID(email);
 
         // Render a fallback identity (email as display name) when personal details are missing so the member
         // is still shown instead of being dropped from the list.
@@ -75,7 +56,7 @@ function useWorkspaceMembers(policy: OnyxEntry<Policy>) {
             continue;
         }
 
-        result.push({email, policyEmployee, accountID, details});
+        result.push({email, policyEmployee, accountID, details, hasKnownAccountID});
     }
 
     return result;

@@ -4,8 +4,6 @@ description: Learn how to configure Dynamics 365 Business Central import, export
 keywords: [New Expensify, Dynamics 365 Business Central, Business Central, D365, Business Central import, Business Central export, general journal, purchase invoices, posting mode, default company card vendor, sync reimbursed reports, export to next open period]
 internalScope: Audience is workspace admins configuring an existing Dynamics 365 Business Central connection. Covers import, export, per-card vendor, and advanced settings. Does not cover the initial connection, credential setup, or vendor matching on individual expenses.
 order: 2
-noindex: true
-sitemap: false
 ---
 
 # Configure Dynamics 365 Business Central
@@ -114,7 +112,7 @@ The **Advanced** tab controls settings like sync frequency, reimbursement, and s
 - **Posting mode** – Choose **Create and post** to post entries automatically on export, or **Create only** to review and post them manually in Business Central.
 - **Auto-create employees/vendors** – Creates missing employees and vendors in Business Central during export.
 - **Export to next open period** – Exports a report dated in a closed Business Central period to the next open period. This is off by default.
-- **Sync reimbursed reports** – When a report is reimbursed in Expensify, Expensify creates a general journal line in Business Central to close the employee payable. Choose the **Payment bank account** to pay from. 
+- **Sync reimbursed reports** – When a report is paid via ACH, Expensify creates a general journal line in Business Central to close the employee payable. Choose the **Payment bank account** to pay from. 
 - **Sync Expensify Card settlements** – Writes Expensify Card settlements back to Business Central. Choose the **Expensify Card settlement account**. This only appears when the Expensify Card is set up on the workspace.
 
 When **Posting mode** is **Create and post**, Expensify posts every open journal in the General Journal batch chosen during the Business Central extension setup, not just the journals Expensify created. Use a batch that's only for Expensify.
@@ -140,6 +138,8 @@ Check the **Posting mode** under **Advanced**. When it's set to **Create only**,
 ## Why did my report fail to export to Business Central?
 
 Business Central checks each export right away and returns an error if something is wrong. Open the report to see the error message, fix the issue in Expensify or Business Central, then export the report again.
+
+If the error lists **records already created in Business Central** or says the export succeeded but couldn't be recorded, contact Concierge before exporting again. If only payment confirmation failed, sync the connection instead of exporting again. Learn how to [recover an incomplete Business Central export](/articles/new-expensify/connections/business-central/Troubleshooting/Export-Errors/Recover-Incomplete-Exports).
 
 ## Why don't I see the Expensify Card settlement setting?
 

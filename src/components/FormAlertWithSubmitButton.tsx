@@ -5,7 +5,7 @@ import getPlatform from '@libs/getPlatform';
 import type {ButtonVariant} from '@styles/utils/types';
 
 import CONST from '@src/CONST';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, Ref} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -18,7 +18,7 @@ import type {ButtonProps} from './Button/types';
 import Button from './Button';
 import FormAlertWrapper from './FormAlertWrapper';
 
-type FormAlertWithSubmitButtonProps = WithSentryLabel & {
+type FormAlertWithSubmitButtonProps = WithRequiredSentryLabel & {
     /** Error message to display above button */
     message?: string;
 
@@ -54,6 +54,9 @@ type FormAlertWithSubmitButtonProps = WithSentryLabel & {
     /** The visual variant of the submit button, which controls its color scheme */
     buttonVariant?: ButtonVariant;
 
+    /** Whether the submit button has the neutral color in place of `buttonVariant` */
+    isButtonNeutral?: boolean;
+
     /** Custom content to display in the footer after submit button */
     footerContent?: React.ReactNode;
 
@@ -75,6 +78,9 @@ type FormAlertWithSubmitButtonProps = WithSentryLabel & {
 
     /** should render the extra button above submit button */
     shouldRenderFooterAboveSubmit?: boolean;
+
+    /** Whether to render the footer above the alert, so the alert sits directly above the submit button */
+    shouldRenderFooterAboveAlert?: boolean;
 
     /**
      * Whether the button should have a background layer in the color of theme.appBG.
@@ -100,6 +106,7 @@ function FormAlertWithSubmitButton({
     enabledWhenOffline = false,
     disablePressOnEnter = false,
     buttonVariant = CONST.BUTTON_VARIANT.SUCCESS,
+    isButtonNeutral = false,
     footerContent,
     buttonRef,
     buttonStyles,
@@ -109,6 +116,7 @@ function FormAlertWithSubmitButton({
     errorMessageStyle,
     enterKeyEventListenerPriority = 0,
     shouldRenderFooterAboveSubmit = false,
+    shouldRenderFooterAboveAlert = false,
     blendButtonOpacity = false,
     addButtonBottomPadding = true,
     shouldPreventDefaultFocusOnPress = false,
@@ -117,7 +125,9 @@ function FormAlertWithSubmitButton({
     sentryLabel,
 }: FormAlertWithSubmitButtonProps) {
     const styles = useThemeStyles();
-    const style = [!shouldRenderFooterAboveSubmit && footerContent && addButtonBottomPadding ? styles.mb3 : undefined, buttonStyles];
+    const buttonFooterContent = shouldRenderFooterAboveAlert ? undefined : footerContent;
+    const style = [!shouldRenderFooterAboveSubmit && buttonFooterContent && addButtonBottomPadding ? styles.mb3 : undefined, buttonStyles];
+    const variant = isButtonNeutral ? undefined : buttonVariant;
 
     // Disable pressOnEnter for Android Native to avoid issues with the Samsung keyboard,
     // where pressing Enter saves the form instead of adding a new line in multiline input.
@@ -128,18 +138,20 @@ function FormAlertWithSubmitButton({
     return (
         <FormAlertWrapper
             containerStyles={[styles.justifyContentEnd, containerStyles]}
+            contentAboveAlert={shouldRenderFooterAboveAlert ? footerContent : undefined}
             isAlertVisible={isAlertVisible}
             isMessageHtml={isMessageHtml}
             message={message}
             onFixTheErrorsLinkPressed={onFixTheErrorsLinkPressed}
-            errorMessageStyle={errorMessageStyle}
+            // The footer above the alert already ends with its own bottom margin
+            errorMessageStyle={shouldRenderFooterAboveAlert && footerContent ? [styles.mtn1, errorMessageStyle] : errorMessageStyle}
         >
             {(isOffline: boolean | undefined) => (
                 <View style={buttonAndFooterContainerStyles}>
-                    {shouldRenderFooterAboveSubmit && footerContent}
+                    {shouldRenderFooterAboveSubmit && buttonFooterContent}
                     {isOffline && !enabledWhenOffline ? (
                         <Button
-                            variant={buttonVariant}
+                            variant={variant}
                             blendOpacity={blendButtonOpacity}
                             isDisabled
                             size={CONST.BUTTON_SIZE.LARGE}
@@ -152,7 +164,7 @@ function FormAlertWithSubmitButton({
                     ) : (
                         <Button
                             ref={buttonRef}
-                            variant={buttonVariant}
+                            variant={variant}
                             blendOpacity={blendButtonOpacity}
                             size={CONST.BUTTON_SIZE.LARGE}
                             style={style}
@@ -167,7 +179,7 @@ function FormAlertWithSubmitButton({
                             <Button.Text>{buttonText}</Button.Text>
                         </Button>
                     )}
-                    {!shouldRenderFooterAboveSubmit && footerContent}
+                    {!shouldRenderFooterAboveSubmit && buttonFooterContent}
                 </View>
             )}
         </FormAlertWrapper>

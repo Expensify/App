@@ -98,6 +98,8 @@ The **Spend** page footer shows the **Total spend** for what you're viewing. Whe
 - **Total spend:** the combined amount, shown with a currency code. With nothing selected, this covers the whole search result; when you select rows, it covers just your selection.
 - **Expenses:** the number of expenses currently selected (shown when you've made a selection).
 
+To change what the footer shows, select it. Select **Count** to choose **Expenses** or **Reports**. Select **Total** to choose **Reimbursable**, **Non-reimbursable**, **Billable**, or **Non-billable**.
+
 Credits and refunds are negative amounts, so they reduce the **Total spend** instead of adding to it. If you select a $100 expense and a -$100 credit, the **Total spend** reads $0.00.
 
 The total is shown in your default currency until you choose a different one.
@@ -105,7 +107,7 @@ The total is shown in your default currency until you choose a different one.
 ### How to change the total spend currency
 
 1. On the **Spend** page, optionally select the rows you want to total using the checkboxes. Leave everything unselected to convert the whole search result.
-2. In the footer, select the currency shown next to the **Total spend** amount.
+2. In the footer, select the **Total spend** amount, then select **Currency**.
 3. In the currency picker, search for and select the currency you want.
 4. Select **Apply**.
 
@@ -257,6 +259,8 @@ Yes! Choose the **Current view** option within the **Export** menu to download a
 ## Where did the Insights on the Spend page go?
 The **Spend over time**, **Top categories**, **Top merchants**, and **Top spenders** charts moved from the **Insights** section of the Spend page to the **Insights** page. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights** to see them. For more details about insights, see [Learn About Insights](/articles/new-expensify/insights/Learn-About-Insights).
 
+Violation insights also moved from Spend to **Insights > Compliance**, available to workspace admins and auditors on Control workspaces. [Learn how to view Compliance insights](/articles/new-expensify/insights/Explore-Compliance-Insight).
+
 ## Do smart suggestions work on mobile?
 Yes, smart suggestions also appear in the mobile Inbox and draft reports.
 
@@ -270,4 +274,3 @@ Yes. When someone comments, a Comments section appears in the preview, and the l
 The currency picker is only disabled in two cases: when you're offline, or while the totals are still loading. Both happen because converting the total requires a refresh from Expensify. Reconnect or wait for the totals to finish loading to enable it.
 
 Otherwise, it always works. You can convert with nothing selected (which converts the whole search), or with any selection. That includes individual expenses on later pages, reports, and grouped searches.
-

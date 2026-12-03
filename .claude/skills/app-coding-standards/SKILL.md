@@ -1,21 +1,27 @@
 ---
 name: app-coding-standards
 description: Provides coding standards for the Expensify App's React Native code, including performance patterns, consistency rules, and clean React architecture. Use when writing, modifying, or reviewing App code.
-alwaysApply: true
 ---
 
 # Expensify App Coding Standards
 
 Coding standards for the Expensify App. Each standard is a standalone file in `rules/` with reasoning, examples, and applicability conditions.
 
+## How to Use
+
+This index lists rule titles only. Before writing or editing code, read the full rule file for every category that applies to the files you touch: each file holds the rule's conditions, exceptions, and the fix it expects.
+
+Before committing, stage everything with `git add -A`. Then start a general-purpose subagent that follows `.claude/agents/code-inline-reviewer.md` and reviews `git diff --cached $(git merge-base origin/main HEAD)`. CI runs the same check.
+
 ## Categories
 
 | Category | Prefix | Focus |
 |----------|--------|-------|
 | Performance | `PERF-*` | Render optimization, memo patterns, useEffect hygiene, data selection |
-| Consistency | `CONSISTENCY-*` | Platform checks, magic values, unused props, ESLint discipline, localization, file naming, JSDoc |
+| Consistency | `CONSISTENCY-*` | Platform checks, magic values, unused props, lint discipline, localization, file naming, JSDoc |
 | Clean React Patterns | `CLEAN-REACT-PATTERNS-*` | Composition, component ownership, state structure, prop typing, function components |
 | UI | `UI-*` | Loading indicators, scrollable pages, styling conventions |
+| Privacy | `PRIVACY-*` | FullStory masking of sensitive data |
 
 ## Quick Reference
 
@@ -41,6 +47,8 @@ Coding standards for the Expensify App. Each standard is a standalone file in `r
 - [PERF-20](rules/perf-20-no-ad-hoc-deferral.md) — Defer heavy work to happen after visual transitions
 - [PERF-21](rules/perf-21-rows-read-own-data.md) — List rows read their own Onyx data
 - [PERF-22](rules/perf-22-row-single-member-subscriptions.md) — List rows subscribe to single collection members
+- [PERF-23](rules/perf-23-map-set-lookups-in-loops.md) — Build a Map/Set for lookups inside loops
+- [PERF-24](rules/perf-24-settle-self-measured-position.md) — A node positioned from its own measured size must settle
 
 ### Consistency
 - [CONSISTENCY-1](rules/consistency-1-no-platform-checks.md) — No platform-specific checks in components
@@ -63,6 +71,7 @@ Coding standards for the Expensify App. Each standard is a standalone file in `r
 - [CONSISTENCY-18](rules/consistency-18-comment-non-obvious-code.md) — Comment code that is not self-explanatory
 - [CONSISTENCY-19](rules/consistency-19-copy-grammar-and-case.md) — User-facing copy is grammatical and sentence case
 - [CONSISTENCY-20](rules/consistency-20-function-names.md) — Name functions with a verb that says what they do
+- [CONSISTENCY-21](rules/consistency-21-sentry-label-type.md) — Type a forwarded sentryLabel with the SentryLabel helpers
 
 ### Clean React Patterns
 - [CLEAN-REACT-PATTERNS-1](rules/clean-react-1-composition-over-config.md) — Composition over configuration
@@ -82,11 +91,8 @@ Coding standards for the Expensify App. Each standard is a standalone file in `r
 - [UI-4](rules/ui-4-layout-spacing-tokens.md) — Type and responsive insets come from tokens
 - [UI-5](rules/ui-5-reuse-existing-styles.md) — Reuse an existing style or StyleUtils helper instead of adding a new one
 
+### Privacy
+- [PRIVACY-1](rules/privacy-1-mask-sensitive-data.md) — Mask sensitive data in FullStory
+
 ### Onyx
 - [ONYX-1](rules/onyx-1-no-render-reachable-onyx-read.md) — Keep Onyx reads off the render path and out of a written tick
-
-## Usage
-
-**During development**: When writing or modifying `src/` files, consult the relevant standard files for detailed conditions, examples, and exceptions.
-
-**During review**: The code-inline-reviewer agent loads all standards from this directory. See `.claude/agents/code-inline-reviewer.md`.

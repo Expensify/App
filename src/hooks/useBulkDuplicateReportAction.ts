@@ -2,8 +2,8 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import type {SelectedReports} from '@components/Search/types';
 
 import {bulkDuplicateReports} from '@libs/actions/IOU/Duplicate';
+import {getMoneyRequestParticipantsFromReport} from '@libs/actions/IOU/MoneyRequest';
 import Log from '@libs/Log';
-import {getPolicyExpenseChat} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -12,6 +12,8 @@ import type {Report, Transaction} from '@src/types/onyx';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {policyExpenseChatSelector} from '@selectors/Report';
+import Onyx from 'react-native-onyx';
 
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -20,7 +22,8 @@ import useDelegateAccountID from './useDelegateAccountID';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
-import {useAllPersonalDetails} from './usePersonalDetails';
+import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
+import {usePersonalDetailsByIDs} from './usePersonalDetails';
 
 type UseBulkDuplicateReportActionParams = {
     selectedReports: SelectedReports[];
@@ -32,34 +35,42 @@ type UseBulkDuplicateReportActionParams = {
 function useBulkDuplicateReportAction({selectedReports, allReports, allTransactions, searchData}: UseBulkDuplicateReportActionParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
-    const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
 
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
-    const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
-    const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
-    const [personalDetails] = useAllPersonalDetails();
-    const [recentWaypoints] = useOnyx(ONYXKEYS.NVP_RECENT_WAYPOINTS);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const [activePolicyExpenseChat] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyExpenseChatSelector(currentUserPersonalDetails.accountID, defaultExpensePolicy?.id)});
+    const [personalDetails] = usePersonalDetailsByIDs(
+        [
+            activePolicyExpenseChat,
+            ...selectedReports.map((selectedReport) => allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReport.chatReportID ?? selectedReport.parentReportID}`]),
+        ].map((chatReport) => getMoneyRequestParticipantsFromReport(chatReport, currentUserPersonalDetails.accountID).at(0)?.accountID),
+    );
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const handleDuplicateReports = () => {
-        const activePolicyExpenseChat = getPolicyExpenseChat(currentUserPersonalDetails.accountID, defaultExpensePolicy?.id);
+    const duplicateSelectedReports = async () => {
+        const [quickAction, policyRecentlyUsedCurrencies, onboarding, recentWaypoints, allPolicyCategories, allPolicyTags, introSelected, conciergeChat, rules] = await Onyx.multiGet([
+            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+            ONYXKEYS.RECENTLY_USED_CURRENCIES,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.NVP_RECENT_WAYPOINTS,
+            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+            ONYXKEYS.COLLECTION.RULE,
+        ]);
 
         bulkDuplicateReports({
             isVendorMatchingBetaEnabled,
-            dateFnsLocale,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
             selectedReports,
             allReports: allReports ?? {},
             searchData,
@@ -74,13 +85,13 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
             personalDetails,
             quickAction,
             policyRecentlyUsedCurrencies: policyRecentlyUsedCurrencies ?? [],
-            isSelfTourViewed,
+            isSelfTourViewed: hasSeenTourSelector(onboarding),
             transactionViolations: allTransactionViolations,
             translate,
             recentWaypoints,
             currentUserLogin: currentUserPersonalDetails.login ?? '',
             currentUserAccountID: currentUserPersonalDetails?.accountID,
-            isTrackIntentUser,
+            isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             delegateAccountID,
             formatPhoneNumber,
             getCurrencyDecimals,
@@ -93,7 +104,7 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
         clearSelectedTransactions(undefined, true);
     };
 
-    return handleDuplicateReports;
+    return duplicateSelectedReports;
 }
 
 export default useBulkDuplicateReportAction;

@@ -1,17 +1,19 @@
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestPolicyTags from '@hooks/useMoneyRequestPolicyTags';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 
 import {completeTestDriveTask} from '@libs/actions/Task';
 import type {WriteReadyBarrier} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
-import {getExistingTransactionID, getReusableP2PReportID, resolveOptimisticChatReportID} from '@libs/IOUUtils';
+import {getExistingTransactionID, getReusableP2PReportID, resolveOptimisticChatReportID, shouldDeferAutoSubmitForBatchItem} from '@libs/IOUUtils';
 import {rand64, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
 import {
@@ -22,12 +24,12 @@ import {
     isManualDistanceRequest as isManualDistanceRequestTransactionUtils,
 } from '@libs/TransactionUtils';
 
-import {requestMoney as requestMoneyIOUActions} from '@userActions/IOU/TrackExpense';
+import {commitRequestMoney, planRequestMoney} from '@userActions/IOU/TrackExpense';
 import type {GPSPoint as GpsPoint} from '@userActions/IOU/types/TrackExpenseTransactionParams';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList, PolicyCategories, QuickAction, Report, Rule, TransactionViolation} from '@src/types/onyx';
+import type {PersonalDetailsList, PolicyCategories, Report, ReportAction} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type Policy from '@src/types/onyx/Policy';
@@ -35,16 +37,18 @@ import type {Receipt} from '@src/types/onyx/Transaction';
 import type Transaction from '@src/types/onyx/Transaction';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
-import type {RefObject} from 'react';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {delegateEmailSelector} from '@selectors/Account';
+import {hasSeenTourSelector} from '@selectors/Onboarding';
 
 import type {CreateTransactionParams, SubmissionHandle} from './types';
-import type {SubmitWithGpsPoint} from './useGpsCapture';
-import type {SubmissionRecentlyUsedData} from './useSubmissionRecentlyUsedData';
 import type {TransactionTaxValues} from './utils/getTransactionTaxValues';
 
+import useGpsCapture from './useGpsCapture';
+import useSubmissionOnboardingIntent from './useSubmissionOnboardingIntent';
+import useSubmissionRecentlyUsedData from './useSubmissionRecentlyUsedData';
+import useSubmissionViolations from './useSubmissionViolations';
 import getCurrentReceiptState from './utils/getCurrentReceiptState';
 import logSubmittedReceiptMilestone from './utils/logSubmittedReceiptMilestone';
 import performPostBatchCleanup from './utils/performPostBatchCleanup';
@@ -72,23 +76,10 @@ type UseRequestMoneySubmissionParams = TransactionTaxValues & {
     isCategorizingTrackExpense: boolean;
     isSharingTrackExpense: boolean;
     isSelfDMDestination: boolean;
-    isLookingAroundUser: boolean;
-    isTrackIntentUser: boolean;
     draftTransactionIDs: string[] | undefined;
     privateIsArchivedMap: Record<string, boolean | undefined>;
     backToReport?: string;
     onExpenseWriteWillStart?: () => void;
-
-    /** TEMP: hoisted in useExpenseSubmission so these Onyx keys open once across all mounted submission hooks.
-     *  Read them here again once the page forks into per-path variants and only one hook mounts. */
-    recentlyUsedData: SubmissionRecentlyUsedData;
-    rules: OnyxCollection<Rule>;
-    quickAction: OnyxEntry<QuickAction>;
-    isSelfTourViewed: boolean;
-    conciergeChat: OnyxEntry<Report>;
-    transactionViolationsRef: RefObject<OnyxCollection<TransactionViolation[]>>;
-    submitWithGpsPoint: SubmitWithGpsPoint;
-    delegateAccountID: number | undefined;
 };
 
 /** Hook implementing the request-money submission path for the expense confirmation screen. */
@@ -113,8 +104,6 @@ function useRequestMoneySubmission({
     isCategorizingTrackExpense,
     isSharingTrackExpense,
     isSelfDMDestination,
-    isLookingAroundUser,
-    isTrackIntentUser,
     draftTransactionIDs,
     privateIsArchivedMap,
     backToReport,
@@ -122,14 +111,6 @@ function useRequestMoneySubmission({
     transactionTaxAmount,
     transactionTaxValue,
     onExpenseWriteWillStart,
-    recentlyUsedData,
-    rules,
-    quickAction,
-    isSelfTourViewed,
-    conciergeChat,
-    transactionViolationsRef,
-    submitWithGpsPoint,
-    delegateAccountID,
 }: UseRequestMoneySubmissionParams): SubmissionHandle {
     const {translate, toLocaleDigit, formatPhoneNumber} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
@@ -137,7 +118,18 @@ function useRequestMoneySubmission({
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
-    const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = recentlyUsedData;
+    const {isTrackIntentUser, isLookingAroundUser} = useSubmissionOnboardingIntent();
+    const delegateAccountID = useDelegateAccountID();
+    const {transactionViolationsRef} = useSubmissionViolations();
+    const {submitWithGpsPoint} = useGpsCapture();
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
+    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
+    const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
+    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+
+    const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policy?.id);
     const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
 
     const isIouReport = isMoneyRequestReportReportUtils(report);
@@ -167,7 +159,7 @@ function useRequestMoneySubmission({
             return;
         }
 
-        // requestMoney bails per-item on malformed SUBMIT too late for UI cleanup — reject the batch upfront.
+        // planRequestMoney bails per-item on malformed SUBMIT too late for UI cleanup — reject the batch upfront.
         const requiresLinkedTracked = action === CONST.IOU.ACTION.SUBMIT;
         if (requiresLinkedTracked && !transactions.every((item) => item.linkedTrackedExpenseReportAction && item.linkedTrackedExpenseReportID)) {
             return;
@@ -184,11 +176,20 @@ function useRequestMoneySubmission({
         const {chatReportID: optimisticChatReportID} = resolveOptimisticChatReportID(participantAccountIDs, undefined, reusableP2PReportID);
         const optimisticCreatedReportActionID = rand64();
         const optimisticReportPreviewActionID = rand64();
+        const isExpenseReport = isMoneyRequestReportReportUtils(report);
         let existingIOUReport: Report | undefined;
+        let existingReportPreviewAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> | undefined;
         let allTransactionsCreated = true;
         let lastOptimisticTransactionID: string | undefined;
 
-        for (const item of transactions) {
+        for (const [index, item] of transactions.entries()) {
+            const shouldDeferAutoSubmit = shouldDeferAutoSubmitForBatchItem({
+                nextTransaction: transactions.at(index + 1),
+                hasNextItem: index < transactions.length - 1,
+                isFromExistingReport: isExpenseReport,
+                isASAPSubmitBetaEnabled,
+                action,
+            });
             lastOptimisticTransactionID = rand64();
             const receipt = receiptFiles[item.transactionID];
             logSubmittedReceiptMilestone({
@@ -245,12 +246,12 @@ function useRequestMoneySubmission({
                 }
             }
 
-            const {iouReport} = requestMoneyIOUActions({
+            const requestMoneyPlan = planRequestMoney({
                 isVendorMatchingBetaEnabled,
                 getCurrencyDecimals,
-                writeBarrier,
                 report,
                 existingIOUReport,
+                existingReportPreviewAction,
                 optimisticChatReportID,
                 optimisticCreatedReportActionID,
                 optimisticReportPreviewActionID,
@@ -308,6 +309,7 @@ function useRequestMoneySubmission({
                 },
                 optimisticTransactionID: lastOptimisticTransactionID,
                 shouldGenerateTransactionThreadReport,
+                shouldDeferAutoSubmit,
                 isASAPSubmitBetaEnabled,
                 currentUserAccountIDParam: currentUserPersonalDetails.accountID,
                 currentUserEmailParam: currentUserPersonalDetails.email ?? '',
@@ -324,14 +326,17 @@ function useRequestMoneySubmission({
                 delegateAccountID,
                 formatPhoneNumber,
                 rules,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
-            existingIOUReport = iouReport;
-            if (!iouReport) {
+            if (requestMoneyPlan) {
+                commitRequestMoney(requestMoneyPlan, writeBarrier);
+            } else {
                 allTransactionsCreated = false;
             }
+            existingIOUReport = requestMoneyPlan?.iouReport;
+            existingReportPreviewAction = requestMoneyPlan?.reportPreviewAction;
         }
 
-        const isExpenseReport = isMoneyRequestReportReportUtils(report);
         performPostBatchCleanup({
             transactions,
             report,
@@ -354,7 +359,7 @@ function useRequestMoneySubmission({
         });
     }
 
-    function createTransaction({locationPermissionGranted = false, shouldHandleNavigation = true, writeBarrier}: CreateTransactionParams) {
+    function createTransaction({locationPermissionGranted, shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         const hasAnyReceiptFile = Object.values(receiptFiles).filter((receipt) => !!receipt).length > 0;
         // A zero amount means the expense came through the "Scan" flow, which needs GPS coordinates attached.
         const shouldCaptureGpsPoint = hasAnyReceiptFile && !!transaction && transaction.amount === 0 && !isSharingTrackExpense && !isCategorizingTrackExpense && locationPermissionGranted;

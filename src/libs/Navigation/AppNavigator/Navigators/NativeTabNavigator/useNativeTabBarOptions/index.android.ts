@@ -1,15 +1,13 @@
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {NativeTabName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NATIVE_TAB_GLYPHS';
+import getNativeTabIconGlyphs from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/getNativeTabIconGlyphs';
+import type {NativeTabRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import getTabBarIcon from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {TabIconLayout} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
-import useTabAvatarImage from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useTabAvatarImage';
-import useTabEmojiStatus from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useTabEmojiStatus';
+import type {MoreMenuItemID} from '@libs/Navigation/MoreMenu/MORE_MENU';
 
 import variables from '@styles/variables';
-
-import NAVIGATORS from '@src/NAVIGATORS';
 
 import type {NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
 
@@ -19,24 +17,21 @@ import type NativeTabBarOptionsParams from './types';
 const getFloatingButtonsBottom = (bottomInset: number) => variables.androidNativeTabBarFloatingButtonsBottom + bottomInset;
 
 /**
- * Material draws each icon in its fixed icon slot, with a label of its own. The status dot is drawn into the icon rather
- * than as a Material badge, because RNScreens paints every badge in the badge color of the selected tab.
+ * Material draws each icon in its icon slot, with a label of its own. The status dot is drawn into the icon rather than
+ * as a Material badge, because RNScreens paints every badge in the badge color of the selected tab. The More chevron
+ * goes at the right edge of the selected pill, clear of the glyph and its dot, and RNScreens widens the slot to the icon.
  */
 const TAB_ICON_LAYOUT: TabIconLayout = {
     glyphSize: variables.iconBottomBar,
-    avatarSize: variables.iconBottomBar,
+    iconBoxSize: variables.iconBottomBar,
     direction: 'stacked',
-    emojiStatusRadius: variables.nativeTabIconEmojiStatusRadius,
-    emojiStatusFontSize: variables.nativeTabIconEmojiStatusFontSize,
-    // Material scales an icon down to fit its slot, so a badge past the avatar would shrink the whole icon.
-    emojiStatusOffset: 0,
+    accessoryPlacement: 'pillEdge',
+    pillWidth: variables.androidNativeTabBarActiveIndicatorWidth,
 };
 
-function useNativeTabBarOptions({shouldShowNativeTabBar, isAccountAvatarShown, dotColors, tabLabels}: NativeTabBarOptionsParams) {
+function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: NativeTabBarOptionsParams) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const avatar = useTabAvatarImage(isAccountAvatarShown);
-    const emojiStatus = useTabEmojiStatus();
 
     // The tint only reaches the labels, since the icons arrive already recolored (react-native-screens patch 004).
     const screenOptions: NativeBottomTabNavigationOptions = {
@@ -49,16 +44,19 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isAccountAvatarShown, d
         tabBarStyle: {display: shouldShowNativeTabBar ? 'flex' : 'none', backgroundColor: theme.appBG},
     };
 
-    const getTabOptions = (name: NativeTabName): NativeBottomTabNavigationOptions => ({
+    const getTabOptions = (name: NativeTabRouteName, moreTabItemID?: MoreMenuItemID): NativeBottomTabNavigationOptions => ({
         tabBarLabel: tabLabels[name],
-        // The active indicator pill marks the selected tab, so the avatar is the same image in both selection states.
-        tabBarIcon: getTabBarIcon(TAB_ICON_LAYOUT, (isSelected) => ({
-            name,
-            color: isSelected ? theme.iconMenu : theme.icon,
-            avatar: name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR ? avatar : undefined,
-            dotColor: dotColors[name],
-            emojiStatus: name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR ? emojiStatus : undefined,
-        })),
+        tabBarIcon: getTabBarIcon(TAB_ICON_LAYOUT, (isSelected) => {
+            const {name: glyphName, accessoryName, reservesAccessory} = getNativeTabIconGlyphs(name, moreTabItemID, isSelected);
+            return {
+                name: glyphName,
+                color: isSelected ? theme.iconMenu : theme.icon,
+                dotColor: dotColors[name],
+                // The chevron keeps the inactive color in both states, as in the design.
+                accessory: accessoryName ? {name: accessoryName, color: theme.icon} : undefined,
+                reservesAccessory,
+            };
+        }),
     });
 
     return {screenOptions, getTabOptions};

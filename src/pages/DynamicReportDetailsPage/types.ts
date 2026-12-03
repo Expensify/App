@@ -23,10 +23,12 @@ type ReportDetailsRequestData = {
     iouReport: OnyxEntry<Report>;
     chatIOUReport: OnyxEntry<Report>;
     isChatIOUReportArchived: boolean;
+    isArchivedIOUReport: boolean;
     iouPolicy: OnyxEntry<Policy>;
     iouReportTransactions: Transaction[];
     requestParentReportActionChildReport: OnyxEntry<Report>;
     transactionThreadReportActions: OnyxEntry<ReportActions>;
+    chatIOUReportActions: OnyxEntry<ReportActions>;
     isDeletedParentAction: boolean;
     moneyRequestReport: OnyxEntry<Report>;
     isMoneyRequestReportArchived: boolean;

@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
@@ -86,6 +86,7 @@ function WorkspaceWorkflowsCurrencyConversionFeesPage({policy, route}: Workspace
         <Text style={[styles.mh5, styles.mv3, styles.textLabelSupportingNormal]}>
             {translate('workflowsCurrencyConversionFeesPage.subtitle')}{' '}
             <TextLink
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.CURRENCY_CONVERSION_FEES_LEARN_MORE_LINK}
                 style={[styles.textLabel, styles.link]}
                 href={CONST.ENABLE_GLOBAL_REIMBURSEMENT_HELP_URL}
             >
@@ -107,10 +108,7 @@ function WorkspaceWorkflowsCurrencyConversionFeesPage({policy, route}: Workspace
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID="WorkspaceWorkflowsCurrencyConversionFeesPage"
             >
-                <HeaderWithBackButton
-                    title={translate('workflowsCurrencyConversionFeesPage.title')}
-                    onBackButtonPress={Navigation.goBack}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('workflowsCurrencyConversionFeesPage.title')} />
                 <OfflineWithFeedback
                     pendingAction={policy?.pendingFields?.globalReimbursementFXPreferCompany}
                     errors={getLatestErrorField(policy ?? {}, CONST.POLICY.COLLECTION_KEYS.GLOBAL_REIMBURSEMENT_FX_PREFER_COMPANY)}

@@ -1,5 +1,5 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import MenuItemList from '@components/MenuItemList';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import PaymentCardDetails from '@components/PaymentCardDetails';
@@ -68,11 +68,13 @@ function SaveTheWorldPage() {
         {
             translationKey: 'teachersUnitePage.iKnowATeacher',
             action: waitForNavigate(() => Navigation.navigate(ROUTES.I_KNOW_A_TEACHER)),
+            linkRoute: ROUTES.I_KNOW_A_TEACHER,
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_TEACHERS_UNITE.I_KNOW_A_TEACHER,
         },
         {
             translationKey: 'teachersUnitePage.iAmATeacher',
             action: waitForNavigate(() => Navigation.navigate(ROUTES.I_AM_A_TEACHER)),
+            linkRoute: ROUTES.I_AM_A_TEACHER,
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_TEACHERS_UNITE.I_AM_A_TEACHER,
         },
     ];
@@ -80,8 +82,8 @@ function SaveTheWorldPage() {
         key: item.translationKey,
         title: translate(item.translationKey as TranslationPaths),
         onPress: item.action,
+        linkRoute: item.linkRoute,
         shouldShowRightIcon: true,
-        link: '',
         wrapperStyle: [styles.sectionMenuItemTopDescription],
         sentryLabel: item.sentryLabel,
     }));
@@ -140,13 +142,9 @@ function SaveTheWorldPage() {
             shouldEnablePickerAvoiding={false}
             shouldShowOfflineIndicatorInWideScreen
         >
-            <HeaderWithBackButton
+            <HeaderCentralPane
                 title={translate('sidebarScreen.saveTheWorld')}
-                shouldShowBackButton={shouldUseNarrowLayout}
                 shouldDisplaySearchRouter
-                shouldDisplayHelpButton
-                onBackButtonPress={Navigation.goBack}
-                shouldUseHeadlineHeader
             />
             <ScrollView contentContainerStyle={styles.pt3}>
                 <View style={[styles.flex1, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>
@@ -181,6 +179,7 @@ function SaveTheWorldPage() {
                         <ToggleSettingOptionRow
                             title={personalKarmaTitle}
                             switchAccessibilityLabel={personalKarmaTitle}
+                            switchSentryLabel={CONST.SENTRY_LABEL.SETTINGS_TEACHERS_UNITE.PERSONAL_KARMA_SWITCH}
                             onToggle={handlePersonalKarmaToggle}
                             isActive={personalOffsetsEnabled}
                             pendingAction={isPendingUpdatePersonalKarma ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined}

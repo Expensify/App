@@ -1,4 +1,4 @@
-import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
 
 import CONST from '@src/CONST';
@@ -105,7 +105,7 @@ describe('Middleware', () => {
             jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: 200, lastUpdateID: 501, previousUpdateID: 500});
 
             await Request.processWithMiddleware({
-                command: READ_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN,
+                command: SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN,
                 data: {apiRequestType: CONST.API_REQUEST_TYPE.READ},
                 finallyData: [
                     {
@@ -457,7 +457,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(report);
                     },
                 });
@@ -468,7 +468,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(report);
                     },
                 });
@@ -480,7 +480,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                     callback: (data) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(data);
                     },
                 });
@@ -552,7 +552,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(report);
                     },
                 });
@@ -564,7 +564,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                     callback: (data) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(data);
                     },
                 });
@@ -632,7 +632,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                     callback: (data) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(data);
                     },
                 });
@@ -701,7 +701,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                     callback: (data) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(data);
                     },
                 });
@@ -770,7 +770,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                     callback: (data) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(data);
                     },
                 });
@@ -826,7 +826,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                     callback: (data) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(data);
                     },
                 });
@@ -883,7 +883,7 @@ describe('Middleware', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                     callback: (data) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(data);
                     },
                 });

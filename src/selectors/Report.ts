@@ -2,6 +2,7 @@ import type {ReportHierarchyInfo} from '@libs/actions/ClearReportActionErrors';
 import {getOriginalMessage, isClosedAction} from '@libs/ReportActionsUtils';
 import {
     canShowReportRecipientLocalTime,
+    getPolicyExpenseChat,
     getPolicyIDsWithEmptyReportsForAccount,
     isArchivedReport,
     isChatRoom,
@@ -172,6 +173,13 @@ function reportTypeAndParentIDsSelector(report: OnyxEntry<Report>): Pick<Report,
     return {type: report.type, chatReportID: report.chatReportID, parentReportID: report.parentReportID};
 }
 
+function reportPolicyAndChatReportIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'policyID' | 'chatReportID'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {policyID: report.policyID, chatReportID: report.chatReportID};
+}
+
 const policyIDsWithEmptyReportsSelector =
     (accountID: number | undefined, transactionsByReportID: Record<string, Transaction[]>, hasDismissedEmptyReportsConfirmation: boolean) => (reports: OnyxCollection<Report>) => {
         if (hasDismissedEmptyReportsConfirmation || !accountID) {
@@ -334,6 +342,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         created: report.created,
         submitted: report.submitted,
         approved: report.approved,
+        paid: report.paid,
         submitterUserID: report.submitterUserID,
         submitterPayrollID: report.submitterPayrollID,
         orderDealNumbers: report.orderDealNumbers,
@@ -342,6 +351,8 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         creditedAmount: report.creditedAmount,
         creditedCurrency: report.creditedCurrency,
         withdrawalIDs: report.withdrawalIDs,
+        wiseQuote: report.wiseQuote,
+        wiseQuoteRequest: report.wiseQuoteRequest,
         chatType: report.chatType,
         hasOutstandingChildRequest: report.hasOutstandingChildRequest,
         hasOutstandingChildTask: report.hasOutstandingChildTask,
@@ -362,6 +373,8 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         type: report.type,
         visibility: report.visibility,
         invoiceReceiver: report.invoiceReceiver,
+        isHiddenForBillReceiver: report.isHiddenForBillReceiver,
+        isAwaitingActionFromCurrentUser: report.isAwaitingActionFromCurrentUser,
         transactionCount: report.transactionCount,
         parentReportID: report.parentReportID,
         parentReportActionID: report.parentReportActionID,
@@ -371,6 +384,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         managerID: report.managerID || undefined,
         supportTicketCalendarLink: report.supportTicketCalendarLink,
         ownerAccountID: report.ownerAccountID,
+        billSenderAccountID: report.billSenderAccountID,
         participants: report.participants,
         total: report.total,
         unheldTotal: report.unheldTotal,
@@ -405,6 +419,10 @@ function isDraftReportSelector(draft: OnyxEntry<Report>): boolean {
     return !!draft;
 }
 
+function hasDraftCommentSelector(draftComment: OnyxEntry<string>): boolean {
+    return !!draftComment;
+}
+
 /**
  * Creates a selector returning the parent links of the given report and each of its ancestors, so a consumer only
  * looks up the reports on that chain instead of iterating the whole collection.
@@ -426,6 +444,9 @@ function reportParentChainSelector(reportID: string | undefined) {
         return result;
     };
 }
+
+const policyExpenseChatSelector = (ownerAccountID: number | undefined, policyID: string | undefined) => (reports: OnyxCollection<Report>) =>
+    getPolicyExpenseChat(ownerAccountID, policyID, reports ?? {});
 
 /**
  * Creates a selector returning only the reports for the given IDs, so a consumer that knows the exact
@@ -456,6 +477,7 @@ export {
     policyChatRoomsSelector,
     reportAvatarFieldsSelector,
     reportAvatarKindSelector,
+    reportPolicyAndChatReportIDsSelector,
     reportPolicyFieldsSelector,
     reportTypeAndParentIDsSelector,
     roomAvatarFieldsSelector,
@@ -464,7 +486,9 @@ export {
     openExpenseReportIDsSelector,
     getStableReportSelector,
     isDraftReportSelector,
+    hasDraftCommentSelector,
     reportParentChainSelector,
+    policyExpenseChatSelector,
     reportsByIDsSelector,
 };
 

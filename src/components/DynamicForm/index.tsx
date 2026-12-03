@@ -1,19 +1,21 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 
+import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useSubPage from '@hooks/useSubPage';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Growl from '@libs/Growl';
 import Navigation from '@libs/Navigation/Navigation';
 import {findLastPageIndex} from '@libs/SubPageUtils';
 
-import {clearSensitiveAnswers, forgetSensitiveAnswers, saveDraftAnswers, saveSensitiveAnswers} from '@userActions/DynamicForm';
+import {clearSensitiveAnswers, forgetDraftAnswers, forgetSensitiveAnswers, saveDraftAnswers, saveSensitiveAnswers} from '@userActions/DynamicForm';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {DynamicFormListField, DynamicFormListItem, DynamicFormPage} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
@@ -27,9 +29,11 @@ import DynamicFormListItemPage from './components/DynamicFormListItemPage';
 import DynamicFormShell from './components/DynamicFormShell';
 import getAnswerKeys from './utils/getAnswerKeys';
 import getContentFields from './utils/getContentFields';
-import getDynamicFieldErrors from './utils/getDynamicFieldErrors';
 import getPageTitle, {isPageShown} from './utils/getPageTitle';
+import getShownPageErrors from './utils/getShownPageErrors';
 import getSubmittedAnswers from './utils/getSubmittedAnswers';
+import hasDraftAnswer from './utils/hasDraftAnswer';
+import {getHiddenProvidedKeys} from './utils/hasProvidedAnswer';
 import hasSensitiveAnswer from './utils/hasSensitiveAnswer';
 import isSensitiveField from './utils/isSensitiveField';
 import isSupportedField from './utils/isSupportedField';
@@ -37,10 +41,8 @@ import {getListItemPageName, getListItems, getListItemSensitiveKey, getRemovedLi
 import {getAllFields, getPages} from './utils/paginate';
 import toDynamicFormValues from './utils/toDynamicFormValues';
 
-/** An answer the user gave, including `false`, which counts as progress when deciding where a visit resumes */
-function hasDraftAnswer(answer: DynamicFormValues[string]): boolean {
-    return answer !== undefined && answer !== null && answer !== '' && !(Array.isArray(answer) && answer.length === 0);
-}
+/** Whether leaving the flow from the offline modal confirms with a toast that the answers are kept. Design has not decided yet, so it is one switch to remove. */
+const SHOULD_SHOW_PROGRESS_SAVED_TOAST = true;
 
 /** A whole dynamic form: one page per schema page, skipping pages with nothing to ask, then a confirmation page */
 function DynamicFormFlow({
@@ -48,6 +50,7 @@ function DynamicFormFlow({
     formID,
     headerTitle,
     confirmationTitle,
+    confirmationSubtitle,
     testID,
     buildRoute,
     shouldReplaceRoute,
@@ -59,14 +62,23 @@ function DynamicFormFlow({
     onRefreshRequirements,
     isSubmitting,
     submitError,
+    isSavingPages,
+    isRefreshingRequirements,
+    refreshError,
+    onRetryRefresh,
+    unsavedPageKeys,
+    isLoading,
+    validatePage,
     layout = 'auto',
     hasConfirmation = true,
+    shouldDisableNextWhenOffline,
+    onSaveForLater,
+    children,
 }: DynamicFormFlowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const [draft, draftMetadata] = useOnyx(`${formID}Draft`);
+    const [draft] = useOnyx(`${formID}Draft`);
     const [sensitiveAnswersByForm] = useOnyx(ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS);
-    const isDraftLoading = isLoadingOnyxValue(draftMetadata);
     const draftValues = toDynamicFormValues(draft);
     const values: DynamicFormValues = {...draftValues, ...sensitiveAnswersByForm?.[formID]};
 
@@ -93,18 +105,21 @@ function DynamicFormFlow({
     const firstShownPageIndex = subPages.findIndex((page) => !skipPages.includes(page.pageName));
     const lastShownPageIndex = findLastPageIndex<DynamicFormSubPageProps>(subPages, skipPages);
 
-    /** Pages the answers hide are never asked, so they cannot be the first gap */
-    const getFirstIncompletePageIndex = (answers: DynamicFormValues) =>
-        pages.findIndex((page) => isPageShown(page, answers, allFields) && Object.keys(getDynamicFieldErrors(getContentFields(page.content), answers, translate, allFields)).length > 0);
+    const getFirstIncompletePageIndex = (answers: DynamicFormValues) => getShownPageErrors(pages, answers, translate, allFields).findIndex((errors) => !isEmptyObject(errors));
 
     // A visit opened without a page in the URL drops the sensitive answers of earlier visits, so it starts from what the draft holds
+    // A page whose save did not go through comes first, so the user sees which page to save again
+    const firstUnsavedPageIndex = subPages.findIndex((page) => !!unsavedPageKeys?.includes(page.pageName) && !skipPages.includes(page.pageName));
     let startFrom = firstShownPageIndex;
-    if (isDraftLoading) {
-        startFrom = -1;
+    if (firstUnsavedPageIndex !== -1) {
+        startFrom = firstUnsavedPageIndex;
     } else if (allFields.some((field) => hasDraftAnswer(draftValues[field.key]))) {
         const firstIncompleteIndex = getFirstIncompletePageIndex(draftValues);
         startFrom = firstIncompleteIndex === -1 ? lastShownPageIndex : firstIncompleteIndex;
     }
+
+    // Each page is its own route, so a confirmation page opened again after a fix starts without marks, and the next Confirm marks what is still missing
+    const [shouldShowFieldErrors, setShouldShowFieldErrors] = useState(false);
 
     const {CurrentPage, isEditing, currentPageName, pageIndex, nextPage, prevPage, moveTo, resetToPage, isRedirecting} = useSubPage<DynamicFormSubPageProps>({
         pages: subPages,
@@ -124,15 +139,35 @@ function DynamicFormFlow({
         Navigation.goBack(buildRoute(pageName));
     };
 
-    /** The confirmation page can be opened by URL before every page is answered, so an incomplete form goes back to its first gap instead. Without a confirmation page the last page's answers arrive here, before their draft is saved. */
-    function submitIfComplete(lastPageValues?: unknown) {
-        const answers = {...values, ...toDynamicFormValues(lastPageValues)};
+    /** The answers a submit sends: the kept ones, with the last page's own on top when it sends the form */
+    const getAnswers = (lastPageValues?: unknown): DynamicFormValues => ({...values, ...toDynamicFormValues(lastPageValues)});
+
+    /**
+     * Shows what is missing and says whether anything is, so a submit of an unfinished form stops. The confirmation page can be reached before every field is
+     * answered, such as by URL or after a new form from the server adds a required field. It then stays open and marks the rows to fix, since a page that jumps
+     * away does not say why. Without a confirmation page the last page's answers arrive here, before their draft is saved, and an incomplete form goes back to
+     * its first gap. The check needs no connection, so the last step runs it offline too, before asking about the connection.
+     */
+    const markUnfinishedForm = (lastPageValues?: unknown): boolean => {
+        const answers = getAnswers(lastPageValues);
         const firstIncompleteIndex = getFirstIncompletePageIndex(answers);
         const incompletePage = firstIncompleteIndex === -1 ? undefined : pages.at(firstIncompleteIndex);
+        if (incompletePage && hasConfirmationPage) {
+            setShouldShowFieldErrors(true);
+            return true;
+        }
         if (incompletePage) {
             returnTo(incompletePage.key);
+            return true;
+        }
+        return false;
+    };
+
+    function submitIfComplete(lastPageValues?: unknown) {
+        if (markUnfinishedForm(lastPageValues)) {
             return;
         }
+        const answers = getAnswers(lastPageValues);
         // Fields of a page the answers skip are not submitted
         const shownFields = getAllFields(pages.filter((page) => isPageShown(page, answers, allFields)));
         const submittedAnswers = getSubmittedAnswers(shownFields, answers, allFields);
@@ -145,7 +180,7 @@ function DynamicFormFlow({
     const listItemPage = parseListItemPageName(currentPageName);
     const findListPage = (listKey: string) => pages.find((page) => getContentFields(page.content).some((field) => field.key === listKey));
     const isOnSkippedPage = !listItemPage && !!currentPageName && skipPages.includes(currentPageName);
-    const isOnUnavailablePage = !isDraftLoading && !isRedirecting && (!subPages.some((page) => page.pageName === currentPageName) || isOnSkippedPage);
+    const isOnUnavailablePage = !isRedirecting && (!subPages.some((page) => page.pageName === currentPageName) || isOnSkippedPage);
 
     useEffect(() => {
         if (!isRedirecting) {
@@ -153,6 +188,14 @@ function DynamicFormFlow({
         }
         clearSensitiveAnswers(formID);
     }, [isRedirecting, formID]);
+
+    // A visit that opens without a page waits for the earlier visit's sensitive answers to be gone, so no input starts from them. The flow can be left without
+    // its own Back, such as by a swipe back, which leaves them in memory.
+    const hasSensitiveAnswers = !isEmptyObject(sensitiveAnswersByForm?.[formID]);
+    const [isClearingEarlierVisit, setIsClearingEarlierVisit] = useState(isRedirecting);
+    if (isClearingEarlierVisit && !hasSensitiveAnswers) {
+        setIsClearingEarlierVisit(false);
+    }
 
     // A submission that finishes without an error drops the sensitive answers
     const wasSubmittingRef = useRef(false);
@@ -181,7 +224,7 @@ function DynamicFormFlow({
         Navigation.navigate(buildRoute(unavailablePageTarget), {forceReplace: true});
     }, [isOnUnavailablePage, buildRoute, unavailablePageTarget]);
 
-    /** Typed answers are drafted as FormProvider cleaned them and inputs left untouched are drafted with their defaults, so the draft matches what the page validated. Sensitive answers go to memory only, and only the draft ones reach the screen. Lists are drafted as they change, so the screen gets their drafted entries, which hold no sensitive answers. */
+    /** Typed answers are drafted as FormProvider cleaned them and inputs left untouched are drafted with their defaults, so the draft matches what the page validated. Sensitive answers are kept in memory and handed to the screen as a separate argument, never written to the draft. Lists are drafted as they change, so the screen gets their drafted entries, which hold no sensitive answers. */
     const handlePageSubmit = (page: DynamicFormPage, pageValues: DynamicFormValues) => {
         const currentValues = {...values, ...pageValues};
         const pageFields = getContentFields(page.content).filter(isSupportedField);
@@ -201,6 +244,11 @@ function DynamicFormFlow({
             }
         }
         saveDraftAnswers(formID, draftAnswers);
+        // The page was saved without the hidden answer, so the server's copy no longer applies and showing the field again asks for a new one
+        const hiddenProvidedKeys = getHiddenProvidedKeys(pageFields, currentValues, allFields);
+        if (hiddenProvidedKeys.length > 0) {
+            forgetDraftAnswers(formID, hiddenProvidedKeys);
+        }
         if (Object.keys(sensitiveAnswers).length > 0) {
             saveSensitiveAnswers(formID, sensitiveAnswers);
         }
@@ -208,7 +256,7 @@ function DynamicFormFlow({
         if (removedSensitiveKeys.length > 0) {
             forgetSensitiveAnswers(formID, removedSensitiveKeys);
         }
-        onPageSubmit?.(page, {...draftAnswers, ...listAnswers});
+        onPageSubmit?.(page, {...draftAnswers, ...listAnswers}, sensitiveAnswers);
     };
 
     /** An entry opened from the confirmation page, or from a page edited from it, returns there */
@@ -275,6 +323,11 @@ function DynamicFormFlow({
         }
     };
 
+    const leaveFlow = () => {
+        clearSensitiveAnswers(formID);
+        onBack();
+    };
+
     const goBack = () => {
         if (listItemPage) {
             closeListItemEditor(listItemPage.listKey);
@@ -285,12 +338,28 @@ function DynamicFormFlow({
             return;
         }
         if (pageIndex <= firstShownPageIndex) {
-            clearSensitiveAnswers(formID);
-            onBack();
+            leaveFlow();
             return;
         }
         prevPage();
     };
+
+    /** Leaves the flow from any page. The draft and the pages saved so far already hold the answers, so nothing more is saved. The page left was not saved, so the screen gets it to mark. */
+    const saveForLater = () => {
+        onSaveForLater?.(pages.find((page) => page.key === currentPageName));
+        leaveFlow();
+        if (!SHOULD_SHOW_PROGRESS_SAVED_TOAST) {
+            return;
+        }
+        // At the bottom, as in the save and return design
+        Growl.success({bodyText: translate('dynamicForm.continueOffline.progressSaved'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+    };
+
+    // A flow on replaced routes has no page stack for Android's back to pop, so it takes the header's steps
+    useAndroidBackButtonHandler(() => {
+        goBack();
+        return true;
+    });
 
     // An entry editor highlights its list's step, and the confirmation page the last one
     const stepPage = shownPages.find((page) => page.key === currentPageName) ?? (listItemPage && findListPage(listItemPage.listKey));
@@ -300,11 +369,8 @@ function DynamicFormFlow({
     const stepIndex = stepPageIndex === -1 ? stepNames.length - 1 : stepPageIndex;
     const stepTitle = stepPage ? getPageTitle(stepPage, values, translate, allFields) : confirmationTitle;
     // The shell swaps its root when the indicator toggles, which remounts the page. So `auto` decides once, from the answers the draft held on arrival, and keeps it while the user types.
-    const [isAutoStepIndicatorAsked, setIsAutoStepIndicatorAsked] = useState<boolean>();
-    if (!isDraftLoading && isAutoStepIndicatorAsked === undefined) {
-        setIsAutoStepIndicatorAsked(shownPages.length >= CONST.DYNAMIC_FORM.STEP_INDICATOR_MIN_PAGES);
-    }
-    const isStepIndicatorAsked = layout === 'auto' ? !!isAutoStepIndicatorAsked : layout === 'stepper';
+    const [isAutoStepIndicatorAsked] = useState(() => shownPages.length >= CONST.DYNAMIC_FORM.STEP_INDICATOR_MIN_PAGES);
+    const isStepIndicatorAsked = layout === 'auto' ? isAutoStepIndicatorAsked : layout === 'stepper';
 
     return (
         <DynamicFormShell
@@ -315,8 +381,9 @@ function DynamicFormFlow({
             stepIndex={stepIndex}
             stepTitle={stepTitle || undefined}
             shouldShowStepIndicator={isStepIndicatorAsked && stepNames.length > 1}
+            shouldShowOfflineIndicatorInWideScreen={shouldDisableNextWhenOffline || !!onSaveForLater}
         >
-            {isDraftLoading || isRedirecting || isOnUnavailablePage || (!hasPageToShow && pages.length > 0) ? (
+            {isLoading || isRedirecting || isClearingEarlierVisit || isOnUnavailablePage || (!hasPageToShow && pages.length > 0) ? (
                 <View style={[styles.flex1, styles.fullScreenLoading]}>
                     <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                 </View>
@@ -340,9 +407,21 @@ function DynamicFormFlow({
                     onListItemSave={saveListItem}
                     onListItemsChange={changeListItems}
                     confirmationTitle={confirmationTitle}
+                    confirmationSubtitle={confirmationSubtitle}
                     isSubmitting={isSubmitting}
                     submitError={submitError}
-                />
+                    isSavingPages={isSavingPages}
+                    isRefreshingRequirements={isRefreshingRequirements}
+                    refreshError={refreshError}
+                    onRetryRefresh={onRetryRefresh}
+                    shouldShowFieldErrors={shouldShowFieldErrors}
+                    shouldDisableNextWhenOffline={shouldDisableNextWhenOffline}
+                    onSaveForLater={onSaveForLater ? saveForLater : undefined}
+                    markUnfinishedForm={markUnfinishedForm}
+                    validatePage={validatePage}
+                >
+                    {children}
+                </CurrentPage>
             )}
         </DynamicFormShell>
     );

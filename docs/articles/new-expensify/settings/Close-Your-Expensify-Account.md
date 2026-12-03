@@ -29,10 +29,11 @@ If you are the owner of a workspace on an Annual subscription, you can’t close
 
 ## How to close your Expensify account 
 
-1. In the navigation tabs (on the left on web, and at the bottom on mobile), click **Account > Security**.
-2. Under **Security**, click **Close account**.
-3. Follow the prompts and answer the required questions.
-4. Click **Close account** to confirm.
+1. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
+2. Select **Security**.
+3. Under **Security**, select **Close account**.
+4. Follow the prompts and answer the required questions.
+5. Click **Close account** to confirm.
 
 If you don't see **Close account**, your account may be domain-controlled. Contact a domain admin and ask them to [deactivate your account](/articles/new-expensify/domains/Manage-Domain-Members#how-to-close-or-deactivate-a-domain-members-account). 
 
@@ -57,7 +58,7 @@ No. To proceed with closing your account, you must first pay the balance owed. [
 
 ## Can I close my account if I own workspaces shared with other members?
 
-Yes, if you archive them first and have no Annual subscription in progress. An archived workspace doesn't block you from closing your account, unless you still have an Annual subscription in progress. When you close your account, any workspace you own, including archived workspaces, is permanently deleted. To keep a shared workspace, have another Workspace Admin take ownership of it first.
+Yes, if you archive them first and have no Annual subscription in progress. An archived workspace doesn't block you from closing your account, unless you still have an Annual subscription in progress. When you close your account, any workspace you own, including archived workspaces, is permanently deleted. After a workspace is deleted, you can still access reports you submitted. The workspace owner keeps access to all reports, and other workspace members, including admins, approvers, and auditors, lose access to reports they didn't submit. To keep a shared workspace, have another Workspace Admin take ownership of it first.
 
  - [Learn how to archive a workspace](/articles/new-expensify/workspaces/Archive-a-Workspace)
  - [Learn how to transfer billing ownership](/articles/new-expensify/billing-and-subscriptions/manage-your-subscription-and-billing/manage-billing/Transfer-Workspace-Ownership#how-to-transfer-workspace-ownership).

@@ -7,6 +7,7 @@ import type {HRConnectionName} from '@libs/merge/HRUtils';
 import type {RecruitingConnectionName} from '@libs/merge/RecruitingUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -21,8 +22,9 @@ const POLICY_ID = '1A2B3C';
 const SYNC_PROGRESS_KEY = `${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${POLICY_ID}` as const;
 const RESULTS_ROUTE = 'workspaces/1A2B3C/hr-sync-results';
 
+let mockIsFocused = true;
 jest.mock('@react-navigation/native', () => ({
-    useIsFocused: () => true,
+    useIsFocused: () => mockIsFocused,
 }));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -39,15 +41,16 @@ jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () =
 jest.mock('@libs/Navigation/TransitionTracker', () => ({
     __esModule: true,
     default: {
-        runAfterTransitions: ({callback}: {callback: () => void}) => {
+        runAfterTransitions: jest.fn(({callback}: {callback: () => void}) => {
             callback();
             return {cancel: jest.fn()};
-        },
+        }),
     },
 }));
 
 const mockNavigate = jest.mocked(Navigation.navigate);
 const mockCreateDynamicRoute = jest.mocked(createDynamicRoute);
+const mockRunAfterTransitions = jest.mocked(TransitionTracker.runAfterTransitions);
 const RESULT = {addedEmployeesCount: 2, removedEmployeesCount: 1, skippedEmployees: [{id: '7', name: 'Al Ex', reason: 'No email address.'}]};
 const RUNNING = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.GUSTO_SYNC_TITLE;
 const JOB_DONE = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.JOB_DONE;
@@ -75,10 +78,10 @@ async function pushSyncProgress(...args: Parameters<typeof syncProgress>) {
     });
 }
 
-/** Toggle the app's modal state the way opening or closing any modal does, then let the hook render on it. */
+/** Toggle the app's modal state the way opening or closing a modal on top does, then let the hook render on it. */
 async function setModalVisible(isVisible: boolean) {
     await act(async () => {
-        await Onyx.merge(ONYXKEYS.MODAL, {isVisible});
+        await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: isVisible});
         await waitForBatchedUpdates();
     });
 }
@@ -97,8 +100,14 @@ describe('useMergeSyncResultsPage', () => {
     });
 
     beforeEach(() => {
+        mockIsFocused = true;
         mockNavigate.mockClear();
         mockCreateDynamicRoute.mockClear();
+        mockRunAfterTransitions.mockReset();
+        mockRunAfterTransitions.mockImplementation(({callback}) => {
+            callback();
+            return {cancel: jest.fn()};
+        });
     });
 
     afterEach(async () => {
@@ -180,6 +189,126 @@ describe('useMergeSyncResultsPage', () => {
 
         expect(mockCreateDynamicRoute).toHaveBeenCalledWith(DYNAMIC_ROUTES.WORKSPACE_HR_SYNC_RESULTS.path);
         expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops modal-delayed results on blur and opens nothing when the user comes back', async () => {
+        // Given a sync that finishes while a modal holds its results screen back
+        const {rerender} = await renderWith([RUNNING, '2026-08-26 10:00:00.000']);
+        await setModalVisible(true);
+        await pushSyncProgress(JOB_DONE, '2026-08-26 10:00:05.000', RESULT);
+
+        // When the user moves to another screen before the results screen opens
+        mockIsFocused = false;
+        rerender({});
+        await setModalVisible(false);
+
+        // Then nothing opens on top of the other screen, which isn't a valid base for the results route
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        // When the user comes back to the screen that watched the sync
+        mockIsFocused = true;
+        rerender({});
+
+        // Then the dropped result cannot open later over a screen the user returned to
+        expect(mockCreateDynamicRoute).not.toHaveBeenCalled();
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('cancels queued navigation on blur and drops results even after refocus', async () => {
+        // Given a completed sync whose navigation is waiting for a transition to finish
+        const pendingCallbacks = new Set<Parameters<typeof TransitionTracker.runAfterTransitions>[0]['callback']>();
+        const cancelHandles: jest.Mock[] = [];
+        mockRunAfterTransitions.mockImplementation(({callback}) => {
+            pendingCallbacks.add(callback);
+            const cancel = jest.fn(() => pendingCallbacks.delete(callback));
+            cancelHandles.push(cancel);
+            return {cancel};
+        });
+        const flushTransitions = () => {
+            act(() => {
+                const callbacks = [...pendingCallbacks];
+                pendingCallbacks.clear();
+                for (const callback of callbacks) {
+                    callback();
+                }
+            });
+        };
+        const {rerender} = await renderWith([RUNNING, '2026-08-26 10:00:00.000']);
+        await pushSyncProgress(JOB_DONE, '2026-08-26 10:00:05.000', RESULT);
+        expect(mockRunAfterTransitions).toHaveBeenCalledTimes(1);
+        expect(mockRunAfterTransitions).toHaveBeenCalledWith(expect.objectContaining({waitForUpcomingTransition: true}));
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        // When the user leaves before the transition finishes, cleanup must cancel the old navigation
+        mockIsFocused = false;
+        rerender({});
+        expect(cancelHandles.at(0)).toHaveBeenCalledTimes(1);
+        expect(mockRunAfterTransitions).toHaveBeenCalledTimes(1);
+        flushTransitions();
+
+        // Then no results open over the other screen
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(mockCreateDynamicRoute).not.toHaveBeenCalled();
+
+        // When the user returns, flushing transitions must not revive the dropped result
+        mockIsFocused = true;
+        rerender({});
+        flushTransitions();
+
+        // Then neither a route nor another navigation is queued for the old result
+        expect(mockRunAfterTransitions).toHaveBeenCalledTimes(1);
+        expect(mockCreateDynamicRoute).not.toHaveBeenCalled();
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('opens the results screen over an RHP that is still open', async () => {
+        // Given a sync started from the HR panel, which leaves the modal state visible for as long as the RHP is open
+        await renderWith([RUNNING, '2026-08-26 10:00:00.000']);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.MODAL, {isVisible: true, willAlertModalBecomeVisible: false});
+            await waitForBatchedUpdates();
+        });
+
+        // When the sync finishes
+        await pushSyncProgress(JOB_DONE, '2026-08-26 10:00:05.000', RESULT);
+
+        // Then the results open right away on top of the panel, since nothing is opening over it
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens nothing on a screen that was covered for the whole sync', async () => {
+        // Given Connections covered by its HR panel while a sync runs and finishes, so the panel is the one showing the results
+        mockIsFocused = false;
+        const {rerender} = await renderWith([RUNNING, '2026-08-26 10:00:00.000']);
+        await pushSyncProgress(JOB_DONE, '2026-08-26 10:00:05.000', RESULT);
+
+        // When the panel closes and Connections is focused again
+        mockIsFocused = true;
+        rerender({});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+
+        // Then Connections opens nothing, so the results are never opened a second time
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('opens nothing on a screen that was covered partway through the sync', async () => {
+        // Given Connections watching a sync that started while it was showing, then covered by its HR panel before the sync finishes
+        const {rerender} = await renderWith([RUNNING, '2026-08-26 10:00:00.000']);
+        mockIsFocused = false;
+        rerender({});
+        await pushSyncProgress(JOB_DONE, '2026-08-26 10:00:05.000', RESULT);
+
+        // When the panel closes and Connections is focused again
+        mockIsFocused = true;
+        rerender({});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+
+        // Then Connections opens nothing, because the panel on top already showed these results
+        expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     describe('without a connection to watch', () => {

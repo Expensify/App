@@ -2,7 +2,9 @@ import type {MultifactorAuthenticationChallengeObject} from '@libs/MultifactorAu
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
+import type Rule from './Rule';
 import type TransactionsPending3DSReview from './TransactionsPending3DSReview';
+import type TransactionsPendingFraudReview from './TransactionsPendingFraudReview';
 import type {VacationDelegatePolicyDiff} from './VacationDelegate';
 
 /** Model of commands data */
@@ -15,6 +17,18 @@ type Data = {
 
     /** Workspaces the vacation delegate is missing from, returned with jsonCode 305 by SetVacationDelegate */
     policyDiff?: VacationDelegatePolicyDiff;
+};
+
+/** Identifies the user message covered by a temporary Concierge processing decision. */
+type ConciergeProcessingStatus = {
+    /** The server's reply destination, which can differ from the client's new thread ID. */
+    reportID: string;
+
+    /** The triggering user message; completion must leave a newer send pending. */
+    reportActionID: string;
+
+    /** False also retires local pending state when a run is suppressed or no job was queued. */
+    isProcessing: boolean;
 };
 
 /** Model of server response */
@@ -31,10 +45,19 @@ type Response<TKey extends OnyxKey> = {
     /** Collection of onyx updates (SET/MERGE/...) */
     onyxData?: Array<OnyxUpdate<TKey>>;
 
+    /** Scoped GetRules snapshot, keyed by `rules_<ruleID>`. */
+    rules?: Record<string, Rule>;
+
+    /** Pagination pages for the items in onyxData. They are applied after onyxData, and skipped whenever onyxData is skipped. */
+    paginationOnyxData?: Array<OnyxUpdate<TKey>>;
+
     /** ID of the request that triggered this response */
     requestID?: string;
 
     reportID?: string;
+
+    /** The actual reply destination and display decision, including when no Concierge job starts. */
+    conciergeProcessingStatus?: ConciergeProcessingStatus;
 
     /** Authoritative transaction thread for an edit; 0 means Auth has no thread for the expense. */
     transactionThreadReportID?: number | string;
@@ -65,11 +88,19 @@ type Response<TKey extends OnyxKey> = {
     /** Used to pass error messages for error handling purposes */
     message?: string;
 
+    /** Stable identifier for a user-facing API error. */
+    UUID?: string;
+
     /** Used to pass error title for error handling purposes */
     title?: string;
 
     /** Commands data */
     data?: Data;
+
+    /** Details sent with a failure, such as the members SetWorkspaceCategoriesEnabled would leave without a category they can use */
+    additionalData?: {
+        accountIDs?: number[];
+    };
 
     /** Used to pass error type for error handling purposes */
     type?: string;
@@ -85,6 +116,9 @@ type Response<TKey extends OnyxKey> = {
 
     /** Whether the account is set for testing Travel and should use the sandbox environment */
     isTestAccount?: boolean;
+
+    /** Whether the account can enable Travel without a guide verifying the business first */
+    canSkipVerification?: boolean;
 
     /** User authorization token to authorize Pusher connections */
     auth?: string;
@@ -115,6 +149,9 @@ type Response<TKey extends OnyxKey> = {
     /** Whether the account already exists */
     accountExists?: boolean;
 
+    /** Whether BeginSignIn emailed or texted a magic code. False for SAML accounts, which sign in without one */
+    validateCodeSent?: boolean;
+
     /** PIN for an activated UK/EU Expensify Card */
     pin?: string;
 
@@ -130,6 +167,9 @@ type Response<TKey extends OnyxKey> = {
     /** Transactions pending 3DS review returned from GetTransactionsPending3DSReview */
     transactionsPending3DSReview?: TransactionsPending3DSReview;
 
+    /** Transactions pending fraud review returned from GetTransactionsPendingFraudReview */
+    transactionsPendingFraudReview?: TransactionsPendingFraudReview;
+
     /** Cache key returned from GetExpensifyCardStatementPDF */
     statementKey?: string;
 
@@ -144,3 +184,4 @@ type Response<TKey extends OnyxKey> = {
 };
 
 export default Response;
+export type {ConciergeProcessingStatus};
