@@ -343,7 +343,7 @@ function MoneyRequestReceiptView({
             return undefined;
         }
         if (isDisplayedInWideRHP) {
-            return transaction?.pendingFields?.[fieldPath] ?? pendingAction;
+            return transaction?.pendingFields?.[fieldPath] ?? pendingAction ?? transaction?.pendingFields?.reportID;
         }
 
         return pendingAction ? undefined : transaction?.pendingFields?.[fieldPath];
@@ -787,7 +787,8 @@ function MoneyRequestReceiptView({
                             }}
                             onMouseLeave={hoverBind.onMouseLeave}
                         >
-                            <View style={[styles.flex1, isReceiptOfflinePending && styles.offlineFeedbackPending]}>
+                            {/* Before zoom is available, the outer feedback already dims the receipt. */}
+                            <View style={[styles.flex1, canExpandReceipt && isReceiptOfflinePending && styles.offlineFeedbackPending]}>
                                 <ReceiptHoverZoom
                                     isEnabled={canHoverZoomReceipt}
                                     hoverContainerRef={receiptContainerRef}

@@ -12,6 +12,7 @@ import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
 import {createNewReport} from '@libs/actions/Report';
 import '@libs/actions/IOU/MoneyRequest';
+import * as API from '@libs/API';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, isDeletedAction, isMoneyRequestAction, shouldReportActionBeVisible} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, getReportOrDraftReport} from '@libs/ReportUtils';
@@ -614,8 +615,22 @@ describe('actions/Transaction', () => {
 
         describe('carousel cleanup', () => {
             const carouselPolicy: Policy = {...createRandomPolicy(90, CONST.POLICY.TYPE.TEAM, 'Carousel Workspace'), id: 'policy-for-carousel'};
-            const sourceReport: Report = {...createRandomReport(91), reportID: '91', type: CONST.REPORT.TYPE.EXPENSE, policyID: carouselPolicy.id, ownerAccountID: CARLOS_ACCOUNT_ID};
-            const destinationReport: Report = {...createRandomReport(92), reportID: '92', type: CONST.REPORT.TYPE.EXPENSE, policyID: carouselPolicy.id, ownerAccountID: CARLOS_ACCOUNT_ID};
+            const sourceReport: Report = {
+                ...createRandomReport(91),
+                reportID: '91',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                currency: CONST.CURRENCY.USD,
+                policyID: carouselPolicy.id,
+                ownerAccountID: CARLOS_ACCOUNT_ID,
+            };
+            const destinationReport: Report = {
+                ...createRandomReport(92),
+                reportID: '92',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                currency: CONST.CURRENCY.USD,
+                policyID: carouselPolicy.id,
+                ownerAccountID: CARLOS_ACCOUNT_ID,
+            };
             const buildTransaction = (transactionID: string): Transaction => ({
                 transactionID,
                 amount: -1000,
@@ -627,13 +642,16 @@ describe('actions/Transaction', () => {
             });
             const transactionIDs = ['carousel-transaction-1', 'carousel-transaction-2', 'carousel-transaction-3'];
 
-            const moveFirstTransactionToDestination = async () => {
+            const moveFirstTransactionToDestination = async (pendingFields?: Transaction['pendingFields']) => {
                 await Onyx.merge(ONYXKEYS.SESSION, {email: CARLOS_EMAIL, accountID: CARLOS_ACCOUNT_ID});
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${carouselPolicy.id}`, carouselPolicy);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`, sourceReport);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`, destinationReport);
                 for (const transactionID of transactionIDs) {
-                    await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, buildTransaction(transactionID));
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                        ...buildTransaction(transactionID),
+                        ...(transactionID === transactionIDs.at(0) ? {pendingFields} : {}),
+                    });
                 }
                 await waitForBatchedUpdates();
 
@@ -662,6 +680,51 @@ describe('actions/Transaction', () => {
             };
 
             beforeEach(() => clearActiveTransactionIDs().then(waitForBatchedUpdates));
+
+            it('marks only the moved expense pending offline and clears the move after syncing', async () => {
+                // Given an expense with an unrelated offline edit, moving between reports in the same currency
+                const request = jest.spyOn(API, 'write').mockResolvedValue(undefined);
+
+                // When the user moves it while offline
+                await moveFirstTransactionToDestination({merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
+                const data = request.mock.calls.at(-1)?.[2];
+                request.mockRestore();
+                expect(data?.optimisticData).toBeDefined();
+                await Onyx.update(data?.optimisticData ?? []);
+                await waitForBatchedUpdates();
+
+                // Then only that expense is pending, without changing amount-related pendingAction behavior
+                const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDs.at(0)}` as const;
+                const movedTransaction = await getOnyxValue(transactionKey);
+                expect(movedTransaction?.reportID).toBe(destinationReport.reportID);
+                expect(movedTransaction?.pendingFields).toEqual({merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
+                expect(movedTransaction?.pendingAction).toBeFalsy();
+                const untouchedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDs.at(1)}`);
+                expect(untouchedTransaction?.pendingFields).toBeUndefined();
+
+                // When connectivity returns, only the move marker is cleared
+                await Onyx.update(data?.successData ?? []);
+                await waitForBatchedUpdates();
+                const syncedTransaction = await getOnyxValue(transactionKey);
+                expect(syncedTransaction?.pendingFields?.reportID).toBeUndefined();
+                expect(syncedTransaction?.pendingFields?.merchant).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            });
+
+            it.each([undefined, CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE])('restores the previous move marker %s when the move fails', async (reportID) => {
+                // Given a move rejected by the server and an unrelated pending field
+                const mockFetch = getGlobalFetchMock();
+                mockFetch.fail();
+                global.fetch = mockFetch;
+
+                // When the expense is moved to another report
+                await moveFirstTransactionToDestination({merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, reportID});
+
+                // Then rollback restores the previous move state without losing the unrelated edit
+                const movedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDs.at(0)}`);
+                expect(movedTransaction?.reportID).toBe(sourceReport.reportID);
+                expect(movedTransaction?.pendingFields?.reportID).toBe(reportID);
+                expect(movedTransaction?.pendingFields?.merchant).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            });
 
             it('removes a moved expense from a carousel seeded from the report it left', async () => {
                 // Given a carousel seeded by opening an expense row in the source report, which is how the report's arrows get their list
