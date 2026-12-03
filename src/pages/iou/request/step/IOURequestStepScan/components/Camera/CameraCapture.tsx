@@ -14,6 +14,7 @@ import useWebCamera from '@hooks/useWebCamera';
 
 import HapticFeedback from '@libs/HapticFeedback';
 import {cancelSpan, endSpan, getSpan, startSpan} from '@libs/telemetry/activeSpans';
+import {logCameraCaptureFailed} from '@libs/telemetry/ReceiptObservability';
 
 import {useMultiScanActions, useMultiScanState} from '@pages/iou/request/step/IOURequestStepScan/components/MultiScanContext';
 import NavigationAwareCamera from '@pages/iou/request/step/IOURequestStepScan/components/NavigationAwareCamera/WebCamera';
@@ -63,6 +64,7 @@ function cropVideoFrameToFile(video: HTMLVideoElement, viewfinderLayout: LayoutR
             const context = canvas.getContext('2d');
 
             if (!context) {
+                logCameraCaptureFailed(undefined, 'noCanvasContext');
                 resolve(null);
                 return;
             }
@@ -72,6 +74,7 @@ function cropVideoFrameToFile(video: HTMLVideoElement, viewfinderLayout: LayoutR
             canvas.toBlob(
                 (blob) => {
                     if (!blob || blob.size === 0) {
+                        logCameraCaptureFailed(undefined, 'emptyBlob');
                         resolve(null);
                         return;
                     }
@@ -84,9 +87,10 @@ function cropVideoFrameToFile(video: HTMLVideoElement, viewfinderLayout: LayoutR
                 'image/jpeg',
                 CAPTURE_JPEG_QUALITY,
             );
-        } catch {
+        } catch (error) {
             // drawImage/toBlob can throw (e.g. a media/security error). Resolve null so the caller
             // cancels the spans rather than getting an unhandled rejection.
+            logCameraCaptureFailed(error);
             resolve(null);
         }
     });

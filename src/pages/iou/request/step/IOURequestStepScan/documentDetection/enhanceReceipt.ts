@@ -3,6 +3,7 @@
  * the capture as taken: a scan must never fail, or wait long, because of the crop.
  */
 import Log from '@libs/Log';
+import {logReceiptAutoCropFailed} from '@libs/telemetry/ReceiptObservability';
 
 import CONST from '@src/CONST';
 
@@ -70,6 +71,8 @@ function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE
         })
         .catch((error: unknown) => {
             Log.warn('[ReceiptEnhance] cropping the receipt failed, keeping the capture as taken', {error: error instanceof Error ? error.message : String(error)});
+            // The [ReceiptEnhance] line is not forwarded to Sentry, and the upgrade pass has no span to record the failure
+            logReceiptAutoCropFailed({captureSource: 'camera', reason: 'error', error});
             return {image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.FAILED};
         });
 

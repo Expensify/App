@@ -13,7 +13,7 @@ import getSaveFormat from './getSaveFormat';
 /**
  * Crops and rotates the image on ios/android.
  * On iOS, falls back to the original unprocessed image if manipulation fails
- * (e.g. CGContext allocation failure on 48MP photos).
+ * (e.g. CGContext allocation failure on 48MP photos), and flags it with `isOriginalFallback` so callers can log it.
  */
 const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
     new Promise((resolve, reject) => {
@@ -64,6 +64,7 @@ const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
                                     size,
                                     type: options.type || 'image/jpeg',
                                     name: options.name || 'fileName.jpg',
+                                    isOriginalFallback: true,
                                 });
                             })
                             .catch(reject);
@@ -79,6 +80,7 @@ const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
                                     size,
                                     type: options.type || 'image/jpeg',
                                     name: options.name || 'fileName.jpg',
+                                    isOriginalFallback: true,
                                 });
                             })
                             .catch(reject);

@@ -26,6 +26,14 @@ type ReceiptDerivingStep = 'convert' | 'resize';
 type ReceiptImageEditStep = 'crop' | 'rotate';
 
 /**
+ * Why a crop or rotate gave no edited image. `originalFallback` is the iOS image manipulator handing back the
+ * untouched original, which looks like a success to the caller.
+ */
+type ReceiptImageEditFailureReason = 'error' | 'emptyResult' | 'originalFallback' | 'missingSize';
+
+type ReceiptCameraCaptureFailureReason = 'error' | 'noCanvasContext' | 'emptyBlob';
+
+/**
  * Maps the picker capture path to a source. On native the picker is the OS gallery. On web the same callback fires
  * for both file browsing and drag and drop. Keeping it here means a new platform only has to change one place.
  */
@@ -607,19 +615,37 @@ function logReceiptAdoptFailed({error, captureSource, step}: {error: unknown; ca
 }
 
 /** Logs only the error name, because native crop errors can include the file path. */
-function logReceiptImageEditFailed({step, error}: {step: ReceiptImageEditStep; error?: unknown}) {
+function logReceiptImageEditFailed({step, error, reason}: {step: ReceiptImageEditStep; error?: unknown; reason?: ReceiptImageEditFailureReason}) {
     Log.alert(`${RECEIPT_LOG_PREFIX} ${step}Failed`, {
         event: `${step}Failed`,
         step,
+        reason,
+        errorName: error instanceof Error ? error.name : undefined,
+    });
+}
+
+/**
+ * An automatic crop (the odometer aspect ratio or the scanned document) failed, so the photo is kept uncropped. The
+ * receipt is still usable, so this is a warning rather than an alert. Only the error name is logged, because native
+ * errors can include the file path.
+ */
+function logReceiptAutoCropFailed({captureSource, reason, error}: {captureSource: ReceiptCaptureSource; reason: ReceiptImageEditFailureReason; error?: unknown}) {
+    Log.hmmm(`${RECEIPT_LOG_PREFIX} autoCropFailed`, {
+        event: 'autoCropFailed',
+        captureSource,
+        reason,
         errorName: error instanceof Error ? error.name : undefined,
     });
 }
 
 /** The in-app camera failed to produce a photo, so the user tapped the shutter and got nothing back. */
-function logCameraCaptureFailed(error: unknown) {
+function logCameraCaptureFailed(error: unknown, reason: ReceiptCameraCaptureFailureReason = 'error') {
+    const errorMessage = error instanceof Error ? error.message : String(error);
     Log.alert(`${RECEIPT_LOG_PREFIX} camera capture failed`, {
         event: 'cameraCaptureFailed',
-        error: error instanceof Error ? error.message : String(error),
+        reason,
+        // The web capture can fail without an error (no canvas context or an empty blob), and "undefined" would read as one
+        error: error === undefined ? undefined : errorMessage,
     });
 }
 
@@ -759,6 +785,7 @@ export {
     logReceiptStatFailed,
     logReceiptAdoptFailed,
     logReceiptImageEditFailed,
+    logReceiptAutoCropFailed,
     logCameraCaptureFailed,
     logCameraRuntimeError,
     logReceiptQueueSnapshot,

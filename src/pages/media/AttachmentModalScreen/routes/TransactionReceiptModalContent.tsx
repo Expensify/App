@@ -450,6 +450,11 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     return Promise.resolve();
                 }
 
+                // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
+                if ('isOriginalFallback' in rotatedImage && rotatedImage.isOriginalFallback) {
+                    logReceiptImageEditFailed({step: 'rotate', reason: 'originalFallback'});
+                }
+
                 const file = rotatedImage;
                 const rotatedFilename = file.name ?? receiptFilename;
 
@@ -522,6 +527,11 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     setIsCropSaving(false);
                     logReceiptImageEditFailed({step: 'crop'});
                     return Promise.resolve();
+                }
+
+                // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
+                if ('isOriginalFallback' in croppedImage && croppedImage.isOriginalFallback) {
+                    logReceiptImageEditFailed({step: 'crop', reason: 'originalFallback'});
                 }
 
                 const file = croppedImage;

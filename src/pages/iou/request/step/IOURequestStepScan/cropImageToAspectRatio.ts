@@ -3,6 +3,7 @@ import cropOrRotateImage from '@libs/cropOrRotateImage';
 import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDeviceOrientationAwareImageSize';
 import {JPEG_QUALITY} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
+import {logReceiptAutoCropFailed} from '@libs/telemetry/ReceiptObservability';
 
 import type {FileObject} from '@src/types/utils/Attachment';
 
@@ -64,6 +65,7 @@ function cropImageToAspectRatio(
             } = getDeviceOrientationAwareImageSize({imageSize, aspectRatioWidth, aspectRatioHeight});
 
             if (!imageWidth || !imageHeight || !ratioWidth || !ratioHeight) {
+                logReceiptAutoCropFailed({captureSource: 'odometer', reason: 'missingSize'});
                 return image;
             }
 
@@ -72,12 +74,20 @@ function cropImageToAspectRatio(
 
             return cropOrRotateImage(image.source, [{crop}], {compress: 1, name: croppedFilename, type: IMAGE_TYPE}).then((croppedImage) => {
                 if (!croppedImage?.uri || !croppedImage?.name) {
+                    logReceiptAutoCropFailed({captureSource: 'odometer', reason: 'emptyResult'});
                     return image;
+                }
+                if ('isOriginalFallback' in croppedImage && croppedImage.isOriginalFallback) {
+                    logReceiptAutoCropFailed({captureSource: 'odometer', reason: 'originalFallback'});
                 }
                 return {file: croppedImage, filename: croppedImage.name, source: croppedImage.uri};
             });
         })
-        .catch(() => image);
+        .catch((error: unknown) => {
+            // The uncropped photo is still a usable odometer reading, so the capture goes on with it
+            logReceiptAutoCropFailed({captureSource: 'odometer', reason: 'error', error});
+            return image;
+        });
 }
 
 const THUMBNAIL_MAX_WIDTH = 512;
