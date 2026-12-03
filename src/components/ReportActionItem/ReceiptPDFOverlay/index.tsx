@@ -1,6 +1,7 @@
 import {Document, PDF_DOCUMENT_OPTIONS, Thumbnail} from '@components/PDFThumbnail';
 
 import useOnyx from '@hooks/useOnyx';
+import usePDFWorker from '@hooks/usePDFWorker';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
@@ -135,15 +136,16 @@ function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure
     const [renderedPageState, setRenderedPageState] = useState({fileURL, page});
     const renderedPage = renderedPageState.fileURL === fileURL ? renderedPageState.page : undefined;
 
-    // If the PDF can't be rendered, fall back to the thumbnail underneath by rendering nothing.
-    if (hasFailed) {
-        return null;
-    }
-
     const handleLoadError = () => {
         setFailedURL(fileURL);
         onLoadFailure?.();
     };
+    const pdfWorkerStatus = usePDFWorker(handleLoadError);
+
+    // Until the PDF can be rendered, or if it can't, render nothing so the thumbnail underneath shows.
+    if (hasFailed || pdfWorkerStatus !== 'ready') {
+        return null;
+    }
 
     // Matches PDFPreviewer's page width on small screens: the full width of the oversized container plus its border
     const pageWidth = oversampleWidth + CONST.RECEIPT.PDF_PAGE_BORDER * 2;

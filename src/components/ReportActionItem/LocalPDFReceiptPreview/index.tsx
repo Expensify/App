@@ -3,6 +3,7 @@ import {Document, Thumbnail} from '@components/PDFThumbnail';
 import type {PDFDocumentProxy} from '@components/PDFThumbnail';
 import PDFThumbnailError from '@components/PDFThumbnail/PDFThumbnailError';
 
+import usePDFWorker from '@hooks/usePDFWorker';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {useReportActionItemState} from '@pages/inbox/report/ReportActionIndexContext';
@@ -39,6 +40,7 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
         setFailedToLoad(true);
         onLoadFailure?.();
     };
+    const pdfWorkerStatus = usePDFWorker(handleDocumentLoadError);
 
     // Render at zoom-scale × display size, CSS-scale back to 1× so the canvas is already at zoom
     // resolution and stays sharp when ReceiptHoverZoom applies its scale.
@@ -85,26 +87,28 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
             {failedToLoad ? (
                 <PDFThumbnailError style={shouldUseFullHeight ? styles.pdfErrorPlaceholderFullWidth : undefined} />
             ) : (
-                <Document
-                    loading={null}
-                    file={sourceURL}
-                    options={DOCUMENT_OPTIONS}
-                    externalLinkTarget="_blank"
-                    onLoadSuccess={handleDocumentLoadSuccess}
-                    onLoadError={handleDocumentLoadError}
-                    error={() => null}
-                >
-                    {isReady && (
-                        <div style={oversampleStyle.divStyle}>
-                            <View pointerEvents="none">
-                                <Thumbnail
-                                    pageIndex={0}
-                                    width={oversampleStyle.thumbnailWidth}
-                                />
-                            </View>
-                        </div>
-                    )}
-                </Document>
+                pdfWorkerStatus === 'ready' && (
+                    <Document
+                        loading={null}
+                        file={sourceURL}
+                        options={DOCUMENT_OPTIONS}
+                        externalLinkTarget="_blank"
+                        onLoadSuccess={handleDocumentLoadSuccess}
+                        onLoadError={handleDocumentLoadError}
+                        error={() => null}
+                    >
+                        {isReady && (
+                            <div style={oversampleStyle.divStyle}>
+                                <View pointerEvents="none">
+                                    <Thumbnail
+                                        pageIndex={0}
+                                        width={oversampleStyle.thumbnailWidth}
+                                    />
+                                </View>
+                            </div>
+                        )}
+                    </Document>
+                )
             )}
         </View>
     );

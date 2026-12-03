@@ -1,8 +1,7 @@
 import LoadingIndicator from '@components/LoadingIndicator';
 
+import usePDFWorker from '@hooks/usePDFWorker';
 import useThemeStyles from '@hooks/useThemeStyles';
-
-import '@libs/pdfWorker';
 
 import type {PDFDocumentProxy} from 'pdfjs-dist';
 
@@ -25,6 +24,14 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
     const styles = useThemeStyles();
     const [failedToLoad, setFailedToLoad] = useState(false);
 
+    const handleLoadError = () => {
+        if (onLoadError) {
+            onLoadError();
+        }
+        setFailedToLoad(true);
+    };
+    const pdfWorkerStatus = usePDFWorker(handleLoadError);
+
     const thumbnail = (
         <Document
             loading={<LoadingIndicator />}
@@ -41,12 +48,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
                 }
                 onLoadSuccess(pdf.numPages);
             }}
-            onLoadError={() => {
-                if (onLoadError) {
-                    onLoadError();
-                }
-                setFailedToLoad(true);
-            }}
+            onLoadError={handleLoadError}
             error={() => null}
         >
             <View pointerEvents="none">
@@ -67,7 +69,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
                     },
                 ]}
             >
-                {enabled && !failedToLoad && thumbnail}
+                {enabled && !failedToLoad && (pdfWorkerStatus === 'ready' ? thumbnail : <LoadingIndicator />)}
                 {failedToLoad && <PDFThumbnailError />}
             </View>
         </View>
@@ -78,7 +80,7 @@ PDFThumbnail.displayName = 'PDFThumbnail';
 
 export default PDFThumbnail;
 
-// Re-exported so other PDF-rendering components pick up the @libs/pdfWorker setup this file
-// imports, instead of importing pdfjs-dist/react-pdf directly.
+// Re-exported so other PDF-rendering components import react-pdf from one place instead of importing
+// pdfjs-dist/react-pdf directly. Render them only once usePDFWorker returns `ready`.
 export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS};
 export type {PDFDocumentProxy};

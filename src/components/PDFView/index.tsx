@@ -5,6 +5,7 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePDFWorker from '@hooks/usePDFWorker';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -13,7 +14,6 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {isMobile} from '@libs/Browser';
 import isHTMLElement from '@libs/isHTMLElement';
-import '@libs/pdfWorker';
 
 import variables from '@styles/variables';
 
@@ -167,6 +167,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const [maxCanvasWidth] = useOnyx(ONYXKEYS.MAX_CANVAS_WIDTH);
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
+    const pdfWorkerStatus = usePDFWorker(onLoadError);
 
     /**
      * On small screens notify parent that the keyboard has opened or closed.
@@ -247,6 +248,24 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                 ...(shouldDisablePDFScroll ? {touchAction: 'pan-y'} : {}),
             };
 
+            const loadingIndicator = (
+                <LoadingIndicator
+                    style={
+                        isUsedAsChatAttachment && [
+                            styles.chatItemPDFAttachmentLoading,
+                            StyleUtils.getWidthAndHeightStyle(LOADING_THUMBNAIL_WIDTH, LOADING_THUMBNAIL_HEIGHT),
+                            styles.pRelative,
+                        ]
+                    }
+                />
+            );
+
+            // A failed worker download was reported through onLoadError, and like a PDF that fails to load, it
+            // shows no error component here.
+            if (pdfWorkerStatus !== 'ready') {
+                return pdfWorkerStatus === 'loading' ? loadingIndicator : null;
+            }
+
             return (
                 <PDFPreviewer
                     contentContainerStyle={contentContainerStyle}
@@ -256,17 +275,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                     maxCanvasWidth={maxCanvasWidth}
                     maxCanvasHeight={maxCanvasHeight}
                     maxCanvasArea={maxCanvasArea}
-                    LoadingComponent={
-                        <LoadingIndicator
-                            style={
-                                isUsedAsChatAttachment && [
-                                    styles.chatItemPDFAttachmentLoading,
-                                    StyleUtils.getWidthAndHeightStyle(LOADING_THUMBNAIL_WIDTH, LOADING_THUMBNAIL_HEIGHT),
-                                    styles.pRelative,
-                                ]
-                            }
-                        />
-                    }
+                    LoadingComponent={loadingIndicator}
                     shouldShowErrorComponent={false}
                     onLoadError={onLoadError}
                     rotation={rotation}

@@ -292,7 +292,7 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 addRules([
                     // Emit the PDF.js worker as its own content-hashed file rather than inlining its ~1.2 MB source as a
                     // string in the importing chunk. Offline is covered by the deferred prefetch and the InjectManifest precache
-                    // below, which includes every emitted asset under its size cap. @libs/pdfWorker points pdfjs at the URL.
+                    // below, which includes every emitted asset under its size cap. usePDFWorker downloads it before the first PDF renders.
                     {
                         test: new RegExp('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'),
                         type: 'asset/resource' as const,
