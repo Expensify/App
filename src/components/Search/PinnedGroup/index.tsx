@@ -8,6 +8,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
+import variables from '@styles/variables';
+
 import type {StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
@@ -15,8 +17,11 @@ import {StyleSheet, View} from 'react-native';
 
 import type PinnedGroupProps from './types';
 
-/** Above the row's other cells. Every View has `z-index: 0` on web, so it stays below the sticky header. */
-const PINNED_GROUP_STYLE = toViewStyle({position: 'sticky', left: 0, zIndex: 1});
+/**
+ * Above the row's other cells. Every View has `z-index: 0` on web, so it stays below the sticky header.
+ * Gap matches the group's basis.
+ */
+const PINNED_GROUP_STYLE = toViewStyle({position: 'sticky', left: 0, zIndex: 1, gap: variables.searchTableColumnGap});
 
 /** Shadow that fades in once columns pass beneath. A `div`, since React Native's styles have no `clipPath` or `var()` opacity. */
 function getPinnedShadowStyle(shadow: string, transition: string | undefined): React.CSSProperties {
@@ -50,7 +55,6 @@ function PinnedGroup({edgeInset, style, children}: PinnedGroupProps) {
         <View
             style={[
                 styles.flexRow,
-                styles.gap3,
                 styles.alignSelfStretch,
                 PINNED_GROUP_STYLE,
                 edgeStyle,
