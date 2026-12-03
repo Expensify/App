@@ -1142,6 +1142,7 @@ describe('TransactionUtils', () => {
 
             // When: the rate is changed before the new route arrives
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction: transactionAfterWaypointEdit,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
