@@ -17,11 +17,16 @@
 namespace margelo::nitro::utils { enum class VerticalBarEdge; }
 // Forward declaration of `TopBarRegion` to properly resolve imports.
 namespace margelo::nitro::utils { struct TopBarRegion; }
+// Forward declaration of `WindowFrame` to properly resolve imports.
+namespace margelo::nitro::utils { struct WindowFrame; }
 
 #include "VerticalBarEdge.hpp"
 #include "TopBarRegion.hpp"
 #include <optional>
 #include <functional>
+#include "WindowFrame.hpp"
+#include <NitroModules/Promise.hpp>
+#include <string>
 
 namespace margelo::nitro::utils {
 
@@ -56,6 +61,7 @@ namespace margelo::nitro::utils {
     public:
       // Methods
       virtual std::function<void()> addChangeListener(const std::function<void()>& onChange) = 0;
+      virtual std::shared_ptr<Promise<std::optional<WindowFrame>>> getFrameInWindow(const std::string& nativeID) = 0;
 
     protected:
       // Hybrid Setup

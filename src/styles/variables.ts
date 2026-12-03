@@ -172,6 +172,11 @@ export default {
     iosVerticalBarSeveralItemsMinHeight: 550,
     /** UIKit pads each vertical bar item's view by this much above and below; the view is made shorter by it so the buttons keep their floating gap. */
     iosVerticalBarItemViewPadding: 5,
+    /**
+     * The room to leave between the lowest vertical bar item and a keyboard. UIKit ends the items about 8 above the
+     * keyboard and folds them into its own "more" button below that, so a little more keeps a rounding off the edge.
+     */
+    iosVerticalBarItemKeyboardSpacing: 12,
     /** The size UIKit draws its own items at in the vertical bar. The floating buttons take it there so they match the items of other apps. */
     iosVerticalBarItemSize: 48,
     iconHeader: 48,

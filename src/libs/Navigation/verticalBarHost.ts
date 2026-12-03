@@ -101,12 +101,13 @@ function updateVerticalBar(barNavigation: ScreenNavigation) {
     bar.rightItems = rightItems;
     const isBarShown = hasBackButton || !!rightItems;
     // With no title the bar has nothing to draw along the top, and a transparent one takes no room from the screen. The
-    // native back button would pop the screen itself and skip what a header does on a press.
+    // title stays empty for a hidden bar too, as UIKit fades the bar out and would draw the name of the screen in it
+    // meanwhile. The native back button would pop the screen itself and skip what a header does on a press.
     barNavigation.setOptions({
         headerShown: isBarShown,
         headerTransparent: isBarShown || undefined,
         headerBackVisible: isBarShown ? false : undefined,
-        title: isBarShown ? '' : undefined,
+        title: '',
         // eslint-disable-next-line @typescript-eslint/naming-convention -- React Navigation names the option this way.
         unstable_headerLeftItems: hasBackButton ? () => [bar.backButtonItem] : undefined,
         // eslint-disable-next-line @typescript-eslint/naming-convention -- React Navigation names the option this way.

@@ -71,6 +71,22 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
         }
     }
 
+    func getFrameInWindow(nativeID: String) throws -> Promise<WindowFrame?> {
+        let promise = Promise<WindowFrame?>()
+        // Views are only read on the main thread. JS doesn't wait for it there, as the main thread may be waiting on JS.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard let window = Self.keyWindow, let view = Self.findView(withNativeID: nativeID, in: window) else {
+                    promise.resolve(withResult: nil)
+                    return
+                }
+                let frame = view.convert(view.bounds, to: window)
+                promise.resolve(withResult: WindowFrame(x: Double(frame.minX), y: Double(frame.minY), width: Double(frame.width), height: Double(frame.height)))
+            }
+        }
+        return promise
+    }
+
     private func withState<Result>(_ body: (inout State) -> Result) -> Result {
         stateLock.lock()
         defer { stateLock.unlock() }
@@ -154,6 +170,23 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
             .flatMap(\.windows)
             .first(where: \.isKeyWindow)
     }
+
+    /// The React view whose `nativeID` prop is this one, searched depth first. React's views keep the prop as `nativeId`,
+    /// which this module reads by name, as it doesn't link React's headers.
+    @MainActor
+    private static func findView(withNativeID nativeID: String, in view: UIView) -> UIView? {
+        if view.responds(to: nativeIDSelector), view.value(forKey: "nativeId") as? String == nativeID {
+            return view
+        }
+        for subview in view.subviews {
+            if let match = findView(withNativeID: nativeID, in: subview) {
+                return match
+            }
+        }
+        return nil
+    }
+
+    private static let nativeIDSelector = NSSelectorFromString("nativeId")
 
     @MainActor
     @available(iOS 27.1, *)
