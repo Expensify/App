@@ -154,15 +154,17 @@ describe('frameDropMonitor', () => {
         await flush(5_000);
         report();
 
-        // Then the native store is asked only once, for the whole window, and the press is counted without a delay sample
+        // Then the native store is asked only once, for the whole window, and the press is sent with no delay
         expect(mockFetchFramesDelay).toHaveBeenCalledTimes(1);
         expect(getCountCalls(FRAME_DROPS.METRIC_ACTIVE_TIME)).toEqual([
             {value: 4_000, attributes: {screen: 'Home', interaction: FRAME_DROPS.NONE, operation: FRAME_DROPS.NONE, [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.NONE}},
             {value: 1_000, attributes: {screen: 'Home', interaction: PRESS_LABEL, operation: FRAME_DROPS.NONE, [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.NONE}},
         ]);
         expect(getCountCalls(FRAME_DROPS.METRIC_FRAME_DELAY)).toEqual([]);
-        expect(mockDistribution).not.toHaveBeenCalled();
-        expect(getCountCalls(FRAME_DROPS.METRIC_INTERACTION_COUNT)).toEqual([{value: 1, attributes: {screen: 'Home', interaction: PRESS_LABEL}}]);
+        expect(mockDistribution).toHaveBeenCalledWith(FRAME_DROPS.METRIC_INTERACTION_DELAY, 0, {
+            unit: 'millisecond',
+            attributes: {[FRAME_DROPS.ATTRIBUTE_PLATFORM]: PLATFORM, [FRAME_DROPS.ATTRIBUTE_DEVICE_TIER]: DEVICE_TIER, screen: 'Home', interaction: PRESS_LABEL},
+        });
     });
 
     it('reports the first window after launch as one startup total with a single query', async () => {
@@ -306,7 +308,7 @@ describe('frameDropMonitor', () => {
         await flush(3_000);
 
         // Then the press still gets its own measured delay instead of being lost to the query budget
-        expect(mockDistribution).toHaveBeenCalledWith(FRAME_DROPS.METRIC_JANKY_INTERACTION_DELAY, 100, {
+        expect(mockDistribution).toHaveBeenCalledWith(FRAME_DROPS.METRIC_INTERACTION_DELAY, 100, {
             unit: 'millisecond',
             attributes: {[FRAME_DROPS.ATTRIBUTE_PLATFORM]: PLATFORM, [FRAME_DROPS.ATTRIBUTE_DEVICE_TIER]: DEVICE_TIER, screen: 'Screen19', interaction: PRESS_LABEL},
         });
@@ -332,11 +334,26 @@ describe('frameDropMonitor', () => {
         now = 3_000;
         await flush(3_000);
 
-        // Then the budget goes to the press with 200 ms of delay instead of being spent on the one with 5 ms
-        expect(mockDistribution).toHaveBeenCalledWith(FRAME_DROPS.METRIC_JANKY_INTERACTION_DELAY, 200, {
+        // Then the budget goes to the press with 200 ms of delay instead of being spent on the one with 5 ms, which is not sent as smooth
+        expect(mockDistribution).toHaveBeenCalledTimes(1);
+        expect(mockDistribution).toHaveBeenCalledWith(FRAME_DROPS.METRIC_INTERACTION_DELAY, 200, {
             unit: 'millisecond',
             attributes: {[FRAME_DROPS.ATTRIBUTE_PLATFORM]: PLATFORM, [FRAME_DROPS.ATTRIBUTE_DEVICE_TIER]: DEVICE_TIER, screen: 'Screen40', interaction: PRESS_LABEL},
         });
+    });
+
+    it('sends no delay for a press whose window could not be measured', async () => {
+        // Given a press in a window the native store can't answer for
+        mockFetchFramesDelay.mockResolvedValue(undefined);
+        recordScreen('Home');
+        recordPress(PRESS_LABEL);
+
+        // When the window is flushed after the press window ended
+        now = 5_000;
+        await flush(5_000);
+
+        // Then the press is not sent as a smooth one
+        expect(mockDistribution).not.toHaveBeenCalled();
     });
 
     it('reports the frame delay of a press that spans two flushes once its window has ended', async () => {
@@ -360,7 +377,7 @@ describe('frameDropMonitor', () => {
         // Then the press is reported once, after its window ended, with the delay from both windows
         expect(distributionCallsAfterFirstFlush).toBe(0);
         expect(mockDistribution).toHaveBeenCalledTimes(1);
-        expect(mockDistribution).toHaveBeenCalledWith(FRAME_DROPS.METRIC_JANKY_INTERACTION_DELAY, 120, {
+        expect(mockDistribution).toHaveBeenCalledWith(FRAME_DROPS.METRIC_INTERACTION_DELAY, 120, {
             unit: 'millisecond',
             attributes: {[FRAME_DROPS.ATTRIBUTE_PLATFORM]: PLATFORM, [FRAME_DROPS.ATTRIBUTE_DEVICE_TIER]: DEVICE_TIER, screen: 'Home', interaction: PRESS_LABEL},
         });
@@ -397,9 +414,12 @@ describe('frameDropMonitor', () => {
         await flush(5_000);
         report();
 
-        // Then the label never leaves the device, and the press is still counted as a generic press
-        expect(JSON.stringify(mockCount.mock.calls)).not.toContain('ACME');
-        expect(getCountCalls(FRAME_DROPS.METRIC_INTERACTION_COUNT)).toEqual([{value: 1, attributes: {screen: 'Home', interaction: FRAME_DROPS.INTERACTION_UNLABELED_PRESS}}]);
+        // Then the label never leaves the device, and the press is still sent as a generic press
+        expect(JSON.stringify([mockCount.mock.calls, mockDistribution.mock.calls])).not.toContain('ACME');
+        expect(mockDistribution).toHaveBeenCalledWith(FRAME_DROPS.METRIC_INTERACTION_DELAY, 0, {
+            unit: 'millisecond',
+            attributes: {[FRAME_DROPS.ATTRIBUTE_PLATFORM]: PLATFORM, [FRAME_DROPS.ATTRIBUTE_DEVICE_TIER]: DEVICE_TIER, screen: 'Home', interaction: FRAME_DROPS.INTERACTION_UNLABELED_PRESS},
+        });
     });
 
     it('attributes a long task to the context it overlaps most, not to the one before it', async () => {

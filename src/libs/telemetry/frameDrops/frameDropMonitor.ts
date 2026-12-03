@@ -26,7 +26,7 @@ import getDeviceTier from './getDeviceTier';
  * - Few native queries, never while the user scrolls or presses: one per flush when nothing dropped (the common case),
  *   and a binary search over the segments when something did, so a single drop among N segments costs about log2(N).
  * - JS thread blocking is read from React Native's `longtask` entries, which the runtime scheduler reports anyway.
- * - Metrics are aggregated on the device and sent in one batch every few minutes, not one event per frame.
+ * - Metrics are aggregated on the device and sent every few minutes, except the interaction delay, which is one value per interaction.
  */
 
 type Aggregate = FrameDropContext & {
@@ -42,12 +42,6 @@ type InteractionDelay = {
     screen: string;
     delayMs: number;
     isMeasured: boolean;
-};
-
-type InteractionCount = {
-    screen: string;
-    interaction: string;
-    count: number;
 };
 
 const UNATTRIBUTED_CONTEXT: FrameDropContext = {
@@ -81,7 +75,6 @@ const platform = getPlatform();
 let deviceTier: DeviceTier = CONST.TELEMETRY.FRAME_DROPS.DEVICE_TIER.UNKNOWN;
 const aggregates = new Map<string, Aggregate>();
 const interactionDelays = new Map<number, InteractionDelay>();
-const interactionCounts = new Map<string, InteractionCount>();
 let longTasks: LongTask[] = [];
 
 let isStarted = false;
@@ -261,17 +254,8 @@ function reportEndedInteractions(endedInteractionIDs: Set<number>) {
         if (!interactionDelay?.isMeasured) {
             continue;
         }
-        const countKey = `${interactionDelay.screen}|${interactionDelay.label}`;
-        const interactionCount = interactionCounts.get(countKey) ?? {screen: interactionDelay.screen, interaction: interactionDelay.label, count: 0};
-        interactionCount.count++;
-        interactionCounts.set(countKey, interactionCount);
-
-        // Only janky interactions are sent one by one. Interaction counts give the share of them (see report()).
-        const delayMs = Math.round(interactionDelay.delayMs);
-        if (delayMs <= 0) {
-            continue;
-        }
-        Sentry.metrics.distribution(CONST.TELEMETRY.FRAME_DROPS.METRIC_JANKY_INTERACTION_DELAY, delayMs, {
+        // Smooth interactions are sent too, so percentiles cover all of them.
+        Sentry.metrics.distribution(CONST.TELEMETRY.FRAME_DROPS.METRIC_INTERACTION_DELAY, Math.round(interactionDelay.delayMs), {
             unit: 'millisecond',
             attributes: {
                 [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_PLATFORM]: platform,
@@ -432,7 +416,6 @@ function report() {
         // Telemetry must never break the app: a report also runs in idle callbacks and right before HybridApp hands over to OldDot.
     } finally {
         aggregates.clear();
-        interactionCounts.clear();
     }
 }
 
@@ -457,16 +440,6 @@ function sendAggregates() {
             Sentry.metrics.count(CONST.TELEMETRY.FRAME_DROPS.METRIC_LONG_TASK_COUNT, aggregate.longTaskCount, {attributes});
             Sentry.metrics.count(CONST.TELEMETRY.FRAME_DROPS.METRIC_LONG_TASK_TIME, Math.round(aggregate.longTaskTimeMs), {unit: 'millisecond', attributes});
         }
-    }
-    for (const interactionCount of interactionCounts.values()) {
-        Sentry.metrics.count(CONST.TELEMETRY.FRAME_DROPS.METRIC_INTERACTION_COUNT, interactionCount.count, {
-            attributes: {
-                [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_PLATFORM]: platform,
-                [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_DEVICE_TIER]: deviceTier,
-                [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_SCREEN]: interactionCount.screen,
-                [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_INTERACTION]: interactionCount.interaction,
-            },
-        });
     }
 }
 
@@ -651,7 +624,6 @@ function stopFrameDropMonitor() {
     stopMonitoring();
     aggregates.clear();
     interactionDelays.clear();
-    interactionCounts.clear();
     longTasks = [];
     lastReportTime = 0;
     unmeasuredFlushCount = 0;
