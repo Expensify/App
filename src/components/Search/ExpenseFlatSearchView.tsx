@@ -57,7 +57,7 @@ function ExpenseFlatSearchView({
     policyTags,
     leftPinnedColumns = NO_PINNED_COLUMNS.left,
     isMobileSelectionModeEnabled,
-    renderSearchTableHeader,
+    SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
     hasLoadedAllTransactions,
     newTransactions,
@@ -138,7 +138,7 @@ function ExpenseFlatSearchView({
     };
 
     const isSelectAllChecked = selectedItemsLength > 0 && selectedItemsLength === totalItems && hasLoadedAllTransactions;
-    const selectAllButtonVisible = canSelectMultiple && !renderSearchTableHeader;
+    const selectAllButtonVisible = canSelectMultiple && !searchTableHeader;
 
     const selectionTopBar = tableHeaderVisible ? (
         <SelectionTopBar
@@ -151,7 +151,7 @@ function ExpenseFlatSearchView({
             hasLoadedAllTransactions={hasLoadedAllTransactions}
             selectAllButtonVisible={selectAllButtonVisible}
             onAllCheckboxPress={toggleAll}
-            renderSearchTableHeader={renderSearchTableHeader}
+            SearchTableHeader={searchTableHeader}
         />
     ) : undefined;
 
@@ -163,7 +163,7 @@ function ExpenseFlatSearchView({
                 type={type}
                 isActionColumnWide={isActionColumnWide}
                 columnSizeOptions={columnSizeOptions}
-                isHeaderVisible={!!renderSearchTableHeader}
+                isHeaderVisible={!!searchTableHeader}
                 dataKey={data}
                 data={data}
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}

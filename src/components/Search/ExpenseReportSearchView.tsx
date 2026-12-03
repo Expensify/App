@@ -47,7 +47,7 @@ function ExpenseReportSearchView({
     isActionColumnWide,
     columnSizeOptions,
     isMobileSelectionModeEnabled,
-    renderSearchTableHeader,
+    SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
     hasLoadedAllTransactions,
     newTransactions,
@@ -123,7 +123,7 @@ function ExpenseReportSearchView({
     );
 
     const isSelectAllChecked = selectedItemsLength > 0 && selectedItemsLength === totalItems && hasLoadedAllTransactions;
-    const selectAllButtonVisible = canSelectMultiple && !renderSearchTableHeader;
+    const selectAllButtonVisible = canSelectMultiple && !searchTableHeader;
 
     const selectionTopBar = tableHeaderVisible ? (
         <SelectionTopBar
@@ -136,7 +136,7 @@ function ExpenseReportSearchView({
             hasLoadedAllTransactions={hasLoadedAllTransactions}
             selectAllButtonVisible={selectAllButtonVisible}
             onAllCheckboxPress={toggleAll}
-            renderSearchTableHeader={renderSearchTableHeader}
+            SearchTableHeader={searchTableHeader}
         />
     ) : undefined;
 
@@ -147,7 +147,7 @@ function ExpenseReportSearchView({
             type={type}
             isActionColumnWide={isActionColumnWide}
             columnSizeOptions={columnSizeOptions}
-            isHeaderVisible={!!renderSearchTableHeader}
+            isHeaderVisible={!!searchTableHeader}
             dataKey={data}
             data={data}
             isKeyboardShown={isKeyboardShown}

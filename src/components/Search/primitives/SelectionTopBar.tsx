@@ -1,5 +1,5 @@
 import {PINNED_HEADER_ROW_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {PinnedGroupBackgroundContext, useShouldHoldPins} from '@components/Search/PinnedColumnsContext';
+import {PinnedGroupBackgroundContext, PinnedHeaderLeadingContext, useShouldHoldPins} from '@components/Search/PinnedColumnsContext';
 import SearchSelectAllMenu from '@components/Search/SearchList/SearchSelectAllMenu';
 import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
 import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
@@ -37,8 +37,8 @@ type SelectionTopBarProps = {
     /** Fired when the header checkbox / select-all button is pressed. */
     onAllCheckboxPress: () => void;
 
-    /** Renders the column header to the right of the select-all control. While pins hold, it gets that control to lead its pinned group. */
-    renderSearchTableHeader?: (pinnedLeading: React.ReactNode) => React.JSX.Element;
+    /** The column header element rendered to the right of the select-all control. */
+    SearchTableHeader?: React.JSX.Element;
 };
 
 /**
@@ -57,14 +57,14 @@ function SelectionTopBar({
     hasLoadedAllTransactions,
     selectAllButtonVisible,
     onAllCheckboxPress,
-    renderSearchTableHeader,
+    SearchTableHeader,
 }: SelectionTopBarProps) {
     const styles = useThemeStyles();
     // Only with the checkbox, which then carries the row's vertical padding so the headings can span its full height.
-    const shouldCheckboxCarryPadding = !!renderSearchTableHeader && canSelectMultiple;
+    const shouldCheckboxCarryPadding = !!SearchTableHeader && canSelectMultiple;
     const columnResize = useColumnResizeController();
     // Header keeps the checkbox in its group, beside the pinned headings.
-    const shouldPinCheckbox = useShouldHoldPins() && !!renderSearchTableHeader;
+    const shouldPinCheckbox = useShouldHoldPins() && !!SearchTableHeader;
 
     const selectAllCheckbox = canSelectMultiple && (
         <View style={[styles.flexRow, styles.alignItemsCenter, shouldCheckboxCarryPadding && styles.pv2]}>
@@ -86,16 +86,16 @@ function SelectionTopBar({
                 isLargeScreenWidth ? [styles.listTableHeaderCompact, styles.searchListHeaderTableStyle, styles.mh5] : styles.listTableHeader,
                 isLargeScreenWidth && shouldSplitGroups && styles.searchListHeaderTableStickyOverlap,
                 // Resize lines hang below the column header, so keep them above the rows. Without one there are no handles.
-                !!columnResize && !!renderSearchTableHeader && styles.zIndex1,
+                !!columnResize && !!SearchTableHeader && styles.zIndex1,
                 shouldCheckboxCarryPadding && [styles.pv0, styles.pb0],
             ]}
             // Resize line starts here; sticky header height and group width are measured here.
-            dataSet={{...(columnResize ? TABLE_ROW_DATA_SET : {}), ...(renderSearchTableHeader ? PINNED_HEADER_ROW_DATA_SET : {})}}
+            dataSet={{...(columnResize ? TABLE_ROW_DATA_SET : {}), ...(SearchTableHeader ? PINNED_HEADER_ROW_DATA_SET : {})}}
         >
             {!shouldPinCheckbox && selectAllCheckbox}
             {/* The header's pinned group covers the headings scrolling beneath with the header's own background. */}
             <PinnedGroupBackgroundContext.Provider value={styles.searchListHeaderTableStyle.backgroundColor}>
-                {renderSearchTableHeader?.(shouldPinCheckbox ? selectAllCheckbox : undefined)}
+                {shouldPinCheckbox ? <PinnedHeaderLeadingContext.Provider value={selectAllCheckbox}>{SearchTableHeader}</PinnedHeaderLeadingContext.Provider> : SearchTableHeader}
             </PinnedGroupBackgroundContext.Provider>
         </View>
     );

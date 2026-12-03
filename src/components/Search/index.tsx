@@ -1659,55 +1659,52 @@ function Search({
     // BaseSearchList directly, and the snapshot, lifecycle and selection providers stay here so the data layer runs once.
     const isTransactionListView = type !== CONST.SEARCH.DATA_TYPES.CHAT && type !== CONST.SEARCH.DATA_TYPES.TASK && type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && !shouldReturnTripRooms;
 
-    let searchTablePaddingRightStyle: ViewStyle | undefined;
+    let searchTablePaddingRightStyle;
     if (!isTask) {
         searchTablePaddingRightStyle = isTransactionListView && validGroupBy ? styles.pr9 : styles.pr8;
     }
-    const renderSearchTableHeader = !shouldShowTableHeader
-        ? undefined
-        : (pinnedLeading: React.ReactNode) => (
-              // Match the rows' trailing arrow spacing so the header columns line up with them.
-              <View style={[searchTablePaddingRightStyle, styles.flex1, styles.alignSelfStretch]}>
-                  <SearchTableHeader
-                      pinnedLeading={pinnedLeading}
-                      canSelectMultiple={canSelectMultiple}
-                      columns={orderedColumns}
-                      type={type}
-                      onSortPress={onSortPress}
-                      sortOrder={sortOrder}
-                      sortBy={sortBy}
-                      shouldShowYear={shouldShowYearCreated}
-                      shouldShowYearSubmitted={shouldShowYearSubmitted}
-                      shouldShowYearApproved={shouldShowYearApproved}
-                      shouldShowYearPosted={shouldShowYearPosted}
-                      shouldShowYearExported={shouldShowYearExported}
-                      shouldShowYearPaid={shouldShowYearPaid}
-                      shouldShowYearWithdrawn={shouldShowYearWithdrawn}
-                      isAmountColumnWide={shouldShowAmountInWideColumn}
-                      isTaxAmountColumnWide={shouldShowTaxAmountInWideColumn}
-                      shouldShowSorting={canEditShownTable}
-                      groupBy={validGroupBy}
-                      // Trip rows share the expense report layout (Total without flex), so the header aligns the same way
-                      isExpenseReportView={isExpenseReportType || shouldReturnTripRooms}
-                      isActionColumnWide={isActionColumnWide}
-                  >
-                      {shouldShowColumnMenu && canEditShownTable && (
-                          <SortableColumnMenu
-                              columnEditing={canEditColumns ? columnEditing : undefined}
-                              sentryLabel={CONST.SENTRY_LABEL.SEARCH.COLUMN_MENU}
-                              itemSentryLabels={CONST.SENTRY_LABEL.SEARCH.COLUMN_MENU_ITEM}
-                          >
-                              {shouldPinColumns && (
-                                  <SearchColumnPinItems
-                                      pinnedColumns={pinSearchColumn.pinnedColumns}
-                                      pinColumn={pinSearchColumn.pinColumn}
-                                  />
-                              )}
-                          </SortableColumnMenu>
-                      )}
-                  </SearchTableHeader>
-              </View>
-          );
+    const searchTableHeader = !shouldShowTableHeader ? undefined : (
+        // Match the rows' trailing arrow spacing so the header columns line up with them.
+        <View style={[searchTablePaddingRightStyle, styles.flex1, styles.alignSelfStretch]}>
+            <SearchTableHeader
+                canSelectMultiple={canSelectMultiple}
+                columns={orderedColumns}
+                type={type}
+                onSortPress={onSortPress}
+                sortOrder={sortOrder}
+                sortBy={sortBy}
+                shouldShowYear={shouldShowYearCreated}
+                shouldShowYearSubmitted={shouldShowYearSubmitted}
+                shouldShowYearApproved={shouldShowYearApproved}
+                shouldShowYearPosted={shouldShowYearPosted}
+                shouldShowYearExported={shouldShowYearExported}
+                shouldShowYearPaid={shouldShowYearPaid}
+                shouldShowYearWithdrawn={shouldShowYearWithdrawn}
+                isAmountColumnWide={shouldShowAmountInWideColumn}
+                isTaxAmountColumnWide={shouldShowTaxAmountInWideColumn}
+                shouldShowSorting={canEditShownTable}
+                groupBy={validGroupBy}
+                // Trip rows share the expense report layout (Total without flex), so the header aligns the same way
+                isExpenseReportView={isExpenseReportType || shouldReturnTripRooms}
+                isActionColumnWide={isActionColumnWide}
+            >
+                {shouldShowColumnMenu && canEditShownTable && (
+                    <SortableColumnMenu
+                        columnEditing={canEditColumns ? columnEditing : undefined}
+                        sentryLabel={CONST.SENTRY_LABEL.SEARCH.COLUMN_MENU}
+                        itemSentryLabels={CONST.SENTRY_LABEL.SEARCH.COLUMN_MENU_ITEM}
+                    >
+                        {shouldPinColumns && (
+                            <SearchColumnPinItems
+                                pinnedColumns={pinSearchColumn.pinnedColumns}
+                                pinColumn={pinSearchColumn.pinColumn}
+                            />
+                        )}
+                    </SortableColumnMenu>
+                )}
+            </SearchTableHeader>
+        </View>
+    );
 
     // Single-row skeleton while the deferred write's optimistic data hasn't appeared in sortedData
     // yet; 5-row skeleton for paginated loading.
@@ -1726,7 +1723,7 @@ function Search({
         columns: orderedColumns,
         onSelectRow,
         canSelectMultiple,
-        renderSearchTableHeader,
+        SearchTableHeader: searchTableHeader,
         tableHeaderVisible,
         contentContainerStyle: [styles.pb3, shouldReserveBulkActionBarSpace && styles.bulkActionBarListSpacing, contentContainerStyle],
         containerStyle: [styles.pv0],

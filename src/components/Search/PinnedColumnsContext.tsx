@@ -21,6 +21,12 @@ const PinnedColumnsContext = createContext<SearchColumnType[]>(NO_PINNED_COLUMNS
 /** Group background, provided by each part of a table that holds pins: a row its state color, the header its own background. Context, so rows don't pass it down. */
 const PinnedGroupBackgroundContext = createContext<ColorValue | undefined>(undefined);
 
+/**
+ * Header select-all checkbox, moved into the group while pins hold.
+ * The header rendered under it must put `usePinnedHeaderLeading()` in its group, or the checkbox is lost. `SortableTableHeader` does.
+ */
+const PinnedHeaderLeadingContext = createContext<React.ReactNode>(null);
+
 type PinnedColumnSplit<Column> = {
     /** Leading pinned columns that go into the group. Empty while pins don't hold. */
     pinnedColumns: Column[];
@@ -120,4 +126,18 @@ function usePinnedGroupBackground(): ColorValue | undefined {
     return useContext(PinnedGroupBackgroundContext);
 }
 
-export {PinnedColumnsContext, PinnedGroupBackgroundContext, useLeftPinnedColumns, usePinnedColumnSplit, usePinnedGroupBackground, usePinnedLineStyle, useShouldHoldPins};
+function usePinnedHeaderLeading(): React.ReactNode {
+    return useContext(PinnedHeaderLeadingContext);
+}
+
+export {
+    PinnedColumnsContext,
+    PinnedGroupBackgroundContext,
+    PinnedHeaderLeadingContext,
+    useLeftPinnedColumns,
+    usePinnedColumnSplit,
+    usePinnedGroupBackground,
+    usePinnedHeaderLeading,
+    usePinnedLineStyle,
+    useShouldHoldPins,
+};

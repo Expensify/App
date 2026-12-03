@@ -3,6 +3,9 @@ import {render, screen} from '@testing-library/react-native';
 import Profile from '@assets/images/profile.svg';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import {PINNED_GROUP_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import {PinnedColumnsContext, PinnedHeaderLeadingContext} from '@components/Search/PinnedColumnsContext';
+import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import {useSortableColumn} from '@components/Search/SortableColumnContext';
 import SortableTableHeader from '@components/Search/SortableTableHeader';
 import Text from '@components/Text';
@@ -11,33 +14,39 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
+import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+// Jest resolves the native pass-through, so the header gets the web group that holds the pins.
+jest.mock('@components/Search/PinnedGroup', () => jest.requireActual<Record<string, unknown>>('@components/Search/PinnedGroup/index.tsx'));
 
 function ColumnHeading() {
     const {columnName, label} = useSortableColumn();
     return <Text testID={`heading-${columnName}`}>{label}</Text>;
 }
 
-function renderHeader({hasColumnMenu = true}: {hasColumnMenu?: boolean} = {}) {
+function renderHeader({hasColumnMenu = true, wrapper: Wrapper = React.Fragment}: {hasColumnMenu?: boolean; wrapper?: React.ComponentType<React.PropsWithChildren>} = {}) {
     return render(
         <LocaleContextProvider>
-            <SortableTableHeader
-                columns={[
-                    {columnName: CONST.SEARCH.TABLE_COLUMNS.AVATAR, translationKey: undefined, icon: Profile, isColumnSortable: false},
-                    {columnName: CONST.SEARCH.TABLE_COLUMNS.TITLE, translationKey: 'common.title', isColumnSortable: true},
-                    {columnName: CONST.SEARCH.TABLE_COLUMNS.COMMENTS, translationKey: undefined, isColumnSortable: false},
-                ]}
-                shouldShowSorting
-                shouldShowColumn={() => true}
-                onSortPress={() => {}}
-                dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-            >
-                {hasColumnMenu ? <ColumnHeading /> : undefined}
-            </SortableTableHeader>
+            <Wrapper>
+                <SortableTableHeader
+                    columns={[
+                        {columnName: CONST.SEARCH.TABLE_COLUMNS.AVATAR, translationKey: undefined, icon: Profile, isColumnSortable: false},
+                        {columnName: CONST.SEARCH.TABLE_COLUMNS.TITLE, translationKey: 'common.title', isColumnSortable: true},
+                        {columnName: CONST.SEARCH.TABLE_COLUMNS.COMMENTS, translationKey: undefined, isColumnSortable: false},
+                    ]}
+                    shouldShowSorting
+                    shouldShowColumn={() => true}
+                    onSortPress={() => {}}
+                    dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                    amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                    taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                >
+                    {hasColumnMenu ? <ColumnHeading /> : undefined}
+                </SortableTableHeader>
+            </Wrapper>
         </LocaleContextProvider>,
     );
 }
@@ -77,5 +86,27 @@ describe('SortableTableHeader', () => {
 
         // Then the icon carries the column's name, so screen readers announce it as they would the word "Avatar"
         expect(screen.getByLabelText('Avatar')).toBeOnTheScreen();
+    });
+
+    it('puts the select-all checkbox it is given into its pinned group while pins hold', async () => {
+        // Given a pinned Avatar column in a list that scrolls both ways, and the select-all checkbox handed to the header
+        const wrapper = ({children}: React.PropsWithChildren) => (
+            <ListScrollAxesContext.Provider value>
+                <PinnedColumnsContext.Provider value={[CONST.SEARCH.TABLE_COLUMNS.AVATAR]}>
+                    <PinnedHeaderLeadingContext.Provider value={<View testID="select-all" />}>{children}</PinnedHeaderLeadingContext.Provider>
+                </PinnedColumnsContext.Provider>
+            </ListScrollAxesContext.Provider>
+        );
+
+        // When the header renders
+        renderHeader({wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the checkbox sits in the pinned group, so it stays put with the pinned headings instead of being dropped
+        let ancestor = screen.getByTestId('select-all').parent;
+        while (ancestor && ancestor.props.dataSet !== PINNED_GROUP_DATA_SET) {
+            ancestor = ancestor.parent;
+        }
+        expect(ancestor).not.toBeNull();
     });
 });

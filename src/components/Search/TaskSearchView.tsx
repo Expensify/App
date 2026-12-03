@@ -38,7 +38,7 @@ function TaskSearchView({
     isActionColumnWide,
     columnSizeOptions,
     isMobileSelectionModeEnabled,
-    renderSearchTableHeader,
+    SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
     hasLoadedAllTransactions,
     newTransactions,
@@ -83,7 +83,7 @@ function TaskSearchView({
     );
 
     const isSelectAllChecked = selectedItemsLength > 0 && selectedItemsLength === totalItems && hasLoadedAllTransactions;
-    const selectAllButtonVisible = canSelectMultiple && !renderSearchTableHeader;
+    const selectAllButtonVisible = canSelectMultiple && !searchTableHeader;
 
     const selectionTopBar = tableHeaderVisible ? (
         <SelectionTopBar
@@ -96,7 +96,7 @@ function TaskSearchView({
             hasLoadedAllTransactions={hasLoadedAllTransactions}
             selectAllButtonVisible={selectAllButtonVisible}
             onAllCheckboxPress={toggleAll}
-            renderSearchTableHeader={renderSearchTableHeader}
+            SearchTableHeader={searchTableHeader}
         />
     ) : undefined;
 
@@ -106,7 +106,7 @@ function TaskSearchView({
             type={type}
             isActionColumnWide={isActionColumnWide}
             columnSizeOptions={columnSizeOptions}
-            isHeaderVisible={!!renderSearchTableHeader}
+            isHeaderVisible={!!searchTableHeader}
             dataKey={data}
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
