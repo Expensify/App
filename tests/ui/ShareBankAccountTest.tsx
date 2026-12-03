@@ -90,7 +90,7 @@ describe('ShareBankAccount', () => {
 
         // Then the owner can select the admin by email and share the account with that address
         expect(screen.getByText('Cached Admin')).toBeOnTheScreen();
-        expect(screen.getByText(UNCACHED_ADMIN_EMAIL)).toBeOnTheScreen();
+        expect(screen.getAllByText(UNCACHED_ADMIN_EMAIL).at(0)).toBeOnTheScreen();
         fireEvent.press(screen.getByTestId(`${CONST.SELECTION_BUTTON_TEST_ID}${UNCACHED_ADMIN_EMAIL}`));
         fireEvent.press(screen.getByText('Share'));
         await waitFor(() => expect(shareBankAccount).toHaveBeenCalledWith(Number(BANK_ACCOUNT_ID), [UNCACHED_ADMIN_EMAIL]));

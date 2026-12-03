@@ -18,7 +18,7 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getHeaderMessage, getSearchValueForPhoneOrEmail} from '@libs/OptionsListUtils';
+import {formatMemberForList, getHeaderMessage, getSearchValueForPhoneOrEmail} from '@libs/OptionsListUtils';
 import type {MemberForList} from '@libs/OptionsListUtils';
 import {getEligibleBankAccountShareRecipientEmails} from '@libs/PolicyUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
@@ -61,20 +61,16 @@ function ShareBankAccount({route}: ShareBankAccountProps) {
     const {translate} = useLocalize();
     const adminEmails = getEligibleBankAccountShareRecipientEmails(allPolicies, currentUserLogin, bankAccountID);
     const adminPersonalDetails = usePersonalDetailsByLogins(adminEmails);
-    const admins = adminEmails.map<MemberForList>((email) => {
+    const admins = adminEmails.map((email) => {
         const personalDetails = adminPersonalDetails[email];
-        const displayName = personalDetails?.displayName;
-        return {
-            text: displayName || email,
-            alternateText: displayName ? email : '',
+        return formatMemberForList({
+            text: personalDetails?.displayName || email,
             keyForList: email,
-            isSelected: false,
-            isDisabled: false,
             accountID: personalDetails?.accountID,
             login: email,
             pendingAction: personalDetails?.pendingAction,
             reportID: '',
-        };
+        });
     });
     const shouldShowTextInput = admins && admins?.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
     const textInputLabel = shouldShowTextInput ? translate('common.search') : undefined;
