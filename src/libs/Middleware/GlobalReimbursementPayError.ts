@@ -38,13 +38,16 @@ const GlobalReimbursementPayError: Middleware = <TKey extends OnyxKey>(responseP
         const isBulkPayRequest =
             typeof iouReportID === 'string' && settleGlobalReimbursementsBulkPayReport(iouReportID, {isPaid, needsGlobalReimbursements: !!enableGlobalReimbursementsModalUpdate});
 
-        // Only a payment this tab sent can be paid again with a quote, and bulk pay doesn't open one quote per report
-        const isPaidAgainWithQuote = typeof iouReportID === 'string' && settlePaymentWithoutWiseQuote(iouReportID, !!wiseQuoteRequiredUpdate && !isBulkPayRequest);
-        if (wiseQuoteRequiredUpdate && !isPaidAgainWithQuote) {
+        let shouldPayAgainWithQuote = false;
+        if (typeof iouReportID === 'string') {
+            // Only a payment this tab sent can be paid again with a quote, and bulk pay doesn't open one quote per report
+            shouldPayAgainWithQuote = settlePaymentWithoutWiseQuote(iouReportID, !!wiseQuoteRequiredUpdate && !isBulkPayRequest);
+        }
+        if (wiseQuoteRequiredUpdate && !shouldPayAgainWithQuote) {
             response.onyxData = response.onyxData?.filter((update) => update !== wiseQuoteRequiredUpdate);
         }
 
-        if (!enableGlobalReimbursementsModalUpdate && !isPaidAgainWithQuote) {
+        if (!enableGlobalReimbursementsModalUpdate && !shouldPayAgainWithQuote) {
             return response;
         }
 
@@ -84,7 +87,7 @@ const GlobalReimbursementPayError: Middleware = <TKey extends OnyxKey>(responseP
             iouReportID,
             reportActionID,
             isBulkPayRequest,
-            isPaidAgainWithQuote,
+            shouldPayAgainWithQuote,
         });
 
         return response;
