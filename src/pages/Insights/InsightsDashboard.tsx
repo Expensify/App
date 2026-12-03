@@ -459,7 +459,9 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const hash = query?.hash;
     const snapshotHashes = query?.snapshotHashes.join(',');
     const updateViolationStage = (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => {
-        if (isExporting) {
+        const chartSpec = [headlineSpec, ...supportingSpecs].find((spec) => spec.graphKey === graphKey);
+        const isStageAlreadyShown = !!chartSpec && getViolationStage(chartSpec, violationStages) === stage;
+        if (isExporting || isStageAlreadyShown) {
             return;
         }
         startContentLoadSpan(filters, {...violationStages, [graphKey]: stage});
