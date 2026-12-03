@@ -116,6 +116,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
             transaction: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             delegateAccountID: undefined,
             transactionChanges: {merchant: 'Some Merchant'},
             policy: undefined,
@@ -159,6 +160,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
             transaction: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             delegateAccountID: undefined,
             transactionChanges: {tag: tag1},
             policy: undefined,
@@ -206,6 +208,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
             transaction: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             delegateAccountID: undefined,
             transactionChanges: {tag: tag2},
             policy: undefined,
@@ -255,6 +258,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
             transaction: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             delegateAccountID: undefined,
             transactionChanges: {tag: tag1},
             policy: undefined,
@@ -294,6 +298,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
             transaction: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             delegateAccountID: undefined,
             transactionChanges: {tag: tag1},
             policy: undefined,
@@ -318,6 +323,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
             transaction: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             delegateAccountID: undefined,
             transactionChanges: {tag: tag1},
             policy: undefined,
@@ -388,6 +394,7 @@ describe('getUpdateMoneyRequestParams — distance rate change with pending wayp
             transaction,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             delegateAccountID: undefined,
             transactionChanges: {customUnitRateID: 'rate2'},
             policy: distancePolicy,
@@ -509,6 +516,7 @@ describe('getUpdateMoneyRequestParams — receipt page count', () => {
             transaction,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             delegateAccountID: undefined,
             transactionChanges: {distance: 20},
             policy: undefined,
@@ -595,6 +603,7 @@ describe('getUpdateMoneyRequestParams — next step of a submitted report', () =
 
     function hasOptimisticNextStep(report: Report, policy: Policy, transactionChanges: Parameters<typeof getUpdateMoneyRequestParams>[0]['transactionChanges']): boolean {
         const {onyxData} = getUpdateMoneyRequestParams({
+            iouReportTransactions: [],
             translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
@@ -710,6 +719,7 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
 
     function getOptimisticReportName(iouReportNameValuePairs: OnyxEntry<ReportNameValuePairs>): string | undefined {
         const {onyxData} = getUpdateMoneyRequestParams({
+            iouReportTransactions: [],
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,

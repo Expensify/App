@@ -44,6 +44,7 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
@@ -430,21 +431,24 @@ function IOURequestStepDistanceOdometer({
             const hasChanges = previousDistance !== calculatedDistance || previousStart !== start || previousEnd !== end;
 
             if (hasChanges) {
-                const [rules, recentWaypoints, introSelected, policyTags, policyCategories, reportPolicyTags] = await Onyx.multiGet([
+                const [rules, recentWaypoints, introSelected, policyTags, policyCategories, reportPolicyTags, reportTransactionsAndViolations] = await Onyx.multiGet([
                     ONYXKEYS.COLLECTION.RULE,
                     ONYXKEYS.NVP_RECENT_WAYPOINTS,
                     ONYXKEYS.NVP_INTRO_SELECTED,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
                     `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+                    ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
                 ]);
                 // Update distance (which will also update amount and merchant)
+                const iouReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, parentReport?.reportID);
                 updateMoneyRequestDistance({
                     translate,
                     isVendorMatchingBetaEnabled,
                     transaction,
                     transactionThreadReport: report,
                     parentReport,
+                    iouReportTransactions,
                     iouReportOwnerLogin,
                     distance: calculatedDistance,
                     odometerStart: start,

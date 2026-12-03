@@ -16,6 +16,7 @@ import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {updateMoneyRequestTaxAmount} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import Navigation from '@libs/Navigation/Navigation';
 import {getTransactionDetails} from '@libs/ReportUtils';
 import {calculateTaxAmount, getAmount, getDefaultTaxCode, getTaxValue, getTaxAmount as getTransactionTaxAmount} from '@libs/TransactionUtils';
@@ -131,13 +132,15 @@ function DynamicIOURequestStepTaxAmountPage({
                 saveAndNavigateBack();
                 return;
             }
-            const [rules, policyCategories, policyTags, reportPolicyTags, introSelected] = await Onyx.multiGet([
+            const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, reportTransactionsAndViolations] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.RULE,
                 `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
                 ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
             ]);
+            const iouReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, parentReport?.reportID);
             updateMoneyRequestTaxAmount({
                 translate,
                 isVendorMatchingBetaEnabled,
@@ -145,6 +148,7 @@ function DynamicIOURequestStepTaxAmountPage({
                 transaction: currentTransaction,
                 transactionThreadReport: report,
                 parentReport,
+                iouReportTransactions,
                 iouReportOwnerLogin,
                 taxAmount: taxAmountInSmallestCurrencyUnits,
                 policy,

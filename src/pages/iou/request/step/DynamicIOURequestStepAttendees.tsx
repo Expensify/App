@@ -15,6 +15,7 @@ import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
 import {setMoneyRequestAttendees, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestAttendees} from '@libs/actions/IOU/UpdateMoneyRequest';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalAttendees} from '@libs/TransactionUtils';
 
@@ -82,13 +83,15 @@ function DynamicIOURequestStepAttendees({
         }
         if (!deepEqual(previousAttendees, attendees)) {
             if (isEditing) {
-                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected] = await Onyx.multiGet([
+                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, reportTransactionsAndViolations] = await Onyx.multiGet([
                     ONYXKEYS.COLLECTION.RULE,
                     `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
                     ONYXKEYS.NVP_INTRO_SELECTED,
+                    ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
                 ]);
+                const iouReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, parentReport?.reportID);
                 updateMoneyRequestAttendees({
                     translate,
                     isVendorMatchingBetaEnabled,
@@ -96,6 +99,7 @@ function DynamicIOURequestStepAttendees({
                     transaction,
                     transactionThreadReport: report,
                     parentReport,
+                    iouReportTransactions,
                     iouReportOwnerLogin,
                     attendees,
                     policy,

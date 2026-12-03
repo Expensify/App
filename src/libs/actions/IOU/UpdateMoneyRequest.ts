@@ -87,6 +87,7 @@ type UpdateMoneyRequestDateParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     transactions: OnyxCollection<OnyxTypes.Transaction>;
     transactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
@@ -247,6 +248,7 @@ function updateMoneyRequestDate({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     transactions,
     transactionViolations,
@@ -296,6 +298,7 @@ function updateMoneyRequestDate({
             transaction,
             transactionThreadReport,
             parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             rateID: newRateID,
             created: value,
@@ -354,6 +357,7 @@ function updateMoneyRequestDate({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy: effectivePolicy,
@@ -387,6 +391,7 @@ function updateMoneyRequestBillable({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     value,
     policy,
@@ -409,6 +414,7 @@ function updateMoneyRequestBillable({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     value: boolean;
     translate: LocaleContextProps['translate'];
@@ -439,6 +445,7 @@ function updateMoneyRequestBillable({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -473,6 +480,7 @@ function updateMoneyRequestReimbursable({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     value,
     policy,
@@ -496,6 +504,7 @@ function updateMoneyRequestReimbursable({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     value: boolean;
     translate: LocaleContextProps['translate'];
@@ -527,6 +536,7 @@ function updateMoneyRequestReimbursable({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -563,6 +573,7 @@ function updateMoneyRequestMerchant({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     value,
     policy,
@@ -589,6 +600,7 @@ function updateMoneyRequestMerchant({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     value: string;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -636,6 +648,7 @@ function updateMoneyRequestMerchant({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -667,6 +680,7 @@ function updateMoneyRequestAttendees({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     attendees,
     policy,
@@ -691,6 +705,7 @@ function updateMoneyRequestAttendees({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     attendees: Attendee[];
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -718,6 +733,7 @@ function updateMoneyRequestAttendees({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -922,6 +938,7 @@ type UpdateMoneyRequestTagParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     tag: string;
     /** Which level of a multi-level tag was edited, so the "Create a rule" callout can seed that level alone */
@@ -952,6 +969,7 @@ function updateMoneyRequestTag({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     tag,
     tagListIndex,
@@ -983,6 +1001,7 @@ function updateMoneyRequestTag({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -1031,6 +1050,7 @@ function updateMoneyRequestTaxAmount({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     taxAmount,
     policy,
@@ -1053,6 +1073,7 @@ function updateMoneyRequestTaxAmount({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     taxAmount: number;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -1078,6 +1099,7 @@ function updateMoneyRequestTaxAmount({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -1102,6 +1124,7 @@ type UpdateMoneyRequestTaxRateParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     taxCode: string;
     taxAmount: number;
@@ -1129,6 +1152,7 @@ function updateMoneyRequestTaxRate({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     taxCode,
     taxAmount,
@@ -1160,6 +1184,7 @@ function updateMoneyRequestTaxRate({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -1194,6 +1219,7 @@ type UpdateMoneyRequestDistanceParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     waypoints?: WaypointCollection;
     recentWaypoints: OnyxEntry<OnyxTypes.RecentWaypoint[]>;
@@ -1228,6 +1254,7 @@ function updateMoneyRequestDistance({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     waypoints,
     recentWaypoints = [],
@@ -1292,6 +1319,7 @@ function updateMoneyRequestDistance({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -1459,6 +1487,7 @@ function updateMoneyRequestCategory({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     category,
     policy,
@@ -1484,6 +1513,7 @@ function updateMoneyRequestCategory({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     category: string;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -1513,6 +1543,7 @@ function updateMoneyRequestCategory({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -1566,6 +1597,7 @@ function updateMoneyRequestDescription({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     comment,
     policy,
@@ -1592,6 +1624,7 @@ function updateMoneyRequestDescription({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     comment: string;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -1640,6 +1673,7 @@ function updateMoneyRequestDescription({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -1680,6 +1714,7 @@ function updateMoneyRequestDistanceRate({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     rateID,
     created,
@@ -1713,6 +1748,7 @@ function updateMoneyRequestDistanceRate({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     rateID: string;
     created?: string;
@@ -1791,6 +1827,7 @@ function updateMoneyRequestDistanceRate({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -1829,6 +1866,7 @@ type UpdateMoneyRequestAmountAndCurrencyParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     currency: string;
     amount: number;
@@ -1862,6 +1900,7 @@ function updateMoneyRequestAmountAndCurrency({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     currency,
     amount,
@@ -1919,6 +1958,7 @@ function updateMoneyRequestAmountAndCurrency({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -1962,6 +2002,7 @@ type GetUpdateMoneyRequestParamsType = {
     allowNegative?: boolean;
     newTransactionReportID?: string | undefined;
     iouReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     shouldBuildOptimisticModifiedExpenseReportAction?: boolean;
     currentUserAccountIDParam: number;
@@ -2019,6 +2060,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         hash,
         allowNegative,
         newTransactionReportID,
+        iouReportTransactions,
         iouReport,
         iouReportOwnerLogin,
         shouldBuildOptimisticModifiedExpenseReportAction = true,
@@ -2601,8 +2643,9 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
                 (hasModifiedReimbursable && iouReport?.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED && policy.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL))
         ) {
             const moneyRequestReport = updatedMoneyRequestReport ?? iouReport ?? undefined;
+            // Callers that don't pass iouReportTransactions yet fall back to the deprecated global until they are migrated.
             const reportTransactions = [
-                ...getReportTransactions(moneyRequestReport?.reportID).filter((reportTransaction) => reportTransaction.transactionID !== transactionID),
+                ...(iouReportTransactions ?? getReportTransactions(moneyRequestReport?.reportID)).filter((reportTransaction) => reportTransaction.transactionID !== transactionID),
                 updatedTransaction,
             ];
             const shouldFixViolations = hasSubmissionBlockingViolationInReport(

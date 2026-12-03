@@ -12,6 +12,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import {isCategoryMissing} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {calculateAmount as calculateIOUAmount} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -64,6 +65,7 @@ import {removeActiveTransactionIDsForReport} from '@userActions/TransactionThrea
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
+import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Participant, SplitExpense} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxData} from '@src/types/onyx/Request';
@@ -88,6 +90,9 @@ import {getUpdateMoneyRequestParams} from './UpdateMoneyRequest';
 /** The splits to save and everything they are built from. The split-expenses flow takes only this and decides how the write runs itself. */
 type UpdateSplitTransactionsData = {
     allTransactionsList: OnyxCollection<OnyxTypes.Transaction>;
+
+    /** Transactions grouped by reportID, so the transactions of a report are a key lookup instead of a scan of allTransactionsList */
+    reportTransactionsAndViolations: OnyxEntry<ReportTransactionsAndViolationsDerivedValue>;
     allReportsList: OnyxCollection<OnyxTypes.Report>;
     /** Draft reports, so chats that only exist in REPORT_DRAFT (e.g. a not-yet-created workspace chat) still resolve */
     reportDrafts: OnyxCollection<OnyxTypes.Report>;
@@ -321,6 +326,7 @@ function getExpenseReportIDsEmptiedBySplitUpdate(
 
 function updateSplitTransactions({
     allTransactionsList,
+    reportTransactionsAndViolations,
     allReportsList,
     reportDrafts,
     allReportActionsList,
@@ -1147,6 +1153,7 @@ function updateSplitTransactions({
                     transaction: splitTransaction,
                     transactionThreadReport,
                     iouReport: transactionIOUReport,
+                    iouReportTransactions: getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, transactionIOUReport?.reportID),
                     iouReportOwnerLogin: getLoginByAccountID(transactionIOUReport?.ownerAccountID, personalDetails),
                     transactionChanges,
                     policy,
