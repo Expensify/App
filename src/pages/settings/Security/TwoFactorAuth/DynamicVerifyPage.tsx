@@ -114,8 +114,7 @@ function DynamicVerifyPage() {
                 <ValidateCodeActionForm
                     // Reading contactMethod here would stop React Compiler from caching it for the QR code below, so it's computed again
                     descriptionPrimary={translate('twoFactorAuth.enterSecurityCode', getContactMethod(account?.primaryLogin, session?.email))}
-                    descriptionSecondary={isValidateCodeRejected ? translate('twoFactorAuth.securityCodeRejected') : undefined}
-                    descriptionSecondaryStyles={styles.formError}
+                    initialValidateCodeError={isValidateCodeRejected ? 'twoFactorAuth.securityCodeRejected' : undefined}
                     sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.ENABLE_TWO_FACTOR_AUTH_VALIDATE_CODE_REASON})}
                     handleSubmitForm={(code) => {
                         setIsValidateCodeRejected(false);

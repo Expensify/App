@@ -1,5 +1,6 @@
 import type {ValidateCodeFormHandle} from '@components/ValidateCodeActionModal/ValidateCodeForm/BaseValidateCodeForm';
 
+import type {TranslationPaths} from '@src/languages/types';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 
 import type {ForwardedRef, ReactNode} from 'react';
@@ -20,6 +21,10 @@ type ValidateCodeActionFormProps = {
     validatePendingAction?: PendingAction | null;
 
     validateError?: Errors;
+
+    /** Shown under the input when the form mounts, before the user has submitted it, e.g. when an earlier step rejected the code */
+    initialValidateCodeError?: TranslationPaths;
+
     handleSubmitForm: (validateCode: string) => void;
     clearError: () => void;
 

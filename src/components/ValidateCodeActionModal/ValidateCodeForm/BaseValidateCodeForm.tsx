@@ -69,6 +69,11 @@ type ValidateCodeFormProps = {
     validateCodeActionErrorField: string;
 
     validateError?: Errors;
+
+    /** Shown under the input when the form mounts, like the form's own validation errors, until the user types or submits. Unlike `validateError`, it
+     * shows before the user has submitted this form, e.g. when an earlier step rejected the code and this form was opened to ask for a new one. */
+    initialValidateCodeError?: TranslationPaths;
+
     handleSubmitForm: (validateCode: string) => void;
     buttonStyles?: StyleProp<ViewStyle>;
     clearError: () => void;
@@ -97,6 +102,7 @@ function BaseValidateCodeForm({
     validateCodeActionErrorField,
     validatePendingAction,
     validateError,
+    initialValidateCodeError,
     handleSubmitForm,
     clearError,
     sendValidateCode,
@@ -115,7 +121,7 @@ function BaseValidateCodeForm({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const navigation = useNavigation<PlatformStackNavigationProp<RootNavigatorParamList>>();
-    const [formError, setFormError] = useState<ValidateCodeFormError>({});
+    const [formError, setFormError] = useState<ValidateCodeFormError>(initialValidateCodeError ? {validateCode: initialValidateCodeError} : {});
     const [validateCode, setValidateCode] = useState('');
 
     const inputValidateCodeRef = useRef<ValidateCodeInputHandle>(null);
@@ -123,7 +129,7 @@ function BaseValidateCodeForm({
 
     const shouldDisableResendValidateCode = !!isOffline || account?.isLoading;
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const [canShowError, setCanShowError] = useState<boolean>(false);
+    const [canShowError, setCanShowError] = useState<boolean>(!!initialValidateCodeError);
     const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
     const lastValidateCodeRequestedAt = validateCodeAction?.lastValidateCodeRequestedAt;
     // A code is sent (or resumed) on mount and re-sent on resend, so the resend countdown is running whenever a code was recently requested.

@@ -15,6 +15,7 @@ function ValidateCodeActionForm({
     descriptionSecondaryStyles,
     validatePendingAction,
     validateError,
+    initialValidateCodeError,
     hasValidateCodeBeenSent,
     handleSubmitForm,
     clearError,
@@ -57,6 +58,7 @@ function ValidateCodeActionForm({
                 validatePendingAction={validatePendingAction}
                 validateCodeActionErrorField="validateLogin"
                 validateError={validateError}
+                initialValidateCodeError={initialValidateCodeError}
                 handleSubmitForm={handleSubmitForm}
                 sendValidateCode={sendValidateCode}
                 clearError={clearError}
