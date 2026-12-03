@@ -65,7 +65,7 @@ describe('Created date scoped labels (#98148)', () => {
 
     describe('column builders (getExpenseHeaders is shared by expense, invoice, trip and the opened report)', () => {
         it('always keeps the DATE header on "Date" (expense, invoice, trip and the opened single-report table)', () => {
-            const dateColumn = getExpenseHeaders().find((column) => column.columnName === DATE);
+            const dateColumn = getExpenseHeaders({}).find((column) => column.columnName === DATE);
             expect(dateColumn?.translationKey).toBe('common.date');
         });
     });

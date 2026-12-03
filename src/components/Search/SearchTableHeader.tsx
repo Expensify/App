@@ -26,12 +26,12 @@ type SearchHeaderIcons = {
     Receipt?: IconAsset;
 };
 
-/** @param receiptIcon Heads the Receipt column, whose label is wider than its thumbnail. No label while it loads, like the avatar columns. */
-const getExpenseHeaders = (groupBy?: SearchGroupBy, receiptIcon?: IconAsset): SearchColumnConfig[] => [
+/** @param icons Only `Receipt` is read. It heads its column, whose label is wider than its thumbnail, and leaves it empty while it loads, like the avatar columns. */
+const getExpenseHeaders = (icons: SearchHeaderIcons, groupBy?: SearchGroupBy): SearchColumnConfig[] => [
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
         translationKey: undefined,
-        icon: receiptIcon,
+        icon: icons.Receipt,
         isColumnSortable: false,
     },
     {
@@ -707,11 +707,11 @@ function getSearchColumns(
             if (!isExpenseReportView && groupBy) {
                 return getTransactionGroupHeaders(groupBy, icons);
             }
-            return getExpenseHeaders(groupBy, icons.Receipt);
+            return getExpenseHeaders(icons, groupBy);
         case CONST.SEARCH.DATA_TYPES.INVOICE:
-            return getExpenseHeaders(groupBy, icons.Receipt);
+            return getExpenseHeaders(icons, groupBy);
         case CONST.SEARCH.DATA_TYPES.TRIP:
-            return shouldReturnTripRooms ? tripHeaders : getExpenseHeaders(groupBy, icons.Receipt);
+            return shouldReturnTripRooms ? tripHeaders : getExpenseHeaders(icons, groupBy);
         case CONST.SEARCH.DATA_TYPES.TASK:
             return taskHeaders;
         case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:

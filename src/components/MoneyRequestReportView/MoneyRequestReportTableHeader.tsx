@@ -44,7 +44,7 @@ function MoneyRequestReportTableHeader({
     const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
 
     const columnConfig: SearchColumnConfig[] = [
-        ...getExpenseHeaders(undefined, icons.Receipt).map((header) => ({
+        ...getExpenseHeaders(icons).map((header) => ({
             ...header,
             isColumnSortable: isSortableColumnName(header.columnName),
         })),

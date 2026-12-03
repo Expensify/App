@@ -13797,7 +13797,7 @@ describe('SearchUIUtils', () => {
 
         test('Should only return default expense columns that the table header renders', () => {
             // Given the column headings the expense table renders
-            const headerColumns = new Set(getExpenseHeaders().map((header) => header.columnName));
+            const headerColumns = new Set(getExpenseHeaders({}).map((header) => header.columnName));
 
             // When the default expense columns are resolved, with no columns picked
             const columns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [createRandomTransaction(1)], type: CONST.SEARCH.DATA_TYPES.EXPENSE});
@@ -14387,7 +14387,7 @@ describe('SearchUIUtils', () => {
                 },
             ]);
 
-            const categoryGLCodeHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE);
+            const categoryGLCodeHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE);
             expect(categoryGLCodeHeader?.isColumnSortable).not.toBe(false);
             expect(categoryGLCodeHeader?.sortColumnName).toBe(CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE);
         });
@@ -14441,7 +14441,7 @@ describe('SearchUIUtils', () => {
                 {text: translateLocal('common.tagGLCode'), value: CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE},
             ]);
 
-            const tagGLCodeHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE);
+            const tagGLCodeHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE);
             expect(tagGLCodeHeader?.sortColumnName).toBe(CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE);
         });
 
@@ -14461,7 +14461,7 @@ describe('SearchUIUtils', () => {
 
         test('Should make the Violations header sortable', () => {
             // Given the expense table headers
-            const headers = getExpenseHeaders();
+            const headers = getExpenseHeaders({});
 
             // When the Violations header is looked up
             const violationsHeader = headers.find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
@@ -14499,7 +14499,7 @@ describe('SearchUIUtils', () => {
 
             // When the Sort by options and the expense table headers are built
             const sortByOptions = SearchUIUtils.getSortByOptions(columns, translateLocal);
-            const transactionIDHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
+            const transactionIDHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
 
             // Then both offer a Transaction ID sort, so the column sorts like the other ID columns
             expect(sortByOptions).toEqual([{text: translateLocal('common.transactionID'), value: CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID}]);
