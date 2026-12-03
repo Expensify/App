@@ -8261,6 +8261,8 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     default: {
                         return '';
                     }
@@ -8507,6 +8509,12 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                             return 'Leveranciers synchroniseren';
                         case 'odooSyncConnection':
                             return 'Verbinding met Odoo initialiseren';
+                        case 'sageAccountingSyncTitle':
+                            return 'Sage Accounting-gegevens synchroniseren';
+                        case 'sageAccountingSyncConnection':
+                            return 'Verbinding met Sage Accounting initialiseren';
+                        case 'sageAccountingSyncImportData':
+                            return 'Gegevens laden';
                         case 'campfireSyncImportData':
                             return 'Gegevens laden';
                         case 'campfireSyncPayments':
@@ -8581,6 +8589,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 '<muted-text-label>Doorlopende afstemming wordt per kaartfeed geconfigureerd. Selecteer een feed om te wijzigen welke je configureert.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             qboConnectionExpiring: ({date}: {date: string}) => `Je QuickBooks Online-verbinding verloopt op ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Je QuickBooks Online-verbinding is op ${date} verlopen.`,
             netSuiteOAuthMigrationRequired: 'Upgrade je NetSuite-verbinding naar OAuth 2.0 vóór februari 2027.',
@@ -10244,6 +10253,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             travelBillingSettlementAccount: {label: 'Verzamelafrekeningrekening voor zakelijke reizen', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in Digits.'},
             travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
             missingSettlementAccount: (accountName: string) => `Afrekeningen worden niet gesynchroniseerd totdat je de ${accountName} kiest.`,
+        },
+        sageAccounting: {
+            business: 'Sage Accounting-bedrijf',
+            businessSelectDescription: 'Kies het bedrijf in Sage Accounting waaruit je gegevens wilt importeren.',
+            noBusinessesFound: 'Geen bedrijven gevonden',
+            noBusinessesFoundDescription: 'Voeg een actief bedrijf toe in Sage Accounting en synchroniseer de verbinding opnieuw',
         },
         odoo: {
             odooSetup: 'Odoo-configuratie',

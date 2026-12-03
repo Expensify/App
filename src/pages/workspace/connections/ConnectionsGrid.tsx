@@ -45,7 +45,8 @@ function ConnectionsGrid({listings, policyID}: ConnectionsGridProps) {
                         />
                     );
                 }
-                const waitlistConnectionName = waitlistConnectionNames.find((name) => name === listing.key);
+                // A waitlisted integration can already be connected by users in its beta, so a listing that can connect never renders as a waitlist card
+                const waitlistConnectionName = listing.onConnect ? undefined : waitlistConnectionNames.find((name) => name === listing.key);
                 if (waitlistConnectionName) {
                     // A waitlist signup belongs to a workspace, so there is nothing to join without one
                     if (!policyID) {

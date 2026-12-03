@@ -8350,6 +8350,8 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     default: {
                         return '';
                     }
@@ -8597,6 +8599,12 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                             return 'Synchronisation des fournisseurs';
                         case 'odooSyncConnection':
                             return 'Initialisation de la connexion à Odoo';
+                        case 'sageAccountingSyncTitle':
+                            return 'Synchronisation des données Sage Accounting';
+                        case 'sageAccountingSyncConnection':
+                            return 'Initialisation de la connexion à Sage Accounting';
+                        case 'sageAccountingSyncImportData':
+                            return 'Chargement des données';
                         case 'campfireSyncImportData':
                             return 'Chargement des données';
                         case 'campfireSyncPayments':
@@ -8671,6 +8679,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 '<muted-text-label>Le rapprochement continu est configuré par flux de carte. Sélectionnez un flux pour changer celui que vous configurez.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             qboConnectionExpiring: ({date}: {date: string}) => `Votre connexion QuickBooks Online expire le ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Votre connexion à QuickBooks Online a expiré le ${date}.`,
             netSuiteOAuthMigrationRequired: 'Mettez à niveau votre connexion NetSuite vers OAuth 2.0 d’ici février 2027.',
@@ -10356,6 +10365,12 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             travelBillingPayableAccount: {label: 'Compte fournisseur de facturation de voyages consolidée'},
             missingSettlementAccount: (accountName: string) => `Les règlements ne seront pas synchronisés tant que vous n'aurez pas choisi le ${accountName}.`,
+        },
+        sageAccounting: {
+            business: 'Entreprise Sage Accounting',
+            businessSelectDescription: 'Choisissez l’entreprise dans Sage Accounting à partir de laquelle vous souhaitez importer des données.',
+            noBusinessesFound: 'Aucune entreprise trouvée',
+            noBusinessesFoundDescription: 'Veuillez ajouter une entreprise active dans Sage Accounting et synchroniser à nouveau la connexion',
         },
         odoo: {
             odooSetup: 'Configuration Odoo',

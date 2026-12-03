@@ -5869,6 +5869,18 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/odoo/setup',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/setup` as const,
     },
+    POLICY_ACCOUNTING_SAGE_ACCOUNTING_OAUTH: {
+        route: 'workspaces/:policyID/accounting/sage-accounting/oauth',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/sage-accounting/oauth` as const,
+    },
+    POLICY_ACCOUNTING_SAGE_ACCOUNTING_EXISTING_CONNECTIONS: {
+        route: 'workspaces/:policyID/accounting/sage-accounting/existing-connections',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/sage-accounting/existing-connections` as const,
+    },
+    POLICY_ACCOUNTING_SAGE_ACCOUNTING_BUSINESS_SELECTOR: {
+        route: 'workspaces/:policyID/accounting/sage-accounting/business-selector',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/sage-accounting/business-selector` as const,
+    },
     POLICY_ACCOUNTING_ODOO_EXISTING_CONNECTIONS: {
         route: 'workspaces/:policyID/accounting/odoo/existing-connections',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/existing-connections` as const,

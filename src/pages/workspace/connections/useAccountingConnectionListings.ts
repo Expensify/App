@@ -72,6 +72,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
         'BusinessCentralSquare',
         'ZohoBooksSquare',
         'OdooSquare',
+        'SageAccountingSquare',
     ]);
 
     if (!policyID) {
@@ -80,6 +81,9 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
 
     const accountingIntegrations = getAvailableAccountingIntegrations(policy, isBetaEnabled);
     const canUseOdooIntegration = accountingIntegrations.includes(CONST.POLICY.CONNECTIONS.NAME.ODOO);
+    const canUseSageAccountingIntegration = accountingIntegrations.includes(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING);
+    const odooWaitlistListings = canUseOdooIntegration ? [] : [getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.ODOO)];
+    const sageAccountingWaitlistListings = canUseSageAccountingIntegration ? [] : [getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, accountingIcons.SageAccountingSquare)];
     const {connectedIntegration, syncingIntegration} = getConnectedAndSyncingIntegrations(policy, connectionSyncProgress, accountingIntegrations);
     const accountingSyncProgress = syncingIntegration ? connectionSyncProgress : undefined;
     const isSyncInProgress = !!accountingSyncProgress && isConnectionInProgress(accountingSyncProgress, policy);
@@ -166,16 +170,16 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
                 anchorRef.current = button;
             },
         };
+        // Sage Accounting sits next to Sage Intacct, the other Sage product, and Odoo follows them as designed. A user
+        // without one of their betas gets that integration's waitlist card in the same place instead of its Connect card.
         if (name === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
-            // Sage Accounting sits next to Sage Intacct, the other Sage product, and Odoo follows them as designed. Sage Accounting's
-            // connector flow arrives in a later release, so it stays a waitlist card. Odoo
-            // beta users get Odoo's own Connect card, which comes right after this one, so only users without the beta see its waitlist card.
-            return [
-                listing,
-                // Sage Accounting shares the Sage logo with Sage Intacct
-                getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, accountingIcons.IntacctSquare),
-                ...(canUseOdooIntegration ? [] : [getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.ODOO)]),
-            ];
+            if (canUseSageAccountingIntegration) {
+                return listing;
+            }
+            return [listing, ...sageAccountingWaitlistListings, ...odooWaitlistListings];
+        }
+        if (name === CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING) {
+            return [listing, ...odooWaitlistListings];
         }
         if (name === CONST.POLICY.CONNECTIONS.NAME.CERTINIA) {
             // Acumatica is placed after Certinia, as in the design. Its connector flow arrives in a later release,

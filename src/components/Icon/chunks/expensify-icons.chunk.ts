@@ -580,6 +580,8 @@ const Expensicons = {
     GrokSquare,
     MCPSquare,
     IntacctSquare: SageIntacctSquare,
+    // Sage Accounting and Sage Intacct are both Sage products, so they share the Sage logo
+    SageAccountingSquare: SageIntacctSquare,
     AdvancedApprovalsSquare,
     Zoom,
     Twitter,

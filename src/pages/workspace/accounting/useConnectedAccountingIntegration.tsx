@@ -58,6 +58,7 @@ import type {MenuItemData} from './types';
 import {useAccountingActions, useAccountingState} from './AccountingContext';
 import {getCertiniaSelectedCompanyID, isCertiniaFFAConnection} from './certinia/utils';
 import {getNetSuiteOAuthMigrationSeverity, hasNetSuiteOAuthConnection, shouldShowNetSuiteOAuthMigrationOption} from './netsuite/utils';
+import getEligibleSageAccountingBusinesses from './sageAccounting/getEligibleSageAccountingBusinesses';
 import {
     getAccountingIntegrationData,
     getAccountingIntegrationDisplayName,
@@ -110,6 +111,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         'BusinessCentralSquare',
         'ZohoBooksSquare',
         'OdooSquare',
+        'SageAccountingSquare',
     ]);
     const [cardFeeds] = useCardFeeds(policyID);
     const [cardLists] = useCardsLists();
@@ -174,7 +176,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
     const shouldShowReinstallConnectorMenuItem = shouldShowSynchronizationError && connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBD;
     const shouldShowCardReconciliationOption = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
     const shouldShowReconnect =
-        hasAuthError && (connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA || connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.ODOO || isNetSuiteOAuthConnection);
+        hasAuthError &&
+        (connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
+            connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.ODOO ||
+            connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING ||
+            isNetSuiteOAuthConnection);
     let credentialsMenuTextKey: Parameters<typeof translate>[0] = 'workspace.accounting.enterCredentials';
     let credentialsMenuSentryLabel: SentryLabel = CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_MENU_ENTER_CREDENTIALS;
     if (shouldShowReconnect || isQBOTokenExpiringSoon) {
@@ -274,6 +280,10 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         const zohoBooksOrganizationList = policy?.connections?.zohoBooks?.data?.organizations;
         const currentZohoBooksOrganization = zohoBooksOrganizationList?.find((organization) => organization.id === policy?.connections?.zohoBooks?.config?.subsidiaryID);
         const digitsCompanyName = policy?.connections?.digits?.data?.company?.name;
+        const sageAccountingConfig = policy?.connections?.sageAccounting?.config;
+        const sageAccountingBusinesses = getEligibleSageAccountingBusinesses(policy);
+        // A single business has nothing to pick, so its row is read-only
+        const canChangeSageAccountingBusiness = canWriteAccounting && sageAccountingBusinesses.length > 1;
         const certiniaConfig = policy?.connections?.financialforce?.config;
         const certiniaCompanies = policy?.connections?.financialforce?.data?.companies ?? [];
         const certiniaCompanyID = getCertiniaSelectedCompanyID(certiniaConfig);
@@ -504,6 +514,25 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                           shouldShowDescriptionOnTop: true,
                           interactive: false,
                       };
+            case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                return !sageAccountingBusinesses.length
+                    ? {}
+                    : {
+                          description: translate('workspace.sageAccounting.business'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.SAGE_ACCOUNTING,
+                          iconRight: icons.ArrowRight,
+                          title: sageAccountingBusinesses.find((business) => business.id === sageAccountingConfig?.businessID)?.name ?? '',
+                          titleStyle: styles.fontWeightNormal,
+                          shouldShowRightIcon: canChangeSageAccountingBusiness,
+                          shouldShowDescriptionOnTop: true,
+                          interactive: canChangeSageAccountingBusiness,
+                          pendingAction: sageAccountingConfig?.pendingFields?.businessID,
+                          brickRoadIndicator: sageAccountingConfig?.errorFields?.businessID ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
+                          onPress:
+                              policyID && canChangeSageAccountingBusiness
+                                  ? () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_ACCOUNTING_BUSINESS_SELECTOR.getRoute(policyID))
+                                  : undefined,
+                      };
 
             default:
                 return undefined;
@@ -537,71 +566,74 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
 
         // The Odoo Export and Advanced pages are added in later releases, so their rows stay hidden until then.
         const shouldShowExportAndAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO;
-        const configurationOptions = canWriteAccounting
-            ? [
-                  {
-                      icon: icons.Pencil,
-                      iconRight: icons.ArrowRight,
-                      shouldShowRightIcon: true,
-                      title: translate('workspace.accounting.import'),
-                      sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.IMPORT,
-                      onPress: integrationData?.onImportPagePress,
-                      brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedImportSettings, integrationData?.errorFields)
-                          ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                          : undefined,
-                      pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
-                  },
-                  ...(shouldShowExportAndAdvancedOptions
-                      ? [
-                            {
-                                icon: icons.Send,
-                                iconRight: icons.ArrowRight,
-                                shouldShowRightIcon: true,
-                                title: translate('workspace.accounting.export'),
-                                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
-                                onPress: integrationData?.onExportPagePress,
-                                brickRoadIndicator:
-                                    areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
-                                    shouldShowReimbursableExportDestinationAccountError(policy) ||
-                                    integrationData?.externalSubscribedExportSettingsHasErrorFields
+        // The Sage Accounting Import, Export and Advanced pages are all added in later releases, so it has no configuration rows yet.
+        const shouldShowConfigurationOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING;
+        const configurationOptions =
+            canWriteAccounting && shouldShowConfigurationOptions
+                ? [
+                      {
+                          icon: icons.Pencil,
+                          iconRight: icons.ArrowRight,
+                          shouldShowRightIcon: true,
+                          title: translate('workspace.accounting.import'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.IMPORT,
+                          onPress: integrationData?.onImportPagePress,
+                          brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedImportSettings, integrationData?.errorFields)
+                              ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                              : undefined,
+                          pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
+                      },
+                      ...(shouldShowExportAndAdvancedOptions
+                          ? [
+                                {
+                                    icon: icons.Send,
+                                    iconRight: icons.ArrowRight,
+                                    shouldShowRightIcon: true,
+                                    title: translate('workspace.accounting.export'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
+                                    onPress: integrationData?.onExportPagePress,
+                                    brickRoadIndicator:
+                                        areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
+                                        shouldShowReimbursableExportDestinationAccountError(policy) ||
+                                        integrationData?.externalSubscribedExportSettingsHasErrorFields
+                                            ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                                            : undefined,
+                                    pendingAction:
+                                        settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
+                                        integrationData?.externalSubscribedExportSettingsPendingAction,
+                                },
+                            ]
+                          : []),
+                      ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
+                          ? [
+                                {
+                                    icon: icons.ExpensifyCard,
+                                    iconRight: icons.ArrowRight,
+                                    shouldShowRightIcon: true,
+                                    title: translate('workspace.accounting.cardReconciliation'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.CARD_RECONCILIATION,
+                                    onPress: integrationData?.onCardReconciliationPagePress,
+                                },
+                            ]
+                          : []),
+                      ...(shouldShowExportAndAdvancedOptions
+                          ? [
+                                {
+                                    icon: icons.Gear,
+                                    iconRight: icons.ArrowRight,
+                                    shouldShowRightIcon: true,
+                                    title: translate('workspace.accounting.advanced'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.ADVANCED,
+                                    onPress: integrationData?.onAdvancedPagePress,
+                                    brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
                                         ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
                                         : undefined,
-                                pendingAction:
-                                    settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
-                                    integrationData?.externalSubscribedExportSettingsPendingAction,
-                            },
-                        ]
-                      : []),
-                  ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
-                      ? [
-                            {
-                                icon: icons.ExpensifyCard,
-                                iconRight: icons.ArrowRight,
-                                shouldShowRightIcon: true,
-                                title: translate('workspace.accounting.cardReconciliation'),
-                                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.CARD_RECONCILIATION,
-                                onPress: integrationData?.onCardReconciliationPagePress,
-                            },
-                        ]
-                      : []),
-                  ...(shouldShowExportAndAdvancedOptions
-                      ? [
-                            {
-                                icon: icons.Gear,
-                                iconRight: icons.ArrowRight,
-                                shouldShowRightIcon: true,
-                                title: translate('workspace.accounting.advanced'),
-                                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.ADVANCED,
-                                onPress: integrationData?.onAdvancedPagePress,
-                                brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
-                                    ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                                    : undefined,
-                                pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
-                            },
-                        ]
-                      : []),
-              ]
-            : [];
+                                    pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
+                                },
+                            ]
+                          : []),
+                  ]
+                : [];
 
         // The selected subsidiary or entity can be what breaks a sync, so only an authentication error hides its row.
         const settingsMenuItems: MenuItemData[] = [

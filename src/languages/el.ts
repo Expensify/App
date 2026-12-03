@@ -8446,6 +8446,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     default: {
                         return '';
                     }
@@ -8693,6 +8695,12 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός προμηθευτών';
                         case 'odooSyncConnection':
                             return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
+                        case 'sageAccountingSyncTitle':
+                            return 'Συγχρονισμός δεδομένων Sage Accounting';
+                        case 'sageAccountingSyncConnection':
+                            return 'Γίνεται προετοιμασία σύνδεσης με το Sage Accounting';
+                        case 'sageAccountingSyncImportData':
+                            return 'Φόρτωση δεδομένων';
                         case 'campfireSyncImportData':
                             return 'Φόρτωση δεδομένων';
                         case 'campfireSyncPayments':
@@ -8767,6 +8775,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 '<muted-text-label>Η συνεχής συμφωνία είναι ρυθμισμένη ανά ροή καρτών. Επιλέξτε μια ροή για να αλλάξετε ποια ρυθμίζετε.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             qboConnectionExpiring: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online λήγει στις ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online έληξε στις ${date}.`,
             netSuiteOAuthMigrationRequired: 'Αναβαθμίστε τη σύνδεσή σας με το NetSuite σε OAuth 2.0 έως τον Φεβρουάριο 2027.',
@@ -10487,6 +10496,12 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέων για ενοποιημένη χρέωση ταξιδιών'},
             missingSettlementAccount: (accountName: string) => `Οι διακανονισμοί δεν θα συγχρονιστούν μέχρι να επιλέξετε τον/την ${accountName}.`,
+        },
+        sageAccounting: {
+            business: 'Επιχείρηση Sage Accounting',
+            businessSelectDescription: 'Επιλέξτε την επιχείρηση στο Sage Accounting από την οποία θέλετε να εισαγάγετε δεδομένα.',
+            noBusinessesFound: 'Δεν βρέθηκαν επιχειρήσεις',
+            noBusinessesFoundDescription: 'Προσθέστε μια ενεργή επιχείρηση στο Sage Accounting και συγχρονίστε ξανά τη σύνδεση',
         },
         odoo: {
             odooSetup: 'Ρύθμιση Odoo',

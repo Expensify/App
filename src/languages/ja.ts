@@ -8164,6 +8164,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     default: {
                         return '';
                     }
@@ -8411,6 +8413,12 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return '取引先を同期しています';
                         case 'odooSyncConnection':
                             return 'Odoo への接続を初期化しています';
+                        case 'sageAccountingSyncTitle':
+                            return 'Sage Accounting データを同期しています';
+                        case 'sageAccountingSyncConnection':
+                            return 'Sage Accounting への接続を初期化しています';
+                        case 'sageAccountingSyncImportData':
+                            return 'データを読み込んでいます';
                         case 'campfireSyncImportData':
                             return 'データを読み込んでいます';
                         case 'campfireSyncPayments':
@@ -8484,6 +8492,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 '<muted-text-label>継続的な照合はカードフィードごとに設定されます。設定するフィードを変更するには、フィードを選択してください。</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             qboConnectionExpiring: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に有効期限が切れます。`,
             qboConnectionExpired: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に期限切れになりました。`,
             netSuiteOAuthMigrationRequired: '2027年2月までに、NetSuite 接続を OAuth 2.0 にアップグレードしてください。',
@@ -10115,6 +10124,12 @@ ${reportName}`,
             travelBillingSettlementAccount: {label: '集中管理された出張請求の決済口座', description: '清算口座を選択すると、Digits で支払いを作成します。'},
             travelBillingPayableAccount: {label: '統合旅行請求支払勘定'},
             missingSettlementAccount: (accountName: string) => `${accountName} を選択するまで決済は同期されません。`,
+        },
+        sageAccounting: {
+            business: 'Sage Accounting の事業所',
+            businessSelectDescription: 'データをインポートする Sage Accounting の事業所を選択してください。',
+            noBusinessesFound: '事業所が見つかりません',
+            noBusinessesFoundDescription: 'Sage Accounting で有効な事業所を追加して、接続を再度同期してください',
         },
         odoo: {
             odooSetup: 'Odoo 設定',

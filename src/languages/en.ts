@@ -7565,6 +7565,12 @@ const translations = {
             },
             missingSettlementAccount: (accountName: string) => `Settlements won't sync until you choose the ${accountName}.`,
         },
+        sageAccounting: {
+            business: 'Sage Accounting business',
+            businessSelectDescription: "Choose the business in Sage Accounting that you'd like to import data from.",
+            noBusinessesFound: 'No businesses found',
+            noBusinessesFoundDescription: 'Please add an active business in Sage Accounting and sync the connection again',
+        },
         odoo: {
             odooSetup: 'Odoo setup',
             enterCredentials: 'Enter your Odoo URL and API key',
@@ -9035,6 +9041,7 @@ const translations = {
             zohoBooks: 'Zoho Books',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             sap: 'SAP',
             oracle: 'Oracle',
             microsoftDynamics: 'Microsoft Dynamics',
@@ -9062,6 +9069,8 @@ const translations = {
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     default: {
                         return '';
                     }
@@ -9321,6 +9330,12 @@ const translations = {
                             return 'Syncing vendors';
                         case 'odooSyncConnection':
                             return 'Initializing connection to Odoo';
+                        case 'sageAccountingSyncTitle':
+                            return 'Syncing Sage Accounting data';
+                        case 'sageAccountingSyncConnection':
+                            return 'Initializing connection to Sage Accounting';
+                        case 'sageAccountingSyncImportData':
+                            return 'Loading data';
                         case 'campfireSyncImportData':
                             return 'Loading data';
                         case 'campfireSyncPayments':

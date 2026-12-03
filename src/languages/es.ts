@@ -8196,6 +8196,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     default: {
                         return '';
                     }
@@ -8443,6 +8445,12 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando proveedores';
                         case 'odooSyncConnection':
                             return 'Inicializando la conexión con Odoo';
+                        case 'sageAccountingSyncTitle':
+                            return 'Sincronizando datos de Sage Accounting';
+                        case 'sageAccountingSyncConnection':
+                            return 'Iniciando la conexión a Sage Accounting';
+                        case 'sageAccountingSyncImportData':
+                            return 'Cargando datos';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
@@ -8517,6 +8525,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 '<muted-text-label>La conciliación continua se configura por cada fuente de tarjetas. Selecciona una fuente para cambiar cuál estás configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
@@ -10222,6 +10231,12 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Cuenta por pagar de facturación de viajes consolidada'},
             missingSettlementAccount: (accountName: string) => `Los pagos no se sincronizarán hasta que elijas ${accountName}.`,
+        },
+        sageAccounting: {
+            business: 'Empresa de Sage Accounting',
+            businessSelectDescription: 'Elige la empresa de Sage Accounting desde la que deseas importar datos.',
+            noBusinessesFound: 'No se encontraron empresas',
+            noBusinessesFoundDescription: 'Añade una empresa activa en Sage Accounting y vuelve a sincronizar la conexión',
         },
         odoo: {
             odooSetup: 'Configuración de Odoo',

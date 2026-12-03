@@ -165,6 +165,25 @@ function createOdooPolicy(subsidiaries: Array<{id: string; name: string; currenc
 const ODOO_COMPANY_ONE = {id: 'company-1', name: 'Company One', currency: 'USD'};
 const ODOO_COMPANY_TWO = {id: 'company-2', name: 'Company Two', currency: 'EUR'};
 
+function createSageAccountingPolicy(businesses: Array<{id: string; name: string; isEligible?: boolean}>): Policy {
+    return {
+        ...policy,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The hook only reads the business list and the selected business, so the rest of the connection config is left out.
+        connections: {
+            [CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING]: {
+                config: {businessID: 'business-1'},
+                data: {businesses},
+            },
+        } as Policy['connections'],
+    };
+}
+
+const sageAccountingSingleBusinessPolicy = createSageAccountingPolicy([{id: 'business-1', name: 'Business One', isEligible: true}]);
+const sageAccountingMultipleBusinessesPolicy = createSageAccountingPolicy([
+    {id: 'business-1', name: 'Business One', isEligible: true},
+    {id: 'business-2', name: 'Business Two', isEligible: true},
+]);
+
 function createNetSuitePolicy(netSuiteConnection: Record<string, unknown>): Policy {
     return {
         ...policy,
@@ -456,6 +475,73 @@ describe('useConnectedAccountingIntegration', () => {
             expect(companyRow?.title).toBe(ODOO_COMPANY_ONE.name);
             expect(companyRow?.onPress).toBeUndefined();
             expect(companyRow?.shouldShowRightIcon).toBe(false);
+        });
+    });
+
+    describe('Sage Accounting', () => {
+        beforeEach(() => {
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING;
+        });
+
+        it('should show a read-only business row when the Sage user has one business', () => {
+            // Given a workspace connected to Sage Accounting whose Sage user can access a single business
+            // When the connected integration's settings rows are built
+            const businessRow = getSettingsMenuItem(sageAccountingSingleBusinessPolicy, 'workspace.sageAccounting.business');
+
+            // Then the row names the business and can't be pressed, because there is no other business to switch to
+            expect(businessRow?.title).toBe('Business One');
+            expect(businessRow?.interactive).toBe(false);
+            expect(businessRow?.onPress).toBeUndefined();
+        });
+
+        it('should let the admin open the business selector when the Sage user has several businesses', () => {
+            // Given a workspace connected to Sage Accounting whose Sage user can access two businesses
+            // When the connected integration's settings rows are built
+            const businessRow = getSettingsMenuItem(sageAccountingMultipleBusinessesPolicy, 'workspace.sageAccounting.business');
+
+            // Then the row can be pressed to pick another business
+            expect(businessRow?.title).toBe('Business One');
+            expect(businessRow?.interactive).toBe(true);
+            expect(businessRow?.onPress).toBeDefined();
+        });
+
+        it('should keep the business row read-only when the other businesses are ineligible', () => {
+            // Given a Sage user with a second business that Sage doesn't let sync because it isn't active
+            const policyWithIneligibleBusiness = createSageAccountingPolicy([
+                {id: 'business-1', name: 'Business One', isEligible: true},
+                {id: 'business-2', name: 'Business Two', isEligible: false},
+            ]);
+
+            // When the connected integration's settings rows are built
+            const businessRow = getSettingsMenuItem(policyWithIneligibleBusiness, 'workspace.sageAccounting.business');
+
+            // Then the row stays read-only, since the ineligible business can't be selected
+            expect(businessRow?.interactive).toBe(false);
+        });
+
+        it('should hide the Import, Export and Advanced rows until their pages are released', () => {
+            // Given a workspace connected to Sage Accounting
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(sageAccountingMultipleBusinessesPolicy);
+
+            // Then only the business row shows, because the configuration pages arrive in later releases
+            expect(titles).not.toContain('workspace.accounting.import');
+            expect(titles).not.toContain('workspace.accounting.export');
+            expect(titles).not.toContain('workspace.accounting.advanced');
+        });
+
+        it('should offer Reconnect instead of Sync now when the Sage sign-in expired', () => {
+            // Given a workspace whose Sage Accounting sign-in expired
+            mockSynchronizationError = 'Authentication failed';
+            mockIsAuthenticationError = true;
+
+            // When the overflow menu is built
+            const {result} = renderHook(() => useConnectedAccountingIntegration(sageAccountingSingleBusinessPolicy));
+            const menuTexts = result.current.overflowMenu.map((item) => item.text);
+
+            // Then the admin is offered Reconnect, since syncing can't work until they sign in to Sage again
+            expect(getCredentialsItemText(sageAccountingSingleBusinessPolicy)).toBe('workspace.accounting.reconnect');
+            expect(menuTexts).not.toContain('workspace.accounting.syncNow');
         });
     });
 });

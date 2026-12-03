@@ -3718,6 +3718,63 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID | typeof CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES | OdooCodingFieldMappingsOfflineFeedbackKey
 >;
 
+/**
+ * A business in Sage Accounting that the connected Sage user can access.
+ */
+type SageAccountingBusiness = {
+    id: string;
+
+    name: string;
+
+    /** ISO 3166 code of the country the business is registered in. */
+    country?: string;
+
+    /** ISO 4217 code of the currency the business operates in. */
+    currency?: string;
+
+    /** Only active businesses can be synced, so the others can't be selected. */
+    isEligible?: boolean;
+};
+
+/**
+ * Connection data retrieved from Sage Accounting.
+ */
+type SageAccountingConnectionData = {
+    /** Businesses the connected Sage user can access. */
+    businesses?: SageAccountingBusiness[];
+};
+
+/**
+ * Automatic synchronization settings for Sage Accounting.
+ */
+type SageAccountingAutoSync = {
+    enabled: boolean;
+
+    /** ID of the daily job that runs the automatic synchronization, null while it is disabled */
+    jobID?: string | null;
+};
+
+/**
+ * Connection config for Sage Accounting. The OAuth credentials stay on the server, so they never reach the client.
+ */
+type SageAccountingConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
+    {
+        /** The ID of the selected business in Sage Accounting */
+        businessID: string;
+
+        isConfigured: boolean;
+
+        /** Auto-sync settings, which the Advanced page adds in a later release */
+        autoSync?: SageAccountingAutoSync;
+
+        /** Collection of errors coming from BE */
+        errors?: OnyxCommon.Errors;
+
+        errorFields?: OnyxCommon.ErrorFields;
+    },
+    typeof CONST.SAGE_ACCOUNTING_CONFIG.BUSINESS_ID
+>;
+
 /** State of integration connection */
 type Connection<ConnectionData, ConnectionConfig, TLastSync extends ConnectionLastSync = ConnectionLastSync> = {
     lastSync?: TLastSync;
@@ -3767,6 +3824,8 @@ type Connections = {
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: Connection<BusinessCentralConnectionData, BusinessCentralConnectionsConfig>;
 
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: Connection<OdooConnectionData, OdooConnectionsConfig>;
+
+    [CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING]: Connection<SageAccountingConnectionData, SageAccountingConnectionsConfig>;
 
     /** Gusto integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.GUSTO]: Connection<GustoConnectionData, GustoConnectionConfig>;
@@ -4606,6 +4665,8 @@ export type {
     PolicyConnectionSyncStage,
     PolicyConnectionSyncProgress,
     Connections,
+    SageAccountingBusiness,
+    SageAccountingConnectionsConfig,
     SageIntacctOfflineStateKeys,
     ConnectionName,
     UberReceiptPartner,
