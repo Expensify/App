@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import {loadExpensifyIconsChunk} from '@components/Icon/ExpensifyIconLoader';
 import type {getExpensifyIconsChunk} from '@components/Icon/ExpensifyIconLoader';
@@ -6,7 +6,7 @@ import {loadIllustrationsChunk} from '@components/Icon/IllustrationLoader';
 import type {getIllustrationsChunk} from '@components/Icon/IllustrationLoader';
 import PlaceholderIcon from '@components/Icon/PlaceholderIcon';
 
-import useLazyAsset, {useMemoizedLazyAsset, useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
+import useLazyAsset, {useMemoizedLazyAsset, useMemoizedLazyExpensifyIcons, useMemoizedLazyExpensifyIconsWithLoadingState, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -409,6 +409,7 @@ describe('useMemoizedLazyExpensifyIcons', () => {
         // And: Icons should be immediately available (from cached chunk)
         expect(result.current.AddReaction).toBe(mockAsset);
         expect(result.current.Apple).toBe(mockAsset);
+        expect(Object.keys(result.current)).toEqual(['AddReaction', 'Apple']);
 
         // And: The async loader should NOT be called because chunk is already cached
         expect(mockLoadExpensifyIconsChunk).not.toHaveBeenCalled();
@@ -430,6 +431,126 @@ describe('useMemoizedLazyExpensifyIcons', () => {
         // Then the loaded asset is kept without restarting the loading effect.
         expect(result.current.AddReaction).toBe(mockAsset);
         expect(mockLoadExpensifyIconsChunk).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('useMemoizedLazyExpensifyIconsWithLoadingState', () => {
+    const mockLoadChunk = jest.mocked(loadExpensifyIconsChunk);
+
+    function buildChunk() {
+        const chunk = createMock<ExpensifyIconsChunk>({});
+        chunk.getExpensifyIcon = jest.fn(() => mockAsset);
+        chunk.AVAILABLE_EXPENSIFY_ICONS = ['Apple'];
+        return chunk;
+    }
+
+    beforeEach(() => {
+        mockGetExpensifyIconsChunk.mockReset();
+        mockLoadChunk.mockReset();
+        mockGetExpensifyIconsChunk.mockReturnValue(null);
+    });
+
+    it('returns cached icons as ready on the first render', () => {
+        // Given a chunk already loaded before the consumer mounts.
+        mockGetExpensifyIconsChunk.mockReturnValue(buildChunk());
+
+        // When the loading-aware hook mounts.
+        const {result} = renderHook(() => useMemoizedLazyExpensifyIconsWithLoadingState(['Apple']));
+
+        // Then opening a warm page does not require a loading frame.
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.icons.Apple).toBe(mockAsset);
+        expect(mockLoadChunk).not.toHaveBeenCalled();
+    });
+
+    it('reports loading until the chunk resolves', async () => {
+        // Given a cold chunk whose import has not finished.
+        let resolveChunk!: (chunk: ExpensifyIconsChunk) => void;
+        const pending = new Promise<ExpensifyIconsChunk>((resolve) => {
+            resolveChunk = resolve;
+        });
+        mockLoadChunk.mockReturnValue(pending);
+        const {result} = renderHook(() => useMemoizedLazyExpensifyIconsWithLoadingState(['Apple']));
+        expect(result.current.isLoading).toBe(true);
+        expect(result.current.icons.Apple).toBe(PlaceholderIcon);
+
+        // When the loader caches and resolves the imported chunk.
+        await act(async () => {
+            const chunk = buildChunk();
+            mockGetExpensifyIconsChunk.mockReturnValue(chunk);
+            resolveChunk(chunk);
+            await pending;
+        });
+
+        // Then content can render with actual icons instead of placeholders.
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.icons.Apple).toBe(mockAsset);
+    });
+
+    it('stops loading after a failed import', async () => {
+        // Given a chunk import that fails.
+        mockLoadChunk.mockRejectedValue(new Error('Chunk unavailable'));
+
+        // When the hook handles the rejected import.
+        const {result} = renderHook(() => useMemoizedLazyExpensifyIconsWithLoadingState(['Apple']));
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+        // Then the existing fallback remains instead of an indefinite loading state.
+        expect(result.current.icons.Apple).toBe(PlaceholderIcon);
+    });
+
+    it('makes concurrent consumers ready when their shared import resolves', async () => {
+        // Given two consumers joining the same pending chunk import.
+        let resolveChunk!: (chunk: ExpensifyIconsChunk) => void;
+        const pending = new Promise<ExpensifyIconsChunk>((resolve) => {
+            resolveChunk = resolve;
+        });
+        mockLoadChunk.mockReturnValue(pending);
+        const first = renderHook(() => useMemoizedLazyExpensifyIconsWithLoadingState(['Apple']));
+        const second = renderHook(() => useMemoizedLazyExpensifyIconsWithLoadingState(['Apple']));
+        expect(first.result.current.isLoading).toBe(true);
+        expect(second.result.current.isLoading).toBe(true);
+
+        // When the shared loader populates its cache and resolves for both instances.
+        await act(async () => {
+            const chunk = buildChunk();
+            mockGetExpensifyIconsChunk.mockReturnValue(chunk);
+            resolveChunk(chunk);
+            await pending;
+        });
+
+        // Then neither consumer remains behind a loading screen.
+        expect(first.result.current.isLoading).toBe(false);
+        expect(second.result.current.isLoading).toBe(false);
+        expect(first.result.current.icons.Apple).toBe(mockAsset);
+        expect(second.result.current.icons.Apple).toBe(mockAsset);
+    });
+
+    it.each(['resolve', 'reject'] as const)('ignores a chunk that settles after unmount: %s', async (outcome) => {
+        // Given a consumer that unmounts before its import settles.
+        let resolveChunk!: (chunk: ExpensifyIconsChunk) => void;
+        let rejectChunk!: (reason: Error) => void;
+        const pending = new Promise<ExpensifyIconsChunk>((resolve, reject) => {
+            resolveChunk = resolve;
+            rejectChunk = reject;
+        });
+        mockLoadChunk.mockReturnValue(pending);
+        const {unmount} = renderHook(() => useMemoizedLazyExpensifyIconsWithLoadingState(['Apple']));
+        const chunk = buildChunk();
+        unmount();
+
+        // When the old import finishes after its effect has been cleaned up.
+        await act(async () => {
+            if (outcome === 'resolve') {
+                resolveChunk(chunk);
+            } else {
+                rejectChunk(new Error('Chunk unavailable'));
+            }
+            await pending.catch(() => undefined);
+        });
+
+        // Then the abandoned consumer does not extract or install icons.
+        expect(chunk.getExpensifyIcon).not.toHaveBeenCalled();
     });
 });
 
@@ -490,6 +611,19 @@ describe('useMemoizedLazyIllustrations', () => {
 });
 
 describe.each([
+    {
+        hookName: 'useMemoizedLazyExpensifyIconsWithLoadingState',
+        firstName: 'AddReaction',
+        secondName: 'Apple',
+        mockCachedChunk: (assetsByName: Record<string, IconAsset>) => {
+            const mockChunk = createMock<ExpensifyIconsChunk>({});
+            mockChunk.getExpensifyIcon = jest.fn((name: ExpensifyIconName) => assetsByName[name]);
+            mockChunk.AVAILABLE_EXPENSIFY_ICONS = ['AddReaction', 'Apple'];
+            mockGetExpensifyIconsChunk.mockReturnValue(mockChunk);
+        },
+        useIcons: (shouldRequestSecondName: boolean): Record<string, IconAsset> =>
+            useMemoizedLazyExpensifyIconsWithLoadingState(shouldRequestSecondName ? ['AddReaction', 'Apple'] : ['AddReaction']).icons,
+    },
     {
         hookName: 'useMemoizedLazyExpensifyIcons',
         firstName: 'AddReaction',

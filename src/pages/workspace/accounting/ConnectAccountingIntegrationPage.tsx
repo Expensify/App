@@ -6,6 +6,7 @@ import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import ConnectionOrbitAnimation from '@components/ConnectionOrbitAnimation';
 import FixedFooter from '@components/FixedFooter';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import Header from '@components/Header';
 import Icon from '@components/Icon';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -13,10 +14,11 @@ import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import useEnvironment from '@hooks/useEnvironment';
-import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import {useMemoizedLazyExpensifyIconsWithLoadingState} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -72,7 +74,8 @@ function ConnectAccountingIntegrationPage({route, policy}: ConnectAccountingInte
     const {isBetaEnabled} = usePermissions();
     const {activeIntegration} = useAccountingState();
     const {startIntegrationFlow} = useAccountingActions();
-    const icons = useMemoizedLazyExpensifyIcons(['QBOSquare', 'IntuitSquare', 'XeroSquare', 'CertiniaSquare', 'Checkmark']);
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {icons, isLoading: isLoadingIcons} = useMemoizedLazyExpensifyIconsWithLoadingState(['QBOSquare', 'IntuitSquare', 'XeroSquare', 'CertiniaSquare', 'Checkmark']);
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
 
     const accountingIntegrations = getAvailableAccountingIntegrations(policy, isBetaEnabled);
@@ -129,67 +132,71 @@ function ConnectAccountingIntegrationPage({route, policy}: ConnectAccountingInte
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             shouldBeBlocked={!config}
         >
-            <ScreenWrapper
-                includeSafeAreaPaddingBottom
-                shouldEnableMaxHeight
-                testID={ConnectAccountingIntegrationPage.displayName}
-            >
-                <Header>
-                    <Header.BackButton onPress={() => Navigation.goBack()} />
-                    <Header.Title title={connectTitle} />
-                </Header>
-                <ScrollView contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5]}>
-                    {/* The design sits the content slightly above center, which reads as centered next to the footer buttons */}
-                    <View style={[styles.flexGrow1, styles.justifyContentCenter, styles.alignItemsCenter, styles.pb10]}>
-                        {!!config && <ConnectionOrbitAnimation integrationIcon={config.icon} />}
-                        <Text style={[styles.textHeadlineH1, styles.textAlignCenter, styles.mt7, styles.mb7]}>{connectTitle}</Text>
-                        <View
-                            style={styles.gap2}
-                            role={CONST.ROLE.LIST}
-                        >
-                            {FEATURES.map((feature) => (
-                                <View
-                                    key={feature}
-                                    style={[styles.flexRow, styles.alignItemsCenter]}
-                                    role={CONST.ROLE.LISTITEM}
-                                >
+            {isLoadingIcons ? (
+                <FullscreenLoadingIndicator shouldUseGoBackButton={shouldUseNarrowLayout} />
+            ) : (
+                <ScreenWrapper
+                    includeSafeAreaPaddingBottom
+                    shouldEnableMaxHeight
+                    testID={ConnectAccountingIntegrationPage.displayName}
+                >
+                    <Header>
+                        <Header.BackButton onPress={() => Navigation.goBack()} />
+                        <Header.Title title={connectTitle} />
+                    </Header>
+                    <ScrollView contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5]}>
+                        {/* The design sits the content slightly above center, which reads as centered next to the footer buttons */}
+                        <View style={[styles.flexGrow1, styles.justifyContentCenter, styles.alignItemsCenter, styles.pb10]}>
+                            {!!config && <ConnectionOrbitAnimation integrationIcon={config.icon} />}
+                            <Text style={[styles.textHeadlineH1, styles.textAlignCenter, styles.mt7, styles.mb7]}>{connectTitle}</Text>
+                            <View
+                                style={styles.gap2}
+                                role={CONST.ROLE.LIST}
+                            >
+                                {FEATURES.map((feature) => (
                                     <View
-                                        aria-hidden
-                                        importantForAccessibility="no-hide-descendants"
+                                        key={feature}
+                                        style={[styles.flexRow, styles.alignItemsCenter]}
+                                        role={CONST.ROLE.LISTITEM}
                                     >
-                                        <Icon
-                                            src={icons.Checkmark}
-                                            fill={theme.iconSuccessFill}
-                                            width={variables.iconSizeNormal}
-                                            height={variables.iconSizeNormal}
-                                        />
+                                        <View
+                                            aria-hidden
+                                            importantForAccessibility="no-hide-descendants"
+                                        >
+                                            <Icon
+                                                src={icons.Checkmark}
+                                                fill={theme.iconSuccessFill}
+                                                width={variables.iconSizeNormal}
+                                                height={variables.iconSizeNormal}
+                                            />
+                                        </View>
+                                        <Text style={styles.ml2}>{translate(feature)}</Text>
                                     </View>
-                                    <Text style={styles.ml2}>{translate(feature)}</Text>
-                                </View>
-                            ))}
+                                ))}
+                            </View>
                         </View>
-                    </View>
-                </ScrollView>
-                <FixedFooter style={[styles.mtAuto, styles.gap2]}>
-                    {!!config?.canConnectToSandbox && (
+                    </ScrollView>
+                    <FixedFooter style={[styles.mtAuto, styles.gap2]}>
+                        {!!config?.canConnectToSandbox && (
+                            <ButtonDisabledWhenOffline
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CONNECT_PAGE_CONNECT_SANDBOX}
+                                onPress={() => connect(true)}
+                                size={CONST.BUTTON_SIZE.LARGE}
+                            >
+                                <Button.Text>{translate('workspace.accounting.connectToSandbox')}</Button.Text>
+                            </ButtonDisabledWhenOffline>
+                        )}
                         <ButtonDisabledWhenOffline
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CONNECT_PAGE_CONNECT_SANDBOX}
-                            onPress={() => connect(true)}
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CONNECT_PAGE_CONNECT}
+                            onPress={() => connect(false)}
+                            variant={CONST.BUTTON_VARIANT.SUCCESS}
                             size={CONST.BUTTON_SIZE.LARGE}
                         >
-                            <Button.Text>{translate('workspace.accounting.connectToSandbox')}</Button.Text>
+                            <Button.Text>{config?.canConnectToSandbox ? translate('workspace.accounting.setup') : connectTitle}</Button.Text>
                         </ButtonDisabledWhenOffline>
-                    )}
-                    <ButtonDisabledWhenOffline
-                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CONNECT_PAGE_CONNECT}
-                        onPress={() => connect(false)}
-                        variant={CONST.BUTTON_VARIANT.SUCCESS}
-                        size={CONST.BUTTON_SIZE.LARGE}
-                    >
-                        <Button.Text>{config?.canConnectToSandbox ? translate('workspace.accounting.setup') : connectTitle}</Button.Text>
-                    </ButtonDisabledWhenOffline>
-                </FixedFooter>
-            </ScreenWrapper>
+                    </FixedFooter>
+                </ScreenWrapper>
+            )}
         </AccessOrNotFoundWrapper>
     );
 }

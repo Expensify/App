@@ -228,13 +228,19 @@ function useMemoizedLazyIllustrations<const TName extends readonly IllustrationN
     return useMemoizedLazyIllustrationsImpl(names) as Record<TName[number], IconAsset>;
 }
 
+type LazyExpensifyIconsResult<TName extends string = string> = {
+    icons: Record<TName, IconAsset>;
+    isLoading: boolean;
+};
+
 /**
  * Non-generic implementation so OXC's React Compiler can memoize the hook.
  * OXC bails on `const TName` / `TName[number]` type params inside hooks ("Unsupported declaration type for hoisting").
  */
-function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]): Record<string, IconAsset> {
+function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]): LazyExpensifyIconsResult {
     const cachedChunk = getExpensifyIconsChunk();
     const namesKey = names.join(',');
+    const [isLoading, setIsLoading] = useState(!cachedChunk);
 
     // Try to get cached chunk synchronously to avoid Promise microtask delay
     const [assets, setAssets] = useState<Record<string, IconAsset>>(() => {
@@ -267,6 +273,7 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
                     loaded[name] = chunk.getExpensifyIcon(name) ?? PlaceholderIcon;
                 }
                 setAssets(loaded);
+                setIsLoading(false);
             })
             .catch(() => {
                 if (!isMounted) {
@@ -278,6 +285,7 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
                     fallback[name] = PlaceholderIcon;
                 }
                 setAssets(fallback);
+                setIsLoading(false);
             });
 
         return () => {
@@ -292,7 +300,7 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
         // Names added after state was filled are read from the loaded chunk.
         icons[name] = resolveIconComponent(assets[name] ?? getCachedExpensifyIcon(name));
     }
-    return icons;
+    return {icons, isLoading: !cachedChunk && isLoading};
 }
 
 /**
@@ -303,8 +311,13 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
  * @returns Object with icon names as keys and IconAsset as values
  */
 function useMemoizedLazyExpensifyIcons<const TName extends readonly ExpensifyIconName[]>(names: TName): Record<TName[number], IconAsset> {
-    return useMemoizedLazyExpensifyIconsImpl(names) as Record<TName[number], IconAsset>;
+    return useMemoizedLazyExpensifyIconsImpl(names).icons as Record<TName[number], IconAsset>;
 }
 
-export {useMemoizedLazyAsset, useMemoizedLazyIllustrations, useMemoizedLazyExpensifyIcons};
+/** Loads Expensify icons and reports whether the initial chunk load is pending. */
+function useMemoizedLazyExpensifyIconsWithLoadingState<const TName extends readonly ExpensifyIconName[]>(names: TName): LazyExpensifyIconsResult<TName[number]> {
+    return useMemoizedLazyExpensifyIconsImpl(names);
+}
+
+export {useMemoizedLazyAsset, useMemoizedLazyIllustrations, useMemoizedLazyExpensifyIcons, useMemoizedLazyExpensifyIconsWithLoadingState};
 export default useLazyAsset;

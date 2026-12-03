@@ -264,6 +264,20 @@ jest.mock('../src/hooks/useLazyAsset.ts', () => ({
             // Use a value-based dependency to avoid returning a new object caused by reference changes on names
         }, [names.join(',')]),
     ),
+    useMemoizedLazyExpensifyIconsWithLoadingState: jest.fn((names: readonly string[]) =>
+        mockUseMemo(() => {
+            const icons: Record<string, unknown> = {};
+            for (const name of names) {
+                icons[name] = {
+                    src: `mock-${name}`,
+                    testID: `mock-expensify-icon-${name}`,
+                    height: 20,
+                    width: 20,
+                };
+            }
+            return {icons, isLoading: false};
+        }, [names.join(',')]),
+    ),
     default: jest.fn((importFn) =>
         mockUseMemo(() => {
             const mockAsset = {src: 'mock-icon', testID: 'mock-asset'};
