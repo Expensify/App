@@ -11,7 +11,16 @@ import Share from 'react-native-share';
 
 import type {FileDownload} from './types';
 
-import {appendTimeToFileName, getFileName, getFileType, isErrorResponseForFileDownload, showGeneralErrorAlert, showPermissionErrorAlert, showSuccessAlert} from './FileUtils';
+import {
+    appendTimeToFileName,
+    getFileName,
+    getFileType,
+    isErrorResponseForFileDownload,
+    readBlobAsBase64,
+    showGeneralErrorAlert,
+    showPermissionErrorAlert,
+    showSuccessAlert,
+} from './FileUtils';
 import saveLocalFileToGallery from './saveLocalFileToGallery';
 
 const isUserCancelled = (err: unknown) => {
@@ -58,7 +67,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             if (isErrorResponseForFileDownload(contentType, fileName)) {
                 throw new Error();
             }
-            return response.text();
+            return response.blob().then(readBlobAsBase64);
         })
         .then((fileData) => {
             const resolvedFileName = fileName ?? 'Expensify';
@@ -69,7 +78,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             const localPath = `${expensifyDir}/${finalFileName}`;
             return RNFS.mkdir(expensifyDir).then(() => {
                 return (
-                    RNFS.writeFile(localPath, fileData, 'utf8')
+                    RNFS.writeFile(localPath, fileData, 'base64')
                         // The share sheet lets the user save the file to the Files app. The staged copy is removed afterwards.
                         .then(() => Share.open({url: localPath, failOnCancel: false, saveToFiles: true}))
                         .then(() => RNFS.unlink(localPath))

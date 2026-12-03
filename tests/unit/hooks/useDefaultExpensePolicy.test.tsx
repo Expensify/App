@@ -183,7 +183,7 @@ describe('default workspace parity across flows', () => {
 
         // When the expense default, the moving-expense destination and the Create report default are resolved
         const {result} = renderHook(() => ({defaultExpensePolicy: useDefaultExpensePolicy(), policyForMovingExpenses: usePolicyForMovingExpenses()}), {wrapper: Wrapper});
-        await waitFor(() => expect(result.current.policyForMovingExpenses.arePoliciesLoaded).toBe(true));
+        await waitForBatchedUpdates();
         await waitForBatchedUpdates();
         const createReportDefault = getDefaultChatEnabledPolicySelection(policyCollection, USER_EMAIL, activePolicyID);
 

@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {renderHook} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -15,16 +15,6 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
-
-/**
- * Onyx resolves from the in-memory cache synchronously under Jest, so the real cold-start window can't be
- * reproduced by just rendering. Stub the loading check instead — it is the only thing the hydration guard reads.
- */
-let mockArePolicyResultsLoading = false;
-jest.mock('@src/types/utils/isLoadingOnyxValue', () => ({
-    __esModule: true,
-    default: (): boolean => mockArePolicyResultsLoading,
-}));
 
 const CURRENT_USER_LOGIN = 'member@example.com';
 const OTHER_MEMBER_LOGIN = 'someone@example.com';
@@ -58,31 +48,16 @@ describe('usePolicyForMovingExpenses', () => {
     });
 
     beforeEach(async () => {
-        mockArePolicyResultsLoading = false;
         await Onyx.clear();
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_LOGIN});
         await waitForBatchedUpdates();
     });
 
-    it('does not route to the upgrade path before the policy collection has loaded', async () => {
-        // Given Onyx has not finished reading the policy collection yet, so it reads back empty
-        mockArePolicyResultsLoading = true;
-
+    it('should route to the upgrade path when the user has no group workspace', async () => {
+        // Given the policy collection contains no group workspace for this user
         // When the hook runs
         const {result} = renderHook(() => usePolicyForMovingExpenses(), {wrapper: Wrapper});
         await waitForBatchedUpdates();
-
-        // Then it reports "I don't know yet" rather than claiming a real member has no workspace
-        expect(result.current.arePoliciesLoaded).toBe(false);
-        expect(result.current.shouldNavigateToUpgradePath).toBe(false);
-    });
-
-    it('routes to the upgrade path once the collection has loaded and the user genuinely has no workspace', async () => {
-        // Given the policy collection has loaded and contains no group workspace for this user
-        const {result} = renderHook(() => usePolicyForMovingExpenses(), {wrapper: Wrapper});
-
-        // When hydration completes
-        await waitFor(() => expect(result.current.arePoliciesLoaded).toBe(true));
 
         // Then the upgrade path is the correct answer
         expect(result.current.shouldNavigateToUpgradePath).toBe(true);
@@ -95,7 +70,7 @@ describe('usePolicyForMovingExpenses', () => {
 
         // When the hook resolves a policy for moving expenses
         const {result} = renderHook(() => usePolicyForMovingExpenses(), {wrapper: Wrapper});
-        await waitFor(() => expect(result.current.arePoliciesLoaded).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then that workspace is used and the user is not sent to the reports upgrade screen
         expect(result.current.policyForMovingExpensesID).toBe(POLICY_ID);
@@ -115,7 +90,7 @@ describe('usePolicyForMovingExpenses', () => {
 
         // When the hook resolves a policy for moving expenses
         const {result} = renderHook(() => usePolicyForMovingExpenses(), {wrapper: Wrapper});
-        await waitFor(() => expect(result.current.arePoliciesLoaded).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the workspace is used, as it is in every other flow, rather than treated as one the user was removed from
         expect(result.current.policyForMovingExpensesID).toBe(POLICY_ID);
@@ -131,7 +106,7 @@ describe('usePolicyForMovingExpenses', () => {
 
         // When the hook resolves a destination for that kind of expense
         const {result} = renderHook(() => usePolicyForMovingExpenses(isPerDiemRequest, isTimeRequest), {wrapper: Wrapper});
-        await waitFor(() => expect(result.current.arePoliciesLoaded).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the flow-specific filter still applies on top of the shared rule, so the workspace isn't picked
         expect(result.current.policyForMovingExpensesID).toBeUndefined();
@@ -147,7 +122,7 @@ describe('usePolicyForMovingExpenses', () => {
 
         // When the hook resolves a destination, preferring the expense's own workspace
         const {result} = renderHook(() => usePolicyForMovingExpenses(undefined, undefined, ARCHIVED_POLICY_ID), {wrapper: Wrapper});
-        await waitFor(() => expect(result.current.arePoliciesLoaded).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the archived workspace is skipped, because nothing new can be created on it, and the other one is used
         expect(result.current.policyForMovingExpensesID).toBe(POLICY_ID);

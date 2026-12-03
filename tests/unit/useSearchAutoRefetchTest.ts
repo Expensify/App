@@ -5,6 +5,7 @@ import useSearchAutoRefetch from '@hooks/useSearchAutoRefetch';
 import type {UseSearchAutoRefetch} from '@hooks/useSearchAutoRefetch';
 
 import {search} from '@libs/actions/Search';
+import {waitForSearchWriteRelease} from '@libs/pendingSearchWrite';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -40,6 +41,31 @@ jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline}))
 let mockIsInPreloadedTab = false;
 jest.mock('@hooks/useIsInPreloadedTab', () => jest.fn(() => mockIsInPreloadedTab));
 
+let mockIsSearchWriteHeld = false;
+let releaseMockSearchWrite: () => void = () => {};
+let mockSearchWriteRelease = Promise.resolve();
+jest.mock('@libs/pendingSearchWrite', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/pendingSearchWrite'),
+    isSearchWriteHeld: jest.fn(() => mockIsSearchWriteHeld),
+    waitForSearchWriteRelease: jest.fn(() => mockSearchWriteRelease),
+}));
+
+/** Holds a submit write until the returned function releases it, the way Search's write barrier does. */
+function holdSearchWrite() {
+    mockIsSearchWriteHeld = true;
+    mockSearchWriteRelease = new Promise((resolve) => {
+        releaseMockSearchWrite = resolve;
+    });
+    return async (onRelease?: () => void) => {
+        mockIsSearchWriteHeld = false;
+        await act(async () => {
+            releaseMockSearchWrite();
+            onRelease?.();
+            await mockSearchWriteRelease;
+        });
+    };
+}
+
 let mockIsClientTheLeader = true;
 jest.mock('@libs/ActiveClientManager', () => ({...jest.requireActual<Record<string, unknown>>('@libs/ActiveClientManager'), isClientTheLeader: jest.fn(() => mockIsClientTheLeader)}));
 
@@ -69,6 +95,8 @@ afterEach(async () => {
     mockIsInPreloadedTab = false;
     mockIsSearchTopmostFullScreenRoute = false;
     mockIsClientTheLeader = true;
+    mockIsSearchWriteHeld = false;
+    mockSearchWriteRelease = Promise.resolve();
 });
 
 /** Counts reads of the transaction's fields */
@@ -126,6 +154,7 @@ describe('useSearchAutoRefetch', () => {
         },
         searchKey: undefined,
         shouldCalculateTotals: false,
+        shouldCalculateFirstPageTotals: false,
         offset: 0,
     };
 
@@ -339,6 +368,53 @@ describe('useSearchAutoRefetch', () => {
         // Then Search requests the results again, because the footer total and row actions are computed by the server
         expect(search).toHaveBeenCalledTimes(1);
         expect(search).toHaveBeenCalledWith({queryJSON: baseProps.queryJSON, searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});
+    });
+
+    it('should wait for a pending submit write before refetching for an earlier write', async () => {
+        // Given Search already shows expense 1 while the write for a new expense is held
+        const transaction = createMock<Transaction>({transactionID: '1', amount: 100});
+        const {rerender} = renderWithResults({transactions_1: row('1')}, {transactions_1: transaction});
+        const releaseSearchWrite = holdSearchWrite();
+
+        // When an earlier write to expense 1 is noticed while the submit's write is still held
+        await signalTransactionWrite(['1']);
+
+        // Then Search leaves the earlier write for a later check instead of refetching during the hold.
+        expect(search).not.toHaveBeenCalled();
+
+        // When the test releases the hold and adds the new expense in the same `act()` call
+        await releaseSearchWrite(() => rerender({transactions: {transactions_1: transaction, transactions_2: createMock<Transaction>({transactionID: '2', amount: 300})}}));
+
+        // Then a single search covers both the earlier write and the new expense
+        expect(search).toHaveBeenCalledTimes(1);
+    });
+
+    it('should refetch for an earlier write when a pending submit is released without writing anything', async () => {
+        // Given Search showing expense 1 while a submit holds its write
+        renderWithResults({transactions_1: row('1')}, {transactions_1: createMock<Transaction>({transactionID: '1', amount: 100})});
+        const releaseSearchWrite = holdSearchWrite();
+
+        // When Search receives the earlier write signal and the hold ends without a new expense being written
+        await signalTransactionWrite(['1']);
+        expect(search).not.toHaveBeenCalled();
+        await releaseSearchWrite();
+
+        // Then Search runs a refetch for the earlier write even though no new expense changed the collection.
+        expect(search).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not wait for a pending submit write while Search is not focused', async () => {
+        // Given Search in the background while a submit holds its write
+        mockUseIsFocused.mockReturnValue(false);
+        renderWithResults({transactions_1: row('1')}, {transactions_1: createMock<Transaction>({transactionID: '1', amount: 100})});
+        holdSearchWrite();
+
+        // When an earlier write is noticed
+        await signalTransactionWrite(['1']);
+
+        // Then it does not wait for the release, because coming back into focus runs the check again anyway
+        expect(waitForSearchWriteRelease).not.toHaveBeenCalled();
+        expect(search).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -1009,6 +1085,166 @@ describe('useSearchAutoRefetch', () => {
             rerender(buildProps(memberWithUserID('NEW'), {}));
 
             // Then no search is sent, since nothing the results already show has changed
+            expect(search).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('Select all jobs', () => {
+        const BULK_ACTION_KEY = `${ONYXKEYS.COLLECTION.BULK_ACTION}job1` as const;
+
+        afterEach(async () => {
+            await Onyx.clear();
+        });
+
+        it('searches again when a Select all job finishes', async () => {
+            // Given Search is open while a Select all job runs
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            renderHook(() => useSearchAutoRefetch(baseProps));
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // When the job finishes
+            await Onyx.merge(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, total: 1, failedReportIDs: []});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the search runs again, since the job changed reports the results show
+            expect(search).toHaveBeenCalledWith({queryJSON: baseProps.queryJSON, searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});
+        });
+
+        it('searches again from the first page when a Select all job finishes after more pages loaded', async () => {
+            // Given Search is open on its third page while a Select all job runs
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            renderHook(() => useSearchAutoRefetch({...baseProps, offset: 100}));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the job finishes
+            await Onyx.merge(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, total: 1, failedReportIDs: []});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the search starts over, since the job can change reports on the pages already loaded
+            expect(search).toHaveBeenCalledWith(expect.objectContaining({offset: 0}));
+        });
+
+        it('works out totals for the first page when a Select all job finishes after more pages loaded', async () => {
+            // Given a saved search on its third page, where later pages skip totals but the first page gets them
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            renderHook(() => useSearchAutoRefetch({...baseProps, offset: 100, shouldCalculateTotals: false, shouldCalculateFirstPageTotals: true}));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the job finishes
+            await Onyx.merge(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, total: 1, failedReportIDs: []});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the first page is fetched with totals, so the footer keeps its count and total
+            expect(search).toHaveBeenCalledWith(expect.objectContaining({offset: 0, shouldCalculateTotals: true}));
+        });
+
+        it('does not search again for a Select all job that finished while its tab was preloaded', async () => {
+            // Given a preloaded Search tab while a Select all job runs
+            mockIsInPreloadedTab = true;
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            const {rerender} = renderHook(() => useSearchAutoRefetch(baseProps));
+            await waitForBatchedUpdatesWithAct();
+            await Onyx.merge(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, total: 1, failedReportIDs: []});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user opens the tab
+            mockIsInPreloadedTab = false;
+            rerender(baseProps);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is searched here, since opening the tab already refreshes its whole snapshot
+            expect(search).not.toHaveBeenCalled();
+        });
+
+        it('searches again when a running job is deleted after Concierge sends its summary', async () => {
+            // Given Search is open while a Select all job runs
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE, shouldSendFromConcierge: true});
+            renderHook(() => useSearchAutoRefetch(baseProps));
+            await waitForBatchedUpdatesWithAct();
+
+            // When its record is deleted before a finished state shows up
+            await Onyx.set(BULK_ACTION_KEY, null);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the search still runs again
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it('searches again once Search is back in focus when a Select all job finished while it was away', async () => {
+            // Given a Select all job running while the user is on another page
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            mockUseIsFocused.mockReturnValue(false);
+            const {rerender} = renderHook(() => useSearchAutoRefetch(baseProps));
+            await waitForBatchedUpdatesWithAct();
+            await Onyx.merge(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, total: 1, failedReportIDs: []});
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // When the user comes back to Search
+            mockUseIsFocused.mockReturnValue(true);
+            rerender(baseProps);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the search runs again, since the job changed reports the results show
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it('searches again once a search that was loading when a Select all job finished is done', async () => {
+            // Given a Select all job that finishes while a search is loading
+            const loadingProps = createMock<UseSearchAutoRefetch>({...baseProps, searchResults: {...baseProps.searchResults, search: {...baseProps.searchResults?.search, isLoading: true}}});
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {initialProps: loadingProps});
+            await waitForBatchedUpdatesWithAct();
+            await Onyx.merge(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, total: 1, failedReportIDs: []});
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // When that search finishes loading
+            rerender(baseProps);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the search runs again, since the loading one started before the job changed the reports
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it('waits for an expense refetch already sent before refreshing from the first page', async () => {
+            // Given Search on its third page while a Select all job runs, and an added expense that sends a refetch
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            const {initialProps, rerender} = renderWithResults({}, {transactions_1: row('1')}, {offset: 100});
+            await waitForBatchedUpdatesWithAct();
+            const transactions = {transactions_1: row('1'), transactions_2: row('2')};
+            rerender({transactions, previousTransactions: {transactions_1: row('1')}});
+            await waitForBatchedUpdatesWithAct();
+            expect(search).toHaveBeenCalledTimes(1);
+
+            // When the job finishes before that refetch's results arrive
+            await Onyx.merge(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, total: 1, failedReportIDs: []});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing else is sent until they do, and then the first page is fetched again
+            expect(search).toHaveBeenCalledTimes(1);
+            rerender({
+                transactions,
+                previousTransactions: transactions,
+                searchResults: createMock<NonNullable<UseSearchAutoRefetch['searchResults']>>({...initialProps.searchResults, data: {transactions_2: row('2')}}),
+            });
+            await waitForBatchedUpdatesWithAct();
+            expect(search).toHaveBeenCalledTimes(2);
+            expect(search).toHaveBeenLastCalledWith(expect.objectContaining({offset: 0}));
+        });
+
+        it('does not search again while the job is still running', async () => {
+            // Given Search is open while a Select all job runs
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            renderHook(() => useSearchAutoRefetch(baseProps));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user hands it to Concierge, which doesn't change its state
+            await Onyx.merge(BULK_ACTION_KEY, {shouldSendFromConcierge: true});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is searched yet
             expect(search).not.toHaveBeenCalled();
         });
     });
