@@ -40,8 +40,8 @@ type CommonSearchViewProps = {
 
     isMobileSelectionModeEnabled: boolean;
 
-    /** The column header element (undefined on narrow layouts). */
-    SearchTableHeader?: React.JSX.Element;
+    /** Renders the column header, with the content that leads its pinned group while pins hold (undefined on narrow layouts). */
+    renderSearchTableHeader?: (pinnedLeading: React.ReactNode) => React.JSX.Element;
 
     /** Whether a table header bar is shown above the list. */
     tableHeaderVisible: boolean;

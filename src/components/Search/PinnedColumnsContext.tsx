@@ -21,9 +21,6 @@ const PinnedColumnsContext = createContext<SearchColumnType[]>(NO_PINNED_COLUMNS
 /** Group background. Context, so rows don't pass it down. */
 const PinnedGroupBackgroundContext = createContext<ColorValue | undefined>(undefined);
 
-/** Header select-all checkbox, moved into the group while pins hold. */
-const PinnedHeaderLeadingContext = createContext<React.ReactNode>(null);
-
 type PinnedColumnsProviderProps = React.PropsWithChildren<{
     /** Shown left-pinned columns, in order. */
     leftPinned: SearchColumnType[];
@@ -132,18 +129,4 @@ function usePinnedGroupBackground(): ColorValue | undefined {
     return useContext(PinnedGroupBackgroundContext);
 }
 
-function usePinnedHeaderLeading(): React.ReactNode {
-    return useContext(PinnedHeaderLeadingContext);
-}
-
-export {
-    PinnedColumnsProvider,
-    PinnedGroupBackgroundContext,
-    PinnedHeaderLeadingContext,
-    useLeftPinnedColumns,
-    usePinnedColumnSplit,
-    usePinnedGroupBackground,
-    usePinnedHeaderLeading,
-    usePinnedLineStyle,
-    useShouldHoldPins,
-};
+export {PinnedColumnsProvider, PinnedGroupBackgroundContext, useLeftPinnedColumns, usePinnedColumnSplit, usePinnedGroupBackground, usePinnedLineStyle, useShouldHoldPins};

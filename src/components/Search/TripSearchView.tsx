@@ -38,7 +38,7 @@ function TripSearchView({
     isActionColumnWide,
     columnSizeOptions,
     isMobileSelectionModeEnabled,
-    SearchTableHeader: searchTableHeader,
+    renderSearchTableHeader,
     tableHeaderVisible,
     hasLoadedAllTransactions,
     newTransactions,
@@ -85,7 +85,7 @@ function TripSearchView({
     );
 
     const isSelectAllChecked = selectedItemsLength > 0 && selectedItemsLength === totalItems && hasLoadedAllTransactions;
-    const selectAllButtonVisible = canSelectMultiple && !searchTableHeader;
+    const selectAllButtonVisible = canSelectMultiple && !renderSearchTableHeader;
 
     return (
         <SearchListViewLayout
@@ -93,7 +93,7 @@ function TripSearchView({
             type={type}
             isActionColumnWide={isActionColumnWide}
             columnSizeOptions={columnSizeOptions}
-            isHeaderVisible={!!searchTableHeader}
+            isHeaderVisible={!!renderSearchTableHeader}
             dataKey={data}
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
@@ -110,7 +110,7 @@ function TripSearchView({
                     hasLoadedAllTransactions={hasLoadedAllTransactions}
                     selectAllButtonVisible={selectAllButtonVisible}
                     onAllCheckboxPress={toggleAll}
-                    SearchTableHeader={searchTableHeader}
+                    renderSearchTableHeader={renderSearchTableHeader}
                 />
             )}
             <BaseSearchList

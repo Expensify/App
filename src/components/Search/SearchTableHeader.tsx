@@ -747,6 +747,9 @@ type SearchTableHeaderProps = {
     /** True when the action column should render in its wider variant (e.g. tasks, deleted expenses). */
     isActionColumnWide?: boolean;
 
+    /** Leads the pinned group while pins hold. See `SortableTableHeader`. */
+    pinnedLeading?: React.ReactNode;
+
     /** Replaces each labelled column's heading. See `SortableTableHeader`. */
     children?: React.ReactNode;
 };
@@ -771,6 +774,7 @@ function SearchTableHeader({
     groupBy,
     isExpenseReportView,
     isActionColumnWide,
+    pinnedLeading,
     children,
 }: SearchTableHeaderProps) {
     const styles = useThemeStyles();
@@ -855,6 +859,7 @@ function SearchTableHeader({
             // Don't butt up against the 'select all' checkbox if present
             containerStyles={canSelectMultiple && !shouldHoldPins && [styles.pl3]}
             onSortPress={sortByColumn}
+            pinnedLeading={pinnedLeading}
         >
             {children}
         </SortableTableHeader>

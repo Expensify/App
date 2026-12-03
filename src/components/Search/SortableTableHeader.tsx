@@ -9,7 +9,7 @@ import {View} from 'react-native';
 
 import type {SearchColumnConfig, SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from './types';
 
-import {usePinnedColumnSplit, usePinnedHeaderLeading} from './PinnedColumnsContext';
+import {usePinnedColumnSplit} from './PinnedColumnsContext';
 import PinnedGroup from './PinnedGroup';
 import SortableTableHeading from './SortableTableHeading';
 
@@ -33,6 +33,9 @@ type SearchTableHeaderProps = {
     shouldRemoveTotalColumnFlex?: boolean;
     isActionColumnWide?: boolean;
     isDateColumnCreated?: boolean;
+
+    /** Leads the pinned group, e.g. the select-all checkbox. Passed only while pins hold, since the group exists only then. */
+    pinnedLeading?: React.ReactNode;
 
     /**
      * Replaces each heading that shows a label or an icon, reading the column from `useSortableColumn`.
@@ -61,11 +64,11 @@ function SortableTableHeader({
     taxAmountColumnSize,
     shouldRemoveTotalColumnFlex,
     isActionColumnWide,
+    pinnedLeading,
     children,
 }: SearchTableHeaderProps) {
     const styles = useThemeStyles();
     const shownColumns = columns.filter(({columnName}) => shouldShowColumn(columnName));
-    const pinnedHeaderLeading = usePinnedHeaderLeading();
     const columnStyleOptions = {
         isDateColumnWide: dateColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
         isDateColumnCreated,
@@ -84,7 +87,7 @@ function SortableTableHeader({
         columns: shownColumns,
         getColumnName: ({columnName}) => columnName,
         edgeInset: styles.listTableHeaderCompact.paddingHorizontal,
-        hasCheckbox: !!pinnedHeaderLeading,
+        hasCheckbox: !!pinnedLeading,
         columnStyleOptions,
     });
 
@@ -109,7 +112,7 @@ function SortableTableHeader({
                     edgeInset={styles.listTableHeaderCompact.paddingHorizontal}
                     style={[pinnedGroupFlexStyle, styles.tableTopLeftRadius]}
                 >
-                    {pinnedHeaderLeading}
+                    {pinnedLeading}
                     {pinnedColumns.map(renderHeading)}
                 </PinnedGroup>
                 {otherColumns.map(renderHeading)}

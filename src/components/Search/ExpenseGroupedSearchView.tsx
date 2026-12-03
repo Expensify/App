@@ -91,7 +91,7 @@ function ExpenseGroupedSearchView({
     isAttendeesEnabledForMovingPolicy,
     nonPersonalAndWorkspaceCards,
     isMobileSelectionModeEnabled,
-    SearchTableHeader: searchTableHeader,
+    renderSearchTableHeader,
     tableHeaderVisible,
     hasLoadedAllTransactions,
     newTransactions,
@@ -335,7 +335,7 @@ function ExpenseGroupedSearchView({
     };
 
     const isSelectAllChecked = selectedItemsLength > 0 && selectedItemsLength === totalItems && hasLoadedAllTransactions;
-    const selectAllButtonVisible = canSelectMultiple && !searchTableHeader;
+    const selectAllButtonVisible = canSelectMultiple && !renderSearchTableHeader;
 
     const selectionTopBar = tableHeaderVisible ? (
         <SelectionTopBar
@@ -348,7 +348,7 @@ function ExpenseGroupedSearchView({
             hasLoadedAllTransactions={hasLoadedAllTransactions}
             selectAllButtonVisible={selectAllButtonVisible}
             onAllCheckboxPress={toggleAll}
-            SearchTableHeader={searchTableHeader}
+            renderSearchTableHeader={renderSearchTableHeader}
         />
     ) : undefined;
 
@@ -358,7 +358,7 @@ function ExpenseGroupedSearchView({
             type={type}
             isActionColumnWide={isActionColumnWide}
             columnSizeOptions={columnSizeOptions}
-            isHeaderVisible={!!searchTableHeader}
+            isHeaderVisible={!!renderSearchTableHeader}
             dataKey={data}
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
