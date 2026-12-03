@@ -51,4 +51,3 @@ function getGroupShowMoreState({
 }
 
 export default getGroupShowMoreState;
-export type {GroupShowMoreState};
