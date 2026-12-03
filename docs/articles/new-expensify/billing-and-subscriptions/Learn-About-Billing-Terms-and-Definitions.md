@@ -2,7 +2,7 @@
 title: Learn About Billing Terms and Definitions
 description: Learn what common subscription billing terms mean in Expensify, including subscriptions, plans, members, billing receipts, payment methods, and annual subscription settings.
 keywords: [billing terms, billing glossary, subscription, billing receipt, active member, unique member, annual subscription, payment method]
-internalScope: Audience is Workspace owners. Explains the terminology used throughout subscription billing. Does not explain billing workflows, pricing calculations, or troubleshooting.
+internalScope: Audience is workspace owners. Explains the terminology used throughout subscription billing. Does not explain billing workflows, pricing calculations, or troubleshooting.
 retrievalIntent: What do the billing terms in Expensify mean
 contentType: topic
 platform: new
@@ -19,7 +19,7 @@ Most billing terminology is intended for workspace owners, since only workspace 
 
 ## What subscription terms mean
 
-A **subscription** is the billing arrangement for a workspace. It determines how Expensify charges for your workspace and is managed by the Workspace owner under **Settings > Workspaces > Workspace name > Subscription**.
+A **subscription** is the billing arrangement for a workspace. It determines how Expensify charges for your workspace and is managed by the workspace owner under **Account > Subscription** on web. On mobile, select your profile icon, then select **Subscription**.
 
 Every subscription includes both a **plan** and a **subscription type**.
 
@@ -51,19 +51,19 @@ An **active member** is a member who performed billable activity during the bill
 
 An **inactive member** is a member who belongs to a workspace but did not perform billable activity during the billing period.
 
-A **Workspace Admin** is a member who has permissions to manage the workspace settings.
+A **workspace admin** is a member who has permissions to manage the workspace settings.
 
-The **Workspace owner** is the Workspace Admin who is responsible for managing the workspace's subscription and payment card.
+The **workspace owner** is the workspace admin who is responsible for managing the workspace's subscription and payment card.
 
 ---
 
-## What Annual subscription terms mean
+## What annual subscription terms mean
 
-Some Annual subscription settings affect how your workspace is billed over time.
+Some annual subscription settings affect how your workspace is billed over time.
 
 **Subscription size** (sometimes called **seats**) is the number of members included in your annual commitment. You can increase your subscription size at any time, but you can't reduce it until your annual term ends.
 
-**Auto-renew** determines whether your Annual subscription automatically renews when the current subscription term expires.
+**Auto-renew** determines whether your annual subscription automatically renews when the current subscription term expires.
 
 **Auto-increase annual seats** automatically increases your subscription size if your member count exceeds your committed subscription size.
 
@@ -73,10 +73,10 @@ To learn more, see [Manage Annual Subscription Settings](/articles/new-expensify
 
 ## What payment terms mean
 
-The **payment card** is the credit card Expensify charges for your subscription. The Workspace owner can add and manage the payment card. 
+The **payment card** is the credit card Expensify charges for your subscription. The workspace owner can add and manage the payment card.
 
 An **Expensify Card discount** reduces your subscription cost based on eligible Expensify Card usage.
 
-**Expensify Card cashback credit** is cashback earned on eligible Expensify Card spend that has been applied to your subscription charges.
+**Expensify Card cash back credit** is cash back earned on eligible Expensify Card spend that has been applied to your subscription charges.
 
 To learn more about how these appear on your bill, see [Review Your Expensify Billing Receipt](/articles/new-expensify/billing-and-subscriptions/manage-your-subscription-and-billing/manage-billing/Review-Your-Expensify-Billing-Receipt).

@@ -20,9 +20,9 @@ Only the workspace owner can archive a workspace. You can archive a workspace at
 ## How to archive a workspace in Expensify Classic
 
 1. Select **Settings > Workspaces**.
-2. Select the cog icon next to the workspace you want to archive.
+2. Select the Settings icon next to the workspace you want to archive.
 3. Select **Archive**.
-4. Confirm that you want to archive the workspace.
+4. Review the confirmation message, then confirm that you want to archive the workspace.
 
 If the workspace has company cards, archiving unassigns all cards from members and permanently deletes any unsubmitted card expenses. If the workspace has Expensify Cards, archiving sets all Expensify Card limits to $0 and declines any new purchase attempts.
 
@@ -57,7 +57,7 @@ Archiving a workspace doesn't switch billing off. Expensify bills for report act
 Only the workspace owner sees the **Unarchive** option.
 
 1. Select **Settings > Workspaces**.
-2. Select the cog icon next to the archived workspace.
+2. Select the Settings icon next to the archived workspace.
 3. Select **Unarchive**.
 
 Expensify opens the **Workspaces** page in New Expensify with archived workspaces already filtered, so you can find and unarchive the workspace there. [Learn how to unarchive a workspace in New Expensify](/articles/new-expensify/workspaces/Archive-a-Workspace#how-to-unarchive-a-workspace).

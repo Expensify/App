@@ -22,8 +22,8 @@ Any workspace member, workspace admin, or auditor can leave a workspace they don
 ## How to leave a workspace
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces**.
-2. Select the three dots **(⋮)** next to the workspace you want to leave.
-3. Choose **Leave**.
+2. Select **More (⋮)** next to the workspace you want to leave.
+3. Select **Leave**.
 4. Select **Leave** again to confirm.
 
 ---
@@ -39,12 +39,12 @@ Any workspace member, workspace admin, or auditor can leave a workspace they don
 
 What happens to your responsibilities depends on your role:
 
-- **Technical Contact** – The workspace owner replaces you as the Technical Contact.
-- **Preferred exporter** – The workspace owner replaces you as the preferred exporter.
-- **Approver** – The workspace owner replaces you in the approval workflow. Reports waiting for your approval are also reassigned to the workspace owner.
-- **Workspace admin** – You are not replaced automatically. You can no longer manage the workspace's settings.
- - **Auditor** – You are not replaced automatically. You can no longer view the workspace's reports and settings.
-- **Member** – You are not replaced automatically. You can no longer submit expenses to the workspace.
+- **technical contact** – The workspace owner replaces you as the technical contact.
+- **preferred exporter** – The workspace owner replaces you as the preferred exporter.
+- **approver** – The workspace owner replaces you in the approval workflow. Reports waiting for your approval are also reassigned to the workspace owner.
+- **workspace admin** – You are not replaced automatically. You can no longer manage the workspace's settings.
+- **auditor** – You are not replaced automatically. You can no longer view the workspace's reports and settings.
+- **member** – You are not replaced automatically. You can no longer submit expenses to the workspace.
 
 ---
 

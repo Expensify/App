@@ -3,53 +3,55 @@ title: Export Expenses from the Expenses Page
 description: Learn how to efficiently filter and export expenses from the Expenses page
 ---
 
-# Export Expenses
+<a id="export-expenses"></a>
 
-The **Expenses** page allows you to efficiently manage and export your expenses. If you are an admin, you can also access expenses submitted by Workspace members. Use this page to filter and export expenses based on your specific needs.
+# Export Expenses from the Expenses Page
+
+The **Expenses** page allows you to efficiently manage and export your expenses. If you are an admin, you can also access expenses submitted by workspace members. Use this page to filter and export expenses based on your specific needs.
 
 ---
 
-# Filter Expenses for Export
+## Filter expenses for export
 
 Before exporting expenses, use filters to refine your search:
 
-1. Click the **Expenses** tab.
+1. Select the **Expenses** tab.
 2. Adjust the filters at the top of the page:
    - **Date Range** – Select a specific time frame.
    - **Merchant Name** – Find expenses from a particular vendor (partial searches work).
-   - **Workspace** – View expenses for a specific Group or Individual Workspace. Archived workspaces are still listed, with **(Archived)** after their name.
+   - **Workspace** – View expenses for a specific group or individual workspace. Archived workspaces are still listed, with **(Archived)** after their name.
    - **Categories** – Filter by category to refine your search.
    - **Tags** – Locate expenses based on assigned tags.
    - **Submitters** – Find expenses by employee or vendor.
    - **Personal Expenses** – Show expenses that have not yet been added to a report.
    - **Draft, Outstanding, Approved, Paid, Done** – View expenses at different reporting stages.
 
-**Note:** Some filters adjust dynamically based on your current selections. If results aren’t as expected, click **Reset** to clear all filters.
+**Note:** Some filters adjust dynamically based on your current selections. If results aren’t as expected, select **Reset** to clear all filters.
 
-**Mobile Users:** The Expensify Classic mobile app does not include a search bar or filters in the **Expenses** tab. To find an expense, you must manually scroll through the list, which is ordered chronologically with the most recent at the top.
+**On mobile:** Expensify Classic does not include a search field or filters in the **Expenses** tab. To find an expense, you must manually scroll through the list, which is ordered chronologically with the most recent at the top.
 
 ---
 
-# Export Expenses to CSV
+## Export expenses to CSV
 
 Once you’ve applied filters, export your expenses as needed:
 
 1. Select expenses using the checkboxes.
-2. Click **Export To** in the upper-right corner.
+2. Select **Export To**.
 3. Choose from:
    - **Default CSV** – Expensify’s standard template.
    - **Create new CSV export layout** – Customize your CSV format.
 
 ---
 
-# Print or Download an Expense Report
+## Print or download an expense report
 
 For additional documentation or sharing, you can print or download an expense report:
 
-1. Click the **Reports** tab.
+1. Select the **Reports** tab.
 2. Select the desired report.
-3. Click **Details** in the upper-right corner.
-4. Use the available icons to:
+3. Select **Details**.
+4. Select an icon:
    - **Print** – Generate a hard copy.
    - **Download** – Save as a PDF.
    - **Share** – Send via email or SMS.
@@ -60,11 +62,11 @@ For additional documentation or sharing, you can print or download an expense re
 
 ## Can I edit multiple expenses before exporting?
 
-Yes! Select multiple expenses and click **Edit Multiple** to make bulk changes before exporting.
+Yes! Select multiple expenses and select **Edit Multiple** to make bulk changes before exporting.
 
-## What submitter expenses can a Workspace Admin see?
+## What submitter expenses can a workspace admin see?
 
-A Workspace admin can view **Outstanding, Approved, and Paid** expenses if they were submitted under the Workspace they manage. Unreported expenses remain invisible until added to a report.
+A workspace admin can view **Outstanding**, **Approved**, and **Paid** expenses if they were submitted under the workspace they manage. Unreported expenses remain invisible until added to a report.
 
 Admins can edit **tags** and **categories**, but can only modify the amount, date, or merchant name if the report is **Outstanding**. Reports can be rejected back to the last approver to put them back in an outstanding state. For company card reconciliation, refer to [this article](https://help.expensify.com/articles/expensify-classic/bank-accounts-and-credit-cards/company-cards/Reconciliation).
 

@@ -17,7 +17,7 @@ If you no longer need a workspace, the workspace owner can archive it. Archiving
 
 Only the workspace owner can archive a workspace. You can archive a workspace at any time, on any plan, including a workspace on an annual subscription.
 
-To learn more about the workspace owner role, see [What is a Workspace Owner](/articles/new-expensify/billing-and-subscriptions/Learn-About-Billing-Permissions#what-is-a-workspace-owner).
+To learn more about the workspace owner role, see [What is a workspace owner](/articles/new-expensify/billing-and-subscriptions/Learn-About-Billing-Permissions#what-is-a-workspace-owner).
 
 ---
 
@@ -28,7 +28,7 @@ To learn more about the workspace owner role, see [What is a Workspace Owner](/a
 3. Select **Archive workspace**.
 4. Review the confirmation message, then select **Archive workspace**.
 
-You can also archive a workspace from inside it. Select **Workspaces > [workspace name]**, select **More**, then select **Archive workspace**.
+You can also archive a workspace from inside it. Select **Workspaces > [workspace name]**, select **More (⋮)**, then select **Archive workspace**.
 
 If the workspace has cards, the confirmation message explains what happens to them:
 
@@ -70,9 +70,9 @@ Billing owners, workspace admins, and auditors always see the **Workspace status
 
 When you select **More (⋮)** next to an archived workspace, the options depend on your role:
 
-- **Workspace owner:** **Go to workspace** and **Unarchive**
-- **Workspace admin:** **Go to workspace** and **Transfer owner**
-- **Auditor:** **Go to workspace**
+- **workspace owner:** **Go to workspace** and **Unarchive**
+- **workspace admin:** **Go to workspace** and **Transfer owner**
+- **auditor:** **Go to workspace**
 
 Selecting an archived workspace opens it in read-only mode. You can view every workspace setting, but you can't change anything.
 
@@ -88,7 +88,7 @@ Only the workspace owner can unarchive a workspace.
 4. Select **Unarchive**.
 5. In the **Unarchive workspace** window, select **Unarchive**.
 
-You can also unarchive a workspace from inside it. Select **Workspaces > [workspace name]**, select **More**, then select **Unarchive**.
+You can also unarchive a workspace from inside it. Select **Workspaces > [workspace name]**, select **More (⋮)**, then select **Unarchive**.
 
 After you unarchive a workspace, it's active and editable again, its reports are unarchived, and **(Archived)** is removed from its name.
 
@@ -100,7 +100,7 @@ Archiving a workspace doesn't switch billing off. Expensify bills for report act
 
 - **Pay-per-use subscription:** You're billed only for members who take billable activity that month. Activity from earlier in the month, before you archived the workspace, is still billed.
 - **Collect plan (billed per unique member):** Members of an archived workspace aren't billed unless they take a report action on it, such as exporting a report.
-- **Annual subscription:** The commitment continues through the end of the term, even if every workspace is archived. If you try to switch to pay-per-use before then, you'll see "You can’t downgrade during your annual subscription," with your subscription size and the date you can switch. To switch at the end of the term, disable auto-renew.
+- **Annual subscription:** The commitment continues through the end of the term, even if every workspace is archived. If you try to switch to pay-per-use before then, you'll see "You can’t downgrade during your annual subscription," with your subscription size and the date you can switch. To switch at the end of the term, disable **Auto-renew**.
 
 [Learn more about billing terms and definitions](/articles/new-expensify/billing-and-subscriptions/Learn-About-Billing-Terms-and-Definitions).
 

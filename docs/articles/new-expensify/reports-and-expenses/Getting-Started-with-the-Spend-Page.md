@@ -4,11 +4,15 @@ description: Learn how to use the Spend page in New Expensify to view, filter, a
 keywords: [New Expensify, Spend page, report preview, report table, filters, advanced filters, smart suggestions, expense management, add expenses, bulk actions, date range, search, expenses missing, Spend navigation, inline editing, edit expense inline, filter popover, apply filters, reset filters, total spend, total spend currency, change currency, currency converter, multi-currency total, sort by amount, Amount column, sort amount column, negative amount, credit, refund, negative expense sorting, selected total, total spend negative, shift click, select range of expenses, shift+click, select a range, select multiple expenses at once]
 ---
 
-The Spend page in New Expensify gives you a full list of your reports and related expenses. From the Spend page you can explore, filter, and export your expense data.
+# Getting Started with the Spend Page
+
+The **Spend** page in New Expensify gives you a full list of your reports and related expenses. From the **Spend** page you can explore, filter, and export your expense data.
 
 ---
 
-# Report Previews
+<a id="report-previews"></a>
+
+## How to use report previews
 
 Report previews are summaries shown directly in your workspace chat in the **Inbox**. They let you quickly check a report’s status without opening it.
 
@@ -18,28 +22,32 @@ Report previews are summaries shown directly in your workspace chat in the **Inb
 - **Workspace admins** can approve and pay reports, as well as reject and hold reports.
 
 ## What report previews show
-- Report title and status (e.g., Approved, Paid)  
+- Report title and status (e.g., **Approved**, **Paid**)
 - Up to 10 expense previews with:
   - Date and category
   - Merchant or description
   - Receipt thumbnail  
 - Carousel navigation  
 - **+X more** link if there are over 10 expenses  
-- Action button: Submit, Approve, Pay, etc., depending on the role
+- Action button: **Submit**, **Approve**, **Pay**, etc., depending on the role
 
 ## How report previews update
 
-  - Updates in **real time** as expenses are added.
+   - Updates in realtime as expenses are added.
   - If a report is deleted, the preview is removed.
   - Comments on a report create a **Comments** section within the preview, and the layout will adjust to include room for the discussion.
 
 ---
 
-# Report Tables
+<a id="report-tables"></a>
 
-The **Report table** is the list view inside a report. It works like a built-in spreadsheet for all expenses on that report.
+## How to use report tables
 
-## Table structure and fields
+The report table is the list view inside a report. It works like a built-in spreadsheet for all expenses on that report.
+
+<a id="table-structure-and-fields"></a>
+
+## What fields appear in the report table
 Each row represents an expense and includes:
 - Merchant name
 - Date
@@ -50,9 +58,9 @@ Each row represents an expense and includes:
 
 ## What you can do in the report table
 - **Select an expense** to view or edit it in the right-hand panel  
-- **Edit a cell directly:** Hover over **date**, **merchant**, **description**, **category**, **tag**, or **amount** and select the edit icon to edit the value inline without opening the expense details. 
+- **Edit a cell directly:** Hover over **Date**, **Merchant**, **Description**, **Category**, **Tag**, or **Amount** and select the Edit icon to edit the value inline without opening the expense details.
 - **Select multiple expenses** using checkboxes, then apply bulk actions such as:
-  - **Move to another report:** When you need to have multiple reports or need to break up expenses across multiple weeks or months.
+   - **Move to report:** When you need to have multiple reports or need to break up expenses across multiple weeks or months.
   - **Download:** For exporting to a CSV file for analysis or to share with your accountant.
   - **Hold:** Use this when you need to temporarily pause the approval of an expense until all required information is provided.
   - **Delete:** To remove expenses from the expense report.
@@ -64,12 +72,12 @@ Each row represents an expense and includes:
 **From the report table**
 
 1. Select the expense(s) using checkboxes.
-2. On the selection bar, choose **More**.
+2. From the selection bar, select **More (⋮)**.
 3. Select **Move to report**.
 4. In the right-hand panel, select from the following options:
-   - Create report
+   - **Create report**
    - An existing draft or submitted report
-   - Remove from report 
+   - **Remove from report**
 5. The expenses are moved. A system message records the move when you move an expense into a submitted report or select **Remove from report**. Moving an expense into a draft report does not add a system message.
 
 **From the expense details**
@@ -77,15 +85,15 @@ Each row represents an expense and includes:
 1. Select the expense to edit it in the right-hand panel.
 2. Select **Move to report**.
 3. In the right-hand panel, select from the following options:
-   - Create report
+   - **Create report**
    - An existing draft or submitted report
-   - Remove from report 
+   - **Remove from report**
 4. The expense is moved. A system message records the move when you move an expense into a submitted report or select **Remove from report**. Moving an expense into a draft report does not add a system message.
 
 ## How to add a new expense to the table
 - The expense appears in the table.  
 - Its row is briefly highlighted as new.  
-- Once added, the **Submit** button appears in the header (replacing **Add expense**, which moves to the **More** menu).
+- Once added, the **Submit** button appears in the header (replacing **Add expense**, which moves to the **More (⋮)** menu).
 
 ---
 
@@ -146,20 +154,22 @@ On mobile, or in a narrow browser window, the column headers aren't shown, so so
 
 The **Amount** column is only sortable when your results are shown as a table. When you group your results, this column reads **Total** instead of **Amount**.
 
-## How to select a range of expenses with Shift+click on the Spend page
+<a id="how-to-select-a-range-of-expenses-with-shiftclick-on-the-spend-page"></a>
+
+## How to select a range of expenses while holding Shift on the Spend page
 
 Web:
 
 1. On the **Spend** page, open a list of expenses or reports, such as **Expenses** or **Reports**, or open a report to see its list of expenses.
-2. Click the checkbox next to the first item you want to select.
-3. Hold **Shift** and click the checkbox next to the last item.
+2. Select the checkbox next to the first item you want to select.
+3. Hold **Shift** and select the checkbox next to the last item.
 
-Everything between the two checkboxes is selected. To adjust the range, hold **Shift** and click a different checkbox.
+Everything between the two checkboxes is selected. To adjust the range, hold **Shift** and select a different checkbox.
 
 - Group header checkboxes and the **Select all** checkbox work as usual, even while you hold **Shift**. They don't select a range.
-- After you check a group's header, Shift+click the checkbox of an expense in that group to keep only the expenses from the top of the group down to that one.
-- After you check **Select all**, or choose **Select all on this page**, Shift+click a row's checkbox to keep only the rows from the top of the list down to that one. Groups that are collapsed stay selected.
-- When there are more results than fit on the page, the **Select all** checkbox opens a menu. If you choose **Select all** there, every matching item is selected, and Shift+click doesn't narrow that selection.
+- After you select a group's header checkbox, hold **Shift** and select the checkbox of an expense in that group to keep only the expenses from the top of the group down to that one.
+- After you select **Select all** or **Select all on this page**, hold **Shift** and select a row's checkbox to keep only the rows from the top of the list down to that one. Groups that are collapsed stay selected.
+- When there are more results than fit on the page, the **Select all** checkbox opens a menu. If you select **Select all** there, every matching item is selected, and holding **Shift** while selecting a checkbox doesn't narrow that selection.
 - When your results are grouped, a range only includes expenses in groups that are expanded.
 - In **Reports**, a range selects whole reports. To select a range of expenses inside a report, open the report.
 - Items that can't be selected, such as expenses being deleted, are skipped.
@@ -177,7 +187,9 @@ A -$4,000 credit therefore sorts below a $10 expense rather than next to a $4,00
 
 ---
 
-# Filters
+<a id="filters"></a>
+
+## How to filter expenses and reports
 
 ## How to apply filters in New Expensify
 
@@ -185,7 +197,7 @@ On web:
 
 1. In the navigation tabs on the left, select **Spend**.
 2. Select **Filters**.
-3. Select **Type** and choose **Expense**, **Expense Report**, **Chat**, **Invoice**, **Trip**, or **Task**.
+3. Select **Type** and choose **Expense**, **Expense report**, **Chat**, **Invoice**, **Trip**, or **Task**.
 4. Select the filters you want to apply. Available filters vary based on the selected **Type**.
 
 Selected filter values are applied to the list immediately.
@@ -194,7 +206,7 @@ On mobile:
 
 1. In the navigation tabs on the bottom, select **Spend**. 
 2. Select the **Filters** icon next to the search field. 
-3. Select **Type** and choose **Expense**, **Expense Report**, **Chat**, **Invoice**, **Trip**, or **Task**.
+3. Select **Type** and choose **Expense**, **Expense report**, **Chat**, **Invoice**, **Trip**, or **Task**.
 4. Select **Save**.
 5. Select the filters you want to apply. Available filters vary based on the selected **Type**.
 6. Select **Save** after selecting each filter.
@@ -206,7 +218,7 @@ For more advanced filtering, you can enter search operators directly into the se
 
 1. Apply filters to view only the results that match your criteria.
 2. Once filters are applied:
-   - The list updates in real time  
+   - The list updates in realtime
    - The **Select all** option applies *only* to the filtered results—not everything
 
 You can also combine filters with a keyword search for even more precision. For example, searching **"Uber in March"** will show only Uber rides from March.
@@ -221,7 +233,7 @@ Reports from archived workspaces appear only when you search for them or filter 
 
 ## How to export from the Spend page
 
-The **Current view** option within the **Export** menu lets you download a CSV of exactly what you're currently seeing on the Spend page—your active filters, column configuration, and ordering are all preserved. The exported file is named `Expensify_<current_view>_<unique id>.csv`. Once you initiate the export, you can choose to wait for the download to finish or have **Concierge** send it to you once it's ready.
+The **Current view** option within the **Export** menu lets you download a CSV of exactly what you're currently seeing on the **Spend** page—your active filters, column configuration, and ordering are all preserved. The exported file is named `Expensify_<current_view>_<unique id>.csv`. Once you initiate the export, you can choose to wait for the download to finish or have **Concierge** send it to you once it's ready.
 
 Reports from archived workspaces export with the archived workspace name, not a blank workspace name.
 
@@ -229,21 +241,21 @@ For more detail on every export method, see [how to export from the Spend page](
 
 ---
 
-# Smart Suggestions
+<a id="smart-suggestions"></a>
 
-## How to use Smart Suggestions
+## How to use smart suggestions
 
 Smart suggestions recommend the next best action based on your activity.
 
-## Where Smart Suggestions appear
+## Where smart suggestions appear
 
 - **SelfDM**: Suggests unreported expenses to add to a report.
 - **Empty draft reports**: Prompts you to add recent unreported expenses.
 - **Global create/quick actions**: Suggests creating a report if you frequently submit grouped expenses.
 
-## How Smart Suggestions help you report faster
+## How smart suggestions help you report faster
 
-If you create a draft report and have unreported expenses in your SelfDM, a prompt may appear to add those expenses quickly. Smart Suggestions also: 
+If you create a draft report and have unreported expenses in your self-DM, a prompt may appear to add those expenses quickly. Smart suggestions also:
 
 - Reduce manual effort  
 - Encourage on-time reporting  
@@ -254,21 +266,21 @@ If you create a draft report and have unreported expenses in your SelfDM, a prom
 # FAQ
 
 ## Can I export reports from the Spend page?
-Yes! Choose the **Current view** option within the **Export** menu to download a CSV of exactly what you're seeing—your active filters, columns, and ordering are all preserved. You can also use a template-based export for a standard set of columns. Learn more about [exporting from the Spend page](/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses).
+Yes! Select **Current view** within the **Export** menu to download a CSV of exactly what you're seeing—your active filters, columns, and ordering are all preserved. You can also use a template-based export for a standard set of columns. Learn more about [exporting from the Spend page](/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses).
 
 ## Where did the Insights on the Spend page go?
-The **Spend over time**, **Top categories**, **Top merchants**, and **Top spenders** charts moved from the **Insights** section of the Spend page to the **Insights** page. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights** to see them. For more details about insights, see [Learn About Insights](/articles/new-expensify/insights/Learn-About-Insights).
+The **Spend over time**, **Top categories**, **Top merchants**, and **Top spenders** charts moved from the **Insights** section of the **Spend** page to the **Insights** page. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights** to see them. For more details about insights, see [Learn About Insights](/articles/new-expensify/insights/Learn-About-Insights).
 
-Violation insights also moved from Spend to **Insights > Compliance**, available to workspace admins and auditors on Control workspaces. [Learn how to view Compliance insights](/articles/new-expensify/insights/Explore-Compliance-Insight).
+Violation insights also moved from **Spend** to **Insights > Compliance**, available to workspace admins and auditors on Control workspaces. [Learn how to view compliance insights](/articles/new-expensify/insights/Explore-Compliance-Insight).
 
 ## Do smart suggestions work on mobile?
-Yes, smart suggestions also appear in the mobile Inbox and draft reports.
+Yes, smart suggestions also appear in the **Inbox** and draft reports on mobile.
 
 ## When do report previews update?
-Previews update **in real time** as expenses are added or removed. Deleted reports are removed from the chat preview.
+Previews update in realtime as expenses are added or removed. Deleted reports are removed from the chat preview.
 
 ## Can someone comment on a report?
-Yes. When someone comments, a Comments section appears in the preview, and the layout adjusts to accommodate the discussion.
+Yes. When someone comments, a **Comments** section appears in the preview, and the layout adjusts to accommodate the discussion.
 
 ## Why can't I change the total spend currency?
 The currency picker is only disabled in two cases: when you're offline, or while the totals are still loading. Both happen because converting the total requires a refresh from Expensify. Reconnect or wait for the totals to finish loading to enable it.
