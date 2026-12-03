@@ -108,6 +108,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
         };
 
         jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            isSingleExpenseTableView: false,
             iouTransactionID: transactionID,
             requestParentReportAction: iouAction,
             transactionThreadReportID,
@@ -179,6 +180,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
         const transaction = {...createRandomTransaction(Number(transactionID)), transactionID, reportID: invoiceReportID, comment: {originalTransactionID: '35'}};
 
         jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            isSingleExpenseTableView: false,
             iouTransactionID: transactionID,
             requestParentReportAction: iouAction,
             transactionThreadReportID: undefined,
