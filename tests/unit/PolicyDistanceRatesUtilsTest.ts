@@ -11,12 +11,15 @@ import {
     getGovernmentRateCountryForCurrency,
     getGovernmentRateCountryPhraseTranslationKey,
     getGovernmentRateSeries,
+    getGovernmentRateNote,
     getNoGovernmentRateNote,
+    hasGovernmentRateNote,
     hasGovernmentRateForCurrency,
     isCurrencySupportedForAutoUpdate,
     isGovernmentRateCountry,
     isGovernmentRateUnmodified,
     isMapOrGPSRequired,
+    validateRateValue,
     validateTaxClaimableValue,
 } from '@libs/PolicyDistanceRatesUtils';
 
@@ -28,6 +31,41 @@ import createRandomPolicy from '../utils/collections/policies';
 import {translateLocal} from '../utils/TestHelper';
 
 describe('PolicyDistanceRatesUtils', () => {
+    describe('validateRateValue', () => {
+        const toLocaleDigit = (digit: string) => digit;
+        const validate = (rate: string) => validateRateValue({rate, startDate: '', endDate: ''}, toLocaleDigit, translateLocal).rate;
+
+        it('should allow a rate of 0', () => {
+            // Given a distance rate value of exactly 0
+            // When validateRateValue checks it
+            // Then no error is returned, since workspaces can now use a $0 distance rate
+            expect(validate('0')).toBeUndefined();
+            expect(validate('0.00')).toBeUndefined();
+        });
+
+        it('should allow a positive rate', () => {
+            // Given a positive distance rate value
+            // When validateRateValue checks it
+            // Then no error is returned
+            expect(validate('0.725')).toBeUndefined();
+        });
+
+        it('should reject a negative rate', () => {
+            // Given a negative distance rate value
+            // When validateRateValue checks it
+            // Then the "can't be negative" error is returned, since only negative rates are invalid now
+            expect(validate('-1')).toBe(translateLocal('common.error.lowRateError'));
+        });
+
+        it('should reject a value that is not a number', () => {
+            // Given a rate value that isn't a number
+            // When validateRateValue checks it
+            // Then the invalid-rate error is returned
+            expect(validate('.')).toBe(translateLocal('common.error.invalidRateError'));
+            expect(validate('abc')).toBe(translateLocal('common.error.invalidRateError'));
+        });
+    });
+
     describe('validateTaxClaimableValue', () => {
         it('should return an error when taxClaimableValue is equal to tax rate', () => {
             // Given a tax claimable value inserted for a distance rate
@@ -482,8 +520,18 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(getDistanceRateValueError('abc', toLocaleDigit)).toBe(CONST.INPUT_VALIDATION_ERRORS.INVALID);
         });
 
-        it('should return tooLow when the rate is zero or negative', () => {
-            expect(getDistanceRateValueError('0', toLocaleDigit)).toBe(CONST.INPUT_VALIDATION_ERRORS.TOO_LOW);
+        it('should accept a rate of 0', () => {
+            // Given a distance rate value of exactly 0
+            // When getDistanceRateValueError checks it
+            // Then no error is returned, since workspaces can now use a $0 distance rate
+            expect(getDistanceRateValueError('0', toLocaleDigit)).toBeUndefined();
+            expect(getDistanceRateValueError('0.00', toLocaleDigit)).toBeUndefined();
+        });
+
+        it('should return tooLow when the rate is negative', () => {
+            // Given a negative distance rate value
+            // When getDistanceRateValueError checks it
+            // Then the tooLow validation error is returned, since only negative rates are invalid now
             expect(getDistanceRateValueError('-1', toLocaleDigit)).toBe(CONST.INPUT_VALIDATION_ERRORS.TOO_LOW);
         });
 
@@ -633,6 +681,41 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(getNoGovernmentRateNote(translateLocal, 'FR')).toBe(translateLocal('workspace.distanceRates.addRatePage.noGovernmentRateNotes.FR'));
             expect(getNoGovernmentRateNote(translateLocal, 'IE')).toBe(translateLocal('workspace.distanceRates.addRatePage.noGovernmentRateForCountry', translateLocal('allCountries.IE')));
             expect(getNoGovernmentRateNote(translateLocal, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.noGovernmentRateForOtherCountry'));
+        });
+    });
+
+    describe('getGovernmentRateNote', () => {
+        const belgiumRate: GovernmentMileageRate = {sourceRateID: 'BE_2026-07-01', currency: 'EUR', name: '2026 Belgium', rate: 43.69, startDate: '2026-07-01'};
+        const swedenRate: GovernmentMileageRate = {sourceRateID: 'SE_2026-01-01', currency: 'SEK', name: '2026 Sweden', rate: 250, startDate: '2026-01-01'};
+
+        it('shows a fixed note for countries whose rules do not depend on the rate', () => {
+            // Given a country with a fixed note, before its rate has loaded
+            // When we build the note
+            // Then the note is shown without waiting for the rate
+            expect(hasGovernmentRateNote('NO')).toBe(true);
+            expect(getGovernmentRateNote(translateLocal, 'NO', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.NO'));
+        });
+
+        it('builds the Belgium and Sweden notes from the rate once it loads', () => {
+            // Given Belgium and Sweden, whose notes quote the published rate
+            // When we build the notes before and after the rate loads
+            // Then they wait for the rate, then show its start date and its amount per Swedish mil
+            expect(hasGovernmentRateNote('BE')).toBe(true);
+            expect(hasGovernmentRateNote('SE')).toBe(true);
+            expect(getGovernmentRateNote(translateLocal, 'BE', undefined, undefined)).toBeUndefined();
+            expect(getGovernmentRateNote(translateLocal, 'SE', undefined, undefined)).toBeUndefined();
+            expect(getGovernmentRateNote(translateLocal, 'BE', belgiumRate, undefined)).toBe(
+                translateLocal('workspace.distanceRates.addRatePage.governmentRateIndexedQuarterly', 'July 1, 2026'),
+            );
+            expect(getGovernmentRateNote(translateLocal, 'SE', swedenRate, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRatePerSwedishMil', 'SEK 25.00'));
+        });
+
+        it('has no note for countries whose rate needs no explanation', () => {
+            // Given a country the summary shows only the unit line for
+            // When we check for a note
+            // Then there is none, so no loading line is shown either
+            expect(hasGovernmentRateNote('US')).toBe(false);
+            expect(getGovernmentRateNote(translateLocal, 'US', undefined, undefined)).toBeUndefined();
         });
     });
 });

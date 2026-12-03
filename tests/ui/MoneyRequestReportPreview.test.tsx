@@ -772,6 +772,119 @@ describe('MoneyRequestReportPreview', () => {
             expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID}));
         });
 
+        describe('sends the guided setup state with the report actions fetch', () => {
+            const setOnboarding = async (onboarding: OnyxMergeInput<typeof ONYXKEYS.NVP_ONBOARDING>) => {
+                await act(async () => {
+                    await Onyx.set(ONYXKEYS.NVP_ONBOARDING, onboarding);
+                    await waitForBatchedUpdatesWithAct();
+                });
+            };
+
+            // Cache-clear shape where each transaction still carries its thread, so the press opens the thread and fetches the report actions alongside it.
+            const mockTransactionsWithThreads = () => {
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+                mockUseReportTransactionsCollection.mockImplementation(() =>
+                    toCollectionDataSet(
+                        ONYXKEYS.COLLECTION.TRANSACTION,
+                        [
+                            {...mockTransaction, transactionThreadReportID: `thread_${mockTransaction.transactionID}`},
+                            {...mockTransaction, transactionID: mockSecondTransactionID, transactionThreadReportID: `thread_${mockSecondTransactionID}`},
+                        ],
+                        (transaction) => transaction.transactionID,
+                    ),
+                );
+            };
+
+            beforeEach(() => {
+                mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            });
+
+            it('passes a pending guided setup when the thread is known, so the fetch still carries the onboarding data', async () => {
+                // Given a user who hasn't finished the guided setup, and an expense whose thread is known but whose report actions are not loaded
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                mockTransactionsWithThreads();
+                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then openReport gets the completion state read at press time, not from a module-level Onyx subscription
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: false}));
+            });
+
+            it('passes a completed guided setup when the thread is known, so the fetch adds no onboarding data', async () => {
+                // Given a user who finished the guided setup, and an expense whose thread is known but whose report actions are not loaded
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                mockTransactionsWithThreads();
+                await setOnboarding({hasCompletedGuidedSetupFlow: true});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then openReport is told the setup is complete, so opening the expense doesn't post the guided setup again
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: true}));
+            });
+
+            it('passes a pending guided setup when the press waits for the report actions to load', async () => {
+                // Given a user who hasn't finished the guided setup, and an expense whose thread can't be resolved until the report actions load
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then the fetch the press waits on carries the completion state too
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: false}));
+            });
+
+            it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', async () => {
+                // Given an onboarding NVP without the completion flag
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+                await setOnboarding({});
+
+                // When they press an expense whose report actions are not loaded
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: undefined}));
+            });
+
+            it('does not read the onboarding NVP when the report actions are already loaded', async () => {
+                // Given an expense whose report actions are already cached, so the press has nothing to fetch
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(getIOUActionForReportID);
+                const onyxGetSpy = jest.spyOn(Onyx, 'get');
+                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then the press doesn't wait on an onboarding read whose value only the fetch would use
+                expect(onyxGetSpy).not.toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING);
+            });
+
+            it('does not fetch the report actions while offline', async () => {
+                // Given a user who hasn't finished the guided setup and is offline, with an expense whose report actions are not loaded
+                mockUseNetwork.mockReturnValue({isOffline: true});
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then nothing is fetched, so no guided setup data is queued while offline
+                expect(openReportSpy).not.toHaveBeenCalled();
+            });
+        });
+
         it('does not let a deferred press hijack an explicit "View" of the report', async () => {
             mockResponsiveLayoutOverride = narrowResponsiveLayout;
             jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
