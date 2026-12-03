@@ -467,7 +467,12 @@ function setWorkspaceTagEnabled(
     API.write(WRITE_COMMANDS.SET_POLICY_TAGS_ENABLED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
-function deletePolicyTags(policyData: PolicyData, tagsToDelete: string[], isVendorMatchingBetaEnabled: boolean | undefined) {
+function deletePolicyTags(
+    policyData: PolicyData,
+    tagsToDelete: string[],
+    isVendorMatchingBetaEnabled: boolean | undefined,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const policyID = policyData.policy?.id;
     const policyTag = PolicyUtils.getTagLists(policyData.tags)?.at(0);
 
@@ -538,9 +543,10 @@ function deletePolicyTags(policyData: PolicyData, tagsToDelete: string[], isVend
     const parameters = {
         policyID,
         tags: JSON.stringify(tagsToDelete),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.DELETE_POLICY_TAGS, parameters, onyxData);
+    API.write(WRITE_COMMANDS.DELETE_POLICY_TAGS, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 type ClearPolicyTagErrorsProps = {
@@ -763,7 +769,7 @@ function buildPolicyTagsEnabledData(policyTags: PolicyTagLists, enabled: boolean
     return Object.fromEntries(
         Object.entries(policyTags).map(([listName, tagList]): [string, Partial<PolicyTagList>] => [
             listName,
-            {tags: Object.fromEntries(Object.entries(tagList.tags).map(([tagName, tag]): [string, PolicyTag] => [tagName, {...tag, enabled}]))},
+            {tags: Object.fromEntries(Object.entries(tagList.tags ?? {}).map(([tagName, tag]): [string, PolicyTag] => [tagName, {...tag, enabled}]))},
         ]),
     );
 }
@@ -866,7 +872,7 @@ function enablePolicyTags(policyData: PolicyData, enabled: boolean, isVendorMatc
         const autoSelections = pushTransactionAutoSelectionsOnyxData(onyxData, policyData, {...policyOptimisticData, requiresTag: false}, {}, policyTagsOptimisticData);
 
         pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, {...policyOptimisticData, requiresTag: false}, {}, policyTagsOptimisticData, autoSelections);
-    } else if (firstTagList && Object.keys(firstTagList.tags).length > 0) {
+    } else if (firstTagList && Object.keys(firstTagList.tags ?? {}).length > 0) {
         const policyTagsOptimisticData = buildPolicyTagsEnabledData(firstTagListData, true);
 
         onyxData.optimisticData?.push({

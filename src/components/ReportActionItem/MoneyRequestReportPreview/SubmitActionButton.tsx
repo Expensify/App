@@ -2,7 +2,7 @@ import AnimatedSubmitButton from '@components/AnimatedSubmitButton';
 import {ReportSubmitToPopoverAnchor, useOpenReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 
 import useConfirmModal from '@hooks/useConfirmModal';
-import useConfirmSubmitReportViolations from '@hooks/useConfirmSubmitReportViolations';
+import useConfirmSubmitViolations from '@hooks/useConfirmSubmitViolations';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
@@ -23,6 +23,7 @@ import {
     shouldBlockSubmitDueToStrictPolicyRules,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
+import {filterRulesForPolicy} from '@libs/RuleUtils';
 import {
     getTransactionViolations,
     hasHeldCorporateCardExpenses,
@@ -90,7 +91,7 @@ function SubmitActionButtonContent() {
         delegateAccountID,
     } = useReportPreviewActionButtonData(iouReportID);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (allRules) => filterRulesForPolicy(allRules, iouReport?.policyID)});
     const isChatReportArchived = useReportIsArchived(iouReport?.chatReportID);
     const [chatArchiveReason] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(iouReport?.chatReportID)}`, {selector: getArchiveReason});
     const [isCardStatementReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(iouReportID)}`, {
@@ -125,8 +126,7 @@ function SubmitActionButtonContent() {
         rules,
     });
 
-    const confirmSubmitReportViolations = useConfirmSubmitReportViolations({
-        reportID: iouReportID,
+    const confirmSubmitReportViolations = useConfirmSubmitViolations({
         report: iouReport,
         policy,
         shouldShowMarkAsDoneCopy,

@@ -51,7 +51,7 @@ type DotIndicatorMessageProps = {
     // eslint-disable-next-line react/no-unused-prop-types
     dismissError?: () => void;
 
-    onRetryReceiptUpload?: () => void;
+    onRetryReceiptUpload?: () => void | Promise<void>;
 };
 
 function DotIndicatorMessage({messages = {}, style, type, textStyles, isSelectable, onRetryReceiptUpload}: DotIndicatorMessageProps) {
@@ -130,16 +130,21 @@ function DotIndicatorMessage({messages = {}, style, type, textStyles, isSelectab
     };
 
     if (receiptError) {
+        const serverError = receiptError.message?.trim();
         const isStackedLayout = !(isInNarrowPaneModal && !isSmallScreenWidth);
         const messageRow = (
             <View style={[styles.dotIndicatorMessage, isStackedLayout && styles.alignItemsStart, styles.flex1]}>
-                <Text
-                    style={[StyleUtils.getDotIndicatorTextStyles(isErrorMessage), textStyles, styles.flex1, shouldDisableTextSelection && styles.userSelectNone]}
-                    accessibilityRole={isErrorMessage ? CONST.ROLE.ALERT : undefined}
-                    accessibilityLiveRegion={isErrorMessage ? 'assertive' : undefined}
-                >
-                    {translate(onRetryReceiptUpload ? 'iou.error.receiptUploadFailedMessage' : 'iou.error.receiptUploadFailedSaveOnlyMessage')}
-                </Text>
+                {serverError ? (
+                    <View style={styles.flex1}>{renderMessage(serverError, 0)}</View>
+                ) : (
+                    <Text
+                        style={[StyleUtils.getDotIndicatorTextStyles(isErrorMessage), textStyles, styles.flex1, shouldDisableTextSelection && styles.userSelectNone]}
+                        accessibilityRole={isErrorMessage ? CONST.ROLE.ALERT : undefined}
+                        accessibilityLiveRegion={isErrorMessage ? 'assertive' : undefined}
+                    >
+                        {translate(onRetryReceiptUpload ? 'iou.error.receiptUploadFailedMessage' : 'iou.error.receiptUploadFailedSaveOnlyMessage')}
+                    </Text>
+                )}
             </View>
         );
         const buttonsRow = (

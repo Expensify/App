@@ -8,16 +8,15 @@ type LinearGradientEmptyStateBackgroundProps = {
  * Global definitions for @assets/images/themeDependent/empty-state_background-fade
  */
 function LinearGradientEmptyStateBackground({isDarkTheme}: LinearGradientEmptyStateBackgroundProps) {
-    const stopColor1 = isDarkTheme ? '#1a3d32' : '#e6e1da';
+    const stopColor1 = isDarkTheme ? '#0a2e25' : '#f2ede7';
     const stopColor2 = isDarkTheme ? '#061b09' : '#fcfbf9';
     return (
         <linearGradient
             id={`empty-state_background-fade-${isDarkTheme ? 'dark' : 'light'}_svg__a`}
-            x1="1947"
-            y1="1044.5"
-            x2="1947"
-            y2=".89"
-            gradientTransform="translate(0 1044.5) scale(1 -1)"
+            x1="1965.35"
+            y1="46.02"
+            x2="1965.35"
+            y2="1178.98"
             gradientUnits="userSpaceOnUse"
         >
             <stop
