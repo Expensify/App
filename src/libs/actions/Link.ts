@@ -194,16 +194,7 @@ const NEW_EXPENSIFY_ORIGINS = [CONST.NEW_EXPENSIFY_URL, CONST.STAGING_NEW_EXPENS
  * Other paths on that origin are Expensify Classic pages, so they open like any other Expensify Classic link.
  */
 function isSharedProductHostAppLink(href: string): boolean {
-    if (!isSharedProductHost()) {
-        return false;
-    }
-
-    try {
-        const parsedURL = new URL(href);
-        return parsedURL.origin === window.location.origin && isAppURLOnSharedProductHost(parsedURL);
-    } catch {
-        return false;
-    }
+    return isSharedProductHost() && Url.isURLOnOrigin(href, window.location.origin) && isAppURLOnSharedProductHost(new URL(href));
 }
 
 function getInternalNewExpensifyPath(href: string) {

@@ -170,6 +170,7 @@ import {
     getReportPreviewReportActionMessage,
     getReportStatusTranslation,
     getReportSubtitlePrefix,
+    getRouteFromLink,
     getTaskAssigneeChatOnyxData,
     getTitleFieldWithFallback,
     getTransactionCommentObject,
@@ -6587,6 +6588,25 @@ describe('ReportUtils', () => {
             // Then the link is a deep link of this app
             expect(reportID).toBe('75431276');
         });
+
+        it.each(['https://expensify.com.dev.au/r/75431276', 'https://expensify.com.development/r/75431276', 'https://expensify.com.dev:8443/r/75431276'])(
+            "shouldn't read a route from %s when the app runs on the shared product host",
+            (link) => {
+                const realURL = window.location.href;
+
+                // Given the app running on the shared product host and a link to an origin that only starts with the same characters
+                setDocumentURL('https://expensify.com.dev/');
+                const isSharedProductHostSpy = jest.spyOn(ExperienceCookie, 'isSharedProductHost').mockReturnValue(true);
+
+                // When the route is read from the link
+                const route = getRouteFromLink(link);
+                isSharedProductHostSpy.mockRestore();
+                setDocumentURL(realURL);
+
+                // Then the link is left whole, because it points to another site
+                expect(route).toBe(link);
+            },
+        );
 
         it("shouldn't get the correct reportID from a deep link", () => {
             expect(getReportIDFromLink('new-expensify-not-valid://r/75431276')).toBe('');
