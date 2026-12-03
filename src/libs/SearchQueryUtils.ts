@@ -46,8 +46,6 @@ import type {
     IsFilterValues,
     MerchantMatchType,
     ReceiptTypeValue,
-    TravelPlatformValue,
-    TravelTypeValue,
     TransactionStatusValue,
     SearchAdvancedFiltersKey,
     SearchNegatableFilterKeys,
@@ -103,6 +101,7 @@ import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilte
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
+import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
 import {isValidDate} from './ValidationUtils';
@@ -214,29 +213,8 @@ function getViolationDisplayName(violationName: string, translate: LocalizedTran
     return isViolationName(violationName) ? translate(`violations.shortName.${violationName}`) : violationName;
 }
 const VALID_TRANSACTION_STATUSES = new Set<string>(Object.values(CONST.SEARCH.TRANSACTION_STATUS));
-const VALID_TRAVEL_TYPES = new Set<string>(Object.values(CONST.SEARCH.TRAVEL_TYPE));
-const VALID_TRAVEL_PLATFORMS = new Set<string>(Object.values(CONST.SEARCH.TRAVEL_PLATFORM));
-
-function isTravelTypeValue(value: string): value is TravelTypeValue {
-    return VALID_TRAVEL_TYPES.has(value);
-}
-
-function isTravelPlatformValue(value: string): value is TravelPlatformValue {
-    return VALID_TRAVEL_PLATFORMS.has(value);
-}
-
-/**
- * Returns the display label for a travel type, or the raw value when it isn't a known travel type.
- */
-function getTravelTypeDisplayName(travelType: string, translate: LocalizedTranslate): string {
-    return isTravelTypeValue(travelType) ? translate(`search.filters.travelType.${travelType}`) : travelType;
-}
-
-/**
- * Returns the display label for a travel platform, or the raw value when it isn't a known travel platform.
- */
-function getTravelPlatformDisplayName(travelPlatform: string, translate: LocalizedTranslate): string {
-    return isTravelPlatformValue(travelPlatform) ? translate(`search.filters.travelPlatform.${travelPlatform}`) : travelPlatform;
+function mapFilterValue(filterValue: string | string[], mapValue: (value: string) => string): string | string[] {
+    return typeof filterValue === 'string' ? mapValue(filterValue) : filterValue.map(mapValue);
 }
 const VALID_HAS_TYPES = new Set(Object.values(CONST.SEARCH.HAS_VALUES));
 const VALID_IS_TYPES = new Set(Object.values(CONST.SEARCH.IS_VALUES));
@@ -1100,6 +1078,15 @@ function getUpdatedFilterValue(filterName: SyntaxFilterKey, filterValue: string 
             const backendAmount = convertToBackendAmount(Number(amount));
             return Number.isNaN(backendAmount) ? amount : backendAmount.toString();
         });
+    }
+
+    // Auth matches travel values exactly, so a value typed in another case is sent with its stored spelling
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE) {
+        return mapFilterValue(filterValue, normalizeTravelTypeValue);
+    }
+
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM) {
+        return mapFilterValue(filterValue, normalizeTravelPlatformValue);
     }
 
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID) {
@@ -2368,10 +2355,10 @@ function buildFilterFormValuesFromQuery(
             }
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter(isTravelTypeValue);
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.map(normalizeTravelTypeValue).filter(isTravelTypeValue);
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter(isTravelPlatformValue);
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.map(normalizeTravelPlatformValue).filter(isTravelPlatformValue);
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION) {
             const violationNames = filterValues.filter(isViolationName);
@@ -3987,8 +3974,6 @@ export {
     VIOLATION_HAS_VALUES,
     shouldRefetchSearchOnReportActionChange,
     getViolationDisplayName,
-    getTravelTypeDisplayName,
-    getTravelPlatformDisplayName,
     VIOLATION_FILTER_VALUES,
 };
 

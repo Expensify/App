@@ -19,16 +19,8 @@ import {
     getAutocompleteTaxList,
     parseForAutocomplete,
 } from '@libs/SearchAutocompleteUtils';
-import {
-    getTravelPlatformDisplayName,
-    getTravelTypeDisplayName,
-    getUserFriendlyKey,
-    getUserFriendlyValue,
-    getViolationDisplayName,
-    isFilterSupported,
-    VIOLATION_FILTER_VALUES,
-    isGroupBySupportedBySearch,
-} from '@libs/SearchQueryUtils';
+import {getUserFriendlyKey, getUserFriendlyValue, getViolationDisplayName, isFilterSupported, VIOLATION_FILTER_VALUES, isGroupBySupportedBySearch} from '@libs/SearchQueryUtils';
+import {getTravelPlatformDisplayName, getTravelTypeDisplayName} from '@libs/SearchTravelUtils';
 import {getDatePresets, getHasOptionAvailability, getHasOptions} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';

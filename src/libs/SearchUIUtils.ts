@@ -251,8 +251,6 @@ import {
     getFilterFromQuery,
     getPositiveHasFilterValues,
     getQueryHashes,
-    getTravelPlatformDisplayName,
-    getTravelTypeDisplayName,
     getViolationDisplayName,
     hasValuesIncludeViolationFilter,
     isFilterSupported,
@@ -264,6 +262,7 @@ import {
     VIOLATION_FILTER_VALUES,
 } from './SearchQueryUtils';
 import {expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus, SEARCH_TYPE_MENU_ICON_NAMES} from './SearchSuggestionUtils';
+import {getTravelPlatformDisplayName, getTravelTypeDisplayName} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import tokenizedSearch from './tokenizedSearch';
 import {

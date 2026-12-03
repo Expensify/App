@@ -216,6 +216,20 @@ describe('SearchAutocompleteUtils', () => {
             ]);
         });
 
+        it('should highlight travel types and platforms typed in any case', () => {
+            // Given travel values typed in another case instead of their stored camelCase spelling
+            const input = 'travel-type:HotelBlock travel-platform:AmexGbt';
+
+            // When the query is parsed
+            const result = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues);
+
+            // Then both are highlighted, since the search sends them with their stored spelling
+            expect(result).toEqual([
+                {start: 12, type: 'mention-user', length: 10}, // travel-type:HotelBlock
+                {start: 39, type: 'mention-user', length: 7}, // travel-platform:AmexGbt
+            ]);
+        });
+
         it('should highlight travel types and platforms shown by their display names', () => {
             // Given travel filters written with the names the search bar shows instead of the stored values
             const input = 'travel-type:"Car rental" travel-platform:"Expensify Travel"';
