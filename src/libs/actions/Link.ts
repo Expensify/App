@@ -23,7 +23,7 @@ import isNativeOAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeOAu
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
-import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import {isAppPathOnSharedProductHost} from '@libs/NavigationPaths';
 import {getIsOffline} from '@libs/NetworkState';
 import openExternalLink from '@libs/openExternalLink';
 import {findLastAccessedReport, getReportIDFromLink, getReportOrDraftReport, getRouteFromLink, isMoneyRequestReport} from '@libs/ReportUtils';
@@ -74,17 +74,6 @@ Onyx.connectWithoutView({
 });
 
 /**
- * Whether the shared product host serves New Expensify on the given path and query.
- * App-only paths always open New Expensify, and the `experience` cookie picks the product on the paths both products have.
- */
-function isAppPathOnSharedProductHost(pathAndSearch: string): boolean {
-    if (APP_ONLY_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch))) {
-        return true;
-    }
-    return SHARED_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch)) && readExperienceCookie() === CONST.EXPERIENCE_COOKIE.VALUES.NEW;
-}
-
-/**
  * Whether an Expensify Classic link still opens Classic without a token. On the shared product host it opens New Expensify again when the host serves New Expensify on its path.
  */
 function canOpenOldDotLinkWithoutToken(url: string): boolean {
@@ -92,7 +81,7 @@ function canOpenOldDotLinkWithoutToken(url: string): boolean {
         return true;
     }
     const {pathname, search} = new URL(url, window.location.origin);
-    return !isAppPathOnSharedProductHost(`${pathname}${search}`);
+    return !isAppPathOnSharedProductHost(`${pathname}${search}`, readExperienceCookie());
 }
 
 function showOpenOldDotLinkError() {
@@ -205,7 +194,7 @@ function isSharedProductHostAppLink(href: string): boolean {
 
     try {
         const {origin, pathname, search} = new URL(href);
-        return origin === window.location.origin && isAppPathOnSharedProductHost(`${pathname}${search}`);
+        return origin === window.location.origin && isAppPathOnSharedProductHost(`${pathname}${search}`, readExperienceCookie());
     } catch {
         return false;
     }
