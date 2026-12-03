@@ -3,10 +3,12 @@ import {act, renderHook} from '@testing-library/react-native';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useAccountIndicatorChecks from '@hooks/useAccountIndicatorChecks';
+import * as CurrentUserPersonalDetailsModule from '@hooks/useCurrentUserPersonalDetails';
 
 import CONST from '@src/CONST';
 import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 
@@ -28,6 +30,24 @@ describe('useAccountIndicatorChecks', () => {
             keys: ONYXKEYS,
         });
         initOnyxDerivedValues();
+    });
+
+    it('shows missing-name INFO on Account and clears it after saving only a first name', async () => {
+        // Given loaded current-user details with no first name and no competing account indicators.
+        await act(async () => Onyx.clear());
+        const personalDetails = jest.spyOn(CurrentUserPersonalDetailsModule, 'default').mockReturnValue(createMock<CurrentUserPersonalDetails>({firstName: '', lastName: ''}));
+        const {result, rerender, unmount} = renderHook(() => useAccountIndicatorChecks());
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.infoStatus).toBe(CONST.INDICATOR_STATUS.HAS_MISSING_DISPLAY_NAME_INFO);
+
+        // When the user saves a valid first name without the optional last name.
+        personalDetails.mockReturnValue(createMock<CurrentUserPersonalDetails>({firstName: 'Ada', lastName: ''}));
+        rerender({});
+
+        // Then Account no longer directs the user to a name form that is already valid.
+        expect(result.current.infoStatus).not.toBe(CONST.INDICATOR_STATUS.HAS_MISSING_DISPLAY_NAME_INFO);
+        unmount();
+        personalDetails.mockRestore();
     });
 
     describe('account error statuses', () => {

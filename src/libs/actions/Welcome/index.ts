@@ -185,6 +185,17 @@ function createJoinWorkspaceOnboardingContent(
     return taskReportID;
 }
 
+async function completeOnboardingAfterAccountMerge() {
+    // All onboarding guards must see completion before the merge screen is dismissed, including on hybrid's first transition.
+    await Promise.all([
+        Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true}),
+        Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {classicRedirect: {completedHybridAppOnboarding: true}}),
+    ]);
+    if (CONFIG.IS_HYBRID_APP) {
+        HybridAppModule.completeOnboarding({status: true});
+    }
+}
+
 function completeHybridAppOnboarding() {
     if (!CONFIG.IS_HYBRID_APP) {
         return;
@@ -316,6 +327,7 @@ export {
     setOnboardingPolicyID,
     setOnboardingRHPVariant,
     completeHybridAppOnboarding,
+    completeOnboardingAfterAccountMerge,
     setOnboardingErrorMessage,
     setOnboardingCompanySize,
     setSelfTourViewed,

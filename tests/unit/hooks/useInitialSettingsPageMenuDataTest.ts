@@ -39,7 +39,12 @@ jest.mock('@libs/TryNewDotUtils', () => {
     const actual = jest.requireActual<typeof TryNewDotUtils>('@libs/TryNewDotUtils');
     return {...actual, isTryNewDotLoading: jest.fn(actual.isTryNewDotLoading)};
 });
-jest.mock('@libs/UserUtils', () => ({expensifyLoginsSelector: jest.fn(), getProfilePageBrickRoadIndicator: jest.fn(), hasDeviceManagementError: jest.fn()}));
+jest.mock('@libs/UserUtils', () => ({
+    expensifyLoginsSelector: jest.fn(),
+    getProfilePageBrickRoadIndicator: jest.fn(),
+    hasDeviceManagementError: jest.fn(),
+    hasMissingDisplayName: jest.fn(() => false),
+}));
 jest.mock('@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress', () => () => ({shouldShowAddHomeAddress: false}));
 jest.mock('@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveWiseMoreInfoNeeded', () => () => ({wiseMoreInfoNeededBankAccounts: []}));
 jest.mock('@pages/settings/useSettingsNavigationMenuData', () => () => ({accountMenuItemsData: {items: []}, generalMenuItemsData: {items: []}}));

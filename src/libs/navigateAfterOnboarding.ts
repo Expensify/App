@@ -167,6 +167,15 @@ function navigateAfterOnboarding(
     }
 }
 
+function exitOnboardingAfterAccountMerge() {
+    dismissOnboardingModalBeforeExit(() => {
+        Navigation.setNavigationActionToMicrotaskQueue(() => {
+            setDisableDismissOnEscape(false);
+            openPendingNativeShare({afterOnboarding: true});
+        });
+    });
+}
+
 function navigateAfterOnboardingWithMicrotaskQueue(
     isSmallScreenWidth: boolean,
     canUseDefaultRooms: boolean | undefined,
@@ -227,4 +236,10 @@ function navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyID?: s
     });
 }
 
-export {navigateAfterOnboarding, navigateAfterOnboardingWithMicrotaskQueue, setDeepLinkToOpenAfterOnboarding, navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue};
+export {
+    exitOnboardingAfterAccountMerge,
+    navigateAfterOnboarding,
+    navigateAfterOnboardingWithMicrotaskQueue,
+    setDeepLinkToOpenAfterOnboarding,
+    navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue,
+};

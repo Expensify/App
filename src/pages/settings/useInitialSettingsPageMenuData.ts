@@ -21,7 +21,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {hasGmailConnectionErrorSelector} from '@libs/OAuthConnectionUtils';
 import {getFreeTrialText, hasSubscriptionRedDotError, shouldShowSubscriptionExpiringSoonUI} from '@libs/SubscriptionUtils';
 import {isTryNewDotLoading, shouldHideOldAppRedirect} from '@libs/TryNewDotUtils';
-import {expensifyLoginsSelector, getProfilePageBrickRoadIndicator, hasDeviceManagementError, hasIntegrationServerLoginError} from '@libs/UserUtils';
+import {expensifyLoginsSelector, getProfilePageBrickRoadIndicator, hasDeviceManagementError, hasIntegrationServerLoginError, hasMissingDisplayName} from '@libs/UserUtils';
 
 import useTimeSensitiveHomeAddress from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress';
 import useTimeSensitiveWiseMoreInfoNeeded from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveWiseMoreInfoNeeded';
@@ -149,7 +149,7 @@ function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserP
 
     const profileBrickRoadIndicator = hasIntegrationServerError
         ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-        : getProfilePageBrickRoadIndicator(loginList, privatePersonalDetails, vacationDelegate, session?.email, shouldShowAddHomeAddress);
+        : getProfilePageBrickRoadIndicator(loginList, privatePersonalDetails, vacationDelegate, session?.email, shouldShowAddHomeAddress, hasMissingDisplayName(currentUserPersonalDetails));
     const securityBrickRoadIndicator = hasDeviceManagementErrorValue ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined;
 
     let subscriptionBrickRoadIndicator: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS> | undefined;
