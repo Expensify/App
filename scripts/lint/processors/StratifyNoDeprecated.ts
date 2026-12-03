@@ -71,7 +71,17 @@ function parseSourceOrNull(source: string): ASTNode | null {
 
 function hasDeprecatedJSDoc(node: ASTNode): boolean {
     const comments = node.leadingComments;
-    return Array.isArray(comments) && comments.some((comment) => BabelASTUtils.isRecord(comment) && typeof comment.value === 'string' && comment.value.includes('@deprecated'));
+    return (
+        Array.isArray(comments) &&
+        comments.some(
+            (comment) =>
+                BabelASTUtils.isRecord(comment) &&
+                comment.type === 'CommentBlock' &&
+                typeof comment.value === 'string' &&
+                comment.value.startsWith('*') &&
+                comment.value.includes('@deprecated'),
+        )
+    );
 }
 
 function getDeclaredIdentifiers(declaration: ASTNode): unknown[] {
@@ -80,6 +90,12 @@ function getDeclaredIdentifiers(declaration: ASTNode): unknown[] {
     }
     if (declaration.type === 'VariableDeclaration') {
         return Array.isArray(declaration.declarations) ? declaration.declarations.map((declarator) => (BabelASTUtils.isASTNode(declarator) ? declarator.id : null)) : [];
+    }
+    if (declaration.type === 'Identifier') {
+        return [declaration];
+    }
+    if (declaration.type === 'AssignmentPattern') {
+        return [declaration.left];
     }
     return NAMED_DECLARATION_TYPES.has(declaration.type) ? [declaration.id] : [];
 }

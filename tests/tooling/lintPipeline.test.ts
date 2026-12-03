@@ -322,6 +322,21 @@ describe('stratifyMessages', () => {
         // Then only `originalMessage` is dropped, since its value can't be deprecated and the finding is about the key
         expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/dep`, `${NO_DEPRECATED_RULE_ID}/localDep`, `${NO_DEPRECATED_RULE_ID}/oldFn`]);
     });
+
+    it('keeps a shorthand key that reads a deprecated parameter but ignores a line comment', () => {
+        // Given a deprecated parameter, and a local marked by a line comment, which TypeScript doesn't read as JSDoc
+        const source = ['function f(/** @deprecated */ oldParam = 1) {', '    // @deprecated', '    const originalMessage = {};', '    return {oldParam, originalMessage};', '}', ''].join(
+            '\n',
+        );
+        const finding = (name: string, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 4, column});
+        const messages = [finding('oldParam', 13), finding('originalMessage', 23)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only the parameter is kept, as typescript-eslint reported the parameter but not the key
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/oldParam`]);
+    });
 });
 
 describe('stratifyNoDeprecated', () => {
