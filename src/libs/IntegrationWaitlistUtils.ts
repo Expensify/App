@@ -8,15 +8,16 @@ const CONNECTION_WAITLIST_NVP_KEYS = {
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: ONYXKEYS.NVP_ODOO_WAITLIST,
 } as const;
 
-// All ATS providers share the merge_ats connection, so their waitlists are keyed by Merge provider slug instead.
+// All ATS providers share the merge_ats connection, so each provider's waitlist is keyed by its Merge provider slug instead.
 const ATS_WAITLIST_NVP_KEYS = {
     greenhouse: ONYXKEYS.NVP_GREENHOUSE_WAITLIST,
 } as const satisfies Partial<Record<MergeATSProviderSlug, string>>;
 
-const INTEGRATION_WAITLIST_NVP_KEYS = {...CONNECTION_WAITLIST_NVP_KEYS, ...ATS_WAITLIST_NVP_KEYS} as const;
+const INTEGRATION_WAITLIST_NVP_KEYS = {...CONNECTION_WAITLIST_NVP_KEYS, ...ATS_WAITLIST_NVP_KEYS};
 
 type WaitlistIntegration = keyof typeof INTEGRATION_WAITLIST_NVP_KEYS;
-type ATSWaitlistIntegration = keyof typeof ATS_WAITLIST_NVP_KEYS & MergeATSProviderSlug;
+type ConnectionWaitlistIntegration = keyof typeof CONNECTION_WAITLIST_NVP_KEYS;
+type ATSWaitlistIntegration = keyof typeof ATS_WAITLIST_NVP_KEYS;
 
 /** Account field that holds the pending action and errors of a waitlist signup. */
 type IntegrationWaitlistField = `${WaitlistIntegration}Waitlist`;
@@ -38,4 +39,4 @@ function getIntegrationWaitlistField(integration: WaitlistIntegration): Integrat
 }
 
 export {isWaitlistIntegration, isATSWaitlistIntegration, getIntegrationWaitlistNVPKey, getIntegrationWaitlistField};
-export type {WaitlistIntegration, ATSWaitlistIntegration};
+export type {WaitlistIntegration, ConnectionWaitlistIntegration};
