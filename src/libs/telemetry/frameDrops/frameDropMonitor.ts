@@ -271,7 +271,7 @@ function reportEndedInteractions(endedInteractionIDs: Set<number>) {
         if (delayMs <= 0) {
             continue;
         }
-        Sentry.metrics.distribution(CONST.TELEMETRY.FRAME_DROPS.METRIC_INTERACTION_FRAME_DELAY, delayMs, {
+        Sentry.metrics.distribution(CONST.TELEMETRY.FRAME_DROPS.METRIC_JANKY_INTERACTION_DELAY, delayMs, {
             unit: 'millisecond',
             attributes: {
                 [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_PLATFORM]: platform,
