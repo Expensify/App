@@ -102,7 +102,7 @@ describe('pinned columns', () => {
         // When a row asks for its error line style
         const lineStyle = renderWithLeftPins([DATE], () => usePinnedLineStyle(ROW_PADDING));
 
-        // Then the line sticks after the padding and spans the group width minus padding, with the group's border on its right edge
+        // Then the line starts after the padding and ends at the group's border
         expect(lineStyle).toMatchObject({position: 'sticky', left: ROW_PADDING, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${ROW_PADDING}px)`, borderRightWidth: 1});
     });
 
@@ -111,7 +111,7 @@ describe('pinned columns', () => {
         // When a row with a checkbox sizes its group
         const flexStyle = renderWithLeftPins([MERCHANT, DESCRIPTION], () => usePinnedColumnSplit([MERCHANT, DESCRIPTION], getColumnName, ROW_PADDING, true, {}).pinnedGroupFlexStyle);
 
-        // Then the basis is padding + checkbox + gaps + column bases, growing by Merchant's share, so columns get what they would alone
+        // Then the basis adds up the padding, checkbox, gaps and columns, and the group grows like Merchant
         const merchantBasis = SIZED_COLUMNS[MERCHANT]?.width ?? 0;
         const descriptionBasis = SIZED_COLUMNS[DESCRIPTION]?.contentWidth ?? 0;
         expect(flexStyle).toEqual({
@@ -122,7 +122,7 @@ describe('pinned columns', () => {
     });
 
     it("counts a flex column's basis as zero before the table is sized, so pinning it doesn't change its width", () => {
-        // Given Total, a column with both `flex: 1` and a width, pinned in a table whose columns aren't sized yet
+        // Given Total pinned, with both `flex: 1` and a width, before the table is sized
         const wrapper = ({children}: React.PropsWithChildren) => (
             <ListScrollAxesContext.Provider value>
                 <PinnedColumnsProvider leftPinned={[TOTAL_AMOUNT]}>{children}</PinnedColumnsProvider>
@@ -132,7 +132,7 @@ describe('pinned columns', () => {
         // When a row with a checkbox sizes its group
         const flexStyle = renderHook(() => usePinnedColumnSplit([TOTAL_AMOUNT], getColumnName, ROW_PADDING, true, {}).pinnedGroupFlexStyle, {wrapper}).result.current;
 
-        // Then Total adds no basis, matching its cell, where `flex: 1` sets a zero basis and the browser ignores the width
+        // Then Total adds nothing to the basis, like its own cell
         expect(flexStyle).toMatchObject({flexGrow: 1, flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + 0px)`});
     });
 
@@ -163,13 +163,13 @@ describe('pinned columns', () => {
     });
 
     it("sizes the group with the cells' width variants, so a wide Date column fits inside it", () => {
-        // Given Date pinned in a table that doesn't size it, where only the row knows it shows years
+        // Given Date pinned, where only the row knows it shows years
         const pinned = [DATE];
 
         // When the row sizes its group with the options its Date cell uses
         const flexStyle = renderWithLeftPins(pinned, () => usePinnedColumnSplit([DATE], getColumnName, ROW_PADDING, false, {isDateColumnWide: true}).pinnedGroupFlexStyle);
 
-        // Then the basis uses the wide Date width, so the cell doesn't spill over the next column
+        // Then the basis uses the wide Date width
         expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px)`);
     });
 });

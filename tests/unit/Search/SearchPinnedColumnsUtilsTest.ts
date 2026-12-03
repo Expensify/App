@@ -80,7 +80,7 @@ describe('getShownPinnedColumns', () => {
         const shownPins = getShownPinnedColumns(columns, pinnedColumns);
         const layout = getPinnedColumnOrder(columns, pinnedColumns);
 
-        // Then hidden pins are dropped, and the left pins are exactly the columns the order puts first, so the sticky group matches the layout
+        // Then hidden pins are dropped and the left pins lead the column order
         expect(shownPins).toEqual({left: [CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.DATE], right: [CONST.SEARCH.TABLE_COLUMNS.TYPE]});
         expect(layout.slice(0, shownPins.left.length)).toEqual(shownPins.left);
     });
