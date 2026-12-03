@@ -36,9 +36,6 @@ function CorpayDepositAccount({backTo}: CorpayDepositAccountProps) {
     const [country] = useOnyx(ONYXKEYS.COUNTRY);
     const [isAccountLoading] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {selector: isLoadingPersonalBankAccountSelector});
 
-    // Load each workspace's withdrawal accounts so that we can determine whether to show the ABA form
-    useLoadDepositAccountSetup();
-
     return (
         <InternationalDepositAccountContent
             privatePersonalDetails={privatePersonalDetails}
@@ -55,6 +52,9 @@ function CorpayDepositAccount({backTo}: CorpayDepositAccountProps) {
 function InternationalDepositAccount({route}: InternationalDepositAccountProps) {
     const backTo = route.params?.backTo;
     const {isBetaEnabled} = usePermissions();
+
+    // Load each workspace's withdrawal accounts so that both providers' flows can determine whether to show the ABA form
+    useLoadDepositAccountSetup();
 
     if (isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS)) {
         return (
