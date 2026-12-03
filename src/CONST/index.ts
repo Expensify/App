@@ -718,6 +718,9 @@ const CONST = {
             PDF: 'pdf',
             RECEIPTS: 'receipts',
         },
+        FAILURE_REASON: {
+            EXPORT_TOO_LARGE: 'exportTooLarge',
+        },
     },
     BULK_ACTION: {
         STATE: {
@@ -3497,6 +3500,7 @@ const CONST = {
         UNAUTHORIZED: 401,
         // When Cloudflare throttles
         TOO_MANY_REQUESTS: 429,
+        REQUEST_ENTITY_TOO_LARGE: 413,
         INTERNAL_SERVER_ERROR: 500,
         BAD_GATEWAY: 502,
         GATEWAY_TIMEOUT: 504,

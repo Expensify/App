@@ -4,6 +4,17 @@ import type {RequestType} from '@src/types/onyx/Request';
 
 import type {Asset} from 'react-native-image-picker';
 
+/** Validated metadata about a failed file download, passed to the failure handler so consumers can react to specific errors */
+type DownloadError = {
+    /** Expensify API jsonCode from the error response body header (responses can be HTTP 200 with a jsonCode failure) */
+    jsonCode?: number;
+
+    /** HTTP status of the response */
+    httpStatus?: number;
+};
+
+type OnDownloadFailed = (error?: DownloadError) => void;
+
 type FileDownload = (
     translate: LocalizedTranslate,
     url: string,
@@ -12,7 +23,7 @@ type FileDownload = (
     shouldOpenExternalLink?: boolean,
     formData?: FormData,
     requestType?: RequestType,
-    onDownloadFailed?: () => void,
+    onDownloadFailed?: OnDownloadFailed,
     shouldUnlink?: boolean,
     appendTimestamp?: boolean,
 ) => Promise<void>;
@@ -31,4 +42,4 @@ type AttachmentDetails = {
 };
 type GetAttachmentDetails = (html: string, reportActionID?: string) => AttachmentDetails;
 
-export type {SplitExtensionFromFileName, GetAttachmentDetails, ReadFileAsync, FileDownload, GetImageResolution};
+export type {SplitExtensionFromFileName, GetAttachmentDetails, ReadFileAsync, FileDownload, GetImageResolution, DownloadError, OnDownloadFailed};

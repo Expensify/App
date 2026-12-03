@@ -67,6 +67,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
     const shouldSendFromConcierge = displayedExport?.shouldSendFromConcierge;
     const fileName = displayedExport?.fileName;
     const exportType = displayedExport?.exportType;
+    const failureReason = displayedExport?.reason;
     const failedReportCount = displayedExport?.failedReportCount ?? 0;
     const reportCount = displayedExport?.reportCount ?? 0;
     const receiptCount = displayedExport?.receiptCount;
@@ -239,6 +240,9 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
 
         if (isFailed) {
             const getDefaultFailedBody = () => {
+                if (failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.EXPORT_TOO_LARGE) {
+                    return translate('exportDownload.tooLargeBody');
+                }
                 if (exportType === CONST.EXPORT_DOWNLOAD.TYPE.CSV) {
                     return translate('exportDownload.csvFailedBody');
                 }

@@ -15,6 +15,9 @@ type ExportDownload = {
     /** Type of export (csv, pdf or receipts), used to show the correct failure message */
     exportType?: ExportDownloadType;
 
+    /** Why the export failed, used to show specific failure guidance instead of generic copy */
+    reason?: ValueOf<typeof CONST.EXPORT_DOWNLOAD.FAILURE_REASON>;
+
     /** URL to download the exported file when state is ready */
     downloadURL?: string;
 

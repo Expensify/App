@@ -43,6 +43,7 @@ import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentat
 import {getMicroSecondOnyxErrorWithTranslationKey, getSearchErrorMessage} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import {getExportFileName} from '@libs/fileDownload/FileUtils';
+import type {OnDownloadFailed} from '@libs/fileDownload/types';
 import getTransactionFromTransactionListItem from '@libs/getTransactionFromTransactionListItem';
 import HttpUtils from '@libs/HttpUtils';
 import isTransactionGroupListItemType from '@libs/isTransactionGroupListItemType';
@@ -2414,7 +2415,7 @@ function exportSearchItemsToCSV(
         isGroupsOnly,
         searchViolationNameList,
     }: ExportSearchItemsToCSVParams,
-    onDownloadFailed: () => void,
+    onDownloadFailed: OnDownloadFailed,
     translate: LocalizedTranslate,
     allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined,
 ) {

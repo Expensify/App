@@ -9,10 +9,13 @@ import RNFetchBlob from 'react-native-blob-util';
 import RNFS from 'react-native-fs';
 import Share from 'react-native-share';
 
-import type {FileDownload} from './types';
+import type {FileDownload, OnDownloadFailed} from './types';
 
 import {
     appendTimeToFileName,
+    FileDownloadError,
+    getDownloadErrorMetadata,
+    getFileDownloadErrorMetadata,
     getFileName,
     getFileType,
     isErrorResponseForFileDownload,
@@ -52,7 +55,7 @@ function downloadFile(fileUrl: string, fileName: string, directory: string) {
     }).fetch('GET', fileUrl);
 }
 
-const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true) => {
+const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: OnDownloadFailed, appendTimestamp = true) => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
@@ -65,7 +68,12 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             }
             const contentType = response.headers.get('content-type');
             if (isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
+                return response
+                    .json()
+                    .catch(() => undefined)
+                    .then((body: unknown) => {
+                        throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
+                    });
             }
             return response.blob().then(readBlobAsBase64);
         })
@@ -85,7 +93,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
                 );
             });
         })
-        .catch((error) => {
+        .catch((error: unknown) => {
             // If the user cancels the iOS share/save dialog, we exit silently without showing an error
             if (isUserCancelled(error)) {
                 return;
@@ -93,7 +101,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             if (!onDownloadFailed) {
                 showGeneralErrorAlert(translate);
             }
-            onDownloadFailed?.();
+            onDownloadFailed?.(getDownloadErrorMetadata(error));
         });
 };
 

@@ -19,6 +19,7 @@ import {Alert, Linking, Platform} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import ImageSize from 'react-native-image-size';
 
+import type {DownloadError} from './types';
 import type {ReadFileAsync, SplitExtensionFromFileName} from './types';
 
 import getImageManipulator from './getImageManipulator';
@@ -174,6 +175,42 @@ function getDownloadFileName(displayName: string, source: string): string {
  */
 function isErrorResponseForFileDownload(contentType: string | null, fileName?: string): boolean {
     return contentType === 'application/json' && ['.csv', '.pdf'].some((extension) => fileName?.endsWith(extension));
+}
+
+/**
+ * Pulls the validated error metadata off a failed download response. PHP surfaces Auth failures as a
+ * jsonCode in the JSON body (and an X-JsonCode header) while still returning HTTP 200. The body is read
+ * first because the X-JsonCode header is not CORS-exposed, so a cross-origin download cannot see it.
+ */
+function getFileDownloadErrorMetadata(response: Response, body?: unknown): DownloadError {
+    const jsonCodeFromBody = typeof body === 'object' && body !== null && 'jsonCode' in body ? Number((body as {jsonCode?: unknown}).jsonCode) : undefined;
+    const jsonCodeHeader = response.headers.get('X-JsonCode');
+    const jsonCodeFromHeader = jsonCodeHeader !== null && jsonCodeHeader !== '' ? Number(jsonCodeHeader) : undefined;
+    const jsonCode = jsonCodeFromBody ?? jsonCodeFromHeader;
+    return {
+        jsonCode: jsonCode !== undefined && !Number.isNaN(jsonCode) ? jsonCode : undefined,
+        httpStatus: response.status,
+    };
+}
+
+/**
+ * Error thrown when a download response is an identified API error, carrying the metadata the failure
+ * handler needs to tell a specific failure (such as an oversized export) from a generic one.
+ */
+class FileDownloadError extends Error {
+    metadata: DownloadError;
+
+    constructor(metadata: DownloadError) {
+        super('File download failed');
+        this.metadata = metadata;
+    }
+}
+
+/**
+ * Reads the download error metadata off a caught error, or undefined when it is a generic/network failure.
+ */
+function getDownloadErrorMetadata(error: unknown): DownloadError | undefined {
+    return error instanceof FileDownloadError ? error.metadata : undefined;
 }
 
 /**
@@ -1033,6 +1070,9 @@ function cleanFileObjectName(fileObject: FileObject | null): FileObject | null {
 export {
     showGeneralErrorAlert,
     isErrorResponseForFileDownload,
+    getFileDownloadErrorMetadata,
+    getDownloadErrorMetadata,
+    FileDownloadError,
     readBlobAsBase64,
     showSuccessAlert,
     showPermissionErrorAlert,

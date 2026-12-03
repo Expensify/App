@@ -9,9 +9,20 @@ import type {FetchBlobResponse} from 'react-native-blob-util';
 import RNFetchBlob from 'react-native-blob-util';
 import RNFS from 'react-native-fs';
 
-import type {FileDownload} from './types';
+import type {FileDownload, OnDownloadFailed} from './types';
 
-import {appendTimeToFileName, getFileName, isErrorResponseForFileDownload, readBlobAsBase64, showGeneralErrorAlert, showPermissionErrorAlert, showSuccessAlert} from './FileUtils';
+import {
+    appendTimeToFileName,
+    FileDownloadError,
+    getDownloadErrorMetadata,
+    getFileDownloadErrorMetadata,
+    getFileName,
+    isErrorResponseForFileDownload,
+    readBlobAsBase64,
+    showGeneralErrorAlert,
+    showPermissionErrorAlert,
+    showSuccessAlert,
+} from './FileUtils';
 import hasGalleryWritePermission from './hasGalleryWritePermission';
 import saveLocalFileToGallery from './saveLocalFileToGallery';
 
@@ -73,7 +84,7 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
     });
 }
 
-const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true): Promise<void> => {
+const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: OnDownloadFailed, appendTimestamp = true): Promise<void> => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
@@ -86,7 +97,12 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             }
             const contentType = response.headers.get('content-type');
             if (isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
+                return response
+                    .json()
+                    .catch(() => undefined)
+                    .then((body: unknown) => {
+                        throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
+                    });
             }
             return response.blob().then(readBlobAsBase64);
         })
@@ -101,11 +117,11 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             RNFetchBlob.fs.unlink(downloadPath);
             showSuccessAlert(translate);
         })
-        .catch(() => {
+        .catch((error: unknown) => {
             if (!onDownloadFailed) {
                 showGeneralErrorAlert(translate);
             }
-            onDownloadFailed?.();
+            onDownloadFailed?.(getDownloadErrorMetadata(error));
         });
 };
 

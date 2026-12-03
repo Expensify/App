@@ -667,6 +667,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         });
     }, [showDecisionModal, translate]);
 
+    const showExportTooLargeModal = useCallback(() => {
+        showDecisionModal({
+            title: translate('exportDownload.failedTitle'),
+            prompt: translate('exportDownload.tooLargeBody'),
+            secondOptionText: translate('common.buttonConfirm'),
+        });
+    }, [showDecisionModal, translate]);
+
     const showEmptyReportsDownloadErrorModal = useCallback(
         (count: number) => {
             showDecisionModal({
@@ -1334,8 +1342,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     isGroupsOnly,
                     searchViolationNameList,
                 },
-                () => {
+                (error) => {
                     didFail = true;
+                    if (error?.jsonCode === CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE || error?.httpStatus === CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE) {
+                        showExportTooLargeModal();
+                        return;
+                    }
                     showDownloadErrorModal();
                 },
                 translate,
@@ -1351,6 +1363,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             isOffline,
             showOfflineModal,
             showDownloadErrorModal,
+            showExportTooLargeModal,
             showEmptyReportsDownloadErrorModal,
             areAllMatchingItemsSelected,
             queryJSON,

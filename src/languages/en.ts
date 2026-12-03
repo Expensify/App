@@ -13751,6 +13751,7 @@ const translations = {
         downloadFile: 'Download file',
         failedTitle: 'Export failed',
         csvFailedBody: 'Your export could not be completed. Please try again later.',
+        tooLargeBody: 'Your export is too large. Narrow your search and try again.',
         pdfFailedBody: 'Your file could not be generated. Try again, or reach out to Concierge for help.',
         receiptsFailedBody: 'Your receipts could not be downloaded. Please try again later.',
         noReceiptsTitle: 'No receipts to download',

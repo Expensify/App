@@ -7,7 +7,7 @@ import CONST from '@src/CONST';
 import type {FileDownload} from './types';
 
 import createDownloadLink from './createDownloadLink';
-import {appendTimeToFileName, getFileName, isErrorResponseForFileDownload} from './FileUtils';
+import {appendTimeToFileName, FileDownloadError, getDownloadErrorMetadata, getFileDownloadErrorMetadata, getFileName, isErrorResponseForFileDownload} from './FileUtils';
 
 /**
  * The function downloads an attachment on web platforms.
@@ -21,7 +21,7 @@ const fetchFileDownload: FileDownload = (
     shouldOpenExternalLink = false,
     formData = undefined,
     requestType = 'get',
-    onDownloadFailed?: () => void,
+    onDownloadFailed,
     // `shouldUnlink` is part of the cross-platform FileDownload signature but has no meaning on web, so it is intentionally unused here.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     shouldUnlink = false,
@@ -53,7 +53,12 @@ const fetchFileDownload: FileDownload = (
         .then((response) => {
             const contentType = response.headers.get('content-type');
             if (isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
+                return response
+                    .json()
+                    .catch(() => undefined)
+                    .then((body: unknown) => {
+                        throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
+                    });
             }
             return response.blob();
         })
@@ -64,9 +69,9 @@ const fetchFileDownload: FileDownload = (
             const completeFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
             createDownloadLink(href, completeFileName);
         })
-        .catch(() => {
+        .catch((error: unknown) => {
             if (onDownloadFailed) {
-                onDownloadFailed();
+                onDownloadFailed(getDownloadErrorMetadata(error));
             } else {
                 // file could not be downloaded, open sourceURL in new tab
                 openExternalLink(url);
