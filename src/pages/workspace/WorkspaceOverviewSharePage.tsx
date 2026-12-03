@@ -4,14 +4,12 @@ import ContextMenuItem from '@components/ContextMenuItem';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
-import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {useSession} from '@components/OnyxListItemProvider';
 import QRShareWithDownload from '@components/QRShare/QRShareWithDownload';
 import type {QRShareWithDownloadHandle} from '@components/QRShare/QRShareWithDownload/types';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
-import Switch from '@components/Switch';
 import Text from '@components/Text';
 
 import useEnvironment from '@hooks/useEnvironment';
@@ -41,6 +39,7 @@ import type {WithPolicyProps} from './withPolicy';
 
 import AccessOrNotFoundWrapper from './AccessOrNotFoundWrapper';
 import withPolicy from './withPolicy';
+import ToggleSettingOptionRow from './workflows/ToggleSettingsOptionRow';
 
 function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Copy', 'Download', 'FallbackAvatar']);
@@ -145,25 +144,21 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
                                 </MenuItemSectionRoot>
                             )}
                             {!!policyID && shouldShowPreApproveJoinRequests && (
-                                <OfflineWithFeedback
-                                    style={styles.pv3}
+                                <ToggleSettingOptionRow
+                                    wrapperStyle={styles.pv3}
                                     pendingAction={policy?.pendingFields?.automaticJoiningEnabled}
                                     errors={policy?.errorFields?.automaticJoiningEnabled ?? undefined}
-                                    errorRowStyles={styles.mt2}
-                                    onClose={() => clearPolicyErrorField(policyID, 'automaticJoiningEnabled')}
-                                >
-                                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween]}>
+                                    onCloseError={() => clearPolicyErrorField(policyID, 'automaticJoiningEnabled')}
+                                    customTitle={
                                         <View style={[styles.flex1, styles.mr6, styles.renderHTML]}>
                                             <RenderHTML html={`<comment>${preApproveJoinRequestsTitle}</comment>`} />
                                         </View>
-                                        <Switch
-                                            accessibilityLabel={Parser.htmlToText(preApproveJoinRequestsTitle)}
-                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.SHARE_PRE_APPROVE_JOIN_REQUESTS}
-                                            isOn={!!policy?.automaticJoiningEnabled}
-                                            onToggle={(isEnabled) => setPolicyAutomaticJoiningEnabled(policyID, isEnabled, policy?.automaticJoiningEnabled)}
-                                        />
-                                    </View>
-                                </OfflineWithFeedback>
+                                    }
+                                    switchAccessibilityLabel={Parser.htmlToText(preApproveJoinRequestsTitle)}
+                                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.SHARE_PRE_APPROVE_JOIN_REQUESTS}
+                                    isActive={!!policy?.automaticJoiningEnabled}
+                                    onToggle={(isEnabled) => setPolicyAutomaticJoiningEnabled(policyID, isEnabled, policy?.automaticJoiningEnabled)}
+                                />
                             )}
                         </View>
                     </View>

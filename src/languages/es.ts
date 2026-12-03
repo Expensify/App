@@ -5689,7 +5689,7 @@ ${amount} para ${merchant} - ${date}`,
             reportLevel: 'Nivel de informe',
             appliedOnExport: 'No se importa en Expensify, se aplica en la exportación',
             shareNote: {
-                preApproveJoinRequests: (domain: string) => `Aprobar previamente las solicitudes para unirse de <strong>${domain}</strong>`,
+                preApproveJoinRequests: (domain: string) => `Preaprobar solicitudes de unión de <strong>${domain}</strong>`,
                 header: 'Comparte tu espacio de trabajo con otros miembros',
                 content: (adminsRoomLink) =>
                     `Comparte este código QR o copia el enlace de abajo para facilitar que los miembros soliciten acceso a tu espacio de trabajo. Todas las solicitudes para unirse al espacio de trabajo aparecerán en la sala <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> para tu revisión.`,
