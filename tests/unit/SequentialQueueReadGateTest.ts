@@ -242,3 +242,121 @@ describe('SequentialQueue.claimReadGateForDeferredWrite', () => {
         expect(idle.hasResolved).toBe(true);
     });
 });
+
+describe('SequentialQueue.waitForIdle with skippable writes', () => {
+    const skippableRequest: Request<'userMetadata'> = {...request, command: 'ReadNewestAction'};
+    const blockingRequest: Request<'userMetadata'> = {...request, command: 'TrackExpense'};
+    const canSkipWrite = (command: string) => command !== 'TrackExpense';
+
+    function trackIdleSkipping() {
+        const state = {hasResolved: false};
+        SequentialQueue.waitForIdle(canSkipWrite).then(() => {
+            state.hasResolved = true;
+        });
+        return state;
+    }
+
+    /** Lets the request in flight respond while holding back the next one the queue sends. */
+    async function respondToCurrentRequest() {
+        const resumed = mockFetch.resume();
+        mockFetch.pause();
+        await resumed;
+        await waitForBatchedUpdates();
+    }
+
+    it('resolves while only skippable writes are queued', async () => {
+        // Given a skippable write still waiting for its response
+        mockFetch.pause();
+        SequentialQueue.push(skippableRequest);
+
+        // When a READ that can skip it and a READ that cannot both consult the gate
+        const skipping = trackIdleSkipping();
+        const idle = trackIdle();
+        await waitForBatchedUpdates();
+
+        // Then only the READ that can skip it proceeds
+        expect(skipping.hasResolved).toBe(true);
+        expect(idle.hasResolved).toBe(false);
+    });
+
+    it('waits for a blocking write queued behind skippable ones and stops waiting once it responds', async () => {
+        // Given a blocking write between two skippable ones
+        mockFetch.pause();
+        SequentialQueue.push(skippableRequest);
+        SequentialQueue.push(blockingRequest);
+        SequentialQueue.push({...skippableRequest, data: {reportID: '2'}});
+        const skipping = trackIdleSkipping();
+        await waitForBatchedUpdates();
+
+        // Then the READ waits while the blocking write is still queued
+        expect(skipping.hasResolved).toBe(false);
+
+        // When the first skippable write responds and the blocking one is sent
+        await respondToCurrentRequest();
+
+        // Then the READ still waits for the blocking write
+        expect(skipping.hasResolved).toBe(false);
+
+        // When the blocking write responds, with the last skippable write still in flight
+        await respondToCurrentRequest();
+
+        // Then the READ proceeds without waiting for the last skippable write
+        expect(skipping.hasResolved).toBe(true);
+    });
+
+    it('waits for a deferred write even when only skippable writes are queued', async () => {
+        // Given a skippable queued write and a deferred write that has not reached the queue, whose command is unknown
+        mockFetch.pause();
+        SequentialQueue.push(skippableRequest);
+        const settleClaim = SequentialQueue.claimReadGateForDeferredWrite();
+        const skipping = trackIdleSkipping();
+        await waitForBatchedUpdates();
+
+        // Then the READ waits for the deferred write
+        expect(skipping.hasResolved).toBe(false);
+
+        // When the deferred write never reaches the queue
+        settleClaim();
+        await waitForBatchedUpdates();
+
+        // Then the READ proceeds
+        expect(skipping.hasResolved).toBe(true);
+    });
+
+    it('waits while the queue is paused even when only skippable writes are queued', async () => {
+        // Given a paused queue, which holds every READ while the client fills a gap in server updates
+        mockFetch.pause();
+        SequentialQueue.push(skippableRequest);
+        SequentialQueue.pause();
+        const skipping = trackIdleSkipping();
+        await waitForBatchedUpdates();
+
+        // Then the READ waits for the pause to end
+        expect(skipping.hasResolved).toBe(false);
+
+        // When the queue is unpaused and drains
+        SequentialQueue.unpause();
+        await mockFetch.resume();
+        await waitForBatchedUpdates();
+
+        // Then the READ proceeds
+        expect(skipping.hasResolved).toBe(true);
+    });
+
+    it('stops waiting as soon as the queue is unpaused when only skippable writes are left', async () => {
+        // Given a skippable write in flight while the queue is paused
+        mockFetch.pause();
+        SequentialQueue.push(skippableRequest);
+        await waitForBatchedUpdates();
+        SequentialQueue.pause();
+        const skipping = trackIdleSkipping();
+        await waitForBatchedUpdates();
+
+        // When the queue is unpaused, with the skippable write still waiting for its response
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the READ proceeds without waiting for that response, because only the pause held it
+        expect(skipping.hasResolved).toBe(true);
+    });
+});

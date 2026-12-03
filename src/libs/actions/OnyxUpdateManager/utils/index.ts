@@ -5,9 +5,11 @@ import type {AnyDeferredUpdatesDictionary, AnyDetectGapAndSplitResult} from '@us
 import {getEffectiveLastUpdateID} from '@userActions/OnyxUpdates';
 
 import CONST from '@src/CONST';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {applyUpdates} from './applyUpdates';
 import {clear, enqueue, getUpdates} from './DeferredOnyxUpdates';
+import {hasRequestData, hold as holdRequestData} from './HeldRequestData';
 
 /**
  * In order for the deferred updates to be applied correctly in order,
@@ -105,6 +107,35 @@ function detectGapsAndSplit(lastUpdateIDFromClient: number): AnyDetectGapAndSpli
 }
 
 /**
+ * Deferred HTTPS updates that a catch-up already reached past. The catch-up carried their server data, but not the
+ * request's successData, failureData and finallyData, which exist only on the client (e.g. clearing a pending flag).
+ */
+function getCoveredUpdatesWithRequestData(lastUpdateIDFromClient: number): AnyDeferredUpdatesDictionary {
+    const coveredUpdates: AnyDeferredUpdatesDictionary = {};
+    for (const [lastUpdateID, update] of Object.entries(getUpdates())) {
+        if (Number(lastUpdateID) <= lastUpdateIDFromClient && hasRequestData(update)) {
+            coveredUpdates[Number(lastUpdateID)] = update;
+        }
+    }
+    return coveredUpdates;
+}
+
+function getUpdatesBetweenGaps(
+    lastUpdateIDFromClient: number,
+    applicableUpdates: AnyDeferredUpdatesDictionary,
+    updatesAfterGaps: AnyDeferredUpdatesDictionary,
+): AnyDeferredUpdatesDictionary {
+    const updatesBetweenGaps: AnyDeferredUpdatesDictionary = {};
+    for (const [lastUpdateID, update] of Object.entries(getUpdates())) {
+        const updateID = Number(lastUpdateID);
+        if (updateID > lastUpdateIDFromClient && !(updateID in applicableUpdates) && !(updateID in updatesAfterGaps)) {
+            updatesBetweenGaps[updateID] = update;
+        }
+    }
+    return updatesBetweenGaps;
+}
+
+/**
  * This function will check for gaps in the deferred updates and
  * apply the updates in order after the missing updates are fetched and applied
  */
@@ -113,13 +144,19 @@ function validateAndApplyDeferredUpdates(clientLastUpdateID?: number, previousPa
 
     Log.info('[DeferredUpdates] Processing deferred updates', false, {lastUpdateIDFromClient, previousParams});
 
+    // OnyxUpdates.apply sees these as old, so it applies only their request data and leaves the newer server state alone.
+    const coveredUpdates = getCoveredUpdatesWithRequestData(lastUpdateIDFromClient);
+    const coveredUpdatesApplied = isEmptyObject(coveredUpdates) ? Promise.resolve() : applyUpdates(coveredUpdates).then(() => undefined);
+
     const {applicableUpdates, updatesAfterGaps, latestMissingUpdateID} = detectGapsAndSplit(lastUpdateIDFromClient);
 
     // If there are no applicably deferred updates and no missing deferred updates,
     // we don't need to apply or re-fetch any updates. We can just unpause the queue by resolving.
     if (Object.values(applicableUpdates).length === 0 && latestMissingUpdateID === undefined) {
-        return Promise.resolve();
+        return coveredUpdatesApplied;
     }
+
+    const applyCoveredThenApplicableUpdates = () => coveredUpdatesApplied.then(() => applyUpdates(applicableUpdates));
 
     // If newer updates got applied, we don't need to refetch for missing updates
     // and will re-trigger the "validateAndApplyDeferredUpdates" process
@@ -127,9 +164,11 @@ function validateAndApplyDeferredUpdates(clientLastUpdateID?: number, previousPa
         Log.info('[DeferredUpdates] Gap detected in deferred updates', false, {lastUpdateIDFromClient, latestMissingUpdateID});
 
         return new Promise((resolve, reject) => {
+            // Updates between the gaps leave the queue here, and the catch-up brings back only their server data.
+            holdRequestData(getUpdatesBetweenGaps(lastUpdateIDFromClient, applicableUpdates, updatesAfterGaps));
             clear({shouldUnpauseSequentialQueue: false, shouldResetGetMissingOnyxUpdatesPromise: false});
 
-            applyUpdates(applicableUpdates).then(() => {
+            applyCoveredThenApplicableUpdates().then(() => {
                 // After we have applied the applicable updates, there might have been new deferred updates added.
                 // In the next (recursive) call of "validateAndApplyDeferredUpdates",
                 // the initial "updatesAfterGaps" and all new deferred updates will be applied in order,
@@ -165,7 +204,7 @@ function validateAndApplyDeferredUpdates(clientLastUpdateID?: number, previousPa
     }
 
     // If there are no gaps in the deferred updates, we can apply all deferred updates in order
-    return applyUpdates(applicableUpdates).then(() => undefined);
+    return applyCoveredThenApplicableUpdates().then(() => undefined);
 }
 
 export {applyUpdates, detectGapsAndSplit, validateAndApplyDeferredUpdates};

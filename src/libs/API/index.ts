@@ -167,11 +167,11 @@ function makeRequestWithSideEffects<TCommand extends SideEffectRequestCommand, T
  * Ensure all write requests on the sequential queue have finished responding before running a command.
  * Responses from requests can overwrite the optimistic data inserted by write requests that use the same Onyx keys and haven't responded yet.
  */
-function waitForWrites<TCommand extends ReadCommand | WriteCommand | SideEffectRequestCommand>(command: TCommand) {
+function waitForWrites<TCommand extends ReadCommand | WriteCommand | SideEffectRequestCommand>(command: TCommand, canSkipWrite?: (writeCommand: string) => boolean) {
     if (getPersistedRequestsLength() > 0) {
         Log.info(`[API] '${command}' is waiting on ${getPersistedRequestsLength()} write commands`);
     }
-    return waitForSequentialQueueIdle();
+    return waitForSequentialQueueIdle(canSkipWrite);
 }
 
 /**
