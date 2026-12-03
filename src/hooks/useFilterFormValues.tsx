@@ -15,7 +15,6 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import {useCurrencyListState} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
-import useExportedToFilterOptions from './useExportedToFilterOptions';
 import useOnyx from './useOnyx';
 
 function policiesSelector(policies: OnyxCollection<Policy>): OnyxCollection<Pick<Policy, 'taxRates'>> {
@@ -67,21 +66,9 @@ const useFilterFormValues = (queryJSON?: SearchQueryJSON) => {
     // Helps to avoid unnecessary recalculations when user open report details screen. React Compiler does not provide same result.
     const taxRates = getAllTaxRates(policies);
     const allCards = mergeCardListWithWorkspaceFeeds(workspaceCardFeeds ?? CONST.EMPTY_OBJECT, userCardList);
-    const {exportedToFilterOptions} = useExportedToFilterOptions();
 
     const formValues = queryJSON
-        ? buildFilterFormValuesFromQuery(
-              queryJSON,
-              policyCategories,
-              currencyList,
-              personalDetails,
-              allCards,
-              allReports,
-              taxRates,
-              exportedToFilterOptions,
-              currentUserPersonalDetails.accountID,
-              bankAccountList,
-          )
+        ? buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, allCards, allReports, taxRates, currentUserPersonalDetails.accountID, bankAccountList)
         : getEmptyObject<Partial<SearchAdvancedFiltersForm>>();
 
     return formValues;

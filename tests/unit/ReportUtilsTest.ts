@@ -24,11 +24,11 @@ import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getReportURLForCurrentContext from '@libs/Navigation/helpers/getReportURLForCurrentContext';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
-import Navigation from '@libs/Navigation/Navigation';
+import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import * as PolicyUtils from '@libs/PolicyUtils';
-import {getOriginalMessage, getReportAction, getSortedReportActions, getSystemMessageDisplayState, isActionOfType, isWhisperAction} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, getReportAction, getReportActionHtml, getSortedReportActions, getSystemMessageDisplayState, isActionOfType, isWhisperAction} from '@libs/ReportActionsUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {
@@ -92,6 +92,7 @@ import {
     canRequestMoney,
     canSeeDefaultRoom,
     canUserPerformWriteAction,
+    didCurrentUserPlaceHoldOnReportExpense,
     doesReportBelongToWorkspace,
     doReportsHaveMatchingReportFieldValues,
     excludeParticipantsForDisplay,
@@ -105,6 +106,10 @@ import {
     getBankAccountRoute,
     getBillableAndTaxTotal,
     getChatByParticipants,
+    getPolicyExpenseChatsByOwnerAccountID,
+    getParticipantsChatKey,
+    getChatsByParticipantsKey,
+    getApproverAccountIDsOfOutstandingPolicyReports,
     getChatListItemReportName,
     getChatReportFromMoneyRequestReport,
     getChatRoomSubtitle,
@@ -156,6 +161,7 @@ import {
     getReimbursementQueuedActionMessage,
     getReportActionWithSmartscanError,
     getReportFieldMaps,
+    getReportFieldOptionExternalID,
     getReportFieldsByPolicyID,
     getReportForHeader,
     getReportIDFromLink,
@@ -170,7 +176,9 @@ import {
     getReportSubtitlePrefix,
     getTaskAssigneeChatOnyxData,
     getTitleFieldWithFallback,
+    getTransactionCommentObject,
     getTransactionDetails,
+    getTransactionPolicyConvertedDisplayAmount,
     getTransactionReportName,
     getUploadingAttachmentLabelFromDraft,
     getTransactionSortValue,
@@ -181,6 +189,7 @@ import {
     getUserDetailTooltipText,
     getViolatingReportIDForRBRInLHN,
     getWhisperDisplayNames,
+    getWorkspaceChats,
     getWorkspaceIcon,
     getWorkspaceNameUpdatedMessage,
     hasActionWithErrorsForTransaction,
@@ -199,6 +208,7 @@ import {
     isArchivedNonExpenseReport,
     isArchivedReport,
     isAwaitingFirstLevelApproval,
+    isBankPayBlockedBySpend,
     isChatUsedForOnboarding,
     isClosedExpenseReportWithNoExpenses,
     isConciergeChatReport,
@@ -220,6 +230,7 @@ import {
     isReportExportedOrPending,
     isReportFieldDisabled,
     isReportFieldDisabledForUser,
+    isReportFieldTargetMatchingReport,
     isReportManager,
     isReportOutstanding,
     isReportParticipant,
@@ -230,6 +241,7 @@ import {
     isSelfDMOrSelfDMThread,
     isSortableColumnName,
     isThreadMemberProtectedByParentReport,
+    isTripRoomTraveler,
     isUnread,
     isUnsupportedReportType,
     getUploadingAttachmentIDsRemovedFromDraft,
@@ -294,6 +306,7 @@ import type {
     ReportAttributesDerivedValue,
     ReportMetadata,
     ReportNameValuePairs,
+    Rule,
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
@@ -316,6 +329,7 @@ import Onyx from 'react-native-onyx';
 import {chatReportR14932 as mockedChatReport, iouReportR14932 as mockIOUReport} from '../../__mocks__/reportData/reports';
 import {transactionR14932 as mockTransaction} from '../../__mocks__/reportData/transactions';
 import * as NumberUtils from '../../src/libs/NumberUtils';
+import * as ReportActionsUtils from '../../src/libs/ReportActionsUtils';
 import {createRandomCompanyCard, createRandomExpensifyCard} from '../utils/collections/card';
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomPolicyCategories from '../utils/collections/policyCategory';
@@ -1987,6 +2001,55 @@ describe('ReportUtils', () => {
             // When checking a member whose accountID is unknown
             // Then they aren't protected, so an unknown member can't match a missing ownerAccountID or managerID
             expect(isThreadMemberProtectedByParentReport(iouReport, undefined)).toBe(false);
+        });
+    });
+
+    describe('isTripRoomTraveler', () => {
+        const travelerAccountID = 1;
+        const invitedAccountID = 2;
+        const workspaceChat: Report = {
+            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+            type: CONST.REPORT.TYPE.CHAT,
+            ownerAccountID: travelerAccountID,
+        };
+        const tripRoom: Report = {
+            ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
+            type: CONST.REPORT.TYPE.CHAT,
+            ownerAccountID: CONST.DEFAULT_NUMBER_ID,
+            parentReportID: workspaceChat.reportID,
+        };
+
+        it('should protect the owner of the workspace chat the trip room sits in', () => {
+            // Given a trip room with no owner, inside the traveler's workspace chat
+            // When checking whether the traveler can be removed from the trip room
+            // Then they are protected, because the backend keeps them in the room and removing them doesn't stick
+            expect(isTripRoomTraveler(tripRoom, workspaceChat, travelerAccountID)).toBe(true);
+        });
+
+        it('should not protect a member who was invited into the trip room', () => {
+            // Given the traveler's workspace chat
+            // When checking whether a member invited into the trip room can be removed
+            // Then they aren't protected, so removing invited members keeps working
+            expect(isTripRoomTraveler(tripRoom, workspaceChat, invitedAccountID)).toBe(false);
+        });
+
+        it('should not protect anyone outside a trip room', () => {
+            // Given a comment thread inside the same workspace chat
+            const thread: Report = {...createRandomReport(3, undefined), type: CONST.REPORT.TYPE.CHAT, parentReportID: workspaceChat.reportID};
+
+            // When checking whether the workspace chat owner can be removed from the thread
+            // Then they aren't protected, so threads keep their existing rules
+            expect(isTripRoomTraveler(thread, workspaceChat, travelerAccountID)).toBe(false);
+        });
+
+        it('should not protect anyone when the parent is not a workspace chat or is missing', () => {
+            // Given a parent report that isn't a workspace chat, and a parent that isn't loaded
+            const groupChat: Report = {...workspaceChat, chatType: CONST.REPORT.CHAT_TYPE.GROUP};
+
+            // When checking whether the parent's owner can be removed from the trip room
+            // Then nobody is protected, so the existing room member rules still apply
+            expect(isTripRoomTraveler(tripRoom, groupChat, travelerAccountID)).toBe(false);
+            expect(isTripRoomTraveler(tripRoom, undefined, travelerAccountID)).toBe(false);
         });
     });
 
@@ -4158,7 +4221,7 @@ describe('ReportUtils', () => {
             // Given a bill can receive its policy name without the policy record.
             const billReport: Report = {
                 reportID: 'bill-subtitle',
-                type: CONST.REPORT.UNSUPPORTED_TYPE.BILL,
+                type: CONST.REPORT.TYPE.BILL,
                 policyID: 'bill-policy',
                 policyName: 'Bill Policy',
                 ownerAccountID: currentUserAccountID,
@@ -5847,7 +5910,7 @@ describe('ReportUtils', () => {
                 const vendorAccountID = 20;
                 const bill: Report = {
                     ...LHNTestUtils.getFakeReport(),
-                    type: CONST.REPORT.UNSUPPORTED_TYPE.BILL,
+                    type: CONST.REPORT.TYPE.BILL,
                     stateNum: CONST.REPORT.STATE_NUM.OPEN,
                     statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                     policyID: paidPolicy.id,
@@ -6505,6 +6568,51 @@ describe('ReportUtils', () => {
     });
 
     describe('getReportIDFromLink', () => {
+        it.each([
+            'attachment?type=r&reportID=75431276',
+            '/attachment/?type=r&reportID=75431276#preview',
+            'https://new.expensify.com/attachment?reportID=75431276&type=r#preview',
+            'new-expensify://attachment/?type=r&reportID=75431276',
+        ])('extracts the report ID for public-room startup from %s', (url) => {
+            // Given a report attachment link opened without a stored session
+            // When startup extracts the report ID
+            const reportID = getReportIDFromLink(url);
+
+            // Then it can initialize the public room before opening the attachment
+            expect(reportID).toBe('75431276');
+        });
+
+        it.each([
+            'attachment?type=r',
+            'attachment?type=r&reportID=',
+            'attachment?reportID=75431276',
+            'attachment?type=s&reportID=75431276',
+            'attachment?type=n&reportID=75431276',
+            'attachment?type=o&reportID=75431276',
+            'attachment/other?type=r&reportID=75431276',
+            'settings?type=r&reportID=75431276',
+            'attachment?type=r#reportID=75431276',
+            'attachment?reportID=75431276#type=r',
+            'r/75431276/details',
+            'sign-in-modal',
+        ])('does not extract a startup report ID from %s', (url) => {
+            // Given a link that is not a report or a complete report attachment
+            // When startup extracts the report ID
+            const reportID = getReportIDFromLink(url);
+
+            // Then it does not initialize an unrelated report
+            expect(reportID).toBe('');
+        });
+
+        it.each(['r/75431276', '/r/75431276'])('preserves report extraction from %s', (url) => {
+            // Given an existing report route
+            // When startup extracts the report ID
+            const reportID = getReportIDFromLink(url);
+
+            // Then ordinary report links still initialize the report
+            expect(reportID).toBe('75431276');
+        });
+
         it('should get the correct reportID from a deep link', () => {
             expect(getReportIDFromLink('new-expensify://r/75431276')).toBe('75431276');
             expect(getReportIDFromLink('https://www.expensify.cash/r/75431276')).toBe('75431276');
@@ -7500,6 +7608,58 @@ describe('ReportUtils', () => {
             expect(canDeleteMoneyRequestReport(invoiceReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
         });
 
+        describe('archived reports', () => {
+            const archivedReport: Report = {
+                reportID: '9101',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: currentUserAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                policyID: '9101-policy',
+            };
+            const memberPolicy: Policy = {...createRandomPolicy(9101), id: '9101-policy', role: CONST.POLICY.ROLE.USER};
+
+            afterEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedReport.reportID}`, null);
+            });
+
+            it('should allow the submitter to delete an expense on a report that is not archived', () => {
+                // Given an open expense report that the current user owns and a single expense created by that user
+                const transaction = {...createRandomTransaction(9101), reportID: archivedReport.reportID, managedCard: false};
+                const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
+
+                // When the delete check runs without any archived state
+                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined);
+
+                // Then deletion is allowed, which proves the next tests fail only because of the archived state
+                expect(result).toBe(true);
+            });
+
+            it('should not allow deleting an expense when the caller says the report is archived', () => {
+                // Given the same open expense report and expense as the control case
+                const transaction = {...createRandomTransaction(9102), reportID: archivedReport.reportID, managedCard: false};
+                const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
+
+                // When the caller passes the report as archived
+                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined, false, true);
+
+                // Then Auth would reject the delete with "Report is archived", so the app must not offer it
+                expect(result).toBe(false);
+            });
+
+            it('should not allow deleting an archived report at report level', () => {
+                // Given an archived report the user owns
+                const transaction = {...createRandomTransaction(9104), reportID: archivedReport.reportID, managedCard: false};
+                const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
+
+                // When the report-level delete check runs
+                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined, true, true);
+
+                // Then the delete is blocked
+                expect(result).toBe(false);
+            });
+        });
+
         describe('draft reports', () => {
             const draftReport: Report = {
                 reportID: '9001',
@@ -7903,7 +8063,148 @@ describe('ReportUtils', () => {
         });
     });
 
+    describe('didCurrentUserPlaceHoldOnReportExpense', () => {
+        const otherAccountID = 999;
+        const buildHeldExpense = (index: number, holdActorAccountID: number) => {
+            const transactionID = `held${index}`;
+            const childReportID = `child${index}`;
+            const holdActionID = `hold${index}`;
+            const holdAction: ReportAction = {...createRandomReportAction(index), reportActionID: holdActionID, actorAccountID: holdActorAccountID};
+            const transaction: Transaction = {...createRandomTransaction(index), transactionID, comment: {hold: holdActionID}};
+            const iouAction: ReportAction = {
+                ...createRandomReportAction(index),
+                reportActionID: `iou_${transactionID}`,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                childReportID,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID, amount: 100, currency: CONST.CURRENCY.USD},
+            };
+            return {transaction, iouAction, holdActionsKey: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${childReportID}` as const, holdActions: {[holdActionID]: holdAction}};
+        };
+
+        it('checks the hold creator of each action against the matching expense', async () => {
+            // Given two held expenses where only the second hold was placed by the current user, because each IOU action must be matched to its own expense
+            const first = buildHeldExpense(1, otherAccountID);
+            const second = buildHeldExpense(2, currentUserAccountID);
+            await Onyx.set(first.holdActionsKey, first.holdActions);
+            await Onyx.set(second.holdActionsKey, second.holdActions);
+            await waitForBatchedUpdates();
+            const reportActions = {[first.iouAction.reportActionID]: first.iouAction, [second.iouAction.reportActionID]: second.iouAction};
+
+            // When checking with both expenses and with only the first one
+            const withBoth = didCurrentUserPlaceHoldOnReportExpense(reportActions, [first.transaction, second.transaction], currentUserAccountID);
+            const withFirstOnly = didCurrentUserPlaceHoldOnReportExpense(reportActions, [first.transaction], currentUserAccountID);
+
+            // Then only the expense held by the current user counts, and an action without a matching expense is ignored
+            expect(withBoth).toBe(true);
+            expect(withFirstOnly).toBe(false);
+        });
+
+        it('uses the first expense when the same transaction ID appears twice', async () => {
+            // Given a duplicate entry for an expense where only the second copy is on hold, because the old lookup used find
+            const held = buildHeldExpense(3, currentUserAccountID);
+            await Onyx.set(held.holdActionsKey, held.holdActions);
+            await waitForBatchedUpdates();
+            const copyWithoutHold: Transaction = {...held.transaction, comment: {}};
+
+            // When checking with the copy that is not on hold first
+            const result = didCurrentUserPlaceHoldOnReportExpense({[held.iouAction.reportActionID]: held.iouAction}, [copyWithoutHold, held.transaction], currentUserAccountID);
+
+            // Then the first copy wins, so the hold isn't counted
+            expect(result).toBe(false);
+        });
+    });
+
+    describe('getWorkspaceChats', () => {
+        it('returns the workspace chats owned by any of the given accounts', () => {
+            // Given workspace chats owned by different accounts, a chat in another workspace and a chat with no owner, because the accounts are matched with a Set
+            const workspaceID = 'workspaceChatsPolicy';
+            const buildWorkspaceChat = (reportID: string, ownerAccountID: number | undefined, policyID = workspaceID): Report => ({
+                reportID,
+                policyID,
+                ownerAccountID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            });
+            const reports: OnyxCollection<Report> = {
+                [`${ONYXKEYS.COLLECTION.REPORT}1`]: buildWorkspaceChat('1', 1),
+                [`${ONYXKEYS.COLLECTION.REPORT}2`]: buildWorkspaceChat('2', 2),
+                [`${ONYXKEYS.COLLECTION.REPORT}3`]: buildWorkspaceChat('3', 3),
+                [`${ONYXKEYS.COLLECTION.REPORT}4`]: buildWorkspaceChat('4', 1, 'otherPolicy'),
+                [`${ONYXKEYS.COLLECTION.REPORT}5`]: buildWorkspaceChat('5', undefined),
+            };
+
+            // When getting the chats of accounts 1 and 3
+            const chats = getWorkspaceChats(workspaceID, [1, 3], reports);
+
+            // Then only the chats of those accounts in the workspace are returned
+            expect(chats.map((chat) => chat?.reportID)).toEqual(['1', '3']);
+        });
+    });
+
     describe('canEditMoneyRequest', () => {
+        describe('archived reports', () => {
+            const iouReport: Report = {
+                reportID: '9201',
+                type: CONST.REPORT.TYPE.IOU,
+                ownerAccountID: currentUserAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            };
+            const buildAction = (transactionID: string): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> => ({
+                reportActionID: `${transactionID}-action`,
+                reportID: iouReport.reportID,
+                actorAccountID: currentUserAccountID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                originalMessage: {
+                    IOUTransactionID: transactionID,
+                    amount: 530,
+                    currency: CONST.CURRENCY.USD,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                },
+                message: [
+                    {
+                        type: 'COMMENT',
+                        html: 'USD 5.30 expense',
+                        text: 'USD 5.30 expense',
+                        isEdited: false,
+                        whisperedTo: [],
+                        isDeletedParentAction: false,
+                        deleted: '',
+                    },
+                ],
+                created: '2025-03-05 16:34:27',
+            });
+
+            afterEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`, null);
+            });
+
+            it('should allow the requestor to edit an expense on a report that is not archived', async () => {
+                // Given a processing IOU report and an expense the current user created
+                const transaction = createRandomTransaction(9201);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+
+                // When the edit check runs without archived state
+                const result = canEditMoneyRequest(buildAction(transaction.transactionID), transaction, undefined, false, iouReport);
+
+                // Then editing is allowed, which proves the next test fails only because of the archived state
+                expect(result).toBe(true);
+            });
+
+            it('should not allow editing an expense when the report is archived', async () => {
+                // Given the same report and expense, now archived in the name-value pairs the caller passes
+                const transaction = createRandomTransaction(9202);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+                const reportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`]: {private_isArchived: DateUtils.getDBTime()}};
+
+                // When the edit check runs
+                const result = canEditMoneyRequest(buildAction(transaction.transactionID), transaction, undefined, false, iouReport, undefined, undefined, false, reportNameValuePairs);
+
+                // Then Auth would reject the edit with "Report is archived", so the app must not offer it
+                expect(result).toBe(false);
+            });
+        });
+
         it('it should return false for archived invoice', async () => {
             const invoiceReport: Report = {
                 reportID: '1',
@@ -8539,6 +8840,46 @@ describe('ReportUtils', () => {
                     [forwardedAction.reportActionID]: forwardedAction,
                 }),
             ).toBe(false);
+        });
+
+        it('should not allow editing a money request action when the expense report name-value pairs mark it archived', async () => {
+            // Given a submitter's expense on an open expense report that is otherwise editable
+            const reportID = '89030';
+            const transactionID = '89030-transaction';
+            const expenseReport: Report = {
+                ...createExpenseReport(Number(reportID)),
+                reportID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: currentUserAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const transaction = {...createRandomTransaction(89030), transactionID, reportID};
+            const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                ...createRandomReportAction(89030),
+                reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: currentUserAccountID,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}],
+                previousMessage: undefined,
+                originalMessage: {
+                    IOUTransactionID: transactionID,
+                    amount: 5000,
+                    currency: CONST.CURRENCY.USD,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                },
+            };
+            await Onyx.merge(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, expenseReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await waitForBatchedUpdates();
+            const archivedNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: {private_isArchived: DateUtils.getDBTime()}};
+
+            // When the caller passes no name-value pairs, the expense is editable, which proves the next check fails only because of the archived state
+            expect(canEditReportAction(moneyRequestAction, transaction, undefined, undefined)).toBe(true);
+
+            // Then the caller passing the archived expense report name-value pairs blocks the edit, because Auth rejects edits on an archived report
+            expect(canEditReportAction(moneyRequestAction, transaction, undefined, undefined, archivedNameValuePairs)).toBe(false);
         });
 
         it('it should return true for a non-money-request comment by current user', () => {
@@ -9621,6 +9962,7 @@ describe('ReportUtils', () => {
 
             const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
                 reportActionID: 'action12348',
+                reportID: openExpenseReport.reportID,
                 actorAccountID: submitterAccountID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 originalMessage: {
@@ -9694,6 +10036,7 @@ describe('ReportUtils', () => {
 
             const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
                 reportActionID: 'action12352',
+                reportID: openExpenseReport.reportID,
                 actorAccountID: submitterAccountID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 originalMessage: {
@@ -9763,6 +10106,7 @@ describe('ReportUtils', () => {
 
             const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
                 reportActionID: 'action12360',
+                reportID: openExpenseReport.reportID,
                 actorAccountID: submitterAccountID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 originalMessage: {
@@ -9866,6 +10210,7 @@ describe('ReportUtils', () => {
 
             const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
                 reportActionID: 'action12350',
+                reportID: openExpenseReport.reportID,
                 actorAccountID: submitterAccountID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 originalMessage: {
@@ -10520,7 +10865,7 @@ describe('ReportUtils', () => {
             {isBillPayBetaEnabled: true, expected: true},
         ])('should include a bill only for users with the newDotBillPay beta (isBillPayBetaEnabled: $isBillPayBetaEnabled)', ({isBillPayBetaEnabled, expected}) => {
             // Given a bill with a draft, so the draft alone would include it in the list
-            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.UNSUPPORTED_TYPE.BILL};
+            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.TYPE.BILL};
 
             // When the list checks the bill for a user with or without the newDotBillPay beta
             const result = shouldReportBeInOptionList({
@@ -10532,7 +10877,7 @@ describe('ReportUtils', () => {
                 isBillPayBetaEnabled,
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
-                draftComment: 'Draft',
+                hasDraftComment: true,
                 isReportArchived: undefined,
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
@@ -10544,9 +10889,40 @@ describe('ReportUtils', () => {
             expect(result).toBe(expected);
         });
 
+        it('should not scan the report actions of a chat that has messages to decide whether to hide it', async () => {
+            // Given a chat with messages, one of which has replies, so hiding it as an empty chat can never apply
+            const report = LHNTestUtils.getFakeReport();
+            const reportAction = {...LHNTestUtils.getFakeReportAction(), childVisibleActionCount: 1};
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[reportAction.reportActionID]: reportAction});
+            await waitForBatchedUpdates();
+            const isReportActionVisibleSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'isReportActionVisible');
+
+            // When the LHN checks whether to show the chat with empty chats excluded
+            const result = shouldReportBeInOptionList({
+                report,
+                chatReport: mockedChatReport,
+                currentReportId: undefined,
+                isInFocusMode: false,
+                isDefaultRoomsBetaEnabled: true,
+                doesReportHaveViolations: false,
+                excludeEmptyChats: true,
+                hasDraftComment: false,
+                isReportArchived: undefined,
+                hasGuidesEmails: false,
+                conciergeReportID: undefined,
+                derivedIsEmptyReport: false,
+                pendingExpenseActionMetadata: undefined,
+            });
+
+            // Then the chat is shown without reading its actions for replies, because that check only matters for empty chats
+            expect(result).toBe(true);
+            expect(isReportActionVisibleSpy).not.toHaveBeenCalled();
+            isReportActionVisibleSpy.mockRestore();
+        });
+
         it('should exclude a bill when the caller does not pass isBillPayBetaEnabled', () => {
             // Given a bill with a draft and a caller that only the LHN beta flag would cover
-            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.UNSUPPORTED_TYPE.BILL};
+            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.TYPE.BILL};
 
             // When another option list checks the bill without the flag
             const result = shouldReportBeInOptionList({
@@ -10557,7 +10933,7 @@ describe('ReportUtils', () => {
                 isDefaultRoomsBetaEnabled: true,
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
-                draftComment: 'Draft',
+                hasDraftComment: true,
                 isReportArchived: undefined,
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
@@ -10566,6 +10942,32 @@ describe('ReportUtils', () => {
             });
 
             // Then the bill stays out, so other lists keep hiding bills
+            expect(result).toBe(false);
+        });
+
+        it('should exclude an invoice that is hidden for the bill receiver', () => {
+            // Given an invoice that the receiver pays through its linked bill, even when it is the report the user is viewing
+            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.TYPE.INVOICE, isHiddenForBillReceiver: true};
+
+            // When the LHN checks the invoice for a user with the newDotBillPay beta
+            const result = shouldReportBeInOptionList({
+                report,
+                chatReport: mockedChatReport,
+                currentReportId: report.reportID,
+                isInFocusMode: false,
+                isDefaultRoomsBetaEnabled: true,
+                isBillPayBetaEnabled: true,
+                doesReportHaveViolations: false,
+                excludeEmptyChats: false,
+                hasDraftComment: true,
+                isReportArchived: undefined,
+                hasGuidesEmails: false,
+                conciergeReportID: undefined,
+                derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+            });
+
+            // Then the invoice stays out, so the receiver sees only the bill
             expect(result).toBe(false);
         });
 
@@ -10582,7 +10984,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10609,7 +11011,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10641,7 +11043,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10708,7 +11110,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: true,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10734,7 +11136,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10760,7 +11162,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: 'fake draft',
+                    hasDraftComment: true,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10786,7 +11188,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10825,7 +11227,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10860,7 +11262,7 @@ describe('ReportUtils', () => {
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
                     isReportArchived: isReportArchived.current,
-                    draftComment: '',
+                    hasDraftComment: false,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
@@ -10894,7 +11296,7 @@ describe('ReportUtils', () => {
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
                     isReportArchived: isReportArchived.current,
-                    draftComment: '',
+                    hasDraftComment: false,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
@@ -10921,7 +11323,7 @@ describe('ReportUtils', () => {
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
                     includeSelfDM,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10951,7 +11353,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -10976,7 +11378,7 @@ describe('ReportUtils', () => {
                 isDefaultRoomsBetaEnabled: true,
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
-                draftComment: '',
+                hasDraftComment: false,
                 isReportArchived: undefined,
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
@@ -11003,7 +11405,7 @@ describe('ReportUtils', () => {
                 isDefaultRoomsBetaEnabled: true,
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
-                draftComment: '',
+                hasDraftComment: false,
                 isReportArchived: undefined,
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
@@ -11031,7 +11433,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: false,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11087,7 +11489,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11110,7 +11512,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: true,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11141,7 +11543,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: true,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID,
@@ -11171,7 +11573,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: true,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     conciergeReportID,
                     hasGuidesEmails: false,
@@ -11200,7 +11602,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: true,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     conciergeReportID: 'some-other-report-id',
                     hasGuidesEmails: false,
@@ -11229,7 +11631,7 @@ describe('ReportUtils', () => {
                 isInFocusMode: false,
                 doesReportHaveViolations: false,
                 excludeEmptyChats: true,
-                draftComment: '',
+                hasDraftComment: false,
                 isReportArchived: undefined,
                 isDefaultRoomsBetaEnabled: false,
                 hasGuidesEmails: false,
@@ -11258,7 +11660,7 @@ describe('ReportUtils', () => {
                     login: '+@domain.com',
                     excludeEmptyChats: false,
                     includeDomainEmail: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11307,7 +11709,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11330,7 +11732,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11367,7 +11769,7 @@ describe('ReportUtils', () => {
                     isInFocusMode: false,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: true,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isDefaultRoomsBetaEnabled: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
@@ -11403,7 +11805,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11436,7 +11838,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11444,6 +11846,45 @@ describe('ReportUtils', () => {
                     pendingExpenseActionMetadata: undefined,
                 }),
             ).toBeFalsy();
+        });
+
+        it('should not look up the transaction thread of a muted report in focus mode', async () => {
+            // Given an unread chat the current user muted, which focus mode never shows as unread
+            const report: Report = {
+                ...LHNTestUtils.getFakeReport([1, 2], 0, true),
+                type: CONST.REPORT.TYPE.CHAT,
+                participants: {
+                    '1': {
+                        notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE,
+                    },
+                },
+                lastMessageText: 'fake',
+            };
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+            const getOneTransactionThreadReportIDSpy = jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID');
+
+            // When the reason to show the report in focus mode is resolved, with requiresAttention passed in so only the unread check could look up the thread
+            const reason = reasonForReportToBeInOptionList({
+                report,
+                chatReport: mockedChatReport,
+                currentReportId: '',
+                isInFocusMode: true,
+                isDefaultRoomsBetaEnabled: true,
+                doesReportHaveViolations: false,
+                excludeEmptyChats: false,
+                hasDraftComment: false,
+                isReportArchived: undefined,
+                hasGuidesEmails: false,
+                conciergeReportID: undefined,
+                derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                requiresAttention: false,
+            });
+
+            // Then the report is hidden without the transaction thread lookup, because a muted report is never shown as unread
+            expect(reason).toBeNull();
+            expect(getOneTransactionThreadReportIDSpy).not.toHaveBeenCalled();
+            getOneTransactionThreadReportIDSpy.mockRestore();
         });
 
         it('should return HAS_ADD_WORKSPACE_ROOM_ERRORS when the report has addWorkspaceRoom errors', () => {
@@ -11462,7 +11903,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11510,7 +11951,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11565,7 +12006,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11591,7 +12032,7 @@ describe('ReportUtils', () => {
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
                     includeSelfDM: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11616,7 +12057,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: true,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11641,7 +12082,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11666,7 +12107,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11691,7 +12132,7 @@ describe('ReportUtils', () => {
                     isDefaultRoomsBetaEnabled: true,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11711,7 +12152,7 @@ describe('ReportUtils', () => {
                     isInFocusMode: false,
                     doesReportHaveViolations: false,
                     excludeEmptyChats: false,
-                    draftComment: '',
+                    hasDraftComment: false,
                     isReportArchived: undefined,
                     hasGuidesEmails: false,
                     conciergeReportID: undefined,
@@ -11782,7 +12223,7 @@ describe('ReportUtils', () => {
                 isDefaultRoomsBetaEnabled: true,
                 doesReportHaveViolations: true,
                 excludeEmptyChats: false,
-                draftComment: '',
+                hasDraftComment: false,
                 isReportArchived: undefined,
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
@@ -12305,42 +12746,26 @@ describe('ReportUtils', () => {
         };
 
         it('should return true when the current user is the report manager and strict rules are disabled', () => {
-            // Given the report manager matches the current user and security group loading is complete
+            // Given the report manager matches the current user
             // When strict policy rules are disabled
             // Then the user can reassign as approver
             expect(
                 canReassignAsApprover({
                     report,
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: false,
                 }),
             ).toBe(true);
         });
 
-        it('should return false while security group information is loading', () => {
-            // Given the current user is the report manager and strict policy rules are disabled
-            // When security group information is still loading
-            // Then reassignment is denied until the permission state is known
-            expect(
-                canReassignAsApprover({
-                    report,
-                    currentUserAccountID,
-                    isLoadingSecurityGroup: true,
-                    areStrictPolicyRulesEnabled: false,
-                }),
-            ).toBe(false);
-        });
-
         it('should return false when strict policy rules are enabled', () => {
-            // Given the current user is the report manager and security group loading is complete
+            // Given the current user is the report manager
             // When strict policy rules are enabled
             // Then the user cannot reassign as approver
             expect(
                 canReassignAsApprover({
                     report,
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: true,
                 }),
             ).toBe(false);
@@ -12354,7 +12779,6 @@ describe('ReportUtils', () => {
                 canReassignAsApprover({
                     report: {...report, managerID: currentUserAccountID + 1},
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: false,
                 }),
             ).toBe(false);
@@ -12368,7 +12792,6 @@ describe('ReportUtils', () => {
                 canReassignAsApprover({
                     report: undefined,
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: false,
                 }),
             ).toBe(false);
@@ -12586,6 +13009,67 @@ describe('ReportUtils', () => {
             expect(canDeleteReportAction(moneyRequestAction, expenseReport.reportID, transaction, undefined, undefined, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
         });
 
+        it('should only let the owner delete an expense from an open expense report when the report is not archived', async () => {
+            // Given an unrestricted expense on an open expense report owned by the current user
+            const expenseReport = {
+                ...LHNTestUtils.getFakeReport(),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                ownerAccountID: currentUserAccountID,
+            };
+            const moneyRequestAction = {
+                ...LHNTestUtils.getFakeReportAction(),
+                actorAccountID: currentUserAccountID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                reportID: expenseReport.reportID,
+                originalMessage: {
+                    IOUTransactionID: '1',
+                    amount: 100,
+                    participantAccountID: 1,
+                    currency: CONST.CURRENCY.USD,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                },
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                reportID: expenseReport.reportID,
+                managedCard: false,
+                comment: {},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+
+            // When checking delete permission without and with the archived flag
+            const canDeleteWhenOpen = canDeleteReportAction(
+                moneyRequestAction,
+                expenseReport.reportID,
+                transaction,
+                undefined,
+                undefined,
+                currentUserAccountID,
+                undefined,
+                undefined,
+                undefined,
+                false,
+            );
+            const canDeleteWhenArchived = canDeleteReportAction(
+                moneyRequestAction,
+                expenseReport.reportID,
+                transaction,
+                undefined,
+                undefined,
+                currentUserAccountID,
+                undefined,
+                undefined,
+                undefined,
+                true,
+            );
+
+            // Then deletion is allowed on the open report and blocked once the report is archived
+            expect(canDeleteWhenOpen).toBe(true);
+            expect(canDeleteWhenArchived).toBe(false);
+        });
+
         it('should let an admin delete a draft report they did not submit from its report preview', async () => {
             // Given an open (draft) expense report submitted by someone else, on a policy the current user administers
             const draftReport = {
@@ -12730,8 +13214,8 @@ describe('ReportUtils', () => {
 
     describe('isUnsupportedReportType', () => {
         it.each([
-            {reportType: CONST.REPORT.UNSUPPORTED_TYPE.BILL, isBillPayBetaEnabled: false, expected: true},
-            {reportType: CONST.REPORT.UNSUPPORTED_TYPE.BILL, isBillPayBetaEnabled: true, expected: false},
+            {reportType: CONST.REPORT.TYPE.BILL, isBillPayBetaEnabled: false, expected: true},
+            {reportType: CONST.REPORT.TYPE.BILL, isBillPayBetaEnabled: true, expected: false},
             {reportType: CONST.REPORT.UNSUPPORTED_TYPE.PAYCHECK, isBillPayBetaEnabled: true, expected: true},
             {reportType: CONST.REPORT.TYPE.EXPENSE, isBillPayBetaEnabled: false, expected: false},
             {reportType: undefined, isBillPayBetaEnabled: false, expected: false},
@@ -14238,7 +14722,7 @@ describe('ReportUtils', () => {
             const report = buildProcessingReport();
 
             // When a different member's login is passed explicitly, and that member submits to someone else
-            const result = isAwaitingFirstLevelApproval(report, undefined, OTHER_MEMBER_EMAIL);
+            const result = isAwaitingFirstLevelApproval(report, undefined, OTHER_MEMBER_EMAIL, FIRST_APPROVER_EMAIL);
 
             // Then the passed login decides the approver, so the report is not awaiting its first level.
             // Were the parameter ignored in favour of the store, the stored owner would match the manager and this would be true.
@@ -14251,7 +14735,7 @@ describe('ReportUtils', () => {
             const report = buildProcessingReport();
 
             // When the owner login is left unresolved
-            const result = isAwaitingFirstLevelApproval(report, undefined, undefined);
+            const result = isAwaitingFirstLevelApproval(report, undefined, undefined, FIRST_APPROVER_EMAIL);
 
             // Then the store supplies the owner login, which submits to the manager
             expect(result).toBe(true);
@@ -14263,7 +14747,7 @@ describe('ReportUtils', () => {
             const report = buildProcessingReport();
 
             // When that empty login is passed
-            const result = isAwaitingFirstLevelApproval(report, undefined, '');
+            const result = isAwaitingFirstLevelApproval(report, undefined, '', FIRST_APPROVER_EMAIL);
 
             // Then it is discarded in favour of the store, rather than reaching the approval lookup and matching no
             // employee, which would fall through to the policy default approver and wrongly report false
@@ -14287,7 +14771,7 @@ describe('ReportUtils', () => {
                 const report = buildProcessingReport();
 
                 // When the caller passes actions showing the report was forwarded after its last submit
-                const result = isAwaitingFirstLevelApproval(report, undefined, REPORT_OWNER_EMAIL, forwardedActions);
+                const result = isAwaitingFirstLevelApproval(report, undefined, REPORT_OWNER_EMAIL, FIRST_APPROVER_EMAIL, forwardedActions);
 
                 // Then the report is past its first level
                 expect(result).toBe(false);
@@ -14301,7 +14785,7 @@ describe('ReportUtils', () => {
                 await waitForBatchedUpdates();
 
                 // When the caller passes only the submit, as an array
-                const result = isAwaitingFirstLevelApproval(report, undefined, REPORT_OWNER_EMAIL, [submittedAction]);
+                const result = isAwaitingFirstLevelApproval(report, undefined, REPORT_OWNER_EMAIL, FIRST_APPROVER_EMAIL, [submittedAction]);
 
                 // Then the passed actions win, so the report is still awaiting its first level
                 expect(result).toBe(true);
@@ -14315,7 +14799,7 @@ describe('ReportUtils', () => {
                 await waitForBatchedUpdates();
 
                 // When a caller that has not been migrated yet omits reportActions
-                const result = isAwaitingFirstLevelApproval(report, undefined, REPORT_OWNER_EMAIL);
+                const result = isAwaitingFirstLevelApproval(report, undefined, REPORT_OWNER_EMAIL, FIRST_APPROVER_EMAIL);
 
                 // Then the transitional fallback still sees the forward
                 expect(result).toBe(false);
@@ -14407,7 +14891,7 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
-            const bill: Report = {...expenseReport, type: CONST.REPORT.UNSUPPORTED_TYPE.BILL};
+            const bill: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL};
 
             // When it's checked if each report is outstanding
             // Then only the expense report is offered as a report to add expenses to, because a bill's expenses come only from the vendor's invoice
@@ -14445,6 +14929,28 @@ describe('ReportUtils', () => {
 
             const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, reportNameValuePairs, reports);
             expect(result).toEqual([activeReport]);
+        });
+
+        it('should not check whether reports owned by another member are outstanding', () => {
+            // Given an open report in the same workspace that another member owns, which can never be one of the current user's outstanding reports
+            const otherMemberReport: Report = {
+                ...createRandomReport(1, undefined),
+                policyID: policy.id,
+                ownerAccountID: currentUserAccountID + 1,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${otherMemberReport.reportID}`]: otherMemberReport};
+            const getCurrentRouteSpy = jest.spyOn(navigationRef, 'getCurrentRoute');
+            getCurrentRouteSpy.mockClear();
+
+            // When the current user's outstanding reports are listed
+            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, {}, reports);
+
+            // Then the report is left out before the outstanding check reads the current route, which it does for an open report like this one
+            expect(result).toEqual([]);
+            expect(getCurrentRouteSpy).not.toHaveBeenCalled();
         });
     });
 
@@ -14522,6 +15028,114 @@ describe('ReportUtils', () => {
         });
     });
 
+    describe('getApproverAccountIDsOfOutstandingPolicyReports', () => {
+        it('gives the same answer as isApproverOfOutstandingPolicyReports for every member', () => {
+            // Given submitted, open, archived and unassigned reports, because the members page checks every selected member against this Set
+            const buildReport = (reportID: number, report: Partial<Report>): Report => ({
+                ...createRandomReport(reportID, undefined),
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ...report,
+            });
+            const submitted = {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
+            const outstandingReports: OnyxCollection<Report> = {
+                [`${ONYXKEYS.COLLECTION.REPORT}1`]: buildReport(1, {...submitted, managerID: 1}),
+                [`${ONYXKEYS.COLLECTION.REPORT}2`]: buildReport(2, {stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN, managerID: 2}),
+                [`${ONYXKEYS.COLLECTION.REPORT}3`]: buildReport(3, {...submitted, managerID: 3}),
+                [`${ONYXKEYS.COLLECTION.REPORT}4`]: buildReport(4, {...submitted, managerID: undefined}),
+                [`${ONYXKEYS.COLLECTION.REPORT}5`]: buildReport(5, {...submitted, managerID: 1}),
+            };
+            const archivedReports = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}3`]: true};
+
+            // When building the Set once
+            const approverAccountIDs = getApproverAccountIDsOfOutstandingPolicyReports(outstandingReports, archivedReports);
+
+            // Then each member, including a missing account ID, gets the same answer as the per-member check
+            for (const accountID of [1, 2, 3, 4, 0, undefined]) {
+                expect(approverAccountIDs.has(accountID ?? CONST.DEFAULT_NUMBER_ID)).toBe(isApproverOfOutstandingPolicyReports(accountID, outstandingReports, archivedReports));
+            }
+            expect([...approverAccountIDs]).toEqual([1]);
+        });
+    });
+
+    describe('getChatsByParticipantsKey', () => {
+        it('returns the same chat as getChatByParticipants for every participant list', () => {
+            // Given DMs, a duplicated DM, a group chat, a system chat and a workspace chat, because split loops look up each participant in this index
+            const buildChat = (reportID: string, participantAccountIDs: number[], report: Partial<Report> = {}): Report => ({
+                reportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                participants: Object.fromEntries(participantAccountIDs.map((accountID) => [accountID, {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}])),
+                ...report,
+            });
+            const reports: OnyxCollection<Report> = {
+                [`${ONYXKEYS.COLLECTION.REPORT}1`]: buildChat('1', [currentUserAccountID, 2]),
+                [`${ONYXKEYS.COLLECTION.REPORT}2`]: buildChat('2', [currentUserAccountID, 2]),
+                [`${ONYXKEYS.COLLECTION.REPORT}3`]: buildChat('3', [currentUserAccountID, 10]),
+                [`${ONYXKEYS.COLLECTION.REPORT}4`]: buildChat('4', [currentUserAccountID, 2, 10], {chatType: CONST.REPORT.CHAT_TYPE.GROUP}),
+                [`${ONYXKEYS.COLLECTION.REPORT}5`]: buildChat('5', [currentUserAccountID, 20], {chatType: CONST.REPORT.CHAT_TYPE.SYSTEM}),
+                [`${ONYXKEYS.COLLECTION.REPORT}6`]: buildChat('6', [currentUserAccountID, 30], {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, policyID: 'policy'}),
+                [`${ONYXKEYS.COLLECTION.REPORT}7`]: undefined,
+            };
+            const participantLists = [
+                [2, currentUserAccountID],
+                [currentUserAccountID, 10],
+                [10, currentUserAccountID, 2],
+                [20, currentUserAccountID],
+                [30, currentUserAccountID],
+                [99, currentUserAccountID],
+                [],
+            ];
+
+            for (const shouldIncludeGroupChats of [false, true]) {
+                // When indexing the chats once
+                const chatsByParticipantsKey = getChatsByParticipantsKey(reports, shouldIncludeGroupChats);
+
+                // Then every lookup, including the first of two duplicated DMs, matches the full scan
+                for (const participantList of participantLists) {
+                    expect(chatsByParticipantsKey.get(getParticipantsChatKey(participantList))?.reportID).toBe(
+                        getChatByParticipants([...participantList], reports, shouldIncludeGroupChats)?.reportID,
+                    );
+                }
+            }
+            expect(getChatsByParticipantsKey(reports).get(getParticipantsChatKey([2, currentUserAccountID]))?.reportID).toBe('1');
+            expect(getChatsByParticipantsKey(reports).get(getParticipantsChatKey([20, currentUserAccountID]))?.reportID).toBe('5');
+            expect(getChatsByParticipantsKey(reports, true).get(getParticipantsChatKey([2, 10, currentUserAccountID]))?.reportID).toBe('4');
+        });
+    });
+
+    describe('getPolicyExpenseChatsByOwnerAccountID', () => {
+        it('returns the same chat as getPolicyExpenseChat for every owner', () => {
+            // Given workspace chats with a duplicated owner, a thread, a chat in another workspace and a chat with no owner, because inviting members looks up each invitee in this index
+            const policyID = 'expenseChatsPolicy';
+            const buildWorkspaceChat = (reportID: string, ownerAccountID: number | undefined, report: Partial<Report> = {}): Report => ({
+                reportID,
+                policyID,
+                ownerAccountID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                ...report,
+            });
+            const reports: OnyxCollection<Report> = {
+                [`${ONYXKEYS.COLLECTION.REPORT}1`]: buildWorkspaceChat('1', 1, {parentReportID: '100', parentReportActionID: '200'}),
+                [`${ONYXKEYS.COLLECTION.REPORT}2`]: buildWorkspaceChat('2', 1),
+                [`${ONYXKEYS.COLLECTION.REPORT}3`]: buildWorkspaceChat('3', 1),
+                [`${ONYXKEYS.COLLECTION.REPORT}4`]: buildWorkspaceChat('4', 2, {policyID: 'otherPolicy'}),
+                [`${ONYXKEYS.COLLECTION.REPORT}5`]: buildWorkspaceChat('5', undefined),
+                [`${ONYXKEYS.COLLECTION.REPORT}6`]: buildWorkspaceChat('6', 3, {chatType: CONST.REPORT.CHAT_TYPE.POLICY_ROOM}),
+            };
+
+            // When indexing the chats of the workspace once
+            const chatsByOwnerAccountID = getPolicyExpenseChatsByOwnerAccountID(policyID, reports);
+
+            // Then every owner, including a missing one, gets the same chat as the full scan, and the first non-thread chat wins
+            for (const ownerAccountID of [1, 2, 3, 0, 99]) {
+                expect(chatsByOwnerAccountID.get(ownerAccountID)?.reportID).toBe(getPolicyExpenseChat(ownerAccountID, policyID, reports)?.reportID);
+            }
+            expect(chatsByOwnerAccountID.get(1)?.reportID).toBe('2');
+            expect(getPolicyExpenseChatsByOwnerAccountID(undefined, reports).size).toBe(0);
+        });
+    });
+
     describe('canAddTransaction', () => {
         it('should return true for a non-archived report', async () => {
             // Given a non-archived expense report
@@ -14553,7 +15167,7 @@ describe('ReportUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 ownerAccountID: currentUserAccountID,
             };
-            const bill: Report = {...expenseReport, reportID: '10006', type: CONST.REPORT.UNSUPPORTED_TYPE.BILL};
+            const bill: Report = {...expenseReport, reportID: '10006', type: CONST.REPORT.TYPE.BILL};
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
 
@@ -18486,6 +19100,27 @@ describe('ReportUtils', () => {
             expect(canJoinChat(publicReport, undefined, policyWithGuestUser, undefined)).toBe(true);
             expect(canJoinChat(publicReport, undefined, policyWithApproveOnlyUser, undefined)).toBe(true);
         });
+
+        it('does not offer Join to workspace admins in a trip room, like a workspace chat, but still offers it to auditors', async () => {
+            // Given a trip room the current user is a hidden member of, as workspace admins and auditors are
+            const tripRoom: Report = {
+                ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
+                type: CONST.REPORT.TYPE.CHAT,
+                parentReportID: '12345',
+                parentReportActionID: '67890',
+                participants: {[currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}},
+            };
+            const workspace = createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE);
+            await Onyx.set(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
+
+            // When an admin of the trip's workspace opens it
+            // Then there's no Join, because admins post in the room without joining
+            expect(canJoinChat(tripRoom, undefined, {...workspace, role: CONST.POLICY.ROLE.ADMIN}, undefined)).toBe(false);
+
+            // When an auditor of the workspace opens it
+            // Then Join shows, the same as on a workspace chat they're hidden in
+            expect(canJoinChat(tripRoom, undefined, {...workspace, role: CONST.POLICY.ROLE.AUDITOR}, undefined)).toBe(true);
+        });
     });
 
     describe('isRootGroupChat', () => {
@@ -21196,7 +21831,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            expect(getNextApproverAccountID(report, undefined, false, currentUserEmail, {[currentUserEmail]: ownerPersonalDetails})).toBe(currentUserAccountID);
+            expect(getNextApproverAccountID(report, undefined, {[currentUserEmail]: ownerPersonalDetails}, false, currentUserEmail)).toBe(currentUserAccountID);
             expect(shouldBlockSubmitDueToPreventSelfApproval(report, policyWithPreventOn, undefined, ownerPersonalDetails)).toBe(true);
         });
 
@@ -21259,10 +21894,6 @@ describe('ReportUtils', () => {
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithPreventOn);
             await Onyx.merge(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                [currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail},
-                [secondApproverAccountID]: {accountID: secondApproverAccountID, login: secondApproverEmail},
-            });
             await waitForBatchedUpdates();
 
             // When the next approver is somebody else, because getNextApproverAccountID skips past the submitter's own hop
@@ -21270,7 +21901,7 @@ describe('ReportUtils', () => {
                 [currentUserEmail]: ownerPersonalDetails,
                 [secondApproverEmail]: {accountID: secondApproverAccountID, login: secondApproverEmail},
             };
-            expect(getNextApproverAccountID(report, undefined, false, currentUserEmail, personalDetailsByLogins)).toBe(secondApproverAccountID);
+            expect(getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail)).toBe(secondApproverAccountID);
 
             // Then submitting is still blocked, because the report is being submitted to the submitter themselves
             expect(shouldBlockSubmitDueToPreventSelfApproval(report, policyWithPreventOn, undefined, ownerPersonalDetails)).toBe(true);
@@ -21372,6 +22003,46 @@ describe('ReportUtils', () => {
             const result = shouldBlockSubmitDueToPreventSelfApproval(report, policyWithPreventOn, undefined, undefined);
 
             // Then Submit isn't blocked, because an unknown owner login is never treated as the login the report submits to
+            expect(result).toBe(false);
+        });
+
+        it('does not look up the next approver for an approved report', async () => {
+            // Given an approved report on a workspace that prevents self-approval, which can no longer be submitted, so its next approver never matters
+            const policyWithPreventOn: Policy = {
+                ...createRandomPolicy(1),
+                id: policyID,
+                preventSelfApproval: true,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                employeeList: {
+                    [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.USER, submitsTo: currentUserEmail},
+                },
+            };
+            const report: Report = {
+                ...createExpenseReport(1),
+                ownerAccountID: currentUserAccountID,
+                managerID: currentUserAccountID,
+                policyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            };
+            const approvalRules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                {},
+                {
+                    ownKeys: () => {
+                        throw new Error('Approval rules should not be scanned');
+                    },
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithPreventOn);
+            await Onyx.merge(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[currentUserAccountID]: ownerPersonalDetails});
+            await waitForBatchedUpdates();
+
+            // When checking whether Submit is blocked, listing the approval rules would fail the test
+            const result = shouldBlockSubmitDueToPreventSelfApproval(report, policyWithPreventOn, approvalRules, ownerPersonalDetails);
+
+            // Then Submit isn't blocked, and the next approver lookup is skipped, because only open and processing reports use it
             expect(result).toBe(false);
         });
     });
@@ -22470,7 +23141,7 @@ describe('ReportUtils', () => {
             isDefaultRoomsBetaEnabled: true,
             doesReportHaveViolations: false,
             excludeEmptyChats: false,
-            draftComment: '',
+            hasDraftComment: false,
             isReportArchived: undefined,
 
             hasGuidesEmails: false,
@@ -22533,7 +23204,7 @@ describe('ReportUtils', () => {
             isDefaultRoomsBetaEnabled: true,
             doesReportHaveViolations: false,
             excludeEmptyChats: false,
-            draftComment: '',
+            hasDraftComment: false,
             isReportArchived: undefined,
 
             hasGuidesEmails: false,
@@ -22733,7 +23404,7 @@ describe('ReportUtils', () => {
                 isInFocusMode: true,
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
-                draftComment: undefined,
+                hasDraftComment: undefined,
                 isDefaultRoomsBetaEnabled: false,
                 isReportArchived: undefined,
 
@@ -22788,7 +23459,7 @@ describe('ReportUtils', () => {
                 isInFocusMode: true,
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
-                draftComment: undefined,
+                hasDraftComment: undefined,
                 isDefaultRoomsBetaEnabled: false,
                 isReportArchived: undefined,
 
@@ -24093,7 +24764,7 @@ describe('ReportUtils', () => {
             isDefaultRoomsBetaEnabled: true,
             doesReportHaveViolations: shouldShowRBR,
             excludeEmptyChats: false,
-            draftComment: '',
+            hasDraftComment: false,
             isReportArchived: undefined,
 
             hasGuidesEmails: false,
@@ -24280,7 +24951,7 @@ describe('ReportUtils', () => {
             isDefaultRoomsBetaEnabled: true,
             doesReportHaveViolations: false,
             excludeEmptyChats: false,
-            draftComment: '',
+            hasDraftComment: false,
             isReportArchived: undefined,
             hasGuidesEmails: false,
             conciergeReportID: undefined,
@@ -24296,22 +24967,23 @@ describe('ReportUtils', () => {
         const mockChatReportID = 'chat-report-123';
         const mockPolicyID = 'policy-456';
         const mockReceiverAccountID = 789;
-        const mockReceiverName = 'John Doe';
         const mockTotal = 100;
         const mockCurrency = 'USD';
-        const optimisticInvoiceReport = buildOptimisticInvoiceReport(
-            mockChatReportID,
-            mockPolicyID,
-            mockReceiverAccountID,
-            mockReceiverName,
-            mockTotal,
-            mockCurrency,
-            getCurrencyDecimalsLocal,
-        );
+        const optimisticInvoiceReport = buildOptimisticInvoiceReport(mockChatReportID, mockPolicyID, mockReceiverAccountID, mockTotal, mockCurrency);
 
         expect(optimisticInvoiceReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
         expect(optimisticInvoiceReport.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
         expect(optimisticInvoiceReport.transactionCount).toBe(1);
+    });
+
+    it('should name an optimistic invoice report with its short reportID', () => {
+        // Given a new invoice sent from a policy
+        // When App builds the optimistic invoice report
+        const optimisticInvoiceReport = buildOptimisticInvoiceReport('chat-report-123', 'policy-456', 789, 100, 'USD');
+
+        // Then it gets the name Auth gives a new invoice, so the name doesn't change when the server responds
+        expect(optimisticInvoiceReport.reportName).toBe(`Invoice #${getBase62ReportID(Number(optimisticInvoiceReport.reportID))}`);
+        expect(optimisticInvoiceReport.reportName).toMatch(/^Invoice #R[0-9A-Za-z]{11}$/);
     });
 
     it('should surface a GBR when copiloted into an approver account with a report with outstanding child request', async () => {
@@ -24485,7 +25157,7 @@ describe('ReportUtils', () => {
             isDefaultRoomsBetaEnabled: true,
             doesReportHaveViolations: false,
             excludeEmptyChats: false,
-            draftComment: '',
+            hasDraftComment: false,
             isReportArchived: archiveState.current,
             hasGuidesEmails: false,
             conciergeReportID: undefined,
@@ -24511,7 +25183,7 @@ describe('ReportUtils', () => {
             isDefaultRoomsBetaEnabled: true,
             doesReportHaveViolations: false,
             excludeEmptyChats: false,
-            draftComment: '',
+            hasDraftComment: false,
             isReportArchived: archiveState.current,
             hasGuidesEmails: false,
             conciergeReportID: undefined,
@@ -24615,7 +25287,7 @@ describe('ReportUtils', () => {
             isDefaultRoomsBetaEnabled: true,
             doesReportHaveViolations: false,
             excludeEmptyChats: false,
-            draftComment: '',
+            hasDraftComment: false,
             isReportArchived: isReportArchivedBefore.current,
             hasGuidesEmails: false,
             conciergeReportID: undefined,
@@ -24659,7 +25331,7 @@ describe('ReportUtils', () => {
             isDefaultRoomsBetaEnabled: true,
             doesReportHaveViolations: false,
             excludeEmptyChats: false,
-            draftComment: '',
+            hasDraftComment: false,
             isReportArchived: isReportArchivedAfter.current,
             hasGuidesEmails: false,
             conciergeReportID: undefined,
@@ -25168,8 +25840,8 @@ describe('ReportUtils', () => {
                 expect(result).toBe(englishTranslate('iou.didSplitAmount', convertToDisplayString(1000, CONST.CURRENCY.USD), 'Lunch'));
             });
 
-            it('reads the transaction from Onyx when none is passed', async () => {
-                // Given a split action whose transaction is in Onyx, and a caller (e.g. Search) that does not pass `linkedTransaction` yet
+            it('does not read the transaction from Onyx when none is passed', async () => {
+                // Given a split action whose transaction is in Onyx, so the old Onyx lookup would have found it
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${groupChat.reportID}`, groupChat);
                 const splitAction = buildIOUAction('710002', CONST.IOU.REPORT_ACTION_TYPE.SPLIT);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}710002`, buildTransaction('710002', CONST.REPORT.SPLIT_REPORT_ID, 'Dinner'));
@@ -25187,8 +25859,8 @@ describe('ReportUtils', () => {
                     formatPhoneNumber,
                 );
 
-                // Then the preview still shows the split amount and merchant, so Search keeps working until it passes the transaction
-                expect(result).toBe(englishTranslate('iou.didSplitAmount', convertToDisplayString(1000, CONST.CURRENCY.USD), 'Dinner'));
+                // Then the preview falls back to the action's own message, because every caller now passes the transaction and the Onyx lookup is gone
+                expect(result).toBe(getReportActionHtml(splitAction));
             });
 
             it('uses the passed transaction for a track action in a self DM', async () => {
@@ -25370,7 +26042,7 @@ describe('ReportUtils', () => {
             const translateWithMarker: LocalizedTranslate = (path, ...parameters) => (path === 'common.hidden' ? 'HiddenPayeeMarker' : translate(CONST.LOCALES.EN, path, ...parameters));
 
             // The nameless payee resolves to the marker, proving getDisplayNameForParticipant received the injected translate
-            expect(getPayeeName(report, translateWithMarker, currentUserAccountID)).toBe('HiddenPayeeMarker');
+            expect(getPayeeName(report, translateWithMarker, currentUserAccountID, formatPhoneNumber)).toBe('HiddenPayeeMarker');
         });
 
         it('excludes the passed current user from the payee candidates', async () => {
@@ -25390,10 +26062,10 @@ describe('ReportUtils', () => {
             };
 
             // With the payer treated as the current user, the remaining participant is the payee
-            expect(getPayeeName(report, translateLocal, payerAccountID)).toBe('Payee');
+            expect(getPayeeName(report, translateLocal, payerAccountID, formatPhoneNumber)).toBe('Payee');
 
             // Swapping which account is the current user swaps the resolved payee
-            expect(getPayeeName(report, translateLocal, payeeAccountID)).toBe('Payer');
+            expect(getPayeeName(report, translateLocal, payeeAccountID, formatPhoneNumber)).toBe('Payer');
         });
 
         it('returns undefined when the only participant is the passed current user', () => {
@@ -25403,7 +26075,7 @@ describe('ReportUtils', () => {
                 participants: buildParticipantsFromAccountIDs([currentUserAccountID]),
             };
 
-            expect(getPayeeName(report, translateLocal, currentUserAccountID)).toBeUndefined();
+            expect(getPayeeName(report, translateLocal, currentUserAccountID, formatPhoneNumber)).toBeUndefined();
         });
     });
 
@@ -25789,7 +26461,7 @@ describe('ReportUtils', () => {
             };
 
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValueOnce(true);
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined)).toBe(true);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
         });
 
         it('returns false when title field is disabled', () => {
@@ -25805,7 +26477,7 @@ describe('ReportUtils', () => {
                 managerID: 999,
             };
 
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined)).toBe(false);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns false for non-expense reports', () => {
@@ -25818,7 +26490,7 @@ describe('ReportUtils', () => {
                 managerID: 999,
             };
 
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined)).toBe(false);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns false when policy is not a paid group policy', () => {
@@ -25832,7 +26504,7 @@ describe('ReportUtils', () => {
 
             expect(testPolicy.type).toBe(CONST.POLICY.TYPE.PERSONAL);
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValueOnce(false);
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined)).toBe(false);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns false when user is not admin, owner, approver, or report owner', () => {
@@ -25844,7 +26516,7 @@ describe('ReportUtils', () => {
                 managerID: 999,
             };
 
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined)).toBe(false);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns true when policy has custom fields but no title field (uses fallback)', () => {
@@ -25875,7 +26547,7 @@ describe('ReportUtils', () => {
             };
 
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValueOnce(true);
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined)).toBe(true);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
         });
 
         it('returns true when policy has empty fieldList (uses fallback)', () => {
@@ -25891,7 +26563,7 @@ describe('ReportUtils', () => {
             };
 
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValueOnce(true);
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined)).toBe(true);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
         });
     });
 
@@ -25901,6 +26573,8 @@ describe('ReportUtils', () => {
         const THREADING_SUBMITTER_ELSEWHERE = 'part6-submitter-b@test.com';
         const THREADING_MANAGER_ACCOUNT_ID = 101;
         const THREADING_OTHER_APPROVER_ACCOUNT_ID = 102;
+        const THREADING_MANAGER_LOGIN = 'part6-approver-a@test.com';
+        const THREADING_OTHER_APPROVER_LOGIN = 'part6-approver-b@test.com';
 
         const threadingPolicy: Policy = {
             ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE, 'Part 6 threading policy'),
@@ -25915,12 +26589,12 @@ describe('ReportUtils', () => {
                 [THREADING_SUBMITTER_TO_MANAGER]: {
                     email: THREADING_SUBMITTER_TO_MANAGER,
                     role: CONST.POLICY.ROLE.USER,
-                    submitsTo: 'part6-approver-a@test.com',
+                    submitsTo: THREADING_MANAGER_LOGIN,
                 },
                 [THREADING_SUBMITTER_ELSEWHERE]: {
                     email: THREADING_SUBMITTER_ELSEWHERE,
                     role: CONST.POLICY.ROLE.USER,
-                    submitsTo: 'part6-approver-b@test.com',
+                    submitsTo: THREADING_OTHER_APPROVER_LOGIN,
                 },
             },
         };
@@ -25954,8 +26628,8 @@ describe('ReportUtils', () => {
             // Earlier describes leave the session on another account, and isReportOwner reads the session rather than a parameter
             await Onyx.set(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                [THREADING_MANAGER_ACCOUNT_ID]: {accountID: THREADING_MANAGER_ACCOUNT_ID, login: 'part6-approver-a@test.com'},
-                [THREADING_OTHER_APPROVER_ACCOUNT_ID]: {accountID: THREADING_OTHER_APPROVER_ACCOUNT_ID, login: 'part6-approver-b@test.com'},
+                [THREADING_MANAGER_ACCOUNT_ID]: {accountID: THREADING_MANAGER_ACCOUNT_ID, login: THREADING_MANAGER_LOGIN},
+                [THREADING_OTHER_APPROVER_ACCOUNT_ID]: {accountID: THREADING_OTHER_APPROVER_ACCOUNT_ID, login: THREADING_OTHER_APPROVER_LOGIN},
             });
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${THREADING_POLICY_ID}`, threadingPolicy);
             return waitForBatchedUpdates();
@@ -25974,11 +26648,11 @@ describe('ReportUtils', () => {
 
             // When the login that submits to that same approver arrives, the report is still awaiting its first level,
             // so the submitter is not locked out of the field
-            expect(isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_TO_MANAGER)).toBe(false);
+            expect(isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined)).toBe(false);
 
             // Then a login that submits somewhere else flips the answer, which proves the login is read
             // rather than resolved from the personal details store inside the call
-            expect(isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_ELSEWHERE)).toBe(true);
+            expect(isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_ELSEWHERE, THREADING_MANAGER_LOGIN, undefined)).toBe(true);
         });
 
         it('should decide canModifyHoldStatus from the reportOwnerLogin the caller passes', () => {
@@ -26002,10 +26676,182 @@ describe('ReportUtils', () => {
             const report = buildSubmittedReport();
 
             // When the owner is the current user, the admin-owner-approver check passes and only the login decides
-            expect(isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER)).toBe(false);
+            expect(
+                isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined),
+            ).toBe(false);
 
             // Then the same call with a login that submits elsewhere is disabled, so the forwarder is not dropping it
-            expect(isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_ELSEWHERE)).toBe(true);
+            expect(isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_ELSEWHERE, THREADING_MANAGER_LOGIN, undefined)).toBe(
+                true,
+            );
+        });
+
+        it('should carry the reportManagerLogin through isReportFieldDisabledForUser', () => {
+            // Given the same report, reached through the forwarder the components actually call
+            const report = buildSubmittedReport();
+
+            // When the manager login is the approver the owner submits to, the field is editable
+            expect(
+                isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined),
+            ).toBe(false);
+
+            // Then a manager login for another approver disables it, so the forwarder is not dropping the parameter
+            expect(
+                isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_OTHER_APPROVER_LOGIN, undefined),
+            ).toBe(true);
+        });
+
+        it('should carry the reportManagerLogin through canEditReportTitle', () => {
+            // Given the same report, on a policy whose title field is editable, so only the approval level decides
+            const report = buildSubmittedReport();
+            const policyWithEditableTitle: Policy = {
+                ...threadingPolicy,
+                fieldList: {
+                    [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...textField, fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID},
+                },
+            };
+
+            // When the manager login is the approver the owner submits to, the submitter can still edit the title
+            expect(canEditReportTitle(report, policyWithEditableTitle, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined)).toBe(true);
+
+            // Then a manager login for another approver means the report was forwarded, so the title is locked
+            expect(canEditReportTitle(report, policyWithEditableTitle, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_OTHER_APPROVER_LOGIN, undefined)).toBe(
+                false,
+            );
+        });
+
+        it('should carry the reportManagerLogin through hasVisibleReportFieldViolations', () => {
+            // Given the same report, on a policy with an empty required field, so the field has a violation
+            const report = buildSubmittedReport();
+            const policyWithEmptyField: Policy = {
+                ...threadingPolicy,
+                areReportFieldsEnabled: true,
+                fieldList: {
+                    [`expensify_${textField.fieldID}`]: textField,
+                },
+            };
+
+            // When the manager login is the approver the owner submits to, the field is editable, so its violation shows
+            expect(
+                hasVisibleReportFieldViolations(report, policyWithEmptyField, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined, undefined),
+            ).toBe(true);
+
+            // Then a manager login for another approver disables the field, which hides its violation
+            expect(
+                hasVisibleReportFieldViolations(
+                    report,
+                    policyWithEmptyField,
+                    currentUserAccountID,
+                    undefined,
+                    THREADING_SUBMITTER_TO_MANAGER,
+                    THREADING_OTHER_APPROVER_LOGIN,
+                    undefined,
+                    undefined,
+                ),
+            ).toBe(false);
+        });
+
+        describe('reportActions threading', () => {
+            const submittedAction: ReportAction = {...createRandomReportAction(608), actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'};
+            const forwardedAction: ReportAction = {...createRandomReportAction(609), actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2026-04-21 17:10:00'};
+
+            afterEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${buildSubmittedReport().reportID}`, null);
+                return waitForBatchedUpdates();
+            });
+
+            it('should decide isReportFieldDisabled from the reportActions the caller passes rather than the Onyx cache', async () => {
+                // Given a report the owner submitted to the approver holding it, so only a forward since that submit locks the field,
+                // and an Onyx cache that already holds such a forward
+                const report = buildSubmittedReport();
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {
+                    [submittedAction.reportActionID]: submittedAction,
+                    [forwardedAction.reportActionID]: forwardedAction,
+                });
+                await waitForBatchedUpdates();
+
+                // When the caller passes only the submit
+                const isDisabledWithSubmitOnly = isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, [
+                    submittedAction,
+                ]);
+
+                // Then the field stays editable, which proves the forward in the cache is not read
+                expect(isDisabledWithSubmitOnly).toBe(false);
+                expect(
+                    isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, [submittedAction, forwardedAction]),
+                ).toBe(true);
+            });
+
+            it('should carry the reportActions through every forwarder of isReportFieldDisabled', () => {
+                // Given the same report on a policy with an editable title and an empty text field, and an empty Onyx cache so only the
+                // passed actions can show a forward. hasVisibleReportFieldViolations reaches isReportFieldDisabled through isReportFieldDisabledForUser.
+                const report = buildSubmittedReport();
+                const policyWithFields: Policy = {
+                    ...threadingPolicy,
+                    areReportFieldsEnabled: true,
+                    fieldList: {
+                        [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...textField, fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID},
+                        [`expensify_${textField.fieldID}`]: textField,
+                    },
+                };
+                const canEditTitleFor = (reportActions: ReportAction[]) =>
+                    canEditReportTitle(report, policyWithFields, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, reportActions);
+                const hasFieldViolationsFor = (reportActions: ReportAction[]) =>
+                    hasVisibleReportFieldViolations(
+                        report,
+                        policyWithFields,
+                        currentUserAccountID,
+                        undefined,
+                        THREADING_SUBMITTER_TO_MANAGER,
+                        THREADING_MANAGER_LOGIN,
+                        undefined,
+                        reportActions,
+                    );
+
+                // When the passed actions hold only the submit
+                // Then the submitter can edit the title and sees the empty field's violation
+                expect(canEditTitleFor([submittedAction])).toBe(true);
+                expect(hasFieldViolationsFor([submittedAction])).toBe(true);
+
+                // When a forward follows that submit
+                // Then the title locks and the violation hides, because both forwarders hand the actions down
+                expect(canEditTitleFor([submittedAction, forwardedAction])).toBe(false);
+                expect(hasFieldViolationsFor([submittedAction, forwardedAction])).toBe(false);
+            });
+        });
+    });
+
+    describe('isReportFieldTargetMatchingReport', () => {
+        const getField = (fieldID: string): PolicyReportField => ({
+            fieldID,
+            name: 'Field',
+            type: CONST.REPORT_FIELD_TYPES.TEXT,
+            defaultValue: '',
+            deletable: true,
+            target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+            values: [],
+            keys: [],
+            externalIDs: [],
+            disabledOptions: [],
+            orderWeight: 1,
+            isTax: false,
+        });
+        const bill: Report = {reportID: '1', type: CONST.REPORT.TYPE.BILL};
+
+        it('matches the title field on a bill, so the approver can rename the bill', () => {
+            // Given the policy title field, which targets expense reports
+
+            // When we check it against a bill
+            // Then it matches, because a bill is renamed like an expense report
+            expect(isReportFieldTargetMatchingReport(bill, getField(CONST.REPORT_FIELD_TITLE_FIELD_ID))).toBe(true);
+        });
+
+        it('does not match other expense report fields on a bill', () => {
+            // Given a custom policy report field for expense reports
+
+            // When we check it against a bill
+            // Then it doesn't match, because bills don't show policy report fields
+            expect(isReportFieldTargetMatchingReport(bill, getField('text_customField'))).toBe(false);
         });
     });
 
@@ -26078,6 +26924,20 @@ describe('ReportUtils', () => {
     });
 
     describe('shouldHideSingleReportField', () => {
+        it.each([
+            {values: ['A', 'B'], hidden: false},
+            {values: [], hidden: true},
+        ])('handles missing disabledOptions with values $values', ({values, hidden}) => {
+            // Given a list field whose payload omits disabled flags
+            const reportField = createMock<PolicyReportField>({type: CONST.REPORT_FIELD_TYPES.LIST, values});
+
+            // When checking visibility
+            const isHidden = shouldHideSingleReportField(reportField);
+
+            // Then missing flags enable existing values, but cannot create options for an empty list
+            expect(isHidden).toBe(hidden);
+        });
+
         it('should return true if report field has title type', () => {
             const reportField = createMock<PolicyReportField>({
                 fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
@@ -26378,7 +27238,7 @@ describe('ReportUtils', () => {
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
                 isReportArchived: false,
-                draftComment: '',
+                hasDraftComment: false,
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
@@ -26435,7 +27295,7 @@ describe('ReportUtils', () => {
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
                 isReportArchived: false,
-                draftComment: '',
+                hasDraftComment: false,
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
@@ -28908,7 +29768,7 @@ describe('ReportUtils', () => {
         it('should return false when policy does not have areReportFieldsEnabled enabled', () => {
             const policyWithFieldsDisabled = {...basePolicy, areReportFieldsEnabled: false};
 
-            expect(hasVisibleReportFieldViolations(expenseReport, policyWithFieldsDisabled, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
+            expect(hasVisibleReportFieldViolations(expenseReport, policyWithFieldsDisabled, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('should return false when the report is not an expense report or invoice report', () => {
@@ -28918,7 +29778,7 @@ describe('ReportUtils', () => {
                 policyID,
             };
 
-            expect(hasVisibleReportFieldViolations(chatReport, basePolicy, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
+            expect(hasVisibleReportFieldViolations(chatReport, basePolicy, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('should return true when expense report has a required field with no value', async () => {
@@ -28936,7 +29796,7 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithEmptyField);
             await waitForBatchedUpdates();
 
-            expect(hasVisibleReportFieldViolations(expenseReport, policyWithEmptyField, currentUserAccountID, undefined, undefined, undefined)).toBe(true);
+            expect(hasVisibleReportFieldViolations(expenseReport, policyWithEmptyField, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(true);
         });
 
         it('should return false when an unpaid invoice report has an empty field', async () => {
@@ -28969,7 +29829,9 @@ describe('ReportUtils', () => {
             await waitForBatchedUpdates();
 
             // Then no report-field warning is shown for the empty invoice field
-            expect(hasVisibleReportFieldViolations(unpaidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
+            expect(hasVisibleReportFieldViolations(unpaidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(
+                false,
+            );
         });
 
         it('should return false when a paid invoice report has a required field with no value', async () => {
@@ -28999,7 +29861,7 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithEmptyInvoiceField);
             await waitForBatchedUpdates();
 
-            expect(hasVisibleReportFieldViolations(paidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
+            expect(hasVisibleReportFieldViolations(paidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('should return false when an unpaid invoice report required field has value in reportNameValuePairs', () => {
@@ -29033,7 +29895,9 @@ describe('ReportUtils', () => {
                 },
             };
 
-            expect(hasVisibleReportFieldViolations(unpaidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, reportNameValuePairs)).toBe(false);
+            expect(
+                hasVisibleReportFieldViolations(unpaidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined, reportNameValuePairs, undefined),
+            ).toBe(false);
         });
     });
 
@@ -29359,7 +30223,7 @@ describe('ReportUtils', () => {
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
                 isReportArchived: false,
-                draftComment: '',
+                hasDraftComment: false,
 
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
@@ -29433,7 +30297,7 @@ describe('ReportUtils', () => {
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
                 isReportArchived: false,
-                draftComment: '',
+                hasDraftComment: false,
 
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
@@ -29443,6 +30307,26 @@ describe('ReportUtils', () => {
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
 
             await Onyx.clear();
+        });
+    });
+
+    describe('getTransactionCommentObject', () => {
+        it.each([
+            [12345, '12345'],
+            [0, '0'],
+            [undefined, ''],
+            [null, ''],
+            ['<strong>Lunch</strong>', '*Lunch*'],
+        ])('normalizes description %j before converting it to markdown', (description, expected) => {
+            // Given a description may arrive from the API as a number despite its declared type
+            const transaction = Object.assign(createMock<Transaction>({}), {comment: {comment: description, customUnit: {name: 'Distance'}}});
+
+            // When a comment object is prepared for editing
+            const result = getTransactionCommentObject(transaction);
+
+            // Then markdown conversion receives text and other comment metadata is preserved
+            expect(result.comment).toBe(expected);
+            expect(result.customUnit).toEqual(transaction.comment?.customUnit);
         });
     });
 
@@ -29625,6 +30509,23 @@ describe('ReportUtils', () => {
             const transaction = createMockTransaction({comment: {comment: 'Test description'}});
             const result = getTransactionSortValue(translateLocal, transaction, CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION, mockReport, mockPolicy);
             expect(result).toBe('Test description');
+        });
+
+        it.each([
+            [12345, '12345'],
+            [0, '0'],
+            [undefined, ''],
+            [null, ''],
+            ['<strong>Lunch</strong>', 'Lunch'],
+        ])('normalizes description %j before sorting', (description, expected) => {
+            // Given runtime API values may not match the declared description type
+            const transaction = Object.assign(createMockTransaction(), {comment: {comment: description}});
+
+            // When expenses are sorted by description
+            const result = getTransactionSortValue(translateLocal, transaction, CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION, mockReport, mockPolicy);
+
+            // Then the parser returns sortable text without throwing on numeric or empty values
+            expect(result).toBe(expected);
         });
 
         it('should return exchange rate string for EXCHANGE_RATE column', () => {
@@ -29882,6 +30783,84 @@ describe('ReportUtils', () => {
         });
     });
 
+    describe('getTransactionPolicyConvertedDisplayAmount', () => {
+        const expenseReport: Report = {...createRandomReport(1, undefined), type: CONST.REPORT.TYPE.EXPENSE};
+        const iouReport: Report = {...createRandomReport(2, undefined), type: CONST.REPORT.TYPE.IOU};
+
+        it('signs the workspace amount like the displayed amount on an expense report', () => {
+            // Given an expense on an expense report, stored with the opposite sign in both currencies
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                reportID: expenseReport.reportID,
+                amount: -1000,
+                currency: 'EUR',
+                policyConvertedAmount: -1250,
+                policyCurrency: 'USD',
+            };
+
+            // When its workspace amount is read for display
+            const displayAmount = getTransactionPolicyConvertedDisplayAmount(transaction, expenseReport, undefined);
+
+            // Then it is flipped the same way as the Amount column, not shown in the stored sign
+            expect(displayAmount).toBe(1250);
+        });
+
+        it('shows the workspace amount as positive on an IOU', () => {
+            // Given an IOU expense stored as negative
+            const transaction: Transaction = {
+                ...createRandomTransaction(2),
+                reportID: iouReport.reportID,
+                amount: -1000,
+                currency: 'EUR',
+                policyConvertedAmount: -1250,
+                policyCurrency: 'USD',
+            };
+
+            // When its workspace amount is read for display
+            const displayAmount = getTransactionPolicyConvertedDisplayAmount(transaction, iouReport, undefined);
+
+            // Then it is positive, because IOU amounts are never shown as negative
+            expect(displayAmount).toBe(1250);
+        });
+
+        it('flips the sign of an unreported expense', () => {
+            // Given an unreported refund, stored as positive, that the server returned in its own currency
+            const transaction: Transaction = {
+                ...createRandomTransaction(3),
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                amount: 500,
+                currency: 'EUR',
+                policyConvertedAmount: 500,
+                policyCurrency: 'EUR',
+            };
+
+            // When its workspace amount is read for display
+            const displayAmount = getTransactionPolicyConvertedDisplayAmount(transaction, undefined, undefined);
+
+            // Then it shows as negative, matching how the Amount column shows a tracked refund
+            expect(displayAmount).toBe(-500);
+        });
+
+        it('falls back to the displayed amount when the server has not sent a workspace amount yet', () => {
+            // Given an expense created offline on an expense report, which has no workspace amount until the next search
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                reportID: expenseReport.reportID,
+                amount: -1000,
+                modifiedAmount: -1000,
+                currency: 'EUR',
+                policyConvertedAmount: undefined,
+                policyCurrency: undefined,
+            };
+
+            // When its workspace amount is read for display
+            const displayAmount = getTransactionPolicyConvertedDisplayAmount(transaction, expenseReport, undefined);
+
+            // Then it shows its own amount, signed like the Amount column
+            expect(displayAmount).toBe(1000);
+        });
+    });
+
     describe('getTransactionDetails', () => {
         it('should return taxValue from the transaction', () => {
             const transaction = buildOptimisticTransaction({
@@ -30136,8 +31115,8 @@ describe('ReportUtils', () => {
             expect(result).toBe('Invoice #42');
         });
 
-        it('should return the stored reportName for an invoice linked to a bill that has an invoice room', async () => {
-            // Given an invoice with a renamed stored name whose invoice room is loaded, so NewDot would compute its name
+        it('should return the stored reportName for an invoice that has an invoice room', async () => {
+            // Given an invoice with a renamed stored name whose invoice room is loaded
             const invoiceRoom: Report = {
                 reportID: 'invoice-chat-125',
                 type: CONST.REPORT.TYPE.CHAT,
@@ -30152,25 +31131,21 @@ describe('ReportUtils', () => {
                 reportName: 'Office chairs for March',
                 currency: 'USD',
             };
-            const translateWithMarker: LocalizedTranslate = (path, ...parameters) => (path === 'iou.payerOwesAmount' ? 'PayerOwesMarker' : translateLocal(path, ...parameters));
-            const getName = (isInvoiceLinkedToBill: boolean) =>
-                getChatListItemReportName(
-                    {...createRandomReportAction(8)},
-                    invoiceReport,
-                    invoiceRoom,
-                    undefined,
-                    [],
-                    {translate: translateWithMarker, formatPhoneNumber},
-                    convertToDisplayString,
-                    undefined,
-                    undefined,
-                    isInvoiceLinkedToBill,
-                );
+            const name = getChatListItemReportName(
+                {...createRandomReportAction(8)},
+                invoiceReport,
+                invoiceRoom,
+                undefined,
+                [],
+                {translate: translateLocal, formatPhoneNumber},
+                convertToDisplayString,
+                undefined,
+                undefined,
+            );
 
-            // When Search names the invoice with and without a link to a bill
-            // Then only the linked invoice shows its stored name, and other invoices keep the computed name
-            expect(getName(true)).toBe('Office chairs for March');
-            expect(getName(false)).toBe('PayerOwesMarker');
+            // When Search names the invoice
+            // Then it shows the stored name, because Auth names every invoice
+            expect(name).toBe('Office chairs for March');
         });
 
         it('should pass derivedReportName to getReportName when falling through to default path', async () => {
@@ -30234,17 +31209,46 @@ describe('ReportUtils', () => {
                 reportID: invoiceRoomID,
                 type: CONST.REPORT.TYPE.CHAT,
                 chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: 1},
             };
-            // An invoice report without transactions has a total of zero, so its name resolves to the
-            // "payer owes" message, which must come from the translate function passed by the caller.
-            const translateWithMarker: LocalizedTranslate = (path, ...parameters) => (path === 'iou.payerOwesAmount' ? 'PayerOwesMarker' : translateLocal(path, ...parameters));
 
             beforeEach(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoiceRoomID}`, invoiceRoom);
                 await waitForBatchedUpdates();
             });
 
-            it('should use chatReportID when it is set, instead of falling back to parentReportID', () => {
+            it('should return the stored reportName for an invoice report with an invoice room', () => {
+                // Given an invoice report sent from NewDot, whose invoice room is in Onyx, with the name Auth stored
+                const invoiceReport: Report = {
+                    reportID: 'invoice-report-790',
+                    type: CONST.REPORT.TYPE.INVOICE,
+                    chatReportID: invoiceRoomID,
+                    parentReportID: invoiceRoomID,
+                    reportName: 'Invoice #R00SK9Qpc9BY',
+                    total: -100,
+                    currency: 'USD',
+                };
+
+                // When Search names the invoice
+                const action = {...createRandomReportAction(6)};
+                const result = getChatListItemReportName(
+                    action,
+                    invoiceReport,
+                    invoiceRoom,
+                    undefined,
+                    [],
+                    {translate: translateLocal, formatPhoneNumber},
+                    convertToDisplayString,
+                    participantsPersonalDetails,
+                    undefined,
+                );
+
+                // Then it shows the stored name instead of the payer and amount, so it matches the name in the LHN and the report header
+                expect(result).toBe('Invoice #R00SK9Qpc9BY');
+            });
+
+            it('should find the payer through chatReportID when it is set, instead of falling back to parentReportID', () => {
+                // Given an invoice report with no stored name, whose parentReportID is not the invoice room
                 const nonInvoiceParent: Report = {
                     reportID: 'not-an-invoice-room-501',
                     type: CONST.REPORT.TYPE.CHAT,
@@ -30253,13 +31257,11 @@ describe('ReportUtils', () => {
                     reportID: 'invoice-report-791',
                     type: CONST.REPORT.TYPE.INVOICE,
                     chatReportID: invoiceRoomID,
-                    // A parentReportID that is not the invoice room must not override the valid chatReportID,
-                    // otherwise the report is no longer detected as a NewDot invoice.
                     parentReportID: 'not-an-invoice-room-501',
-                    reportName: 'Invoice #43',
                     currency: 'USD',
                 };
 
+                // When Search names the invoice
                 const action = {...createRandomReportAction(7)};
                 const result = getChatListItemReportName(
                     action,
@@ -30267,24 +31269,26 @@ describe('ReportUtils', () => {
                     nonInvoiceParent,
                     undefined,
                     [],
-                    {translate: translateWithMarker, formatPhoneNumber},
+                    {translate: translateLocal, formatPhoneNumber},
                     convertToDisplayString,
-                    undefined,
+                    participantsPersonalDetails,
                     undefined,
                 );
 
-                expect(result).toBe('PayerOwesMarker');
+                // Then the computed name has the payer from the invoice room, because a parentReportID must not override a valid chatReportID
+                expect(result.replaceAll(/\s+/g, ' ')).toContain('Ragnar Lothbrok owes');
             });
 
             it('should fall back to parentReportID when chatReportID is missing', () => {
+                // Given an invoice report from a Search snapshot with no stored name and only parentReportID pointing at the invoice room
                 const invoiceReport: Report = {
                     reportID: 'invoice-report-792',
                     type: CONST.REPORT.TYPE.INVOICE,
                     parentReportID: invoiceRoomID,
-                    reportName: 'Invoice #44',
                     currency: 'USD',
                 };
 
+                // When Search names the invoice
                 const action = {...createRandomReportAction(8)};
                 const result = getChatListItemReportName(
                     action,
@@ -30292,13 +31296,14 @@ describe('ReportUtils', () => {
                     invoiceRoom,
                     undefined,
                     [],
-                    {translate: translateWithMarker, formatPhoneNumber},
+                    {translate: translateLocal, formatPhoneNumber},
                     convertToDisplayString,
-                    undefined,
+                    participantsPersonalDetails,
                     undefined,
                 );
 
-                expect(result).toBe('PayerOwesMarker');
+                // Then the computed name still has the payer, because the invoice room is found through parentReportID
+                expect(result.replaceAll(/\s+/g, ' ')).toContain('Ragnar Lothbrok owes');
             });
 
             it('should not mutate the passed invoice report when falling back to parentReportID', () => {
@@ -30310,22 +31315,13 @@ describe('ReportUtils', () => {
                 };
 
                 const action = {...createRandomReportAction(9)};
-                getChatListItemReportName(
-                    action,
-                    invoiceReport,
-                    invoiceRoom,
-                    undefined,
-                    [],
-                    {translate: translateWithMarker, formatPhoneNumber},
-                    convertToDisplayString,
-                    undefined,
-                    undefined,
-                );
+                getChatListItemReportName(action, invoiceReport, invoiceRoom, undefined, [], {translate: translateLocal, formatPhoneNumber}, convertToDisplayString, undefined, undefined);
 
                 expect(invoiceReport.chatReportID).toBeUndefined();
             });
 
             it('should use the parent invoice report name for a chat thread inside an invoice report', async () => {
+                // Given a chat thread inside an invoice report that has an invoice room and a stored name
                 const invoiceReportID = 'invoice-report-794';
                 const parentInvoiceReport: Report = {
                     reportID: invoiceReportID,
@@ -30345,6 +31341,7 @@ describe('ReportUtils', () => {
                     reportName: 'Thread name',
                 };
 
+                // When Search names the thread
                 const action = {...createRandomReportAction(10)};
                 const result = getChatListItemReportName(
                     action,
@@ -30352,13 +31349,14 @@ describe('ReportUtils', () => {
                     parentInvoiceReport,
                     undefined,
                     [],
-                    {translate: translateWithMarker, formatPhoneNumber},
+                    {translate: translateLocal, formatPhoneNumber},
                     convertToDisplayString,
                     undefined,
                     undefined,
                 );
 
-                expect(result).toBe('PayerOwesMarker');
+                // Then it shows the stored name of the parent invoice, like the invoice itself
+                expect(result).toBe('Invoice #45');
             });
         });
     });
@@ -33229,6 +34227,118 @@ describe('isPayOptional', () => {
     });
 });
 
+describe('isBankPayBlockedBySpend', () => {
+    const expenseReport: Report = {
+        ...createRandomReport(9101, undefined),
+        type: CONST.REPORT.TYPE.EXPENSE,
+        total: -5000,
+        nonReimbursableTotal: 0,
+        reimbursableTotal: undefined,
+        pendingFields: undefined,
+    };
+    const manualReimbursementPolicy: Policy = {
+        ...createRandomPolicy(9101, CONST.POLICY.TYPE.TEAM),
+        reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+    };
+
+    it('returns true when every expense is non-reimbursable', () => {
+        // Given a $50 report whose only expense is non-reimbursable, so nothing is owed through the bank account
+        const report: Report = {...expenseReport, nonReimbursableTotal: -5000};
+
+        // When checking whether the bank account can't pay it
+        // Then it can't, so the bank option explains why instead of being hidden
+        expect(isBankPayBlockedBySpend(report, manualReimbursementPolicy)).toBe(true);
+    });
+
+    it('returns true when the reimbursable total is negative', () => {
+        // Given a report whose reimbursable expenses add up to a $50 credit, so nothing is owed
+        const report: Report = {...expenseReport, total: 5000};
+
+        // When checking whether the bank account can't pay it
+        // Then it can't, since product treats a total of zero or less like a non-reimbursable report
+        expect(isBankPayBlockedBySpend(report, manualReimbursementPolicy)).toBe(true);
+    });
+
+    it('returns false when there is reimbursable spend to pay', () => {
+        // Given a report with a $50 reimbursable expense, so money is owed
+        // When checking whether the bank account can't pay it
+        // Then it can, so it is paid like any other report
+        expect(isBankPayBlockedBySpend(expenseReport, manualReimbursementPolicy)).toBe(false);
+    });
+
+    it('returns false when the workspace has reimbursements turned off', () => {
+        // Given a non-reimbursable report on a workspace that never pays through a bank account
+        const report: Report = {...expenseReport, nonReimbursableTotal: -5000};
+        const noReimbursementPolicy: Policy = {...manualReimbursementPolicy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO};
+
+        // When checking whether the bank account can't pay it because of its spend
+        // Then it isn't the spend that blocks it, so the bank option stays hidden as before
+        expect(isBankPayBlockedBySpend(report, noReimbursementPolicy)).toBe(false);
+    });
+
+    it('returns false while the report total is not loaded', () => {
+        // Given a report whose totals haven't reached the device yet, which would otherwise read as $0
+        const report: Report = {...expenseReport, total: undefined, nonReimbursableTotal: undefined};
+
+        // When checking whether the bank account can't pay it
+        // Then it fails closed, so a report that may be owed is never left out of a bank payment
+        expect(isBankPayBlockedBySpend(report, manualReimbursementPolicy)).toBe(false);
+    });
+
+    it('returns false while the report total is pending', () => {
+        // Given a non-reimbursable report whose total is still being recalculated
+        const report: Report = {...expenseReport, nonReimbursableTotal: -5000, pendingFields: {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
+
+        // When checking whether the bank account can't pay it
+        // Then it fails closed until the total settles
+        expect(isBankPayBlockedBySpend(report, manualReimbursementPolicy)).toBe(false);
+    });
+
+    it('returns false while an expense is still being scanned', () => {
+        // Given a $0 report whose only expense is a receipt still being SmartScanned, so its real amount isn't known yet
+        const report: Report = {...expenseReport, total: 0};
+        const scanningTransaction: Transaction = {
+            ...createRandomTransaction(1),
+            reportID: report.reportID,
+            hasEReceipt: false,
+            merchant: '',
+            modifiedMerchant: '',
+            modifiedAmount: '',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+            receipt: {state: CONST.IOU.RECEIPT_STATE.SCANNING},
+        };
+
+        // When checking whether the bank account can't pay it
+        // Then it fails closed until the scan settles the amount owed
+        expect(isBankPayBlockedBySpend(report, manualReimbursementPolicy, [scanningTransaction])).toBe(false);
+    });
+
+    it('returns false while an expense is a pending card charge', () => {
+        // Given a $0 report whose only expense is an Expensify Card charge that hasn't posted yet
+        const report: Report = {...expenseReport, total: 0};
+        const pendingCardTransaction: Transaction = {
+            ...createRandomTransaction(1),
+            reportID: report.reportID,
+            bank: CONST.EXPENSIFY_CARD.BANK,
+            status: CONST.TRANSACTION.STATUS.PENDING,
+            receipt: undefined,
+        };
+
+        // When checking whether the bank account can't pay it
+        // Then it fails closed until the charge posts with its final amount
+        expect(isBankPayBlockedBySpend(report, manualReimbursementPolicy, [pendingCardTransaction])).toBe(false);
+    });
+
+    it('returns false for an IOU report', () => {
+        // Given a non-reimbursable IOU report, which is paid from a personal wallet rather than a business bank account
+        const report: Report = {...expenseReport, type: CONST.REPORT.TYPE.IOU, nonReimbursableTotal: -5000};
+
+        // When checking whether the bank account can't pay it
+        // Then it doesn't apply, since only expense reports are paid through a business bank account
+        expect(isBankPayBlockedBySpend(report, manualReimbursementPolicy)).toBe(false);
+    });
+});
+
 describe('hasOutstandingChildRequest', () => {
     const invoiceChatReportID = '9301';
     const invoiceReportID = '9302';
@@ -33267,23 +34377,20 @@ describe('hasOutstandingChildRequest', () => {
     it('should return true when the chat has an invoice preview the current user can pay', () => {
         // When checking the chat for outstanding child requests
         // Then the payable invoice counts as an outstanding child request
-        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReport, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(true);
+        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReport, currentUserEmail, currentUserAccountID, undefined, undefined, false)).toBe(true);
     });
 
-    it('should return false when the invoice chat report is archived', async () => {
-        // When the invoice chat is archived — the archived state is resolved from the chat report's RNVP inside the function
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoiceChatReportID}`, {private_isArchived: DateUtils.getDBTime()});
-        await waitForBatchedUpdates();
-
+    it('should return false when the invoice chat report is archived', () => {
+        // When the invoice chat is archived
         // Then the invoice is no longer payable, so there is no outstanding child request
-        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReport, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(false);
+        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReport, currentUserEmail, currentUserAccountID, undefined, undefined, true)).toBe(false);
     });
 
     it('should return false when the linked invoice report is excluded by ID', () => {
         // When the invoice report is passed by ID, it is excluded from the check (callers use this to ask
         // "does the chat have any OTHER outstanding children")
         // Then no other child remains, so there is no outstanding child request
-        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReportID, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(false);
+        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReportID, currentUserEmail, currentUserAccountID, undefined, undefined, false)).toBe(false);
     });
 });
 
@@ -33424,5 +34531,58 @@ describe('isReportTransactionThreadNew', () => {
         // When checking it
         // Then it is not a transaction thread
         expect(isReportTransactionThreadNew({parentReportID: '1'}, {type: CONST.REPORT.TYPE.EXPENSE}, buildIOUAction(CONST.IOU.REPORT_ACTION_TYPE.CREATE))).toBe(false);
+    });
+});
+
+describe('getReportFieldOptionExternalID', () => {
+    const buildListField = (values: string[], externalIDs: string[], disabledOptions: boolean[]): PolicyReportField => ({
+        fieldID: 'field_id_LOCATION',
+        name: 'Location',
+        type: CONST.REPORT_FIELD_TYPES.LIST,
+        defaultValue: '',
+        orderWeight: 1,
+        deletable: false,
+        target: CONST.REPORT_FIELD_TARGETS.EXPENSE,
+        values,
+        keys: externalIDs,
+        externalIDs,
+        disabledOptions,
+        isTax: false,
+    });
+
+    it('returns the external ID at the position of the matching option', () => {
+        // Given a list field whose options each have their own external ID
+        const field = buildListField(['Corporate / Marketing', 'SW Sales / Marketing', 'Advisory / Consulting'], ['46', '336', '21'], [false, false, false]);
+
+        // When looking up an option by its name
+        // Then the ID at that option's position comes back, so the export gets the option the user picked
+        expect(getReportFieldOptionExternalID(field, 'SW Sales / Marketing')).toBe('336');
+    });
+
+    it('prefers an enabled option over a disabled option with the same name', () => {
+        // Given two options with the same name where only the second one is enabled, as the dropdown only offers enabled options
+        const field = buildListField(['Location A', 'Location A'], ['1', '2'], [true, false]);
+
+        // When looking up that name
+        // Then the enabled option's ID comes back, because that is the only one the user could have picked
+        expect(getReportFieldOptionExternalID(field, 'Location A')).toBe('2');
+    });
+
+    it('returns the disabled option ID when no enabled option has the name', () => {
+        // Given a saved value that only matches a disabled option
+        const field = buildListField(['Location A', 'Location B'], ['1', '2'], [true, false]);
+
+        // When looking up that name
+        // Then that option's ID still comes back, so the value keeps its own ID instead of none
+        expect(getReportFieldOptionExternalID(field, 'Location A')).toBe('1');
+    });
+
+    it('returns an empty string when no option has the name', () => {
+        // Given a value that is not one of the field's options
+        const field = buildListField(['Location A'], ['1'], [false]);
+
+        // When looking it up
+        // Then no ID comes back, instead of the ID of some other option
+        expect(getReportFieldOptionExternalID(field, 'Location B')).toBe('');
     });
 });
