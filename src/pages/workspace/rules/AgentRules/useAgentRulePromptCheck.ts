@@ -51,6 +51,8 @@ type UseAgentRulePromptCheckParams = {
 type StandardRuleOffer = {
     draft: GeneratedRuleDraft;
 
+    generationID: string;
+
     /** One short sentence that says what the standard rule does */
     summary?: string;
 };
@@ -75,7 +77,8 @@ function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, save
     const checkedAnswer = !!generatedRuleID && generatedRuleID === checkGenerationID ? generatedRule : undefined;
     const refusal = checkedAnswer?.state === CONST.GENERATED_RULE.STATE.IMPOSSIBLE ? checkedAnswer : undefined;
     const standardRuleDraft = checkedAnswer?.state === CONST.GENERATED_RULE.STATE.RULE ? getStandardRuleDraft?.(checkedAnswer) : undefined;
-    const standardRule: StandardRuleOffer | undefined = standardRuleDraft ? {draft: standardRuleDraft, summary: checkedAnswer?.summary} : undefined;
+    const standardRule: StandardRuleOffer | undefined =
+        checkedAnswer && standardRuleDraft ? {draft: standardRuleDraft, generationID: checkedAnswer.generationID, summary: checkedAnswer.summary} : undefined;
 
     const finishCheck = () => {
         pendingCheckRef.current = undefined;

@@ -75,7 +75,11 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
                   shouldDisableOffline: false,
                   sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.AGENT_RULE_USE_STANDARD_RULE,
                   onPress: () => {
-                      Log.info('[GenerateRule] Opened a standard rule in place of an agent rule', false, {policyID, ruleType: standardRule.draft.ruleType});
+                      Log.info('[GenerateRule] Opened a standard rule in place of an agent rule', false, {
+                          policyID,
+                          generationID: standardRule.generationID,
+                          ruleType: standardRule.draft.ruleType,
+                      });
                       openGeneratedRule(standardRule.draft);
                   },
               }
