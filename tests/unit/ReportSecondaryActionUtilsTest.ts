@@ -4227,6 +4227,17 @@ describe('getSecondaryAction', () => {
             expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
         });
 
+        it('does not include CANCEL_PAYMENT for the approver the report was submitted to', async () => {
+            // Given a Submit workspace report another member submitted to the current user and then confirmed as paid
+            const reportSubmittedToViewer = {...paidReport, ownerAccountID: MANAGER_ACCOUNT_ID, managerID: EMPLOYEE_ACCOUNT_ID};
+
+            // When the approver opens the More menu
+            const result = await getActions(reportSubmittedToViewer, {...buildPayAction(true), actorAccountID: MANAGER_ACCOUNT_ID});
+
+            // Then Cancel is hidden, because Submit workspaces have payments turned off and Auth rejects anyone but the submitter
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
         it('does not include RECEIVED_PAYMENT once the submitter confirmed it', async () => {
             // Given a Submit workspace report the submitter already marked paid with Received payment
             // When the submitter opens the More menu
