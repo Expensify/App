@@ -14,19 +14,10 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
-import type {SearchColumnType, SearchGroupBy, SearchSortBy, SortOrder} from './types';
+import type {SearchColumnConfig, SearchColumnType, SearchGroupBy, SearchSortBy, SortOrder} from './types';
 
 import {useShouldHoldPins} from './PinnedColumnsContext';
 import SortableTableHeader from './SortableTableHeader';
-
-type SearchColumnConfig = {
-    columnName: SearchColumnType;
-    translationKey: TranslationPaths | undefined;
-    icon?: IconAsset;
-    isColumnSortable: boolean;
-    sortColumnName?: SearchSortBy;
-    canEdit?: boolean;
-};
 
 type SearchHeaderIcons = {
     Profile?: IconAsset;

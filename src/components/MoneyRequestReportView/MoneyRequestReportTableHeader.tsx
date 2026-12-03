@@ -1,7 +1,6 @@
 import {getExpenseHeaders} from '@components/Search/SearchTableHeader';
 import SortableTableHeader from '@components/Search/SortableTableHeader';
-import type {ColumnConfig} from '@components/Search/SortableTableHeader';
-import type {SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from '@components/Search/types';
+import type {SearchColumnConfig, SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from '@components/Search/types';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -44,7 +43,7 @@ function MoneyRequestReportTableHeader({
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
 
-    const columnConfig: ColumnConfig[] = [
+    const columnConfig: SearchColumnConfig[] = [
         ...getExpenseHeaders(undefined, icons.Receipt).map((header) => ({
             ...header,
             isColumnSortable: isSortableColumnName(header.columnName),

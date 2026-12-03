@@ -15,15 +15,14 @@ import CONST from '@src/CONST';
 import React from 'react';
 import {View} from 'react-native';
 
-import type {ColumnConfig} from './SortableTableHeader';
-import type {SearchSortBy, SortOrder} from './types';
+import type {SearchColumnConfig, SearchSortBy, SortOrder} from './types';
 
 import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 import {SortableColumnProvider} from './SortableColumnContext';
 import SortableHeaderText from './SortableHeaderText';
 
 type SortableTableHeadingProps = {
-    column: ColumnConfig;
+    column: SearchColumnConfig;
 
     /** The options the column's cells are styled with, so the heading matches their width. */
     columnStyleOptions: GetReportTableColumnStylesParams;

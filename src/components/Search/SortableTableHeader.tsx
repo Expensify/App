@@ -1,32 +1,20 @@
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
-import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
 
-import type {SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from './types';
+import type {SearchColumnConfig, SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from './types';
 
 import {usePinnedColumnSplit, usePinnedHeaderLeading} from './PinnedColumnsContext';
 import PinnedGroup from './PinnedGroup';
 import SortableTableHeading from './SortableTableHeading';
 
-type ColumnConfig = {
-    columnName: SearchColumnType;
-    translationKey: TranslationPaths | undefined;
-    icon?: IconAsset;
-    isColumnSortable: boolean;
-    sortColumnName?: SearchSortBy;
-    canBeMissing?: boolean;
-    canEdit?: boolean;
-};
-
 type SearchTableHeaderProps = {
-    columns: ColumnConfig[];
+    columns: SearchColumnConfig[];
     sortBy?: SearchSortBy;
     sortOrder?: SortOrder;
     shouldShowSorting: boolean;
@@ -100,7 +88,7 @@ function SortableTableHeader({
         columnStyleOptions,
     );
 
-    const renderHeading = (column: ColumnConfig) => (
+    const renderHeading = (column: SearchColumnConfig) => (
         <SortableTableHeading
             key={column.columnName}
             column={column}
@@ -131,4 +119,3 @@ function SortableTableHeader({
 }
 
 export default SortableTableHeader;
-export type {ColumnConfig};
