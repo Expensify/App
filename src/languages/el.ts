@@ -262,7 +262,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Συμπληρώστε τη φόρμα παραπάνω για να συνεχίσετε',
             pleaseSelectOne: 'Παρακαλώ επιλέξτε μια από τις παραπάνω επιλογές',
             invalidRateError: 'Παρακαλούμε εισαγάγετε έγκυρο συντελεστή',
-            lowRateError: 'Το ποσοστό πρέπει να είναι μεγαλύτερο από 0',
+            lowRateError: 'Το ποσοστό δεν μπορεί να είναι αρνητικό',
             email: 'Παρακαλούμε εισαγάγετε μια έγκυρη διεύθυνση email',
             login: 'Προέκυψε σφάλμα κατά τη σύνδεση. Παρακαλούμε δοκιμάστε ξανά.',
         },
@@ -1187,6 +1187,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Ελέγξτε 1 αίτημα διαχειριστή τομέα',
                 other: `Ελέγξτε ${count} αιτήματα διαχειριστή τομέα`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Έγκριση 1 αιτήματος συγχώνευσης λογαριασμού',
+                other: `Εγκρίνετε ${count} αιτήματα συγχώνευσης λογαριασμών`,
+            }),
             submit: ({count}: {count: number}) => ({
                 one: 'Υποβολή 1 αναφοράς',
                 other: `Υποβολή ${count} αναφορών`,
@@ -1466,14 +1470,19 @@ const translations: TranslationDeepObject<typeof en> = {
         singleFieldMultipleColumns: (fieldName: string) => `Ωχ! Έχετε αντιστοιχίσει ένα μόνο πεδίο («${fieldName}») σε πολλές στήλες. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
         emptyMappedField: (fieldName: string) => `Ωχ! Το πεδίο («${fieldName}») περιέχει μία ή περισσότερες κενές τιμές. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
         invalidApprovalLimit: 'Τα όρια έγκρισης πρέπει να είναι έγκυρα ποσά στο νόμισμα του χώρου εργασίας.',
+        invalidOverAmount: 'Τα ποσά υπέρβασης πρέπει να είναι έγκυρα ποσά για το νόμισμα του χώρου εργασίας.',
         approverColumn: (position: number) => `Εγκριτής ${position}`,
-        approverLimitColumn: (position: number) => `Όριο εγκρίνοντα ${position}`,
-        approverOverLimitApproverColumn: (position: number) => `Εγκρίνων ${position} ανώτατος εγκρίνων ορίου`,
+        approverApprovalTypeColumn: (position: number) => `Τύπος έγκρισης υπεύθυνου έγκρισης ${position}`,
+        approverLimitColumn: (position: number) => `Εγκρίνων/ούσα σε θέση ${position} πάνω από το ποσό`,
         approversOutOfOrder: (rowNumber: number) =>
             `Ωχ! Η γραμμή ${rowNumber} δεν έχει εγκρίνων. Παρακαλούμε καταχωρίστε τους εγκρίνοντες με τη σειρά, ξεκινώντας με Εγκρίνων 1, και δοκιμάστε ξανά.`,
         approverRepeated: (rowNumber: number) => `Ουπς! Η γραμμή ${rowNumber} έχει τον ίδιο εγκρίνων πάνω από μία φορά. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
-        approvalLimitIncomplete: (rowNumber: number) =>
-            `Ουπς! Η γραμμή ${rowNumber} έχει όριο έγκρισης χωρίς υπεύθυνο έγκρισης για υπέρβαση ορίου ή υπεύθυνο έγκρισης για υπέρβαση ορίου χωρίς όριο έγκρισης. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
+        invalidApprovalType: (rowNumber: number) => `Ωχ! Η γραμμή ${rowNumber} έχει τύπο έγκρισης που δεν είναι «Always» ή «Over limit». Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
+        firstApproverOverLimit: (rowNumber: number) =>
+            `Ουπς! Η γραμμή ${rowNumber} ορίζει τον «Εγκρίνοντα 1» ως «Over limit», αλλά κάθε αναφορά πηγαίνει στον Εγκρίνοντα 1. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
+        approvalLimitMismatch: `Υπάρχει αναντιστοιχία μεταξύ του τύπου έγκρισης και του ποσού υπέρβασης για αυτά τα άτομα έγκρισης. Οι εγκριτές «Over limit» χρειάζονται ποσό υπέρβασης, και οι εγκριτές «Always» δεν μπορούν να έχουν ποσό υπέρβασης. Διορθώστε το και δοκιμάστε ξανά. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Μάθετε περισσότερα</a>.`,
+        decreasingApprovalLimits: (rowNumber: number) =>
+            `Ωχ! Η γραμμή ${rowNumber} έχει έναν εγκρίνων με «Over limit» με μικρότερο ποσό υπέρβασης από τον εγκρίνοντα με «Over limit» ακριβώς πριν από αυτόν. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
         fieldValueTooLong: (fieldName: string, limit: number) =>
             `Ωχ! Το πεδίο («${fieldName}») περιέχει μία ή περισσότερες τιμές μεγαλύτερες από ${limit} χαρακτήρες. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
         importSuccessfulTitle: 'Η εισαγωγή ήταν επιτυχής',
@@ -2048,13 +2057,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: 'Επιβεβαιώστε το ποσό πληρωμής',
         wisePaymentSummary: {
             confirmPayment: 'Επιβεβαίωση πληρωμής',
-            reportTotal: 'Σύνολο αναφοράς',
             employeeWillReceive: 'Ο υπάλληλος θα λάβει',
             companyWillPay: 'Η εταιρεία θα πληρώσει',
             totalFees: 'Συνολικές χρεώσεις',
             fxRate: 'Συναλλαγματική ισοτιμία',
             paymentDetails: 'Στοιχεία πληρωμής',
-            debitedAmount: 'Χρεωμένο ποσό',
             employeeReceived: 'Ο υπάλληλος έλαβε',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Ο παραλήπτης ενδέχεται να λάβει λιγότερα λόγω χρεώσεων της τράπεζάς του και ξένων φόρων. Κάνοντας κλικ στο ${buttonText}, αποδέχομαι τους <a href="${CONST.WISE.TERMS_URL}">Όρους χρήσης</a> και την <a href="${CONST.WISE.PRIVACY_URL}">Πολιτική απορρήτου</a> της Wise.</muted-text-micro>`,
@@ -2069,6 +2076,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 αναφορά',
                 other: `${count} αναφορές`,
             }),
+            downloadReceipt: 'Λήψη απόδειξης',
+            paymentServicesProvidedByWise: 'Υπηρεσίες πληρωμών που παρέχονται από τη Wise',
+            companyPaid: 'Πληρωμή από την εταιρεία',
         },
         confirmPayAmount: 'Πληρώστε ό,τι δεν είναι σε αναμονή ή πληρώστε ολόκληρη την αναφορά.',
         confirmPayAllHoldAmount: () => ({
@@ -7353,7 +7363,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             commercialFeed: 'Εμπορική ροή',
             feedName: (feedName: string) => `κάρτες ${feedName}`,
             deletedFeed: 'Διαγραμμένη ροή',
-            deletedCard: 'Διαγραμμένη κάρτα',
             directFeed: 'Άμεση ροή',
             whoNeedsCardAssigned: 'Ποιος χρειάζεται να του ανατεθεί κάρτα;',
             chooseTheCardholder: 'Επιλέξτε τον κατόχο κάρτας',
@@ -7411,6 +7420,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 currentBalanceDescriptionNoTimestamp: 'Το τρέχον υπόλοιπο αναφέρεται από την τράπεζά σας.',
                 remainingLimitDescriptionNoTimestamp: 'Το υπόλοιπο ορίου αναφέρεται από την τράπεζά σας.',
             },
+            unavailableCard: 'Μη διαθέσιμη κάρτα',
         },
         expensifyCard: {
             issueAndManageCards: 'Έκδοση και διαχείριση των Καρτών Expensify',
@@ -9916,6 +9926,13 @@ ${reportName}`,
                 amountMatchTypeEqualTo: 'Ίσο με',
                 amountMatchTypeGreaterThan: 'Μεγαλύτερο από',
                 amountMatchTypeLessThan: 'Μικρότερο από',
+                cardClearsAmountTitle: 'Κατάργηση προεπιλεγμένου ποσού;',
+                cardClearsAmountPrompt: 'Οι δαπάνες κάρτας έχουν ήδη ποσό. Αν επιλέξετε κάρτα, θα αφαιρεθεί η προεπιλεγμένη τιμή ποσού από αυτόν τον κανόνα.',
+                removeAmount: 'Αφαίρεση ποσού',
+                amountClearsCardTitle: 'Κατάργηση προϋπόθεσης κάρτας;',
+                amountClearsCardPrompt: 'Οι δαπάνες κάρτας έχουν ήδη ποσό. Αν ορίσετε ποσό, θα αφαιρεθεί η προϋπόθεση κάρτας από αυτόν τον κανόνα.',
+                removeCard: 'Αφαίρεση κάρτας',
+                savingClearsAmountPrompt: 'Οι δαπάνες κάρτας έχουν ήδη ποσό. Αν αποθηκεύσετε αυτόν τον κανόνα, θα καταργηθεί η προεπιλεγμένη τιμή ποσού από αυτές.',
             },
             newRule: {
                 title: 'Νέος κανόνας',
@@ -11721,6 +11738,8 @@ ${reportName}`,
         },
         filtersHeader: 'Φίλτρα',
         filters: {
+            requiredWithViolationFilter: 'Απαιτείται με φίλτρο παραβάσεων',
+            notAvailableWithViolationFilter: 'Δεν είναι διαθέσιμο με φίλτρο παραβάσεων',
             date: {
                 before: (date?: string) => `Πριν από ${date ?? ''}`,
                 after: (date?: string) => `Μετά από ${date ?? ''}`,

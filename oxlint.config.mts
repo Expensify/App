@@ -7,13 +7,6 @@
 /* eslint-disable import/extensions -- import/extensions forbids extensions, but Node ESM needs them on relative imports */
 import {buildOxlintConfig} from 'eslint-config-expensify/oxlint';
 
-import {RULE_BY_CATEGORY} from './config/oxlint/reactCompilerRust.mjs';
-
-// React Compiler rules run as `rc/<name>` (config/oxlint/plugins/rc-rules.mjs), from the Rust compiler, instead of oxlint's
-// own `react/<name>`. react-hooks/exhaustive-deps runs hosted because, in oxlint's version, an `eslint-disable` for it also
-// hides every compiler error in that component (https://github.com/oxc-project/oxc/issues/26277).
-const rcRuleNames = new Set(Object.values(RULE_BY_CATEGORY));
-
 // An oxlint override replaces a rule's options instead of merging them, so every block that sets
 // `no-restricted-imports` restates the full list, built from these.
 const restrictedImportPaths = [
@@ -180,20 +173,13 @@ export default await buildOxlintConfig({
     // code instead. import/export and import/named use oxlint's version either way.
     withNursery: true,
     presets: ['browser', 'react', 'expensify', 'typescript', 'scripts', 'jest', 'prettier'],
-    transformRule: (ruleID, entry) => {
-        const [prefix, name] = ruleID.split('/');
-        return prefix === 'react-hooks' && rcRuleNames.has(name) ? [`rc/${name}`, entry] : undefined;
-    },
     plugins: {
         hosted: './config/oxlint/plugins/hosted-rules.mjs',
         rulesdir: './config/oxlint/plugins/expensify-rules.mjs',
     },
     env: {node: true, browser: true, audioworklet: true, jest: true},
     globals: {__DEV__: 'readonly'},
-    jsPlugins: [
-        {name: 'rc', specifier: './config/oxlint/plugins/rc-rules.mjs'},
-        {name: 'report-name-utils', specifier: './config/oxlint/plugins/report-name-utils.mjs'},
-    ],
+    jsPlugins: [{name: 'report-name-utils', specifier: './config/oxlint/plugins/report-name-utils.mjs'}],
     settings: {
         // Read by the hosted eslint-plugin-import rules; without them `no-useless-path-segments` and
         // `no-relative-packages` cannot resolve .ts/.tsx targets and stay silent. Same values as ESLint's.

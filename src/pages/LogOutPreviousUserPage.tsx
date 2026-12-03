@@ -158,7 +158,12 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
 
                 // We don't want to close react-native app in this particular case.
                 // The new user comes from Expensify Classic, so its web session there has to stay
-                signOutAndRedirectToSignIn(session, {shouldStashSession: isSupportalLogin, signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, shouldEndClassicBrowserSession: false});
+                signOutAndRedirectToSignIn(session, {
+                    shouldStashSession: isSupportalLogin,
+                    signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+                    shouldEndClassicBrowserSession: false,
+                    shouldKeepExperienceCookie: true,
+                });
             });
 
             // The prompt lives above the navigators, so close it with the page. Otherwise a later confirm would sign out whatever session is current.
