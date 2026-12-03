@@ -1804,7 +1804,7 @@ function MoneyRequestView({
                         >
                             <MenuItem.Row>
                                 <MenuItem.Content>
-                                    {/* Keep the legacy label-to-pills spacing instead of Content's gap. */}
+                                    {/* To avoid Content's gap. */}
                                     <View>
                                         <MenuItem.FieldName style={[styles.textLabelSupportingNormal, styles.userSelectNone, StyleUtils.getLineHeightStyle(lineHeightScale.text)]}>
                                             {`${translate('iou.attendees')} ${
