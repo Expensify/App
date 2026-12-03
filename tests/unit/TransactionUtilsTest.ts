@@ -15,6 +15,7 @@ import {
     shouldShowBrokenConnectionViolation,
     shouldShowBrokenConnectionViolationForMultipleTransactions,
 } from '@libs/TransactionUtils';
+import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 import hasDistanceRouteErrors from '@libs/TransactionUtils/hasDistanceRouteErrors';
 
 import CONST from '@src/CONST';
@@ -2369,7 +2370,7 @@ describe('TransactionUtils', () => {
     describe('shouldShowBrokenConnectionViolation', () => {
         it('should return false when no broken connection violations are found for the provided transaction', () => {
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, undefined, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, undefined, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(false);
         });
@@ -2377,7 +2378,7 @@ describe('TransactionUtils', () => {
         it('should return true when a broken connection violation exists for one transaction and the user is the policy member', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.USER});
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2385,7 +2386,7 @@ describe('TransactionUtils', () => {
         it('should return true for a 531 (temporary, retry later) broken connection violation', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.USER});
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION_531}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2393,7 +2394,7 @@ describe('TransactionUtils', () => {
         it('should return true when a re-auth broken connection violation exists and the user is the policy member', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.USER});
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION_REAUTH}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2432,7 +2433,7 @@ describe('TransactionUtils', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN});
             const report = processingReport;
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2441,7 +2442,7 @@ describe('TransactionUtils', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN});
             const report = secondUserOpenReport;
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2450,7 +2451,7 @@ describe('TransactionUtils', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN, autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT});
             const report = processingReport;
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2459,7 +2460,7 @@ describe('TransactionUtils', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN});
             const report = approvedReport;
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(false);
         });
@@ -7370,5 +7371,36 @@ describe('buildOptimisticTransaction distance customUnit', () => {
         expect(optimisticTransaction.comment?.customUnit?.customUnitRateID).toBe('newRateID');
         expect(existingTransaction.comment?.customUnit?.customUnitRateID).toBe(existingRateID);
         expect(existingTransaction.comment?.customUnit?.quantity).toBe(10);
+    });
+});
+
+describe('removeSettledAndApprovedTransactions', () => {
+    const DRAFT_ONLY_REPORT_ID = '700';
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+        return waitForBatchedUpdates();
+    });
+
+    afterAll(() => Onyx.clear());
+
+    it('ignores the REPORT_DRAFT collection when deciding whether an expense is still mergeable', async () => {
+        // Given an open report that exists only in REPORT_DRAFT, and an expense pointing at it. Expense reports are
+        // never drafts, so reading one here would mean the resolution went to the collection behind the caller's back.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${DRAFT_ONLY_REPORT_ID}`, {
+            reportID: DRAFT_ONLY_REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        await waitForBatchedUpdates();
+
+        // When filtering that expense down to the ones Auth's MergeTransactions command would accept
+        const transaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: DRAFT_ONLY_REPORT_ID};
+        const mergeable = removeSettledAndApprovedTransactions([transaction]);
+
+        // Then the draft's open status does not make the expense mergeable: the report counts as not loaded, which Auth
+        // would reject anyway, so REPORT_DRAFT can no longer let a merge through (https://github.com/Expensify/App/issues/66414)
+        expect(mergeable).toEqual([]);
     });
 });
