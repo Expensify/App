@@ -41,7 +41,10 @@ type FlatNavItemProps = {
     /** Role of the row, a tab unless it does something else, like opening a popover */
     role?: Role;
 
-    /** Whether the popover the row opens is showing. Leave it out for a row that does not open one. */
+    /**
+     * Whether the popover the row opens is showing, or for a tab, whether its subnav is listed under it. Leave it out for a row that
+     * has neither, so screen readers do not announce it as collapsed.
+     */
     isExpanded?: boolean;
 
     /** Whether the row keeps only its icon, so the bar can narrow to an icon rail */
@@ -103,6 +106,10 @@ function FlatNavItem({
     // The label stays mounted and fades, rather than disappearing the moment the bar starts narrowing.
     const collapseFadeStyle = getCollapseFadeStyle(isCollapsed);
 
+    // A tab expands into its subnav in place and stays a tab, so it keeps its selected state and opens no popup. Any other row
+    // that expands opens a popover.
+    const isPopoverTrigger = role !== CONST.ROLE.TAB && isExpanded !== undefined;
+
     return (
         <PressableWithFeedback
             ref={ref}
@@ -110,8 +117,8 @@ function FlatNavItem({
             linkRoute={linkRoute}
             role={role}
             accessibilityLabel={accessibilityLabel ?? label}
-            accessibilityHasPopup={isExpanded === undefined ? undefined : 'dialog'}
-            accessibilityState={isExpanded === undefined ? {selected: isSelected} : {expanded: isExpanded}}
+            accessibilityHasPopup={isPopoverTrigger ? 'dialog' : undefined}
+            accessibilityState={isPopoverTrigger ? {expanded: isExpanded} : {selected: isSelected, expanded: isExpanded}}
             sentryLabel={sentryLabel}
             onHoverIn={onHoverIn}
             onHoverOut={onHoverOut}

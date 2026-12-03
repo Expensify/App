@@ -38,8 +38,9 @@ function getNativeTabIconGlyphs(routeName: NativeTabRouteName, moreTabItemID: Mo
     if (routeName === SCREENS.NATIVE_TAB_ITEM.MORE && moreTabItemID && isSelected) {
         return {name: MORE_TAB_ITEM_GLYPH_NAMES[moreTabItemID], accessoryName: FLAT_NAV_TAB_BAR_SLOT.MORE};
     }
-    // The iOS 26 bar sizes its items to their icons, so the More item keeps the chevron's room and the bar does not shift
-    // when the item switches between its own glyph and a picked entry.
+    // The iOS 26 bar sizes its items to their icons, and on Android patch 015 sizes the icon view from the unselected icon,
+    // so the More item keeps the chevron's room in both icons. The bar then does not shift when the item switches between
+    // its own glyph and a picked entry, and the wide selected icon is not squeezed on Android.
     if (routeName === SCREENS.NATIVE_TAB_ITEM.MORE) {
         return {name: getNativeTabGlyphName(routeName), reservesAccessory: true};
     }
