@@ -284,6 +284,8 @@ const FILTER_KEYS = {
 
     DECLINED_NOT: 'declinedNot',
     DECLINED: 'declined',
+    DECLINED_UNRESOLVED: 'declinedUnresolved',
+    DECLINED_UNRESOLVED_NOT: 'declinedUnresolvedNot',
     HELD_NOT: 'heldNot',
     HELD: 'held',
 
@@ -419,6 +421,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.BILLABLE_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.HELD,
         FILTER_KEYS.HELD_NOT,
         FILTER_KEYS.REPORT_ID,
@@ -549,6 +553,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.PAID_STATUS_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.WITHDRAWN_AFTER,
         FILTER_KEYS.WITHDRAWN_BEFORE,
         FILTER_KEYS.WITHDRAWN_ON,
@@ -1082,6 +1088,8 @@ type SearchAdvancedFiltersForm = Form<
 
         [FILTER_KEYS.DECLINED]: BooleanValue;
         [FILTER_KEYS.DECLINED_NOT]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED_NOT]: BooleanValue;
         [FILTER_KEYS.HELD]: BooleanValue;
         [FILTER_KEYS.HELD_NOT]: BooleanValue;
 
