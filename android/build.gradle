@@ -100,7 +100,8 @@ apply plugin: "com.facebook.react.rootproject"
 
 task buildReactNativeArtifacts {
     if (reactNativeIncludedBuild != null) {
-        dependsOn(reactNativeIncludedBuild.task(':packages:react-native:ReactAndroid:build'))
+        // Package the AARs without starting lint in the included build, where the root lint exclusions do not apply.
+        dependsOn(reactNativeIncludedBuild.task(':packages:react-native:ReactAndroid:assemble'))
     }
 }
 
