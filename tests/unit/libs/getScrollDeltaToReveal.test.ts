@@ -1,4 +1,4 @@
-import getScrollDeltaToReveal, {EXTRA_SCROLL_PADDING} from '@components/SelectionList/hooks/useScrollToFocusedInput/getScrollDeltaToReveal';
+import getScrollDeltaToReveal, {EXTRA_SCROLL_PADDING} from '@libs/getScrollDeltaToReveal';
 
 // The visible part of the list runs from 100 to 600 in the window, so a view is in sight between 116 and 584
 const VISIBLE_AREA = {top: 100, height: 500};
