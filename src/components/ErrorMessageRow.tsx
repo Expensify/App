@@ -19,7 +19,7 @@ type ErrorMessageRowProps = {
 
     dismissError?: () => void;
 
-    onRetryReceiptUpload?: () => void;
+    onRetryReceiptUpload?: () => void | Promise<void>;
 };
 
 function ErrorMessageRow({errors, errorRowStyles, onDismiss, dismissError, errorRowTextStyles, onRetryReceiptUpload}: ErrorMessageRowProps) {

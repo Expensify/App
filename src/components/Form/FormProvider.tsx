@@ -14,6 +14,7 @@ import {isSafari} from '@libs/Browser';
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
+import {getIsOffline} from '@libs/NetworkState';
 import {prepareValues} from '@libs/ValidationUtils';
 import Visibility from '@libs/Visibility';
 
@@ -23,7 +24,6 @@ import CONST from '@src/CONST';
 import type {OnyxFormDraftKey, OnyxFormKey} from '@src/ONYXKEYS';
 import type {Form} from '@src/types/form';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {ForwardedRef, ReactNode, RefObject} from 'react';
@@ -99,6 +99,9 @@ type FormProviderProps<TFormID extends OnyxFormKey = OnyxFormKey> = FormProps<TF
     /** Whether to render the submit button above the footer. */
     shouldRenderFooterAboveSubmit?: boolean;
 
+    /** Whether to render the footer above the alert, so the alert sits directly above the submit button */
+    shouldRenderFooterAboveAlert?: boolean;
+
     isLoading?: boolean;
     addBottomSafeAreaPadding?: boolean;
     addOfflineIndicatorBottomSafeAreaPadding?: boolean;
@@ -123,6 +126,13 @@ type FormProviderProps<TFormID extends OnyxFormKey = OnyxFormKey> = FormProps<TF
 
     /** Callback fired synchronously when the user presses submit, before validation runs */
     onBeforeSubmit?: () => void;
+
+    /**
+     * Called instead of submitting when the user presses submit offline and the form passes validation, such as to explain why the form cannot go on. Passing it keeps the
+     * submit button enabled offline. The connection is read at press time, so a submit right after the connection returns goes through. It receives
+     * `submitNow`, which submits again without the press debounce, such as once the user asks to try again, and the validated values.
+     */
+    onSubmitWhenOffline?: (submitNow: () => void, values: FormOnyxValues<TFormID>) => void;
 
     /** Whether the confirm button should show a spinner immediately on press */
     shouldShowLoadingImmediatelyOnPress?: boolean;
@@ -153,22 +163,22 @@ function FormProvider({
     shouldHideServerError = false,
     keyboardSubmitBehavior = CONST.KEYBOARD_SUBMIT_BEHAVIOR.DISMISS_THEN_SUBMIT,
     onBeforeSubmit,
+    onSubmitWhenOffline,
     shouldShowLoadingImmediatelyOnPress = true,
     ref,
     ...rest
 }: FormProviderProps) {
     const {isOffline} = useNetwork();
     const [formState] = useOnyx<OnyxFormKey, Form>(`${formID}`);
-    const [draftValues, draftValuesMetadata] = useOnyx<OnyxFormDraftKey, Form>(`${formID}Draft`);
+    const [draftValues] = useOnyx<OnyxFormDraftKey, Form>(`${formID}Draft`);
     const {preferredLocale, translate} = useLocalize();
     const inputRefs = useRef<InputRefs>({});
     const formWrapperRef = useRef<FormWrapperRef>(null);
     const touchedInputs = useRef<Record<string, boolean>>({});
     const [inputValues, setInputValues] = useState<Form>(() => ({...draftValues}));
-    const isLoadingDraftValues = isLoadingOnyxValue(draftValuesMetadata);
     const previousDraftValues = useRef(draftValues);
 
-    if (!isLoadingDraftValues && draftValues !== previousDraftValues.current) {
+    if (draftValues !== previousDraftValues.current) {
         previousDraftValues.current = draftValues;
         setInputValues({...inputValues, ...draftValues});
     }
@@ -305,8 +315,10 @@ function FormProvider({
     const {isLoading: isPressLoading, startWithLoading} = usePressLoading({isLoading: isExternalLoading});
     const isLoading = shouldShowLoadingImmediatelyOnPress ? isPressLoading : isExternalLoading;
 
-    const submit = useDebounceNonReactive(
-        useCallback(() => {
+    // A named function, so the offline branch can hand itself over as the retry that skips the debounce
+    // eslint-disable-next-line prefer-arrow-callback
+    const submitNow = useCallback(
+        function submitWithoutDebounce() {
             // Return early if the form is already submitting to avoid duplicate submission
             if (isLoading) {
                 return;
@@ -332,8 +344,16 @@ function FormProvider({
                 return;
             }
 
+            // Checked after validation, since the checks need no connection, so the user fixes the form offline instead of meeting its errors only once the
+            // connection is back. The render's isOffline can lag behind a connection that just came back, so the current state is read. The handler gets the
+            // submit without the debounce, so a retry right after the press is not dropped by the debounce below.
+            if (onSubmitWhenOffline && getIsOffline()) {
+                onSubmitWhenOffline(submitWithoutDebounce, trimmedStringValues);
+                return;
+            }
+
             // Do not submit form if network is offline and the form is not enabled when offline
-            if (isOffline && !enabledWhenOffline) {
+            if (isOffline && !enabledWhenOffline && !onSubmitWhenOffline) {
                 return;
             }
 
@@ -353,7 +373,8 @@ function FormProvider({
             }
 
             startWithLoading(runSubmit);
-        }, [
+        },
+        [
             enabledWhenOffline,
             isLoading,
             inputValues,
@@ -364,12 +385,13 @@ function FormProvider({
             hasServerError,
             keyboardSubmitBehavior,
             onBeforeSubmit,
+            onSubmitWhenOffline,
             shouldShowLoadingImmediatelyOnPress,
             startWithLoading,
-        ]),
-        1000,
-        {leading: true, trailing: false},
+        ],
     );
+
+    const submit = useDebounceNonReactive(submitNow, 1000, {leading: true, trailing: false});
 
     // Keep track of the focus state of the current screen.
     // This is used to prevent validating the form on blur before it has been interacted with.
@@ -601,7 +623,7 @@ function FormProvider({
                 serverErrorFields={formState?.errorFields}
                 serverErrorMessage={errorMessage}
                 isLoading={isLoading}
-                enabledWhenOffline={enabledWhenOffline}
+                enabledWhenOffline={enabledWhenOffline || !!onSubmitWhenOffline}
                 shouldRenderFooterAboveSubmit={shouldRenderFooterAboveSubmit}
                 shouldPreventDefaultFocusOnPressSubmit={shouldPreventDefaultFocusOnPressSubmit}
                 ref={formWrapperRef}

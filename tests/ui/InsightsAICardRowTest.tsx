@@ -21,6 +21,7 @@ import type {AIInsight, InsightsScope} from '@src/types/onyx';
 import React from 'react';
 import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
+import * as Reanimated from 'react-native-reanimated';
 
 import currencyList from '../unit/currencyList.json';
 import createMock from '../utils/createMock';
@@ -32,6 +33,7 @@ jest.mock('@components/Search/SearchRouter/useAskConcierge', () => jest.fn());
 const LOADING_TITLE = 'Generating AI Insights...';
 const LOADING_SUBTITLE = "This shouldn't take more than a minute";
 const mockAskConcierge = jest.fn();
+const ROW_HEIGHT_TIMING = expect.objectContaining({duration: CONST.ANIMATED_TRANSITION});
 
 const INSIGHTS_SCOPE: InsightsScope = {
     searchKey: CONST.INSIGHTS.SEARCH_KEY.SPEND,
@@ -64,16 +66,43 @@ const TREND: AIInsight = {
     explainPrompt: 'Why has Advertising spend gone down 3 months in a row?',
 };
 
-async function renderRow(insights: AIInsight[] | undefined, hasFailedToLoad = false, insightsScope = INSIGHTS_SCOPE) {
-    const result = render(
+function renderRowElement(insights: AIInsight[] | undefined, hasFailedToLoad = false, insightsScope = INSIGHTS_SCOPE) {
+    return (
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <InsightsAICardRow
                 insights={insights}
                 insightsScope={insightsScope}
                 hasFailedToLoad={hasFailedToLoad}
             />
-        </ComposeProviders>,
+        </ComposeProviders>
     );
+}
+
+/** Reports a new content height for the row, the way React Native does after the row lays out its content. */
+function layOutRowContent(height: number) {
+    const [content] = screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && typeof node.props.onLayout === 'function');
+    fireEvent(content, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 1000, height}}});
+}
+
+function getRowStyle(): Record<string, unknown> {
+    const style: unknown = StyleSheet.flatten(screen.root.props.style);
+    return isRecord(style) ? style : {};
+}
+
+function getLoaderMinHeight(): unknown {
+    let node: ReturnType<typeof screen.getByText> | null = screen.getByText(LOADING_TITLE);
+    while (node) {
+        const style: unknown = StyleSheet.flatten(node.props.style);
+        if (typeof node.type === 'string' && isRecord(style) && typeof style.minHeight === 'number') {
+            return style.minHeight;
+        }
+        node = node.parent;
+    }
+    return undefined;
+}
+
+async function renderRow(insights: AIInsight[] | undefined, hasFailedToLoad = false, insightsScope = INSIGHTS_SCOPE) {
+    const result = render(renderRowElement(insights, hasFailedToLoad, insightsScope));
     await act(async () => jest.advanceTimersByTimeAsync(0));
     return result;
 }
@@ -185,14 +214,12 @@ describe('InsightsAICardRow', () => {
         ['desktop', false, false],
         ['tablet', false, true],
         ['narrow', true, false],
-    ] as const)('reserves the same space for the loader and cards on %s layouts', async (_layout, shouldUseNarrowLayout, isMediumScreenWidth) => {
-        // Given loading and loaded content share a responsive space reservation
+    ] as const)('reserves space only while loading on %s layouts', async (_layout, shouldUseNarrowLayout, isMediumScreenWidth) => {
+        // Given the loader reserves room for a row of one-line cards
         jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(createMock<ReturnType<typeof useResponsiveLayoutModule.default>>({shouldUseNarrowLayout, isMediumScreenWidth}));
         const {rerender} = await renderRow(undefined);
-        const loadingStyle: unknown = StyleSheet.flatten(screen.root.props.style);
-        const minHeight = isRecord(loadingStyle) ? loadingStyle.minHeight : undefined;
+        const minHeight = getLoaderMinHeight();
         expect(minHeight).toEqual(expect.any(Number));
-        expect(findAncestorWithStyle(screen.getByText(LOADING_TITLE), 'minHeight', minHeight)).toBeDefined();
 
         // When insights arrive and replace the loader
         rerender(
@@ -206,8 +233,8 @@ describe('InsightsAICardRow', () => {
         );
         await act(async () => jest.advanceTimersByTimeAsync(0));
 
-        // Then the chart below keeps the same reserved boundary
-        expect(findAncestorWithStyle(screen.getByText(SPIKE.title), 'minHeight', minHeight)).toBeDefined();
+        // Then the cards take their own height, so short insights keep the designed spacing around the row
+        expect(findAncestorWithStyle(screen.getByText(SPIKE.title), 'minHeight', minHeight)).toBeUndefined();
     });
 
     it('reveals cards one at a time across tablet rows', async () => {
@@ -245,8 +272,10 @@ describe('InsightsAICardRow', () => {
         // When the row renders
         await renderRow([]);
 
-        // Then the row is hidden instead of waiting for cards
-        expect(screen.toJSON()).toBeNull();
+        // Then the row is hidden and takes no space, including the dashboard gap under it
+        expect(screen.queryByText(LOADING_TITLE)).toBeNull();
+        expect(getRowStyle().height).toBe(0);
+        expect(getRowStyle().marginBottom).toBeLessThan(0);
     });
 
     it('renders nothing when the request failed', async () => {
@@ -255,7 +284,8 @@ describe('InsightsAICardRow', () => {
         await renderRow(undefined, true);
 
         // Then the row is hidden, so the loading message doesn't stay forever
-        expect(screen.toJSON()).toBeNull();
+        expect(screen.queryByText(LOADING_TITLE)).toBeNull();
+        expect(getRowStyle().height).toBe(0);
     });
 
     it('renders nothing while offline with no insights', async () => {
@@ -266,7 +296,74 @@ describe('InsightsAICardRow', () => {
         await renderRow(undefined);
 
         // Then the row is hidden instead of loading forever
-        expect(screen.toJSON()).toBeNull();
+        expect(screen.queryByText(LOADING_TITLE)).toBeNull();
+        expect(getRowStyle().height).toBe(0);
+    });
+
+    it('animates the row height when cards replace the loader, and back when the loader returns', async () => {
+        // Given the loader has laid out at its reserved height, which the row takes without animating because nothing moved yet
+        const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
+        const {rerender} = await renderRow(undefined);
+        layOutRowContent(168);
+        expect(withTimingSpy).not.toHaveBeenCalledWith(expect.anything(), ROW_HEIGHT_TIMING);
+
+        // When taller cards arrive because a title wraps
+        rerender(renderRowElement([SPIKE, TREND]));
+        layOutRowContent(196);
+
+        // Then the row animates to the cards' height, so the chart below slides instead of jumping
+        expect(withTimingSpy).toHaveBeenCalledWith(196, ROW_HEIGHT_TIMING);
+
+        // When a filter change brings the loader back
+        withTimingSpy.mockClear();
+        rerender(renderRowElement(undefined));
+        layOutRowContent(168);
+
+        // Then the row animates back to the loader's height too
+        expect(withTimingSpy).toHaveBeenCalledWith(168, ROW_HEIGHT_TIMING);
+    });
+
+    it('snaps to a new height when the same cards rewrap on resize', async () => {
+        // Given the cards are shown and laid out
+        const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
+        await renderRow([SPIKE, TREND]);
+        layOutRowContent(168);
+
+        // When the window narrows and a title wraps, without any new content
+        layOutRowContent(196);
+
+        // Then the row takes the new height at once, because only arriving content animates
+        expect(withTimingSpy).not.toHaveBeenCalledWith(expect.anything(), ROW_HEIGHT_TIMING);
+    });
+
+    it('changes the row height without animating when reduced motion is enabled', async () => {
+        // Given the user has requested less motion and the loader is laid out
+        jest.spyOn(Accessibility, 'useReducedMotion').mockReturnValue(true);
+        const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
+        const {rerender} = await renderRow(undefined);
+        layOutRowContent(168);
+
+        // When taller cards arrive
+        rerender(renderRowElement([SPIKE, TREND]));
+        layOutRowContent(196);
+
+        // Then the row jumps straight to the cards' height
+        expect(withTimingSpy).not.toHaveBeenCalledWith(expect.anything(), ROW_HEIGHT_TIMING);
+    });
+
+    it('animates the row to no height when no cards come back', async () => {
+        // Given the loader is laid out while the insights generate
+        const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
+        const {rerender} = await renderRow(undefined);
+        layOutRowContent(168);
+
+        // When the backend returns no insights
+        rerender(renderRowElement([]));
+        layOutRowContent(0);
+
+        // Then the row's height and the gap under it animate away together, so the chart slides up into the freed space
+        expect(withTimingSpy).toHaveBeenCalledWith(0, ROW_HEIGHT_TIMING);
+        expect(withTimingSpy).toHaveBeenCalledWith(1, ROW_HEIGHT_TIMING);
     });
 
     it('keeps cached insights visible while offline', async () => {
@@ -300,6 +397,26 @@ describe('InsightsAICardRow', () => {
         // Then the chip shows whole units of the chip currency, not cents, and not a percentage
         expect(screen.getByText(/30,318/)).toBeOnTheScreen();
         expect(screen.queryByText(/%/)).toBeNull();
+    });
+
+    it.each([false, true])('passes card evidence to Explain when available: %s', async (hasContext) => {
+        // Given either a legacy card or a card carrying its exact category and comparison evidence.
+        const askConcierge = jest.fn();
+        jest.mocked(useAskConcierge).mockReturnValue({askConcierge, askConciergeWithAttachment: jest.fn(), shouldShowAskConcierge: true, conciergeTargetReportID: undefined});
+        const explainContext: NonNullable<AIInsight['explainContext']> = {
+            graphKey: CONST.INSIGHTS.GRAPH.TOP_CATEGORIES,
+            groupBy: CONST.SEARCH.GROUP_BY.WEEK,
+            signal: CONST.INSIGHTS.AI_INSIGHT.SIGNAL.SPIKE,
+            evidence: {category: 'IT Site Hosting', total: 10000},
+        };
+        const insight = {...SPIKE, ...(hasContext && {explainContext})};
+        await renderRow([insight]);
+
+        // When the user asks about the card.
+        fireEvent.press(screen.getByRole('button', {name: 'Explain'}));
+
+        // Then structured facts accompany the current filters, without making legacy cards unusable.
+        expect(askConcierge).toHaveBeenCalledWith(SPIKE.explainPrompt, {insightsScope: {...INSIGHTS_SCOPE, ...(hasContext && {insight: explainContext})}}, undefined);
     });
 
     it('tells screen readers which way the change went', async () => {
@@ -375,9 +492,22 @@ describe('InsightsAICardRow', () => {
     });
 
     it("explains matching child tags using each card's parent and level", async () => {
-        // Given the same child tag under two parents and a dashboard set to another level
+        // Given the same child tag under two parents and one card with comparison evidence
         const scope = {...INSIGHTS_SCOPE, tagLevel: 1};
-        const cards = ['US', 'EU'].map((parentTagPath) => ({...SPIKE, id: parentTagPath, title: `Marketing (${parentTagPath})`, tagLevel: 2, parentTagPath}));
+        const explainContext: NonNullable<AIInsight['explainContext']> = {
+            graphKey: CONST.INSIGHTS.GRAPH.TOP_TAGS,
+            groupBy: CONST.SEARCH.GROUP_BY.WEEK,
+            signal: CONST.INSIGHTS.AI_INSIGHT.SIGNAL.SPIKE,
+            evidence: {tag: 'Marketing', total: 10000},
+        };
+        const cards = ['US', 'EU'].map((parentTagPath) => ({
+            ...SPIKE,
+            id: parentTagPath,
+            title: `Marketing (${parentTagPath})`,
+            tagLevel: 2,
+            parentTagPath,
+            ...(parentTagPath === 'US' && {explainContext}),
+        }));
         await renderRow(cards, false, scope);
 
         // When each card is explained
@@ -385,9 +515,9 @@ describe('InsightsAICardRow', () => {
         fireEvent.press(buttons[0]);
         fireEvent.press(buttons[1]);
 
-        // Then the selected card overrides only its request, without changing dashboard scope
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'US'}});
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'EU'}});
+        // Then both requests use the card's parent without dropping its evidence or changing dashboard scope
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'US', insight: explainContext}}, undefined);
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'EU'}}, undefined);
         expect(scope).toStrictEqual({...INSIGHTS_SCOPE, tagLevel: 1});
     });
 
@@ -402,7 +532,7 @@ describe('InsightsAICardRow', () => {
         fireEvent.press(buttons[1]);
 
         // Then parent bytes survive and cards without metadata retain their original scope
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 3, tagParent: parentTagPath}});
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, TREND.explainPrompt, {insightsScope: scope});
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 3, tagParent: parentTagPath}}, undefined);
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, TREND.explainPrompt, {insightsScope: scope}, undefined);
     });
 });

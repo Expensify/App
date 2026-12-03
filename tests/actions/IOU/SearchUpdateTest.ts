@@ -137,7 +137,7 @@ describe('actions/IOU', () => {
             ['merchant!=Other,Elsewhere', true],
             ['merchant:Unique merchant:merchant', true],
             ['merchant:Unique merchant:Other', false],
-            [`merchant:Unique from:${RORY_ACCOUNT_ID} footerCurrency:EUR`, true],
+            [`merchant:Unique from:${RORY_ACCOUNT_ID} footer-currency:EUR`, true],
             ['merchant:Unique category:Travel', false],
             ['merchant:Unique policyID:other', false],
             ['merchant:Unique status:paid', false],
@@ -187,17 +187,17 @@ describe('actions/IOU', () => {
 
             // Then a footer selection alongside it changes nothing: it picks which figures the footer prints, it does
             // not narrow the rows, and offline the server's answer never comes to correct the list
-            const withFooterCurrency = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} footerCurrency:EUR`);
+            const withFooterCurrency = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} footer-currency:EUR`);
             expect(withFooterCurrency && shouldOptimisticallyUpdateSearch(withFooterCurrency, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeTruthy();
 
-            const withEveryFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} footerCount:reports footerTotal:billable footerCurrency:EUR`);
+            const withEveryFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} footer-count:reports footer-total:billable footer-currency:EUR`);
             expect(withEveryFooterSelection && shouldOptimisticallyUpdateSearch(withEveryFooterSelection, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeTruthy();
 
             // While a filter that does narrow the rows still keeps the expense off the list
-            const someoneElsesExpenses = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID + 1} footerCurrency:EUR`);
+            const someoneElsesExpenses = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID + 1} footer-currency:EUR`);
             expect(someoneElsesExpenses && shouldOptimisticallyUpdateSearch(someoneElsesExpenses, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
 
-            const narrowedByCategory = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} category:Travel footerCurrency:EUR`);
+            const narrowedByCategory = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} category:Travel footer-currency:EUR`);
             expect(narrowedByCategory && shouldOptimisticallyUpdateSearch(narrowedByCategory, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
         });
 
@@ -212,7 +212,7 @@ describe('actions/IOU', () => {
 
             // Given the current user's drafts, which pairs the "from" filter with a status
             const myDrafts = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts`);
-            const myDraftsWithFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts footerCurrency:EUR`);
+            const myDraftsWithFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts footer-currency:EUR`);
 
             // Then neither gets a new expense inserted: the footer keys are ignored, and nothing else is widened
             expect(myDrafts && shouldOptimisticallyUpdateSearch(myDrafts, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
@@ -652,6 +652,31 @@ describe('actions/IOU', () => {
                 expect(update?.value).toHaveProperty(`data.${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}.merchant`, merchant);
                 expect(update?.value).toHaveProperty('search.hash', queryJSON.hash);
             }
+        });
+
+        it('records access for every snapshot it writes, in the same batch as the snapshots', () => {
+            // Given an active merchant search the new expense matches
+            const queryJSON = buildSearchQueryJSON('type:expense merchant:Unique');
+            if (!queryJSON) {
+                throw new Error('Expected a valid merchant query');
+            }
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(queryJSON);
+
+            // When the expense creation builds its optimistic data
+            const result = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(1), merchant: 'Unique', modifiedMerchant: undefined},
+                participant: {accountID: 42, login: 'test@test.com'},
+                transactionThreadReportID: undefined,
+                isInvoice: false,
+            });
+
+            // Then each written snapshot gets an access record applied with it, so one evicted before the deferred write lands is still tracked
+            const writtenHashes = (result?.optimisticData ?? [])
+                .filter((update) => update.key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT))
+                .map((update) => update.key.slice(ONYXKEYS.COLLECTION.SNAPSHOT.length));
+            const accessUpdate = result?.optimisticData?.find((update) => update.key === ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
+            expect(writtenHashes).toContain(String(queryJSON.hash));
+            expect(Object.keys(accessUpdate?.value ?? {}).sort()).toEqual(writtenHashes.sort());
         });
 
         it('returns undefined when the participant has no accountID', () => {
