@@ -21,6 +21,8 @@ function TabBarAccessibilityContainer({children, isTabList, style}: TabBarAccess
 
     return (
         <View
+            // Otherwise React Native removes this view and its tabbar role with it
+            collapsable={false}
             accessibilityRole="tabbar"
             style={[styles.flexRow, style]}
         >
