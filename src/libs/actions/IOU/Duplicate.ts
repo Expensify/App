@@ -77,7 +77,7 @@ import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
 import {submitPerDiemExpense} from './PerDiem';
 import signalExpenseAddedGrowl from './signalExpenseAddedGrowl';
 import {commitDistanceRequest, planDistanceRequest} from './Split';
-import {requestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
 
 function getIOUActionForTransactions(
     transactionIDList: Array<string | undefined>,
@@ -664,6 +664,7 @@ function buildDuplicateTransactionParams(transaction: OnyxTypes.Transaction, tra
         originalTransactionID: undefined,
         odometerStart: transaction.comment?.odometerStart ?? undefined,
         odometerEnd: transaction.comment?.odometerEnd ?? undefined,
+        odometerUnit: transaction.comment?.odometerUnit ?? undefined,
         receipt: undefined,
         source: undefined,
         waypoints,
@@ -743,9 +744,8 @@ function createExpenseByType({
     switch (transactionType) {
         case CONST.SEARCH.TRANSACTION_TYPE.DISTANCE: {
             const duplicateRequestType = getDuplicateRequestType(transaction);
-            const {writeBarrier, ...distanceBaseParams} = params;
             const distanceParams: CreateDistanceRequestInformation = {
-                ...distanceBaseParams,
+                ...params,
                 participants,
                 currentUserLogin: params.currentUserEmailParam,
                 currentUserAccountID: params.currentUserAccountIDParam,
@@ -782,7 +782,7 @@ function createExpenseByType({
                 rules,
             };
             const distanceRequestPlan = planDistanceRequest(distanceParams);
-            commitDistanceRequest(distanceRequestPlan, writeBarrier);
+            commitDistanceRequest(distanceRequestPlan);
             return {iouReport: distanceRequestPlan.iouReport, transactionID: distanceRequestPlan.transactionID};
         }
         case CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM: {
@@ -802,10 +802,14 @@ function createExpenseByType({
             };
             return submitPerDiemExpense(perDiemParams);
         }
-        default:
-            return requestMoney({
-                ...params,
-            });
+        default: {
+            const requestMoneyPlan = planRequestMoney(params);
+            if (!requestMoneyPlan) {
+                return undefined;
+            }
+            commitRequestMoney(requestMoneyPlan);
+            return {iouReport: requestMoneyPlan.iouReport, transactionID: requestMoneyPlan.transactionID};
+        }
     }
 }
 
@@ -831,6 +835,7 @@ type DuplicateExpenseTransactionParams = {
     existingIOUReport?: OnyxEntry<OnyxTypes.Report>;
     optimisticReportPreviewActionID?: string;
     currentUser: CurrentUser;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     currentUserLocalCurrency: string | undefined;
     isTrackIntentUser: boolean | undefined;
     delegateAccountID: number | undefined;
@@ -865,6 +870,7 @@ function duplicateExpenseTransaction({
     existingIOUReport,
     optimisticReportPreviewActionID: externalReportPreviewActionID,
     currentUser,
+    currentUserPersonalDetails,
     currentUserLocalCurrency,
     isTrackIntentUser,
     delegateAccountID,
@@ -969,6 +975,7 @@ function duplicateExpenseTransaction({
             isDraftPolicy: false,
             isDraftChatReport: false,
             currentUser: {accountID: currentUserAccountID, email: currentUserLogin},
+            currentUserPersonalDetails,
             introSelected,
             conciergeChat,
             quickAction,
@@ -1139,6 +1146,7 @@ function duplicateReport({
         getCurrencyDecimals,
         rules,
         reportName: newReportName,
+        personalDetailsByLogins,
     });
 
     const isCrossWorkspace = !!sourceReport && sourceReport.policyID !== targetPolicy.id;
@@ -1304,6 +1312,7 @@ type BulkDuplicateExpensesParams = {
     transactionDrafts: Record<string, OnyxTypes.Transaction> | undefined;
     recentWaypoints: OnyxEntry<OnyxTypes.RecentWaypoint[]>;
     currentUser: CurrentUser;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     currentUserLocalCurrency: string | undefined;
     isTrackIntentUser: boolean | undefined;
     delegateAccountID: number | undefined;
@@ -1334,6 +1343,7 @@ function bulkDuplicateExpenses({
     transactionDrafts,
     recentWaypoints,
     currentUser,
+    currentUserPersonalDetails,
     currentUserLocalCurrency,
     isTrackIntentUser,
     delegateAccountID,
@@ -1454,6 +1464,7 @@ function bulkDuplicateExpenses({
             existingIOUReport: optimisticIOUReport,
             optimisticReportPreviewActionID: currentReportPreviewActionID,
             currentUser,
+            currentUserPersonalDetails,
             currentUserLocalCurrency,
             isTrackIntentUser,
             delegateAccountID,

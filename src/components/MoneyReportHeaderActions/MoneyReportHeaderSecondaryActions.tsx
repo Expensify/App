@@ -35,11 +35,14 @@ import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
+import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';
+import useReportBankPaySkippedModal from '@hooks/useReportBankPaySkippedModal';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useShareActions from '@hooks/useShareActions';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -48,6 +51,7 @@ import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import {search} from '@libs/actions/Search';
+import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
 import {getTotalAmountForIOUReportPreviewButton} from '@libs/MoneyRequestReportUtils';
@@ -74,6 +78,7 @@ import {isPending} from '@libs/TransactionUtils';
 
 import {payInvoice} from '@userActions/IOU/PayMoneyRequest';
 import {openPaymentMethods} from '@userActions/PaymentMethods';
+import {setSingleExpenseReportView} from '@userActions/ReportLayout';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -143,6 +148,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const policyApprovalRules = usePolicyApprovalRules(moneyRequestReport?.policyID);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [invoiceReceiverPolicy] = useOnyx(
         `${ONYXKEYS.COLLECTION.POLICY}${chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined}`,
@@ -165,6 +171,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
+    const {singleExpenseReportView, isSingleExpenseTableViewEnabled, shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const {transactions: reportTransactions, violations} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
     // While offline, keep pending-delete transactions so a queued-for-delete expense still counts as a real transaction until the delete syncs.
@@ -262,6 +269,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 delegateAccountID,
                 isTrackIntentUser,
                 rules,
+                isChatIOUReportArchived: isChatReportArchived,
             });
         } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
             if (moneyRequestReport?.reportID) {
@@ -297,6 +305,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 isTrackIntentUser,
                 conciergeChat,
                 rules,
+                isChatIOUReportArchived: isChatReportArchived,
             });
         }
     };
@@ -318,6 +327,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         !canIOUBePaid &&
         canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, undefined, true, isChatReportArchived, invoiceReceiverPolicy);
     const shouldShowPayButton = isPaidAnimationRunning || canIOUBePaid || onlyShowPayElsewhere;
+    const {isBankPayBlocked, showReportBankPaySkippedModal} = useReportBankPaySkippedModal({bankAccountList, report: moneyRequestReport, policy, onlyShowPayElsewhere});
     const hasOnlyPendingTransactions = moneyReportTransactions.length > 0 && moneyReportTransactions.every((t) => isPending(t));
     const shouldShowApproveButton =
         (canApproveIOU(moneyRequestReport, policy, reportMetadata, currentUserPersonalDetails.accountID, moneyReportTransactions) && !hasOnlyPendingTransactions) ||
@@ -332,11 +342,18 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         chatReportID: chatReport?.reportID,
         formattedAmount: totalAmount,
         policyID: moneyRequestReport?.policyID,
-        onPress: confirmPayment,
+        onPress: (params: PaymentActionParams) => {
+            // Pay via ABA is a bank payment sent as paid elsewhere, and its menu item comes straight here instead of through onPaymentSelect
+            if (isBankPayBlocked && params.paymentMethod === CONST.PAYMENT_METHODS.ABA) {
+                showReportBankPaySkippedModal({isABAPayment: true});
+                return;
+            }
+            confirmPayment(params);
+        },
         shouldHidePaymentOptions: !shouldShowPayButton,
         shouldShowApproveButton,
         shouldDisableApproveButton: isApproveDisabled,
-        onlyShowPayElsewhere,
+        onlyShowPayElsewhere: onlyShowPayElsewhere && !isBankPayBlocked,
     });
 
     const activeAdminPolicies = useActiveAdminPolicies();
@@ -348,7 +365,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             ? sortPoliciesByName(activeAdminPolicies, localeCompare)
             : [];
 
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Cash', 'ArrowRight', 'Building']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Cash', 'ArrowRight', 'Building', 'Table', 'Receipt']);
 
     // Build PAY action sub-items. Workspace-policy entries carry the policy as data and have no onSelected;
     // MoneyReportHeaderKYCDropdown picks them up via onSubItemSelected where triggerKYCFlow is in scope.
@@ -434,6 +451,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         ? getSecondaryReportActions({
               areStrictPolicyRulesEnabled,
               isLoadingSecurityGroup,
+              isSingleExpenseTableViewEnabled,
               currentUserLogin: currentUserLogin ?? '',
               currentUserAccountID: accountID,
               submitterLogin,
@@ -452,12 +470,25 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
               isChatReportArchived,
               isOffline,
               rules,
+              policyApprovalRules,
               cardList,
           })
         : [];
 
     // Merge all action implementations
     const secondaryActionsImplementation: Record<string, (typeof lifecycleActionEntries)[string]> = {
+        [CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW]: {
+            value: CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW,
+            text: translate(shouldUseSingleExpenseTableView ? 'reportLayout.switchToExpenseView' : 'reportLayout.switchToTableView'),
+            icon: shouldUseSingleExpenseTableView ? expensifyIcons.Receipt : expensifyIcons.Table,
+            sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.TOGGLE_SINGLE_EXPENSE_VIEW,
+            onSelected: () => {
+                setSingleExpenseReportView(
+                    shouldUseSingleExpenseTableView ? CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE : CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+                    singleExpenseReportView,
+                );
+            },
+        },
         [CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS,
             text: translate('iou.viewDetails'),
@@ -498,6 +529,13 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     };
 
     const onPaymentSelect = (event: KYCFlowEvent, iouPaymentType: PaymentMethodType, triggerKYCFlow: TriggerKYCFlow) => {
+        if (isBankPayBlocked && iouPaymentType !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {
+            // The More menu is still closing here, and iOS can't present a modal until it's gone
+            deferModalPresentationAfterPopoverDismiss(() => {
+                showReportBankPaySkippedModal();
+            });
+            return;
+        }
         const runPaymentSelection = () =>
             selectPaymentType({
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
@@ -514,6 +552,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 isASAPSubmitBetaEnabled,
                 confirmApproval: () => confirmApproval(),
                 iouReport: moneyRequestReport,
+                iouReportTransactions: moneyReportTransactions,
                 rules,
                 userBillingGracePeriodEnds,
                 amountOwed,
@@ -523,6 +562,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 ownerLogin: submitterLogin,
                 delegateAccountID,
                 allTransactionViolations,
+                isChatReportArchived,
             });
 
         if (!isUserValidated && iouPaymentType !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {

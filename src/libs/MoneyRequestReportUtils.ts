@@ -15,7 +15,7 @@ import {getCategoryGLCode, hasAnyCategoryGLCode} from './CategoryUtils';
 import {getLatestErrorField} from './ErrorUtils';
 import {hasPendingSubmitWriteForReport} from './pendingSubmitWrite';
 import {isPaidGroupPolicy} from './PolicyUtils';
-import {getOriginalMessage, isDeletedAction, isDeletedParentAction, isMoneyRequestAction} from './ReportActionsUtils';
+import {getOriginalMessage, isDeletedAction, isDeletedParentAction, isMoneyRequestAction, isSentMoneyReportAction} from './ReportActionsUtils';
 import {
     getMoneyRequestSpendBreakdown,
     getNonHeldAndFullAmount,
@@ -160,10 +160,24 @@ function isSingleTransactionReport(report: OnyxEntry<Report>, transactions: Tran
  * Returns whether a "table" ReportView/MoneyRequestReportView should be used for the report.
  *
  * If report is a special "transaction thread" we want to use other Report views.
- * Likewise, if report has only 1 connected transaction, then we also use other views.
+ * A single expense stays inline unless its report is eligible for the beta-gated table preference.
  */
-function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: Transaction[]) {
-    return !isReportTransactionThread(report) && !isSingleTransactionReport(report, transactions);
+function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: Transaction[], shouldUseSingleExpenseTableView = false, reportActions: ReportAction[] = []) {
+    return (
+        !isReportTransactionThread(report) &&
+        (!isSingleTransactionReport(report, transactions) || (shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(report, transactions, reportActions)))
+    );
+}
+
+/** Invoices and sent-money reports keep their existing single-expense presentation. */
+function canUseSingleExpenseTableView(report: OnyxEntry<Report>, transactions: Transaction[], reportActions: ReportAction[]) {
+    return (
+        isMoneyRequestReport(report) &&
+        !isInvoiceReport(report) &&
+        !isReportTransactionThread(report) &&
+        isSingleTransactionReport(report, transactions) &&
+        !reportActions.some(isSentMoneyReportAction)
+    );
 }
 
 function shouldWaitForTransactions(
@@ -318,6 +332,7 @@ export {
     getAllNonDeletedTransactions,
     isSingleTransactionReport,
     shouldDisplayReportTableView,
+    canUseSingleExpenseTableView,
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
     getTransactionRejectErrorKey,

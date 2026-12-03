@@ -4,7 +4,8 @@ import SearchSelectionFooter, {resetAnsweredFooterTotalsForTesting} from '@compo
 import type {SearchFooterCount, SearchFooterTotal, SearchQueryJSON, SelectedReports, SelectedTransactionInfo, SelectedTransactions} from '@components/Search/types';
 
 import {getFooterConvertedAmounts} from '@libs/actions/Search';
-import {buildSearchQueryJSON, isSearchQuerySavable} from '@libs/SearchQueryUtils';
+import {isSearchQuerySavable} from '@libs/SearchDisplayUtils';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -161,7 +162,6 @@ function buildSelectedTransaction(currency: string, groupCurrency?: string, grou
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
@@ -176,6 +176,11 @@ function buildSelectedTransaction(currency: string, groupCurrency?: string, grou
     };
 }
 
+/** A collapsed group entry as the server answers it now, carrying one total per breakdown. */
+function buildSelectedGroup(groupAmount: number, totalsByBreakdown: Partial<Record<SearchFooterTotal, number>>): SelectedTransactionInfo {
+    return {...buildSelectedTransaction(CONST.CURRENCY.USD, CONST.CURRENCY.USD, groupAmount), groupTotalsByBreakdown: totalsByBreakdown};
+}
+
 function buildSelectedReport(reportID: string, total: number): SelectedReports {
     return {
         reportID,
@@ -185,6 +190,7 @@ function buildSelectedReport(reportID: string, total: number): SelectedReports {
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         total,
         chatReportID: undefined,
     };
@@ -233,7 +239,7 @@ describe('SearchSelectionFooter', () => {
     });
 
     it("subtracts an excluded report's expenses and total from the all-matching footer", async () => {
-        setSearchQuery('type:expense-report footerCount:expenses');
+        setSearchQuery('type:expense-report footer-count:expenses');
         mockSelectedTransactions.current = {transaction3: buildSelectedTransaction(CONST.CURRENCY.USD, undefined, -100, 'report2')};
         mockExcludedTransactions.current = {
             transaction1: buildSelectedTransaction(CONST.CURRENCY.USD, undefined, -100, 'report1'),
@@ -250,7 +256,7 @@ describe('SearchSelectionFooter', () => {
 
     it('takes a report the user unchecked off the report count of a select-all', async () => {
         // Given a select-all over more reports than are loaded, which is the only way the footer is on the server's count
-        setSearchQuery('type:expense-report footerCount:reports');
+        setSearchQuery('type:expense-report footer-count:reports');
         mockSelectedTransactions.current = {};
         mockTransactionsByReportID.current = new Map([
             ['report1', [{transactionID: 'transaction1'}, {transactionID: 'transaction2'}]],
@@ -273,7 +279,7 @@ describe('SearchSelectionFooter', () => {
 
     it('takes an empty report the user unchecked off the report count of a select-all', async () => {
         // Given a select-all over more reports than are loaded, with an empty draft report among them
-        setSearchQuery('type:expense-report footerCount:reports');
+        setSearchQuery('type:expense-report footer-count:reports');
         mockSelectedTransactions.current = {};
         mockTransactionsByReportID.current = new Map([['report1', [{transactionID: 'transaction1'}]]]);
         mockAreAllMatchingItemsSelected.current = true;
@@ -290,7 +296,7 @@ describe('SearchSelectionFooter', () => {
 
     it('keeps a part-unchecked report in the report count, since the selection still covers it', async () => {
         // Given the same select-all, with only one of a report's two expenses unchecked
-        setSearchQuery('type:expense-report footerCount:reports');
+        setSearchQuery('type:expense-report footer-count:reports');
         mockSelectedTransactions.current = {};
         mockTransactionsByReportID.current = new Map([['report1', [{transactionID: 'transaction1'}, {transactionID: 'transaction2'}]]]);
         mockAreAllMatchingItemsSelected.current = true;
@@ -329,7 +335,7 @@ describe('SearchSelectionFooter', () => {
 
         expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({countType: CONST.SEARCH.FOOTER_COUNT.REPORTS, count: 1, total: 200, currency: CONST.CURRENCY.USD}));
 
-        setSearchQuery('type:expense-report footerCount:expenses');
+        setSearchQuery('type:expense-report footer-count:expenses');
         rerender(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT)} />);
         await waitForBatchedUpdates();
 
@@ -478,7 +484,7 @@ describe('SearchSelectionFooter', () => {
 
     it('subtracts only the matching part of a report excluded under a breakdown in another currency', async () => {
         // Given a select-all on the Reports search, on the reimbursable breakdown in EUR, with its converted total fresh
-        setSearchQuery(`type:expense-report footerTotal:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE} footerCurrency:${CONST.CURRENCY.EUR}`);
+        setSearchQuery(`type:expense-report footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE} footer-currency:${CONST.CURRENCY.EUR}`);
         mockSelectedTransactions.current = {};
         mockAreAllMatchingItemsSelected.current = true;
 
@@ -519,7 +525,7 @@ describe('SearchSelectionFooter', () => {
 
         it('shows no total under a breakdown, since none of the group can be told apart by it', async () => {
             // When the footer describes the reimbursable breakdown
-            await renderWithExcludedGroup(`type:expense group-by:category footerTotal:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
+            await renderWithExcludedGroup(`type:expense group-by:category footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
 
             // Then the group still comes off the count, but no figure is shown that would still include it
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 169, total: undefined}));
@@ -527,7 +533,7 @@ describe('SearchSelectionFooter', () => {
 
         it('adds a row checked again inside the group back onto the count under a breakdown', async () => {
             // Given Select all with the collapsed group unchecked and one of its expenses checked again, on the reimbursable breakdown
-            setSearchQuery(`type:expense group-by:category footerTotal:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
+            setSearchQuery(`type:expense group-by:category footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
             mockAreAllMatchingItemsSelected.current = true;
             mockExcludedTransactions.current = {[GROUP_KEY]: buildSelectedTransaction(CONST.CURRENCY.USD, CONST.CURRENCY.USD, -50000)};
             mockSelectedTransactions.current = {transaction1: {...buildSelectedTransaction(CONST.CURRENCY.USD), groupKey: GROUP_KEY}};
@@ -542,20 +548,142 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 170, total: undefined}));
         });
 
+        it('adds back only a re-checked row that belongs to the breakdown', async () => {
+            // Given Select all on the reimbursable breakdown, with a group carrying its own reimbursable figure
+            // unchecked, and two of its expenses checked again: one reimbursable, one not
+            setSearchQuery(`type:expense group-by:category footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
+            mockAreAllMatchingItemsSelected.current = true;
+            mockExcludedTransactions.current = {
+                [GROUP_KEY]: buildSelectedGroup(-50000, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 50000, [CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE]: 20000}),
+            };
+            mockSelectedTransactions.current = {
+                transaction1: {...buildFlaggedTransaction(-3000, {reimbursable: true}), groupKey: GROUP_KEY},
+                transaction2: {...buildFlaggedTransaction(-4000, {reimbursable: false}), groupKey: GROUP_KEY},
+            };
+            const searchResults = buildSearchResults(CONST.CURRENCY.USD, 172, 80000, CONST.SEARCH.DATA_TYPES.EXPENSE, undefined, true);
+            mockCurrentSearchResults.current = {...searchResults, data: {[GROUP_KEY]: makeSettlementGroup({count: 3, total: 50000})}};
+
+            // When the footer renders
+            render(<SearchSelectionFooter searchResults={searchResults} />);
+            await waitForBatchedUpdates();
+
+            // Then the group's reimbursable share comes off and only the reimbursable row goes back on: 80000 - 20000 + 3000.
+            // The non-reimbursable row was never part of the figure, so it adds nothing, while both still count.
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 171, total: 63000}));
+        });
+
+        it('keeps the converted whole-search total when the groups are selected rather than excluded', async () => {
+            // Given every expense selected through its group, on the reimbursable breakdown in EUR, so the figure is
+            // the server's whole-search total and no group conversion takes part in it
+            setSearchQuery(`type:expense group-by:category footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE} footer-currency:${CONST.CURRENCY.EUR}`);
+            mockExcludedTransactions.current = {};
+            mockAreAllMatchingItemsSelected.current = false;
+            mockSelectedTransactions.current = {
+                [GROUP_KEY]: buildSelectedGroup(-50000, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 50000, [CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE]: 20000}),
+            };
+            const searchHash = mockSearchQueryContext.current.currentSearchHash;
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: {count: 3, total: 18000}}},
+                sources: {searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 20000}}},
+            });
+            const searchResults = buildSearchResults(CONST.CURRENCY.USD, 3, 20000, CONST.SEARCH.DATA_TYPES.EXPENSE);
+            mockCurrentSearchResults.current = {...searchResults, data: {[GROUP_KEY]: makeSettlementGroup({count: 3, total: 50000})}};
+
+            // When the footer renders
+            render(<SearchSelectionFooter searchResults={searchResults} />);
+            await waitForBatchedUpdates();
+
+            // Then it stays on the converted figure: a selected group is never converted on its own here, so there is
+            // nothing a plain-total conversion could spoil
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({total: 18000, currency: CONST.CURRENCY.EUR}));
+        });
+
+        it('keeps an excluded group in the default currency when the conversion carries no figure for the breakdown', async () => {
+            // Given a select-all on the reimbursable breakdown in EUR, with the search's own converted total fresh
+            setSearchQuery(`type:expense group-by:category footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE} footer-currency:${CONST.CURRENCY.EUR}`);
+            mockSelectedTransactions.current = {};
+            mockAreAllMatchingItemsSelected.current = true;
+            mockExcludedTransactions.current = {
+                [GROUP_KEY]: buildSelectedGroup(-50000, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 50000, [CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE]: 20000}),
+            };
+            const searchHash = mockSearchQueryContext.current.currentSearchHash;
+
+            // When the group's cached EUR figure is a conversion of its plain total, as every group conversion is
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: {count: 172, total: 70000}}},
+                groups: {[GROUP_KEY]: {[CONST.CURRENCY.EUR]: -45000}},
+                sources: {searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 80000}}, groups: {[GROUP_KEY]: {[CONST.CURRENCY.EUR]: -50000}}},
+            });
+            const searchResults = buildSearchResults(CONST.CURRENCY.USD, 172, 80000, CONST.SEARCH.DATA_TYPES.EXPENSE, undefined, true);
+            mockCurrentSearchResults.current = {...searchResults, data: {[GROUP_KEY]: makeSettlementGroup({count: 3, total: 50000})}};
+
+            render(<SearchSelectionFooter searchResults={searchResults} />);
+            await waitForBatchedUpdates();
+
+            // Then the footer stays on the default currency and takes the group's reimbursable share off there, instead
+            // of taking its whole converted amount off a total that only covers the breakdown
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({total: 60000, currency: CONST.CURRENCY.USD}));
+        });
+
+        it("shows a selected group's converted figure for the breakdown on display", async () => {
+            // Given a group selected on the reimbursable breakdown in EUR, with the command's converted figure for each
+            // breakdown cached against the group's own source
+            setSearchQuery(`type:expense group-by:category footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE} footer-currency:${CONST.CURRENCY.EUR}`);
+            mockExcludedTransactions.current = {};
+            mockAreAllMatchingItemsSelected.current = false;
+            mockSelectedTransactions.current = {
+                [GROUP_KEY]: buildSelectedGroup(-14000, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 14000, [CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE]: 10000}),
+            };
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                groups: {[GROUP_KEY]: {[CONST.CURRENCY.EUR]: -12762}},
+                groupTotals: {[GROUP_KEY]: {[CONST.CURRENCY.EUR]: {total: -12762, reimbursableTotal: -9116}}},
+                sources: {groups: {[GROUP_KEY]: {[CONST.CURRENCY.EUR]: -14000}}},
+            });
+            const searchResults = buildSearchResults(CONST.CURRENCY.USD, 0, 0, CONST.SEARCH.DATA_TYPES.EXPENSE);
+            mockCurrentSearchResults.current = {...searchResults, data: {[GROUP_KEY]: makeSettlementGroup({count: 2, total: 14000})}};
+
+            // When the footer renders
+            render(<SearchSelectionFooter searchResults={searchResults} />);
+            await waitForBatchedUpdates();
+
+            // Then it shows the group's reimbursable figure in EUR, instead of dropping back to the default currency
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({total: 9116, currency: CONST.CURRENCY.EUR}));
+        });
+
         it('keeps the total selector under a breakdown, so the plain total can still be picked', async () => {
             // When the footer describes the reimbursable breakdown, which leaves it no figure to show
-            await renderWithExcludedGroup(`type:expense group-by:category footerTotal:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
+            await renderWithExcludedGroup(`type:expense group-by:category footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
 
             // Then the selector stays, instead of leaving the footer on a breakdown it cannot switch away from
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({totalType: CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE, shouldShowTotalSelector: true}));
         });
 
-        it('hides the total selector for the excluded group on the plain total, as for any group selection', async () => {
+        it('offers the total selector for the excluded group on the plain total', async () => {
             // When the footer describes the plain total
             await renderWithExcludedGroup('type:expense group-by:category');
 
-            // Then the group selection keeps the selector out, as before
-            expect(mockCapturedFooterProps.current?.shouldShowTotalSelector).toBe(false);
+            // Then the selector is offered: a group carries a figure for every breakdown, so there is one to switch to
+            expect(mockCapturedFooterProps.current?.shouldShowTotalSelector).toBe(true);
+        });
+
+        it('takes a group off the breakdown it is excluded from, using the figure the server returned for it', async () => {
+            // Given a select-all on the reimbursable breakdown with a collapsed group unchecked, the group carrying its
+            // own reimbursable figure
+            setSearchQuery(`type:expense group-by:category footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
+            mockSelectedTransactions.current = {};
+            mockAreAllMatchingItemsSelected.current = true;
+            mockExcludedTransactions.current = {
+                [GROUP_KEY]: buildSelectedGroup(-50000, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 50000, [CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE]: 20000}),
+            };
+            const searchResults = buildSearchResults(CONST.CURRENCY.USD, 172, 80000, CONST.SEARCH.DATA_TYPES.EXPENSE, undefined, true);
+            mockCurrentSearchResults.current = {...searchResults, data: {[GROUP_KEY]: makeSettlementGroup({count: 3, total: 50000})}};
+
+            // When the footer renders
+            render(<SearchSelectionFooter searchResults={searchResults} />);
+            await waitForBatchedUpdates();
+
+            // Then only the group's reimbursable share comes off the search's reimbursable total
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 169, total: 60000}));
         });
 
         it('still takes the group off the plain total', async () => {
@@ -674,7 +802,7 @@ describe('SearchSelectionFooter', () => {
 
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({totalType: CONST.SEARCH.FOOTER_TOTAL.TOTAL, total: 36000}));
 
-            setSearchQuery('type:expense footerTotal:reimbursable');
+            setSearchQuery('type:expense footer-total:reimbursable');
             // The backend swaps the aggregate into `total` itself, so the footer just displays the total it was sent.
             const searchResults = buildSearchResults(CONST.CURRENCY.USD, 10, 12000);
 
@@ -685,7 +813,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('falls back to the plain total when the backend answers with the aggregate in `total` instead of its own field', async () => {
-            setSearchQuery('type:expense footerTotal:billable');
+            setSearchQuery('type:expense footer-total:billable');
             mockSelectedTransactions.current = {};
 
             render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 4200)} />);
@@ -696,7 +824,7 @@ describe('SearchSelectionFooter', () => {
 
         it('hides a total offline once the breakdown has moved on from the one it was answered for', async () => {
             // Given a billable total answered online
-            setSearchQuery('type:expense footerTotal:billable');
+            setSearchQuery('type:expense footer-total:billable');
             mockSelectedTransactions.current = {};
             const {rerender} = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 229)} />);
             await waitForBatchedUpdates();
@@ -718,7 +846,7 @@ describe('SearchSelectionFooter', () => {
             mockSelectedTransactions.current = {};
             const {rerender} = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 342)} />);
             await waitForBatchedUpdates();
-            setSearchQuery('type:expense footerTotal:billable');
+            setSearchQuery('type:expense footer-total:billable');
             rerender(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 229)} />);
             await waitForBatchedUpdates();
 
@@ -738,7 +866,7 @@ describe('SearchSelectionFooter', () => {
             mockSelectedTransactions.current = {};
             const first = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 342)} />);
             await waitForBatchedUpdates();
-            setSearchQuery('type:expense footerTotal:billable');
+            setSearchQuery('type:expense footer-total:billable');
             first.rerender(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 229)} />);
             await waitForBatchedUpdates();
             first.unmount();
@@ -762,7 +890,7 @@ describe('SearchSelectionFooter', () => {
             mockSelectedTransactions.current = {};
             const first = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 342)} />);
             await waitForBatchedUpdates();
-            setSearchQuery('type:expense footerTotal:billable');
+            setSearchQuery('type:expense footer-total:billable');
             first.rerender(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 229)} />);
             await waitForBatchedUpdates();
 
@@ -783,7 +911,7 @@ describe('SearchSelectionFooter', () => {
             mockSelectedTransactions.current = {};
             const {rerender} = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 342)} />);
             await waitForBatchedUpdates();
-            setSearchQuery('type:expense footerTotal:billable');
+            setSearchQuery('type:expense footer-total:billable');
             rerender(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 229)} />);
             await waitForBatchedUpdates();
 
@@ -799,7 +927,7 @@ describe('SearchSelectionFooter', () => {
 
         it('shows the total again once back online, where the query change refreshes it', async () => {
             // Given the stale state above
-            setSearchQuery('type:expense footerTotal:billable');
+            setSearchQuery('type:expense footer-total:billable');
             mockSelectedTransactions.current = {};
             const {rerender} = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 229)} />);
             await waitForBatchedUpdates();
@@ -869,7 +997,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('keeps a total offline when the breakdown is the one it was answered for', async () => {
-            setSearchQuery('type:expense footerTotal:billable');
+            setSearchQuery('type:expense footer-total:billable');
             mockSelectedTransactions.current = {};
             const {rerender} = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 229)} />);
             await waitForBatchedUpdates();
@@ -966,7 +1094,7 @@ describe('SearchSelectionFooter', () => {
         it('asks again for a breakdown the snapshot total does not answer, holding the skeleton until it does', async () => {
             // Given the footer on non-billable, over a snapshot whose total last answered billable, as when the
             // non-billable request was dropped or overtaken by the billable one
-            const nonBillableQuery = `type:expense footerTotal:${CONST.SEARCH.FOOTER_TOTAL.NON_BILLABLE}`;
+            const nonBillableQuery = `type:expense footer-total:${CONST.SEARCH.FOOTER_TOTAL.NON_BILLABLE}`;
             setSearchQuery(nonBillableQuery);
             mockSelectedTransactions.current = {};
             const billableResults = buildSearchResults(CONST.CURRENCY.USD, 10, 36000);
@@ -991,7 +1119,7 @@ describe('SearchSelectionFooter', () => {
 
         it('shows a snapshot total that answers the breakdown on display without asking again', async () => {
             // Given the footer on billable, over a snapshot whose total answers billable
-            setSearchQuery(`type:expense footerTotal:${CONST.SEARCH.FOOTER_TOTAL.BILLABLE}`);
+            setSearchQuery(`type:expense footer-total:${CONST.SEARCH.FOOTER_TOTAL.BILLABLE}`);
             mockSelectedTransactions.current = {};
             const billableResults = buildSearchResults(CONST.CURRENCY.USD, 10, 36000);
             billableResults.search.footerTotal = CONST.SEARCH.FOOTER_TOTAL.BILLABLE;
@@ -1054,7 +1182,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         async function renderWithTotal(totalType: SearchFooterTotal) {
-            setSearchQuery(`type:expense footerTotal:${totalType}`);
+            setSearchQuery(`type:expense footer-total:${totalType}`);
             render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1204, 36000)} />);
             await waitForBatchedUpdates();
             return mockCapturedFooterProps.current;
@@ -1081,7 +1209,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('labels a breakdown of selected reports in the default currency, since a Reports search converts by report', async () => {
-            setSearchQuery(`type:expense-report footerTotal:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
+            setSearchQuery(`type:expense-report footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
             mockSelectedTransactions.current = {reimbursable1: buildFlaggedTransaction(100, {reimbursable: true})};
 
             render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1204, 36000, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT)} />);
@@ -1163,7 +1291,7 @@ describe('SearchSelectionFooter', () => {
 
         it('leaves the default currency out of the query, so a Reset no longer offers to save the search', async () => {
             // Given a search whose footer was switched to EUR
-            setSearchQuery(`type:expense footerCurrency:${CONST.CURRENCY.EUR}`);
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
             mockSelectedTransactions.current = {};
             render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000)} />);
             await waitForBatchedUpdates();
@@ -1183,7 +1311,7 @@ describe('SearchSelectionFooter', () => {
 
         it('keeps converting to the reset currency once the query lands without one', async () => {
             // Given a search on EUR whose snapshot is still in another currency than the default it resets to
-            setSearchQuery(`type:expense footerCurrency:${CONST.CURRENCY.EUR}`);
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
             mockSelectedTransactions.current = {};
             const {rerender} = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000)} />);
             await waitForBatchedUpdates();
@@ -1235,7 +1363,7 @@ describe('SearchSelectionFooter', () => {
 
             // When a saved search on the same hash opens with GBP, which no footer change made
             jest.mocked(getFooterConvertedAmounts).mockClear();
-            setSearchQuery(`type:expense footerCurrency:${CONST.CURRENCY.GBP}`);
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.GBP}`);
             rerender(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000)} />);
             await waitForBatchedUpdates();
 
@@ -1245,7 +1373,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('starts from the currency the query carries, so a saved search reopens on it', async () => {
-            setSearchQuery('type:expense footerCurrency:EUR');
+            setSearchQuery('type:expense footer-currency:EUR');
             mockSelectedTransactions.current = {};
 
             render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000)} />);
@@ -1280,7 +1408,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('shows the expense count on an expense-report search once the query selects it, without a new search', async () => {
-            setSearchQuery('type:expense-report footerCount:expenses');
+            setSearchQuery('type:expense-report footer-count:expenses');
             mockSelectedTransactions.current = {};
 
             render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1204, 36000, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, 87)} />);
@@ -1302,7 +1430,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('keeps the count selector on a hand-picked selection, counting the reports those rows sit on', async () => {
-            setSearchQuery('type:expense footerCount:reports');
+            setSearchQuery('type:expense footer-count:reports');
             // Two expenses from one report, one from another: three expenses, two reports.
             mockSelectedTransactions.current = {
                 transaction1: {...buildSelectedTransaction(CONST.CURRENCY.USD), reportID: 'report1'},
@@ -1319,7 +1447,7 @@ describe('SearchSelectionFooter', () => {
 
         it('counts no report for a selected expense on an IOU report, which the server count leaves out too', async () => {
             // Given one expense on an expense report and one on an IOU report, both in the loaded data
-            setSearchQuery('type:expense footerCount:reports');
+            setSearchQuery('type:expense footer-count:reports');
             mockSelectedTransactions.current = {
                 transaction1: {...buildSelectedTransaction(CONST.CURRENCY.USD), reportID: 'expenseReport'},
                 transaction2: {...buildSelectedTransaction(CONST.CURRENCY.USD), reportID: 'iouReport'},
@@ -1343,7 +1471,7 @@ describe('SearchSelectionFooter', () => {
 
         it('counts no selected IOU report on a Reports search either', async () => {
             // Given a selected expense report and a selected IOU report on a Reports search
-            setSearchQuery('type:expense-report footerCount:reports');
+            setSearchQuery('type:expense-report footer-count:reports');
             mockSelectedTransactions.current = {
                 transaction1: {...buildSelectedTransaction(CONST.CURRENCY.USD), reportID: 'expenseReport'},
                 transaction2: {...buildSelectedTransaction(CONST.CURRENCY.USD), reportID: 'iouReport'},
@@ -1362,7 +1490,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('counts no report for a selected unreported expense, which sits on none', async () => {
-            setSearchQuery('type:expense footerCount:reports');
+            setSearchQuery('type:expense footer-count:reports');
             // Two expenses from one report, one unreported: three expenses, one report.
             mockSelectedTransactions.current = {
                 transaction1: {...buildSelectedTransaction(CONST.CURRENCY.USD), reportID: 'report1'},
@@ -1377,7 +1505,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('counts the selected expenses when the count selector is on expenses', async () => {
-            setSearchQuery('type:expense footerCount:expenses');
+            setSearchQuery('type:expense footer-count:expenses');
             mockSelectedTransactions.current = {
                 transaction1: {...buildSelectedTransaction(CONST.CURRENCY.USD), reportID: 'report1'},
                 transaction2: {...buildSelectedTransaction(CONST.CURRENCY.USD), reportID: 'report1'},
@@ -1402,7 +1530,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('offers both selectors on a grouped search once individual expenses are selected', async () => {
-            setSearchQuery('type:expense groupBy:category footerTotal:reimbursable');
+            setSearchQuery('type:expense groupBy:category footer-total:reimbursable');
             // Expanded rows are stored as transactions, not as the group, so their own flags are available.
             mockSelectedTransactions.current = {
                 reimbursable1: buildFlaggedTransaction(100, {reimbursable: true}),
@@ -1432,20 +1560,42 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({countType: CONST.SEARCH.FOOTER_COUNT.REPORTS, totalType: CONST.SEARCH.FOOTER_TOTAL.TOTAL, total: -400}));
         });
 
-        it('offers neither selector while a group with no loaded expenses is selected', async () => {
+        it('offers the total but no count while a group with no loaded expenses is selected', async () => {
+            // Given a collapsed group selected on its own, so the client holds no rows of it
             setSearchQuery('type:expense groupBy:category');
             mockSelectedTransactions.current = {[`${CONST.SEARCH.GROUP_PREFIX}category1`]: buildSelectedTransaction(CONST.CURRENCY.USD, CONST.CURRENCY.USD, -100)};
 
+            // When the footer renders
             render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1204, 36000, CONST.SEARCH.DATA_TYPES.EXPENSE, 87)} />);
             await waitForBatchedUpdates();
 
+            // Then the count stays out, since the server never says how many reports a group's expenses sit on, while
+            // the total is offered: the group carries a figure for every breakdown
             expect(mockCapturedFooterProps.current?.countType).toBeUndefined();
-            expect(mockCapturedFooterProps.current?.totalType).toBeUndefined();
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({totalType: CONST.SEARCH.FOOTER_TOTAL.TOTAL, shouldShowTotalSelector: true}));
+        });
+
+        it('sums a selected group at the breakdown the footer is showing', async () => {
+            // Given a collapsed group selected under the billable breakdown, with the server's figure for each one
+            setSearchQuery('type:expense groupBy:category footer-total:billable');
+            mockSelectedTransactions.current = {
+                [`${CONST.SEARCH.GROUP_PREFIX}category1`]: buildSelectedGroup(-50000, {
+                    [CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 50000,
+                    [CONST.SEARCH.FOOTER_TOTAL.BILLABLE]: 12000,
+                }),
+            };
+
+            // When the footer renders
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1204, 36000, CONST.SEARCH.DATA_TYPES.EXPENSE, 87)} />);
+            await waitForBatchedUpdates();
+
+            // Then the billable figure is what the group contributes, not the plain total it also carries
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({totalType: CONST.SEARCH.FOOTER_TOTAL.BILLABLE, shouldShowTotalSelector: true, total: 12000}));
         });
 
         it('names the breakdown the figure is, keeping the selector so an excluded group can lead back to the plain total', async () => {
             // Given a select-all on a billable total, with one group taken off it
-            setSearchQuery('type:expense groupBy:category footerTotal:billable');
+            setSearchQuery('type:expense groupBy:category footer-total:billable');
             mockSelectedTransactions.current = {};
             mockExcludedTransactions.current = {[`${CONST.SEARCH.GROUP_PREFIX}category1`]: buildSelectedTransaction(CONST.CURRENCY.USD, CONST.CURRENCY.USD, -100)};
             mockAreAllMatchingItemsSelected.current = true;
@@ -1458,17 +1608,21 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({totalType: CONST.SEARCH.FOOTER_TOTAL.BILLABLE, shouldShowTotalSelector: true, countType: undefined}));
         });
 
-        it('keeps the plain total over a group selection the client sums itself, which has no breakdown to apply', async () => {
-            setSearchQuery('type:expense groupBy:category footerTotal:billable');
+        it('shows no figure for a selected group answered before the server returned its breakdowns', async () => {
+            // Given a group selected under the billable breakdown, carrying only the plain total an older answer had
+            setSearchQuery('type:expense groupBy:category footer-total:billable');
             mockSelectedTransactions.current = {[`${CONST.SEARCH.GROUP_PREFIX}category1`]: buildSelectedTransaction(CONST.CURRENCY.USD, CONST.CURRENCY.USD, -100)};
 
+            // When the footer renders
             render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1204, 36000, CONST.SEARCH.DATA_TYPES.EXPENSE, 87)} />);
             await waitForBatchedUpdates();
 
-            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({totalType: undefined, shouldShowTotalSelector: false}));
+            // Then no figure is shown rather than the plain total, which still counts rows the breakdown leaves out,
+            // and the selector stays so the plain total can be picked back
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({totalType: CONST.SEARCH.FOOTER_TOTAL.BILLABLE, shouldShowTotalSelector: true, total: undefined}));
         });
 
-        it('offers neither selector while a group row is selected through its header, which stores its expenses', async () => {
+        it('offers the total but no count while a group row is selected through its header, which stores its expenses', async () => {
             setSearchQuery('type:expense groupBy:category');
             // Ticking a group whose expenses are loaded stores them individually, each flagged as selected via the group.
             mockSelectedTransactions.current = {
@@ -1480,7 +1634,7 @@ describe('SearchSelectionFooter', () => {
             await waitForBatchedUpdates();
 
             expect(mockCapturedFooterProps.current?.countType).toBeUndefined();
-            expect(mockCapturedFooterProps.current?.totalType).toBeUndefined();
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({totalType: CONST.SEARCH.FOOTER_TOTAL.TOTAL, shouldShowTotalSelector: true}));
         });
 
         it('brings both selectors back once a group is part-deselected, which clears the group flag', async () => {
@@ -1496,7 +1650,7 @@ describe('SearchSelectionFooter', () => {
         });
 
         it('keeps the server report count on a select-all with exclusions, which the selection cannot recount', async () => {
-            setSearchQuery('type:expense footerCount:reports');
+            setSearchQuery('type:expense footer-count:reports');
             mockSelectedTransactions.current = {};
             mockExcludedTransactions.current = {transaction1: buildSelectedTransaction(CONST.CURRENCY.USD)};
             mockAreAllMatchingItemsSelected.current = true;

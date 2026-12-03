@@ -2,6 +2,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import * as Member from '@libs/actions/Policy/Member';
@@ -14,6 +15,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ImportedSpreadsheet, Policy} from '@src/types/onyx';
 
+import type ReactNative from 'react-native';
+
+import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -59,7 +63,16 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     getTopmostReportId: jest.fn(() => undefined),
     isNavigationReady: jest.fn(() => Promise.resolve()),
     dismissModal: jest.fn(),
+    isTopmostRouteModalScreen: jest.fn(() => false),
 }));
+
+// The HTML renderer doesn't run under Jest, so modal copy with links is rendered as its plain text
+jest.mock('@components/RenderHTML', () => {
+    const ReactMock = jest.requireActual<typeof React>('react');
+    const {Text} = jest.requireActual<typeof ReactNative>('react-native');
+
+    return ({html}: {html: string}) => ReactMock.createElement(Text, null, html.replaceAll(/<[^>]*>/g, ''));
+});
 
 // A Submit (non-Control) workspace, so the import gate's "requires Control" check fires.
 function buildSubmitPolicy(): Policy {
@@ -120,10 +133,14 @@ const mockRoute = {
 function renderImportedMembersPage() {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
-            <ImportedMembersPage
-                // @ts-expect-error - route type from navigator
-                route={mockRoute}
-            />
+            <PortalProvider>
+                <ModalProvider>
+                    <ImportedMembersPage
+                        // @ts-expect-error - route type from navigator
+                        route={mockRoute}
+                    />
+                </ModalProvider>
+            </PortalProvider>
         </ComposeProviders>,
     );
 }
@@ -151,6 +168,36 @@ describe('ImportedMembersPage', () => {
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
         });
+    });
+
+    it.each([
+        [CONST.CSV_IMPORT_COLUMNS.APPROVE_TO, 'Forward to'],
+        [CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD, 'Approval limit'],
+        [CONST.CSV_IMPORT_COLUMNS.APPROVE_TO_ALTERNATE, 'Over limit forward to'],
+    ])('shows the display label for duplicate %s mappings', async (value, label) => {
+        // Given a valid email mapping and two columns mapped to the same member field
+        await seedOnyx(
+            buildSpreadsheet(
+                [CONST.CSV_IMPORT_COLUMNS.EMAIL, value, value],
+                [
+                    ['Email', 'user@example.com'],
+                    [label, ''],
+                    [label, ''],
+                ],
+            ),
+        );
+        const importPolicyMembersSpy = jest.spyOn(Member, 'importPolicyMembers');
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user tries to import the duplicate mapping
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error names the displayed field, not its internal key, and prevents importing
+        expect(screen.getByText(new RegExp(`single field.*"${label}"`))).toBeTruthy();
+        expect(screen.queryByText(new RegExp(`single field.*"${value}"`))).toBeNull();
+        expect(importPolicyMembersSpy).not.toHaveBeenCalled();
     });
 
     it('routes the Submit upgrade to Control when importing Control-only columns (approvals branch)', async () => {
@@ -230,27 +277,35 @@ describe('ImportedMembersPage', () => {
             [expect.objectContaining({email: 'new-member@example.com', role: CONST.POLICY.ROLE.USER})],
             true,
             {},
+            expect.any(String),
         );
         expect(Navigation.navigate).not.toHaveBeenCalledWith(expect.stringContaining('/imported/confirmation'));
     });
 
     it('imports the approvers each row lists, adding the approvers who are not members yet', async () => {
-        // Given multiple approvers, and a row whose first approver has a limit with a new over limit approver, then a new second approver
+        // Given multiple approvers, and a row whose first approver is followed by two new over limit approvers, for the reports
+        // over $100 and over $200
         await seedOnyx(
             buildSpreadsheet(
                 [
                     CONST.CSV_IMPORT_COLUMNS.EMAIL,
                     getApproverColumnRole(1, 'approver'),
-                    getApproverColumnRole(1, 'approvalLimit'),
-                    getApproverColumnRole(1, 'overLimitApprover'),
                     getApproverColumnRole(2, 'approver'),
+                    getApproverColumnRole(2, 'approvalType'),
+                    getApproverColumnRole(2, 'limit'),
+                    getApproverColumnRole(3, 'approver'),
+                    getApproverColumnRole(3, 'approvalType'),
+                    getApproverColumnRole(3, 'limit'),
                 ],
                 [
                     ['Email', 'member@example.com'],
                     ['Approver 1', ADMIN_EMAIL],
-                    ['Approver 1 limit', '100'],
-                    ['Approver 1 over limit approver', 'director@example.com'],
-                    ['Approver 2', 'cfo@example.com'],
+                    ['Approver 2', 'director@example.com'],
+                    ['Approver 2 approval type', 'Over limit'],
+                    ['Approver 2 over amount', '100'],
+                    ['Approver 3', 'cfo@example.com'],
+                    ['Approver 3 approval type', 'Over limit'],
+                    ['Approver 3 over amount', '200'],
                 ],
             ),
             buildControlPolicy(),
@@ -268,10 +323,14 @@ describe('ImportedMembersPage', () => {
         fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the member gets the approvers in order, with the limit in cents, and the new approvers join the workspace too
+        // Then the member gets the approvers in order, with the limits in cents, and the new approvers join the workspace too
         expect(setImportedSpreadsheetMemberDataSpy).toHaveBeenCalledWith(
             [
-                {email: 'member@example.com', role: '', approvers: [{email: ADMIN_EMAIL, approvalLimit: 10000, overLimitForwardsTo: 'director@example.com'}, {email: 'cfo@example.com'}]},
+                {
+                    email: 'member@example.com',
+                    role: '',
+                    approvers: [{email: ADMIN_EMAIL}, {email: 'director@example.com', overLimitAmount: 10000}, {email: 'cfo@example.com', overLimitAmount: 20000}],
+                },
                 {email: 'director@example.com', role: ''},
                 {email: 'cfo@example.com', role: ''},
             ],
@@ -280,6 +339,62 @@ describe('ImportedMembersPage', () => {
 
         // And the admin confirms the role of the new members first
         expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining('/imported/confirmation'));
+    });
+
+    it('imports the approvers right away when every row has a role', async () => {
+        // Given multiple approvers, and a row with a role whose approvers are already members, so there's no role left to confirm
+        const directorEmail = 'director@example.com';
+        await seedOnyx(
+            buildSpreadsheet(
+                [
+                    CONST.CSV_IMPORT_COLUMNS.EMAIL,
+                    CONST.CSV_IMPORT_COLUMNS.ROLE,
+                    getApproverColumnRole(1, 'approver'),
+                    getApproverColumnRole(2, 'approver'),
+                    getApproverColumnRole(2, 'approvalType'),
+                    getApproverColumnRole(2, 'limit'),
+                ],
+                [
+                    ['Email', 'member@example.com'],
+                    ['Role', CONST.POLICY.ROLE.USER],
+                    ['Approver 1', ADMIN_EMAIL],
+                    ['Approver 2', directorEmail],
+                    ['Approver 2 approval type', 'Over limit'],
+                    ['Approver 2 over amount', '100'],
+                ],
+            ),
+            {
+                ...buildControlPolicy(),
+                employeeList: {
+                    [ADMIN_EMAIL]: {email: ADMIN_EMAIL, role: CONST.POLICY.ROLE.ADMIN},
+                    [directorEmail]: {email: directorEmail, role: CONST.POLICY.ROLE.USER},
+                },
+            },
+        );
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await waitForBatchedUpdatesWithAct();
+        });
+        const importPolicyMembersSpy = jest
+            .spyOn(Member, 'importPolicyMembers')
+            .mockResolvedValueOnce({titleKey: 'spreadsheet.importSuccessfulTitle', promptKey: 'spreadsheet.importSuccessfulTitle'});
+
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the spreadsheet is imported
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the member is imported with their approvers, without a role confirmation step
+        expect(importPolicyMembersSpy).toHaveBeenCalledWith(
+            expect.objectContaining({id: POLICY_ID}),
+            [{email: 'member@example.com', role: CONST.POLICY.ROLE.USER, approvers: [{email: ADMIN_EMAIL}, {email: directorEmail, overLimitAmount: 10000}]}],
+            false,
+            expect.anything(),
+            expect.anything(),
+        );
+        expect(Navigation.navigate).not.toHaveBeenCalledWith(expect.stringContaining('/imported/confirmation'));
     });
 
     it('blocks the import of a row that skips an approver', async () => {
@@ -315,6 +430,123 @@ describe('ImportedMembersPage', () => {
         expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
     });
 
+    it('blocks the import of an over amount that is not a valid amount', async () => {
+        // Given multiple approvers, and a row whose over limit approver has an over amount that isn't an amount
+        await seedOnyx(
+            buildSpreadsheet(
+                [
+                    CONST.CSV_IMPORT_COLUMNS.EMAIL,
+                    getApproverColumnRole(1, 'approver'),
+                    getApproverColumnRole(2, 'approver'),
+                    getApproverColumnRole(2, 'approvalType'),
+                    getApproverColumnRole(2, 'limit'),
+                ],
+                [
+                    ['Email', 'member@example.com'],
+                    ['Approver 1', ADMIN_EMAIL],
+                    ['Approver 2', 'director@example.com'],
+                    ['Approver 2 approval type', 'Over limit'],
+                    ['Approver 2 over amount', 'a lot'],
+                ],
+            ),
+            buildControlPolicy(),
+        );
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await waitForBatchedUpdatesWithAct();
+        });
+        const importPolicyMembersSpy = jest.spyOn(Member, 'importPolicyMembers');
+        const setImportedSpreadsheetMemberDataSpy = jest.spyOn(Member, 'setImportedSpreadsheetMemberData');
+
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the spreadsheet is imported
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is imported, since the over amount can't be read as an amount in the workspace currency
+        expect(screen.getByText('Over amounts must be valid amounts for the workspace currency.')).toBeTruthy();
+        expect(importPolicyMembersSpy).not.toHaveBeenCalled();
+        expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
+    });
+
+    it('blocks the import of an approval limit that is not a valid amount, naming the approval limit column', async () => {
+        // Given a workspace without multiple approvers, and a row whose approval limit isn't an amount
+        await seedOnyx(
+            buildSpreadsheet(
+                [CONST.CSV_IMPORT_COLUMNS.EMAIL, CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD],
+                [
+                    ['Email', 'member@example.com'],
+                    ['Approval limit', 'a lot'],
+                ],
+            ),
+            buildControlPolicy(),
+        );
+        const importPolicyMembersSpy = jest.spyOn(Member, 'importPolicyMembers');
+        const setImportedSpreadsheetMemberDataSpy = jest.spyOn(Member, 'setImportedSpreadsheetMemberData');
+
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the spreadsheet is imported
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is imported, and the error talks about approval limits, since that's the column the admin mapped
+        expect(screen.getByText('Approval limits must be valid amounts for the workspace currency.')).toBeTruthy();
+        expect(importPolicyMembersSpy).not.toHaveBeenCalled();
+        expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
+    });
+
+    it('lists every approver whose approval type and limit do not match in a modal, without importing anything', async () => {
+        // Given multiple approvers, and rows with a second approver who gets every report but has a limit, and one who is an over
+        // limit approver without one
+        await seedOnyx(
+            buildSpreadsheet(
+                [
+                    CONST.CSV_IMPORT_COLUMNS.EMAIL,
+                    getApproverColumnRole(1, 'approver'),
+                    getApproverColumnRole(2, 'approver'),
+                    getApproverColumnRole(2, 'approvalType'),
+                    getApproverColumnRole(2, 'limit'),
+                ],
+                [
+                    ['Email', 'member@example.com', 'other@example.com'],
+                    ['Approver 1', ADMIN_EMAIL, ADMIN_EMAIL],
+                    ['Approver 2', 'director@example.com', 'cfo@example.com'],
+                    ['Approver 2 approval type', 'Always', 'Over limit'],
+                    ['Approver 2 over amount', '100', ''],
+                ],
+            ),
+            buildControlPolicy(),
+        );
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await waitForBatchedUpdatesWithAct();
+        });
+        const importPolicyMembersSpy = jest.spyOn(Member, 'importPolicyMembers');
+        const setImportedSpreadsheetMemberDataSpy = jest.spyOn(Member, 'setImportedSpreadsheetMemberData');
+
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the spreadsheet is imported
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then a modal lists both approvers for the admin to fix, and nothing is imported
+        expect(screen.getByText('Import failed')).toBeTruthy();
+        expect(
+            screen.getByText(
+                `There's a mismatch between the approval type and over amount for these approvers. "Over limit" approvers need an over amount, and "Always" approvers can't have one. Please fix it and try again. Learn more.`,
+            ),
+        ).toBeTruthy();
+        expect(screen.getByText(`${CONST.DOT_SEPARATOR} director@example.com\n${CONST.DOT_SEPARATOR} cfo@example.com`)).toBeTruthy();
+        expect(importPolicyMembersSpy).not.toHaveBeenCalled();
+        expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
+    });
+
     it('leaves the approver columns unmapped while approvals are off', async () => {
         // Given multiple approvers on a workspace with approvals off, and a spreadsheet whose approver column isn't mapped yet
         await seedOnyx(
@@ -346,6 +578,6 @@ describe('ImportedMembersPage', () => {
 
         // Then the approver header isn't mapped, because the workflow it would set up couldn't route anything yet, so the
         // member is imported right away without approvers
-        expect(importPolicyMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: POLICY_ID}), [{email: 'member@example.com', role: ''}], false, {});
+        expect(importPolicyMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: POLICY_ID}), [{email: 'member@example.com', role: ''}], false, {}, expect.any(String));
     });
 });

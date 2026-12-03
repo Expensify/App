@@ -113,7 +113,7 @@ function SearchTransactionsChangeReport() {
     // Get the policyID from the selected transactions' report to pass to usePolicyForMovingExpenses
     // This ensures the "Create report" button shows the correct workspace instead of the user's default
     const selectedReportPolicyID = selectedReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`]?.policyID : undefined;
-    const {policyForMovingExpensesID, shouldSelectPolicy, shouldNavigateToUpgradePath, arePoliciesLoaded} = usePolicyForMovingExpenses(
+    const {policyForMovingExpensesID, shouldSelectPolicy, shouldNavigateToUpgradePath} = usePolicyForMovingExpenses(
         hasPerDiemTransactions,
         undefined,
         selectedReportPolicyID,
@@ -170,6 +170,7 @@ function SearchTransactionsChangeReport() {
             isTrackIntentUser,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
             shouldDismissEmptyReportsConfirmation,
             managedCardTransactionID,
         });
@@ -188,6 +189,7 @@ function SearchTransactionsChangeReport() {
                 currentUserPersonalDetails,
                 newReport: optimisticReport,
                 policy: policyForMovingExpenses,
+                policies: allPolicies,
                 policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyForMovingExpensesID}`],
                 policyTagList,
                 transactions,
@@ -219,10 +221,6 @@ function SearchTransactionsChangeReport() {
     const createReport = () => {
         if (shouldBlockOfflineAllMatchingMove()) {
             showOfflineModal();
-            return;
-        }
-
-        if (!arePoliciesLoaded) {
             return;
         }
 
@@ -299,6 +297,7 @@ function SearchTransactionsChangeReport() {
             currentUserPersonalDetails,
             newReport: destinationReport,
             policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`],
+            policies: allPolicies,
             policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${item.policyID}`],
             policyTagList,
             transactions,
@@ -343,6 +342,7 @@ function SearchTransactionsChangeReport() {
             email: session?.email ?? '',
             currentUserPersonalDetails,
             policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${personalPolicyID}`],
+            policies: allPolicies,
             policyTagList,
             transactions,
             allTransactionViolation: transactionViolations,

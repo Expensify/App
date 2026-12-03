@@ -27,6 +27,7 @@ import {
     canSubmitPerDiemExpenseFromWorkspace,
     canSubmitOwnReportOnPolicy,
     canUnarchivePolicy,
+    EXPENSE_CREATOR_ROLES,
     evaluateApprovalWorkflowRule,
     findVendorByID,
     getVendorFeaturePolicyIDs,
@@ -95,6 +96,7 @@ import {
     getSubmitReportManagerAccountID,
     getSubmitToAccountID,
     getSubmitToEmail,
+    isSubmittingToSelf,
     getTagApproverRule,
     findPolicyTagAtLevel,
     findPolicyTagEntryByParentFilter,
@@ -1798,6 +1800,8 @@ describe('PolicyUtils', () => {
                 expect(canRoleCreateExpenses(CONST.POLICY.ROLE.ADMIN)).toBe(true);
                 expect(canRoleCreateExpenses(CONST.POLICY.ROLE.AUDITOR)).toBe(true);
                 expect(canRoleCreateExpenses(CONST.POLICY.ROLE.APPROVE_ONLY)).toBe(false);
+                expect(EXPENSE_CREATOR_ROLES).toContain(CONST.POLICY.ROLE.USER);
+                expect(EXPENSE_CREATOR_ROLES).not.toContain(CONST.POLICY.ROLE.APPROVE_ONLY);
             });
 
             it('blocks expense creation when the policy role cannot be resolved', () => {
@@ -2317,31 +2321,68 @@ describe('PolicyUtils', () => {
             };
 
             it('returns undefined if neither option is selected', () => {
-                expect(getCustomUnitsForDuplication(policy, false, false, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID})).toBeUndefined();
+                expect(
+                    getCustomUnitsForDuplication(policy, false, false, {
+                        distanceCustomUnitID: otherUnit.customUnitID,
+                        perDiemCustomUnitID: perDiemUnit.customUnitID,
+                        rateIDsBySourceRateID: {},
+                    }),
+                ).toBeUndefined();
             });
 
             it('returns all custom units if both options are selected', () => {
-                const result = getCustomUnitsForDuplication(policy, true, true, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID});
+                const result = getCustomUnitsForDuplication(policy, true, true, {
+                    distanceCustomUnitID: otherUnit.customUnitID,
+                    perDiemCustomUnitID: perDiemUnit.customUnitID,
+                    rateIDsBySourceRateID: {},
+                });
                 expect(result).toEqual(policy.customUnits);
             });
+            it.each([perDiemUnit, otherUnit])('keeps $name when the other selected custom unit is missing', (unit) => {
+                // Given a workspace with only one of the two custom units.
+                const source = {...policy, customUnits: {[unit.customUnitID]: unit}};
+
+                // When both units are selected for duplication.
+                const result = getCustomUnitsForDuplication(source, true, true, {
+                    distanceCustomUnitID: otherUnit.customUnitID,
+                    perDiemCustomUnitID: perDiemUnit.customUnitID,
+                    rateIDsBySourceRateID: {},
+                });
+
+                // Then the available unit survives independently of the missing unit.
+                expect(result).toEqual(source.customUnits);
+            });
             it('returns only non-per-diem units if only custom units option is selected', () => {
-                const result = getCustomUnitsForDuplication(policy, true, false, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID});
+                const result = getCustomUnitsForDuplication(policy, true, false, {
+                    distanceCustomUnitID: otherUnit.customUnitID,
+                    perDiemCustomUnitID: perDiemUnit.customUnitID,
+                    rateIDsBySourceRateID: {},
+                });
                 expect(result).toEqual({[otherUnit.customUnitID]: otherUnit});
             });
 
             it('returns only per diem unit if only per diem option is selected', () => {
-                const result = getCustomUnitsForDuplication(policy, false, true, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID});
+                const result = getCustomUnitsForDuplication(policy, false, true, {
+                    distanceCustomUnitID: otherUnit.customUnitID,
+                    perDiemCustomUnitID: perDiemUnit.customUnitID,
+                    rateIDsBySourceRateID: {},
+                });
                 expect(result).toEqual({[perDiemUnit.customUnitID]: perDiemUnit});
             });
 
             it('returns undefined if customUnits is empty', () => {
                 expect(
-                    getCustomUnitsForDuplication(policyWithoutCustomUnits, true, true, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID}),
+                    getCustomUnitsForDuplication(policyWithoutCustomUnits, true, true, {
+                        distanceCustomUnitID: otherUnit.customUnitID,
+                        perDiemCustomUnitID: perDiemUnit.customUnitID,
+                        rateIDsBySourceRateID: {},
+                    }),
                 ).toBeUndefined();
             });
 
-            it('rebinds the default rate to the API-known customUnitRateID and keeps non-default rates with their source IDs', () => {
-                const distanceUnitWithMultipleRates = {
+            it('gives every rate the new ID from the map, keeping its data and order', () => {
+                // Given rates stored out of display order with tax metadata.
+                const sourceUnit = {
                     customUnitID: 'srcDist',
                     name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
                     enabled: true,
@@ -2351,120 +2392,52 @@ describe('PolicyUtils', () => {
                         rateA: {customUnitRateID: 'rateA', name: 'Default Rate', rate: 70, currency: 'USD', enabled: true, index: 0, attributes: {taxRateExternalID: 'tax_default'}},
                     },
                 };
-                const policyWithMultipleRates: Policy = {
-                    ...createRandomPolicy(0),
-                    customUnits: {[distanceUnitWithMultipleRates.customUnitID]: distanceUnitWithMultipleRates},
-                };
-                const result = getCustomUnitsForDuplication(policyWithMultipleRates, true, false, {
-                    distanceCustomUnitID: 'newDist',
-                    perDiemCustomUnitID: 'newPerDiem',
-                    customUnitRateID: 'newRate',
-                });
-                expect(result).toEqual({
-                    newDist: {
-                        ...distanceUnitWithMultipleRates,
-                        customUnitID: 'newDist',
-                        rates: {
-                            rateB: {customUnitRateID: 'rateB', name: 'New Rate 1', rate: 100, currency: 'USD', enabled: true, index: 1, attributes: {taxRateExternalID: 'tax_other'}},
-                            newRate: {customUnitRateID: 'newRate', name: 'Default Rate', rate: 70, currency: 'USD', enabled: true, index: 0, attributes: {taxRateExternalID: 'tax_default'}},
-                        },
-                    },
-                });
-            });
-
-            it('keeps source rates with their source IDs when no enabled rate exists', () => {
-                const distanceUnitAllDisabled = {
-                    customUnitID: 'srcDist',
-                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                    enabled: true,
-                    attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                    rates: {
-                        rateA: {customUnitRateID: 'rateA', name: 'Disabled', rate: 50, currency: 'USD', enabled: false, index: 0},
-                    },
-                };
-                const policyAllDisabled: Policy = {
-                    ...createRandomPolicy(0),
-                    customUnits: {[distanceUnitAllDisabled.customUnitID]: distanceUnitAllDisabled},
-                };
-                const result = getCustomUnitsForDuplication(policyAllDisabled, true, false, {
-                    distanceCustomUnitID: 'newDist',
-                    perDiemCustomUnitID: 'newPerDiem',
-                    customUnitRateID: 'newRate',
-                });
-                expect(result?.newDist.rates).toEqual({
-                    rateA: {customUnitRateID: 'rateA', name: 'Disabled', rate: 50, currency: 'USD', enabled: false, index: 0},
-                });
-            });
-
-            it('treats missing index as 0 when picking the default rate', () => {
-                const distanceUnitWithMissingIndex = {
-                    customUnitID: 'srcDist',
-                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                    enabled: true,
-                    attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                    rates: {
-                        rateB: {customUnitRateID: 'rateB', name: 'Indexed Rate', rate: 100, currency: 'USD', enabled: true, index: 1},
-                        rateA: {customUnitRateID: 'rateA', name: 'No-Index Rate', rate: 70, currency: 'USD', enabled: true},
-                    },
-                };
-                const policyWithMissingIndex: Policy = {
-                    ...createRandomPolicy(0),
-                    customUnits: {[distanceUnitWithMissingIndex.customUnitID]: distanceUnitWithMissingIndex},
-                };
-                const result = getCustomUnitsForDuplication(policyWithMissingIndex, true, false, {
-                    distanceCustomUnitID: 'newDist',
-                    perDiemCustomUnitID: 'newPerDiem',
-                    customUnitRateID: 'newRate',
-                });
-                expect(result?.newDist.rates).toEqual({
-                    rateB: {customUnitRateID: 'rateB', name: 'Indexed Rate', rate: 100, currency: 'USD', enabled: true, index: 1},
-                    newRate: {customUnitRateID: 'newRate', name: 'No-Index Rate', rate: 70, currency: 'USD', enabled: true},
-                });
-            });
-
-            it('preserves source iteration order so getDefaultMileageRate still picks the original default when a non-default rate has a missing index', () => {
-                // Source has 3 rates: Default (index 0), Indexed (index 1), and No-Index (no index field).
-                // No-Index ties with Default at the index-0 sort key after `?? CONST.DEFAULT_NUMBER_ID`.
-                // The optimistic clone must keep the source's iteration order so JavaScript's stable
-                // sort still places Default before No-Index — otherwise getDefaultMileageRate would
-                // pick whichever tied rate appeared first in iteration order, swapping the default.
-                const sourceUnit = {
-                    customUnitID: 'srcDist',
-                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                    enabled: true,
-                    attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                    rates: {
-                        rateA: {customUnitRateID: 'rateA', name: 'Default Rate', rate: 72.5, currency: 'USD', enabled: true, index: 0},
-                        rateB: {customUnitRateID: 'rateB', name: 'Indexed Rate', rate: 100, currency: 'USD', enabled: true, index: 1},
-                        rateC: {customUnitRateID: 'rateC', name: 'No-Index Rate', rate: 200, currency: 'USD', enabled: true},
-                    },
-                };
-                const policyWithTiedIndex: Policy = {
+                const policyWithRates: Policy = {
                     ...createRandomPolicy(0),
                     customUnits: {[sourceUnit.customUnitID]: sourceUnit},
                 };
-                const result = getCustomUnitsForDuplication(policyWithTiedIndex, true, false, {
+                // When fresh IDs are assigned to the duplicated distance unit and its rates.
+                const result = getCustomUnitsForDuplication(policyWithRates, true, false, {
                     distanceCustomUnitID: 'newDist',
                     perDiemCustomUnitID: 'newPerDiem',
-                    customUnitRateID: 'newRate',
+                    rateIDsBySourceRateID: {rateA: 'newA', rateB: 'newB'},
                 });
+                // Then the original order and metadata survive under the new IDs.
+                expect(result).toEqual({
+                    newDist: {
+                        ...sourceUnit,
+                        customUnitID: 'newDist',
+                        rates: {
+                            newB: {customUnitRateID: 'newB', name: 'New Rate 1', rate: 100, currency: 'USD', enabled: true, index: 1, attributes: {taxRateExternalID: 'tax_other'}},
+                            newA: {customUnitRateID: 'newA', name: 'Default Rate', rate: 70, currency: 'USD', enabled: true, index: 0, attributes: {taxRateExternalID: 'tax_default'}},
+                        },
+                    },
+                });
+                expect(Object.keys(result?.newDist.rates ?? {})).toEqual(['newB', 'newA']);
+            });
 
-                const cloned = result?.newDist;
-                if (!cloned) {
-                    throw new Error('Expected cloned distance unit');
-                }
-                // Iteration order: the rebound default should still be first, before the No-Index rate.
-                const orderedKeys = Object.keys(cloned.rates);
-                expect(orderedKeys).toEqual(['newRate', 'rateB', 'rateC']);
-
-                // Sanity-check that getDefaultMileageRate's selection (enabled, sorted by index ?? 0,
-                // first) lands on the rebound default and not on No-Index Rate.
-                const pickedDefault = Object.values(cloned.rates)
-                    .filter((rate) => rate.enabled !== false)
-                    .sort((a, b) => (a.index ?? CONST.DEFAULT_NUMBER_ID) - (b.index ?? CONST.DEFAULT_NUMBER_ID))
-                    .at(0);
-                expect(pickedDefault?.customUnitRateID).toBe('newRate');
-                expect(pickedDefault?.name).toBe('Default Rate');
+            it('waits for Auth for a rate the map leaves out', () => {
+                // Given a source rate absent from the client ID map.
+                const sourceUnit = {
+                    customUnitID: 'srcPerDiem',
+                    name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                    enabled: true,
+                    rates: {
+                        rateA: {customUnitRateID: 'rateA', name: 'Paris', rate: 5000, currency: 'EUR', enabled: true},
+                    },
+                };
+                const policyWithRates: Policy = {
+                    ...createRandomPolicy(0),
+                    customUnits: {[sourceUnit.customUnitID]: sourceUnit},
+                };
+                // When the per diem unit is duplicated with an incomplete map.
+                const result = getCustomUnitsForDuplication(policyWithRates, false, true, {
+                    distanceCustomUnitID: 'newDist',
+                    perDiemCustomUnitID: 'newPerDiem',
+                    rateIDsBySourceRateID: {},
+                });
+                // Then the source identity cannot leak into the duplicate while Auth assigns a new ID.
+                expect(result?.newPerDiem.rates).toEqual({});
             });
         });
         describe('getRateValueWithDecimals', () => {
@@ -2865,7 +2838,7 @@ describe('PolicyUtils', () => {
                         ownerAccountID: employeeAccountID,
                         type: CONST.REPORT.TYPE.EXPENSE,
                     };
-                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined)).toBe(ownerAccountID);
+                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined, personalDetailsByLogins)).toBe(ownerAccountID);
                 });
                 it('should return the policy approver/owner if the policy use the optional workflow', () => {
                     const policy: Policy = {
@@ -2880,7 +2853,7 @@ describe('PolicyUtils', () => {
                         ownerAccountID: employeeAccountID,
                         type: CONST.REPORT.TYPE.EXPENSE,
                     };
-                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined)).toBe(ownerAccountID);
+                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined, personalDetailsByLogins)).toBe(ownerAccountID);
                 });
                 it('should return the employee submitsTo if the policy use the advance workflow', () => {
                     const policy: Policy = {
@@ -2896,7 +2869,7 @@ describe('PolicyUtils', () => {
                         ownerAccountID: employeeAccountID,
                         type: CONST.REPORT.TYPE.EXPENSE,
                     };
-                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined)).toBe(adminAccountID);
+                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined, personalDetailsByLogins)).toBe(adminAccountID);
                 });
             });
             describe('Has category/tag approver', () => {
@@ -2930,7 +2903,7 @@ describe('PolicyUtils', () => {
                         [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction2.transactionID}`]: transaction2,
                     };
                     await Onyx.multiSet({...transactionData});
-                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined)).toBe(categoryApprover1AccountID);
+                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined, personalDetailsByLogins)).toBe(categoryApprover1AccountID);
                 });
                 it('should return default approver if rule approver is submitter and prevent self approval is enabled', async () => {
                     const policy: Policy = {
@@ -2956,7 +2929,7 @@ describe('PolicyUtils', () => {
                     };
 
                     await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
-                    expect(getSubmitToAccountID(policy, expenseReport, categoryApprover1Email, undefined)).toBe(adminAccountID);
+                    expect(getSubmitToAccountID(policy, expenseReport, categoryApprover1Email, undefined, personalDetailsByLogins)).toBe(adminAccountID);
                 });
                 it('should return the category approver of the first transaction sorted by created if we have many transaction categories match with the category approver rule', async () => {
                     const policy: Policy = {
@@ -2990,7 +2963,7 @@ describe('PolicyUtils', () => {
                         [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction2.transactionID}`]: transaction2,
                     };
                     await Onyx.multiSet({...transactionData});
-                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined)).toBe(categoryApprover2AccountID);
+                    expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined, personalDetailsByLogins)).toBe(categoryApprover2AccountID);
                 });
                 it('should return the first rule approver who is not the current submitter', async () => {
                     const policy: Policy = {
@@ -3038,7 +3011,7 @@ describe('PolicyUtils', () => {
                     };
                     await Onyx.multiSet({...transactionData});
 
-                    expect(getSubmitToAccountID(policy, expenseReport, categoryApprover1Email, undefined)).toBe(tagApprover1AccountID);
+                    expect(getSubmitToAccountID(policy, expenseReport, categoryApprover1Email, undefined, personalDetailsByLogins)).toBe(tagApprover1AccountID);
                 });
                 describe('Has no transaction match with the category approver rule', () => {
                     it('should return the first tag approver if has any transaction tag match with with the tag approver rule ', async () => {
@@ -3075,7 +3048,7 @@ describe('PolicyUtils', () => {
                             [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction2.transactionID}`]: transaction2,
                         };
                         await Onyx.multiSet({...transactionData});
-                        expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined)).toBe(tagApprover1AccountID);
+                        expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined, personalDetailsByLogins)).toBe(tagApprover1AccountID);
                     });
                     it('should return the tag approver of the first transaction sorted by created if we have many transaction tags match with the tag approver rule', async () => {
                         const policy: Policy = {
@@ -3111,7 +3084,7 @@ describe('PolicyUtils', () => {
                             [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction2.transactionID}`]: transaction2,
                         };
                         await Onyx.multiSet({...transactionData});
-                        expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined)).toBe(tagApprover2AccountID);
+                        expect(getSubmitToAccountID(policy, expenseReport, employeeEmail, undefined, personalDetailsByLogins)).toBe(tagApprover2AccountID);
                     });
                 });
             });
@@ -3188,6 +3161,91 @@ describe('PolicyUtils', () => {
                     type: CONST.REPORT.TYPE.EXPENSE,
                 };
                 expect(getSubmitReportManagerAccountID(policy, expenseReport, employeeEmail, undefined, personalDetailsByLogins)).toBeUndefined();
+            });
+        });
+
+        describe('isSubmittingToSelf', () => {
+            it('should return true if the owner submits to themselves in the advanced workflow', () => {
+                // Given an advanced workflow policy where the employee submits to themselves
+                const policy: Policy = {
+                    ...createRandomPolicy(0),
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    employeeList: {
+                        [employeeEmail]: {
+                            email: employeeEmail,
+                            submitsTo: employeeEmail,
+                        },
+                    },
+                };
+                const expenseReport: Report = {
+                    ...createRandomReport(0, undefined),
+                    ownerAccountID: employeeAccountID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                };
+
+                // When checking whether the employee's report is submitted to self
+                // Then it should be true because the submit-to email is the owner's login
+                expect(isSubmittingToSelf(policy, expenseReport, employeeEmail, undefined)).toBe(true);
+            });
+
+            it('should return true if the owner is the default approver in the basic workflow', () => {
+                // Given a basic workflow policy where the report owner is the policy approver
+                const policy: Policy = {
+                    ...createRandomPolicy(0),
+                    type: CONST.POLICY.TYPE.TEAM,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    approver: adminEmail,
+                    owner: adminEmail,
+                };
+                const expenseReport: Report = {
+                    ...createRandomReport(0, undefined),
+                    ownerAccountID: adminAccountID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                };
+
+                // When checking whether the admin's report is submitted to self
+                // Then it should be true because the default approver is the owner
+                expect(isSubmittingToSelf(policy, expenseReport, adminEmail, undefined)).toBe(true);
+            });
+
+            it('should return false if the owner submits to someone else', () => {
+                // Given an advanced workflow policy where the employee submits to the admin
+                const policy: Policy = {
+                    ...createRandomPolicy(0),
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    employeeList,
+                };
+                const expenseReport: Report = {
+                    ...createRandomReport(0, undefined),
+                    ownerAccountID: employeeAccountID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                };
+
+                // When checking whether the employee's report is submitted to self
+                // Then it should be false because the report is submitted to the admin
+                expect(isSubmittingToSelf(policy, expenseReport, employeeEmail, undefined)).toBe(false);
+            });
+
+            it('should return false if the owner login is missing', () => {
+                // Given a policy with no approver and no owner, so the submit-to email resolves to an empty string
+                const policy: Policy = {
+                    ...createRandomPolicy(0),
+                    type: CONST.POLICY.TYPE.TEAM,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    approver: undefined,
+                    owner: '',
+                };
+                const expenseReport: Report = {
+                    ...createRandomReport(0, undefined),
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                };
+
+                // When checking with an empty or undefined owner login
+                // Then it should be false because an unresolved owner can't be submitting to self, even when both values are empty
+                expect(isSubmittingToSelf(policy, expenseReport, '', undefined)).toBe(false);
+                expect(isSubmittingToSelf(policy, expenseReport, undefined, undefined)).toBe(false);
             });
         });
 
@@ -3531,6 +3589,23 @@ describe('PolicyUtils', () => {
 
                 it('ignores rules belonging to another workspace', () => {
                     expect(getForwardsToFromRules({...policy, id: 'OTHER_POLICY'}, {submitterEmail: employeeEmail, reportTotal: -5000}, rulesCollection)).toBeUndefined();
+                });
+
+                it.each([
+                    ['the lowest key inserted last', false],
+                    ['the lowest key inserted first', true],
+                ])('picks the matching rule with the lowest key, with %s', (_description, isLowestKeyFirst) => {
+                    // Given two submit rules that both cover the employee, inserted in either order so neither "first match" nor "last match" can pass, with IDs that sort differently as strings than as numbers
+                    const competingSubmitRule: ApprovalWorkflowRule = {...submitRule, actions: {'1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: approverEmail}}};
+                    const lowestKeyEntry = [`${ONYXKEYS.COLLECTION.RULE}10`, buildRule(submitRule)] as const;
+                    const higherKeyEntry = [`${ONYXKEYS.COLLECTION.RULE}9`, buildRule(competingSubmitRule)] as const;
+                    const rulesWithTie: OnyxCollection<Rule> = Object.fromEntries(isLowestKeyFirst ? [lowestKeyEntry, higherKeyEntry] : [higherKeyEntry, lowestKeyEntry]);
+
+                    // When resolving where the employee's report is submitted to
+                    const result = getForwardsToFromRules(policy, {submitterEmail: employeeEmail, reportTotal: -5000}, rulesWithTie);
+
+                    // Then the rule under the lexicographically lowest key wins, so the pick stays stable across evaluations
+                    expect(result).toEqual({forwardsTo: adminEmail});
                 });
             });
 
@@ -4069,6 +4144,15 @@ describe('PolicyUtils', () => {
         });
 
         describe('findPolicyTagAtLevel', () => {
+            it.each([undefined, null])('finds no selected tag in missing tags: %p', (tags) => {
+                // Given a rule retaining a tag from a list with an omitted map.
+                // When resolving that selected value for display.
+                const result = findPolicyTagAtLevel(tags, 'Previous selection', 'Parent');
+
+                // Then there is no matching policy tag rather than a render error.
+                expect(result).toBeUndefined();
+            });
+
             // Dependent tag lists key their tags by the full tag path, so the tag name alone is never a record key
             const dependentLevelTags: PolicyTags = {
                 'California:100:North:20': {name: '20', enabled: true, rules: {parentTagsFilter: '^California\\:100\\:North$'}},
@@ -6999,6 +7083,13 @@ describe('PolicyUtils', () => {
         });
 
         describe('hasConfiguredRules', () => {
+            it.each(['maxExpenseAmountNoReceipt', 'maxExpenseAmountNoItemizedReceipt'] as const)('treats $0 %s as a configured receipt rule', (field) => {
+                // Given an explicit zero limit enables a receipt requirement.
+                // When no other rules can complete the Getting started task.
+                const hasRules = hasConfiguredRules(createMock<Policy>({[field]: 0}), undefined, false);
+                // Then the saved zero limit must not be mistaken for an unset rule.
+                expect(hasRules).toBe(true);
+            });
             it('returns false when policy is undefined', () => {
                 expect(hasConfiguredRules(undefined, undefined, false)).toBe(false);
             });
@@ -7418,6 +7509,65 @@ describe('PolicyUtils', () => {
                 });
             });
 
+            it('uses the Digits vendors when Digits and Business Central are both configured', () => {
+                // Given a workspace configured with both Business Central and Digits, whose list also has a vendor Digits sent without an ID
+                const policy = buildBusinessCentralPolicy();
+                policy.connections = createMock<Connections>({
+                    ...policy.connections,
+                    [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: {
+                        config: {isConfigured: true},
+                        data: {
+                            vendors: [
+                                {id: '{"issuer":"digits","id":"v-1"}', name: 'Digits vendor', roles: ['EntityVendorRole']},
+                                {id: '{"issuer":"digits","id":"v-2"}', name: 'Digits vendor without activity', roles: []},
+                                {id: '', name: 'Digits vendor without ID', roles: ['EntityVendorRole']},
+                            ],
+                        },
+                    },
+                });
+
+                // When resolving the vendor source without the vendorMatching beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+
+                // Then Digits is the source, so the vendor field never shows the beta-gated Business Central list,
+                // and every Digits vendor with an ID can be picked, including one without ledger activity yet
+                expect(isVendorFeatureAvailable).toBe(true);
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.DIGITS);
+                expect(getMatchingVendors(policy).map((vendor) => vendor.id)).toEqual(['{"issuer":"digits","id":"v-1"}', '{"issuer":"digits","id":"v-2"}']);
+            });
+
+            it('treats the Digits vendor list as loaded only once a sync saves it, even when it is empty', () => {
+                // Given configured Digits workspaces before the first sync and after a sync that found no vendors
+                const policyBeforeSync = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.DIGITS]: {config: {isConfigured: true}, data: {}}})});
+                const policyAfterSync = createMock<Policy>({
+                    connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.DIGITS]: {config: {isConfigured: true}, data: {vendors: []}}}),
+                });
+
+                // When checking whether each vendor list has loaded
+                const isLoadedBeforeSync = isMatchingVendorListLoaded(policyBeforeSync);
+                const isLoadedAfterSync = isMatchingVendorListLoaded(policyAfterSync);
+
+                // Then only the synced list counts as loaded, so a vendor saved on an expense isn't flagged as inactive
+                // while the list is still on its way
+                expect(isLoadedBeforeSync).toBe(false);
+                expect(isLoadedAfterSync).toBe(true);
+            });
+
+            it('uses the Digits empty state when the synced list has no vendors', () => {
+                // Given a configured Digits workspace whose synced vendor list is empty
+                const translate = TestHelper.translateLocal;
+                const policy = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.DIGITS]: {config: {isConfigured: true}, data: {vendors: []}}})});
+
+                // When the vendor picker asks for its empty state
+                const emptyState = getVendorEmptyState(policy, translate);
+
+                // Then it points the admin to Digits, where the vendors have to be added
+                expect(emptyState).toEqual({
+                    title: translate('workspace.common.noVendorsFound'),
+                    subtitle: translate('workspace.digits.noVendorsFoundDescription'),
+                });
+            });
+
             it('uses the Business Central empty state when the synced list has no vendors', () => {
                 const translate = TestHelper.translateLocal;
                 expect(getVendorEmptyState(buildBusinessCentralPolicy([]), translate)).toEqual({
@@ -7564,6 +7714,18 @@ describe('PolicyUtils', () => {
                 // Then the list is empty, so the picker shows its empty state
                 expect(getDigitsVendors(policy)).toEqual([]);
             });
+
+            it('still names a Digits vendor on a past expense after the connection stops being configured', () => {
+                // Given a Digits connection that is no longer configured, but still has the vendor an expense was coded to
+                const vendors: DigitsVendor[] = [{id: '{"issuer":"digits","id":"v-1"}', name: 'Acme Supplies', roles: ['EntityVendorRole']}];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {digits: {config: {isConfigured: false}, data: {vendors}}}});
+
+                // When the expense shows its vendor
+                const vendorName = getVendorDisplayName(policy, {externalID: '{"issuer":"digits","id":"v-1"}', wasManuallySet: true});
+
+                // Then it shows the Digits vendor name instead of the raw Digits ID
+                expect(vendorName).toBe('Acme Supplies');
+            });
         });
 
         describe('Certinia vendors', () => {
@@ -7585,16 +7747,16 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-            it('requires a configured FFA connection and the matching beta', () => {
+            it('requires a configured FFA connection and works without the matching beta', () => {
                 // Given a workspace configured with Certinia FFA
                 const policy = buildCertiniaPolicy(vendors);
 
                 // When checking vendor matching availability
 
-                // Then matching is active, but the feature requires the vendor matching beta
+                // Then matching is active and available regardless of the vendor matching beta
                 expect(isCertiniaVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(isCertiniaVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -8216,6 +8378,25 @@ describe('PolicyUtils', () => {
                 const isVendorFeatureAvailableWithoutBeta = hasVendorFeature(policy, false);
 
                 // Then only a configured connection enables Zoho Books vendor matching, because Zoho Books is GA and needs no beta
+                expect(isVendorFeatureAvailableWithBeta).toBe(expected);
+                expect(isVendorFeatureAvailableWithoutBeta).toBe(expected);
+            });
+
+            it.each([
+                {name: 'configured connection', connection: {config: {isConfigured: true}}, expected: true},
+                {name: 'unconfigured connection', connection: {config: {isConfigured: false}}, expected: false},
+                {name: 'missing configuration flag', connection: {config: {}}, expected: false},
+                {name: 'missing configuration', connection: {}, expected: false},
+                {name: 'missing connection', connection: undefined, expected: false},
+            ])('checks Digits vendor matching for $name independently of the beta', ({connection, expected}) => {
+                // Given a Digits workspace whose connection may not be ready for vendor matching
+                const policy = createMock<Policy>({connections: {[CONST.POLICY.CONNECTIONS.NAME.DIGITS]: connection}});
+
+                // When checking availability with and without beta enrollment
+                const isVendorFeatureAvailableWithBeta = hasVendorFeature(policy, true);
+                const isVendorFeatureAvailableWithoutBeta = hasVendorFeature(policy, false);
+
+                // Then only a configured connection enables Digits vendor matching, because Digits vendor matching is GA and needs no beta
                 expect(isVendorFeatureAvailableWithBeta).toBe(expected);
                 expect(isVendorFeatureAvailableWithoutBeta).toBe(expected);
             });
@@ -9258,6 +9439,29 @@ describe('PolicyUtils', () => {
 
                 // Then it's the Zoho Books export default vendor, which unmatched expenses fall back to
                 expect(defaultVendorID).toBe('zoho_books_vendor_1');
+            });
+
+            it('resolves Digits default vendor', () => {
+                // Given a configured Digits workspace with a default company card vendor
+                const policy = createMock<Policy>({
+                    id: '1',
+                    connections: createMock<Connections>({
+                        [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: {
+                            config: {
+                                isConfigured: true,
+                                export: {
+                                    defaultVendorID: '{"issuer":"digits","id":"v-1"}',
+                                },
+                            },
+                        },
+                    }),
+                });
+
+                // When resolving the default vendor for the active vendor matching integration
+                const defaultVendorID = getDefaultVendorID(policy);
+
+                // Then it's the Digits export default vendor, which unmatched expenses fall back to
+                expect(defaultVendorID).toBe('{"issuer":"digits","id":"v-1"}');
             });
 
             it('resolves Business Central default vendor', () => {

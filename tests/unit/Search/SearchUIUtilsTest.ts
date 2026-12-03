@@ -18,7 +18,17 @@ import type {
 } from '@components/Search/SearchList/ListItem/types';
 import {GROUP_ITEM_TYPES} from '@components/Search/SearchList/ListItem/types';
 import {getExpenseHeaders} from '@components/Search/SearchTableHeader';
-import type {ASTNode, SearchColumnType, SearchDatePreset, SearchFilterKey, SearchQueryJSON, SelectedReports, SelectedTransactionInfo, SortOrder} from '@components/Search/types';
+import type {
+    ASTNode,
+    SearchColumnType,
+    SearchCustomColumnIds,
+    SearchDatePreset,
+    SearchFilterKey,
+    SearchQueryJSON,
+    SelectedReports,
+    SelectedTransactionInfo,
+    SortOrder,
+} from '@components/Search/types';
 import type {ListItem} from '@components/SelectionList/types';
 
 import type interceptAnonymousUser from '@libs/interceptAnonymousUser';
@@ -36,6 +46,7 @@ import type {CardFeedForDisplay} from '@src/libs/CardFeedUtils';
 import {getCardDescriptionForSearchTable} from '@src/libs/CardUtils';
 import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
+import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import {findSelfDMReportID} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
 import {savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@src/libs/SearchKeyUtils';
@@ -1212,6 +1223,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         canApprove: false,
         canSubmit: true,
         canChangeApprover: false,
+        canReject: false,
         chatReportID: '1706144653204915',
         created: '2024-12-21 13:05:20',
         currency: 'USD',
@@ -1348,6 +1360,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         canApprove: true,
         canSubmit: false,
         canChangeApprover: true,
+        canReject: true,
         chatReportID: '1706144653204915',
         created: '2024-12-21 13:05:20',
         submitted: '2024-12-21 13:05:20',
@@ -1553,6 +1566,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         keyForList: '99999',
         from: {
             accountID: 18439984,
@@ -1720,6 +1734,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         chatReportID: '1706144653204915',
         created: '2024-12-21 13:05:20',
         exported: '',
@@ -2497,7 +2512,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -2543,6 +2558,107 @@ describe('SearchUIUtils', () => {
                 0,
             );
             expect(action).toStrictEqual(CONST.SEARCH.ACTION_TYPES.SUBMIT);
+        });
+
+        test.each([
+            ['open', CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN],
+            ['processing', CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.SUBMITTED],
+        ])(
+            'Should offer neither `Approve` nor `Submit` when the report is %s on a Control workspace that prevents self approval when the owner submits to themselves',
+            (_, stateNum, statusNum) => {
+                // Given a Control workspace that prevents self approval, where the owner's submit-to route is the owner
+                const controlPolicyID = 'controlSelfApprovalPolicy';
+                const controlReportID = '6520936998330987';
+                const localSearchResults = {
+                    ...searchResults.data,
+                    [`policy_${controlPolicyID}`]: {
+                        ...policy,
+                        id: controlPolicyID,
+                        type: CONST.POLICY.TYPE.CORPORATE,
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        preventSelfApproval: true,
+                        employeeList: {
+                            [adminEmail]: {
+                                email: adminEmail,
+                                role: CONST.POLICY.ROLE.ADMIN,
+                                submitsTo: adminEmail,
+                            },
+                        },
+                    },
+                    [`report_${controlReportID}`]: {
+                        ...report1,
+                        reportID: controlReportID,
+                        policyID: controlPolicyID,
+                        ownerAccountID: adminAccountID,
+                        managerID: adminAccountID,
+                        stateNum,
+                        statusNum,
+                    },
+                    [`transactions_${transactionID}`]: {
+                        ...searchResults.data[`transactions_${transactionID}`],
+                        reportID: controlReportID,
+                    },
+                };
+
+                // When the owner views the report's actions
+                const actions = SearchUIUtils.getActions(
+                    localSearchResults,
+                    {},
+                    `report_${controlReportID}`,
+                    CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                    adminEmail,
+                    adminAccountID,
+                    {},
+                    {},
+                    undefined,
+                );
+
+                // Then the owner can't approve or submit to themselves, since the workspace forbids self approval
+                expect(actions).not.toContain(CONST.SEARCH.ACTION_TYPES.APPROVE);
+                expect(actions).not.toContain(CONST.SEARCH.ACTION_TYPES.SUBMIT);
+            },
+        );
+
+        test('Should not return `Submit` action for a viewer who is not the owner on a Submit workspace that prevents self approval when the owner submits to themselves', () => {
+            // Given a Submit workspace that prevents self approval, whose default approver is the submitter, so the submitter's
+            // report routes back to the submitter
+            const submitPolicyID = 'submitSelfApprovalPolicy';
+            const submitReportID = '6520936998330988';
+            const localSearchResults = {
+                ...searchResults.data,
+                [`policy_${submitPolicyID}`]: {
+                    ...policy,
+                    id: submitPolicyID,
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    approver: submitterEmail,
+                    preventSelfApproval: true,
+                    employeeList: {
+                        [submitterEmail]: {
+                            email: submitterEmail,
+                            role: CONST.POLICY.ROLE.USER,
+                            submitsTo: submitterEmail,
+                        },
+                    },
+                },
+                [`report_${submitReportID}`]: {
+                    ...report1,
+                    reportID: submitReportID,
+                    policyID: submitPolicyID,
+                    ownerAccountID: submitterAccountID,
+                    managerID: submitterAccountID,
+                },
+                [`transactions_${transactionID}`]: {
+                    ...searchResults.data[`transactions_${transactionID}`],
+                    reportID: submitReportID,
+                },
+            };
+
+            // When an admin who doesn't own the report views its actions
+            const actions = SearchUIUtils.getActions(localSearchResults, {}, `report_${submitReportID}`, CONST.SEARCH.SEARCH_KEYS.EXPENSES, adminEmail, adminAccountID, {}, {}, undefined);
+
+            // Then Submit is not offered, since submitting on the owner's behalf would send the report to the owner to approve
+            expect(actions).not.toContain(CONST.SEARCH.ACTION_TYPES.SUBMIT);
         });
 
         test('Should return `View` action for transaction on policy with delayed submission and with violations when current user is submitter and the expense was submitted', async () => {
@@ -2922,7 +3038,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -2942,7 +3058,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -2963,7 +3079,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -2984,13 +3100,66 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: {},
             });
             expect(filteredReportActions).toStrictEqual(reportActionListItems);
             expect(allReportActionsLength).toBe(6);
+        });
+
+        it('should not check the visibility of created and closed actions, which chat search never lists', () => {
+            // Given a chat in the search results whose actions are a created action and a closed action, which the action type checks already leave out
+            const chatReportID = 'createdAndClosedReportID';
+            const createdAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                reportActionID: 'createdActionID',
+                reportID: chatReportID,
+                created: '2025-01-01 00:00:00',
+                message: [{type: 'TEXT', style: 'normal', text: 'created'}],
+                originalMessage: {},
+            } as OnyxTypes.ReportAction;
+            const closedAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CLOSED,
+                reportActionID: 'closedActionID',
+                reportID: chatReportID,
+                created: '2025-01-01 00:00:01',
+                message: [{type: 'TEXT', style: 'normal', text: 'closed'}],
+                originalMessage: {},
+            } as OnyxTypes.ReportAction;
+            const data: OnyxTypes.SearchResults['data'] = {
+                ...searchResults.data,
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`]: {
+                    [createdAction.reportActionID]: createdAction,
+                    [closedAction.reportActionID]: closedAction,
+                },
+            };
+            const isReportActionVisibleSpy = jest.spyOn(ReportActionsUtils, 'isReportActionVisible');
+
+            // When the CHAT sections are built, which checks every action in the search results
+            const [sections] = SearchUIUtils.getSections({
+                dateFnsLocale: undefined,
+                type: CONST.SEARCH.DATA_TYPES.CHAT,
+                data,
+                currentAccountID: 2074551,
+                currentUserEmail: '',
+                translate: translateLocal,
+                formatPhoneNumber,
+                bankAccountList: {},
+                approvalRulesByPolicyID: undefined,
+                conciergeReportID: undefined,
+                convertToDisplayString,
+                reportAttributesDerivedValue: {},
+            });
+
+            // Then neither action is listed or reaches the visibility check, because the action type alone already leaves them out
+            const checkedActionIDs = isReportActionVisibleSpy.mock.calls.map(([action]) => action?.reportActionID);
+            const listedChatActions = sections.filter(SearchUIUtils.isReportActionListItemType).filter((item) => item.reportID === chatReportID);
+            expect(listedChatActions).toStrictEqual([]);
+            expect(checkedActionIDs).not.toContain(createdAction.reportActionID);
+            expect(checkedActionIDs).not.toContain(closedAction.reportActionID);
+            isReportActionVisibleSpy.mockRestore();
         });
 
         it('should hide a MARKED_REIMBURSED action that has a sibling PAY action in the Search snapshot when the report is not loaded into Onyx', () => {
@@ -3030,7 +3199,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: {},
@@ -3044,47 +3213,6 @@ describe('SearchUIUtils', () => {
             expect(snapshotReportActionIDs).toStrictEqual([payAction.reportActionID]);
         });
 
-        it('should show a NewDot REIMBURSED action on an invoice that is only in the Search snapshot', () => {
-            // Given a CHAT search result whose invoice isn't loaded into Onyx, with a NewDot REIMBURSED action
-            const snapshotInvoiceID = 'snapshotOnlyInvoiceID';
-            const reimbursedAction = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
-                reportActionID: 'snapshotReimbursedActionID',
-                reportID: snapshotInvoiceID,
-                created: '2025-01-01 00:00:00',
-                message: [{type: 'TEXT', style: 'normal', text: 'paid this report'}],
-                originalMessage: {isNewDot: true},
-            } as OnyxTypes.ReportAction;
-            const data: OnyxTypes.SearchResults['data'] = {
-                ...searchResults.data,
-                [`${ONYXKEYS.COLLECTION.REPORT}${snapshotInvoiceID}`]: createMock<OnyxTypes.Report>({reportID: snapshotInvoiceID, type: CONST.REPORT.TYPE.INVOICE}),
-                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${snapshotInvoiceID}`]: {[reimbursedAction.reportActionID]: reimbursedAction},
-            };
-
-            // When the CHAT sections are built from the snapshot
-            const [sections] = SearchUIUtils.getSections({
-                dateFnsLocale: undefined,
-                type: CONST.SEARCH.DATA_TYPES.CHAT,
-                data,
-                currentAccountID: 2074551,
-                currentUserEmail: '',
-                translate: translateLocal,
-                formatPhoneNumber,
-                bankAccountList: {},
-                rules: undefined,
-                conciergeReportID: undefined,
-                convertToDisplayString,
-                reportAttributesDerivedValue: {},
-            });
-
-            // Then the payment action is listed, because the snapshot shows the report is an invoice, and invoices have no IOU PAY action for this payment
-            const snapshotReportActionIDs = sections
-                .filter(SearchUIUtils.isReportActionListItemType)
-                .filter((item) => item.reportID === snapshotInvoiceID)
-                .map((item) => item.reportActionID);
-            expect(snapshotReportActionIDs).toStrictEqual([reimbursedAction.reportActionID]);
-        });
-
         it('should return getTransactionsSections result when groupBy is undefined', () => {
             expect(
                 SearchUIUtils.getSections({
@@ -3096,7 +3224,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3125,13 +3253,13 @@ describe('SearchUIUtils', () => {
                 childReportID: reportID3,
             } as OnyxTypes.ReportAction;
 
-            const getChatSections = (reportType: string) =>
+            const getChatSections = (reportType: string, isHiddenForBillReceiver?: boolean) =>
                 SearchUIUtils.getSections({
                     dateFnsLocale: undefined,
                     type: CONST.SEARCH.DATA_TYPES.CHAT,
                     data: {
                         ...searchResults.data,
-                        [`${ONYXKEYS.COLLECTION.REPORT}${reportID3}`]: {...searchResults.data[`${ONYXKEYS.COLLECTION.REPORT}${reportID3}`], type: reportType},
+                        [`${ONYXKEYS.COLLECTION.REPORT}${reportID3}`]: {...searchResults.data[`${ONYXKEYS.COLLECTION.REPORT}${reportID3}`], type: reportType, isHiddenForBillReceiver},
                         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID3}`]: {[billComment.reportActionID]: billComment},
                         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID2}`]: {[billPreview.reportActionID]: billPreview},
                     },
@@ -3140,7 +3268,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3149,7 +3277,7 @@ describe('SearchUIUtils', () => {
             it('should leave out comments on a bill and previews that link to a bill', () => {
                 // Given a chat search whose snapshot holds a comment on a bill and a preview of the bill in another chat
                 // When the chat sections are built
-                const [sections] = getChatSections(CONST.REPORT.UNSUPPORTED_TYPE.BILL);
+                const [sections] = getChatSections(CONST.REPORT.TYPE.BILL);
 
                 // Then neither action is listed, because bills stay out of Search until Search supports paying bills
                 const reportActionIDs = sections.filter(SearchUIUtils.isReportActionListItemType).map((item) => item.reportActionID);
@@ -3158,12 +3286,35 @@ describe('SearchUIUtils', () => {
                 expect(reportActionIDs.length).toBeGreaterThan(0);
             });
 
+            it('should leave out comments on an invoice that the bill receiver pays through its bill, and previews that link to it', () => {
+                // Given a chat search whose snapshot holds an invoice that Auth hides from the bill receiver, and that invoice isn't in Onyx
+                // When the chat sections are built
+                const [sections] = getChatSections(CONST.REPORT.TYPE.INVOICE, true);
+
+                // Then neither the comment on the invoice nor its preview is listed, because the bill receiver sees only the bill
+                const reportActionIDs = sections.filter(SearchUIUtils.isReportActionListItemType).map((item) => item.reportActionID);
+                expect(reportActionIDs).not.toContain(billComment.reportActionID);
+                expect(reportActionIDs).not.toContain(billPreview.reportActionID);
+                expect(reportActionIDs.length).toBeGreaterThan(0);
+            });
+
+            it('should list comments on an invoice and its previews when the invoice is not hidden', () => {
+                // Given a chat search whose snapshot holds an invoice that the user can see
+                // When the chat sections are built
+                const [sections] = getChatSections(CONST.REPORT.TYPE.INVOICE, false);
+
+                // Then the comment on the invoice and its preview are listed
+                const reportActionIDs = sections.filter(SearchUIUtils.isReportActionListItemType).map((item) => item.reportActionID);
+                expect(reportActionIDs).toContain(billComment.reportActionID);
+                expect(reportActionIDs).toContain(billPreview.reportActionID);
+            });
+
             it('should still count the bill actions for paging', () => {
                 // Given the same actions on an expense report, which Search lists
                 const [, expenseReportCount] = getChatSections(CONST.REPORT.TYPE.EXPENSE);
 
                 // When the report is a bill instead
-                const [, billCount] = getChatSections(CONST.REPORT.UNSUPPORTED_TYPE.BILL);
+                const [, billCount] = getChatSections(CONST.REPORT.TYPE.BILL);
 
                 // Then the count stays the same, because paging compares it with the server offset, which counts every action
                 expect(billCount).toBe(expenseReportCount);
@@ -3194,7 +3345,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3235,7 +3386,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3273,7 +3424,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3326,7 +3477,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3397,7 +3548,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     queryJSON,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -3426,7 +3577,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3456,7 +3607,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3486,7 +3637,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3529,7 +3680,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3550,7 +3701,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3596,7 +3747,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3645,7 +3796,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3666,7 +3817,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3706,7 +3857,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3728,7 +3879,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3775,7 +3926,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3827,7 +3978,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: {},
@@ -3841,7 +3992,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: {},
@@ -3868,7 +4019,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.FROM,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -3889,7 +4040,7 @@ describe('SearchUIUtils', () => {
                 translate: translateWithHiddenMarker,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
                 conciergeReportID: undefined,
                 convertToDisplayString,
@@ -3918,7 +4069,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CARD,
                     cardFeeds: mockCardFeeds,
                     conciergeReportID: undefined,
@@ -4014,7 +4165,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CARD,
                     cardFeeds,
                     cardList,
@@ -4047,7 +4198,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4077,7 +4228,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4100,7 +4251,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4136,7 +4287,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4181,7 +4332,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 groupBy: CONST.SEARCH.GROUP_BY.DAY,
                 conciergeReportID: undefined,
                 convertToDisplayString,
@@ -4244,7 +4395,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4284,7 +4435,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4335,7 +4486,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 groupBy,
                 conciergeReportID: undefined,
                 convertToDisplayString,
@@ -4423,7 +4574,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4461,7 +4612,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4473,6 +4624,70 @@ describe('SearchUIUtils', () => {
             expect(result).toHaveLength(2);
             expect(result.some((item) => item.formattedMonth === 'January 2026')).toBe(true);
             expect(result.some((item) => item.formattedMonth === 'June 2026')).toBe(true);
+        });
+
+        it('should skip a month group outside 1-12', () => {
+            // Given a month 13 group, which would otherwise get a "January 2027" label and no query to open
+            const dataWithInvalidMonth: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}2026_1` as const]: {year: 2026, month: 1, count: 2, currency: 'USD', total: 50},
+                [`${CONST.SEARCH.GROUP_PREFIX}2026_13` as const]: {year: 2026, month: 13, count: 1, currency: 'USD', total: 25},
+            };
+
+            // When the month sections are built
+            const [result] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data: dataWithInvalidMonth,
+                    currentAccountID: 2074551,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.MONTH,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: {},
+                }),
+                SearchUIUtils.isTransactionMonthGroupListItemType,
+            );
+
+            // Then only the real month gets a section, the same way week skips a group it can't place
+            expect(result.map((item) => item.keyForList)).toEqual([`${CONST.SEARCH.GROUP_PREFIX}2026_1`]);
+        });
+
+        it('should skip a quarter group outside 1-4', () => {
+            // Given a quarter 5 group, which would otherwise get a rolled-over label and no query to open
+            const dataWithInvalidQuarter: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}2026_1` as const]: {year: 2026, quarter: 1, count: 2, currency: 'USD', total: 50},
+                [`${CONST.SEARCH.GROUP_PREFIX}2026_5` as const]: {year: 2026, quarter: 5, count: 1, currency: 'USD', total: 25},
+            };
+
+            // When the quarter sections are built
+            const [result] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data: dataWithInvalidQuarter,
+                    currentAccountID: 2074551,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: {},
+                }),
+                SearchUIUtils.isTransactionQuarterGroupListItemType,
+            );
+
+            // Then only the real quarter gets a section
+            expect(result.map((item) => item.keyForList)).toEqual([`${CONST.SEARCH.GROUP_PREFIX}2026_1`]);
         });
 
         it('should leave the year out of short labels when every month falls in the same year', () => {
@@ -4494,7 +4709,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4527,7 +4742,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4563,7 +4778,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4588,7 +4803,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4677,7 +4892,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4713,7 +4928,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4738,7 +4953,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4772,7 +4987,7 @@ describe('SearchUIUtils', () => {
         it('should apply date filter when expanding year group', () => {
             // Test that adjustTimeRangeToDateFilters correctly applies a date filter
             // when expanding a year group (e.g., date >= 2025-12-01)
-            const yearDateRange = DateUtils.getYearDateRange(2025);
+            const yearDateRange = {start: '2025-01-01', end: '2025-12-31'};
             const dateFilter = {
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                 filters: [
@@ -4794,7 +5009,7 @@ describe('SearchUIUtils', () => {
 
         it('should apply date filter with both start and end limits when expanding year group', () => {
             // Test that adjustTimeRangeToDateFilters correctly applies both start and end date filters
-            const yearDateRange = DateUtils.getYearDateRange(2025);
+            const yearDateRange = {start: '2025-01-01', end: '2025-12-31'};
             const dateFilter = {
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                 filters: [
@@ -4818,7 +5033,7 @@ describe('SearchUIUtils', () => {
         });
 
         it('should return original time range when no date filter is provided', () => {
-            const yearDateRange = DateUtils.getYearDateRange(2025);
+            const yearDateRange = {start: '2025-01-01', end: '2025-12-31'};
 
             const result = SearchUIUtils.adjustTimeRangeToDateFilters(yearDateRange, undefined);
 
@@ -4830,7 +5045,7 @@ describe('SearchUIUtils', () => {
         it('should apply date filter when expanding month group', () => {
             // Test that adjustTimeRangeToDateFilters correctly applies a date filter
             // when expanding a month group (e.g., date >= 2025-12-15)
-            const monthDateRange = DateUtils.getMonthDateRange(2025, 12);
+            const monthDateRange = {start: '2025-12-01', end: '2025-12-31'};
             const dateFilter = {
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                 filters: [
@@ -4852,7 +5067,7 @@ describe('SearchUIUtils', () => {
 
         it('should apply date filter with both start and end limits when expanding month group', () => {
             // Test that adjustTimeRangeToDateFilters correctly applies both start and end date filters
-            const monthDateRange = DateUtils.getMonthDateRange(2025, 6);
+            const monthDateRange = {start: '2025-06-01', end: '2025-06-30'};
             const dateFilter = {
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                 filters: [
@@ -4878,7 +5093,7 @@ describe('SearchUIUtils', () => {
         it('should apply date filter when expanding quarter group', () => {
             // Test that adjustTimeRangeToDateFilters correctly applies a date filter
             // when expanding a quarter group (e.g., date >= 2025-09-15)
-            const quarterDateRange = DateUtils.getQuarterDateRange(2025, 3);
+            const quarterDateRange = {start: '2025-07-01', end: '2025-09-30'};
             const dateFilter = {
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                 filters: [
@@ -4900,7 +5115,7 @@ describe('SearchUIUtils', () => {
 
         it('should apply date filter with both start and end limits when expanding quarter group', () => {
             // Test that adjustTimeRangeToDateFilters correctly applies both start and end date filters
-            const quarterDateRange = DateUtils.getQuarterDateRange(2025, 2);
+            const quarterDateRange = {start: '2025-04-01', end: '2025-06-30'};
             const dateFilter = {
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                 filters: [
@@ -4938,7 +5153,7 @@ describe('SearchUIUtils', () => {
             it('should intersect date preset with additional constraints instead of overwriting', () => {
                 // Test that when combining a date preset (EQUAL_TO) with additional constraints,
                 // we intersect the ranges (take max for start, min for end) rather than overwriting
-                const yearDateRange = DateUtils.getYearDateRange(2026);
+                const yearDateRange = {start: '2026-01-01', end: '2026-12-31'};
                 const dateFilter = {
                     key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                     filters: [
@@ -4965,7 +5180,7 @@ describe('SearchUIUtils', () => {
             it('should intersect date preset end limit with additional constraints', () => {
                 // Test that when combining a date preset with an end constraint,
                 // we take the minimum (earliest) end date to intersect ranges
-                const yearDateRange = DateUtils.getYearDateRange(2026);
+                const yearDateRange = {start: '2026-01-01', end: '2026-12-31'};
                 const dateFilter = {
                     key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                     filters: [
@@ -5039,7 +5254,7 @@ describe('SearchUIUtils', () => {
 
         it('should correctly intersect multiple date filters (GREATER_THAN and LOWER_THAN) when expanding quarter groups', () => {
             // This verifies that both date filters are respected when expanding quarter groups
-            const quarterDateRange = DateUtils.getQuarterDateRange(2026, 1);
+            const quarterDateRange = {start: '2026-01-01', end: '2026-03-31'};
             const dateFilter = {
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                 filters: [
@@ -5066,7 +5281,7 @@ describe('SearchUIUtils', () => {
 
         it('should correctly intersect GREATER_THAN and LOWER_THAN filters that narrow the range', () => {
             // Test case where both filters narrow down a quarter range
-            const quarterDateRange = DateUtils.getQuarterDateRange(2025, 4);
+            const quarterDateRange = {start: '2025-10-01', end: '2025-12-31'};
             const dateFilter = {
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                 filters: [
@@ -5093,7 +5308,7 @@ describe('SearchUIUtils', () => {
         it('should handle multiple date filter objects when multiple date filters exist in flatFilters', () => {
             // Test that adjustTimeRangeToDateFilters correctly merges and processes multiple date filter objects
             // This simulates the scenario where date>2025-12-02 and date<2026-02-02 are stored as separate filter objects
-            const quarterDateRange = DateUtils.getQuarterDateRange(2026, 1); // Q1 2026: 2026-01-01 to 2026-03-31
+            const quarterDateRange = {start: '2026-01-01', end: '2026-03-31'};
             const flatFilters = [
                 {
                     key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
@@ -5165,7 +5380,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5203,7 +5418,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5228,7 +5443,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5300,7 +5515,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5336,7 +5551,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5349,6 +5564,38 @@ describe('SearchUIUtils', () => {
             // Check that formatted week contains the start date
             expect(result.some((item) => item.formattedWeek.includes('Jan 25'))).toBe(true);
             expect(result.some((item) => item.formattedWeek.includes('Jun 15'))).toBe(true);
+        });
+
+        it('should skip a week group without a week', () => {
+            // Given a week-grouped snapshot where one group has an empty week
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}2026-01-25` as const]: {week: '2026-01-25', count: 2, currency: 'USD', total: 50},
+                [`${CONST.SEARCH.GROUP_PREFIX}empty` as const]: {week: '', count: 1, currency: 'USD', total: 25},
+            };
+
+            // When the week sections are built
+            const [result] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: 2074551,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.WEEK,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: {},
+                }),
+                SearchUIUtils.isTransactionWeekGroupListItemType,
+            );
+
+            // Then only the valid week is shown, because a week's dates are also its label and an empty week has none
+            expect(result.map((item) => item.week)).toEqual(['2026-01-25']);
         });
 
         it('should return isTransactionCategoryGroupListItemType false for non-category group items', () => {
@@ -5381,7 +5628,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -5447,7 +5694,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5495,7 +5742,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5532,7 +5779,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5574,7 +5821,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5604,7 +5851,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5641,7 +5888,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5677,7 +5924,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -5732,7 +5979,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -5786,7 +6033,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -5840,7 +6087,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -5915,7 +6162,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -5982,7 +6229,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6031,7 +6278,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6058,7 +6305,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6088,7 +6335,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6128,7 +6375,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6170,7 +6417,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6205,7 +6452,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6261,7 +6508,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -6341,7 +6588,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6414,7 +6661,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: '999',
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -6458,7 +6705,7 @@ describe('SearchUIUtils', () => {
                 translate: translateWithHiddenMarker,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -6483,7 +6730,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6556,7 +6803,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6616,7 +6863,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6675,7 +6922,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6736,7 +6983,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6798,7 +7045,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: '999',
                         convertToDisplayString,
                         reportAttributesDerivedValue: {},
@@ -6934,7 +7181,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: '999',
                         convertToDisplayString,
                         reportAttributesDerivedValue: {},
@@ -7018,7 +7265,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         convertToDisplayString,
                         reportAttributesDerivedValue: {},
@@ -7138,7 +7385,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         convertToDisplayString,
                         reportAttributesDerivedValue: {},
@@ -7292,7 +7539,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         ...options,
                         convertToDisplayString,
@@ -7830,6 +8077,33 @@ describe('SearchUIUtils', () => {
                     expect(item?.formattedFrom).toBe('Outsider');
                 });
 
+                it.each([false, true])('should resolve the default cardholder attendee with snapshot details present: %s', (hasSnapshotDetails) => {
+                    // Given an unreported card expense whose holder is known in Onyx but may be missing from the snapshot
+                    const outsiderAccountID = 555555;
+                    const outsiderCardList = createMock<OnyxTypes.CardList>({
+                        [deletedCardID]: {cardID: deletedCardID, accountID: outsiderAccountID},
+                    });
+                    const liveDetails = {accountID: outsiderAccountID, displayName: 'Live Cardholder', login: 'live@test.com'};
+                    const snapshotDetails = {accountID: outsiderAccountID, displayName: 'Snapshot Cardholder', login: 'snapshot@test.com'};
+                    const data = makeFilterTestData(
+                        {},
+                        {reportID: CONST.REPORT.UNREPORTED_REPORT_ID, cardID: deletedCardID, comment: {attendees: []}},
+                        {personalDetailsList: {...searchResults.data.personalDetailsList, ...(hasSnapshotDetails ? {[outsiderAccountID]: snapshotDetails} : {})}},
+                    );
+
+                    // When attendee tracking is enabled and the admin views the expense with live personal details available
+                    const [sections] = callGetTransactionsSections(data, {
+                        cardList: outsiderCardList,
+                        onyxPersonalDetailsList: {[outsiderAccountID]: liveDetails},
+                        isAttendeesEnabledForMovingPolicy: true,
+                    });
+
+                    // Then the cardholder remains visible as the default attendee, with snapshot details taking precedence
+                    const item = sections.find((s) => s.transactionID === filterTestTxID);
+                    const expectedDetails = hasSnapshotDetails ? snapshotDetails : liveDetails;
+                    expect(item?.comment?.attendees).toEqual([{email: expectedDetails.login, displayName: expectedDetails.displayName, avatarUrl: ''}]);
+                });
+
                 it('should leave From empty when the deleted expense card is not in the card list', () => {
                     // Given a deleted card expense whose card the viewer hasn't loaded
                     const data = makeFilterTestData({}, {reportID: CONST.REPORT.TRASH_REPORT_ID, cardID: deletedCardID});
@@ -7908,7 +8182,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         ...options,
                         convertToDisplayString,
@@ -9160,7 +9434,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: buildSearchQueryJSON('type:expense groupBy:merchant'),
                     conciergeReportID: undefined,
@@ -9203,7 +9477,10 @@ describe('SearchUIUtils', () => {
 
         it('should give each selected merchant group a merchant filter entry with its own value', () => {
             // Given the "Amazon" group and the "No merchant" group of a merchant-grouped search
-            const groups = [{merchant: 'Amazon'}, {merchant: ''}];
+            const groups = [
+                {count: 1, total: 100, currency: CONST.CURRENCY.USD, merchant: 'Amazon'},
+                {count: 1, total: 100, currency: CONST.CURRENCY.USD, merchant: ''},
+            ];
 
             // When the export builds the filter entry for each selected group
             const selectedGroupEntries = groups.map((group) => SearchUIUtils.getSelectedGroupFilterEntry(CONST.SEARCH.GROUP_BY.MERCHANT, group));
@@ -9356,6 +9633,102 @@ describe('SearchUIUtils', () => {
 
             expect(ascendingResult.map((item) => ('transactionID' in item ? item.transactionID : undefined))).toEqual(['without-gl-code', 'gl-code-1010', 'gl-code-6100', 'gl-code-6200']);
             expect(descendingResult.map((item) => ('transactionID' in item ? item.transactionID : undefined))).toEqual(['gl-code-6200', 'gl-code-6100', 'gl-code-1010', 'without-gl-code']);
+        });
+
+        it('should sort expense data by the converted amount shown in the column', () => {
+            // Given expenses whose workspace amounts rank in the opposite order to their own amounts, and an expense created
+            // offline that has no workspace amount yet, so its column shows its own amount
+            const baseTransaction = transactionsListItems.at(0);
+            if (!baseTransaction) {
+                throw new Error('Missing transaction fixture');
+            }
+            const smallConverted: TransactionListItemType = {
+                ...baseTransaction,
+                transactionID: 'small-converted',
+                keyForList: 'small-converted',
+                amount: -900,
+                modifiedAmount: -900,
+                policyConvertedAmount: -100,
+            };
+            const largeConverted: TransactionListItemType = {
+                ...baseTransaction,
+                transactionID: 'large-converted',
+                keyForList: 'large-converted',
+                amount: -100,
+                modifiedAmount: -100,
+                policyConvertedAmount: -900,
+            };
+            const createdOffline: TransactionListItemType = {
+                ...baseTransaction,
+                transactionID: 'created-offline',
+                keyForList: 'created-offline',
+                amount: -500,
+                modifiedAmount: -500,
+                policyConvertedAmount: undefined,
+            };
+            const unorderedTransactions = [largeConverted, createdOffline, smallConverted];
+
+            // When the expenses are sorted by converted amount in both directions
+            const ascendingResult = SearchUIUtils.getSortedSections(
+                CONST.SEARCH.DATA_TYPES.EXPENSE,
+                [...unorderedTransactions],
+                localeCompare,
+                translateLocal,
+                CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT,
+                CONST.SEARCH.SORT_ORDER.ASC,
+            );
+            const descendingResult = SearchUIUtils.getSortedSections(
+                CONST.SEARCH.DATA_TYPES.EXPENSE,
+                [...unorderedTransactions],
+                localeCompare,
+                translateLocal,
+                CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT,
+                CONST.SEARCH.SORT_ORDER.DESC,
+            );
+
+            // Then they are ordered by the workspace amount, falling back to the expense's own amount when it has none
+            expect(ascendingResult.map((item) => ('transactionID' in item ? item.transactionID : undefined))).toEqual(['small-converted', 'created-offline', 'large-converted']);
+            expect(descendingResult.map((item) => ('transactionID' in item ? item.transactionID : undefined))).toEqual(['large-converted', 'created-offline', 'small-converted']);
+        });
+
+        it('should sort expenses by Transaction ID as whole numbers without losing digits', () => {
+            // Given transaction IDs of different lengths, where text order differs from number order, and two IDs that a
+            // double can't tell apart because they differ past its 15 to 17 significant digits
+            const shortestID = '999999999999999999';
+            const middleID = '1234567890123456789';
+            const largeID = '4611686018427387904';
+            const largestID = '4611686018427387905';
+            const baseTransaction = transactionsListItems.at(0);
+            if (!baseTransaction) {
+                throw new Error('Missing transaction fixture');
+            }
+            const unorderedTransactions: TransactionListItemType[] = [largeID, shortestID, largestID, middleID].map((id) => ({
+                ...baseTransaction,
+                transactionID: id,
+                keyForList: id,
+            }));
+
+            // When the expenses are sorted by Transaction ID in both directions
+            const ascendingResult = SearchUIUtils.getSortedSections(
+                CONST.SEARCH.DATA_TYPES.EXPENSE,
+                [...unorderedTransactions],
+                localeCompare,
+                translateLocal,
+                CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID,
+                CONST.SEARCH.SORT_ORDER.ASC,
+            );
+            const descendingResult = SearchUIUtils.getSortedSections(
+                CONST.SEARCH.DATA_TYPES.EXPENSE,
+                [...unorderedTransactions],
+                localeCompare,
+                translateLocal,
+                CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID,
+                CONST.SEARCH.SORT_ORDER.DESC,
+            );
+
+            // Then they follow the IDs' number order, so the backend's order and the local order agree
+            expect(ascendingResult.map((item) => ('transactionID' in item ? item.transactionID : undefined))).toEqual([shortestID, middleID, largeID, largestID]);
+            expect(descendingResult.map((item) => ('transactionID' in item ? item.transactionID : undefined))).toEqual([largestID, largeID, middleID, shortestID]);
         });
 
         it('should keep the row order unchanged when sorting a column that is empty for every row (asc and desc are no-ops)', () => {
@@ -9799,7 +10172,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                 }),
                 SearchUIUtils.isTransactionGroupListItemType,
             );
@@ -10303,7 +10676,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -12007,6 +12380,21 @@ describe('SearchUIUtils', () => {
             expect(SearchUIUtils.isSearchDataLoaded(makeSearchResults(), queryJSON)).toBe(true);
         });
 
+        it('only accepts the scoped Insights snapshot before successData restores its state', () => {
+            // Given equivalent queries with separate snapshot keys for Insights and Search
+            const insightsQuery = queryJSON && {...queryJSON, hash: -1 - queryJSON.hash};
+            const unscopedSnapshot = makeSearchResults();
+            const scopedSnapshot = makeSearchResults({search: {...unscopedSnapshot.search, hash: insightsQuery?.hash ?? 0}});
+
+            // When the snapshots contain response data and sort metadata but no client-side state
+            const isScopedSnapshotLoaded = SearchUIUtils.isSearchDataLoaded(scopedSnapshot, insightsQuery);
+            const isUnscopedSnapshotLoaded = SearchUIUtils.isSearchDataLoaded(unscopedSnapshot, insightsQuery);
+
+            // Then only the snapshot with the Insights hash counts as loaded
+            expect(isScopedSnapshotLoaded).toBe(true);
+            expect(isUnscopedSnapshotLoaded).toBe(false);
+        });
+
         it('should return true when data is absent but errors are present and type and hash match', () => {
             const results = makeSearchResults({data: undefined, errors: {error: 'Something went wrong'}});
             expect(SearchUIUtils.isSearchDataLoaded(results, queryJSON)).toBe(true);
@@ -12393,6 +12781,40 @@ describe('SearchUIUtils', () => {
             const action = SearchUIUtils.getActions(result.data, allViolations, 'report_6523565988285061', CONST.SEARCH.SEARCH_KEYS.EXPENSES, '', adminAccountID, {}, {}, undefined).at(0);
             expect(action).toEqual(CONST.SEARCH.ACTION_TYPES.APPROVE);
         });
+    });
+
+    test.each([
+        [false, true],
+        [true, false],
+    ])('Change approver on a dynamic external workflow for a report the admin submitted: preventSelfApproval=%s', (preventSelfApproval, expected) => {
+        // Given an admin's own submitted report on a dynamic external workflow, where bypassing the approvers is the admin's only approver change
+        const dewPolicyID = 'dewPolicy';
+        const dewReportID = 'dewReport';
+        const data = createMock<OnyxTypes.SearchResults['data']>({
+            policy_dewPolicy: {
+                id: dewPolicyID,
+                role: CONST.POLICY.ROLE.ADMIN,
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL,
+                preventSelfApproval,
+            },
+            report_dewReport: {
+                reportID: dewReportID,
+                policyID: dewPolicyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: adminAccountID,
+                managerID: adminAccountID + 1,
+                total: -1000,
+            },
+        });
+
+        // When the Search actions are computed for the report
+        const actions = SearchUIUtils.getActions(data, {}, `report_${dewReportID}`, CONST.SEARCH.SEARCH_KEYS.EXPENSES, '', adminAccountID, {}, {}, undefined);
+
+        // Then Change approver is offered only when the admin may approve their own report, so it never opens an empty page
+        expect(actions.includes(CONST.SEARCH.ACTION_TYPES.CHANGE_APPROVER)).toBe(expected);
     });
 
     test('Should return true if the search result has valid type', () => {
@@ -13389,6 +13811,40 @@ describe('SearchUIUtils', () => {
     });
 
     describe('Test getColumnsToShow', () => {
+        test.each(['unchanged', 'enabled', 'disabled'])('Should keep Receipt before Type when column visibility is %s', (change) => {
+            // Given the default expense layout, with Receipt before Type
+            const defaultColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+            const selectableColumns = getCustomColumns(CONST.SEARCH.DATA_TYPES.EXPENSE);
+            const visibleColumns = defaultColumns.filter((column): column is SearchCustomColumnIds => selectableColumns.some((selectableColumn) => selectableColumn === column));
+            let expectedColumns = defaultColumns;
+            if (change === 'enabled') {
+                visibleColumns.push(CONST.SEARCH.TABLE_COLUMNS.MCC);
+                expectedColumns = [...defaultColumns, CONST.SEARCH.TABLE_COLUMNS.MCC];
+            } else if (change === 'disabled') {
+                visibleColumns.splice(visibleColumns.indexOf(CONST.SEARCH.TABLE_COLUMNS.STATUS), 1);
+                expectedColumns = defaultColumns.filter((column) => column !== CONST.SEARCH.TABLE_COLUMNS.STATUS);
+            }
+
+            // When the editor saves without reordering columns, Type is omitted because it is not selectable
+            const columns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+
+            // Then changing visibility or saving an unchanged selection leaves every other column in place
+            expect(columns).toEqual(expectedColumns);
+            expect(columns.slice(0, 2)).toEqual([CONST.SEARCH.TABLE_COLUMNS.RECEIPT, CONST.SEARCH.TABLE_COLUMNS.TYPE]);
+        });
+
+        test.each([
+            [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT],
+            [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.RECEIPT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT],
+        ])('Should keep Type first when Receipt is hidden or reordered: %j', (...visibleColumns) => {
+            // Given a saved layout where Receipt is not the first column
+            // When the expense columns are resolved
+            const columns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+
+            // Then Type stays first without moving any of the user's selected columns
+            expect(columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.TYPE, ...visibleColumns]);
+        });
+
         test('Should only return default expense columns that the table header renders', () => {
             // Given the column headings the expense table renders
             const headerColumns = new Set(getExpenseHeaders().map((header) => header.columnName));
@@ -14063,6 +14519,41 @@ describe('SearchUIUtils', () => {
             // Then it isn't marked unsortable, so clicking it sorts the rows like the other column headers
             expect(violationsHeader).toBeDefined();
             expect(violationsHeader?.isColumnSortable).not.toBe(false);
+        });
+
+        test('Should show the Transaction ID column on expense searches when it is selected', () => {
+            // Given an expense search where the user selected the Transaction ID column
+            const baseTransaction = searchResults.data[`transactions_${transactionID}`];
+            const defaultVisibleColumns = Object.values(CONST.SEARCH.TYPE_DEFAULT_COLUMNS.EXPENSE);
+
+            // When the columns to show are computed with and without that column selected
+            const columnsWithTransactionID = SearchUIUtils.getColumnsToShow({
+                currentAccountID: submitterAccountID,
+                data: [baseTransaction],
+                visibleColumns: [...defaultVisibleColumns, CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID],
+            });
+            const defaultColumns = SearchUIUtils.getColumnsToShow({
+                currentAccountID: submitterAccountID,
+                data: [baseTransaction],
+                visibleColumns: defaultVisibleColumns,
+            });
+
+            // Then the column only shows when the user picked it, since it is off by default
+            expect(columnsWithTransactionID).toContain(CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
+            expect(defaultColumns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
+        });
+
+        test('Should offer sorting by Transaction ID', () => {
+            // Given the Transaction ID column is shown
+            const columns = [CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID];
+
+            // When the Sort by options and the expense table headers are built
+            const sortByOptions = SearchUIUtils.getSortByOptions(columns, translateLocal);
+            const transactionIDHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
+
+            // Then both offer a Transaction ID sort, so the column sorts like the other ID columns
+            expect(sortByOptions).toEqual([{text: translateLocal('common.transactionID'), value: CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID}]);
+            expect(transactionIDHeader?.isColumnSortable).toBe(true);
         });
 
         test('Should show MCC whenever that column is selected, even with no displayable MCC', () => {
@@ -14972,6 +15463,15 @@ describe('SearchUIUtils', () => {
             expect(translationKey).toBe('common.withdrawalID');
         });
 
+        it('should return correct translation key for TRANSACTION_ID column', () => {
+            // Given the Transaction ID column, whose header is also sent as the export column label
+            // When its translation key is resolved
+            const translationKey = SearchUIUtils.getSearchColumnTranslationKey(CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
+
+            // Then it uses the Transaction ID label
+            expect(translationKey).toBe('common.transactionID');
+        });
+
         it('should label the DECLINED column with the Rejected filter label', () => {
             // Given the Rejected column, whose header is also sent as the export column label
             // When its translation key is resolved for expenses and expense reports
@@ -15248,17 +15748,37 @@ describe('SearchUIUtils', () => {
                 expect(createTransactionThreadReport).toHaveBeenCalledWith(expect.objectContaining({selfDMReportID, isOwnedByCurrentUser: true}));
             });
 
-            test("Should not open an expense on another member's managed card", () => {
-                // Given an expense on another member's managed card, which an admin sees on their card feed
+            test("Should reopen the thread already created for another member's legacy expense", () => {
+                // Given another member's legacy expense whose Search row already points at the thread opened for it
+                const existingThreadReportID = 'legacy-thread-123';
+                const item = {...buildLegacyUnreportedItem(true, currentUserAccountID + 1), transactionThreadReportID: existingThreadReportID};
+
+                // When the admin opens it again, before Search refreshes the row with the IOU action
+                const targetReportID = SearchUIUtils.createAndOpenSearchTransactionThread({...baseParams, item, shouldNavigate: false});
+
+                // Then that thread opens, so a second tap doesn't create another thread and send another OpenReport
+                expect(targetReportID).toBe(existingThreadReportID);
+                expect(createTransactionThreadReport).not.toHaveBeenCalled();
+            });
+
+            test("Should open an expense on another member's managed card outside the admin's self DM", () => {
+                // Given a legacy expense on another member's managed card, which an admin sees on their card feed
                 const item = buildLegacyUnreportedItem(true, currentUserAccountID + 1);
 
-                // When the admin opens it from Search
-                const targetReportID = SearchUIUtils.createAndOpenSearchTransactionThread({...baseParams, item});
+                // When the admin opens it from a Search snapshot
+                const snapshotHash = 67890;
+                const targetReportID = SearchUIUtils.createAndOpenSearchTransactionThread({...baseParams, item, shouldNavigate: false, snapshotHash});
 
-                // Then nothing is created, because without an action the member's self DM is unknown and the admin's own self DM is the wrong place
-                expect(targetReportID).toBeUndefined();
-                expect(createTransactionThreadReport).not.toHaveBeenCalled();
-                expect(Navigation.navigate).not.toHaveBeenCalled();
+                // Then the thread opens without a self DM, because the member's is unknown, and gets the snapshot so the row can be linked to the thread
+                expect(targetReportID).toBe(threadReportID);
+                expect(createTransactionThreadReport).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        selfDMReportID: undefined,
+                        isOwnedByCurrentUser: false,
+                        transaction: expect.objectContaining({reportID: CONST.REPORT.UNREPORTED_REPORT_ID}),
+                        snapshotHash,
+                    }),
+                );
             });
         });
 
@@ -15543,6 +16063,86 @@ describe('SearchUIUtils', () => {
         });
     });
 
+    describe('getSearchBulkEditExpenseOwnerAccountID', () => {
+        const memberReport: OnyxTypes.Report = {reportID: 'r2', ownerAccountID: 2};
+        const otherMemberReport: OnyxTypes.Report = {reportID: 'r3', ownerAccountID: 3};
+        const reports: OnyxCollection<OnyxTypes.Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${memberReport.reportID}`]: memberReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}${otherMemberReport.reportID}`]: otherMemberReport,
+        };
+        const transactions: OnyxCollection<OnyxTypes.Transaction> = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}t1`]: createMock<OnyxTypes.Transaction>({transactionID: 't1', reportID: 'r2'}),
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}t2`]: createMock<OnyxTypes.Transaction>({transactionID: 't2', reportID: 'r2'}),
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}t3`]: createMock<OnyxTypes.Transaction>({transactionID: 't3', reportID: 'r3'}),
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}t4`]: createMock<OnyxTypes.Transaction>({transactionID: 't4', reportID: CONST.REPORT.UNREPORTED_REPORT_ID}),
+        };
+
+        it('returns the member who owns every selected expense', () => {
+            // Given an admin who selected two expenses on the same member's report
+            // When resolving whose categories the bulk-edit picker should compare against
+            const ownerAccountID = SearchUIUtils.getSearchBulkEditExpenseOwnerAccountID(['t1', 't2'], 1, transactions, reports);
+
+            // Then it's that member, so the picker can show which categories they can use
+            expect(ownerAccountID).toBe(2);
+        });
+
+        it('returns undefined when the selected expenses belong to different members', () => {
+            // Given an admin who selected expenses from two members
+            // When resolving the shared owner
+            const ownerAccountID = SearchUIUtils.getSearchBulkEditExpenseOwnerAccountID(['t1', 't3'], 1, transactions, reports);
+
+            // Then there's none, since one member's visibility can't describe both expenses
+            expect(ownerAccountID).toBeUndefined();
+        });
+
+        it('counts an unreported expense as the current user’s', () => {
+            // Given an unreported expense, which only its owner can see, selected alone and next to a member's expense
+            // When resolving the shared owner
+            // Then it belongs to the current user, so mixing it with a member's expense leaves no shared owner
+            expect(SearchUIUtils.getSearchBulkEditExpenseOwnerAccountID(['t4'], 1, transactions, reports)).toBe(1);
+            expect(SearchUIUtils.getSearchBulkEditExpenseOwnerAccountID(['t1', 't4'], 1, transactions, reports)).toBeUndefined();
+        });
+
+        it('returns undefined when nothing is selected', () => {
+            // Given no selected expenses
+            // When resolving the shared owner
+            // Then there's none
+            expect(SearchUIUtils.getSearchBulkEditExpenseOwnerAccountID([], 1, transactions, reports)).toBeUndefined();
+        });
+    });
+
+    describe('canDeleteAnyLoadedItem', () => {
+        const deleteOptionData = {
+            currentSearchResults: undefined,
+            currentUserAccountID: 1,
+            rules: undefined,
+            personalDetails: undefined,
+            cardList: undefined,
+            allReportActions: undefined,
+        };
+        const makeSelected = (id: string, comment: OnyxTypes.Transaction['comment']) =>
+            createMock<SelectedTransactionInfo>({transaction: createMock<OnyxTypes.Transaction>({transactionID: id, comment})});
+
+        it('is false when every loaded expense is a split', () => {
+            // Given a loaded split expense the user could delete on its own
+            const selectedTransactions = {split1: makeSelected('split1', {isDemoTransaction: true, originalTransactionID: 'original1', source: CONST.IOU.TYPE.SPLIT})};
+
+            // Then there is nothing to delete, since the backend skips split expenses
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(false);
+        });
+
+        it('is true when an expense next to a split can be deleted', () => {
+            // Given a loaded split expense and one that isn't split
+            const selectedTransactions = {
+                split1: makeSelected('split1', {isDemoTransaction: true, originalTransactionID: 'original1', source: CONST.IOU.TYPE.SPLIT}),
+                expense1: makeSelected('expense1', {isDemoTransaction: true}),
+            };
+
+            // Then the one that isn't split can be deleted
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(true);
+        });
+    });
+
     describe('shouldShowDeleteOption', () => {
         it('should use the data from selectedTransactions when the data is not available from search result with group-by filter', async () => {
             const TEST_GROUP_KEY = 'group_123456';
@@ -15611,7 +16211,6 @@ describe('SearchUIUtils', () => {
                     canUnhold: false,
                     canSplit: false,
                     hasBeenSplit: false,
-                    canChangeReport: true,
                     isSelected: true,
                     canReject: true,
                     reportID: TEST_REPORT_ID,
@@ -15832,7 +16431,6 @@ describe('SearchUIUtils', () => {
                     canUnhold: false,
                     canSplit: false,
                     hasBeenSplit: false,
-                    canChangeReport: true,
                     isSelected: true,
                     canReject: false,
                     reportID: '0',
@@ -16294,7 +16892,8 @@ describe('SearchUIUtils', () => {
         });
 
         test('shows Tag only when at least one accessible workspace has tags enabled', () => {
-            const {receipt, attachment, tag} = getExpenseHasOptions();
+            // Given a workspace with tags enabled but categories and Rules disabled
+            const {receipt, attachment, tag, submittedViolation, approvedViolation} = getExpenseHasOptions();
             const policies: OnyxCollection<OnyxTypes.Policy> = {
                 [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
                     ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
@@ -16304,9 +16903,11 @@ describe('SearchUIUtils', () => {
                 },
             };
 
+            // When building the expense has filter options
             const result = SearchUIUtils.getHasOptions(translateLocal, CONST.SEARCH.DATA_TYPES.EXPENSE, {policies});
 
-            expect(result).toEqual([receipt, attachment, tag]);
+            // Then tags and violations are available without exposing categories
+            expect(result).toEqual([receipt, attachment, tag, submittedViolation, approvedViolation]);
         });
 
         test('hides Tag when no accessible workspace has tags enabled', () => {
@@ -16328,7 +16929,8 @@ describe('SearchUIUtils', () => {
         });
 
         test('shows Category only when at least one accessible workspace has categories enabled', () => {
-            const {receipt, attachment, category} = getExpenseHasOptions();
+            // Given a workspace with categories enabled but tags and Rules disabled
+            const {receipt, attachment, category, submittedViolation, approvedViolation} = getExpenseHasOptions();
             const policies: OnyxCollection<OnyxTypes.Policy> = {
                 [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
                     ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
@@ -16338,9 +16940,11 @@ describe('SearchUIUtils', () => {
                 },
             };
 
+            // When building the expense has filter options
             const result = SearchUIUtils.getHasOptions(translateLocal, CONST.SEARCH.DATA_TYPES.EXPENSE, {policies});
 
-            expect(result).toEqual([receipt, attachment, category]);
+            // Then categories and violations are available without exposing tags
+            expect(result).toEqual([receipt, attachment, category, submittedViolation, approvedViolation]);
         });
 
         test('hides Category when no accessible workspace has categories enabled', () => {
@@ -16361,38 +16965,23 @@ describe('SearchUIUtils', () => {
             expect(result.map((option) => option.value)).toContain(CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION);
         });
 
-        test('shows Submitted and Approved violation when at least one accessible workspace has Rules enabled', () => {
+        test('shows Submitted and Approved violation for an accessible group workspace', () => {
+            // Given a group workspace where violations do not depend on enabled workspace features
             const {receipt, attachment, submittedViolation, approvedViolation} = getExpenseHasOptions();
             const policies: OnyxCollection<OnyxTypes.Policy> = {
                 [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
                     ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
                     areTagsEnabled: false,
                     areCategoriesEnabled: false,
-                    areRulesEnabled: true,
-                },
-            };
-
-            const result = SearchUIUtils.getHasOptions(translateLocal, CONST.SEARCH.DATA_TYPES.EXPENSE, {policies});
-
-            expect(result).toEqual([receipt, attachment, submittedViolation, approvedViolation]);
-        });
-
-        test('hides Submitted and Approved violation when no accessible workspace has Rules enabled', () => {
-            const policies: OnyxCollection<OnyxTypes.Policy> = {
-                [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
-                    ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
-                    areTagsEnabled: true,
-                    areCategoriesEnabled: true,
                     areRulesEnabled: false,
                 },
             };
 
+            // When building the expense has filter options
             const result = SearchUIUtils.getHasOptions(translateLocal, CONST.SEARCH.DATA_TYPES.EXPENSE, {policies});
 
-            expect(result.map((option) => option.value)).not.toContain(CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION);
-            expect(result.map((option) => option.value)).not.toContain(CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION);
-            expect(result.map((option) => option.value)).toContain(CONST.SEARCH.HAS_VALUES.TAG);
-            expect(result.map((option) => option.value)).toContain(CONST.SEARCH.HAS_VALUES.CATEGORY);
+            // Then both violation options are offered even with Rules, tags and categories disabled
+            expect(result).toEqual([receipt, attachment, submittedViolation, approvedViolation]);
         });
 
         test('ignores personal policies when deciding which has options to show', () => {
@@ -16428,38 +17017,25 @@ describe('SearchUIUtils', () => {
             expect(result).toEqual([receipt, attachment]);
         });
 
-        test('shows Submitted and Approved violation for Collect workspaces with Rules enabled', () => {
-            const {receipt, attachment, submittedViolation, approvedViolation} = getExpenseHasOptions();
-            const policies: OnyxCollection<OnyxTypes.Policy> = {
-                [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
-                    ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
-                    areTagsEnabled: false,
-                    areCategoriesEnabled: false,
-                    areRulesEnabled: true,
-                },
-            };
-
-            const result = SearchUIUtils.getHasOptions(translateLocal, CONST.SEARCH.DATA_TYPES.EXPENSE, {policies});
-
-            expect(result).toEqual([receipt, attachment, submittedViolation, approvedViolation]);
-        });
-
-        test('keeps already-selected Tag/Category/Submitted/Approved violation when those workspace features are off', () => {
+        test('keeps already-selected Tag/Category/Submitted/Approved violation with only a personal workspace', () => {
+            // Given a personal workspace where these options would normally be hidden.
             const {receipt, attachment, tag, category, submittedViolation, approvedViolation} = getExpenseHasOptions();
             const policies: OnyxCollection<OnyxTypes.Policy> = {
                 [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
-                    ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                    ...createRandomPolicy(1, CONST.POLICY.TYPE.PERSONAL),
                     areTagsEnabled: false,
                     areCategoriesEnabled: false,
                     areRulesEnabled: false,
                 },
             };
 
+            // When a saved search already has those options selected.
             const result = SearchUIUtils.getHasOptions(translateLocal, CONST.SEARCH.DATA_TYPES.EXPENSE, {
                 policies,
                 selectedValues: [CONST.SEARCH.HAS_VALUES.TAG, CONST.SEARCH.HAS_VALUES.CATEGORY, CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION],
             });
 
+            // Then keep them available so changing another option does not clear the selection.
             expect(result).toEqual([receipt, attachment, tag, category, submittedViolation, approvedViolation]);
         });
 
@@ -17118,14 +17694,30 @@ describe('SearchUIUtils', () => {
     });
 
     describe('getDisplayValue', () => {
+        const convertToDisplayStringWithoutCurrency = jest.fn((amount = 0) => String(amount));
+
         test('returns translated has option labels from getHasOptions', () => {
-            const result = SearchUIUtils.getDisplayValue('has', {has: [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION]}, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare);
+            const result = SearchUIUtils.getDisplayValue(
+                'has',
+                {has: [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION]},
+                CONST.SEARCH.DATA_TYPES.EXPENSE,
+                translateLocal,
+                localeCompare,
+                convertToDisplayStringWithoutCurrency,
+            );
 
             expect(result).toBe(translateLocal('search.filters.has.submittedViolation'));
         });
 
         test('returns translated approved violation has option label', () => {
-            const result = SearchUIUtils.getDisplayValue('has', {has: [CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION]}, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare);
+            const result = SearchUIUtils.getDisplayValue(
+                'has',
+                {has: [CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION]},
+                CONST.SEARCH.DATA_TYPES.EXPENSE,
+                translateLocal,
+                localeCompare,
+                convertToDisplayStringWithoutCurrency,
+            );
 
             expect(result).toBe(translateLocal('search.filters.has.approvedViolation'));
         });
@@ -17137,13 +17729,21 @@ describe('SearchUIUtils', () => {
                 CONST.SEARCH.DATA_TYPES.EXPENSE,
                 translateLocal,
                 localeCompare,
+                convertToDisplayStringWithoutCurrency,
             );
 
             expect(result).toBe(`${translateLocal('common.receipt')}, ${translateLocal('search.filters.has.submittedViolation')}`);
         });
 
         test('continues to use common translations for is filter values', () => {
-            const result = SearchUIUtils.getDisplayValue('is', {is: [CONST.SEARCH.IS_VALUES.READ]}, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare);
+            const result = SearchUIUtils.getDisplayValue(
+                'is',
+                {is: [CONST.SEARCH.IS_VALUES.READ]},
+                CONST.SEARCH.DATA_TYPES.EXPENSE,
+                translateLocal,
+                localeCompare,
+                convertToDisplayStringWithoutCurrency,
+            );
 
             expect(result).toBe(translateLocal('common.read'));
         });
@@ -17157,7 +17757,7 @@ describe('SearchUIUtils', () => {
             const form = {[FILTER_KEYS.MERCHANT]: 'I', [FILTER_KEYS.MERCHANT_OPERATOR]: merchantOperator};
 
             // When the filter label is built
-            const result = SearchUIUtils.getDisplayValue(FILTER_KEYS.MERCHANT, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare);
+            const result = SearchUIUtils.getDisplayValue(FILTER_KEYS.MERCHANT, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
 
             // Then the match type is part of the translated label, so a missing operator reads as contains
             expect(result).toBe(translateLocal(translationKey, 'I'));
@@ -17168,7 +17768,7 @@ describe('SearchUIUtils', () => {
             const form = {[key]: CONST.SEARCH.BOOLEAN.YES};
 
             // When the filter label is built
-            const result = SearchUIUtils.getDisplayValue(key, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare);
+            const result = SearchUIUtils.getDisplayValue(key, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
 
             // Then the label uses the localized value instead of the raw query token, matching the non-negated filter
             expect(result).toBe(translateLocal('common.yes'));
@@ -17410,6 +18010,22 @@ describe('SearchUIUtils', () => {
             // Then bounds share the Amount chip and keep their comparison currency.
             expect(chips).toHaveLength(1);
             expect(chips.at(0)).toMatchObject({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, value: expected});
+        });
+
+        it.each([
+            {form: {[FILTER_KEYS.CONVERTED_AMOUNT_NOT]: '1069'}, key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CONVERTED_AMOUNT, expected: '10.69'},
+            {form: {[FILTER_KEYS.PURCHASE_AMOUNT_NOT]: '1069'}, key: CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT, expected: '10.69'},
+            {form: {[FILTER_KEYS.AMOUNT_NOT]: '50.00 AUD'}, key: CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, expected: '50.00 AUD'},
+        ])('formats a negated $key amount like the other amount chips', ({form, key, expected}) => {
+            // Given a negated amount filter such as `-convertedAmount:10.69`, which the form stores in hundredths
+            const formatAmount = (amount: number) => (amount / 100).toFixed(2);
+
+            // When the form is mapped to filter chips
+            const chips = SearchUIUtils.mapFiltersFormToLabelValueList(form, new Set(), new Set(), translateLocal, undefined, localeCompare, formatAmount);
+
+            // Then the chip shows the amount the user typed instead of the stored hundredths
+            expect(chips).toHaveLength(1);
+            expect(chips.at(0)).toMatchObject({key, value: expected});
         });
 
         it('places default filters before non-default filters', () => {
@@ -17992,7 +18608,7 @@ describe('Trip search', () => {
             translate: translateLocal,
             formatPhoneNumber,
             bankAccountList: {},
-            rules: undefined,
+            approvalRulesByPolicyID: undefined,
             conciergeReportID: undefined,
             convertToDisplayString,
             reportAttributesDerivedValue: undefined,
@@ -18113,9 +18729,7 @@ describe('Trip search', () => {
     it('offers upcoming, done and canceled as trip room statuses', () => {
         // Given a trip search with and without the TravelApproval beta
         const getStatusValues = (shouldReturnTripRooms: boolean) =>
-            SearchUIUtils.getMultiSelectFilterOptions(FILTER_KEYS.STATUS, CONST.SEARCH.DATA_TYPES.TRIP, translateLocal, undefined, undefined, shouldReturnTripRooms).map(
-                (option) => option.value,
-            );
+            SearchUIUtils.getMultiSelectFilterOptions(FILTER_KEYS.STATUS, CONST.SEARCH.DATA_TYPES.TRIP, translateLocal, undefined, shouldReturnTripRooms).map((option) => option.value);
 
         // When the Status filter options are built
         // Then trip rooms offer their own statuses, and the expense search keeps current and past

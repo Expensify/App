@@ -1,6 +1,7 @@
 /** Approval rows keep their pills, navigation and error feedback when composed. */
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
+import FormHelpMessage from '@components/FormHelpMessage';
 import MenuItem from '@components/MenuItem';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -66,14 +67,13 @@ jest.mock(
         ({children}: React.PropsWithChildren) =>
             children,
 );
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock(
     '@components/FixedFooter',
     () =>
         ({children}: React.PropsWithChildren) =>
             children,
 );
-jest.mock('@components/AmountForm', () => () => null);
+jest.mock('@components/AmountFormAdapters/AmountFormInline', () => () => null);
 jest.mock('@components/RenderHTML', () => () => null);
 jest.mock('@components/UserPill', () => {
     const {Text} = jest.requireActual<{Text: NativeText}>('react-native');
@@ -168,10 +168,13 @@ describe('Approval workflow composed rows', () => {
         // When the editor renders validation feedback
         const view = renderEditor();
 
-        // Then both affected rows show a dot and the approver error stays in its HTML leaf
-        expect(screen.getAllByTestId('menu-item-brick-road-indicator')).toHaveLength(2);
+        // Then errors keep their dots beside the feedback rather than restoring trailing row indicators
+        expect(screen.getAllByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).toHaveLength(2);
+        expect(screen.queryByTestId('menu-item-brick-road-indicator')).toBeNull();
         expect(screen.getByText('common.error.fieldRequired')).toBeOnTheScreen();
-        expect(view.UNSAFE_getByType(MenuItem.HelpTextHTML).props.children).toBe('workflowsPage.approverNotWorkspaceMember');
+        const feedback = view.UNSAFE_getAllByType(FormHelpMessage);
+        expect(feedback.find((message) => message.props.message === 'common.error.fieldRequired')?.props.shouldRenderMessageAsHTML).not.toBe(true);
+        expect(feedback.find((message) => message.props.message === 'workflowsPage.approverNotWorkspaceMember')?.props.shouldRenderMessageAsHTML).toBe(true);
     });
 
     it('preserves an empty approver field and the create-flow selector', () => {
@@ -221,6 +224,23 @@ describe('Approval workflow composed rows', () => {
 
         // Then the new conditional title and approval-limit destination are retained
         expect(screen.getByText('workflowsPage.ifReportIsOver')).toBeOnTheScreen();
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, 1));
+    });
+
+    it('opens an over-limit approver of a new workflow to edit them rather than to pick them again', () => {
+        // Given a new workflow whose second approver only receives reports over a set amount and is followed by a final approver
+        mockWorkflow.action = CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
+        mockWorkflow.approvers.push(
+            {email: mockAdditionalApproverEmail, displayName: 'Additional Approver', overLimitAmount: 1000},
+            {email: 'final@example.com', displayName: 'Final Approver'},
+        );
+
+        // When the admin goes back to the over-limit approver's row
+        renderEditor();
+        fireEvent.press(screen.getByRole('button', {name: 'Additional Approver'}), pressEvent);
+
+        // Then their approval limit page opens, the same way as in an existing workflow, instead of the approver picker
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, 1));
     });
 
