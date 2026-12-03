@@ -282,6 +282,28 @@ describe('useSearchPageSetup', () => {
         expect(getPlainOpenSearchCalls()).toBe(2);
     });
 
+    it('requests the search page data again on focus after a reconnect refresh fails', () => {
+        const getPlainOpenSearchCalls = () => mockOpenSearch.mock.calls.filter((call) => call[1] === undefined).length;
+
+        // Given a session where the search page data already loaded, while offline
+        mockHasFreshSearchPageData = true;
+        mockIsOffline = true;
+        const {rerender} = renderHook(() => useSearchPageSetup(queryJSON));
+        expect(getPlainOpenSearchCalls()).toBe(0);
+
+        // When the app comes back online, which refreshes the data
+        mockIsOffline = false;
+        rerender({});
+        expect(getPlainOpenSearchCalls()).toBe(1);
+
+        // When that refresh fails and its failureData clears the flag, then the page is focused again
+        mockHasFreshSearchPageData = undefined;
+        rerender({});
+
+        // Then the focus retries the request instead of keeping the data from before the disconnect
+        expect(getPlainOpenSearchCalls()).toBe(2);
+    });
+
     it('defers inherited-error recovery without recording the hash while the app loads', () => {
         // Given a retained snapshot whose error belongs to an earlier visit
         mockIsLoadingApp = true;

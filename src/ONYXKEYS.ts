@@ -461,7 +461,7 @@ const ONYXKEYS = {
     /** Stores information whether wallet data is stale */
     RAM_ONLY_HAS_FRESH_WALLET_DATA: 'hasFreshWalletData',
 
-    /** Whether OpenSearchPage has succeeded since the app started or Onyx was cleared */
+    /** Whether the latest OpenSearchPage request succeeded, since the app started or Onyx was cleared */
     RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA: 'hasFreshSearchPageData',
 
     /** Whether a successful OpenApp or ReconnectApp from the request queue has been applied since the app started or Onyx was cleared */

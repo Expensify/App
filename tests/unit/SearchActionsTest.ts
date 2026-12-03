@@ -781,7 +781,23 @@ describe('SearchActions', () => {
             expect(mockRead).toHaveBeenCalledWith(
                 READ_COMMANDS.OPEN_SEARCH_PAGE,
                 {includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false},
-                {successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}]},
+                {
+                    successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}],
+                    failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}],
+                },
+            );
+        });
+
+        it('clears the fresh flag when a later refresh fails', () => {
+            // Given data that already loaded once, so the fresh flag is set
+            // When a refresh, such as the one after reconnecting, asks for the data again
+            openSearch();
+
+            // Then a failure of that refresh clears the flag, so the next focus retries instead of keeping the old data
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                expect.anything(),
+                expect.objectContaining({failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}]}),
             );
         });
 
