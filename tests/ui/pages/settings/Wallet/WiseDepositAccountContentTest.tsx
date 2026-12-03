@@ -161,6 +161,33 @@ describe('WiseDepositAccountContent', () => {
         expect(TestHelper.getFetchMockCalls(READ_COMMANDS.GET_WISE_BANK_ACCOUNT_FIELDS)).toHaveLength(0);
     });
 
+    it('waits for the workspace details before sending a user who picked Australia on', async () => {
+        // Given a default workspace that pays via ABA, whose details are still loading when the user picks Australia
+        mockDefaultExpensePolicy = createMock<Policy>({id: '1', reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {isForABA: true}}}}});
+        const mockFetch = TestHelper.getGlobalFetchMock();
+        global.fetch = mockFetch;
+        mockFetch.pause();
+        await Onyx.set(ONYXKEYS.COUNTRY, CONST.COUNTRY.AU);
+        await renderScreen();
+
+        // When the user presses Next before the details arrive
+        fireEvent.press(screen.getByText('common.next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then they stay on the country list, since without the details they would land in Wise's form
+        expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
+        expect(TestHelper.getFetchMockCalls(READ_COMMANDS.GET_WISE_BANK_ACCOUNT_FIELDS)).toHaveLength(0);
+
+        // When the details arrive and the user presses Next again
+        await mockFetch.resume();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('common.next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then they go to the ABA form
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
+    });
+
     it('returns to the country list when the URL points at a form page with no form', async () => {
         // Given no form, as after a reload, since the form is only kept in memory
         // When a form page opens

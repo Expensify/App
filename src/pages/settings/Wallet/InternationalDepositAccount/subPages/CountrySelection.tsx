@@ -1,8 +1,7 @@
-import useDefaultExpensePolicy from '@hooks/useDefaultExpensePolicy';
+import useABADepositAccountCheck from '@hooks/useABADepositAccountCheck';
 import useOnyx from '@hooks/useOnyx';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {isPolicyPayingViaABA} from '@libs/PolicyUtils';
 
 import CountrySelectionList from '@pages/settings/Wallet/CountrySelectionList';
 import navigateToUSBankAccountFlow from '@pages/settings/Wallet/InternationalDepositAccount/navigateToUSBankAccountFlow';
@@ -22,11 +21,14 @@ function CountrySelection({isEditing, onNext, onMove, formValues, fieldsMap}: Cu
     const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
     const [selectedCountry, setSelectedCountry] = useState(formValues.bankCountry || '');
 
-    const defaultExpensePolicy = useDefaultExpensePolicy();
-    const isDefaultWorkspacePayingViaABA = isPolicyPayingViaABA(defaultExpensePolicy);
+    const {isCheckingABAWorkspace, shouldUseABAForm} = useABADepositAccountCheck(selectedCountry);
 
     const onCountrySelected = () => {
-        if (selectedCountry === CONST.COUNTRY.AU && isDefaultWorkspacePayingViaABA) {
+        // The spinner blocks the button, but Enter confirms through the list, so this waits too
+        if (isCheckingABAWorkspace) {
+            return;
+        }
+        if (shouldUseABAForm) {
             Navigation.navigate(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
             return;
         }
@@ -51,6 +53,7 @@ function CountrySelection({isEditing, onNext, onMove, formValues, fieldsMap}: Cu
             countries={countries}
             onCountrySelected={setSelectedCountry}
             onConfirm={onCountrySelected}
+            isLoading={isCheckingABAWorkspace}
         />
     );
 }

@@ -11,7 +11,7 @@ import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TermsOfServiceLabel from '@components/TermsOfServiceLabel';
 
-import useDefaultExpensePolicy from '@hooks/useDefaultExpensePolicy';
+import useABADepositAccountCheck from '@hooks/useABADepositAccountCheck';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
@@ -19,7 +19,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {isPolicyPayingViaABA} from '@libs/PolicyUtils';
 
 import CountrySelectionList from '@pages/settings/Wallet/CountrySelectionList';
 
@@ -92,13 +91,12 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM_DRAFT);
     const [formState] = useOnyx(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM);
     const [country] = useOnyx(ONYXKEYS.COUNTRY);
-    const defaultExpensePolicy = useDefaultExpensePolicy();
-    const isDefaultWorkspacePayingViaABA = isPolicyPayingViaABA(defaultExpensePolicy);
     const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
     const [onSuccessFallbackRoute] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {selector: onSuccessFallbackRouteSelector});
     const kycWallRef = useContext(KYCWallContext);
     const storedCountry = wiseBankAccountFields?.country ?? country ?? '';
     const [selectedCountry, setSelectedCountry] = useState(COUNTRIES.includes(storedCountry) ? storedCountry : '');
+    const {isCheckingABAWorkspace, shouldUseABAForm} = useABADepositAccountCheck(selectedCountry);
     // The terms tick is kept on this screen only, not in the draft, so a new visit to the flow asks for it again
     const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [shouldShowTermsError, setShouldShowTermsError] = useState(false);
@@ -207,7 +205,11 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     };
 
     const confirmCountry = () => {
-        if (selectedCountry === CONST.COUNTRY.AU && isDefaultWorkspacePayingViaABA) {
+        // The spinner blocks the button, but Enter confirms through the list, so this waits too
+        if (isCheckingABAWorkspace) {
+            return;
+        }
+        if (shouldUseABAForm) {
             Navigation.navigate(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
             return;
         }
@@ -350,6 +352,7 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
                 countries={COUNTRIES}
                 onCountrySelected={setSelectedCountry}
                 onConfirm={confirmCountry}
+                isLoading={isCheckingABAWorkspace}
             />
         </ScreenWrapper>
     );
