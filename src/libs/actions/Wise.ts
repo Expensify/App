@@ -1,6 +1,11 @@
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import {read} from '@libs/API';
 import {READ_COMMANDS} from '@libs/API/types';
+import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import fileDownload from '@libs/fileDownload';
+import enhanceParameters from '@libs/Network/enhanceParameters';
 import {canReuseWiseQuote, getWiseQuoteRequest} from '@libs/WiseQuoteUtils';
 
 import CONST from '@src/CONST';
@@ -43,8 +48,9 @@ function getWiseKYCReviewEmbeddedLink(bankAccountID: number, redirectURL: string
  * Asks Wise for a price for paying the report, unless the report holds a valid one for the same payment.
  * The server merges the new quote into `report.wiseQuote`, so the old quote is dropped first.
  */
-function getWiseQuote(report: Report, full: boolean) {
-    if (canReuseWiseQuote(report, full)) {
+function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFXCostPaidByCompany: boolean | undefined) {
+    const request = getWiseQuoteRequest(report, full, bankAccountID, isFXCostPaidByCompany);
+    if (canReuseWiseQuote(report, request)) {
         return;
     }
 
@@ -54,7 +60,7 @@ function getWiseQuote(report: Report, full: boolean) {
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
-                value: {wiseQuote: null, wiseQuoteRequest: getWiseQuoteRequest(report, full), errorFields: {wiseQuote: null}},
+                value: {wiseQuote: null, wiseQuoteRequest: request, errorFields: {wiseQuote: null}},
             },
         ],
         failureData: [
@@ -66,7 +72,30 @@ function getWiseQuote(report: Report, full: boolean) {
         ],
     };
 
-    read(READ_COMMANDS.GET_WISE_QUOTE, {reportID: report.reportID, full}, onyxData);
+    read(READ_COMMANDS.GET_WISE_QUOTE, {reportID: report.reportID, full, bankAccountID}, onyxData);
+}
+
+/**
+ * Downloads the receipt of the report's Wise transfer. The server fetches it from Wise and responds with the PDF itself, so the
+ * request bypasses the API queue and nothing goes to Onyx. The server responds with JSON when Wise has no receipt for the transfer.
+ */
+function downloadWiseTransferReceipt(reportID: string, translate: LocalizedTranslate, onDownloadFailed: () => void): Promise<void> {
+    const finalParameters = enhanceParameters(READ_COMMANDS.GET_WISE_TRANSFER_RECEIPT, {reportID});
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(finalParameters)) {
+        formData.append(key, String(value));
+    }
+
+    return fileDownload(
+        translate,
+        getCommandURL({command: READ_COMMANDS.GET_WISE_TRANSFER_RECEIPT}),
+        `Wise_Receipt_${reportID}.pdf`,
+        '',
+        false,
+        formData,
+        CONST.NETWORK.METHOD.POST,
+        onDownloadFailed,
+    );
 }
 
 /** Drops the link, which carries a token */
@@ -82,4 +111,4 @@ function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
     Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}});
 }
 
-export {clearWiseKYCReviewEmbeddedLink, getWiseKYCReviewEmbeddedLink, getWiseQuote, setOptimisticWiseOnboardingInReview};
+export {clearWiseKYCReviewEmbeddedLink, downloadWiseTransferReceipt, getWiseKYCReviewEmbeddedLink, getWiseQuote, setOptimisticWiseOnboardingInReview};

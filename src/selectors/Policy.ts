@@ -10,11 +10,13 @@ import {
     canEditWorkspaceSettings,
     canSendInvoice,
     getActiveAdminWorkspaces,
+    getActiveEmployeeWorkspaces,
     getActivePolicies,
     getActivePoliciesWithExpenseChat,
     getOwnedPaidPolicies,
     getPolicyIDFromDomainName,
     getPolicyRole,
+    hasAnyPaidPolicy,
     hasPolicyWithXeroConnection,
     // eslint-disable-next-line no-restricted-imports -- isPaidGroupPolicy is intentional: copy-settings targets are billing/paid-only (Collect/Control), so free group plans like Submit must be excluded (see createCopySettingsEligibleTargetsSelector).
     isPaidGroupPolicy,
@@ -52,7 +54,8 @@ type ReusablePolicyConnectionName =
     | typeof CONST.POLICY.CONNECTIONS.NAME.DUALENTRY
     | typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE
     | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
-    | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS;
+    | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
+    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO;
 
 const ownerPoliciesSelector = (policies: OnyxCollection<Policy>, currentUserAccountID: number) => getOwnedPaidPolicies(policies, currentUserAccountID);
 
@@ -79,6 +82,14 @@ const createOwnedPaidPoliciesCountsSelector =
             active: ownedPaidPolicies.filter((policy) => !isPendingDeletePolicy(policy)).length,
         };
     };
+
+/** Creates a selector returning the IDs of the owner's paid workspaces that the current user is an admin on. */
+const createOwnedPaidAdminPolicyIDsSelector =
+    (ownerAccountID: number | undefined) =>
+    (policies: OnyxCollection<Policy>): string[] =>
+        getOwnedPaidPolicies(policies, ownerAccountID)
+            .filter((policy) => isPolicyAdmin(policy) && !isArchivedOrPendingDeletePolicy(policy))
+            .map((policy) => policy.id);
 
 /** Whether any workspace collects deposit account details, which is what makes the collect flow relevant. */
 const isCollectingDepositAccountsSelector = (policies: OnyxCollection<Policy>): boolean =>
@@ -271,6 +282,24 @@ const createHasAdminPolicyWithXeroConnectionSelector =
 
 const hasActiveAdminPoliciesSelector = (policies: OnyxCollection<Policy>, currentUserAccountLogin: string) => getActiveAdminWorkspaces(policies, currentUserAccountLogin).length > 0;
 
+type ProductTrainingPolicyFlags = {
+    /** Whether the user is an employee of at least one active workspace */
+    isUserPolicyEmployee: boolean;
+
+    /** Whether the user is an admin of at least one active workspace */
+    isUserPolicyAdmin: boolean;
+
+    /** Whether any workspace in the collection is a paid one */
+    isUserInPaidPolicy: boolean;
+};
+
+// Three booleans out, so the session-wide product training provider doesn't re-render on every policy_ write
+const productTrainingPolicyFlagsSelector = (policies: OnyxCollection<Policy>, currentUserLogin: string | undefined): ProductTrainingPolicyFlags => ({
+    isUserPolicyEmployee: getActiveEmployeeWorkspaces(policies, currentUserLogin).length > 0,
+    isUserPolicyAdmin: getActiveAdminWorkspaces(policies, currentUserLogin).length > 0,
+    isUserInPaidPolicy: hasAnyPaidPolicy(policies),
+});
+
 /**
  * Whether the user could edit the settings of any active group workspace, which is what the upgrade page gates on once a
  * workspace is in the route. Admins pass, and so do editors on a Submit workspace, who `getActiveAdminWorkspaces`
@@ -425,6 +454,90 @@ const policyMapper = (policy: OnyxEntry<Policy>): PolicySelector | undefined => 
     };
 };
 
+// Report previews and their expense cards read only these fields, so writes to lastModified, avatarURL and the like
+// don't re-render every preview. Their action buttons read the whole policy for the API calls they make.
+type ReportPreviewPolicy = Pick<
+    Policy,
+    | 'id'
+    | 'name'
+    | 'type'
+    | 'role'
+    | 'owner'
+    | 'ownerAccountID'
+    | 'outputCurrency'
+    | 'pendingAction'
+    | 'archivedDate'
+    | 'approvalMode'
+    | 'approver'
+    | 'employeeList'
+    | 'rules'
+    | 'connections'
+    | 'preventSelfApproval'
+    | 'preventPayoutNonReimbursableReports'
+    | 'reimbursementChoice'
+    | 'reimburser'
+    | 'achAccount'
+    | 'autoReimbursement'
+    | 'autoReimbursementLimit'
+    | 'autoReporting'
+    | 'autoReportingFrequency'
+    | 'harvesting'
+    | 'isAttendeeTrackingEnabled'
+    | 'autoCategorizeNewExpenses'
+    | 'requireMapOrGPS'
+    | 'commuterExclusions'
+    | 'dynamicExternalWorkflowHidePeople'
+    | 'areInvoicesEnabled'
+    | 'areWorkflowsEnabled'
+    | 'areCategoriesEnabled'
+    | 'areTagsEnabled'
+    | 'taxRates'
+    | 'customUnits'
+>;
+
+const reportPreviewPolicySelector = (policy: OnyxEntry<Policy>): ReportPreviewPolicy | undefined => {
+    if (!policy) {
+        return undefined;
+    }
+    return {
+        id: policy.id,
+        name: policy.name,
+        type: policy.type,
+        role: policy.role,
+        owner: policy.owner,
+        ownerAccountID: policy.ownerAccountID,
+        outputCurrency: policy.outputCurrency,
+        pendingAction: policy.pendingAction,
+        archivedDate: policy.archivedDate,
+        approvalMode: policy.approvalMode,
+        approver: policy.approver,
+        employeeList: policy.employeeList,
+        rules: policy.rules,
+        connections: policy.connections,
+        preventSelfApproval: policy.preventSelfApproval,
+        preventPayoutNonReimbursableReports: policy.preventPayoutNonReimbursableReports,
+        reimbursementChoice: policy.reimbursementChoice,
+        reimburser: policy.reimburser,
+        achAccount: policy.achAccount,
+        autoReimbursement: policy.autoReimbursement,
+        autoReimbursementLimit: policy.autoReimbursementLimit,
+        autoReporting: policy.autoReporting,
+        autoReportingFrequency: policy.autoReportingFrequency,
+        harvesting: policy.harvesting,
+        isAttendeeTrackingEnabled: policy.isAttendeeTrackingEnabled,
+        autoCategorizeNewExpenses: policy.autoCategorizeNewExpenses,
+        requireMapOrGPS: policy.requireMapOrGPS,
+        commuterExclusions: policy.commuterExclusions,
+        dynamicExternalWorkflowHidePeople: policy.dynamicExternalWorkflowHidePeople,
+        areInvoicesEnabled: policy.areInvoicesEnabled,
+        areWorkflowsEnabled: policy.areWorkflowsEnabled,
+        areCategoriesEnabled: policy.areCategoriesEnabled,
+        areTagsEnabled: policy.areTagsEnabled,
+        taxRates: policy.taxRates,
+        customUnits: policy.customUnits,
+    };
+};
+
 type IOURequestStartPolicies = {
     hasPerDiemPolicy: boolean;
     hasMultiplePerDiemPolicies: boolean;
@@ -548,6 +661,9 @@ const adminPoliciesConnectedToZohoBooksSelector = (policies: OnyxCollection<Poli
 const adminPoliciesConnectedToDigitsSelector = (policies: OnyxCollection<Policy>) =>
     Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => isAdminPolicyConnectedTo(policy, CONST.POLICY.CONNECTIONS.NAME.DIGITS));
 
+const adminPoliciesConnectedToOdooSelector = (policies: OnyxCollection<Policy>) =>
+    Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => isAdminPolicyConnectedTo(policy, CONST.POLICY.CONNECTIONS.NAME.ODOO));
+
 const reusableConnectionAdminSelectors: Record<ReusablePolicyConnectionName, (policies: OnyxCollection<Policy>) => Policy[]> = {
     [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: adminPoliciesConnectedToNetSuiteSelector,
     [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: adminPoliciesConnectedToSageIntacctSelector,
@@ -558,6 +674,7 @@ const reusableConnectionAdminSelectors: Record<ReusablePolicyConnectionName, (po
     [CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]: adminPoliciesConnectedToCampfireSelector,
     [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: adminPoliciesConnectedToZohoBooksSelector,
     [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: adminPoliciesConnectedToDigitsSelector,
+    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: adminPoliciesConnectedToOdooSelector,
 };
 
 function isReusablePolicyConnection(policy: Policy, connectionName: ReusablePolicyConnectionName, currentPolicyID?: string) {
@@ -702,15 +819,18 @@ const groupByPolicyAccountIDPoliciesSelector = (policies: OnyxCollection<Policy>
 
 export type {MemberCustomFieldsByPolicyID, PolicySelector, TimeSensitiveAdminPolicy};
 export {
+    reportPreviewPolicySelector,
     createAllPolicyReportFieldsSelector,
     ownerPoliciesSelector,
     createOwnedPaidPoliciesCountsSelector,
+    createOwnedPaidAdminPolicyIDsSelector,
     createCopySettingsEligibleTargetsSelector,
     createFilteredPoliciesInfoSelector,
     billingRestrictionPolicySelector,
     createWorkspaceListPoliciesSelector,
     activeAdminPoliciesSelector,
     hasActiveAdminPoliciesSelector,
+    productTrainingPolicyFlagsSelector,
     canEditAnyWorkspaceSettingsSelector,
     createHasAdminPolicyWithXeroConnectionSelector,
     createTimeSensitiveAdminPoliciesSelector,

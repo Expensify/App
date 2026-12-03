@@ -78,7 +78,7 @@
 
   // List fields where you cannot prefix it with "-" to negate it
   const nonNegatableKeys = new Set([
-    "type", "keyword", "groupCurrency", "groupBy", "columns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare", "tagLevel", "tagParent"
+    "type", "keyword", "groupCurrency", "groupBy", "columns", "leftPinnedColumns", "rightPinnedColumns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare", "tagLevel", "tagParent"
   ]);
 
   function isDefaultSortValue(sortBy) {
@@ -158,8 +158,13 @@
     defaultValues[field] = value;
   }
 
+  // Keeps an empty tag parent, since it narrows the search to tags without a parent
+  function hasRawFilterValue(filter) {
+    return !!filter.right || (filter.left === "tagParent" && filter.right === "");
+  }
+
   function createRawFilter(filter) {
-    if (!filter || !filter.right) {
+    if (!filter || !hasRawFilterValue(filter)) {
       return null;
     }
 
@@ -185,7 +190,7 @@ filterList
   = head:filter tail:(logicalAnd filter)* {
       const allFilters = [head, ...tail.map(([_, filter]) => filter)]
         .filter(Boolean)
-        .filter((filter) => filter.right);
+        .filter(hasRawFilterValue);
       rawFilterList = allFilters.map(createRawFilter).filter(Boolean);
 
       const filtersWithoutDefaults = allFilters.filter((filter) => !filter.isDefault);
@@ -293,6 +298,7 @@ key "key"
       / merchant
       / description
       / reportID
+      / transactionID
       / keyword
       / in
       / currency
@@ -343,6 +349,7 @@ key "key"
       / has
       / is
       / purchaseCurrency
+      / convertedAmount
       / purchaseAmount
       / policyID
       / status
@@ -358,7 +365,7 @@ filterKey
       return k;
     }
     
-defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare / tagLevel / tagParent)
+defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare / leftPinnedColumns / rightPinnedColumns / tagLevel / tagParent)
 
 identifier
   = (","+)? parts:(values / quotedString / alphanumeric)|1.., ","+| empty:(","+)? {
