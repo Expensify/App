@@ -274,7 +274,7 @@ function clearSegmentsUpTo(segments: DateSegments, name: DateSegmentName): DateS
     return cleared;
 }
 
-/** Drops the last digit of a segment. Returns undefined when there was nothing left to drop */
+/** Reads a stored ISO date into the digits of each segment, and gives empty segments when there is no valid date to read */
 function getSegmentsFromISODate(value: string | undefined): DateSegments {
     if (!value || !isValid(parse(value, CONST.DATE.FNS_FORMAT_STRING, new Date()))) {
         return EMPTY_SEGMENTS;
