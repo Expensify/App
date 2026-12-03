@@ -120,6 +120,7 @@ import * as ReportActionsFollowupUtils from '@libs/ReportActionFollowupUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDs, getReportIDToNameMapForRoomsInMarkdown} from '@libs/ReportIDToNameMapUtils';
 import {updateTitleFieldToMatchPolicy} from '@libs/ReportTitleUtils';
+import {getReportTransactions} from '@libs/ReportTransactions';
 import type {Ancestor, OptimisticAddCommentReportAction, OptimisticChatReport, SelfDMParameters} from '@libs/ReportUtils';
 import {
     buildEditedCommentWithAttachment,
@@ -167,7 +168,6 @@ import {
     getReportNotificationPreference,
     getReportOrDraftReport,
     getReportPreviewReportActionMessage,
-    getReportTransactions,
     getUploadingAttachmentHtmlFromComment,
     hasOutstandingChildRequest,
     isAdminRoom,

@@ -1,6 +1,7 @@
 import type {FormulaContext} from '@libs/Formula';
 import {compute, computeWithMetadata, hasCircularReferences, parse, resolveReportFieldValue} from '@libs/Formula';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
+import * as ReportTransactions from '@libs/ReportTransactions';
 import * as ReportUtils from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -13,8 +14,8 @@ jest.mock('@libs/ReportActionsUtils', () => ({
     getAllReportActions: jest.fn(),
 }));
 
-jest.mock('@libs/ReportUtils', () => ({
-    ...jest.requireActual<typeof ReportUtils>('@libs/ReportUtils'),
+jest.mock('@libs/ReportTransactions', () => ({
+    ...jest.requireActual<typeof ReportTransactions>('@libs/ReportTransactions'),
     getReportTransactions: jest.fn(),
 }));
 
@@ -23,7 +24,7 @@ jest.mock('@libs/CurrentUserStore', () => ({
 }));
 
 const mockReportActionsUtils = jest.mocked(ReportActionsUtils);
-const mockReportUtils = jest.mocked(ReportUtils);
+const mockReportTransactions = jest.mocked(ReportTransactions);
 
 describe('CustomFormula', () => {
     describe('parse()', () => {
@@ -138,7 +139,7 @@ describe('CustomFormula', () => {
             ]);
 
             mockReportActionsUtils.getAllReportActions.mockReturnValue(mockReportActions);
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
         });
 
         test('should compute basic report formula', () => {
@@ -249,7 +250,7 @@ describe('CustomFormula', () => {
             const result = compute('{report:expensescount}', contextWithAllTransactions);
             expect(result).toBe('3');
             // Verify that getReportTransactions was NOT called when allTransactions is provided
-            expect(mockReportUtils.getReportTransactions).not.toHaveBeenCalled();
+            expect(mockReportTransactions.getReportTransactions).not.toHaveBeenCalled();
         });
 
         test('should handle empty formula', () => {
@@ -342,7 +343,7 @@ describe('CustomFormula', () => {
         });
 
         test('should return 0 for expensescount when no transactions exist', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
             const result = compute('{report:expensescount}', mockContext);
             expect(result).toBe('0');
         });
@@ -751,7 +752,7 @@ describe('CustomFormula', () => {
                 createMock<Transaction>({transactionID: 'trans2', created: '2025-01-14T16:45:00Z', merchant: 'Restaurant', amount: 3000}),
             ];
 
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
 
             const policy = createMock<Policy>({autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context = createMockContext(policy);
@@ -761,7 +762,7 @@ describe('CustomFormula', () => {
         });
 
         test('should use context.transaction for trip end date when adding a new expense to existing report', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([
+            mockReportTransactions.getReportTransactions.mockReturnValue([
                 createMock<Transaction>({transactionID: 'existing1', reportID: '123', created: '2025-01-08T12:00:00Z', merchant: 'Hotel', amount: 5000}),
             ]);
 
@@ -778,7 +779,7 @@ describe('CustomFormula', () => {
         });
 
         test('should use allTransactions for trip dates when Onyx is empty (new report optimistic flow)', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
 
             const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context: FormulaContext = {
@@ -795,7 +796,7 @@ describe('CustomFormula', () => {
         });
 
         test('should use allTransactions to merge Onyx + optimistic transaction for trip date range', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([
+            mockReportTransactions.getReportTransactions.mockReturnValue([
                 createMock<Transaction>({transactionID: 'existing1', reportID: '123', created: '2025-01-08T12:00:00Z', merchant: 'Hotel', amount: 5000}),
             ]);
 
@@ -816,7 +817,7 @@ describe('CustomFormula', () => {
 
         test('trip frequency on a report without expenses', () => {
             // Given a trip report created before today that has no expenses yet
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
             const policy = createMock<Policy>({autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
 
             // When the auto-reporting parts are computed
@@ -833,7 +834,7 @@ describe('CustomFormula', () => {
             {description: 'immediate submit', autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.IMMEDIATE},
         ])('workspace without an auto-reporting period because of $description', ({autoReporting, autoReportingFrequency}) => {
             // Given a report with expenses on two dates, on a workspace with no auto-reporting period
-            mockReportUtils.getReportTransactions.mockReturnValue([
+            mockReportTransactions.getReportTransactions.mockReturnValue([
                 createMock<Transaction>({transactionID: 'trans1', created: '2025-01-08T12:00:00Z', merchant: 'Hotel', amount: 5000}),
                 createMock<Transaction>({transactionID: 'trans2', created: '2025-01-14T16:45:00Z', merchant: 'Restaurant', amount: 3000}),
             ]);
@@ -848,7 +849,7 @@ describe('CustomFormula', () => {
         });
 
         test('should prefer context.transaction over context.allTransactions when transactionIDs match', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
 
             const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context: FormulaContext = {
@@ -867,7 +868,7 @@ describe('CustomFormula', () => {
 
         test('should include context.allTransactions whose reportID does not yet match (moved-transaction flows)', () => {
             // Reject/Hold pass source transactions before their reportID is rewritten to the new report.
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
 
             const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context: FormulaContext = {
@@ -884,7 +885,7 @@ describe('CustomFormula', () => {
         });
 
         test('should let context.allTransactions override existing Onyx transactions with the same transactionID', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([
+            mockReportTransactions.getReportTransactions.mockReturnValue([
                 createMock<Transaction>({transactionID: 'shared1', reportID: '123', created: '2025-01-08T12:00:00Z', merchant: 'Old Hotel', amount: 5000}),
             ]);
 
@@ -903,7 +904,7 @@ describe('CustomFormula', () => {
         });
 
         test('should pass context through to startdate/enddate via allTransactions', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
 
             const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context: FormulaContext = {
@@ -978,7 +979,7 @@ describe('CustomFormula', () => {
         });
 
         test('resolves TRIP autoreporting formula to today on empty-report create (Option B fallback, buildOptimisticEmptyReport path)', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
             const tripField = {...titleField, defaultValue: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}'};
             const tripPolicy = createMock<Policy>({
                 id: 'p-1',
@@ -1037,7 +1038,7 @@ describe('CustomFormula', () => {
         });
 
         test('should handle missing transactions for startdate', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: '123'}),
@@ -1050,7 +1051,7 @@ describe('CustomFormula', () => {
         });
 
         test('should handle missing transactions for enddate', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: '123'}),
@@ -1070,7 +1071,7 @@ describe('CustomFormula', () => {
             };
 
             compute('{report:startdate}', context);
-            expect(mockReportUtils.getReportTransactions).toHaveBeenCalledWith('test-report-123');
+            expect(mockReportTransactions.getReportTransactions).toHaveBeenCalledWith('test-report-123');
         });
 
         test('should call getAllReportActions with correct reportID for created', () => {
@@ -1106,7 +1107,7 @@ describe('CustomFormula', () => {
                 },
             ]);
 
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: 'test-report-123'}),
@@ -1133,7 +1134,7 @@ describe('CustomFormula', () => {
                 },
             ]);
 
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: 'test-report-123'}),
@@ -1169,7 +1170,7 @@ describe('CustomFormula', () => {
                 },
             ]);
 
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: 'test-report-123'}),
@@ -1202,7 +1203,7 @@ describe('CustomFormula', () => {
                 amount: -5000,
                 merchant: 'Test Store',
             });
-            mockReportUtils.getReportTransactions.mockReturnValue([mockTransaction]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([mockTransaction]);
 
             const mockReportAction = createMock<ReportActions[string]>({
                 created: date,
@@ -1644,7 +1645,7 @@ describe('CustomFormula', () => {
                     },
                 ]);
 
-                mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+                mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
 
                 expect(compute('{report:startdate} to {report:submit:date}', mockContextWithSubmissionInfo)).toBe('2025-01-08 to 2025-01-15');
             });
