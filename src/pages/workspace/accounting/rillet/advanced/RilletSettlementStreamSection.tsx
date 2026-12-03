@@ -17,7 +17,7 @@ import {clearRilletErrorField, updateRilletSettlementStreamEnabled} from '@libs/
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
-import {getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey, isRilletSettlementStreamAvailable} from '@libs/RilletUtils';
+import {formatRilletBankAccountLabel, getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey, isRilletSettlementStreamAvailable} from '@libs/RilletUtils';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -77,14 +77,20 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
                         onToggle={() => updateRilletSettlementStreamEnabled(policyID, streamKey, !isEnabled, isEnabled)}
                     />
                 </View>
-                <Text style={[styles.mutedNormalTextLabel, styles.mt3]}>{subtitle}</Text>
+                <Text
+                    style={[styles.mutedNormalTextLabel, styles.mt3]}
+                    accessible={false}
+                    aria-hidden
+                >
+                    {subtitle}
+                </Text>
             </OfflineWithFeedback>
             <OfflineWithFeedback pendingAction={settingsPendingAction([bankAccountFeedbackKey], rilletConfig?.pendingFields)}>
                 <MenuItemField
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_BANK_ACCOUNT}
                     name={translate('workspace.rillet.settlementStream.bankAccount.label', currency)}
                     onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT.getRoute(policyID, currency))}
-                    value={bankAccount ? `${bankAccount.accountCode} ${bankAccount.name}` : undefined}
+                    value={bankAccount ? formatRilletBankAccountLabel(bankAccount) : undefined}
                 >
                     {areSettingsInErrorFields([bankAccountFeedbackKey], rilletConfig?.errorFields) && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                 </MenuItemField>

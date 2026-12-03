@@ -55,8 +55,15 @@ function isRilletSettlementStreamAvailable(
         }
 
         // Older UK/EU feeds have no currency saved. Both streams are offered then, and the admin sets up the one that applies.
-        return !ukEuCardSettings.currency || ukEuCardSettings.currency === currency;
+        return !ukEuCardSettings.currency || ukEuCardSettings.currency.toUpperCase() === currency;
     });
+}
+
+/**
+ * Formats a Rillet bank account for display, omitting the account code prefix when Rillet does not return one.
+ */
+function formatRilletBankAccountLabel(bankAccount: RilletBankAccount): string {
+    return [bankAccount.accountCode, bankAccount.name].filter(Boolean).join(' ');
 }
 
 /**
@@ -67,4 +74,11 @@ function getRilletSettlementStreamBankAccountOptions(currency: RilletSettlementS
     return (data?.bankAccounts ?? []).filter((bankAccount) => bankAccount.status.toUpperCase() === CONST.RILLET_ACCOUNT_STATUS.ACTIVE && bankAccount.currency?.toUpperCase() === currency);
 }
 
-export {getRilletSettlementStreamBankAccountOptions, getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey, isRilletSettlementStreamAvailable, isRilletSettlementStreamCurrency};
+export {
+    formatRilletBankAccountLabel,
+    getRilletSettlementStreamBankAccountOptions,
+    getRilletSettlementStreamFeedbackKey,
+    getRilletSettlementStreamKey,
+    isRilletSettlementStreamAvailable,
+    isRilletSettlementStreamCurrency,
+};

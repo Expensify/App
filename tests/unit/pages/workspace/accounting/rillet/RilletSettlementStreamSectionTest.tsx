@@ -1,5 +1,6 @@
 import {render} from '@testing-library/react-native';
 
+import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import Switch from '@components/Switch';
 
@@ -50,11 +51,11 @@ jest.mock('@components/Switch', () => jest.fn(() => null));
 
 jest.mock('@components/Text', () => () => null);
 
-jest.mock('@components/MenuItem/presets/MenuItemField', () => jest.fn(() => null));
+jest.mock('@components/MenuItem/presets/MenuItemField', () => jest.fn(({children}: {children?: ReactNode}) => children ?? null));
 
 jest.mock('@components/MenuItem', () => ({
     __esModule: true,
-    default: {BrickRoadIndicator: () => null},
+    default: {BrickRoadIndicator: jest.fn(() => null)},
 }));
 
 jest.mock('@components/OfflineWithFeedback', () => ({
@@ -77,13 +78,16 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
     default: {isHybridApp: jest.fn(() => false)},
 }));
 
-function setPolicy(stream?: RilletSettlementStream, areExpensifyCardsEnabled = true) {
+function setPolicy(stream?: RilletSettlementStream, areExpensifyCardsEnabled = true, errorFields?: Record<string, Record<string, string>>) {
     mockPolicy = createMock<Policy>({
         id: POLICY_ID,
         areExpensifyCardsEnabled,
         connections: {
             rillet: {
-                config: {sync: {settlementStreams: stream ? {[CONST.RILLET_SETTLEMENT_STREAM.GBP]: stream} : {}}},
+                config: {
+                    sync: {settlementStreams: stream ? {[CONST.RILLET_SETTLEMENT_STREAM.GBP]: stream} : {}},
+                    errorFields,
+                },
                 data: {bankAccounts: [GBP_BANK_ACCOUNT]},
             },
         },
@@ -182,5 +186,36 @@ describe('RilletSettlementStreamSection', () => {
 
         // Then it navigates to the GBP settlement stream bank account picker
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT.getRoute(POLICY_ID, CONST.CURRENCY.GBP));
+    });
+
+    it('keeps an enabled stream unlocked when its saved bank account is missing from Rillet data', () => {
+        // Given an enabled GBP stream referencing a bank account that is no longer returned by Rillet
+        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
+        setPolicy({enabled: true, bankAccountID: 'removed-bank-account'});
+
+        // When the GBP section renders and the admin turns it off
+        renderGBPSection();
+        expect(getSwitchProps()).toEqual(expect.objectContaining({isOn: true, disabled: false, showLockIcon: false}));
+        expect(jest.mocked(MenuItemField).mock.calls.at(-1)?.[0].value).toBeUndefined();
+        getSwitchProps().onToggle(false);
+
+        // Then the admin can still disable the stream instead of being locked out
+        expect(updateRilletSettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.RILLET_SETTLEMENT_STREAM.GBP, false, true);
+    });
+
+    it('shows an error indicator on the bank account row when the bank account setting has an error', () => {
+        // Given a visible GBP section whose bank account setting has an error in errorFields
+        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
+        setPolicy({bankAccountID: GBP_BANK_ACCOUNT.id}, true, {
+            [`${CONST.RILLET_CONFIG.SETTLEMENT_STREAM_PREFIX}${CONST.RILLET_SETTLEMENT_STREAM.GBP}_${CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID}`]: {
+                errorKey: 'Invalid bank account',
+            },
+        });
+
+        // When the GBP section renders
+        renderGBPSection();
+
+        // Then the brick road indicator renders with error status on the bank account row
+        expect(MenuItem.BrickRoadIndicator).toHaveBeenCalledWith(expect.objectContaining({status: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR}), undefined);
     });
 });

@@ -181,4 +181,16 @@ describe('RilletSettlementStreamAccountPage', () => {
         // Then it is blocked, matching how the advanced page hides the EUR section
         expect(accessProps.shouldBeBlocked).toBe(true);
     });
+
+    it('navigates back without saving when re-selecting the already selected bank account', () => {
+        // Given the GBP picker where the active GBP bank account is already selected
+        const {selectionListProps} = renderPicker(CONST.CURRENCY.GBP, {bankAccountID: GBP_BANK_ACCOUNT.id});
+
+        // When the admin selects the same bank account again
+        selectionListProps.onSelectRow(getOption(selectionListProps.data, GBP_BANK_ACCOUNT.id));
+
+        // Then it returns to the advanced page without issuing a redundant update
+        expect(updateRilletSettlementStreamBankAccount).not.toHaveBeenCalled();
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.POLICY_ACCOUNTING_RILLET_ADVANCED.getRoute(POLICY_ID));
+    });
 });

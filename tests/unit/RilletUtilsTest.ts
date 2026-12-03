@@ -1,4 +1,5 @@
 import {
+    formatRilletBankAccountLabel,
     getRilletSettlementStreamBankAccountOptions,
     getRilletSettlementStreamFeedbackKey,
     getRilletSettlementStreamKey,
@@ -43,20 +44,27 @@ describe('RilletUtils', () => {
     });
 
     describe('isRilletSettlementStreamAvailable', () => {
-        it('matches the UK/EU card program currency without relying on US card settings', () => {
-            // Given a workspace with only a UK/EU card program settling in GBP
+        it('matches the UK/EU card program currency case-insensitively without relying on US card settings', () => {
+            // Given workspaces with UK/EU card programs settling in GBP (uppercase and lowercase)
             const cardSettings = {
                 feed: createMock<ExpensifyCardSettings>({
                     [CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP},
                 }),
             };
+            const lowercaseCardSettings = {
+                feed: createMock<ExpensifyCardSettings>({
+                    [CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: 'gbp'},
+                }),
+            };
 
             // When checking availability for GBP and EUR
             const isGBPAvailable = isRilletSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP);
+            const isLowercaseGBPAvailable = isRilletSettlementStreamAvailable(true, lowercaseCardSettings, undefined, CONST.CURRENCY.GBP);
             const isEURAvailable = isRilletSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR);
 
-            // Then GBP is available and EUR is hidden
+            // Then GBP is available regardless of case and EUR is hidden
             expect(isGBPAvailable).toBe(true);
+            expect(isLowercaseGBPAvailable).toBe(true);
             expect(isEURAvailable).toBe(false);
         });
 
@@ -159,6 +167,33 @@ describe('RilletUtils', () => {
 
             // Then only active GBP bank accounts are returned
             expect(options.map((account) => account.id)).toEqual(['gbp-active', 'gbp-lower']);
+        });
+    });
+
+    describe('formatRilletBankAccountLabel', () => {
+        it('joins accountCode and name and omits missing accountCode', () => {
+            // Given Rillet bank accounts with and without an account code
+            const withCode = createMock<RilletBankAccount>({
+                id: 'gbp-with-code',
+                name: 'UK Operating',
+                accountCode: '1010',
+            });
+            const withoutCode = createMock<RilletBankAccount>({
+                id: 'gbp-without-code',
+                name: 'UK Reserve',
+                accountCode: '',
+            });
+            const undefinedCode = createMock<RilletBankAccount>({
+                id: 'gbp-undefined-code',
+                name: 'UK Treasury',
+                accountCode: undefined,
+            });
+
+            // When formatting each bank account label
+            // Then the code is prepended only when present
+            expect(formatRilletBankAccountLabel(withCode)).toBe('1010 UK Operating');
+            expect(formatRilletBankAccountLabel(withoutCode)).toBe('UK Reserve');
+            expect(formatRilletBankAccountLabel(undefinedCode)).toBe('UK Treasury');
         });
     });
 });

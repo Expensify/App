@@ -24,6 +24,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {settingsPendingAction} from '@libs/PolicyUtils';
 import {
+    formatRilletBankAccountLabel,
     getRilletSettlementStreamBankAccountOptions,
     getRilletSettlementStreamFeedbackKey,
     getRilletSettlementStreamKey,
@@ -83,7 +84,7 @@ function RilletSettlementStreamAccountPage({
     const data: BankAccountListItem[] = streamCurrency
         ? getRilletSettlementStreamBankAccountOptions(streamCurrency, rilletData).map((bankAccount) => ({
               value: bankAccount.id,
-              text: `${bankAccount.accountCode} ${bankAccount.name}`,
+              text: formatRilletBankAccountLabel(bankAccount),
               keyForList: bankAccount.id,
               isSelected: selectedBankAccountID === bankAccount.id,
           }))
