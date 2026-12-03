@@ -85,7 +85,7 @@ If you only want to become the owner of the current workspace, select **Continue
 This message appears when the current workspace owner has an unpaid balance from a previous billing period. To complete the ownership transfer, you'll need to transfer the outstanding balance. Once you confirm, your payment card is charged for the outstanding amount and the ownership transfer continues.
 
 ## How do I take over an Annual subscription?
-
+You can take over an annual subscription only if you're a workspace admin on every workspace included in that subscription.
 You can take over an Annual subscription only if you're a workspace admin on every workspace included in that subscription.
 
 - If the subscription includes only the workspace you're transferring, you'll see the **Take over Annual subscription** message. Continue to transfer the subscription to your account.
