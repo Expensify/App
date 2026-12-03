@@ -1510,6 +1510,8 @@ const DYNAMIC_ROUTES = {
             SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER,
             SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW,
         ],
+        getRoute: (shouldOnlyShowExpenseCreatorRoles?: boolean) => getUrlWithParams('role', {shouldOnlyShowExpenseCreatorRoles: shouldOnlyShowExpenseCreatorRoles ? 'true' : undefined}),
+        queryParams: ['shouldOnlyShowExpenseCreatorRoles'],
     },
     WORKSPACE_INVITE_MESSAGE_CATEGORY_VISIBILITY: {
         path: 'category-visibility',
@@ -2360,7 +2362,16 @@ const DYNAMIC_ROUTES = {
     },
     MONEY_REQUEST_STEP_CATEGORY_CREATE: {
         path: 'add-category',
-        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_CATEGORY, SCREENS.MONEY_REQUEST.STEP_CONFIRMATION, SCREENS.MONEY_REQUEST.CREATE, SCREENS.SHARE.SUBMIT_DETAILS],
+        entryScreens: [
+            SCREENS.MONEY_REQUEST.DYNAMIC_STEP_CATEGORY,
+            SCREENS.MONEY_REQUEST.STEP_CONFIRMATION,
+            SCREENS.MONEY_REQUEST.CREATE,
+            SCREENS.REPORT,
+            SCREENS.RIGHT_MODAL.SEARCH_REPORT,
+            SCREENS.RIGHT_MODAL.EXPENSE_REPORT,
+            SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT,
+            SCREENS.SHARE.SUBMIT_DETAILS,
+        ],
         getRoute: (params: {action: IOUAction; iouType: IOUType; transactionID: string; reportID: string | undefined}) => getUrlWithParams('add-category', params),
         queryParams: ['action', 'iouType', 'transactionID', 'reportID'],
     },
@@ -2542,6 +2553,12 @@ const ROUTES = {
             violationStage?: ValueOf<typeof CONST.INSIGHTS.VIOLATION_STAGE>;
         }) =>
             `insights/${dashboardID}/details/${graphKey}?item=${encodeURIComponent(itemKey)}${periodStart ? `&start=${periodStart}` : ''}${periodEnd ? `&end=${periodEnd}` : ''}${periodGroupBy ? `&period=${periodGroupBy}` : ''}${tagLevel ? `&level=${tagLevel}` : ''}${parentTagPath ? `&parent=${encodeURIComponent(parentTagPath)}` : ''}${asOfDate ? `&asOf=${asOfDate}` : ''}${violationStage ? `&stage=${violationStage}` : ''}` as const,
+    },
+
+    INSIGHTS_EXCLUDE: {
+        route: 'insights/:dashboardID/exclude/:graphKey',
+        getRoute: ({dashboardID, graphKey}: {dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>; graphKey: ValueOf<typeof CONST.INSIGHTS.GRAPH>}) =>
+            `insights/${dashboardID}/exclude/${graphKey}` as const,
     },
 
     EXPENSE_REPORT_RHP: {

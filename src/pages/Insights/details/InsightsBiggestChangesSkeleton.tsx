@@ -1,7 +1,6 @@
 /** Loading skeleton of the Biggest changes section's rows */
-import SkeletonRect from '@components/SkeletonRect';
+import Skeleton from '@components/Skeleton';
 import SkeletonTextLine from '@components/Skeletons/SkeletonTextLine';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
 
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -37,19 +36,15 @@ function InsightsBiggestChangesSkeleton() {
                     styles.justifyContentCenter,
                 ]}
             >
-                <SkeletonViewContentLoader
-                    animate
+                <Skeleton
+                    shouldAnimate
                     width={variables.avatarSizeSmall}
                     height={variables.avatarSizeSmall}
                     backgroundColor={theme.skeletonLHNIn}
                     foregroundColor={theme.skeletonLHNOut}
                 >
-                    <SkeletonRect
-                        width={variables.avatarSizeSmall}
-                        height={variables.avatarSizeSmall}
-                        borderRadius={variables.avatarSizeSmall / 2}
-                    />
-                </SkeletonViewContentLoader>
+                    <Skeleton.Circle diameter={variables.avatarSizeSmall} />
+                </Skeleton>
             </View>
             <View style={[styles.flex1, styles.gap1]}>
                 <SkeletonTextLine

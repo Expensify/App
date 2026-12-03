@@ -9,7 +9,7 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsSearchKey} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey} from '@src/types/onyx';
 import type {InsightsTagLevel} from '@src/types/onyx/InsightsDashboard';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -18,6 +18,9 @@ import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+
+import {saveSearchFilters} from './Search';
+import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
 
 // The last GetInsights request sent for each dashboard key, so a slower, older response can't replace the tag levels a newer one stored
 const latestTagLevelsRequestIDs = new Map<string, string>();
@@ -34,11 +37,16 @@ function requestInsights<TKey extends OnyxKey>(
     jsonQuery: string,
     key: `${typeof ONYXKEYS.COLLECTION.INSIGHTS | typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${string}`,
     onyxData: OnyxData<TKey>,
+    snapshotHashes: number[],
 ): Promise<Response<TKey> | undefined> {
+    trackSearchSnapshotAccess(snapshotHashes);
+
     return waitForWrites(command).then(() =>
         // API.read() hides the response code and network rejections, which are needed to tell backend errors from failed requests, same as Search
         makeRequestWithSideEffects(command, {jsonQuery}, onyxData)
             .then((result) => {
+                // The response rewrites the snapshots, so they need an access record even if they were evicted mid-flight
+                trackSearchSnapshotAccess(snapshotHashes);
                 if (!result || result.jsonCode === CONST.JSON_CODE.SUCCESS) {
                     return result ?? undefined;
                 }
@@ -127,7 +135,7 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
     const responseTagLevelsKey = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboard}_${hash}` as const;
     const requestedAt = Date.now();
     latestTagLevelsRequestIDs.set(responseTagLevelsKey, requestID);
-    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, key, {optimisticData, successData, failureData}).then((response) => {
+    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, key, {optimisticData, successData, failureData}, snapshotHashes).then((response) => {
         if (!response || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
             return;
         }
@@ -175,7 +183,7 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
         },
     ];
 
-    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, successData, failureData});
+    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
 }
 
 /** Fetches only the Details panel's Biggest changes and persists the section's grouping */
@@ -199,7 +207,7 @@ function getInsightsBiggestChanges(hash: number, jsonQuery: string) {
         },
     ];
 
-    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, failureData});
+    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, failureData}, []);
 }
 
 /** Saves what Biggest changes groups by, which the next Details request fetches and sends to the backend */
@@ -228,4 +236,9 @@ function preloadInsightsExplanation(jsonQuery: string, hash: number): Promise<vo
     return request;
 }
 
-export {getInsights, getInsightsBiggestChanges, getInsightsDetails, preloadInsightsExplanation, setInsightsBiggestChangesGroupBy, setInsightsFilters};
+/** Saves the items the user excluded from one chart, replacing its previous list. An empty list clears them, since the server needs a query to save. */
+function saveInsightsExclusions(searchKey: InsightsExclusionsSearchKey, excludedItemKeys: string[]) {
+    saveSearchFilters(searchKey, JSON.stringify(excludedItemKeys));
+}
+
+export {getInsights, getInsightsBiggestChanges, getInsightsDetails, preloadInsightsExplanation, saveInsightsExclusions, setInsightsBiggestChangesGroupBy, setInsightsFilters};

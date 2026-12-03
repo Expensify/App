@@ -12,6 +12,7 @@ import INSIGHTS_DASHBOARD_SPECS, {getChartSpec} from '@pages/Insights/dashboardS
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import {getQueryGroupBy} from '@pages/Insights/insightsGroupByUtils';
 import {buildChartSnapshotQueryJSON} from '@pages/Insights/insightsQueries';
+import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 import useInsightsFilters from '@pages/Insights/useInsightsFilters';
 
 import CONST from '@src/CONST';
@@ -54,7 +55,8 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
     const isMemberItem = chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.FROM || chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.APPROVER;
     const memberAccountID = isMemberItem ? Number(itemKey) : undefined;
     const [storedMember] = usePersonalDetail(memberAccountID);
-    const chartQueryJSON = dashboardID && chartSpec ? buildChartSnapshotQueryJSON(dashboardID, chartSpec, filters) : undefined;
+    const excludedItemKeys = useInsightsExclusions(chartSpec?.rankedItems ? chartSpec.graphKey : undefined);
+    const chartQueryJSON = dashboardID && chartSpec ? buildChartSnapshotQueryJSON(dashboardID, chartSpec, filters, undefined, excludedItemKeys) : undefined;
     const [chartMember] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQueryJSON?.hash}`, {
         selector: (snapshot) => (memberAccountID === undefined ? undefined : snapshot?.data?.personalDetailsList?.[memberAccountID]),
     });
