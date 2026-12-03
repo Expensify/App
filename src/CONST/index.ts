@@ -2689,6 +2689,7 @@ const CONST = {
         TYPE: {
             CHAT: 'chat',
             EXPENSE: 'expense',
+            BILL: 'bill',
             IOU: 'iou',
             TASK: 'task',
             SUPPORT_TICKET: 'supportTicket',
@@ -2696,7 +2697,6 @@ const CONST = {
         },
         UNSUPPORTED_TYPE: {
             PAYCHECK: 'paycheck',
-            BILL: 'bill',
         },
         CHAT_TYPE: chatTypes,
         WORKSPACE_CHAT_ROOMS: {
@@ -3193,6 +3193,10 @@ const CONST = {
         // report list, so durations that include the openApp wait can be excluded from render measurements.
         ATTRIBUTE_SKELETON_SHOWN: 'skeleton_shown',
         ATTRIBUTE_IS_PRELOADED: 'is_preloaded',
+        // A preloaded Spend tab only saves work when the tap opens the search it was built with. This stays apart from
+        // is_preloaded so that attribute keeps meaning a built tab, and a tap that opens another search is not grouped with taps on a
+        // tab that was never preloaded.
+        ATTRIBUTE_OPENS_PRELOADED_SEARCH: 'opens_preloaded_search',
         // Leaving a tab is paid inside the navigate-to-inbox-tab span, so the same tap costs more from some tabs.
         ATTRIBUTE_SOURCE_TAB: 'source_tab',
         ATTRIBUTE_MS_SINCE_PRELOAD: 'ms_since_preload',
@@ -8660,6 +8664,10 @@ const CONST = {
 
     SEARCH: {
         RESULTS_PAGE_SIZE: 50,
+        /** How many snapshots of ordinary searches stay cached. Saved and suggested searches don't count toward it */
+        MAX_CACHED_SNAPSHOTS: 25,
+        /** How many snapshots of saved and suggested searches stay cached, so pins of edited or deleted saved searches age out */
+        MAX_CACHED_PINNED_SNAPSHOTS: 25,
         // Keep in sync with FilterUtils::MAX_KEYWORD_TOKENS in Auth.
         MAX_KEYWORD_TOKENS: 50,
         QUERY_ERROR_UUID: {
@@ -10287,6 +10295,11 @@ const CONST = {
             POLICY: 'policy',
             ACCOUNT: 'account',
         },
+        FETCH_STATUS: {
+            LOADING: 'loading',
+            LOADED: 'loaded',
+            FAILED: 'failed',
+        },
         TRIGGERS: RULE_TRIGGERS,
         /** Every action a rule can perform, across all rule kinds. */
         ACTIONS: {
@@ -10398,8 +10411,8 @@ const CONST = {
 
         // The members import has these columns for every approver of a member's workflow, so their roles end with the approver's position, like `approverLimit2`
         APPROVER: 'approver',
+        APPROVER_APPROVAL_TYPE: 'approverApprovalType',
         APPROVER_LIMIT: 'approverLimit',
-        APPROVER_OVER_LIMIT_APPROVER: 'approverOverLimitApprover',
     },
 
     IMPORT_SPREADSHEET: {
@@ -10408,6 +10421,7 @@ const CONST = {
 
         CATEGORIES_ARTICLE_LINK: 'https://help.expensify.com/articles/expensify-classic/workspaces/Create-categories#import-custom-categories',
         MEMBERS_ARTICLE_LINK: 'https://help.expensify.com/articles/expensify-classic/workspaces/Invite-members-and-assign-roles#import-a-group-of-members',
+        APPROVAL_WORKFLOWS_ARTICLE_LINK: 'https://help.expensify.com/articles/new-expensify/workspaces/Add-Approvals#how-to-import-approval-workflows-from-a-spreadsheet',
         TAGS_ARTICLE_LINK: 'https://help.expensify.com/articles/new-expensify/workspaces/Create-expense-tags',
         MULTI_LEVEL_TAGS_ARTICLE_LINK: 'https://help.expensify.com/articles/new-expensify/workspaces/Create-expense-tags#import-multi-level-tags-from-a-spreadsheet',
         IMPORT_TRANSACTIONS_ARTICLE_LINK:
@@ -10415,6 +10429,13 @@ const CONST = {
 
         // How many approvers the members import reads for each member
         MAX_APPROVERS: 10,
+
+        // What an approver's approval type column holds in the members import and export. Over limit approvers only get the
+        // reports over their limit, and an empty approval type means Always.
+        APPROVER_APPROVAL_TYPE: {
+            ALWAYS: 'Always',
+            OVER_LIMIT: 'Over limit',
+        },
     },
 
     // The timeout duration (1 minute) (in milliseconds) before the window reloads due to an error.
@@ -11153,9 +11174,24 @@ const FRAUD_PROTECTION_EVENT = {
     MERGE_ACCOUNT: 'MergeAccount',
     TOGGLE_TWO_FACTOR_AUTH: 'ToggleTwoFactorAuth',
     DISABLE_TWO_FACTOR_AUTH: 'DisableTwoFactorAuth',
+    REPLACE_TWO_FACTOR_DEVICE: 'ReplaceTwoFactorDevice',
     ADD_SECONDARY_LOGIN: 'AddSecondaryLogin',
     REMOVE_SECONDARY_LOGIN: 'RemoveSecondaryLogin',
     REMOVE_DEVICE: 'RemoveDevice',
+    CHANGE_PRIMARY_LOGIN: 'ChangePrimaryLogin',
+    REQUEST_VALIDATE_CODE: 'RequestValidateCode',
+    USE_VALIDATE_CODE: 'UseValidateCode',
+    ADD_DELEGATE: 'AddDelegate',
+    REMOVE_DELEGATE: 'RemoveDelegate',
+    RESOLVE_FRAUD_ALERT: 'ResolveFraudAlert',
+    FREEZE_CARD: 'FreezeCard',
+    UNFREEZE_CARD: 'UnfreezeCard',
+    REVEAL_CARD_PIN: 'RevealCardPIN',
+    CHANGE_CARD_PIN: 'ChangeCardPIN',
+    ADD_POLICY_MEMBER: 'AddPolicyMember',
+    ADD_POLICY_ADMIN: 'AddPolicyAdmin',
+    ADD_DOMAIN_MEMBER: 'AddDomainMember',
+    ADD_DOMAIN_ADMIN: 'AddDomainAdmin',
     ADD_BILLING_CARD: 'AddBillingCard',
     VIEW_VIRTUAL_CARD_PAN: 'ViewVirtualCardPAN',
     BUSINESS_BANK_ACCOUNT_SETUP: 'BusinessBankAccountSetup',

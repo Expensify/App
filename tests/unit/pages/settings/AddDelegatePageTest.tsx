@@ -80,13 +80,6 @@ jest.mock('@components/DelegateNoAccessWrapper', () => {
     return MockDelegateNoAccessWrapper;
 });
 
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeaderWithBackButton() {
-        return null;
-    }
-    return MockHeaderWithBackButton;
-});
-
 jest.mock('@components/SelectionList/ListItem/UserListItem', () => {
     function MockUserListItem() {
         return null;
