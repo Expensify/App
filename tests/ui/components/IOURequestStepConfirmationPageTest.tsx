@@ -2485,6 +2485,81 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitFor(() => expect(TrackExpense.trackExpense).toHaveBeenCalled());
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
         });
+
+        const renderUnreportedManualExpense = async (hasWorkspace: boolean) => {
+            const selfDMReportID = 'self-dm-report-row';
+            const transactionID = 'tx-unreported-row';
+            await act(async () => {
+                if (hasWorkspace) {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {...createPolicyWithTaxAndDistance(), type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN});
+                    await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID);
+                }
+                await Onyx.merge(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {
+                    reportID: selfDMReportID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                    participants: {[ACCOUNT_ID]: {}},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                    transactionID,
+                    reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                    amount: 5000,
+                    currency: 'USD',
+                    merchant: 'Merchant',
+                    created: '2025-01-15',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    participants: [{accountID: 0, isSelfDM: true, reportID: selfDMReportID, selected: true}],
+                });
+            });
+
+            render(
+                <OnyxListItemProvider>
+                    <HTMLProviderWrapper>
+                        <CurrentUserPersonalDetailsProvider>
+                            <LocaleContextProvider>
+                                <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                    route={{
+                                        key: 'Money_Request_Step_Confirmation',
+                                        name: 'Money_Request_Step_Confirmation',
+                                        params: {
+                                            action: CONST.IOU.ACTION.CREATE,
+                                            iouType: CONST.IOU.TYPE.TRACK,
+                                            transactionID,
+                                            reportID: selfDMReportID,
+                                        },
+                                    }}
+                                    navigation={mockNavigation}
+                                />
+                            </LocaleContextProvider>
+                        </CurrentUserPersonalDetailsProvider>
+                    </HTMLProviderWrapper>
+                </OnyxListItemProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('keeps the Report row, showing None, for an expense left off any report when there is a workspace to report it on', async () => {
+            // Given a member of a group workspace whose draft expense Report > None moved to the self DM, which turns the
+            // form into a track expense one
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(true);
+
+            // Then the Report row is still there and reads None, because the expense is not saved yet and the user can
+            // still decide to put it on a report
+            expect(await screen.findByText('Report')).toBeOnTheScreen();
+            expect(screen.getByText('None')).toBeOnTheScreen();
+        });
+
+        it('hides the Report row for an expense left off any report when there is no workspace to report it on', async () => {
+            // Given a user with no group workspace and a draft expense on the self DM
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(false);
+
+            // Then there is no Report row, because the row would have nothing to offer
+            expect(screen.queryByText('Report')).toBeNull();
+            expect(screen.queryByText('None')).toBeNull();
+        });
     });
 
     describe('Distance request tests', () => {

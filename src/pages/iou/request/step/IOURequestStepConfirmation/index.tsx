@@ -17,6 +17,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOdometerReceiptStitcher from '@hooks/useOdometerReceiptStitcher';
 import useOnyx from '@hooks/useOnyx';
 import useParticipantsPolicies from '@hooks/useParticipantsPolicies';
+import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
 import useReportAttributes from '@hooks/useReportAttributes';
@@ -30,6 +31,7 @@ import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {
+    canCreateReportForExpense,
     getSelectedWorkspacePolicyID,
     isMovingTransactionFromTrackExpense as isMovingTransactionFromTrackExpenseIOUUtils,
     isSelfDMSoleDestination,
@@ -359,6 +361,11 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         }
     }
 
+    const {policyForMovingExpensesID, shouldSelectPolicy} = usePolicyForMovingExpenses();
+    const canReportUnreportedExpense =
+        isCreatingTrackExpense && isUnreported && canCreateReportForExpense({policyForMovingExpensesID, shouldSelectPolicy, isPerDiemRequest, isUnreportedManagedCardTransaction: false});
+    const shouldShowReportField = isPolicyExpenseChat || canReportUnreportedExpense;
+
     // While the next receipt loads the pager still shows the previous one, so filter by the one shown.
     const siblingTransactions = transactions.filter((item) => item.transactionID !== transaction?.transactionID);
 
@@ -621,6 +628,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         transaction,
         selectedParticipants: participants,
         onOpenParticipantPicker: openParticipantPicker,
+        // `navigation` is this screen's own even when it renders as a tab of the start page, which the fields can't reach themselves
+        onIOUTypeChange: (nextIOUType) => navigation.setParams({iouType: nextIOUType}),
         onToggleBillable: setBillable,
         showRemoveExpenseConfirmModal: () => {
             confirmRemoveCurrentTransaction();
@@ -635,6 +644,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         iouType,
         reportID,
         isPolicyExpenseChat,
+        shouldShowReportField,
         policyID,
         isOdometerDistanceRequest,
         receiptStitchError: stitchError,

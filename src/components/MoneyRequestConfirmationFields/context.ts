@@ -27,6 +27,9 @@ type ConfirmationFieldsContextValue = {
     /** Whether this surface offers manual entry of the amount / merchant / date. False for splits, test receipts and moved tracked expenses. */
     canEnterScanFieldsManually: boolean;
     isPolicyExpenseChat: boolean;
+    /** Whether the Report row is shown, which follows `isPolicyExpenseChat` unless the form says otherwise */
+    shouldShowReportField: boolean;
+
     /** Whether the discard prompt covers the form, so the inline inputs go read-only and iOS can't raise a keyboard over it */
     isDiscardModalVisible: boolean;
 
@@ -51,6 +54,9 @@ type ConfirmationFieldsContextValue = {
 
     /** Records the receipt whose inline tax amount input was emptied, or undefined once it holds a value, so submission can be blocked while it is left empty (new manual expense flow). */
     setEmptyTaxAmountTransactionID?: (transactionID: string | undefined) => void;
+
+    /** Switches the form to another expense type, e.g. to a track expense once the report list moves it off any report. Given by the screen that owns the form's route, which a field inside a tab can't reach with `useRoute` */
+    onIOUTypeChange?: (iouType: IOUType) => void;
 
     /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked (new manual expense flow). */
     onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
