@@ -333,13 +333,13 @@ import {
     isUnreportedTransactionOwnedByCurrentUser,
 } from './TransactionUtils';
 import hasCreateFailed from './TransactionUtils/hasCreateFailed';
+import {hasVisibleViolationsForUser} from './TransactionUtils/violations';
 import translatePronounsKey from './translatePronounsKey';
 import {canApproveAnyBooking} from './TravelApprovalUtils';
 import {getPathFromURL, isURLOnOrigin} from './Url';
 import addTrailingForwardSlash from './UrlUtils';
 import {getDefaultAvatarURL} from './UserAvatarUtils';
 import {generateAccountID} from './UserUtils';
-import ViolationsUtils from './Violations/ViolationsUtils';
 
 type SpendBreakdown = {
     nonReimbursableSpend: number;
@@ -11395,7 +11395,7 @@ function getViolatingReportIDForRBRInLHN(
 
             return (
                 !isInvoiceReport(potentialReport) &&
-                ViolationsUtils.hasVisibleViolationsForUser(
+                hasVisibleViolationsForUser(
                     potentialReport,
                     transactionViolations,
                     currentUserLogin,
