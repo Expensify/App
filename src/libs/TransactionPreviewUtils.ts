@@ -29,7 +29,7 @@ import {
     isMessageDeleted,
     isMoneyRequestAction,
 } from './ReportActionsUtils';
-import {hasActionWithErrorsForTransaction, hasReceiptError, isExpenseReport, isReportApproved, isSettled} from './ReportUtils';
+import {hasActionWithErrorsForTransaction, hasReceiptError, isExpenseOrBillReport, isReportApproved, isSettled} from './ReportUtils';
 import StringUtils from './StringUtils';
 import {
     getAmount,
@@ -256,7 +256,7 @@ function getTransactionPreviewTextAndTranslationPaths({
     }
 
     if (hasFieldErrors && RBRMessage === undefined) {
-        const isFromExpenseReport = isExpenseReport(iouReport);
+        const isFromExpenseReport = isExpenseOrBillReport(iouReport);
         const amountMissing = isAmountMissing(transaction, isFromExpenseReport);
         const merchantMissing = isFromExpenseReport && isMerchantMissing(transaction);
         if (amountMissing && merchantMissing) {
@@ -396,10 +396,11 @@ function createTransactionPreviewConditionals({
     const isApproved = isReportApproved({report: iouReport});
     const isSettlementOrApprovalPartial = !!iouReport?.pendingFields?.partial;
 
+    // Notice violations only show on group workspaces, so check the workspace before reading the violations
     const hasViolationsOfTypeNotice =
-        hasNoticeTypeViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport ?? undefined, iouReportOwnerLogin, policy, true) &&
-        iouReport &&
-        isGroupPolicyUtil(policy);
+        !!iouReport &&
+        isGroupPolicyUtil(policy) &&
+        hasNoticeTypeViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport ?? undefined, iouReportOwnerLogin, policy, true);
     const hasFieldErrors = hasMissingSmartscanFields(transaction, iouReport);
 
     const isFetchingWaypoints = isFetchingWaypointsFromServer(transaction);
@@ -485,8 +486,8 @@ function transactionHasRBR(
         return true;
     }
 
-    // Check for notice-type violations (only on group policies)
-    if (hasNoticeTypeViolation(transaction, violations, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy, true) && isGroupPolicyUtil(policy)) {
+    // Notice violations only show on group workspaces, so check the workspace before reading the violations
+    if (isGroupPolicyUtil(policy) && hasNoticeTypeViolation(transaction, violations, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy, true)) {
         return true;
     }
 

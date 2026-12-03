@@ -7,6 +7,7 @@ import {useOpenReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnc
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 
+import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getValidConnectedIntegration, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getFilteredReportActionsForReportView} from '@libs/ReportActionsUtils';
@@ -214,14 +215,17 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             showLockedAccountModal();
             return;
         }
+        // Bills don't show Pay, so nothing would end the approved animation on a bill.
+        const shouldAnimateApproval = !skipAnimation && !isBillReport(moneyRequestReport);
         confirmApproveReportViolations(() => {
-            if (!skipAnimation && !isSubmitPolicy(policy)) {
+            if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
                 startApprovedAnimation();
             }
             approveMoneyRequest({
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 getCurrencyDecimals,
                 expenseReport: moneyRequestReport,
+                expenseReportTransactions: transactions,
                 currentUserAccountIDParam: accountID,
                 currentUserEmailParam: email ?? '',
                 hasViolations,
@@ -233,7 +237,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                 ownerLogin: submitterLogin,
                 amountOwed,
                 onApproved: () => {
-                    if (skipAnimation) {
+                    if (!shouldAnimateApproval) {
                         return;
                     }
                     startApprovedAnimation();
@@ -243,6 +247,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                 isTrackIntentUser,
                 rules,
                 allTransactionViolations,
+                isChatReportArchived,
             });
             if (skipAnimation) {
                 clearSelectedTransactions(true);
@@ -415,17 +420,18 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                         CONST.IOU.REPORT_ACTION_TYPE.PAY,
                         () => {
                             startAnimation();
-                            markReportPaymentReceived(
+                            markReportPaymentReceived({
                                 chatReport,
-                                moneyRequestReport,
-                                accountID,
-                                email ?? '',
+                                iouReport: moneyRequestReport,
+                                currentUserAccountID: accountID,
+                                currentUserEmail: email ?? '',
                                 chatReportActions,
                                 isTrackIntentUser,
-                                allTransactionViolationsRef.current,
+                                allTransactionViolations: allTransactionViolationsRef.current,
                                 getCurrencyDecimals,
                                 rules,
-                            );
+                                isChatReportArchived,
+                            });
                         },
                         CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
                     );
@@ -433,17 +439,18 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                 }
 
                 startAnimation();
-                markReportPaymentReceived(
+                markReportPaymentReceived({
                     chatReport,
-                    moneyRequestReport,
-                    accountID,
-                    email ?? '',
+                    iouReport: moneyRequestReport,
+                    currentUserAccountID: accountID,
+                    currentUserEmail: email ?? '',
                     chatReportActions,
                     isTrackIntentUser,
-                    allTransactionViolationsRef.current,
+                    allTransactionViolations: allTransactionViolationsRef.current,
                     getCurrencyDecimals,
                     rules,
-                );
+                    isChatReportArchived,
+                });
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE]: {
