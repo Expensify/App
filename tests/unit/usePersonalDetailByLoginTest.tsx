@@ -2,7 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import PersonalDetailsByLoginProvider, {buildPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
-import usePersonalDetailByLogin, {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
+import usePersonalDetailByLogin, {useAllPersonalDetailsByLogin, usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
@@ -305,6 +305,43 @@ describe('usePersonalDetailsByLogins', () => {
         await waitForBatchedUpdates();
 
         expect(result.current).toBe(2);
+    });
+});
+
+describe('useAllPersonalDetailsByLogin', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+        await waitForBatchedUpdates();
+    });
+
+    it('returns the personal details of every login', async () => {
+        // Given personal details for two logins and one without a login
+        await setPersonalDetails([ALICE, BOB, NO_LOGIN]);
+
+        // When the whole map is read
+        const {result} = renderHook(() => useAllPersonalDetailsByLogin(), {wrapper});
+
+        // Then every login is keyed to its personal details, and the one without a login is left out because it can't be looked up by login
+        expect(result.current).toEqual({[ALICE.login]: ALICE, [BOB.login]: BOB});
+    });
+
+    it('updates when any personal details change', async () => {
+        // Given the whole map has been read
+        await setPersonalDetails([ALICE, BOB]);
+        const {result} = renderHook(() => useAllPersonalDetailsByLogin(), {wrapper});
+
+        // When one login's personal details change
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[BOB.accountID]: {displayName: 'Bob Renamed'}});
+        });
+        await waitForBatchedUpdates();
+
+        // Then the map follows it, since a consumer can look up any login in it
+        expect(result.current[BOB.login]?.displayName).toBe('Bob Renamed');
     });
 });
 

@@ -232,6 +232,7 @@ const buildOptionList = () =>
         EMPTY_PRIVATE_IS_ARCHIVED_MAP,
         allPolicies,
         {
+            personalDetailsByLogin: undefined,
             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
             currentUserLogin: CURRENT_USER_EMAIL,
             dateFnsLocale: undefined,

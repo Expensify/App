@@ -96,6 +96,7 @@ describe('SearchAutocompleteList', () => {
         mockHtmlToText.mockClear();
         // Reset to defaults so tests don't leak into each other; the DM test overrides these per phase.
         jest.mocked(useFilteredOptions).mockReturnValue({
+            personalDetailsByLogin: {},
             options: {reports: [], personalDetails: []},
             isLoading: false,
             loadMore: jest.fn(),
@@ -226,6 +227,7 @@ describe('SearchAutocompleteList', () => {
         const aliceTaskReport: OptionData = {reportID: '999', keyForList: '999', accountID: 123, isDM: false, isTaskReport: true, text: 'Alice Task', alternateText: '', lastMessageText: ''};
         const brandNewServerReport: OptionData = {reportID: '789', keyForList: '789', accountID: 0, text: 'Bob', alternateText: '', lastMessageText: ''};
         mockUseFilteredOptions.mockReturnValue({
+            personalDetailsByLogin: {},
             options: {reports: [], personalDetails: []},
             isLoading: false,
             loadMore: jest.fn(),

@@ -1,6 +1,7 @@
 import FallbackAvatar from '@assets/images/avatars/fallback-avatar.svg';
 
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
@@ -411,6 +412,7 @@ type CreateOptionParams = {
     pendingDeleteMemberAccountIDs?: string[];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     currentUserLogin?: string;
+    personalDetailsByLogin: PersonalDetailsByLogin | undefined;
 };
 
 /** Shared by createOption and shells so filtering uses the final display text. */
@@ -459,6 +461,7 @@ function createOption({
     pendingDeleteMemberAccountIDs,
     formatPhoneNumber,
     currentUserLogin,
+    personalDetailsByLogin,
 }: CreateOptionParams): SearchOptionData {
     const {showChatPreviewLine = false, forcePolicyNamePreview = false, showPersonalDetails = false, selected, isSelected, isDisabled} = config ?? {};
     const translateFn = translate ?? translateLocal;
@@ -531,7 +534,8 @@ function createOption({
         result.brickRoadIndicator = !isEmptyObject(result.allReportErrors) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : (reportAttribute?.brickRoadStatus ?? '');
 
         hasMultipleParticipants = personalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || reportUtilsIsGroupChat(report);
-        subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translateFn, rules, true, result.private_isArchived);
+        const approverLookup = personalDetailsByLogin ? {personalDetailsByLogin, rules} : undefined;
+        subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translateFn, approverLookup, result.private_isArchived);
 
         result.alternateText =
             showPersonalDetails && personalDetail?.login
@@ -682,6 +686,8 @@ function getReportOption({
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
+        // Passing personalDetailsByLogin as undefined is intentional, the confirmation list rows compute the workspace chat subtitle themselves (see useWorkspaceChatSubtitle).
+        personalDetailsByLogin: undefined,
     });
 
     // Update text because createOption returns workspace name only if report is owned by the user
@@ -767,6 +773,8 @@ function getReportDisplayOption({
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
+        // Passing personalDetailsByLogin as undefined is intentional, the alternateText of a workspace chat is replaced with "Workspace" below.
+        personalDetailsByLogin: undefined,
     });
 
     // Update text & alternateText because createOption returns workspace name only if report is owned by the user
@@ -843,6 +851,8 @@ function getPolicyExpenseReportOption(
         visibleReportActionsData,
         currentUserAccountID,
         formatPhoneNumber,
+        // Passing personalDetailsByLogin as undefined is intentional, the alternateText is replaced with "Workspace" below and the picker rows compute their own (see useWorkspaceChatSubtitle).
+        personalDetailsByLogin: undefined,
     });
 
     // Update text & alternateText because createOption returns workspace name only if report is owned by the user
@@ -976,6 +986,7 @@ function processReport(
         pendingDeleteMemberAccountIDs,
         currentUserLogin,
         convertToDisplayString,
+        personalDetailsByLogin,
     }: {
         currentUserAccountID: number;
         pendingDeleteMemberAccountIDs?: string[];
@@ -989,6 +1000,7 @@ function processReport(
         transactionThreadIDs?: Record<string, string | undefined>;
         lastActions: Record<string, ReportAction> | undefined;
         currentUserLogin?: string;
+        personalDetailsByLogin: PersonalDetailsByLogin | undefined;
     },
     rules: OnyxCollection<Rule>,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
@@ -1036,6 +1048,7 @@ function processReport(
                 pendingDeleteMemberAccountIDs,
                 formatPhoneNumber,
                 currentUserLogin,
+                personalDetailsByLogin,
             }),
         },
     };
@@ -1162,6 +1175,8 @@ function buildFullOption(
             // Passing transactionThreadIDs as undefined is intentional, contact options show personal details and never build the chat preview line that reads it.
             transactionThreadIDs: undefined,
             formatPhoneNumber,
+            // Passing personalDetailsByLogin as undefined is intentional, `report` here is always a 1:1 DM, never a workspace chat.
+            personalDetailsByLogin: undefined,
         }),
         isHydrated: true,
     };
@@ -1255,6 +1270,7 @@ function createFilteredOptionList(
         formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
         /** The user's default workspace. Its expense chat is always kept by the recent-reports cap */
         activePolicyID?: string;
+        personalDetailsByLogin: PersonalDetailsByLogin | undefined;
     },
     rules: OnyxCollection<Rule>,
     policyTags?: OnyxCollection<PolicyTagLists>,
@@ -1277,6 +1293,7 @@ function createFilteredOptionList(
         pendingDeleteMemberAccountIDsByReportID,
         formatPhoneNumber,
         activePolicyID,
+        personalDetailsByLogin,
     } = options;
 
     // Use the cache-key locale for translated contact fields.
@@ -1320,6 +1337,7 @@ function createFilteredOptionList(
         pendingDeleteMemberAccountIDsByReportID,
         currentUserLogin,
         activePolicyID,
+        personalDetailsByLogin,
     ];
     const cachedEntry = shouldUseCache ? filteredOptionListCache.get(cacheEntryKey) : undefined;
     if (cachedEntry && cacheInputs.every((value, index) => value === cachedEntry.inputs.at(index))) {
@@ -1394,6 +1412,7 @@ function createFilteredOptionList(
                 currentUserAccountID,
                 pendingDeleteMemberAccountIDs: pendingDeleteMemberAccountIDsByReportID?.[report.reportID],
                 currentUserLogin,
+                personalDetailsByLogin,
             },
             rules,
             formatPhoneNumber,
@@ -1489,6 +1508,7 @@ type CreateOptionFromReportParams = {
     convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
     pendingDeleteMemberAccountIDs: string[] | undefined;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+    personalDetailsByLogin: PersonalDetailsByLogin | undefined;
 };
 
 function createOptionFromReport({
@@ -1513,6 +1533,7 @@ function createOptionFromReport({
     convertToDisplayStringWithoutCurrency,
     pendingDeleteMemberAccountIDs,
     formatPhoneNumber,
+    personalDetailsByLogin,
 }: CreateOptionFromReportParams) {
     const accountIDs = getParticipantsAccountIDsForDisplay(report, undefined);
 
@@ -1541,6 +1562,7 @@ function createOptionFromReport({
             isTrackIntentUser,
             pendingDeleteMemberAccountIDs,
             formatPhoneNumber,
+            personalDetailsByLogin,
         }),
     };
 }
@@ -1924,6 +1946,8 @@ function getUserToInviteOption({
         visibleReportActionsData,
         currentUserAccountID,
         formatPhoneNumber,
+        // Passing personalDetailsByLogin as undefined is intentional, the invite option has no report, so it has no subtitle.
+        personalDetailsByLogin: undefined,
     });
     userToInvite.isOptimisticAccount = true;
     userToInvite.login = searchValue;

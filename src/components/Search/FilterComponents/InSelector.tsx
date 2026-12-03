@@ -60,7 +60,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const personalDetails = usePersonalDetails();
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
-    const {options, isLoading, getReportByID} = useFilteredOptions({
+    const {options, isLoading, getReportByID, personalDetailsByLogin} = useFilteredOptions({
         enabled: ready,
         isSearching: !!debouncedSearchTerm.trim(),
         // The sections below read recentReports and never personalDetails, so contacts would never reach the list.
@@ -120,6 +120,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                     isTrackIntentUser,
                     pendingDeleteMemberAccountIDs: pendingDeleteMemberAccountIDsByReportID?.[id],
                     formatPhoneNumber,
+                    personalDetailsByLogin,
                 }),
             ),
             isSelected,

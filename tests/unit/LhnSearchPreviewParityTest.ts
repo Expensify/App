@@ -401,6 +401,7 @@ async function computeBothSurfaces({
         privateIsArchivedMap,
         policiesCollection,
         {
+            personalDetailsByLogin: undefined,
             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
             currentUserLogin: CURRENT_USER_LOGIN,
             transactionThreadIDs: sortedData?.transactionThreadIDs,

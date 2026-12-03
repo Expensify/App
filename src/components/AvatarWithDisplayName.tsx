@@ -257,7 +257,7 @@ function AvatarWithDisplayName({
 
     const derivedParentReportName = getReportNameFromNames(derivedReportNames, report?.parentReportID);
     const title = getReportName(report, derivedReportName);
-    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, true, isReportArchived);
+    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived);
     const parentNavigationSubtitleData = getParentNavigationSubtitle({
         report,
         policy,

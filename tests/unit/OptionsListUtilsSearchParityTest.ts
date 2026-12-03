@@ -1,4 +1,5 @@
 // cspell:disable -- names and queries deliberately use diacritics, non-Latin scripts and misspelled forms
+import {buildPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import SEARCH_ROUTER_OPTIONS_CONFIG from '@components/Search/SearchRouter/searchRouterOptionsConfig';
 
 import type {OptionList, SearchOptionData} from '@libs/OptionsListUtils';
@@ -176,6 +177,7 @@ function buildOptionList(sourceFixture: SearchFixture, {isSearching, maxRecentRe
         sourceFixture.privateIsArchivedMap,
         sourceFixture.policies,
         {
+            personalDetailsByLogin: buildPersonalDetailsByLogin(sourceFixture.personalDetails),
             currentUserAccountID: ACCOUNT_IDS.CURRENT_USER,
             currentUserLogin: CURRENT_USER_EMAIL,
             transactionThreadIDs,

@@ -108,6 +108,7 @@ const options = createFilteredOptionList(
     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
     undefined,
     {
+        personalDetailsByLogin: undefined,
         lastActions: undefined,
         dateFnsLocale: undefined,
         convertToDisplayString,
@@ -391,6 +392,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -415,6 +417,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -442,6 +445,7 @@ describe('OptionsListUtils', () => {
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 currentUserAccountID: MOCK_CURRENT_USER_ACCOUNT_ID,
                 dateFnsLocale: undefined,
@@ -496,6 +500,7 @@ describe('OptionsListUtils', () => {
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 dateFnsLocale: undefined,

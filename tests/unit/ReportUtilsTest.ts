@@ -5563,6 +5563,10 @@ describe('ReportUtils', () => {
     });
 
     describe('getChatRoomSubtitle', () => {
+        const approver = {accountID: 9999, login: 'jane.approver@test.com', displayName: 'Jane Approver'};
+        const policyWithApprover: Policy = {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: approver.login, rules: undefined};
+        const approverLookup = {personalDetailsByLogin: {[approver.login]: approver}, rules: undefined};
+
         beforeAll(async () => {
             await Onyx.clear();
             const policyCollectionDataSet = toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [policy], (current) => current.id);
@@ -5668,24 +5672,24 @@ describe('ReportUtils', () => {
             expect(result).toBe('');
         });
 
-        it('should return empty string for expense report in create expense flow (not default/user-created/policy-expense)', () => {
+        it('should return empty string for expense report even with an approver name (not default/user-created/policy-expense)', () => {
             const report = createExpenseReport(1);
             report.policyID = policy.id;
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true);
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, approverLookup);
             expect(result).toBe('');
         });
 
         it('should return oldPolicyName when report is archived', () => {
             const report = createAdminRoom(1);
             report.oldPolicyName = 'Old Policy Name';
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, false, true);
+            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true);
             expect(result).toBe('Old Policy Name');
         });
 
         it('should return empty string when report is archived but has no oldPolicyName', () => {
             const report = createAdminRoom(1);
             report.oldPolicyName = undefined;
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, false, true);
+            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true);
             expect(result).toBe('');
         });
 
@@ -5693,7 +5697,7 @@ describe('ReportUtils', () => {
             const report = createAdminRoom(1);
             report.policyID = policy.id;
             report.oldPolicyName = 'Archived Policy';
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true, true);
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, approverLookup, true);
             expect(result).toBe('Archived Policy');
         });
 
@@ -5714,6 +5718,39 @@ describe('ReportUtils', () => {
             const report = createRegularChat(1, [currentUserAccountID, CONST.ACCOUNT_ID.CONCIERGE]);
             const result = getChatRoomSubtitle(report, policy, 'some-other-report-id', translateLocal, undefined);
             expect(result).not.toBe('Your personal AI agent');
+        });
+
+        it('should say who the user own workspace chat submits to when an approver lookup is passed', () => {
+            // Given the user's own workspace chat in a workspace whose default approver has personal details
+            const report = {...createPolicyExpenseChat(1), policyID: policyWithApprover.id, isOwnPolicyExpenseChat: true};
+
+            // When its subtitle is built with a way to look the approver up
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, approverLookup);
+
+            // Then it names the approver, found from the workspace's approval settings and keyed by their login
+            expect(result).toBe('Submits to Jane Approver');
+        });
+
+        it('should fall back to the policy name for the user own workspace chat when no approver lookup is passed', () => {
+            // Given the user's own workspace chat in a workspace with an approver
+            const report = {...createPolicyExpenseChat(1), policyID: policyWithApprover.id, isOwnPolicyExpenseChat: true};
+
+            // When its subtitle is built without an approver lookup, as callers that never show the approver do
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, undefined);
+
+            // Then it shows the workspace name, skipping the approver lookup
+            expect(result).toBe(policyWithApprover.name);
+        });
+
+        it('should fall back to the policy name when the approver has no personal details', () => {
+            // Given the user's own workspace chat whose approver isn't in the personal details
+            const report = {...createPolicyExpenseChat(1), policyID: policyWithApprover.id, isOwnPolicyExpenseChat: true};
+
+            // When its subtitle is built with an approver lookup that can't find them
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, {...approverLookup, personalDetailsByLogin: {}});
+
+            // Then it shows the workspace name, since there is no name to show for the approver
+            expect(result).toBe(policyWithApprover.name);
         });
     });
 
