@@ -1689,6 +1689,23 @@ describe('ReportActionsList (body)', () => {
             expect(loadNewerChats).toHaveBeenCalledTimes(1);
         });
 
+        it('asks for the newer page that FlashList asked for while OpenReport was loading, once OpenReport returns the same cursor', () => {
+            // Given a chat reopened at the bottom of its saved messages, with OpenReport still loading
+            let canLoadNewer = false;
+            const {loadNewerChats, rerender} = renderChatWithNewerActions({scrollOffset: 0, getCursor: () => '2', getCanLoadNewer: () => canLoadNewer});
+
+            // When FlashList reports reaching the start before OpenReport returns, and OpenReport then returns the same messages
+            act(() => getCapturedListProps()?.onStartReached?.());
+            expect(loadNewerChats).not.toHaveBeenCalled();
+            canLoadNewer = true;
+            rerender();
+
+            // Then the newer page is requested. FlashList won't report the start again while the user stays there, and the cursor
+            // didn't move, so nothing else would ask for it.
+            expect(loadNewerChats).toHaveBeenCalledTimes(1);
+            expect(loadNewerChats).toHaveBeenCalledWith(false);
+        });
+
         it('does not ask for the next page when the cursor moves while the user reads above the bottom', () => {
             // Given a chat with newer messages on the server, scrolled well above the bottom of what is loaded
             let cursor = '2';
