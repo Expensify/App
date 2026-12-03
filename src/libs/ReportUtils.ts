@@ -13769,15 +13769,13 @@ function isAllowedToApproveExpenseReport(report: OnyxEntry<Report>, approverAcco
 function canReassignAsApprover({
     report,
     currentUserAccountID,
-    isLoadingSecurityGroup,
     areStrictPolicyRulesEnabled,
 }: {
     report: OnyxEntry<Report>;
     currentUserAccountID: number;
-    isLoadingSecurityGroup: boolean;
     areStrictPolicyRulesEnabled: boolean;
 }): boolean {
-    return !isLoadingSecurityGroup && report?.managerID === currentUserAccountID && !areStrictPolicyRulesEnabled;
+    return report?.managerID === currentUserAccountID && !areStrictPolicyRulesEnabled;
 }
 
 /**

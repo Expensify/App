@@ -156,9 +156,7 @@ describe('getSecondaryAction', () => {
         [false, true, MANAGER_ACCOUNT_ID, false],
         [false, false, APPROVER_ACCOUNT_ID, false],
         [true, true, APPROVER_ACCOUNT_ID, true],
-        [false, false, MANAGER_ACCOUNT_ID, false, true],
-        [true, false, MANAGER_ACCOUNT_ID, true, true],
-    ])('change approver visibility: admin=%s, enforcement=%s, manager=%s', (isAdmin, areStrictPolicyRulesEnabled, managerID, expected, isLoadingSecurityGroup = false) => {
+    ])('change approver visibility: admin=%s, enforcement=%s, manager=%s', (isAdmin, areStrictPolicyRulesEnabled, managerID, expected) => {
         // Given an outstanding report and the caller's workspace enforcement setting.
         jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin).mockReturnValue(isAdmin);
         const report = createMock<Report>({
@@ -188,7 +186,6 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
             areStrictPolicyRulesEnabled,
-            isLoadingSecurityGroup,
         });
 
         // Then only admins and eligible current approvers can change the approver.
@@ -232,7 +229,6 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
             areStrictPolicyRulesEnabled: false,
-            isLoadingSecurityGroup: false,
         });
 
         // Then only admins who may approve the report keep the action, because the workflow picks the approver and bypassing is the only change left

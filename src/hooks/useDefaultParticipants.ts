@@ -58,7 +58,7 @@ function useDefaultParticipants({sourceReport, transaction, iouType}: UseDefault
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
     const {isRestrictedToPreferredPolicy} = usePreferredPolicy();
-    const {selfDMReport, isLoading: isLoadingSelfDMReport} = useResolvedSelfDMReport();
+    const {selfDMReport} = useResolvedSelfDMReport();
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const hasExplicitPersonalDestinationSelector = (policies: OnyxCollection<Policy>) => !!activePolicyID && !isGroupPolicy(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`]);
     const [hasExplicitPersonalDestination] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasExplicitPersonalDestinationSelector});
@@ -68,7 +68,7 @@ function useDefaultParticipants({sourceReport, transaction, iouType}: UseDefault
     const accountID = currentUserPersonalDetails.accountID;
     const [activePolicyExpenseChat] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyExpenseChatSelector(accountID, defaultExpensePolicy?.id)});
 
-    const isLoading = !accountID || isLoadingSelfDMReport;
+    const isLoading = !accountID;
 
     // These participants get stored in the draft (for example by the FAB quick action), so use the draft version
     const reportParticipants = getMoneyRequestDraftParticipantsFromReport(sourceReport, accountID).filter((participant) => participant.selected);

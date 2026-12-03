@@ -585,7 +585,7 @@ function getChatReportForBulkPay(
 type ExportMenuItem = DropdownOption<SearchHeaderOptionValue> & Pick<PopoverMenuItem, 'accessibilityLabel' | 'shouldCallAfterModalHide'>;
 
 function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -3474,7 +3474,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 const canReassignCurrentReport = canReassignAsApprover({
                     report,
                     currentUserAccountID: accountID,
-                    isLoadingSecurityGroup,
                     areStrictPolicyRulesEnabled,
                 });
 
@@ -3789,7 +3788,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     }, [
         selectedTransactionsKeys,
         areStrictPolicyRulesEnabled,
-        isLoadingSecurityGroup,
         showOfflineModal,
         showDownloadErrorModal,
         cardList,

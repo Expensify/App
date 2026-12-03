@@ -495,7 +495,6 @@
 "../../src/hooks/useReviewDuplicatesNavigation.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/hooks/useSearchBulkActions.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/hooks/useSearchBulkActions.ts"	"@typescript-eslint/no-unsafe-type-assertion"	9
-"../../src/hooks/useSelfDMReport.ts"	"rulesdir/no-onyx-loading-status"	1
 "../../src/hooks/useSidebarOrderedReports.tsx"	"react-hooks/refs"	5
 "../../src/hooks/useSingleExecution/index.native.ts"	"react-hooks/refs"	1
 "../../src/hooks/useStableIndexedHandler.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -506,7 +505,6 @@
 "../../src/hooks/useTodoSearchResults.ts"	"rulesdir/no-onyx-loading-status"	2
 "../../src/hooks/useTransactionViolationOfWorkspace.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/hooks/useTrialPaymentReminder.ts"	"rulesdir/no-onyx-loading-status"	3
-"../../src/hooks/useUserSecurityGroup.ts"	"rulesdir/no-onyx-loading-status"	1
 "../../src/hooks/useViolations.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/hooks/useWindowDimensions/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/hooks/useWorkletStateMachine/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -896,7 +894,6 @@
 "../../src/pages/AddressPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/pages/AddressPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/AddressPage.tsx"	"react-hooks/set-state-in-effect"	1
-"../../src/pages/AvatarCropPage.tsx"	"rulesdir/no-onyx-loading-status"	1
 "../../src/pages/ChronosScheduleOOOPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/Debug/ConstantPicker.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/Debug/ConstantSelector.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1

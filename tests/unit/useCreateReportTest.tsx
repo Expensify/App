@@ -78,7 +78,6 @@ const mockUsePreferredPolicy = jest.fn(() => ({
     isRestrictedToPreferredPolicy: false,
     preferredPolicyID: undefined as string | undefined,
     isRestrictedPolicyCreation: false,
-    isLoadingPreferredPolicy: false,
 }));
 jest.mock('@hooks/usePreferredPolicy', () => () => mockUsePreferredPolicy());
 
@@ -165,12 +164,11 @@ function setupUseCreateReportOnyx({activePolicy, preferredPolicy, preferredPolic
     });
 }
 
-function setPreferredPolicyRestriction(preferredPolicyID: string | undefined, isLoadingPreferredPolicy = false) {
+function setPreferredPolicyRestriction(preferredPolicyID: string | undefined) {
     mockUsePreferredPolicy.mockReturnValue({
         isRestrictedToPreferredPolicy: true,
         preferredPolicyID,
         isRestrictedPolicyCreation: false,
-        isLoadingPreferredPolicy,
     });
 }
 
@@ -186,7 +184,6 @@ describe('useCreateReport', () => {
             isRestrictedToPreferredPolicy: false,
             preferredPolicyID: undefined,
             isRestrictedPolicyCreation: false,
-            isLoadingPreferredPolicy: false,
         });
         mockUseShouldShowEmptyReportConfirmation.mockReturnValue(false);
         setupUseCreateReportOnyx();
@@ -249,17 +246,14 @@ describe('useCreateReport', () => {
             }
         });
 
-        it.each([
-            ['the security group is still loading', true, 'loaded'],
-            ['the preferred workspace is still loading', false, 'loading'],
-        ] as const)('hides the entry point and does nothing on press while %s', (_description, isLoadingPreferredPolicy, preferredPolicyLoadStatus) => {
-            // Given the domain lock cannot be evaluated yet because its Onyx inputs have not resolved
+        it('hides the entry point and does nothing on press while the preferred workspace is still loading', () => {
+            // Given the domain lock cannot be evaluated yet because the preferred workspace has not resolved
             setupUseCreateReportOnyx({
                 activePolicy: makePaidPolicy('p1'),
                 preferredPolicy,
-                preferredPolicyLoadStatus,
+                preferredPolicyLoadStatus: 'loading',
             });
-            setPreferredPolicyRestriction('preferred-1', isLoadingPreferredPolicy);
+            setPreferredPolicyRestriction('preferred-1');
             const onCreateReport = jest.fn();
 
             setEligiblePolicies([makePaidPolicy('p1'), makePaidPolicy('p2')]);

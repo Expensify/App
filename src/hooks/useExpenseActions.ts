@@ -114,7 +114,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const delegateAccountID = useDelegateAccountID();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {login: currentUserLogin, accountID, email} = currentUserPersonalDetails;
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const {currentSearchHash} = useSearchQueryContext();
     const {removeTransaction} = useSearchSelectionActions();
 
@@ -564,7 +564,6 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     canReassignAsApprover({
                         report: moneyRequestReport,
                         currentUserAccountID: accountID,
-                        isLoadingSecurityGroup,
                         areStrictPolicyRulesEnabled,
                     });
                 if (canMemberReassignApprover) {
