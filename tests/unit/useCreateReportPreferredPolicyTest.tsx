@@ -189,7 +189,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
 
     it('checks live reports for the empty-report confirmation when rendered inside a Search scope', async () => {
         // Given an empty report on the active workspace that only live data holds, since the Search snapshot is empty
-        await setSecurityGroup({membershipShape: 'sharedNVP', isRestrictionEnabled: false});
+        await setSecurityGroup(false);
         await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
         await storeLiveOpenReport();
 
