@@ -238,8 +238,6 @@ export default {
     flatNavigationBarItemGap: 12,
     flatNavigationBarHeaderHeight: 72,
     flatNavigationBarSubnavItemHeight: 40,
-    // The header row includes the gap above its label, so a new group reads as a new block.
-    flatNavigationBarSubnavHeaderHeight: 34,
     // The marker beside the active subnav row is shorter than the row, so it reads as a pill and not as a border.
     flatNavigationBarSubnavMarkerHeight: 20,
     flatNavigationBarSubnavMarkerWidth: 3,

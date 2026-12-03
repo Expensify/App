@@ -987,16 +987,6 @@ const staticStyles = (theme: ThemeColors) =>
             justifyContent: 'center',
         },
 
-        // Sits at the bottom of its row, which leaves the gap above the group.
-        flatNavigationBarSubnavHeader: {
-            height: variables.flatNavigationBarSubnavHeaderHeight,
-            justifyContent: 'flex-end',
-            paddingBottom: 4,
-            paddingLeft: flatNavigationBarSubnavIndent,
-            paddingRight: variables.flatNavigationBarRowPadding,
-            marginHorizontal: variables.flatNavigationBarRowInset,
-        },
-
         // The active row's marker slides along this rule.
         flatNavigationBarSubnavRule: {
             position: 'absolute',
