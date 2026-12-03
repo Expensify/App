@@ -73,12 +73,4 @@ function getTravelStep(
     return CONST.TRAVEL.STEPS.GET_STARTED_TRAVEL;
 }
 
-export {
-    isWorkspaceProvisionedForTravel,
-    isPolicyProvisionedForTravel,
-    hasAcceptedTravelTerms,
-    canMemberUseTravel,
-    isMemberTravelAccessTurnedOff,
-    isNonUSDPolicy,
-    getTravelStep,
-};
+export {isWorkspaceProvisionedForTravel, isPolicyProvisionedForTravel, hasAcceptedTravelTerms, canMemberUseTravel, isMemberTravelAccessTurnedOff, isNonUSDPolicy, getTravelStep};
