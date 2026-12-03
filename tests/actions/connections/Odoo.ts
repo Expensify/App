@@ -2,7 +2,7 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
-import {clearOdooErrorField, connectToOdoo, updateOdooSubsidiary} from '@src/libs/actions/connections/Odoo';
+import {clearOdooErrorField, connectToOdoo, updateOdooEnableNewCategories, updateOdooFieldMapping, updateOdooSubsidiary, updateOdooSyncTaxRates} from '@src/libs/actions/connections/Odoo';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -146,6 +146,65 @@ describe('actions/connections/Odoo', () => {
                         },
                     },
                 ],
+            });
+        });
+    });
+
+    describe('updateOdooEnableNewCategories', () => {
+        it('writes the setting and restores the old value with an error when the request fails', () => {
+            // Given a policy whose newly imported Odoo accounts are disabled
+            // When the admin turns on enabling newly imported accounts
+            updateOdooEnableNewCategories(MOCK_POLICY_ID, true, false);
+
+            // Then the command carries the new value, the toggle shows it right away, and a failure turns it back off with an error
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_ODOO_ENABLE_NEW_CATEGORIES, {policyID: MOCK_POLICY_ID, enabled: true}, expect.anything());
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {key: POLICY_KEY, value: {connections: {odoo: {config: {enableNewCategories: true, pendingFields: {[CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES]: ANY_VALUE}}}}}},
+                ],
+                failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {enableNewCategories: false, errorFields: {[CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES]: ANY_VALUE}}}}}}],
+            });
+        });
+    });
+
+    describe('updateOdooSyncTaxRates', () => {
+        it('writes the setting under coding, where the backend stores it', () => {
+            // Given a policy that doesn't import Odoo taxes
+            // When the admin turns taxes on
+            updateOdooSyncTaxRates(MOCK_POLICY_ID, true, false);
+
+            // Then the command carries the new value, and the optimistic value lands in config.coding with its own pending field
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_ODOO_SYNC_TAX_RATES, {policyID: MOCK_POLICY_ID, enabled: true}, expect.anything());
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {coding: {syncTaxRates: true}, pendingFields: {[CONST.ODOO_CONFIG.SYNC_TAX_RATES]: ANY_VALUE}}}}}}],
+                failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {coding: {syncTaxRates: false}}}}}}],
+            });
+        });
+    });
+
+    describe('updateOdooFieldMapping', () => {
+        it('maps only the given analytic plan and tracks it under its own pending field', () => {
+            // Given a policy with an analytic plan that isn't imported yet
+            const analyticPlanID = 'plan-1';
+            const offlineFeedbackKey = `${CONST.ODOO_CONFIG.FIELD_MAPPING_PREFIX}${analyticPlanID}`;
+
+            // When the admin imports that plan as tags
+            updateOdooFieldMapping(MOCK_POLICY_ID, analyticPlanID, CONST.ODOO_MAPPING_VALUE.TAG);
+
+            // Then only that plan's mapping changes, so a pending or failed update shows on its own row, and a failure clears the mapping it never had
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_ODOO_FIELD_MAPPING,
+                {policyID: MOCK_POLICY_ID, fieldID: analyticPlanID, mapping: CONST.ODOO_MAPPING_VALUE.TAG},
+                expect.anything(),
+            );
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {connections: {odoo: {config: {coding: {fieldMappings: {[analyticPlanID]: CONST.ODOO_MAPPING_VALUE.TAG}}, pendingFields: {[offlineFeedbackKey]: ANY_VALUE}}}}},
+                    },
+                ],
+                failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {coding: {fieldMappings: {[analyticPlanID]: null}}, errorFields: {[offlineFeedbackKey]: ANY_VALUE}}}}}}],
             });
         });
     });

@@ -37,7 +37,6 @@ import INPUT_IDS from '@src/types/form/PrivateNotesForm';
 import type {Report} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {Note} from '@src/types/onyx/Report';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {Str} from 'expensify-common';
@@ -50,11 +49,8 @@ type PrivateNotesEditPageProps = WithReportAndPrivateNotesOrNotFoundProps &
         report: Report;
     };
 
-type PrivateNotesEditPageInternalProps = PrivateNotesEditPageProps & {
-    privateNoteDraft: string;
-};
-
-function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraft}: PrivateNotesEditPageInternalProps) {
+function PrivateNotesEditPage({route, report, accountID}: PrivateNotesEditPageProps) {
+    const [privateNoteDraft] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_NOTES_DRAFT}${report.reportID}`);
     const privateNotesListBackPath = useDynamicBackPath(DYNAMIC_ROUTES.PRIVATE_NOTES_EDIT.path);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -202,24 +198,6 @@ function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraf
                 </AutoGrowHeightInputContainer>
             </FormProvider>
         </ScreenWrapper>
-    );
-}
-
-function PrivateNotesEditPage({report, ...rest}: PrivateNotesEditPageProps) {
-    const [privateNoteDraft, privateNoteDraftMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_NOTES_DRAFT}${report.reportID}`);
-
-    if (isLoadingOnyxValue(privateNoteDraftMetadata)) {
-        return null;
-    }
-
-    // We have used HOC component approach here as we need the correct value from `useOnyx` hook for initial useState value
-    // and onyx value might not available immediately in the mount cycle of the component.
-    return (
-        <PrivateNotesEditPageInternal
-            report={report}
-            privateNoteDraft={privateNoteDraft ?? ''}
-            {...rest}
-        />
     );
 }
 

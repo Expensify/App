@@ -710,6 +710,7 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
 
     function getOptimisticReportName(iouReportNameValuePairs: OnyxEntry<ReportNameValuePairs>): string | undefined {
         const {onyxData} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,

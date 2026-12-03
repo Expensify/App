@@ -61,7 +61,7 @@ function useSelectionModeReportActions({
     transactions,
     selectedTransactionIDs,
 }: UseSelectionModeReportActionsParams) {
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {convertToDisplayString} = useCurrencyListActions();
@@ -187,7 +187,6 @@ function useSelectionModeReportActions({
         }
         return getSecondaryReportActions({
             areStrictPolicyRulesEnabled,
-            isLoadingSecurityGroup,
             currentUserLogin: currentUserEmail,
             currentUserAccountID,
             submitterLogin,
@@ -217,7 +216,8 @@ function useSelectionModeReportActions({
 
     const allExpensesSelected = isEveryReportTransactionSelected(transactions, selectedTransactionIDs);
 
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDs.includes(transaction.transactionID));
+    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
     const hasSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 0;
     const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = hasSelectedTransactionsOnSubmitPolicy && selectedTransactions.length > 1;
     const effectiveShouldBlockSubmit = shouldBlockSubmit || isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy;

@@ -4,7 +4,9 @@ import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 import {getQueryGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
 import CONST from '@src/CONST';
-import type {AIInsight, InsightsDashboardID, InsightsScope} from '@src/types/onyx';
+import type {AIInsight, InsightsDashboard, InsightsDashboardID, InsightsScope} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {deepEqual} from 'fast-equals';
 import {useState} from 'react';
@@ -30,24 +32,35 @@ type ShownAIInsights = {
 
     /** Date grouping the cards were written for, since a new one brings new cards */
     groupBy: InsightsTimeGroupBy;
+
+    /** Backend's identifier of the scope the cards were written for, which also covers the exclusions */
+    scopeHash?: string;
 };
 
-function useShownAIInsights(dashboardID: InsightsDashboardID, filters: InsightsFilters, currentEntryInsights: AIInsight[] | undefined): ShownAIInsights {
+/** Cards of a dashboard entry, left out while they were written for another scope than the one requested, such as before the exclusions changed */
+function getCurrentEntryInsights(dashboard: OnyxEntry<InsightsDashboard>): AIInsight[] | undefined {
+    return dashboard?.aiInsightsResultScopeHash === dashboard?.aiInsightsScopeHash ? dashboard?.aiInsights : undefined;
+}
+
+function useShownAIInsights(dashboardID: InsightsDashboardID, filters: InsightsFilters, dashboard: OnyxEntry<InsightsDashboard>): ShownAIInsights {
     const scope = buildInsightsScope(dashboardID, filters);
     const groupBy = getQueryGroupBy(filters);
+    const scopeHash = dashboard?.aiInsightsScopeHash;
+    const currentEntryInsights = getCurrentEntryInsights(dashboard);
     const [shownInsights, setShownInsights] = useState<ShownAIInsights>();
     // The cards are not written for the violation stage
-    const isSameScope = !!shownInsights && shownInsights.groupBy === groupBy && deepEqual(shownInsights.scope, scope);
+    // An entry that hasn't loaded yet names no scope, so the shown cards stay until it tells whether they still apply
+    const isSameScope = !!shownInsights && shownInsights.groupBy === groupBy && deepEqual(shownInsights.scope, scope) && (scopeHash === undefined || shownInsights.scopeHash === scopeHash);
 
     if (currentEntryInsights === undefined) {
-        return isSameScope ? shownInsights : {scope, insights: undefined, groupBy};
+        return isSameScope ? shownInsights : {scope, insights: undefined, groupBy, scopeHash};
     }
 
     if (isSameScope && deepEqual(shownInsights.insights, currentEntryInsights)) {
         return shownInsights;
     }
 
-    const currentInsights = {scope: isSameScope ? shownInsights.scope : scope, insights: currentEntryInsights, groupBy};
+    const currentInsights = {scope: isSameScope ? shownInsights.scope : scope, insights: currentEntryInsights, groupBy, scopeHash: scopeHash ?? shownInsights?.scopeHash};
     setShownInsights(currentInsights);
     return currentInsights;
 }

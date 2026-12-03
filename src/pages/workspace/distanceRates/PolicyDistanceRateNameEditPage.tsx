@@ -2,7 +2,7 @@ import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContain
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
@@ -91,10 +91,7 @@ function PolicyDistanceRateNameEditPage({route}: PolicyDistanceRateNameEditPageP
                 testID="PolicyDistanceRateNameEditPage"
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
-                    title={translate('common.name')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('common.name')} />
                 <FormProvider
                     shouldConstrainWebContentHeight
                     submitFlexEnabled={false}

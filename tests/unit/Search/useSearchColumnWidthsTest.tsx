@@ -9,6 +9,7 @@ import {getAvailableColumnsWidth} from '@components/Table/columnResize/getResiza
 
 import useStyleUtils from '@hooks/useStyleUtils';
 
+import getSearchColumnContentToMeasure from '@libs/getSearchColumnContentToMeasure';
 import {getSearchTableRowChromeWidths} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -29,7 +30,17 @@ const COLUMNS: SearchColumnType[] = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEAR
 const TABLE_WIDTH = 1200;
 
 function renderSearchColumnWidths(isColumnResizingEnabled: boolean, columns = COLUMNS, data: SearchListItem[] = []) {
-    return renderHook(() => useSearchColumnWidths({columns, data, tableWidth: TABLE_WIDTH, isEnabled: true, isColumnResizingEnabled, storedTableColumnWidths: undefined})).result.current;
+    return renderHook(() =>
+        useSearchColumnWidths({
+            columns,
+            data,
+            getColumnContent: getSearchColumnContentToMeasure,
+            tableWidth: TABLE_WIDTH,
+            isEnabled: true,
+            isColumnResizingEnabled,
+            storedTableColumnWidths: undefined,
+        }),
+    ).result.current;
 }
 
 describe('useSearchColumnWidths', () => {
