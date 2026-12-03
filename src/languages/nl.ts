@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Vul het bovenstaande formulier in om door te gaan',
             pleaseSelectOne: 'Selecteer hierboven een optie',
             invalidRateError: 'Voer een geldige koers in',
-            lowRateError: 'Tarief moet groter zijn dan 0',
+            lowRateError: 'Tarief mag niet negatief zijn',
             email: 'Voer een geldig e-mailadres in',
             login: 'Er is een fout opgetreden tijdens het inloggen. Probeer het opnieuw.',
         },
@@ -1172,6 +1172,10 @@ const translations: TranslationDeepObject<typeof en> = {
             reviewDomainAdminRequests: ({count}: {count: number}) => ({
                 one: 'Beoordeel 1 domeinbeheerdersverzoek',
                 other: `Beoordeel ${count} domeinbeheerdersverzoeken`,
+            }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '1 verzoek tot samenvoegen van accounts goedkeuren',
+                other: `Keur ${count} verzoeken tot samenvoegen van accounts goed`,
             }),
             reportSubmitted: 'Declaratie ingediend',
             reportApproved: 'Rapport goedgekeurd',
@@ -8257,6 +8261,8 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8503,6 +8509,14 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                             return 'Leveranciers synchroniseren';
                         case 'odooSyncConnection':
                             return 'Verbinding met Odoo initialiseren';
+                        case 'countSyncTitle':
+                            return 'COUNT-gegevens synchroniseren';
+                        case 'countSyncConnection':
+                            return 'Verbinding met COUNT initialiseren';
+                        case 'countSyncImportData':
+                            return 'Gegevens laden';
+                        case 'countSyncPayments':
+                            return 'Leveranciersbetalingen synchroniseren';
                         case 'campfireSyncImportData':
                             return 'Gegevens laden';
                         case 'campfireSyncPayments':
@@ -8577,6 +8591,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 '<muted-text-label>Doorlopende afstemming wordt per kaartfeed geconfigureerd. Selecteer een feed om te wijzigen welke je configureert.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Je QuickBooks Online-verbinding verloopt op ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Je QuickBooks Online-verbinding is op ${date} verlopen.`,
             netSuiteOAuthMigrationRequired: 'Upgrade je NetSuite-verbinding naar OAuth 2.0 vóór februari 2027.',
@@ -11440,6 +11455,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         },
         filtersHeader: 'Filters',
         filters: {
+            requiredWithViolationFilter: 'Vereist bij overtredingsfilter',
+            notAvailableWithViolationFilter: 'Niet beschikbaar bij overtredingsfilter',
             date: {
                 before: (date?: string) => `Voor ${date ?? ''}`,
                 after: (date?: string) => `Na ${date ?? ''}`,

@@ -249,7 +249,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Por favor complete el formulario de arriba para continuar',
             pleaseSelectOne: 'Seleccione una de las opciones',
             invalidRateError: 'Por favor, introduce una tarifa válida',
-            lowRateError: 'La tarifa debe ser mayor que 0',
+            lowRateError: 'La tarifa no puede ser negativa',
             email: 'Por favor, introduzca una dirección de correo electrónico válida',
             login: 'Se produjo un error al iniciar sesión. Por favor intente nuevamente.',
         },
@@ -1185,6 +1185,10 @@ const translations: TranslationDeepObject<typeof en> = {
             reviewDomainAdminRequests: ({count}: {count: number}) => ({
                 one: 'Revisa 1 solicitud de administrador de dominio',
                 other: `Revisa ${count} solicitudes de administrador de dominio`,
+            }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Aprobar 1 solicitud de fusión de cuenta',
+                other: `Aprobar ${count} solicitudes de fusión de cuentas`,
             }),
             reportSubmitted: 'Informe enviado',
             reportApproved: 'Informe aprobado',
@@ -8192,6 +8196,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8439,6 +8445,14 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando proveedores';
                         case 'odooSyncConnection':
                             return 'Inicializando la conexión con Odoo';
+                        case 'countSyncTitle':
+                            return 'Sincronizando datos de COUNT';
+                        case 'countSyncConnection':
+                            return 'Iniciando conexión con COUNT';
+                        case 'countSyncImportData':
+                            return 'Cargando datos';
+                        case 'countSyncPayments':
+                            return 'Sincronizando pagos a proveedores';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
@@ -8513,6 +8527,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 '<muted-text-label>La conciliación continua se configura por cada fuente de tarjetas. Selecciona una fuente para cambiar cuál estás configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
@@ -11458,6 +11473,8 @@ ${reportName}`,
         },
         filtersHeader: 'Filtros',
         filters: {
+            requiredWithViolationFilter: 'Obligatorio con el filtro de infracciones',
+            notAvailableWithViolationFilter: 'No disponible con el filtro de infracciones',
             date: {
                 before: (date) => `Antes de ${date ?? ''}`,
                 after: (date) => `Después de ${date ?? ''}`,

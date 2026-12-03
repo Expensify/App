@@ -8,7 +8,7 @@ import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import FSClassView from '@components/FSClassView';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import StateSelector from '@components/StateSelector';
 import Text from '@components/Text';
@@ -229,10 +229,7 @@ function PrivatePersonalDetailsPage() {
             testID="PrivatePersonalDetailsPage"
         >
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                <HeaderWithBackButton
-                    title={translate('privatePersonalDetails.personalDetails')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('privatePersonalDetails.personalDetails')} />
                 {/* Only the fields are masked, so the headings and the Save button stay readable in session recordings */}
                 <FormProvider
                     style={[styles.flexGrow1, styles.ph5]}

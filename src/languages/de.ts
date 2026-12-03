@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Bitte fülle das obige Formular aus, um fortzufahren',
             pleaseSelectOne: 'Bitte wähle oben eine Option aus',
             invalidRateError: 'Bitte einen gültigen Satz eingeben',
-            lowRateError: 'Der Satz muss größer als 0 sein',
+            lowRateError: 'Der Satz darf nicht negativ sein',
             email: 'Bitte gib eine gültige E-Mail-Adresse ein',
             login: 'Beim Anmelden ist ein Fehler aufgetreten. Bitte versuche es erneut.',
         },
@@ -1173,6 +1173,10 @@ const translations: TranslationDeepObject<typeof en> = {
             reviewDomainAdminRequests: ({count}: {count: number}) => ({
                 one: 'Prüfen Sie 1 Domain-Admin-Anfrage',
                 other: `Prüfen Sie ${count} Domain-Admin-Anfragen`,
+            }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '1 Kontozusammenführungsanfrage genehmigen',
+                other: `${count} Kontozusammenführungsanfragen genehmigen`,
             }),
             reportSubmitted: 'Bericht eingereicht',
             reportApproved: 'Bericht genehmigt',
@@ -8325,6 +8329,8 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8571,6 +8577,14 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Anbieter werden synchronisiert';
                         case 'odooSyncConnection':
                             return 'Verbindung zu Odoo wird initialisiert';
+                        case 'countSyncTitle':
+                            return 'COUNT-Daten werden synchronisiert';
+                        case 'countSyncConnection':
+                            return 'Verbindung zu COUNT wird initialisiert';
+                        case 'countSyncImportData':
+                            return 'Daten werden geladen';
+                        case 'countSyncPayments':
+                            return 'Synchronisiere Lieferantenzahlungen';
                         case 'campfireSyncImportData':
                             return 'Daten werden geladen';
                         case 'campfireSyncPayments':
@@ -8645,6 +8659,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 '<muted-text-label>Die fortlaufende Abstimmung wird pro Kartenfeed konfiguriert. Wählen Sie einen Feed aus, um zu ändern, welchen Sie konfigurieren.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung läuft am ${date} ab.`,
             qboConnectionExpired: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung ist am ${date} abgelaufen.`,
             netSuiteOAuthMigrationRequired: 'Aktualisieren Sie Ihre NetSuite-Verbindung bis Februar 2027 auf OAuth 2.0.',
@@ -11525,6 +11540,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         },
         filtersHeader: 'Filter',
         filters: {
+            requiredWithViolationFilter: 'Bei Verstoßfilter erforderlich',
+            notAvailableWithViolationFilter: 'Mit Verstoßfilter nicht verfügbar',
             date: {
                 before: (date?: string) => `Vor ${date ?? ''}`,
                 after: (date?: string) => `Nach ${date ?? ''}`,

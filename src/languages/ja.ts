@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: '続行するには上のフォームに入力してください',
             pleaseSelectOne: '上からオプションを選択してください',
             invalidRateError: '有効なレートを入力してください',
-            lowRateError: 'レートは0より大きくなければなりません',
+            lowRateError: 'レートを負の値にすることはできません',
             email: '有効なメールアドレスを入力してください',
             login: 'ログイン中にエラーが発生しました。もう一度お試しください。',
         },
@@ -1161,6 +1161,10 @@ const translations: TranslationDeepObject<typeof en> = {
             reviewDomainAdminRequests: ({count}: {count: number}) => ({
                 one: `${count} 件のドメイン管理者リクエストを確認`,
                 other: `${count} 件のドメイン管理者リクエストを確認`,
+            }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '1件のアカウント統合リクエストを承認',
+                other: `${count} 件のアカウント統合リクエストを承認します`,
             }),
             reportSubmitted: 'レポートを送信しました',
             reportApproved: 'レポートを承認しました',
@@ -8160,6 +8164,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8407,6 +8413,14 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return '取引先を同期しています';
                         case 'odooSyncConnection':
                             return 'Odoo への接続を初期化しています';
+                        case 'countSyncTitle':
+                            return 'COUNT データを同期しています';
+                        case 'countSyncConnection':
+                            return 'COUNT への接続を初期化しています';
+                        case 'countSyncImportData':
+                            return 'データを読み込んでいます';
+                        case 'countSyncPayments':
+                            return 'ベンダー支払いを同期しています';
                         case 'campfireSyncImportData':
                             return 'データを読み込んでいます';
                         case 'campfireSyncPayments':
@@ -8480,6 +8494,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 '<muted-text-label>継続的な照合はカードフィードごとに設定されます。設定するフィードを変更するには、フィードを選択してください。</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に有効期限が切れます。`,
             qboConnectionExpired: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に期限切れになりました。`,
             netSuiteOAuthMigrationRequired: '2027年2月までに、NetSuite 接続を OAuth 2.0 にアップグレードしてください。',
@@ -11288,6 +11303,8 @@ ${reportName}`,
         },
         filtersHeader: 'フィルター',
         filters: {
+            requiredWithViolationFilter: '違反フィルター使用時に必須',
+            notAvailableWithViolationFilter: '違反フィルター使用時は利用できません',
             date: {
                 before: (date?: string) => `${date ?? ''} より前`,
                 after: (date?: string) => `${date ?? ''} の後`,
