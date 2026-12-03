@@ -15385,26 +15385,6 @@ describe('actions/Report', () => {
         });
     });
 
-    describe('getReportsToMarkAsExported', () => {
-        it('pairs each report ID with the export state of its loaded report', () => {
-            // Given one loaded report that was exported, one that wasn't, and an ID whose report isn't loaded
-            const reports: OnyxCollection<OnyxTypes.Report> = {
-                [`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1', isExportedToIntegration: true},
-                [`${ONYXKEYS.COLLECTION.REPORT}2`]: {reportID: '2', isExportedToIntegration: false},
-            };
-
-            // When the reports to mark are built from their IDs
-            const reportsToMark = Report.getReportsToMarkAsExported(['1', '2', '3'], reports);
-
-            // Then each keeps its own state, in order, and a report that isn't loaded has none, so a failed request restores exactly what was there
-            expect(reportsToMark).toEqual([
-                {reportID: '1', isExportedToIntegration: true},
-                {reportID: '2', isExportedToIntegration: false},
-                {reportID: '3', isExportedToIntegration: undefined},
-            ]);
-        });
-    });
-
     describe('markAsManuallyExported', () => {
         const FIRST_REPORT_ID = '97101';
         const SECOND_REPORT_ID = '97102';

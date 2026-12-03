@@ -21,6 +21,8 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import Onyx from 'react-native-onyx';
+
 import useAlertModals from './useAlertModals';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDecisionModal from './useDecisionModal';
@@ -229,11 +231,12 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
                     triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED);
                     return;
                 }
-                markAsManuallyExported(
-                    [{reportID: moneyRequestReport.reportID ?? CONST.DEFAULT_NUMBER_ID, isExportedToIntegration: moneyRequestReport.isExportedToIntegration}],
-                    connectedIntegrationFallback,
-                    policy,
-                );
+                const reportIDToMark = moneyRequestReport.reportID ?? CONST.DEFAULT_NUMBER_ID;
+                // `moneyRequestReport` can come from a Search snapshot, so read the live export state the failure data restores
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
+                Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportIDToMark}`).then((liveReport) => {
+                    markAsManuallyExported([{reportID: reportIDToMark, isExportedToIntegration: liveReport?.isExportedToIntegration}], connectedIntegrationFallback, policy);
+                });
             },
         },
     };

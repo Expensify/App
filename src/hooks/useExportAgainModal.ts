@@ -9,6 +9,8 @@ import type {ExportType} from '@pages/inbox/report/DynamicReportDetailsExportPag
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import Onyx from 'react-native-onyx';
+
 import useConfirmModal from './useConfirmModal';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
@@ -38,7 +40,11 @@ function useExportAgainModal(reportID: string | undefined, policyID: string | un
             if (!reportID) {
                 return;
             }
-            markAsManuallyExported([{reportID, isExportedToIntegration: report?.isExportedToIntegration}], integrationForExport, policy);
+            // `report` can come from a Search snapshot, so read the live export state the failure data restores
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
+            Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`).then((liveReport) => {
+                markAsManuallyExported([{reportID, isExportedToIntegration: liveReport?.isExportedToIntegration}], integrationForExport, policy);
+            });
             return;
         }
 

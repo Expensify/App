@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {render, waitFor} from '@testing-library/react-native';
 
 import {exportToIntegration, markAsManuallyExported} from '@libs/actions/Report';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -77,7 +77,7 @@ describe('DynamicReportDetailsExportPage', () => {
             />,
         );
 
-    it('marks an already-exported report as manually exported without showing the export-again modal', () => {
+    it('marks an already-exported report as manually exported without showing the export-again modal', async () => {
         /**
          * Given: an already-exported report on a QuickBooks Online workspace, opened on the report details
          *        export page.
@@ -92,7 +92,9 @@ describe('DynamicReportDetailsExportPage', () => {
         mockSelectionProps.current?.onSelectRow?.({value: CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED});
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+        await waitFor(() => {
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+        });
         expect(exportToIntegration).not.toHaveBeenCalled();
     });
 

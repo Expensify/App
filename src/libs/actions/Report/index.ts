@@ -7393,11 +7393,6 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
 /** A report to mark as exported, with the export state it had before, so a failed request can restore it */
 type ReportToMarkAsExported = Pick<Report, 'reportID' | 'isExportedToIntegration'>;
 
-/** Pairs each report ID with the export state its loaded report has, for callers that only hold report IDs */
-function getReportsToMarkAsExported(reportIDs: string[], reports: OnyxCollection<Report>): ReportToMarkAsExported[] {
-    return reportIDs.map((reportID) => ({reportID, isExportedToIntegration: reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.isExportedToIntegration}));
-}
-
 function markAsManuallyExported(reports: ReportToMarkAsExported[], connectionName: ConnectionName, policy: OnyxEntry<Policy>) {
     const label = getExportLabelForConnection(connectionName, policy);
 
@@ -10087,7 +10082,6 @@ export {
     joinRoom,
     leaveGroupChat,
     leaveRoom,
-    getReportsToMarkAsExported,
     markAsManuallyExported,
     markCommentAsUnread,
     flagReportNavigatedAway,

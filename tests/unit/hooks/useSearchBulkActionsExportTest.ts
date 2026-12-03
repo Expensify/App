@@ -6,7 +6,6 @@ import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@comp
 import useSearchBulkActions, {getTemplateGroupExportQuery} from '@hooks/useSearchBulkActions';
 
 import {markAsManuallyExported} from '@libs/actions/Report';
-import type * as ReportActionsModule from '@libs/actions/Report';
 import {
     exportSearchItemsToCSV,
     exportToIntegrationOnSearch,
@@ -48,8 +47,6 @@ jest.mock('@libs/actions/Report', () => ({
     moveIOUReportToPolicyAndInviteSubmitter: jest.fn(),
     exportReportToPDF: jest.fn(),
     markAsManuallyExported: jest.fn(),
-    // Kept real, so the tests check the export state each report really carries into markAsManuallyExported.
-    getReportsToMarkAsExported: jest.requireActual<typeof ReportActionsModule>('@libs/actions/Report').getReportsToMarkAsExported,
 }));
 
 jest.mock('@libs/actions/IOU/Hold', () => ({
@@ -817,7 +814,11 @@ describe('useSearchBulkActions - export options', () => {
 
         // Then the report is marked as exported to Digits
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.DIGITS, expect.objectContaining({id: POLICY_ID_2}));
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+                expect.objectContaining({id: POLICY_ID_2}),
+            );
         });
     });
 
@@ -967,13 +968,14 @@ describe('useSearchBulkActions - export options', () => {
     });
 
     it('passes each report\'s live export state to "Mark as exported", so a failed request rolls back to it', async () => {
-        // Given two approved NetSuite reports: one loaded in live Onyx and never exported, and one that exists only in the search snapshot
+        // Given two approved NetSuite reports: one never exported in live Onyx while its stale snapshot says it was,
+        // and one that exists only in the search snapshot
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
             id: POLICY_ID,
             connections: {[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {accountID: 'company-A'}},
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...makeSnapshotReport(), isExportedToIntegration: false});
-        mockCurrentSearchResults = makeSearchResults([makeSnapshotReport(), makeSnapshotReport(REPORT_ID_2)]);
+        mockCurrentSearchResults = makeSearchResults([{...makeSnapshotReport(), isExportedToIntegration: true}, makeSnapshotReport(REPORT_ID_2)]);
         mockSelectedReports = [makeSelectedReport(), makeSelectedReport({reportID: REPORT_ID_2})];
         mockSelectedTransactions = {
             tx1: makeSelectedTransaction(),
@@ -990,7 +992,7 @@ describe('useSearchBulkActions - export options', () => {
             ?.find((item) => item.text === 'workspace.common.markAsExported')
             ?.onSelected?.();
 
-        // Then each report carries the export state the action restores on failure, read from live Onyx like the action used to do itself
+        // Then each report carries its live export state, never the snapshot's, so a failed request restores what is really stored
         await waitFor(() => {
             expect(markAsManuallyExported).toHaveBeenCalledWith(
                 [

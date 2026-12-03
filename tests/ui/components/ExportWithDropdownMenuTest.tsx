@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {render, waitFor} from '@testing-library/react-native';
 
 import type {DropdownOption, ReportExportType} from '@components/ButtonWithDropdownMenu/types';
 import ExportWithDropdownMenu from '@components/ReportActionItem/ExportWithDropdownMenu';
@@ -6,13 +6,16 @@ import ExportWithDropdownMenu from '@components/ReportActionItem/ExportWithDropd
 import {exportToIntegration, markAsManuallyExported} from '@libs/actions/Report';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const REPORT_ID = '1001';
 const POLICY_ID = 'policy1';
-const mockReport = {reportID: REPORT_ID, policyID: POLICY_ID, reportName: 'Approved report', isExportedToIntegration: true} as Report;
+// The displayed report can be a stale Search snapshot, so it still says the report isn't exported.
+const mockReport = {reportID: REPORT_ID, policyID: POLICY_ID, reportName: 'Approved report', isExportedToIntegration: false} as Report;
 
 // Captures the props ExportWithDropdownMenu hands to the dropdown so the test can fire `onPress` for a
 // specific export option without rendering the real menu.
@@ -54,8 +57,9 @@ jest.mock('@libs/ReportUtils', () => ({
 }));
 
 describe('ExportWithDropdownMenu', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.clearAllMocks();
+        await Onyx.clear();
         mockDropdownProps.current = undefined;
         mockShowConfirmModal.mockResolvedValue({action: 'CONFIRM'});
     });
@@ -70,7 +74,7 @@ describe('ExportWithDropdownMenu', () => {
             />,
         );
 
-    it('marks an already-exported report as manually exported without showing the export-again modal', () => {
+    it('marks an already-exported report as manually exported without showing the export-again modal', async () => {
         /**
          * Given: an already-exported report on a QuickBooks Online workspace, shown in the report preview's
          *        export dropdown.
@@ -80,13 +84,17 @@ describe('ExportWithDropdownMenu', () => {
          * Then: MarkAsExported runs straight away. The "export again" copy warns that the report is about to be
          *       exported to QuickBooks Online again, which never happens for this action.
          */
+        // The live report is already exported, while the displayed snapshot still says it isn't
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...mockReport, isExportedToIntegration: true});
         renderMenu();
 
         mockDropdownProps.current?.onPress?.(undefined, CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED);
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        // The report's current export state goes along so a failed request restores it.
-        expect(markAsManuallyExported).toHaveBeenCalledWith([{reportID: REPORT_ID, isExportedToIntegration: true}], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+        // The live export state goes along, not the snapshot's, so a failed request restores what other views show
+        await waitFor(() => {
+            expect(markAsManuallyExported).toHaveBeenCalledWith([{reportID: REPORT_ID, isExportedToIntegration: true}], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+        });
         expect(exportToIntegration).not.toHaveBeenCalled();
     });
 

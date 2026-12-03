@@ -1,10 +1,13 @@
-import {renderHook} from '@testing-library/react-native';
+import {renderHook, waitFor} from '@testing-library/react-native';
 
 import useExportAgainModal from '@hooks/useExportAgainModal';
 
 import {exportToIntegration, markAsManuallyExported} from '@libs/actions/Report';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+
+import Onyx from 'react-native-onyx';
 
 const REPORT_ID = 'report1';
 const POLICY_ID = 'policy1';
@@ -47,8 +50,9 @@ jest.mock('@hooks/useOnyx', () => ({
 }));
 
 describe('useExportAgainModal', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.clearAllMocks();
+        await Onyx.clear();
         mockShowConfirmModal.mockResolvedValue({action: 'CONFIRM'});
     });
 
@@ -61,17 +65,21 @@ describe('useExportAgainModal', () => {
          * Then: MarkAsExported runs straight away. No confirmation is shown, because that action only writes a
          *       per-report exported marker and never (re-)exports anything to QuickBooks Online.
          */
+        // The live report is not exported yet, while the displayed (mocked useOnyx) report says it is
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, isExportedToIntegration: false});
         const {result} = renderHook(() => useExportAgainModal(REPORT_ID, POLICY_ID));
 
         result.current.triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED);
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        // The report's current export state goes along so a failed request restores it.
-        expect(markAsManuallyExported).toHaveBeenCalledWith(
-            [{reportID: REPORT_ID, isExportedToIntegration: true}],
-            CONST.POLICY.CONNECTIONS.NAME.QBO,
-            expect.objectContaining({id: POLICY_ID}),
-        );
+        // The live export state goes along, not the displayed one, so a failed request restores what is really stored
+        await waitFor(() => {
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [{reportID: REPORT_ID, isExportedToIntegration: false}],
+                CONST.POLICY.CONNECTIONS.NAME.QBO,
+                expect.objectContaining({id: POLICY_ID}),
+            );
+        });
         expect(exportToIntegration).not.toHaveBeenCalled();
     });
 

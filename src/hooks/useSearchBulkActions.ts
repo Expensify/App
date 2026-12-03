@@ -20,7 +20,7 @@ import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequ
 import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
 import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
-import {deleteAppReport, exportReportToPDF, getReportsToMarkAsExported, markAsManuallyExported, moveIOUReportToPolicy, moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
+import {deleteAppReport, exportReportToPDF, markAsManuallyExported, moveIOUReportToPolicy, moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
 import {
     exportSearchItemsToCSV,
     exportToIntegrationOnSearch,
@@ -2711,7 +2711,20 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                   integrationGroupSize,
                                   false,
                                   connectionNameFriendly,
-                              )(() => markAsManuallyExported(getReportsToMarkAsExported(reportIDsToMark, allReports), integration, integrationPolicy));
+                              )(() => {
+                                  // `allReports` can come from a Search snapshot, so read the live export state the failure data restores
+                                  // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
+                                  Onyx.get(ONYXKEYS.COLLECTION.REPORT).then((liveReports) => {
+                                      markAsManuallyExported(
+                                          reportIDsToMark.map((reportID) => ({
+                                              reportID,
+                                              isExportedToIntegration: liveReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.isExportedToIntegration,
+                                          })),
+                                          integration,
+                                          integrationPolicy,
+                                      );
+                                  });
+                              });
                     exportOptions.push({
                         text: translate('workspace.common.markAsExported'),
                         value: CONST.SEARCH.BULK_ACTION_TYPES.EXPORT,

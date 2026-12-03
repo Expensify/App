@@ -28,6 +28,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import {StyleSheet} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type ExportWithDropdownMenuProps = WithRequiredSentryLabel & {
     report: OnyxEntry<Report>;
@@ -123,7 +124,11 @@ function ExportWithDropdownMenu({
         if (exportType === CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION) {
             exportToIntegration(reportID, connectionName, policy);
         } else if (exportType === CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED) {
-            markAsManuallyExported([{reportID, isExportedToIntegration: report?.isExportedToIntegration}], connectionName, policy);
+            // `report` can come from a Search snapshot, so read the live export state the failure data restores
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
+            Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`).then((liveReport) => {
+                markAsManuallyExported([{reportID, isExportedToIntegration: liveReport?.isExportedToIntegration}], connectionName, policy);
+            });
         }
     };
 
