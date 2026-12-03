@@ -122,7 +122,6 @@ describe('SearchChangeApproverPage', () => {
                     allPolicies,
                     currentUserAccountID: 456,
                     areStrictPolicyRulesEnabled: true,
-                    isLoadingSecurityGroup: false,
                 }),
             ).toBe(true);
         });
@@ -138,7 +137,6 @@ describe('SearchChangeApproverPage', () => {
                 allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: memberPolicy},
                 currentUserAccountID: report.managerID ?? CONST.DEFAULT_NUMBER_ID,
                 areStrictPolicyRulesEnabled: false,
-                isLoadingSecurityGroup: false,
             });
 
             // Then the current approver can reassign the report
@@ -156,7 +154,6 @@ describe('SearchChangeApproverPage', () => {
                 allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: memberPolicy},
                 currentUserAccountID: report.managerID ?? CONST.DEFAULT_NUMBER_ID,
                 areStrictPolicyRulesEnabled: true,
-                isLoadingSecurityGroup: false,
             });
 
             // Then reassignment is unavailable to non-admins
@@ -171,7 +168,6 @@ describe('SearchChangeApproverPage', () => {
                     allPolicies,
                     currentUserAccountID: 456,
                     areStrictPolicyRulesEnabled: true,
-                    isLoadingSecurityGroup: false,
                 }),
             ).toBe(false);
         });
@@ -190,7 +186,6 @@ describe('SearchChangeApproverPage', () => {
                 allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: dewPolicy},
                 currentUserAccountID: report.managerID ?? CONST.DEFAULT_NUMBER_ID,
                 areStrictPolicyRulesEnabled: false,
-                isLoadingSecurityGroup: false,
             });
 
             // Then the external workflow prevents reassignment for admins and members
@@ -208,7 +203,6 @@ describe('SearchChangeApproverPage', () => {
                 allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: memberPolicy},
                 currentUserAccountID: 456,
                 areStrictPolicyRulesEnabled: false,
-                isLoadingSecurityGroup: false,
             });
 
             // Then reassignment is unavailable
@@ -223,7 +217,6 @@ describe('SearchChangeApproverPage', () => {
                     allPolicies,
                     currentUserAccountID: 456,
                     areStrictPolicyRulesEnabled: true,
-                    isLoadingSecurityGroup: false,
                 }),
             ).toBe(false);
         });
