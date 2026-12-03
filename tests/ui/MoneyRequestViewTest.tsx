@@ -338,6 +338,24 @@ describe('MoneyRequestView edit fields', () => {
         expect(screen.getByLabelText('iou.totalPerAttendee, USD10000')).toBeOnTheScreen();
     });
 
+    it('disables Description when the expense report becomes archived', async () => {
+        // Given an active expense whose Description can be edited.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByTestId('menu-item-common.description')).toHaveTextContent('editable');
+
+        // When workspace deletion archives the expense report, but not its transaction thread.
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-12-03 04:00:00'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Description is no longer an entry point to the blocked editor.
+        expect(screen.getByTestId('menu-item-common.description')).toHaveTextContent('readonly');
+    });
+
     it('should show amount and merchant as editable when report is open', async () => {
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
