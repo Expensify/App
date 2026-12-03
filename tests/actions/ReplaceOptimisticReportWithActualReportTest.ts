@@ -616,6 +616,40 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(sidePanel?.reportID).toBe('7777');
     });
 
+    it('should let the side panel composer hand over its live draft before moving to the preexisting thread', async () => {
+        // Given the side panel showing an optimistic thread while the main pane shows another report
+        const optimisticReportID = '1234';
+        const preexistingReportID = '5555';
+        mockIsReady.mockReturnValue(true);
+        mockGetActiveRoute.mockReturnValue('/r/7777');
+        mockGetCurrentRoute.mockReturnValue({name: SCREENS.REPORT, params: {}});
+        await Onyx.set(ONYXKEYS.NVP_SIDE_PANEL, {open: true, reportID: optimisticReportID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {reportID: optimisticReportID, type: CONST.REPORT.TYPE.CHAT});
+
+        // And the side panel composer listening, as it does while the user types there
+        let capturedEventData: SwitchReportEventData | undefined;
+        const subscription = DeviceEventEmitter.addListener(`switchToPreExistingReport_${optimisticReportID}`, (data: SwitchReportEventData) => {
+            capturedEventData = data;
+        });
+
+        // When OpenReport says the thread already exists under another ID
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {preexistingReportID});
+        await waitForBatchedUpdates();
+
+        // Then the composer is asked for its live text before anything is removed, because the saved draft can lag behind the typing
+        expect(capturedEventData).toMatchObject({preexistingReportID, reportToCopyDraftTo: preexistingReportID});
+        expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.reportID).toBe(optimisticReportID);
+
+        // When the composer has saved its draft and runs the callback
+        capturedEventData?.callback();
+        await waitForBatchedUpdates();
+
+        // Then the side panel moves to the preexisting thread and the main pane stays where it was
+        expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.reportID).toBe(preexistingReportID);
+        expect(mockSetParams).not.toHaveBeenCalled();
+        subscription.remove();
+    });
+
     it('should transfer draft comment to preexisting report when the user is not on the report', async () => {
         // Given an optimistic DM report with a draft comment and user on a different report
         const reportID = '1';

@@ -123,11 +123,12 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                     errorFields: existingReport?.errorFields,
                     pendingFields: existingReport?.pendingFields,
                 };
-                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
-                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, null);
+                // Move Help first, so it never sees its report removed and treats it as deleted
                 if (sidePanelReportID === reportID) {
                     Onyx.merge(ONYXKEYS.NVP_SIDE_PANEL, {reportID: preexistingReportID});
                 }
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, null);
 
                 if (!parentReportActionID) {
                     // DMs and group-DMs don't have parent actions, so we only need to merge report data and preserve existing participants
@@ -186,8 +187,11 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
             // an optimistic report in the background that should be replaced with preexisting report
             const isOptimisticReportInBackground = screenName === SCREENS.RIGHT_MODAL.EXPENSE_REPORT && backTo && backTo.includes(`/r/${reportID}`);
 
+            // Help can show the report outside the main pane. Its composer only listens while Help is open.
+            const isOptimisticReportOpenInSidePanel = sidePanelReportID === reportID && DeviceEventEmitter.listenerCount(`switchToPreExistingReport_${reportID}`) > 0;
+
             // Only re-route them if they are still looking at the optimistically created report
-            if (isOptimisticReportFocused || isOptimisticReportInBackground) {
+            if (isOptimisticReportFocused || isOptimisticReportInBackground || isOptimisticReportOpenInSidePanel) {
                 const currCallback = callback;
                 callback = () => {
                     if (isOptimisticReportFocused) {
