@@ -137,8 +137,7 @@ function buildCompanyCardEntries(
     const cardListEntries = Object.entries(cardList ?? {});
     const cardListEncryptedCardNumbers = new Set(Object.values(cardList ?? {}));
 
-    // Cards linked to a cardList entry by encryptedCardNumber claim it before any card is resolved, so a
-    // looser name or lastFourPAN match can't hand that entry to another cardholder's card, whatever the order.
+    // Cards linked to a cardList entry by encryptedCardNumber have priority over cards that just match by last four even if the latter comes first in the list
     const accountIDsByLinkedEncryptedCardNumber = new Map<string, number | undefined>();
     for (const card of Object.values(assignedCards)) {
         if (card?.encryptedCardNumber && cardListEncryptedCardNumbers.has(card.encryptedCardNumber)) {
