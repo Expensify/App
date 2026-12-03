@@ -46,6 +46,7 @@ import {getNewAccountIDsAndLogins, getPersonalDetailsForAccountIDs, getPersonalD
 import {
     canMemberAssignElevatedRole,
     canMemberAssignRole,
+    canRoleCreateExpenses,
     canSetInvitedMembersCategoryVisibility,
     getDefaultApprover,
     getMemberAccountIDsForWorkspace,
@@ -154,8 +155,12 @@ function WorkspaceInviteMessageComponent({
     const canManageUserRole = canMemberAssignRole(policy, currentUserLogin, CONST.POLICY.ROLE.USER);
     const canChangeInviteRole = !isSubmitPolicy(policy) && canMemberAssignElevatedRole(policy, currentUserLogin);
     const fallbackInviteRole = canManageUserRole ? CONST.POLICY.ROLE.USER : CONST.POLICY.ROLE.AUDITOR;
+    // Card assignment invite steps require cardholders to create expenses, so ignore draft roles without that permission.
+    const isDraftRoleAllowed = !isInviteNewMemberStep || canRoleCreateExpenses(workspaceInviteRoleDraftFromOnyx);
     const draftInviteRole =
-        workspaceInviteRoleDraftFromOnyx && canMemberAssignRole(policy, currentUserLogin, workspaceInviteRoleDraftFromOnyx) ? workspaceInviteRoleDraftFromOnyx : fallbackInviteRole;
+        workspaceInviteRoleDraftFromOnyx && isDraftRoleAllowed && canMemberAssignRole(policy, currentUserLogin, workspaceInviteRoleDraftFromOnyx)
+            ? workspaceInviteRoleDraftFromOnyx
+            : fallbackInviteRole;
     // Submit workspaces only allow inviting editors, so default the invite role accordingly when no draft is set.
     // The backend ignores any other role for Submit workspaces, but defaulting here keeps the UI honest before submit.
     const workspaceInviteRoleDraft = isSubmitPolicy(policy) ? CONST.POLICY.ROLE.EDITOR : draftInviteRole;
@@ -221,6 +226,13 @@ function WorkspaceInviteMessageComponent({
     };
 
     const personalDetailsOfInvitedEmails = getPersonalDetailsForAccountIDs(Object.values(invitedEmailsToAccountIDsDraft ?? {}), allPersonalDetails ?? {});
+    // Many people can be invited at once, so the invited logins are indexed by accountID instead of being searched for each name
+    const invitedLoginByAccountID = new Map<number, string>();
+    for (const [login, accountID] of Object.entries(invitedEmailsToAccountIDsDraft ?? {})) {
+        if (!invitedLoginByAccountID.has(accountID)) {
+            invitedLoginByAccountID.set(accountID, login);
+        }
+    }
     const memberNames = Object.values(personalDetailsOfInvitedEmails)
         .map((personalDetail) => {
             const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetail, defaultValue: '', shouldFallbackToHidden: false, translate, formatPhoneNumber});
@@ -230,10 +242,7 @@ function WorkspaceInviteMessageComponent({
 
             // We don't have login details for users who are not in the database yet
             // So we need to fallback to their login from the invitedEmailsToAccountIDsDraft
-            const accountID = personalDetail.accountID;
-            const loginFromInviteMap = Object.entries(invitedEmailsToAccountIDsDraft ?? {}).find(([, id]) => id === accountID)?.[0];
-
-            return loginFromInviteMap;
+            return invitedLoginByAccountID.get(personalDetail.accountID);
         })
         .join(', ');
 
@@ -479,7 +488,7 @@ function WorkspaceInviteMessageComponent({
                                               if (tryNavigateToSubmitWorkspaceUpgrade(policy, true, CONST.UPGRADE_FEATURE_INTRO_MAPPING.roles.alias, Navigation.getActiveRoute())) {
                                                   return;
                                               }
-                                              Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE_ROLE.path));
+                                              Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE_ROLE.getRoute(isInviteNewMemberStep)));
                                           }
                                         : undefined
                                 }

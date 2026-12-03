@@ -133,6 +133,37 @@ jest.mock('@libs/PolicyUtils', () => ({
 }));
 
 describe('getSecondaryAction', () => {
+    it.each([
+        {beta: true, count: 1, type: CONST.REPORT.TYPE.EXPENSE, expected: true},
+        {beta: false, count: 1, type: CONST.REPORT.TYPE.EXPENSE, expected: false},
+        {beta: true, count: 2, type: CONST.REPORT.TYPE.EXPENSE, expected: false},
+        {beta: true, count: 1, type: CONST.REPORT.TYPE.INVOICE, expected: false},
+    ])('single-expense view toggle: $beta beta, $count expenses, $type report', ({beta, count, type, expected}) => {
+        // Given the report type, expense count and rollout access
+        const report = createMock<Report>({reportID: REPORT_ID, type});
+        const reportTransactions = Array.from({length: count}, () => createMock<Transaction>({reportID: REPORT_ID}));
+
+        // When the More menu actions are computed
+        const actions = getSecondaryReportActions({
+            currentUserLogin: MANAGER_EMAIL,
+            currentUserAccountID: MANAGER_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            report,
+            chatReport,
+            reportTransactions,
+            originalTransaction: undefined,
+            violations: {},
+            bankAccountList: {},
+            rules: undefined,
+            cardList: undefined,
+            isSingleExpenseTableViewEnabled: beta,
+            policyApprovalRules: undefined,
+        });
+
+        // Then the toggle appears only for an eligible single-expense report with beta access
+        expect(actions.includes(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW)).toBe(expected);
+    });
+
     beforeAll(() => {
         Onyx.init({
             keys: ONYXKEYS,

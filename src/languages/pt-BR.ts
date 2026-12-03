@@ -1268,7 +1268,6 @@ const translations: TranslationDeepObject<typeof en> = {
             emptyStateTitle: 'Nenhuma despesa recente',
             emptyStateMessage: 'Crie um ou arraste um recibo aqui',
         },
-        insightsSection: {chartUnavailable: 'Gráfico indisponível', notEnoughData: 'Ainda não temos dados suficientes para preencher este gráfico'},
         conciergePrompt: {
             goodMorning: ({name}: {name?: string}) => (name ? `Bom dia, ${name}.` : 'Bom dia.'),
             goodAfternoon: ({name}: {name?: string}) => (name ? `Boa tarde, ${name}.` : 'Boa tarde.'),
@@ -1288,8 +1287,6 @@ const translations: TranslationDeepObject<typeof en> = {
             vsPreviousPeriod: (change) => `${change} em relação ao período anterior`,
         },
         tagLevel: (level: string) => `Nível de tag ${level}`,
-        noTaggedExpenses: 'Nenhuma despesa com tags',
-        noExpensesForTagLevel: (tagLevelName: string) => `Não há despesas para ${tagLevelName} neste intervalo de datas.`,
         tagLevelLabel: 'Nível de tag',
         parent: 'Responsável',
         shareOfTotal: 'Parcela do total (%)',
@@ -1394,6 +1391,52 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Despesas sinalizadas',
         noFlaggedExpensesInRange: 'Nenhuma despesa sinalizada neste intervalo',
+        chartEmptyState: {
+            noExpenses: 'Nenhuma despesa',
+            noTaggedExpenses: 'Nenhuma despesa etiquetada',
+            noSubmittedReports: 'Nenhum relatório enviado',
+            noApprovedReports: 'Nenhum relatório aprovado',
+            noPaidReports: 'Nenhum relatório pago',
+            noViolations: 'Sem violações',
+            noApprovedViolations: 'Nenhuma violação aprovada',
+            tryDifferentDateOrWorkspace: 'Tente outra data ou workspace.',
+            tryDifferentDate: 'Tente uma data diferente.',
+            noExpensesBrokeRule: 'Nenhuma despesa violou uma regra.',
+            noApprovedExpensesBrokeRule: 'Ninguém aprovou despesas que violaram uma regra.',
+        },
+        exclude: {
+            title: 'Excluir',
+            titleWithCount: (count: number) => `Excluir (${count})`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Escolha os usuários gastadores para excluir. Os totais nos outros gráficos não mudam.',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Escolha os estabelecimentos para excluir. Os totais em outros gráficos não mudam.',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Escolha categorias para excluir. Os totais em outros gráficos não mudam.',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Escolha as etiquetas para excluir. Os totais em outros gráficos não mudam.',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Escolha remetentes para excluir. Os totais em outros gráficos não mudam.',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Escolha os aprovadores para excluir. Os totais nos outros gráficos não mudam.',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Escolha os pagadores para excluir. Os totais em outros gráficos não mudam.',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Excluindo 1 gastador', other: `Excluindo ${count} gastadores`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: 'Excluindo 1 estabelecimento', other: `Excluindo ${count} estabelecimentos`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: 'Excluindo 1 categoria', other: `Excluindo ${count} categorias`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: 'Excluindo 1 tag', other: `Excluindo ${count} tags`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Excluindo 1 remetente', other: `Excluindo ${count} remetentes`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Excluindo 1 aprovador', other: `Excluindo ${count} aprovadores`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Excluindo 1 pagador', other: `Excluindo ${count} pagadores`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Todos os gastadores estão excluídos',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Todos os estabelecimentos estão excluídos',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Todas as categorias estão excluídas',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Todas as tags são excluídas',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Todos os remetentes estão excluídos',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Todos os aprovadores estão excluídos',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Todos os pagadores estão excluídos',
+            },
+            removeAnExclusion: 'Remova uma exclusão para vê-los aqui.',
+            editExclusions: 'Editar exclusões',
+        },
     },
     allSettingsScreen: {
         subscription: 'Assinatura',
@@ -3822,6 +3865,7 @@ ${amount} para ${merchant} - ${date}`,
         error: {
             thatDidNotMatch: 'Isso não correspondeu aos últimos 4 dígitos do seu cartão. Tente novamente.',
         },
+        fillInAllDetails: 'Preencha todos os detalhes abaixo',
     },
     getPhysicalCard: {
         header: 'Obter cartão físico',
@@ -8229,6 +8273,15 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 createNew: 'Criar novo',
                 spendRulesEmptyStateTitle: 'Nenhuma regra para escolher',
                 spendRulesEmptyStateSubtitle: 'Ainda não há regras. Você pode criar uma a partir da tela anterior.',
+                enterShippingAddress: 'Insira o endereço de entrega',
+                shippingAddressDescription: 'Diga para onde devemos enviar o novo cartão.',
+                promptCardholder: 'Solicitar ao titular do cartão',
+                promptCardholderDescription: 'O titular do cartão será solicitado a inserir ou confirmar seu endereço de entrega.',
+                enterAddress: 'Inserir endereço',
+                enterAddressDescription: 'Insira um endereço de entrega para o cartão (por exemplo, o endereço residencial do portador do cartão ou o endereço de um escritório).',
+                shippingAddress: 'Endereço de entrega',
+                enterPhoneNumber: 'Insira o número de telefone',
+                phoneNumberDescription: 'O titular do cartão ainda não tem um número de telefone e precisamos de um para enviar o cartão.',
             },
             deactivateCardModal: {
                 deactivate: 'Desativar',
@@ -8275,6 +8328,8 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8521,6 +8576,14 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                             return 'Sincronizando fornecedores';
                         case 'odooSyncConnection':
                             return 'Inicializando conexão com o Odoo';
+                        case 'countSyncTitle':
+                            return 'Sincronizando dados do COUNT';
+                        case 'countSyncConnection':
+                            return 'Inicializando conexão com o COUNT';
+                        case 'countSyncImportData':
+                            return 'Carregando dados';
+                        case 'countSyncPayments':
+                            return 'Sincronizando pagamentos a fornecedores';
                         case 'campfireSyncImportData':
                             return 'Carregando dados';
                         case 'campfireSyncPayments':
@@ -8595,6 +8658,7 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 '<muted-text-label>A Conciliação Contínua é configurada por feed de cartão. Selecione um feed para alterar qual você está configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Sua conexão com o QuickBooks Online expira em ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Sua conexão com o QuickBooks Online expirou em ${date}.`,
             netSuiteOAuthMigrationRequired: 'Atualize sua conexão com o NetSuite para OAuth 2.0 até fevereiro de 2027.',
@@ -11642,6 +11706,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             description: 'Uau, são muitos itens! Vamos agrupá-los e o Concierge enviará um arquivo para você em breve.',
         },
         exportedTo: 'Exportado para',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integração`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, modelo de exportação`,
         exportAll: {
             selectAllMatchingItems: 'Selecionar todos os itens correspondentes',
             allMatchingItemsSelected: 'Todos os itens correspondentes selecionados',
@@ -11758,6 +11824,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
     },
     paidStatus: {markedAsPaid: 'Marcado como pago', withdrawing: 'Sacando', confirmed: 'Confirmado'},
     reportLayout: {
+        switchToTableView: 'Alternar para visualização de tabela',
+        switchToExpenseView: 'Alternar para visualização de despesa',
         reportLayout: 'Layout do relatório',
         groupByLabel: 'Agrupar por:',
         selectGroupByOption: 'Selecione como agrupar as despesas do relatório',
