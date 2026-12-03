@@ -300,15 +300,15 @@ describe('ReportReassignApproverPage', () => {
         }
     });
 
-    it.each([ReportAddApproverPage, ReportReassignApproverPage])('blocks an open %p picker when the workspace switches to DEW', (Page) => {
+    it.each([ReportAddApproverPage, ReportReassignApproverPage])('blocks an open %p picker when approver eligibility or workflow changes', (Page) => {
         // Given an open picker with a selected eligible approver
         const policy = buildPolicy();
-        const page = (currentPolicy: Policy) => (
+        const page = (currentPolicy: Policy, currentReport = report) => (
             <PersonalDetailsByLoginProvider>
                 <Page
                     // @ts-expect-error Only the report, policy, and loading state are read by the unwrapped page.
                     route={{params: {reportID: report.reportID}}}
-                    report={report}
+                    report={currentReport}
                     policy={currentPolicy}
                     isLoadingReportData={false}
                 />
@@ -321,7 +321,30 @@ describe('ReportReassignApproverPage', () => {
             throw new Error('Expected an eligible approver');
         }
         expect(props.shouldShowNotFoundView).toBe(false);
+        expect(getSubmitButtonDisabled()).toBe(true);
         act(() => props.onSelectApprover?.([option]));
+
+        // When another session assigns the report to the selected person, their choice disappears.
+        expect(getSubmitButtonDisabled()).toBe(false);
+        rerender(page(policy, {...report, managerID: Number(option.value)}));
+        // Then Save must reflect the same eligibility check as submission, and recover when eligibility returns.
+        expect(getSubmitButtonDisabled()).toBe(true);
+        expect(mockApproverSelectionList.mock.calls.at(-1)?.[0].allApprovers).not.toContainEqual(expect.objectContaining({value: option.value}));
+        rerender(page(policy));
+        expect(getSubmitButtonDisabled()).toBe(false);
+        // When the selected member is pending removal, Save must also stay disabled until that change is rolled back.
+        rerender(
+            page({
+                ...policy,
+                employeeList: {
+                    ...policy.employeeList,
+                    [ELIGIBLE_APPROVER_EMAIL]: {...policy.employeeList?.[ELIGIBLE_APPROVER_EMAIL], pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                },
+            }),
+        );
+        expect(getSubmitButtonDisabled()).toBe(true);
+        rerender(page(policy));
+        expect(getSubmitButtonDisabled()).toBe(false);
 
         // When the workspace switches to a dynamic external workflow
         rerender(page({...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL}));
