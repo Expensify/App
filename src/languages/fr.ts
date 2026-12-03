@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Veuillez remplir le formulaire ci-dessus pour continuer',
             pleaseSelectOne: 'Veuillez sélectionner une option ci-dessus',
             invalidRateError: 'Veuillez saisir un taux valide',
-            lowRateError: 'Le taux doit être supérieur à 0',
+            lowRateError: 'Le taux ne peut pas être négatif',
             email: 'Veuillez saisir une adresse e-mail valide',
             login: 'Une erreur s’est produite lors de la connexion. Veuillez réessayer.',
         },
@@ -1177,6 +1177,10 @@ const translations: TranslationDeepObject<typeof en> = {
             reviewDomainAdminRequests: ({count}: {count: number}) => ({
                 one: `Examiner ${count} demande d'administrateur de domaine`,
                 other: `Examiner ${count} demandes d'administrateur de domaine`,
+            }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Approuver 1 demande de fusion de compte',
+                other: `Approuver ${count} demandes de fusion de comptes`,
             }),
             reportSubmitted: 'Note de frais soumise',
             reportApproved: 'Note de frais approuvée',
@@ -11557,6 +11561,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         },
         filtersHeader: 'Filtres',
         filters: {
+            requiredWithViolationFilter: 'Requis avec le filtre de violations',
+            notAvailableWithViolationFilter: 'Indisponible avec le filtre de violations',
             date: {
                 before: (date?: string) => `Avant ${date ?? ''}`,
                 after: (date?: string) => `Après ${date ?? ''}`,

@@ -3,6 +3,7 @@
  * that TransactionUtils/index.ts itself imports, like DistanceRequestUtils, can read a transaction without an import cycle.
  */
 import DateUtils from '@libs/DateUtils';
+import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import type {IOURequestType} from '@src/CONST';
 import CONST from '@src/CONST';
@@ -148,6 +149,13 @@ function getDescription(transaction: OnyxInputOrEntry<Transaction>): string {
  */
 function getMerchant(transaction: OnyxInputOrEntry<Transaction>): string {
     return transaction?.modifiedMerchant ? transaction.modifiedMerchant : (transaction?.merchant ?? '');
+}
+
+function isMerchantMissing(transaction: OnyxEntry<Transaction>) {
+    if (transaction?.modifiedMerchant && transaction.modifiedMerchant !== '') {
+        return isInvalidMerchantValue(transaction.modifiedMerchant);
+    }
+    return isInvalidMerchantValue(transaction?.merchant);
 }
 
 /**
@@ -301,6 +309,7 @@ export {
     getDescription,
     getMerchant,
     isFromCreditCardImport,
+    isMerchantMissing,
     isManagedCardTransaction,
     isExpensifyCardTransaction,
     isCardTransactionReimbursableEditable,

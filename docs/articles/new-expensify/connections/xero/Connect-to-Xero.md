@@ -27,7 +27,7 @@ To connect your Workspace:
 1. From the left-hand menu, select **Settings**.
 2. Choose **Workspaces**, then select your Workspace.
 3. In the navigation menu, select **Connections**.
-4. Select **Xero**.
+4. Select **Xero**, then select **Connect to Xero**.
 5. Log in to your Xero account to complete the connection.
 
 This will import your Xero settings into Expensify.
