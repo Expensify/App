@@ -579,7 +579,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     }, [requestConditionsKey, shouldRefreshHeadline, isDashboardVisible, isFocused]);
 
     const state = getDashboardState(dashboard, isOffline, charts, shouldUpsell, hasLoadedBefore);
-    useInsightsDashboardSpans({dashboardID, loadKey, state, charts, isDashboardVisible, isOffline});
+    useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline});
 
     const tabSelector =
         accessibleDashboards.length > 1 ? (

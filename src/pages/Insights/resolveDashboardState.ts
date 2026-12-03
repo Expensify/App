@@ -13,7 +13,11 @@ import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type {InsightsChartStage} from './dashboardSpecs';
+import type {InsightsFilters} from './insightsFilters';
 import type {InsightsChartQuery} from './insightsQueries';
+
+import resolveComparisonPeriods from './insightsCompare';
+import {getTrackedFrom} from './insightsTrackedFrom';
 
 const INSIGHTS_DASHBOARD_STATE = {
     READY: 'ready',
@@ -50,17 +54,41 @@ function hasDashboardResponse(dashboard: OnyxEntry<InsightsDashboard>): boolean 
     return !!dashboard?.inputQuery;
 }
 
-/** Checks whether the chart's rows arrived without errors. */
-function isChartLoaded({snapshot, queryJSON}: InsightsDashboardChart): boolean {
+/** Checks whether the rows of a chart's query arrived without errors. */
+function isSnapshotLoaded(snapshot: OnyxEntry<SearchResults>, queryJSON: InsightsChartQuery['queryJSON']): boolean {
     return isSearchDataLoaded(snapshot, queryJSON) && isEmptyObject(snapshot?.errors);
 }
 
+/** Checks whether the data the compare mode adds to the chart arrived, since the chart shows its loading state until then. */
+function isChartComparisonLoaded(
+    {chart, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, isAverageLoaded}: InsightsDashboardChart,
+    {compare, date}: InsightsFilters,
+): boolean {
+    switch (compare) {
+        case CONST.SEARCH.COMPARE.AVERAGE:
+            // Top tags reads its average from a snapshot, the other charts from the dashboard record
+            return chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS ? isSnapshotLoaded(averageSnapshot, averageQueryJSON) : !!isAverageLoaded;
+        case CONST.SEARCH.COMPARE.PREVIOUS_PERIOD: {
+            const periods = resolveComparisonPeriods(date);
+            const trackedFrom = getTrackedFrom(snapshot);
+            // A compared period that ends before the chart's data starts is not drawn, so the chart does not wait for it
+            const isComparisonDrawn = !!periods && (!trackedFrom || periods.comparison.end >= trackedFrom);
+            return !isComparisonDrawn || isSnapshotLoaded(previousPeriodSnapshot, previousPeriodQueryJSON);
+        }
+        default:
+            return true;
+    }
+}
+
 /** Checks whether every chart has its rows or the response confirmed an empty state, which READY alone does not tell because its charts can still be loading. */
-function isDashboardContentVisible(state: InsightsDashboardState, charts: InsightsDashboardChart[]): boolean {
+function isDashboardContentVisible(state: InsightsDashboardState, charts: InsightsDashboardChart[], filters: InsightsFilters): boolean {
     if (state === INSIGHTS_DASHBOARD_STATE.EMPTY || state === INSIGHTS_DASHBOARD_STATE.NO_EXPENSES) {
         return true;
     }
-    return state === INSIGHTS_DASHBOARD_STATE.READY && charts.every((chart) => isChartLoaded(chart) && !chart.isAwaitingData);
+    return (
+        state === INSIGHTS_DASHBOARD_STATE.READY &&
+        charts.every((chart) => isSnapshotLoaded(chart.snapshot, chart.queryJSON) && isChartComparisonLoaded(chart, filters) && !chart.isAwaitingData)
+    );
 }
 
 /** Resolves the page's state from the dashboard record and the snapshot of every chart on screen. */
@@ -77,7 +105,7 @@ function getDashboardState(
     }
 
     const chartStates = charts.map((chart) => {
-        const isLoaded = isChartLoaded(chart);
+        const isLoaded = isSnapshotLoaded(chart.snapshot, chart.queryJSON);
         const data = chart.snapshot?.data;
         const groups = data
             ? Object.keys(data)

@@ -36,6 +36,9 @@ type UseInsightsDashboardSpansParams = {
     state: InsightsDashboardState;
     charts: InsightsDashboardChart[];
 
+    /** Filters the dashboard renders, whose compare mode decides what data a chart waits for */
+    filters: InsightsFilters;
+
     /** Whether the dashboard is on screen, since a load cannot finish in front of the user while it is hidden */
     isDashboardVisible: boolean;
     isOffline: boolean;
@@ -70,8 +73,8 @@ function getTabStartType(isContentVisible: boolean, hasShownContent: boolean): I
     return hasShownContent ? CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_SUBSEQUENT : CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_FIRST;
 }
 
-function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, isDashboardVisible, isOffline}: UseInsightsDashboardSpansParams) {
-    const isContentVisible = isDashboardContentVisible(state, charts);
+function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline}: UseInsightsDashboardSpansParams) {
+    const isContentVisible = isDashboardContentVisible(state, charts, filters);
     const isContentUnavailable = STATES_WITHOUT_CONTENT.has(state) || (isOffline && !isContentVisible);
     const hasShownContentRef = useRef(false);
     const loadRef = useRef<TrackedLoad | undefined>(undefined);
