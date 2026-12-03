@@ -199,7 +199,10 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     // A draft receipt taken over several photos is shown one page at a time, and Rotate and Crop edit that page
     const receiptPages = isDraftTransaction && !isOdometerImage ? getReceiptPages(transactionDraft?.receipt) : [];
     const isMultiPageDraftReceipt = receiptPages.length > 1;
+    // A one-photo camera receipt is edited as a page too, so Rotate and Crop keep the camera mode that Add page needs
+    const shouldEditAsPage = isMultiPageDraftReceipt || (receiptPages.length === 1 && !!transactionDraft?.receipt?.cameraMode);
     const [selectedPageIndex, setSelectedPageIndex] = useState(0);
+    // Deleting the last page leaves the selection past the end, so it falls back to the new last page
     const pageIndex = Math.min(selectedPageIndex, Math.max(receiptPages.length - 1, 0));
     const currentPage = isMultiPageDraftReceipt ? receiptPages.at(pageIndex) : undefined;
 
@@ -413,7 +416,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     if (shouldUseTransactionDraft(action)) {
                         setDraftHasUserEdits(transaction.transactionID);
                     }
-                } else if (isMultiPageDraftReceipt) {
+                } else if (shouldEditAsPage) {
                     replaceDraftReceiptPage(transaction.transactionID, receiptPages, pageIndex, {source: durableUri, filename, type: fileType});
                 } else if (isDraftTransaction) {
                     setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, fileType);
@@ -561,7 +564,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             });
         }
 
-        if (isMultiPageDraftReceipt) {
+        // An edit that is still saving writes back the page list it started from, so a page deleted meanwhile would come back
+        if (isMultiPageDraftReceipt && !isRotating && !isCropSaving) {
             menuItems.push({
                 icon: expensifyIcons.Trashcan,
                 text: translate('receipt.deletePage'),
@@ -682,7 +686,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                         <ReceiptPageNavigator
                             page={pageIndex + 1}
                             pageCount={receiptPages.length}
-                            isLoading={false}
+                            isLoading={isRotating || isCropSaving}
                             onChangePage={(page) => setSelectedPageIndex(page - 1)}
                         />
                     </View>

@@ -1,6 +1,7 @@
 import {act, render, screen} from '@testing-library/react-native';
 
 import Camera from '@pages/iou/request/step/IOURequestStepScan/components/Camera/index.native';
+import ReceiptPageCaptureContext from '@pages/iou/request/step/IOURequestStepScan/components/ReceiptPageCaptureContext';
 
 import CONST from '@src/CONST';
 
@@ -64,7 +65,14 @@ jest.mock('@pages/iou/request/step/IOURequestStepScan/components/ScannerControls
 
 jest.mock('@pages/iou/request/step/IOURequestStepScan/components/CameraViewport', () => () => null);
 jest.mock('@pages/iou/request/step/IOURequestStepScan/components/CameraPermissionPrompt', () => () => null);
-jest.mock('@pages/iou/request/step/IOURequestStepScan/components/ReceiptPreviews', () => () => null);
+let mockIsStripArrowBlocked: boolean | undefined;
+jest.mock('@pages/iou/request/step/IOURequestStepScan/components/ReceiptPreviews', () => ({
+    __esModule: true,
+    default: ({isCapturingPhoto}: {isCapturingPhoto?: boolean}) => {
+        mockIsStripArrowBlocked = isCapturingPhoto;
+        return null;
+    },
+}));
 
 type MockPreviewProps = {source: string; onFinish: () => void};
 let mockPreviewProps: MockPreviewProps | undefined;
@@ -254,5 +262,44 @@ describe('Scan camera captured-receipt preview', () => {
             mockPreviewProps?.onFinish();
         });
         expect(mockOnCapture).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds the page strip arrow until a page photo is saved', async () => {
+        // Given the camera opened from Add page for a receipt with one page
+        mockIsStripArrowBlocked = undefined;
+        render(
+            <ReceiptPageCaptureContext.Provider
+                value={{
+                    pages: [{source: 'file:///receipts/first.jpg', filename: 'first.jpg', type: CONST.IMAGE_FILE_FORMAT.JPEG}],
+                    cameraMode: CONST.RECEIPT.CAMERA_MODE.MANUAL,
+                    isFull: false,
+                }}
+            >
+                <Camera
+                    onCapture={mockOnCapture}
+                    onPicked={jest.fn()}
+                    onMultiScanSubmit={jest.fn()}
+                />
+            </ReceiptPageCaptureContext.Provider>,
+        );
+        expect(mockIsStripArrowBlocked).toBe(false);
+
+        // When the user takes a page and the photo is still being saved
+        act(() => {
+            mockCapturePhoto?.();
+        });
+
+        // Then the arrow waits, so saving the pages can't leave this photo behind
+        expect(mockIsStripArrowBlocked).toBe(true);
+        expect(mockOnCapture).not.toHaveBeenCalled();
+
+        // When the photo is saved
+        await act(async () => {
+            mockResolveCapture({path: '/tmp/photo.jpg', width: 700, height: 1260, isTransformed: false});
+        });
+
+        // Then the page is added and the arrow works again
+        expect(mockOnCapture).toHaveBeenCalledTimes(1);
+        expect(mockIsStripArrowBlocked).toBe(false);
     });
 });

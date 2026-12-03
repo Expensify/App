@@ -124,6 +124,8 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     useFocusEffect(() => hideReceiptEnhancementToast);
 
     const [isProcessingReceipt, setIsProcessingReceipt] = useState(false);
+    // The strip's arrow saves the pages taken so far, so it waits for a page photo that is still being saved
+    const [isSavingPage, setIsSavingPage] = useState(false);
     const {setIsReceiptCaptureShown} = useReceiptCaptureActions();
     const {capturedReceipt, showCapturedReceipt, finishCapturedReceiptPreview} = useCapturedReceiptPreview();
 
@@ -284,6 +286,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         });
 
         isCapturingPhoto.current = true;
+        setIsSavingPage(!!pageCapture);
         HapticFeedback.press();
         setIsProcessingReceipt(shouldDetectDocument);
         setIsReceiptCaptureShown(shouldDetectDocument);
@@ -293,6 +296,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         }
 
         const shouldUpgradeToPhoto = canUpgradeReceiptQuality && !isContinuousCapture && !isPhotoCapture;
+        const cameraMode = shouldDetectDocument ? CONST.RECEIPT.CAMERA_MODE.ENHANCEMENT : CONST.RECEIPT.CAMERA_MODE.MANUAL;
         let isCaptureCropped = false;
         // The full-resolution crop uses a lower bar once the snapshot was cropped, so it waits for the snapshot's result. A
         // failed capture resolves false, so it never waits forever.
@@ -333,6 +337,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                 setIsProcessingReceipt(false);
                 if (isContinuousCapture) {
                     isCapturingPhoto.current = false;
+                    setIsSavingPage(false);
                 } else {
                     setDidCapturePhoto(true);
                 }
@@ -353,7 +358,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                 if (shouldUpgradeToPhoto) {
                                     upgradeReceiptWithPhoto(durableName, isCaptureCropped);
                                 }
-                                onCapture(cameraFile, source, shouldDetectDocument ? CONST.RECEIPT.CAMERA_MODE.ENHANCEMENT : CONST.RECEIPT.CAMERA_MODE.MANUAL);
+                                onCapture(cameraFile, source, cameraMode);
                             },
                             abandon: () => {
                                 discardPendingPhoto();
@@ -370,12 +375,13 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     upgradeReceiptWithPhoto(durableName, isCaptureCropped);
                 }
 
-                onCapture(cameraFile, source, shouldDetectDocument ? CONST.RECEIPT.CAMERA_MODE.ENHANCEMENT : CONST.RECEIPT.CAMERA_MODE.MANUAL);
+                onCapture(cameraFile, source, cameraMode);
             })
             .catch((error: unknown) => {
                 resolveSnapshotCropped(false);
                 isCapturingPhoto.current = false;
                 setIsProcessingReceipt(false);
+                setIsSavingPage(false);
                 setIsReceiptCaptureShown(false);
                 maybeCancelShutterSpan();
                 const errorMessage = getErrorMessage(error);
@@ -503,7 +509,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                         <ReceiptPreviews
                             isMultiScanEnabled={isContinuousCapture}
                             submit={onMultiScanSubmit}
-                            isCapturingPhoto={didCapturePhoto}
+                            isCapturingPhoto={didCapturePhoto || isSavingPage}
                             isInLandscapeMode
                         />
                     )}
@@ -513,7 +519,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     <ReceiptPreviews
                         isMultiScanEnabled={isContinuousCapture}
                         submit={onMultiScanSubmit}
-                        isCapturingPhoto={didCapturePhoto}
+                        isCapturingPhoto={didCapturePhoto || isSavingPage}
                     />
                 )}
 
