@@ -4618,6 +4618,29 @@ describe('actions/Report', () => {
             expect(report?.manuallyMarkedUnreadReportActionID).toBeFalsy();
         });
 
+        it('should clear the manual unread anchor of a chat that was auto-read after the user marked it unread', async () => {
+            // Given a chat the user marked unread, which the app then auto-read when a new message arrived
+            const currentTime = DateUtils.getDBTime();
+            const autoReadReport: OnyxTypes.Report = {
+                ...createRandomReport(5, undefined),
+                lastMessageText: 'test',
+                lastReadTime: currentTime,
+                lastVisibleActionCreated: currentTime,
+                manuallyMarkedUnreadReportActionID: 'markedAction',
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${autoReadReport.reportID}`, autoReadReport);
+            global.fetch = TestHelper.createGlobalFetchMock();
+
+            // When the user marks all as read
+            markAllMessagesAsRead(undefined, [autoReadReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
+            await waitForBatchedUpdates();
+
+            // Then nothing is sent, since the chat is read already, but its old "New" line anchor is cleared
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.MARK_ALL_MESSAGES_AS_READ, 0);
+            const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${autoReadReport.reportID}`);
+            expect(report?.manuallyMarkedUnreadReportActionID).toBeFalsy();
+        });
+
         it('should mark the given reports as read on the first call after its module loads', () => {
             // Given an unread chat, and the action loaded fresh as on native, where a module first loads when the user taps
             const currentTime = DateUtils.getDBTime();

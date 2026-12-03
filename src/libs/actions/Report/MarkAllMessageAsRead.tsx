@@ -66,6 +66,10 @@ function markAllMessagesAsRead(
             if (readUpToTime) {
                 readUpToTimes[report.reportID] = readUpToTime;
             }
+            // A chat auto-read after the user marked it unread still keeps that manual "New" line.
+            if (report.manuallyMarkedUnreadReportActionID) {
+                reportKeysWithManualUnreadAnchor.push(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
+            }
             continue;
         }
 
@@ -81,7 +85,19 @@ function markAllMessagesAsRead(
 
     DeviceEventEmitter.emit(CONST.EVENTS.MARK_ALL_AS_READ, readUpToTimes);
 
+    // A chat the user marked unread keeps its "New" line on that action until the anchor is cleared, and mark all
+    // reads it. Like openReport, the anchor is not restored on failure, which would resurrect a marker the user
+    // moved past.
+    const clearManualUnreadAnchors: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = reportKeysWithManualUnreadAnchor.map((key) => ({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key,
+        value: {manuallyMarkedUnreadReportActionID: null},
+    }));
+
     if (reportIDList.length === 0) {
+        if (clearManualUnreadAnchors.length > 0) {
+            Onyx.update(clearManualUnreadAnchors);
+        }
         return;
     }
 
@@ -91,14 +107,7 @@ function markAllMessagesAsRead(
             key: ONYXKEYS.COLLECTION.REPORT,
             value: optimisticReports,
         },
-        // A chat the user marked unread keeps its "New" line on that action until the anchor is cleared, and mark all
-        // reads it. Like openReport, the anchor is not restored on failure, which would resurrect a marker the user
-        // moved past.
-        ...reportKeysWithManualUnreadAnchor.map((key) => ({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key,
-            value: {manuallyMarkedUnreadReportActionID: null},
-        })),
+        ...clearManualUnreadAnchors,
     ];
 
     const failureData = [
