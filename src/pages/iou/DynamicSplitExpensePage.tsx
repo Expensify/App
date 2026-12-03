@@ -390,7 +390,17 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             return;
         }
 
-        const [reportDrafts, allSnapshots, policyRecentlyUsedCurrencies, quickAction, allPolicyTags, policyCategories, policyRecentlyUsedCategories, introSelected] = await Onyx.multiGet([
+        const [
+            reportDrafts,
+            allSnapshots,
+            policyRecentlyUsedCurrencies,
+            quickAction,
+            allPolicyTags,
+            policyCategories,
+            policyRecentlyUsedCategories,
+            introSelected,
+            reportTransactionsAndViolations,
+        ] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.REPORT_DRAFT,
             ONYXKEYS.COLLECTION.SNAPSHOT,
             ONYXKEYS.RECENTLY_USED_CURRENCIES,
@@ -399,12 +409,14 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getIOURequestPolicyID(transaction, currentReport)}`,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
         ]);
         updateSplitTransactionsFromSplitExpensesFlow({
             isVendorMatchingBetaEnabled,
             getCurrencyDecimals,
             getCurrencySymbol,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations,
             allReportsList: allReports,
             reportDrafts,
             allReportActionsList: allReportActions,

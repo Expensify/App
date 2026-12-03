@@ -299,6 +299,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 allTransactionsList: allTransactions,
+                reportTransactionsAndViolations: allReportsTransactionsAndViolations,
                 allReportsList: allReports,
                 reportDrafts,
                 allReportActionsList: allReportActions,

@@ -23,6 +23,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {isMerchantRequired} from '@libs/MoneyRequestUtils';
 import {getTransactionDetails} from '@libs/ReportUtils';
 import {hasReceipt} from '@libs/TransactionUtils';
@@ -138,14 +139,16 @@ function DynamicIOURequestStepMerchant({
         // re-render every subscriber of that key for nothing.
         if (isEditing) {
             // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
-            const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
+            const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs, reportTransactionsAndViolations] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.RULE,
                 `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
                 ONYXKEYS.NVP_INTRO_SELECTED,
                 `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
+                ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
             ]);
+            const iouReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, parentReport?.reportID);
             updateMoneyRequestMerchant({
                 translate,
                 isVendorMatchingBetaEnabled,
@@ -153,6 +156,7 @@ function DynamicIOURequestStepMerchant({
                 transaction,
                 transactionThreadReport: report,
                 parentReport,
+                iouReportTransactions,
                 iouReportOwnerLogin,
                 value: newMerchant || CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
                 policy,
