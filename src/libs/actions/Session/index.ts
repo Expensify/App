@@ -1608,9 +1608,13 @@ function updateAuthToken(authToken?: string, encryptedAuthToken?: string) {
     NetworkStore.setAuthToken(authToken ?? null);
 }
 
+function openAppAndWaitForWrites() {
+    return openApp().then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP));
+}
+
 function updateAuthTokenAndOpenApp(authToken?: string, encryptedAuthToken?: string) {
     updateAuthToken(authToken, encryptedAuthToken);
-    return openApp().then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP));
+    return openAppAndWaitForWrites();
 }
 
 function validateTwoFactorAuth(twoFactorAuthCode: string, shouldClearData: boolean, options: ValidateTwoFactorAuthOptions = {}) {
@@ -1987,16 +1991,17 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
         const conciergeReportUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.CONCIERGE_REPORT_ID);
         const conciergeReportID = typeof conciergeReportUpdate?.value === 'string' ? conciergeReportUpdate.value : undefined;
 
-        // When the action is successful, we need to update the new authToken and encryptedAuthToken
-        // This action needs to be synchronous as the user will be logged out due to middleware if old authToken is used
-        // For more information see the slack discussion: https://expensify.slack.com/archives/C08CZDJFJ77/p1742838796040369
-        return SequentialQueue.waitForIdle().then(() => {
-            if (!response?.authToken || !response?.encryptedAuthToken) {
-                return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
-            }
+        if (!response?.authToken || !response?.encryptedAuthToken) {
+            return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
+        }
 
-            return updateAuthTokenAndOpenApp(response.authToken, response.encryptedAuthToken).then(() => ({didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID}));
-        });
+        // The merge closes the personal account, so any queued request sent with its token signs the user out.
+        // Switch to the work account's token before letting the queue finish.
+        // For more information see the slack discussion: https://expensify.slack.com/archives/C08CZDJFJ77/p1742838796040369
+        updateAuthToken(response.authToken, response.encryptedAuthToken);
+        return SequentialQueue.waitForIdle()
+            .then(openAppAndWaitForWrites)
+            .then(() => ({didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID}));
     });
 }
 
