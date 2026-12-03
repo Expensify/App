@@ -13,7 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import {isSearchPending} from '@libs/SearchUIUtils';
 
-import {getSearchPageRequest, isSearchPageInFlight, search} from '@userActions/Search';
+import {getSearchPageRequest, isSearchPageInFlight, search, subscribeToSearchPageRequests} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -23,7 +23,7 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {View} from 'react-native';
 
 import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationCounter';
@@ -214,7 +214,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     const saveSession = useSaveMoneyRequestReportNavigationSession();
     const shouldReturnTripRooms = useShouldReturnTripRooms(lastSearchQuery?.queryJSON?.type);
     const [paging = EMPTY_PAGING] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryHash}`, {selector: selectSnapshotPaging});
-    const isFirstPageRefreshing = paging.isPending && paging.offset === 0;
+    const isFirstPageRefreshing = useSyncExternalStore(subscribeToSearchPageRequests, () => isSearchPageInFlight(queryHash, 0));
 
     const hasUnconfirmedPage = paging.isPending || paging.didFail;
     const {answeredOffset: answeredLiveOffset, confirmedOffset: confirmedSnapshotOffset} = useLiveRowLimit(paging.offset, hasUnconfirmedPage, session?.answeredLiveOffset);
@@ -228,7 +228,8 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     const nextPageOffset = (shouldUseLiveData ? answeredLiveOffset : settledSnapshotOffset) + CONST.SEARCH.RESULTS_PAGE_SIZE;
     // Other searches on this query, like a refetch carrying the Search list's offset, also mark the snapshot pending,
     // so only a running request for the page Next would ask for holds it back
-    const isNextPageRequestPending = paging.isPending && paging.offset === nextPageOffset && isSearchPageInFlight(queryHash, nextPageOffset);
+    const isNextPageRequestInFlight = useSyncExternalStore(subscribeToSearchPageRequests, () => isSearchPageInFlight(queryHash, nextPageOffset));
+    const isNextPageRequestPending = paging.isPending && paging.offset === nextPageOffset && isNextPageRequestInFlight;
     const isSearchLoading = paging.isLoading || isNextPageRequestPending;
 
     // Fast path: use the pre-computed IDs from the search context when they are usable and no page is in

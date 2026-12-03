@@ -336,7 +336,6 @@ function Search({
         data: stableSortedData,
         chartData: sortedData,
         filteredData,
-        filteredDataLength,
         allDataLength,
         hasDeletedTransaction,
         columns: computedColumns,
@@ -587,7 +586,6 @@ function Search({
             isLoading: false,
         });
     }, [
-        filteredDataLength,
         handleSearch,
         shownQueryJSON,
         currentSearchKey,

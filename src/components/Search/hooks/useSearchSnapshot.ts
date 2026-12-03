@@ -46,7 +46,7 @@ type SearchSnapshotResult = {
     chartData: SearchListItem[];
     /** Group-enriched sections before sort, capped to `visibleRowLimit`. Consumed for selection counts and bulk-action wiring. */
     filteredData: SearchData;
-    /** Length of the base (pre-sort) sections (used as `prevReportsLength` when firing the next search). */
+    /** Length of the base (pre-sort) sections. */
     filteredDataLength: number;
     /** Total result count reported by `getSections` (drives the pagination guard). */
     allDataLength: number;

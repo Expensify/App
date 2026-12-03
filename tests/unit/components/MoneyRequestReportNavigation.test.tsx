@@ -24,6 +24,8 @@ type SnapshotSearch = {offset: number; hasMoreResults: boolean; state?: string; 
 let mockSortedReportIDs: ReadonlyArray<string | undefined> = CONST.EMPTY_ARRAY;
 let mockShouldUseLiveData = false;
 let mockIsPageInFlight = true;
+let mockIsFirstPageInFlight = false;
+const mockSearchPageRequestListeners = new Set<() => void>();
 let mockIsFocused = true;
 
 jest.mock('@components/Search/SearchContext', () => ({
@@ -43,7 +45,17 @@ jest.mock('@hooks/useSearchSections', () => ({
     default: () => mockUseSearchSections(),
 }));
 
-jest.mock('@userActions/Search', () => ({search: jest.fn(), getSearchPageRequest: () => undefined, isSearchPageInFlight: () => mockIsPageInFlight}));
+jest.mock('@userActions/Search', () => ({
+    search: jest.fn(),
+    getSearchPageRequest: () => undefined,
+    isSearchPageInFlight: (_hash: number | undefined, offset: number) => (offset === 0 ? mockIsFirstPageInFlight : mockIsPageInFlight),
+    subscribeToSearchPageRequests: (listener: () => void) => {
+        mockSearchPageRequestListeners.add(listener);
+        return () => {
+            mockSearchPageRequestListeners.delete(listener);
+        };
+    },
+}));
 jest.mock('@navigation/Navigation', () => ({setParams: jest.fn()}));
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
@@ -72,6 +84,15 @@ function pressNext() {
 
 function pressPrevious() {
     act(() => mockOnPrevious?.());
+}
+
+function setFirstPageInFlight(isInFlight: boolean) {
+    act(() => {
+        mockIsFirstPageInFlight = isInFlight;
+        for (const listener of mockSearchPageRequestListeners) {
+            listener();
+        }
+    });
 }
 
 let mockIsOffline = false;
@@ -124,6 +145,7 @@ describe('MoneyRequestReportNavigation', () => {
     beforeEach(() => {
         mockSortedReportIDs = CONST.EMPTY_ARRAY;
         mockIsPageInFlight = true;
+        mockIsFirstPageInFlight = false;
         mockIsFocused = true;
         mockUseOnyx.mockReturnValue([undefined]);
         mockUseSearchSections.mockClear();
@@ -195,7 +217,7 @@ describe('MoneyRequestReportNavigation', () => {
             pressNext();
 
             // Then Next opens report 3 from the live list, because the cached list ended at report 2 and would leave Next stuck
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '3'}));
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '3'}), undefined, undefined);
         });
 
         it('keeps the loaded list when a first page refetch ends the results before the open report', () => {
@@ -209,7 +231,7 @@ describe('MoneyRequestReportNavigation', () => {
             pressNext();
 
             // Then Next opens report 61, because placing report 60 after report 50 would end the list at the open report
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '61'}));
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '61'}), undefined, undefined);
         });
 
         it('keeps the loaded list when a first page refetch ends the results before the open last report', () => {
@@ -223,7 +245,7 @@ describe('MoneyRequestReportNavigation', () => {
             pressPrevious();
 
             // Then report 99 opens, because placing report 100 after report 50 would make it "51 of 51" with report 50 before it
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE * 2 - 1}`}));
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE * 2 - 1}`}), undefined, undefined);
         });
 
         it('keeps the open report in place when the report after it also left the results', () => {
@@ -236,7 +258,7 @@ describe('MoneyRequestReportNavigation', () => {
             pressNext();
 
             // Then Next opens report 4 from the live list instead of report 3, which is no longer in the results
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '4'}));
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '4'}), undefined, undefined);
         });
 
         it('keeps the arrows while the standalone list is still empty', () => {
@@ -254,7 +276,7 @@ describe('MoneyRequestReportNavigation', () => {
             pressNext();
 
             // Then report 3 opens from the loaded list
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '3'}));
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '3'}), undefined, undefined);
         });
     });
 
@@ -371,6 +393,7 @@ describe('MoneyRequestReportNavigation', () => {
 
         it('moves to the next report but holds the page request while the first page is refreshing', () => {
             // Given Pay or Submit refetched the first page and that request is still loading, so the arrows page through the standalone list
+            mockIsFirstPageInFlight = true;
             renderNavigationOnFirstPage('40', {offset: 0}, {offset: 0, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING, isLoading: true});
             jest.mocked(Navigation.setParams).mockClear();
 
@@ -378,8 +401,41 @@ describe('MoneyRequestReportNavigation', () => {
             pressNext();
 
             // Then report 41 opens, but page 2 waits, because a first page response that lands after it would replace the snapshot and drop it
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '41'}));
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '41'}), undefined, undefined);
             expect(search).not.toHaveBeenCalled();
+        });
+
+        it('holds the page request while a first page refetch runs that a page landing after it hid from the snapshot', () => {
+            // Given Next requested page 2 from report 40, and a first page refetch started while page 2 was still loading
+            const {setSnapshotSearch} = renderNavigationOnFirstPage('40', {offset: 0}, {offset: 0, hasMoreResults: true});
+            pressNext();
+            setSnapshotSearch({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+            setFirstPageInFlight(true);
+
+            // When page 2 lands first and marks the snapshot loaded at its offset, and the user presses Next
+            setSnapshotSearch({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true});
+            jest.mocked(search).mockClear();
+            pressNext();
+
+            // Then page 3 isn't requested, because the refetch would land after it and replace the snapshot with the first page, leaving page 2 out of the results
+            expect(search).not.toHaveBeenCalled();
+        });
+
+        it('pages on from the first page once a refetch that overlapped the page request lands', () => {
+            // Given page 2 landed while a first page refetch was still running
+            const {setSnapshotSearch} = renderNavigationOnFirstPage('40', {offset: 0}, {offset: 0, hasMoreResults: true});
+            pressNext();
+            setFirstPageInFlight(true);
+            setSnapshotSearch({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true});
+
+            // When the refetch lands, which replaces the snapshot with the first page, and the user presses Next
+            setSnapshotSearch({offset: 0, hasMoreResults: true});
+            setFirstPageInFlight(false);
+            jest.mocked(search).mockClear();
+            pressNext();
+
+            // Then page 2 is requested again, because the refetch dropped it from the results
+            expect(search).toHaveBeenCalledWith(expect.objectContaining({offset: CONST.SEARCH.RESULTS_PAGE_SIZE}));
         });
 
         it('pages a to-do search from the pages that answered, not the offset a refetch rewound', () => {
@@ -408,13 +464,21 @@ describe('MoneyRequestReportNavigation', () => {
         });
 
         it.each([
-            ['enabled when the next page can be requested', {offset: 0, hasMoreResults: true}, false, false],
-            ['disabled while offline', {offset: 0, hasMoreResults: true}, true, true],
-            ['disabled while the first page is refreshing', {offset: 0, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}, false, true],
-            ['disabled when there are no more results', {offset: 0, hasMoreResults: false}, false, true],
-        ])('keeps Next on the last loaded report %s', (_label, snapshotSearch: SnapshotSearch, isOffline, shouldBeDisabled) => {
+            ['enabled when the next page can be requested', {offset: 0, hasMoreResults: true}, false, false, false],
+            ['disabled while offline', {offset: 0, hasMoreResults: true}, true, false, true],
+            ['disabled while the first page is refreshing', {offset: 0, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}, false, true, true],
+            [
+                'enabled when a reload left the first page loading but no request runs for it',
+                {offset: 0, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING},
+                false,
+                false,
+                false,
+            ],
+            ['disabled when there are no more results', {offset: 0, hasMoreResults: false}, false, false, true],
+        ])('keeps Next on the last loaded report %s', (_label, snapshotSearch: SnapshotSearch, isOffline, isFirstPageInFlight, shouldBeDisabled) => {
             // Given the last loaded report is open
             mockIsOffline = isOffline;
+            mockIsFirstPageInFlight = isFirstPageInFlight;
 
             // When the navigation renders
             renderNavigationOnFirstPage(`${CONST.SEARCH.RESULTS_PAGE_SIZE}`, {offset: 0}, snapshotSearch);
@@ -519,7 +583,7 @@ describe('MoneyRequestReportNavigation', () => {
             expect(screen.getByTestId('PrevNextButtons')).toBeOnTheScreen();
             jest.mocked(Navigation.setParams).mockClear();
             pressNext();
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '42'}));
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: '42'}), undefined, undefined);
         });
     });
 
@@ -543,7 +607,7 @@ describe('MoneyRequestReportNavigation', () => {
 
             // Then report 51 opens without a second press, because the first press asked for it
             expect(Navigation.setParams).toHaveBeenCalledTimes(1);
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE + 1}`}));
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE + 1}`}), undefined, undefined);
         });
 
         it('does not open the next report later when the page it requested failed', () => {
@@ -588,7 +652,7 @@ describe('MoneyRequestReportNavigation', () => {
 
             // Then report 51 opens without a second press, because the refetch is another request and the page the press asked for still landed
             expect(Navigation.setParams).toHaveBeenCalledTimes(1);
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE + 1}`}));
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE + 1}`}), undefined, undefined);
         });
 
         it('does not open the next report later when the page it requested settled empty while a first page refetch was running', async () => {
