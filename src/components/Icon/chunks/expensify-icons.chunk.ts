@@ -30,6 +30,7 @@ import Bill from '@assets/images/bill.svg';
 import Binoculars from '@assets/images/binoculars.svg';
 import boltSlash from '@assets/images/bolt-slash.svg';
 import Bolt from '@assets/images/bolt.svg';
+import Book from '@assets/images/book.svg';
 import Bookmark from '@assets/images/bookmark.svg';
 import Bot from '@assets/images/bot.svg';
 import Box from '@assets/images/box.svg';
@@ -352,6 +353,7 @@ const Expensicons = {
     Bell,
     Binoculars,
     Bolt,
+    Book,
     Bot,
     Box,
     Briefcase,
