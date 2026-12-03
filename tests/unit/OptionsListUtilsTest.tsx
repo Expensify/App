@@ -7627,6 +7627,51 @@ describe('OptionsListUtils', () => {
                 expect(option.alternateText).toBe(translateLocal('common.group'));
             });
 
+            it('should build the workspace icon from the passed policy so an uploaded avatar survives on a report that carries none', () => {
+                // Given a workspace chat that carries no `policyAvatar` of its own, so the icon can only come from the
+                // policy, and a policy that has an uploaded avatar. `getWorkspaceIcon` no longer reads the module-level
+                // policy cache, so losing the forwarded policy here would silently downgrade the avatar to the generated
+                // one. See https://github.com/Expensify/App/issues/66415.
+                const avatarPolicyID = 'optionIconPolicyID';
+                const avatarURL = 'https://example.com/workspace-avatar.png';
+                const policy: Policy = {
+                    ...POLICY,
+                    id: avatarPolicyID,
+                    name: 'Avatar WS',
+                    avatarURL,
+                };
+                const report: Report = {
+                    reportID: '9508',
+                    reportName: 'Avatar WS',
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    policyID: avatarPolicyID,
+                    policyAvatar: undefined,
+                    isOwnPolicyExpenseChat: true,
+                    participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+                };
+
+                // When the option is built with that policy
+                const option = createOptionFromReport({
+                    lastActions: undefined,
+                    dateFnsLocale: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    convertToDisplayString,
+                    report,
+                    personalDetails: PERSONAL_DETAILS,
+                    privateIsArchived: undefined,
+                    rules: undefined,
+                    policy,
+                    sortedActions: undefined,
+                    conciergeReportID: undefined,
+                    pendingDeleteMemberAccountIDs: undefined,
+                    formatPhoneNumber,
+                });
+
+                // Then the workspace icon shows the uploaded avatar rather than the generated fallback
+                expect(option.icons?.at(0)?.source).toBe(avatarURL);
+            });
+
             it('should pass the option report through getValidOptions so the preview resolves without the Onyx reports collection', async () => {
                 // Given a room that is not in the Onyx reports collection and a resolver that knows no reports
                 const reportID = '9507';
