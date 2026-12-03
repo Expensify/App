@@ -1478,6 +1478,7 @@ const SENTRY_LABEL = {
             PAY: 'HomePage-ForYouItem-Pay',
             EXPORT: 'HomePage-ForYouItem-Export',
             REVIEW_DOMAIN_ADMIN_REQUESTS: 'HomePage-ForYouItem-ReviewDomainAdminRequests',
+            APPROVE_ACCOUNT_MERGE_REQUESTS: 'HomePage-ForYouItem-ApproveAccountMergeRequests',
         },
         FOR_YOU_ITEM_BUTTON: {
             REVIEW_EXPENSES: 'HomePage-ForYouItemButton-ReviewExpenses',
@@ -1486,6 +1487,7 @@ const SENTRY_LABEL = {
             PAY: 'HomePage-ForYouItemButton-Pay',
             EXPORT: 'HomePage-ForYouItemButton-Export',
             REVIEW_DOMAIN_ADMIN_REQUESTS: 'HomePage-ForYouItemButton-ReviewDomainAdminRequests',
+            APPROVE_ACCOUNT_MERGE_REQUESTS: 'HomePage-ForYouItemButton-ApproveAccountMergeRequests',
         },
         TIME_SENSITIVE_ITEM: {
             ACTIVATE_CARD: 'HomePage-TimeSensitiveItem-ActivateCard',
