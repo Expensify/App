@@ -1,3 +1,4 @@
+import ABABankDetailsInputs from '@components/ABABankDetailsInputs';
 import AddressSearch from '@components/AddressSearch';
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import FormProvider from '@components/Form/FormProvider';
@@ -9,7 +10,6 @@ import TermsAndPrivacyLabel from '@components/TermsAndPrivacyLabel';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
-import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -57,7 +57,6 @@ type ABADepositDetailsProps = {
 function ABADepositDetails({onBackButtonPress, onSuccess}: ABADepositDetailsProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
     const [isSuccess] = useOnyx(ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM, {selector: isSuccessSelector});
 
     // Clear any result left from an earlier attempt
@@ -124,28 +123,7 @@ function ABADepositDetails({onBackButtonPress, onSuccess}: ABADepositDetailsProp
                     value={CONST.CURRENCY.AUD}
                 />
                 <View style={styles.ph5}>
-                    <InputWrapper
-                        InputComponent={TextInput}
-                        ref={inputCallbackRef}
-                        inputID={INPUT_IDS.BSB_NUMBER}
-                        label={translate('abaWithdrawalDetailsStep.bsbNumber')}
-                        aria-label={translate('abaWithdrawalDetailsStep.bsbNumber')}
-                        role={CONST.ROLE.PRESENTATION}
-                        containerStyles={styles.mt3}
-                        shouldSaveDraft
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                    />
-                    <InputWrapper
-                        InputComponent={TextInput}
-                        inputID={INPUT_IDS.ACCOUNT_NUMBER}
-                        label={translate('bankAccount.accountNumber')}
-                        aria-label={translate('bankAccount.accountNumber')}
-                        role={CONST.ROLE.PRESENTATION}
-                        inputMode={CONST.INPUT_MODE.NUMERIC}
-                        containerStyles={styles.mt6}
-                        shouldSaveDraft
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                    />
+                    <ABABankDetailsInputs />
                     <InputWrapper
                         InputComponent={TextInput}
                         inputID={INPUT_IDS.FIRST_NAME}
