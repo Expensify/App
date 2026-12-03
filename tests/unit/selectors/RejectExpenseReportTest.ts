@@ -216,4 +216,23 @@ describe('submitterAndLastForwardedActorEmailSelector', () => {
         // Then the owner is still offered as the previous approver
         expect(result.lastForwardedActorEmail).toBe(APPROVER_A_EMAIL);
     });
+
+    it('uses displaySubmitterAccountID for submitterEmail while still filtering submitterAccountID out of lastForwardedActorEmail', () => {
+        // Given a bill whose receiver (submitterAccountID) forwarded it and whose vendor (displaySubmitterAccountID) sent the invoice
+        const VENDOR_ACCOUNT_ID = 5;
+        const VENDOR_EMAIL = 'vendor@supplier.com';
+        const personalDetailsWithVendor: PersonalDetailsList = {
+            ...PERSONAL_DETAILS,
+            [VENDOR_ACCOUNT_ID]: {accountID: VENDOR_ACCOUNT_ID, login: VENDOR_EMAIL},
+        };
+        const policy = buildPolicy([SUBMITTER_EMAIL, APPROVER_A_EMAIL]);
+        const selector = submitterAndLastForwardedActorEmailSelector(SUBMITTER_ACCOUNT_ID, [SUBMITTER_ACCOUNT_ID, APPROVER_A_ACCOUNT_ID], CURRENT_USER_ACCOUNT_ID, policy, VENDOR_ACCOUNT_ID);
+
+        // When the selector resolves the emails for the bill
+        const result = selector(personalDetailsWithVendor);
+
+        // Then submitterEmail shows the vendor while the bill receiver stays excluded from previous approvers
+        expect(result.submitterEmail).toBe(VENDOR_EMAIL);
+        expect(result.lastForwardedActorEmail).toBe(APPROVER_A_EMAIL);
+    });
 });

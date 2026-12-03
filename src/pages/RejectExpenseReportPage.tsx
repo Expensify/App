@@ -19,11 +19,13 @@ import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import {isClosedReport} from '@libs/ReportUtils';
 
 import variables from '@styles/variables';
 
@@ -31,6 +33,7 @@ import {rejectExpenseReport} from '@userActions/IOU/RejectMoneyRequest';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedActorEmailSelector} from '@src/selectors/RejectExpenseReport';
 import INPUT_IDS from '@src/types/form/ReportRejectForm';
@@ -55,8 +58,16 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const [forwardedActorAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {
         selector: currentCycleForwardedActorAccountIDsSelector,
     });
+    const isBill = isBillReport(report);
+    const isClosedBill = isBill && isClosedReport(report);
     const [{submitterEmail, lastForwardedActorEmail} = getEmptyObject<{submitterEmail: string | undefined; lastForwardedActorEmail: string | undefined}>()] = useAllPersonalDetails(
-        submitterAndLastForwardedActorEmailSelector(report?.ownerAccountID, forwardedActorAccountIDs, currentUserPersonalDetails?.accountID, policy),
+        submitterAndLastForwardedActorEmailSelector(
+            report?.ownerAccountID,
+            forwardedActorAccountIDs,
+            currentUserPersonalDetails?.accountID,
+            policy,
+            isBill ? report?.billSenderAccountID : undefined,
+        ),
     );
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
@@ -77,7 +88,9 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
           };
 
     const submitterAccountID = report?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
-    const hasPreviousApprover = previousApprover !== null;
+
+    // Auth only allows rejecting a closed bill back to the vendor, not to a previous approver.
+    const hasPreviousApprover = !isClosedBill && previousApprover !== null;
 
     const options = [];
 
@@ -144,6 +157,20 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
             delegateAccountID,
             rules,
         );
+
+        // Rejecting a bill back to the start deletes it, so close the reject modal and leave the deleted bill screen.
+        if (isBill && targetAccountID === submitterAccountID) {
+            Navigation.dismissModal({
+                afterTransition: () => {
+                    if (!Navigation.isActiveRoute(ROUTES.REPORT_WITH_ID.getRoute(report.reportID))) {
+                        return;
+                    }
+                    Navigation.goBack(ROUTES.INBOX);
+                },
+            });
+            return;
+        }
+
         Navigation.goBack();
     };
 

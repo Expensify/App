@@ -38,9 +38,10 @@ function submitterAndLastForwardedActorEmailSelector(
     forwardedActorAccountIDs: number[] | undefined,
     currentUserAccountID: number | undefined,
     policy: OnyxEntry<Policy>,
+    displaySubmitterAccountID?: number,
 ) {
     return (personalDetailsList: OnyxEntry<PersonalDetailsList>) => ({
-        submitterEmail: personalDetailsLoginSelector(submitterAccountID)(personalDetailsList),
+        submitterEmail: personalDetailsLoginSelector(displaySubmitterAccountID ?? submitterAccountID)(personalDetailsList),
         // Skip the current user, the submitter, approvers no longer in the workspace, and approvers
         // whose removal is optimistically pending (offline or in-flight), so a queued reject can't still target them.
         // isPolicyMember fails closed when employeeList isn't loaded, matching Auth's server-side strictness.

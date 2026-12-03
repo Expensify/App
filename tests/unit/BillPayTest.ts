@@ -266,13 +266,26 @@ describe('Bill Pay', () => {
         expect(getSecondaryActions(paidBill)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
     });
 
-    it('hides Reject on a submitted bill', () => {
-        // Given a submitted bill and an expense report in the same state, both waiting on the current user's approval
-        // When the approver checks whether they can reject them
-        // Then only the expense report offers Reject, because Auth's RejectExpenseReport doesn't support bills yet
-        expect(canRejectReportAction(expenseReport, accountID, policy)).toBe(true);
+    it('shows report-level Reject on submitted and closed bills while keeping expense-level Reject blocked', () => {
+        // Given a submitted bill, a closed bill (Submit & Close), an approved bill, and a paid bill
+        const closedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+        const paidBill: Report = {...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+        const billForOtherApprover: Report = {...bill, managerID: 456};
+        const memberPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER};
+
+        // When report-level and expense-level Reject checks run
+        // Then report-level Reject is available on submitted and closed bills for the manager or a policy admin (including the bill owner)
+        expect(canRejectReportAction(bill, accountID, policy, true)).toBe(true);
+        expect(canRejectReportAction(closedBill, accountID, policy, true)).toBe(true);
+        expect(canRejectReportAction(billForOtherApprover, accountID, policy, true)).toBe(true);
+        expect(getSecondaryActions(bill)).toContain(CONST.REPORT.SECONDARY_ACTIONS.REJECT);
+        expect(getSecondaryActions(closedBill)).toContain(CONST.REPORT.SECONDARY_ACTIONS.REJECT);
+
+        // And approved or paid bills, non-admin non-managers, and expense-level Reject stay blocked
+        expect(canRejectReportAction(approvedBill, accountID, policy, true)).toBe(false);
+        expect(canRejectReportAction(paidBill, accountID, policy, true)).toBe(false);
+        expect(canRejectReportAction(billForOtherApprover, accountID, memberPolicy, true)).toBe(false);
         expect(canRejectReportAction(bill, accountID, policy)).toBe(false);
-        expect(getSecondaryActions(bill)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.REJECT);
         expect(getTransactionThreadActions(bill)).not.toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT);
     });
 

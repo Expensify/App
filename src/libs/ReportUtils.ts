@@ -15768,14 +15768,26 @@ function getReportPersonalDetailsParticipants(report: Report, personalDetailsPar
     };
 }
 
-function canRejectReportAction(report: Report, currentUserAccountID: number | undefined, policy: OnyxEntry<Policy>): boolean {
+/**
+ * Returns whether the current user can reject the report.
+ * Pass `isReportLevelReject = true` for report-level Reject (`RejectExpenseReport`), which also supports submitted and
+ * closed bills. Expense-level Reject (`RejectMoneyRequest`) stays blocked on bills, because a bill keeps the expenses
+ * of the vendor's invoice.
+ */
+function canRejectReportAction(report: Report, currentUserAccountID: number | undefined, policy: OnyxEntry<Policy>, isReportLevelReject = false): boolean {
+    const isBill = isBillReport(report);
     const isReportBeingProcessed = isProcessingReport(report);
     const isIOU = isIOUReport(report);
     const isInvoice = isInvoiceReport(report);
     const isCurrentUserManager = !!currentUserAccountID && report?.managerID === currentUserAccountID;
     const isCurrentUserAdmin = isPolicyAdmin(policy);
 
-    if (!isCurrentUserManager && !(isCurrentUserAdmin && !isCurrentUserSubmitter(report, currentUserAccountID))) {
+    if (isBill && !isReportLevelReject) {
+        return false;
+    }
+
+    // A bill's owner is the internal receiver rather than the vendor, so a policy admin who owns the bill can still reject it.
+    if (!isCurrentUserManager && !(isCurrentUserAdmin && (isBill || !isCurrentUserSubmitter(report, currentUserAccountID)))) {
         return false;
     }
 
@@ -15792,13 +15804,14 @@ function canRejectReportAction(report: Report, currentUserAccountID: number | un
         return false; // Disable invoice
     }
 
-    // Auth's RejectExpenseReport doesn't support bills yet, so the approver sends a bill back with Unapprove instead.
-    if (isBillReport(report)) {
-        return false;
-    }
-
     if (isReportBeingProcessed) {
         return true; // non-IOU reports can be rejected while processing
+    }
+
+    // Submit & Close policies close bills instead of leaving them submitted, and Auth still allows rejecting a closed
+    // bill back to the vendor.
+    if (isBill && isClosedReport(report)) {
+        return true;
     }
 
     return false;
