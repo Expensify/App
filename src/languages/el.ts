@@ -1323,7 +1323,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `${amount} κατά μέσο όρο`,
+            averageExpense: (amount: string) => `${amount} ανά δαπάνη`,
             flaggedExpenses: ({formattedCount}) => ({one: `Σε ${formattedCount} έξοδο`, other: `Σε ${formattedCount} έξοδα`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} παράβαση`, other: `${formattedCount} παραβάσεις`}),
             timeToSubmit: (time) => `${time} μέχρι την υποβολή`,
@@ -1367,6 +1367,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Μέσος όρος όλων των εγκριτών',
             allPayerAverage: 'Μέσος όρος όλων των πληρωτών',
             allStageAverage: 'Μέσος όρος όλων των σταδίων',
+            dailyAverageValue: (amount: string) => `${amount} μέσος όρος ημερησίως`,
+            weeklyAverageValue: (amount: string) => `${amount} μέσο εβδομαδιαίο ποσό`,
+            monthlyAverageValue: (amount: string) => `${amount} μέσος όρος μηνιαίως`,
+            quarterlyAverageValue: (amount: string) => `μέσος όρος τριμήνου ${amount}`,
+            yearlyAverageValue: (amount: string) => `${amount} μέσος ετήσιος`,
         },
         compliance: 'Συμμόρφωση',
         runningTotal: 'Τρέχον σύνολο',

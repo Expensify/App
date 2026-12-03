@@ -1276,7 +1276,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `Gemiddeld ${amount}`,
+            averageExpense: (amount: string) => `${amount} per onkostendeclaratie`,
             flaggedExpenses: ({formattedCount}) => ({one: `Bij ${formattedCount} uitgave`, other: `Bij ${formattedCount} uitgaven`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} overtreding`, other: `${formattedCount} overtredingen`}),
             timeToSubmit: (time) => `${time} tot indiening`,
@@ -1320,6 +1320,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Gemiddelde van alle fiatteurs',
             allPayerAverage: 'Gemiddelde voor alle betalers',
             allStageAverage: 'Gemiddelde over alle fasen',
+            dailyAverageValue: (amount: string) => `${amount} dagelijkse gem.`,
+            weeklyAverageValue: (amount: string) => `${amount} wekelijks gem.`,
+            monthlyAverageValue: (amount: string) => `${amount} maandelijks gem.`,
+            quarterlyAverageValue: (amount: string) => `${amount} kwartaalgemiddelde`,
+            yearlyAverageValue: (amount: string) => `${amount} gemiddeld per jaar`,
         },
         compliance: 'Naleving',
         runningTotal: 'Doorlopend totaal',

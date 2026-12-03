@@ -1281,7 +1281,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `${amount} en moyenne`,
+            averageExpense: (amount: string) => `${amount} par dépense`,
             flaggedExpenses: ({formattedCount}) => ({one: `Sur ${formattedCount} dépense`, other: `Sur ${formattedCount} dépenses`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} infraction`, other: `${formattedCount} infractions`}),
             timeToSubmit: (time) => `${time} pour soumettre`,
@@ -1328,6 +1328,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Moyenne de tous les approbateurs',
             allPayerAverage: 'Moyenne tous payeurs',
             allStageAverage: 'Moyenne toutes étapes',
+            dailyAverageValue: (amount: string) => `${amount} moyenne quotidienne`,
+            weeklyAverageValue: (amount: string) => `Moyenne hebdomadaire de ${amount}`,
+            monthlyAverageValue: (amount: string) => `${amount} moyenne mensuelle`,
+            quarterlyAverageValue: (amount: string) => `Moyenne trimestrielle de ${amount}`,
+            yearlyAverageValue: (amount: string) => `${amount} en moyenne par an`,
         },
         compliance: 'Conformité',
         runningTotal: 'Total cumulé',

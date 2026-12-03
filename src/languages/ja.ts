@@ -1265,7 +1265,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `平均${amount}`,
+            averageExpense: (amount: string) => `経費ごとに ${amount}`,
             flaggedExpenses: ({formattedCount}) => ({one: `${formattedCount}件の経費`, other: `${formattedCount}件の経費`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount}件の違反事項`, other: `${formattedCount}件の違反事項`}),
             timeToSubmit: (time) => `提出まで${time}`,
@@ -1309,6 +1309,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: '全承認者の平均',
             allPayerAverage: '全支払者平均',
             allStageAverage: '全ステージ平均',
+            dailyAverageValue: (amount: string) => `${amount} の日次平均`,
+            weeklyAverageValue: (amount: string) => `週平均 ${amount}`,
+            monthlyAverageValue: (amount: string) => `毎月平均 ${amount}`,
+            quarterlyAverageValue: (amount: string) => `四半期平均 ${amount}`,
+            yearlyAverageValue: (amount: string) => `年間平均 ${amount}`,
         },
         compliance: 'コンプライアンス',
         runningTotal: '累計合計',
