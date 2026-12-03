@@ -140,8 +140,14 @@ export default {
     nativeTabIconBoxIOSLandscape: 21,
     /** Radius of the status dot drawn into a native tab bar icon. */
     nativeTabIconDotRadius: 4,
-    /** Width of the ring cut out of a native tab bar icon around its status dot, as the JS tab bar's dot border does. */
+    /** Width of the ring cut out of a native tab bar icon around its status dot, as the JS tab bar's dot border does, and around a glyph drawn over its corner. */
     nativeTabIconDotCutout: 2,
+    /** Gap between the glyph and the smaller glyph drawn beside it in a native tab bar icon, such as the chevron of the More item. */
+    nativeTabIconAccessoryGap: 4,
+    /** Side of the smaller glyph drawn at the right edge of the selected pill, such as the chevron of the More item on Android. */
+    nativeTabIconPillEdgeAccessorySize: 10,
+    /** Space between a glyph drawn at the right edge of the selected pill and that edge. */
+    nativeTabIconPillEdgeAccessoryInset: 6,
     /** Gap between the glyph and the label drawn under it, or beside it in landscape, in an iOS native tab bar icon. */
     nativeTabIconLabelGap: 6,
     /** UIKit puts this much more space before a landscape tab's icon than after it, so the icon adds it after its label to even out the selected pill. */
@@ -153,10 +159,21 @@ export default {
     iosNativeTabBarLabelInset: 8,
     /** Material's BottomNavigationView row, without the gesture inset under it. */
     androidNativeTabBarHeight: 80,
+    /** Width of Material's selected pill in the Android bar. */
+    androidNativeTabBarActiveIndicatorWidth: 64,
     /** Material's bar row (androidNativeTabBarHeight) plus the 16 dp Material keeps between a FAB and the bar. */
     androidNativeTabBarFloatingButtonsBottom: 96,
     /** UITabBar's row above the home indicator inset, plus the gap to the floating buttons. */
     iosNativeTabBarFloatingButtonsBottom: 50,
+    /**
+     * The shortest vertical bar with room for more than one item above the tab column. The folded iPhone Duo in landscape
+     * (466) has room for one; every other bar is at least 669.
+     */
+    iosVerticalBarSeveralItemsMinHeight: 550,
+    /** UIKit pads each vertical bar item's view by this much above and below; the view is made shorter by it so the buttons keep their floating gap. */
+    iosVerticalBarItemViewPadding: 5,
+    /** The size UIKit draws its own items at in the vertical bar. The floating buttons take it there so they match the items of other apps. */
+    iosVerticalBarItemSize: 48,
     iconHeader: 48,
     iconSection: 68,
     iouAmountTextSize: 40,
@@ -170,9 +187,8 @@ export default {
     iosSafeAreaInsetsPercentage: 0.7,
     androidSafeAreaInsetsPercentage: 1,
     sideBarWidth: 375,
-    sidePanelWidth: 375,
-    // A resizable side panel opens wider than sidePanelWidth and can still be dragged down to it.
-    resizableSidePanelDefaultWidth: 400,
+    sidePanelMinWidth: 375,
+    sidePanelDefaultWidth: 400,
     // A docked side panel never grows past the point where it would squeeze the central pane beside it below this.
     centralPaneMinWidth: 400,
     rhpFloatingCardMargin: 12,
@@ -181,6 +197,8 @@ export default {
     // Screen inset shared by the top- and bottom-anchored growl containers so both stay in sync.
     growlNotificationInset: 20,
     growlNotificationMaxWidth: 400,
+    growlNotificationCelebrationSize: 240,
+    growlNotificationCelebrationAnimationSize: 132,
     receiptPaneRHPMaxWidth: 465,
     receiptPreviewMaxWidth: 440,
     receiptPreviewMaxHeight: 440,
@@ -228,8 +246,6 @@ export default {
     flatNavigationBarItemGap: 12,
     flatNavigationBarHeaderHeight: 72,
     flatNavigationBarSubnavItemHeight: 40,
-    // The header row includes the gap above its label, so a new group reads as a new block.
-    flatNavigationBarSubnavHeaderHeight: 34,
     // The marker beside the active subnav row is shorter than the row, so it reads as a pill and not as a border.
     flatNavigationBarSubnavMarkerHeight: 20,
     flatNavigationBarSubnavMarkerWidth: 3,
@@ -545,7 +561,6 @@ export default {
     navigationTabBarInboxTooltipShiftHorizontal: 36,
     accountSwitcherTooltipShiftVertical: 7,
     accountSwitcherTooltipShiftHorizontal: 4,
-    accountAvatarTooltipShiftHorizontal: -4,
     expenseReportsTypeTooltipShiftHorizontal: 10,
     hasFilterNegationTooltipShiftHorizontal: -16,
     hasFilterNegationTooltipShiftVertical: 40,
@@ -696,7 +711,12 @@ export default {
     // What the edit button covers at the trailing edge of an editable cell, from its size and the inset it sits at.
     editableCellEditButtonSize: 28,
     editableCellEditButtonWidth: 28 + 4,
+    // Room an editable cell keeps after an icon that follows its value, so the edit button doesn't cover the icon: the gap
+    // before the button, plus the button.
+    editableCellEditButtonClearance: spacing2 + 28,
     // How short a value has to be before that edit button is worth reserving room for.
     narrowEditableContentWidth: 60,
     pieChartLegendMargin: 32,
+    connectionOrbitDiameter: 160,
+    connectionOrbitBadgeSize: 56,
 } as const;
