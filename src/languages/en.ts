@@ -3982,6 +3982,10 @@ const translations = {
         buttonText: 'Got it, thanks!',
     },
     activateCardPage: {
+        success: {
+            title: 'Your card is activated!',
+            description: 'You can start using your Expensify Card right away for in-store and online purchases.',
+        },
         activateCard: 'Activate card',
         pleaseEnterLastFour: 'Please enter the last four digits of your card.',
         activatePhysicalCard: 'Activate physical card',

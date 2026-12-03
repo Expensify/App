@@ -3772,6 +3772,10 @@ ${date} の ${merchant} への ${amount}`,
         buttonText: '了解しました、ありがとうございます！',
     },
     activateCardPage: {
+        success: {
+            title: 'カードが有効化されました！',
+            description: 'Expensify カードは、店舗でもオンラインでもすぐにご利用いただけます。',
+        },
         activateCard: 'カードを有効化',
         pleaseEnterLastFour: 'カードの下4桁を入力してください。',
         activatePhysicalCard: '物理カードを有効化',

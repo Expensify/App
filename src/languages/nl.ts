@@ -3815,6 +3815,10 @@ ${amount} voor ${merchant} - ${date}`,
         buttonText: 'Begrepen, dank je!',
     },
     activateCardPage: {
+        success: {
+            title: 'Je kaart is geactiveerd!',
+            description: 'Je kunt je Expensify Kaart meteen gebruiken voor aankopen in de winkel en online.',
+        },
         activateCard: 'Kaart activeren',
         pleaseEnterLastFour: 'Voer de laatste vier cijfers van je kaart in.',
         activatePhysicalCard: 'Fysieke kaart activeren',
