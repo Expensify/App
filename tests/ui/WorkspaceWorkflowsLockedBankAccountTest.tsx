@@ -56,8 +56,8 @@ jest.mock('@components/Modal/ReanimatedModal', () => {
 const mockNavigateToConciergeChat = jest.fn();
 jest.mock('@userActions/Report', () => ({
     ...jest.requireActual<typeof ReportUserActionsModule>('@userActions/Report'),
-    navigateToConciergeChat: () => {
-        mockNavigateToConciergeChat();
+    navigateToConciergeChat: (...args: unknown[]) => {
+        mockNavigateToConciergeChat(...args);
     },
 }));
 
@@ -75,6 +75,7 @@ const POLICY_ID = 'workflows-locked-bank-account-test';
 const CURRENT_USER_LOGIN = 'test@user.com';
 const OTHER_REIMBURSER_LOGIN = 'reimburser@user.com';
 const BANK_ACCOUNT_ID = 123456;
+const CONCIERGE_REPORT_ID = '987654';
 
 type TestNavigatorParamList = WorkspaceSplitNavigatorParamList;
 
@@ -154,7 +155,7 @@ const getInitiatingBankAccountUnlock = () =>
         const connection = Onyx.connect({
             key: ONYXKEYS.INITIATING_BANK_ACCOUNT_UNLOCK,
             callback: (value) => {
-                Onyx.disconnect(connection);
+                connection.unsubscribe();
                 resolve(value);
             },
         });
@@ -188,17 +189,34 @@ describe('WorkspaceWorkflowsPageRevamp - bank account row', () => {
     });
 
     it('lets the reimburser request an unlock while offline, because the request is optimistic and queues until reconnect', async () => {
+        // Given a Concierge chat and tour progress that differ from the defaults, so a value that never reaches the chat call fails
         await setUpLockedBankAccount(CURRENT_USER_LOGIN);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true, hasCompletedGuidedSetupFlow: false});
+        });
         setForceOffline(true);
 
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
+        // When the reimburser presses Unlock while offline
         fireEvent.press(screen.getByText(TestHelper.translateLocal('walletPage.bankAccountStatus.unlock')));
         await waitForBatchedUpdatesWithAct();
 
-        expect(mockNavigateToConciergeChat).toHaveBeenCalled();
+        // Then the stored Concierge chat and tour progress still reach navigateToConciergeChat
+        expect(mockNavigateToConciergeChat).toHaveBeenCalledWith(
+            expect.objectContaining({conciergeReportID: CONCIERGE_REPORT_ID, isSelfTourViewed: true, hasCompletedGuidedSetupFlow: false}),
+        );
         await expect(getInitiatingBankAccountUnlock()).resolves.toEqual(expect.objectContaining({bankAccountIDToUnlock: BANK_ACCOUNT_ID}));
+
+        // When the reimburser presses Unlock again
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('walletPage.bankAccountStatus.unlock')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the saved request time stops a second request, so Concierge isn't opened again
+        expect(await screen.findByText(TestHelper.translateLocal('bankAccount.unlockAlreadyRequestedTitle'))).toBeOnTheScreen();
+        expect(mockNavigateToConciergeChat).toHaveBeenCalledTimes(1);
     });
 
     it('does not offer the unlock action offline to someone who is not the reimburser', async () => {
@@ -226,6 +244,33 @@ describe('WorkspaceWorkflowsPageRevamp - bank account row', () => {
 
         // Then the bank account flow opens so they can continue the setup
         expect(mockNavigateToBankAccountRoute).toHaveBeenCalled();
+    });
+
+    it.each([true, false])('does not reconnect an incomplete bank account after toggling Payments off and on (offline: %s)', async (isOffline) => {
+        // Given an incomplete bank setup without an ACH account, so the row depends on the bank list association
+        await setUpIncompleteBankAccount();
+        setForceOffline(isOffline);
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('Test Address')).toBeOnTheScreen();
+        const toggleName = TestHelper.translateLocal('workflowsPage.makeOrTrackPaymentsDescription');
+
+        // When Payments is disabled and enabled again without refreshing or relinking the bank
+        fireEvent.press(screen.getByRole('switch', {name: toggleName}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText(TestHelper.translateLocal('workflowsPage.disablePaymentsPrompt'))).toBeOnTheScreen();
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.confirm')));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText('Test Address')).not.toBeOnTheScreen();
+        fireEvent.press(screen.getByRole('switch', {name: toggleName}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stale setup cannot reappear, while the account remains available for explicit relinking
+        expect(screen.queryByText('Test Address')).not.toBeOnTheScreen();
+        expect(screen.getByText(TestHelper.translateLocal('bankAccount.addBankAccount'))).toBeOnTheScreen();
+        const bankAccountList = await Onyx.get(ONYXKEYS.BANK_ACCOUNT_LIST);
+        expect(bankAccountList?.[BANK_ACCOUNT_ID]).toBeDefined();
+        expect(bankAccountList?.[BANK_ACCOUNT_ID]?.accountData?.additionalData?.policyID).toBeUndefined();
     });
 
     it('does not open an incomplete bank account offline, because the bank account flow needs a connection', async () => {

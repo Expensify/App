@@ -93,6 +93,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
         text: translate('billPay.markAsPaid'),
         value: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
         icon: icons.CheckCircle,
+        sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.MARK_AS_PAID,
         onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE),
     };
 
@@ -114,6 +115,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
                       iconHeight: typeof bank.icon === 'number' ? undefined : bank.iconSize,
                       shouldIgnoreCompactStyle: true,
                       value: `${bank.methodID}`,
+                      sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.BANK_ACCOUNT,
                       onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.VBBA, bank.methodID),
                   }))
                 : [
@@ -121,6 +123,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
                           text: translate('iou.settleBusiness'),
                           value: CONST.IOU.PAYMENT_TYPE.EXPENSIFY,
                           icon: icons.Bank,
+                          sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.ADD_BANK_ACCOUNT,
                           onSelected: () =>
                               Navigation.navigate(
                                   report?.policyID ? ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: report.policyID}) : ROUTES.SETTINGS_ADD_BANK_ACCOUNT.getRoute(),

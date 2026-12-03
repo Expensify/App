@@ -1,14 +1,22 @@
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import {read} from '@libs/API';
 import {READ_COMMANDS} from '@libs/API/types';
+import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import fileDownload from '@libs/fileDownload';
+import enhanceParameters from '@libs/Network/enhanceParameters';
+import {canReuseWiseQuote, getWiseQuoteRequest} from '@libs/WiseQuoteUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 
 import Onyx from 'react-native-onyx';
 
 /** Fetches a fresh link to Wise's hosted KYC form for the bank account. The server puts the link in `wiseKYCReviewEmbeddedLink`. */
-function getWiseKYCReviewEmbeddedLink(bankAccountID: number) {
+function getWiseKYCReviewEmbeddedLink(bankAccountID: number, redirectURL: string) {
     const onyxData: OnyxData<typeof ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK> = {
         optimisticData: [
             {
@@ -33,7 +41,61 @@ function getWiseKYCReviewEmbeddedLink(bankAccountID: number) {
         ],
     };
 
-    read(READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK, {bankAccountID}, onyxData);
+    read(READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK, {bankAccountID, redirectURL}, onyxData);
+}
+
+/**
+ * Asks Wise for a price for paying the report, unless the report holds a valid one for the same payment.
+ * The server merges the new quote into `report.wiseQuote`, so the old quote is dropped first.
+ */
+function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFXCostPaidByCompany: boolean | undefined) {
+    const request = getWiseQuoteRequest(report, full, bankAccountID, isFXCostPaidByCompany);
+    if (canReuseWiseQuote(report, request)) {
+        return;
+    }
+
+    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {wiseQuote: null, wiseQuoteRequest: request, errorFields: {wiseQuote: null}},
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {errorFields: {wiseQuote: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}},
+            },
+        ],
+    };
+
+    read(READ_COMMANDS.GET_WISE_QUOTE, {reportID: report.reportID, full, bankAccountID}, onyxData);
+}
+
+/**
+ * Downloads the receipt of the report's Wise transfer. The server fetches it from Wise and responds with the PDF itself, so the
+ * request bypasses the API queue and nothing goes to Onyx. The server responds with JSON when Wise has no receipt for the transfer.
+ */
+function downloadWiseTransferReceipt(reportID: string, translate: LocalizedTranslate, onDownloadFailed: () => void): Promise<void> {
+    const finalParameters = enhanceParameters(READ_COMMANDS.GET_WISE_TRANSFER_RECEIPT, {reportID});
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(finalParameters)) {
+        formData.append(key, String(value));
+    }
+
+    return fileDownload(
+        translate,
+        getCommandURL({command: READ_COMMANDS.GET_WISE_TRANSFER_RECEIPT}),
+        `Wise_Receipt_${reportID}.pdf`,
+        '',
+        false,
+        formData,
+        CONST.NETWORK.METHOD.POST,
+        onDownloadFailed,
+    );
 }
 
 /** Drops the link, which carries a token */
@@ -41,4 +103,12 @@ function clearWiseKYCReviewEmbeddedLink() {
     Onyx.set(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, null);
 }
 
-export {clearWiseKYCReviewEmbeddedLink, getWiseKYCReviewEmbeddedLink};
+/**
+ * Optimistic update with no API call: sets the account's Wise onboarding to in review on the device as soon as Wise's hosted KYC form ends with success.
+ * Wise sends the form's real result only to our server, through a webhook, so the bank account the server sends next replaces this status with the real one.
+ */
+function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}});
+}
+
+export {clearWiseKYCReviewEmbeddedLink, downloadWiseTransferReceipt, getWiseKYCReviewEmbeddedLink, getWiseQuote, setOptimisticWiseOnboardingInReview};

@@ -6,6 +6,7 @@ import {useLockedAccountActions, useLockedAccountState} from '@components/Locked
 import MessagesRow from '@components/MessagesRow';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {TableHandle} from '@components/Table';
+import LeaveWorkspaceFlow from '@components/Tables/WorkspaceListTable/LeaveWorkspaceFlow';
 import type {WorkspaceMemberRowData, WorkspaceMembersTableColumnKey} from '@components/Tables/WorkspaceMembersTable';
 import WorkspaceMembersTable from '@components/Tables/WorkspaceMembersTable';
 import Text from '@components/Text';
@@ -15,6 +16,7 @@ import useAlertModals from '@hooks/useAlertModals';
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useEndSelectionWhenBulkEditCleared from '@hooks/useEndSelectionWhenBulkEditCleared';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -24,6 +26,8 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
+import {useAllPersonalDetails, usePersonalDetail} from '@hooks/usePersonalDetails';
+import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -36,6 +40,7 @@ import useWorkspaceMembers from '@hooks/useWorkspaceMembers';
 
 import {isConnectionInProgress, syncConnection} from '@libs/actions/connections';
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
+import {clearPolicyMemberCategoryVisibilityError} from '@libs/actions/Policy/Category';
 import {updateMemberRoleInline} from '@libs/actions/Policy/InlineEdit';
 import {
     clearAddMemberError,
@@ -60,7 +65,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {getAssignableOfficeLocations, getMemberOfficeLocation, hasOfficeLocations} from '@libs/OfficeLocationUtils';
 import {isPersonalDetailsReady} from '@libs/OptionsListUtils';
-import {getPersonalDetailsByID, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {isPolicyReimburser} from '@libs/PolicyMemberRoleUtils';
 import {
     areApprovalsEnabled,
@@ -75,12 +80,15 @@ import {
     getMemberAccountIDsForWorkspace,
     getReimburserEmail,
     getSelectableRoles,
+    goBackFromInvalidPolicy,
     hasActiveExpensifyCard,
     isControlPolicy,
     isGroupPolicy,
     isPaidGroupPolicy,
     isPolicyAdmin,
     isPolicyApprover,
+    isPolicyOwner,
+    canLeaveWorkspace,
     isSubmitPolicy,
     PAYER_ROLES,
     shouldHideDynamicExternalWorkflowPeople,
@@ -112,6 +120,7 @@ import {View} from 'react-native';
 
 import type {WithPolicyAndFullscreenLoadingProps} from './withPolicyAndFullscreenLoading';
 
+import WorkspaceNewRolesBanner from './members/WorkspaceNewRolesBanner';
 import withPolicyAndFullscreenLoading from './withPolicyAndFullscreenLoading';
 import WorkspacePageWithSections from './WorkspacePageWithSections';
 
@@ -133,12 +142,13 @@ function resolveMemberAccountID(email: string, policyMemberEmailsToAccountIDs: M
     return policyMemberEmailsToAccountIDs[email] ? Number(policyMemberEmailsToAccountIDs[email]) : generateAccountID(email);
 }
 
-function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembersPageProps) {
+function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
+    const [arePersonalDetailsReady] = useAllPersonalDetails(isPersonalDetailsReady);
+    const [ownerDetails] = usePersonalDetail(policy?.ownerAccountID);
     useWorkspaceDocumentTitle(policy?.name, 'common.members');
     const tableRef = useRef<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>>(null);
-    const icons = useMemoizedLazyExpensifyIcons(['Building', 'Download', 'FallbackAvatar', 'Location', 'Plus', 'RemoveMembers', 'Sync', 'Table', 'UserPencil']);
+    const icons = useMemoizedLazyExpensifyIcons(['Building', 'Download', 'Exit', 'Eye', 'FallbackAvatar', 'Location', 'Plus', 'RemoveMembers', 'Sync', 'Table', 'UserPencil']);
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
-    const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
@@ -152,36 +162,18 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
         openWorkspaceMembersPage(route.params.policyID, clientMemberEmails);
     };
     const {isOffline} = useNetwork({onReconnect: getWorkspaceMembers});
-    const isOfflineAndNoMemberDataAvailable = isEmptyObject(policy?.employeeList) && isOffline;
     const {translate, formatPhoneNumber, localeCompare} = useLocalize();
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
+    const [isLeaveFlowActive, setIsLeaveFlowActive] = useState(false);
     const {isBetaEnabled} = usePermissions();
-    const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
+    const preferredPolicy = usePreferredPolicy();
     const [membersSelectedForBulkEditCount = 0] = useOnyx(ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_BULK_EDIT, {selector: (selection) => selection?.accountIDs.length});
-
-    // A bulk office location or work arrangement change clears the members it was given once it is applied, which
-    // ends the selection here too
-    const [prevMembersSelectedForBulkEditCount, setPrevMembersSelectedForBulkEditCount] = useState(membersSelectedForBulkEditCount);
-    if (prevMembersSelectedForBulkEditCount !== membersSelectedForBulkEditCount) {
-        setPrevMembersSelectedForBulkEditCount(membersSelectedForBulkEditCount);
-        if (!membersSelectedForBulkEditCount) {
-            setSelectedEmployees([]);
-        }
-    }
+    useEndSelectionWhenBulkEditCleared(membersSelectedForBulkEditCount, () => setSelectedEmployees([]));
 
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const {showDownloadErrorModal} = useAlertModals();
-    const currentUserLogin = currentUserPersonalDetails.login;
-    const canEditWorkspaceSettings = canEditWorkspaceSettingsUtil(policy, currentUserLogin);
-    const canWriteMembers = canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.MEMBERS);
-    const shouldShowMemberBankAccounts = isPolicyAdmin(policy) && arePaymentsEnabled(policy);
-
-    // Group policies (Collect/Control + Submit) allow member management.
-    const canManageMembers = isGroupPolicy(policy);
-    const isLoading = !isOfflineAndNoMemberDataAvailable && (!isPersonalDetailsReady(personalDetails) || isEmptyObject(policy?.employeeList));
-
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const isFocused = useIsFocused();
@@ -192,13 +184,80 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
     const privateIsArchivedMap = usePrivateIsArchivedMap();
     const [invitedEmailsToAccountIDsDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`);
     const [memberBankAccounts] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policyID}`);
+    const {approvalWorkflows, enforcedApprovalWorkflows, approverPendingActionByMemberEmail, shouldUseApprovalWorkflowRules} = useApprovalWorkflows(policy);
 
-    const accountIDs = Object.values(policyMemberEmailsToAccountIDs ?? {}).map((accountID) => Number(accountID));
-    const prevAccountIDs = usePrevious(accountIDs);
+    const shouldShowMemberBankAccounts = isPolicyAdmin(policy) && arePaymentsEnabled(policy);
+    const getWorkspaceMembersEvent = useEffectEvent(() => getWorkspaceMembers());
+
+    // The bank accounts are only returned while the workspace shows them, so load the members again when that changes.
+    useEffect(() => {
+        getWorkspaceMembersEvent();
+    }, [shouldShowMemberBankAccounts]);
+
+    const filteredMembers = useWorkspaceMembers(policy);
+
+    const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true);
+    const prevPolicyMemberEmailsToAccountIDs = usePrevious(policyMemberEmailsToAccountIDs);
     const invitedEmails = Object.keys(invitedEmailsToAccountIDsDraft ?? {});
 
-    const ownerDetails = personalDetails?.[policy?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID];
-    const {approvalWorkflows, enforcedApprovalWorkflows, approverPendingActionByMemberEmail} = useApprovalWorkflows(policy);
+    useEffect(() => {
+        if (!isFocused) {
+            return;
+        }
+
+        if (isEmptyObject(invitedEmailsToAccountIDsDraft) || policyMemberEmailsToAccountIDs === prevPolicyMemberEmailsToAccountIDs) {
+            return;
+        }
+
+        const tableMembers = tableRef.current?.getProcessedData() ?? [];
+        if (!tableMembers.length) {
+            return;
+        }
+
+        const invitedMemberIndex = tableMembers.findIndex((member) => invitedEmails.includes(member.login));
+
+        if (invitedMemberIndex !== -1) {
+            tableRef.current?.scrollToIndex({
+                index: invitedMemberIndex,
+                animated: false,
+                viewPosition: 0.5,
+            });
+            tableRef.current?.highlightItems(invitedEmails);
+            clearInviteDraft(policyID);
+        }
+    }, [invitedEmailsToAccountIDsDraft, isFocused, policyMemberEmailsToAccountIDs, prevPolicyMemberEmailsToAccountIDs, invitedEmails, policyID]);
+
+    useMergeSyncResultsPage(policyID);
+
+    useSearchBackPress({
+        onClearSelection: () => setSelectedEmployees([]),
+        onNavigationCallBack: () => Navigation.goBack(),
+    });
+
+    // The role change happens on its own screen, which reports the change back by emptying the shared selection.
+    // Backing out of that screen drops the selection instead, so only a drop to zero clears the rows here.
+    const [membersSelectedForRoleChange] = useOnyx(ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_ROLE_CHANGE);
+    const isRoleChangeSaved = membersSelectedForRoleChange?.policyID === policyID && membersSelectedForRoleChange.logins.length === 0;
+    const [wasRoleChangeSaved, setWasRoleChangeSaved] = useState(isRoleChangeSaved);
+    if (wasRoleChangeSaved !== isRoleChangeSaved) {
+        setWasRoleChangeSaved(isRoleChangeSaved);
+
+        if (isRoleChangeSaved) {
+            setSelectedEmployees([]);
+        }
+    }
+
+    const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
+
+    const isOfflineAndNoMemberDataAvailable = isEmptyObject(policy?.employeeList) && isOffline;
+    const currentUserLogin = currentUserPersonalDetails.login;
+    const canEditWorkspaceSettings = canEditWorkspaceSettingsUtil(policy, currentUserLogin);
+    const canWriteMembers = canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.MEMBERS);
+    const canLeave = canLeaveWorkspace(policy, currentUserPersonalDetails.accountID, preferredPolicy);
+
+    // Group policies (Collect/Control + Submit) allow member management.
+    const canManageMembers = isGroupPolicy(policy);
+    const isLoading = !isOfflineAndNoMemberDataAvailable && (!arePersonalDetailsReady || isEmptyObject(policy?.employeeList));
 
     const canSelectMultiple = canWriteMembers && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true);
 
@@ -242,20 +301,12 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
                 }),
             });
         } else {
-            const firstSelectedEmployeeAccountID = policyMemberEmailsToAccountIDs[selectedEmployees[0]];
             confirmModalPrompt = translate('workspace.people.removeMembersPrompt', {
                 count: selectedEmployees.length,
-                memberName: formatPhoneNumber(getPersonalDetailsByID(firstSelectedEmployeeAccountID, personalDetails)?.displayName ?? ''),
+                memberName: formatPhoneNumber(employeePersonalDetails[selectedEmployees.at(0) ?? '']?.displayName ?? ''),
             });
         }
     }
-
-    const getWorkspaceMembersEvent = useEffectEvent(() => getWorkspaceMembers());
-
-    // The bank accounts are only returned while the workspace shows them, so load the members again when that changes.
-    useEffect(() => {
-        getWorkspaceMembersEvent();
-    }, [shouldShowMemberBankAccounts]);
 
     /**
      * Open the modal to invite a user
@@ -351,7 +402,8 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
 
     /** Opens the member details page */
     const openMemberDetails = (accountID: number, login?: string) => {
-        if (!canWriteMembers || !canManageMembers) {
+        const isNonownerSelf = accountID === currentUserPersonalDetails.accountID && !isPolicyOwner(policy, accountID);
+        if ((!canWriteMembers && !isNonownerSelf) || !canManageMembers) {
             // Pass the login so ProfilePage can render a fallback identity for members whose personal details
             // aren't loaded (their accountID is generated and can't be resolved from a spinner otherwise).
             Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PROFILE.getRoute(accountID, login)));
@@ -363,7 +415,16 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
         });
     };
 
-    const dismissError = (login: string, accountID: number, pendingAction?: PendingAction) => {
+    const dismissError = (login: string, accountID: number, pendingAction?: PendingAction, hasCategoryVisibilityError = false, hasMemberError = true) => {
+        if (hasCategoryVisibilityError) {
+            clearPolicyMemberCategoryVisibilityError(route.params.policyID, login);
+        }
+
+        // Only a category visibility change failed, so the member is left as is: clearing an add error would remove them
+        if (!hasMemberError) {
+            return;
+        }
+
         if (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
             clearDeleteMemberError(route.params.policyID, login);
             return;
@@ -395,7 +456,6 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
         updateMemberRoleInline(policy, login, accountID, currentRole, newRole);
     };
 
-    const filteredMembers = useWorkspaceMembers(policy);
     const invitedPrimaryToSecondaryLogins = invertObject(policy?.primaryLoginsInvited ?? {});
     const isControlPolicyWithWideLayout = !shouldUseNarrowLayout && isControlPolicy(policy);
     const isWideTableLayout = !shouldUseNarrowLayout && !isMediumScreenWidth;
@@ -467,6 +527,7 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
             employeeUserID: policyEmployee.employeeUserID,
             employeePayrollID: policyEmployee.employeePayrollID,
             officeLocationName: shouldShowOfficeLocationColumn ? getMemberOfficeLocation(officeLocations, policyEmployee.officeID)?.name : undefined,
+            hasBankAccount: !!memberBankAccounts?.[accountID],
             bankAccountLastFour: memberBankAccounts?.[accountID]?.bankAccountLastFour,
             isInteractive: !details.isOptimisticPersonalDetail,
             isSelectionDisabled:
@@ -476,46 +537,18 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
                 !canMemberManageMemberWithRole(policy, currentUserLogin ?? '', policyEmployee.role),
             shouldShowEmployeeUserID: shouldShowCustomField1Column,
             shouldShowEmployeePayrollID: shouldShowCustomField2Column,
-            errors: getLatestErrorMessageField(policyEmployee),
-            pendingAction: policyEmployee.pendingAction,
+            errors: getLatestErrorMessageField({errors: {...policyEmployee.errorFields?.categoryVisibility, ...policyEmployee.errors}}),
+            pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility,
             disabled: isPendingDeleteOrError,
             canEditRole,
             onChangeRole: (newRole) => changeMemberRole(login, accountID, policyEmployee.role, newRole),
             // Note which secondary login was used to invite this primary login
             invitedSecondaryLogin: details?.login ? (invitedPrimaryToSecondaryLogins[details.login] ?? '') : '',
             action: () => openMemberDetails(accountID, login),
-            dismissError: () => dismissError(login, accountID, policyEmployee.pendingAction),
+            dismissError: () =>
+                dismissError(login, accountID, policyEmployee.pendingAction, !isEmptyObject(policyEmployee.errorFields?.categoryVisibility), !isEmptyObject(policyEmployee.errors)),
         };
     });
-
-    useEffect(() => {
-        if (!isFocused) {
-            return;
-        }
-
-        if (isEmptyObject(invitedEmailsToAccountIDsDraft) || accountIDs === prevAccountIDs) {
-            return;
-        }
-
-        const tableMembers = tableRef.current?.getProcessedData() ?? [];
-        if (!tableMembers.length) {
-            return;
-        }
-
-        const invitedMemberIndex = tableMembers.findIndex((member) => invitedEmails.includes(member.login));
-
-        if (invitedMemberIndex !== -1) {
-            tableRef.current?.scrollToIndex({
-                index: invitedMemberIndex,
-                animated: false,
-                viewPosition: 0.5,
-            });
-            tableRef.current?.highlightItems(invitedEmails);
-            clearInviteDraft(policyID);
-        }
-    }, [invitedEmailsToAccountIDsDraft, isFocused, accountIDs, prevAccountIDs, invitedEmails, policyID]);
-
-    useMergeSyncResultsPage(policyID);
 
     let headerMessage;
     if (isOfflineAndNoMemberDataAvailable) {
@@ -537,55 +570,41 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
         isOffline && data?.some((member) => member.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || member.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
 
     const getHeaderContent = () => (
-        <View style={shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection}>
-            <View style={[styles.pl5, styles.mb5, styles.mt3, styles.flexRow, styles.alignItemsCenter]}>
-                <Text style={[styles.textSupporting, styles.flexShrink1, isPendingAddOrDelete && styles.offlineFeedbackPending]}>
-                    {translate('workspace.people.workspaceMembersCount', memberCount)}
-                    {shouldShowHRSyncLink && '. '}
-                    {shouldShowHRSyncLink && (
-                        <TextLink
-                            onPress={() => Navigation.navigate(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE))}
-                        >
-                            {translate('workspace.people.configureHRSync', connectedHRProvider?.displayName ?? '')}
-                        </TextLink>
+        <>
+            <WorkspaceNewRolesBanner policy={policy} />
+            <View style={shouldUseNarrowLayout ? [styles.workspaceSectionMobile, styles.pr5] : styles.workspaceSection}>
+                <View style={[styles.pl5, styles.mb5, styles.mt3, styles.flexRow, styles.alignItemsCenter]}>
+                    <Text style={[styles.textSupporting, styles.flexShrink1, isPendingAddOrDelete && styles.offlineFeedbackPending]}>
+                        {translate('workspace.people.workspaceMembersCount', memberCount)}
+                        {shouldShowHRSyncLink && '. '}
+                        {shouldShowHRSyncLink && (
+                            <TextLink
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CONFIGURE_HR_SYNC_LINK}
+                                onPress={() => Navigation.navigate(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE))}
+                            >
+                                {translate('workspace.people.configureHRSync', connectedHRProvider?.displayName ?? '')}
+                            </TextLink>
+                        )}
+                    </Text>
+                    {shouldShowHRSyncLink && isHRSyncInProgress && (
+                        <ActivityIndicator
+                            size="small"
+                            style={styles.ml2}
+                        />
                     )}
-                </Text>
-                {shouldShowHRSyncLink && isHRSyncInProgress && (
-                    <ActivityIndicator
-                        size="small"
-                        style={styles.ml2}
+                </View>
+                {!isEmptyObject(invitedPrimaryToSecondaryLogins) && (
+                    <MessagesRow
+                        type="success"
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        messages={{0: translate('workspace.people.addedWithPrimary')}}
+                        containerStyles={[styles.pb5, styles.ph5]}
+                        onDismiss={() => dismissAddedWithPrimaryLoginMessages(policyID)}
                     />
                 )}
             </View>
-            {!isEmptyObject(invitedPrimaryToSecondaryLogins) && (
-                <MessagesRow
-                    type="success"
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    messages={{0: translate('workspace.people.addedWithPrimary')}}
-                    containerStyles={[styles.pb5, styles.ph5]}
-                    onDismiss={() => dismissAddedWithPrimaryLoginMessages(policyID)}
-                />
-            )}
-        </View>
+        </>
     );
-
-    useSearchBackPress({
-        onClearSelection: () => setSelectedEmployees([]),
-        onNavigationCallBack: () => Navigation.goBack(),
-    });
-
-    // The role change happens on its own screen, which reports the change back by emptying the shared selection.
-    // Backing out of that screen drops the selection instead, so only a drop to zero clears the rows here.
-    const [membersSelectedForRoleChange] = useOnyx(ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_ROLE_CHANGE);
-    const isRoleChangeSaved = membersSelectedForRoleChange?.policyID === policyID && membersSelectedForRoleChange.logins.length === 0;
-    const [wasRoleChangeSaved, setWasRoleChangeSaved] = useState(isRoleChangeSaved);
-    if (wasRoleChangeSaved !== isRoleChangeSaved) {
-        setWasRoleChangeSaved(isRoleChangeSaved);
-
-        if (isRoleChangeSaved) {
-            setSelectedEmployees([]);
-        }
-    }
 
     const editSelectedEmployees = (bulkEditRoute: Route) => {
         setWorkspaceMembersSelectedForBulkEdit(
@@ -611,6 +630,7 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
             options.push({
                 text: translate('workspace.people.changeRole'),
                 value: CONST.POLICY.MEMBERS_BULK_ACTION_TYPES.CHANGE_ROLE,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.BULK_ACTIONS_CHANGE_ROLE,
                 icon: icons.UserPencil,
                 shouldSkipFocusRestore: true,
                 onSelected: () => {
@@ -624,6 +644,7 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
             options.push({
                 text: translate('workspace.people.changeOfficeLocation'),
                 value: CONST.POLICY.MEMBERS_BULK_ACTION_TYPES.CHANGE_OFFICE_LOCATION,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.BULK_ACTIONS_CHANGE_OFFICE_LOCATION,
                 icon: icons.Location,
                 onSelected: () => editSelectedEmployees(ROUTES.WORKSPACE_MEMBERS_CHANGE_OFFICE_LOCATION.getRoute(policyID)),
             });
@@ -637,8 +658,19 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
             options.push({
                 text: translate('workspace.people.changeWorkArrangement'),
                 value: CONST.POLICY.MEMBERS_BULK_ACTION_TYPES.CHANGE_WORK_ARRANGEMENT,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.BULK_ACTIONS_CHANGE_WORK_ARRANGEMENT,
                 icon: icons.Building,
                 onSelected: () => editSelectedEmployees(ROUTES.WORKSPACE_MEMBERS_CHANGE_WORK_ARRANGEMENT.getRoute(policyID)),
+            });
+        }
+
+        if (isPolicyAdmin(policy) && isControlPolicy(policy) && !!policy?.areCategoriesEnabled) {
+            options.push({
+                text: translate('workspace.people.editCategoryVisibility'),
+                value: CONST.POLICY.MEMBERS_BULK_ACTION_TYPES.EDIT_CATEGORY_VISIBILITY,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.BULK_ACTIONS_EDIT_CATEGORY_VISIBILITY,
+                icon: icons.Eye,
+                onSelected: () => editSelectedEmployees(ROUTES.WORKSPACE_MEMBERS_BULK_CATEGORY_VISIBILITY.getRoute(policyID)),
             });
         }
 
@@ -646,6 +678,7 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
             options.push({
                 text: translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length}),
                 value: CONST.POLICY.MEMBERS_BULK_ACTION_TYPES.REMOVE,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.BULK_ACTIONS_REMOVE,
                 icon: icons.RemoveMembers,
                 shouldSkipFocusRestore: true,
                 onSelected: askForConfirmationToRemove,
@@ -685,6 +718,7 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
                     Navigation.navigate(ROUTES.WORKSPACE_MEMBERS_IMPORT.getRoute(policyID));
                 },
                 value: CONST.POLICY.SECONDARY_ACTIONS.IMPORT_SPREADSHEET,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.MORE_MENU_IMPORT_SPREADSHEET,
             },
             {
                 icon: icons.Download,
@@ -695,10 +729,11 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
                         return;
                     }
                     close(() => {
-                        downloadMembersCSV(policyID, isMultipleApproversBetaEnabled, showDownloadErrorModal, translate);
+                        downloadMembersCSV(policyID, shouldUseApprovalWorkflowRules, showDownloadErrorModal, translate);
                     });
                 },
                 value: CONST.POLICY.SECONDARY_ACTIONS.DOWNLOAD_CSV,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.MORE_MENU_DOWNLOAD_CSV,
             },
         ];
         const hrProvider = getConnectedHRProvider(policy);
@@ -717,16 +752,26 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
                     close(() => syncConnection(policy, hrProvider.connectionName));
                 },
                 value: CONST.POLICY.SECONDARY_ACTIONS.SYNC_WITH_HR,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.MORE_MENU_SYNC_WITH_HR,
                 disabled: isHRSyncInProgress,
             });
         }
         secondaryActions = menuItems;
     }
 
-    const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
+    if (canLeave) {
+        secondaryActions.push({
+            icon: icons.Exit,
+            text: translate('common.leaveWorkspace'),
+            value: CONST.POLICY.SECONDARY_ACTIONS.LEAVE_WORKSPACE,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.LEAVE_WORKSPACE,
+            shouldSkipFocusRestore: true,
+            onSelected: () => setIsLeaveFlowActive(true),
+        });
+    }
 
     const getHeaderButtons = () => {
-        if (!canWriteMembers) {
+        if (!canWriteMembers && !canLeave) {
             return null;
         }
         const bulkActionOptions = getBulkActionsButtonOptions();
@@ -750,16 +795,18 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
             />
         ) : (
             <View style={[styles.flexRow, styles.gap2]}>
-                <Button
-                    variant={CONST.BUTTON_VARIANT.SUCCESS}
-                    onPress={inviteUser}
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.INVITE_BUTTON}
-                    innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
-                    style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
-                >
-                    <Button.Icon src={icons.Plus} />
-                    <Button.Text>{translate('workspace.invite.member')}</Button.Text>
-                </Button>
+                {canWriteMembers && (
+                    <Button
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                        onPress={inviteUser}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.INVITE_BUTTON}
+                        innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
+                        style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
+                    >
+                        <Button.Icon src={icons.Plus} />
+                        <Button.Text>{translate('workspace.invite.member')}</Button.Text>
+                    </Button>
+                )}
                 <ButtonWithDropdownMenu
                     onPress={() => {}}
                     shouldAlwaysShowDropdownMenu
@@ -777,7 +824,7 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
     let tableHeaderComponent: React.ReactElement | undefined;
     if (data.length > 0) {
         tableHeaderComponent = shouldUseNarrowLayout ? (
-            <View style={[styles.pr5]}>{getHeaderContent()}</View>
+            getHeaderContent()
         ) : (
             <>
                 {!!headerMessage && (
@@ -812,6 +859,13 @@ function WorkspaceMembersPage({personalDetails, route, policy}: WorkspaceMembers
         >
             {() => (
                 <>
+                    {isLeaveFlowActive && (
+                        <LeaveWorkspaceFlow
+                            policyID={policyID}
+                            onDismiss={() => setIsLeaveFlowActive(false)}
+                            onLeave={goBackFromInvalidPolicy}
+                        />
+                    )}
                     {shouldDisplayButtonsInSeparateLine && <View style={pageGutter}>{getHeaderButtons()}</View>}
                     {!shouldUseNarrowLayout && data.length === 0 && (
                         <>

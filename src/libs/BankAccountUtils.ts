@@ -7,6 +7,7 @@ import type {TranslationPaths} from '@src/languages/types';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type * as OnyxTypes from '@src/types/onyx';
 import type AccountData from '@src/types/onyx/AccountData';
+import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {ACHData} from '@src/types/onyx/ReimbursementAccount';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -230,12 +231,10 @@ function isBankAccountEligibleForGlobalReimbursements(accountData: AccountData |
 
 /**
  * Whether a payment from this account would be rejected until global reimbursements are set up, so the onboarding should open instead of paying.
- * Only an explicit `false` counts, so an account without the flag still goes to the backend, which makes the final call.
+ * An account without the flag counts too, because the backend only pays through global reimbursements once the flag is `true`.
  */
 function shouldSetUpGlobalReimbursementsBeforePaying(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
-    return (
-        bankAccount?.accountData?.additionalData?.isGlobalReimbursementEnabled === false && isBankAccountEligibleForGlobalReimbursements(bankAccount.accountData, bankAccount.bankCurrency)
-    );
+    return isBankAccountEligibleForGlobalReimbursements(bankAccount?.accountData, bankAccount?.bankCurrency);
 }
 
 /**
@@ -245,10 +244,94 @@ function isGlobalReimbursementsEnabled(bankAccount: OnyxEntry<OnyxTypes.BankAcco
     return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.isGlobalReimbursementEnabled === true;
 }
 
+type WiseQuotePaymentParams = {
+    paymentType: PaymentMethodType;
+    methodID?: number;
+    bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
+    isWiseReimbursementsBetaEnabled: boolean;
+    iouReport?: Pick<OnyxTypes.Report, 'currency' | 'nextStep'>;
+    policy?: Pick<OnyxTypes.Policy, 'achAccount'>;
+    wiseQuoteID?: string;
+};
+
+/** Without a chosen account the backend pays from the workspace account */
+function getBankAccountIDForPayment({methodID, policy}: Pick<WiseQuotePaymentParams, 'methodID' | 'policy'>): number | undefined {
+    return methodID ?? policy?.achAccount?.bankAccountID;
+}
+
+/** The business bank account a payment debits, for admins in the Wise beta */
+function getBusinessBankAccountForPayment({
+    paymentType,
+    methodID,
+    bankAccountList,
+    isWiseReimbursementsBetaEnabled,
+    policy,
+}: Pick<WiseQuotePaymentParams, 'paymentType' | 'methodID' | 'bankAccountList' | 'isWiseReimbursementsBetaEnabled' | 'policy'>): OnyxTypes.BankAccount | undefined {
+    const bankAccountID = getBankAccountIDForPayment({methodID, policy});
+    if (!isWiseReimbursementsBetaEnabled || paymentType !== CONST.IOU.PAYMENT_TYPE.VBBA || !bankAccountID) {
+        return undefined;
+    }
+    return bankAccountList?.[bankAccountID];
+}
+
+/** The Wise account a business bank account payment debits */
+function getWiseBankAccountForPayment(params: WiseQuotePaymentParams): OnyxTypes.BankAccount | undefined {
+    const bankAccount = getBusinessBankAccountForPayment(params);
+    const isWiseAccount = isGlobalReimbursementsEnabled(bankAccount) && bankAccount?.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE;
+    return isWiseAccount ? bankAccount : undefined;
+}
+
+/** Whether the submitter is paid in another currency than the bank account holds */
+function isPaidInDifferentCurrency(bankAccount: OnyxTypes.BankAccount, depositCurrency: string | undefined): boolean {
+    // `||` instead of `??`, because bankCurrency can be an empty string, which falls through to additionalData
+    const bankCurrency = bankAccount.bankCurrency || bankAccount.accountData?.additionalData?.currency;
+    return !!depositCurrency && depositCurrency !== bankCurrency;
+}
+
+/**
+ * Whether to ask Wise for a quote, which happens when the submitter is paid in another currency than the bank account, or the backend flags the report.
+ * The backend flags reports only when the workspace account pays them, and names the deposit currency for domestic reports too.
+ */
+function shouldGetWiseQuote(params: WiseQuotePaymentParams): boolean {
+    const bankAccount = getWiseBankAccountForPayment(params);
+    if (!bankAccount) {
+        return false;
+    }
+    const isWorkspaceAccount = getBankAccountIDForPayment(params) === params.policy?.achAccount?.bankAccountID;
+    return (isWorkspaceAccount && !!params.iouReport?.nextStep?.requiresGlobalReimbursement) || isPaidInDifferentCurrency(bankAccount, params.iouReport?.nextStep?.depositCurrency);
+}
+
+/** Whether the admin confirms the Wise quote before paying, which happens when the submitter is paid in another currency than the bank account */
+function shouldConfirmWiseQuoteBeforePaying(params: WiseQuotePaymentParams): boolean {
+    const bankAccount = getWiseBankAccountForPayment(params);
+    return !params.wiseQuoteID && !!bankAccount && isPaidInDifferentCurrency(bankAccount, params.iouReport?.nextStep?.depositCurrency);
+}
+
+/**
+ * Whether the business was already submitted to Wise. Wise has a status for the business only once it was submitted.
+ */
+function isWiseOnboardingSubmitted(accountData: AccountData | undefined): boolean {
+    return !!accountData?.additionalData?.wise?.status;
+}
+
+/**
+ * Whether the admin saved part of the Wise onboarding for any of their bank accounts. The server sets Wise as the provider on the first saved page,
+ * and from then on Wallet shows the account's setup so the admin can return to it.
+ * An account deleted offline still counts until the server removes it, so the banners don't show up before the deletion goes through.
+ */
+function hasStartedWiseOnboarding(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>): boolean {
+    return Object.values(bankAccountList ?? {}).some((bankAccount) => bankAccount?.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE);
+}
+
 /**
  * Picks the bank account the Wallet global reimbursements banner points to: the most recently added eligible account.
  */
 function getWiseGlobalReimbursementsBannerBankAccountID(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>): number | undefined {
+    // Once any account has a Wise setup, Wallet shows where it stands, so the banner has nothing left to promote
+    if (hasStartedWiseOnboarding(bankAccountList)) {
+        return undefined;
+    }
+
     const newest = Object.values(bankAccountList ?? {}).reduce<AccountData | undefined>((latest, bankAccount) => {
         // Accounts deleted offline stay in the list until the request syncs
         if (bankAccount.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
@@ -289,6 +372,11 @@ function getWorkspaceWiseGlobalReimbursementsBannerBankAccountID(policy: OnyxEnt
         return undefined;
     }
 
+    // Once any account has a Wise setup, Wallet shows where it stands, so the banner has nothing left to promote
+    if (hasStartedWiseOnboarding(bankAccountList)) {
+        return undefined;
+    }
+
     // Admins without a copy of the account can't see its currency, type or verifications, so the banner stays hidden for them
     const bankAccount = bankAccountList?.[bankAccountID];
     if (bankAccount?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !isBankAccountEligibleForGlobalReimbursements(bankAccount?.accountData, bankAccount?.bankCurrency)) {
@@ -296,6 +384,42 @@ function getWorkspaceWiseGlobalReimbursementsBannerBankAccountID(policy: OnyxEnt
     }
 
     return bankAccountID;
+}
+
+/**
+ * Whether the admin saved part of the account's Wise onboarding and has not submitted it yet. The server sets Wise as the provider on the first saved page,
+ * and the onboarding opens only for an eligible account.
+ */
+function isWiseOnboardingPendingSubmit(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
+    const additionalData = bankAccount?.accountData?.additionalData;
+    return (
+        bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+        additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE &&
+        !additionalData.wise?.status &&
+        isBankAccountEligibleForGlobalReimbursements(bankAccount?.accountData, bankAccount?.bankCurrency)
+    );
+}
+
+/** Whether the account's Wise onboarding is submitted and Wise is reviewing it, with nothing for the admin to do */
+function isWiseOnboardingAwaitingDecision(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
+    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.IN_REVIEW;
+}
+
+/** Whether Wise needs more info from the admin on its own form before it can decide on the submitted business */
+function isWiseOnboardingMoreInfoNeeded(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingAction'>>): boolean {
+    return (
+        bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED
+    );
+}
+
+/** Whether the account pays cross-border reports through Wise, or will once its Wise onboarding finishes */
+function isWiseEnabledOrOnboarding(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
+    const additionalData = bankAccount?.accountData?.additionalData;
+    return (
+        bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+        additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE &&
+        additionalData.wise?.status !== CONST.WISE.ONBOARDING_STATUS.NOT_APPROVED
+    );
 }
 
 function doesPolicyHavePartiallySetupBankAccount(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>, policyID: string) {
@@ -464,13 +588,22 @@ function showUnlockAlreadyRequestedModal(showConfirmModal: ReturnType<typeof use
 }
 
 export {
+    getBankAccountIDForPayment,
+    getBusinessBankAccountForPayment,
     getBankAccountSearchLabel,
     isFilterableBankAccount,
     isBankAccountEligibleForGlobalReimbursements,
+    shouldConfirmWiseQuoteBeforePaying,
+    shouldGetWiseQuote,
     shouldSetUpGlobalReimbursementsBeforePaying,
     isGlobalReimbursementsEnabled,
+    isWiseOnboardingSubmitted,
     getWiseGlobalReimbursementsBannerBankAccountID,
     getWorkspaceWiseGlobalReimbursementsBannerBankAccountID,
+    isWiseOnboardingPendingSubmit,
+    isWiseOnboardingAwaitingDecision,
+    isWiseOnboardingMoreInfoNeeded,
+    isWiseEnabledOrOnboarding,
     getDefaultCompanyWebsite,
     getBankAccountState,
     hasBankAccountAllowDebit,

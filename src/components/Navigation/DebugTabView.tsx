@@ -3,6 +3,7 @@ import Icon from '@components/Icon';
 import Text from '@components/Text';
 
 import useIndicatorStatus from '@hooks/useIndicatorStatus';
+import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -11,6 +12,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import {useSidebarOrderedReportsState} from '@hooks/useSidebarOrderedReports';
 import useSidePanelDisplayStatus from '@hooks/useSidePanelDisplayStatus';
+import useSidePanelState from '@hooks/useSidePanelState';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -41,6 +43,7 @@ import type {ValueOf} from 'type-fest';
 import React from 'react';
 import {View} from 'react-native';
 
+import useNavigationBarWidth from './FlatNavigationBar/useNavigationBarWidth';
 import NAVIGATION_TABS from './NavigationTabBar/NAVIGATION_TABS';
 
 const FULL_WIDTH_TAB_ROOT_SCREENS = new Set<string>([SCREENS.WORKSPACES_LIST, SCREENS.DOMAINS_LIST]);
@@ -72,6 +75,7 @@ function useDebugTabViewHeight(): number {
 function getSettingsMessage(status: IndicatorStatus | undefined): TranslationPaths | undefined {
     switch (status) {
         case CONST.INDICATOR_STATUS.HAS_CUSTOM_UNITS_ERROR:
+        case CONST.INDICATOR_STATUS.HAS_UK_FUEL_RATE_TAX_ERROR:
             return 'debug.indicatorStatus.theresAWorkspaceWithCustomUnitsErrors';
         case CONST.INDICATOR_STATUS.HAS_EMPLOYEE_LIST_ERROR:
             return 'debug.indicatorStatus.theresAProblemWithAWorkspaceMember';
@@ -105,6 +109,8 @@ function getSettingsMessage(status: IndicatorStatus | undefined): TranslationPat
             return 'debug.indicatorStatus.theresAProblemWithAnHRConnection';
         case CONST.INDICATOR_STATUS.HAS_AGENT_ERRORS:
             return 'debug.indicatorStatus.theresAProblemWithYourAgent';
+        case CONST.INDICATOR_STATUS.HAS_GMAIL_CONNECTION_ERRORS:
+            return 'debug.indicatorStatus.theresAProblemWithAGmailConnection';
         default:
             return undefined;
     }
@@ -114,6 +120,8 @@ function getSettingsRoute(status: IndicatorStatus | undefined, reimbursementAcco
     switch (status) {
         case CONST.INDICATOR_STATUS.HAS_CUSTOM_UNITS_ERROR:
             return ROUTES.WORKSPACE_DISTANCE_RATES.getRoute(indicatorPolicyID);
+        case CONST.INDICATOR_STATUS.HAS_UK_FUEL_RATE_TAX_ERROR:
+            return ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(indicatorPolicyID);
         case CONST.INDICATOR_STATUS.HAS_EMPLOYEE_LIST_ERROR:
             return ROUTES.WORKSPACE_MEMBERS.getRoute(indicatorPolicyID);
         case CONST.INDICATOR_STATUS.HAS_LOGIN_LIST_ERROR:
@@ -143,6 +151,8 @@ function getSettingsRoute(status: IndicatorStatus | undefined, reimbursementAcco
             return ROUTES.WORKSPACE_CONNECTIONS_HR.getRoute(indicatorPolicyID);
         case CONST.INDICATOR_STATUS.HAS_AGENT_ERRORS:
             return ROUTES.SETTINGS_AGENTS;
+        case CONST.INDICATOR_STATUS.HAS_GMAIL_CONNECTION_ERRORS:
+            return ROUTES.SETTINGS_CONNECTIONS;
         default:
             return undefined;
     }
@@ -150,17 +160,23 @@ function getSettingsRoute(status: IndicatorStatus | undefined, reimbursementAcco
 
 type Props = {
     selectedTab: ValueOf<typeof NAVIGATION_TABS>;
+
+    /** Renders an invisible copy that only takes the banner's space, so a screen the banner is drawn over can end above it */
+    isPlaceholder?: boolean;
 };
 
-function DebugTabView({selectedTab}: Props) {
+function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout, isExtraLargeScreenWidth} = useResponsiveLayout();
+    const isMobileWebLandscape = useIsMobileWebLandscape();
     const {shouldHideSidePanel} = useSidePanelDisplayStatus();
     const {windowWidth} = useWindowDimensions();
-    const sidePanelOffset = isExtraLargeScreenWidth && !shouldHideSidePanel ? variables.sidePanelWidth : 0;
+    const {sidePanelWidth} = useSidePanelState();
+    const navigationBarWidth = useNavigationBarWidth();
+    const sidePanelOffset = isExtraLargeScreenWidth && !shouldHideSidePanel ? sidePanelWidth : 0;
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const reportAttributes = useReportAttributes();
     const {status, indicatorColor, indicatorPolicyID} = useIndicatorStatus();
@@ -228,10 +244,10 @@ function DebugTabView({selectedTab}: Props) {
     if (shouldUseNarrowLayout) {
         positionStyle = {bottom: 0, left: 0, right: 0};
     } else if (isOnFullWidthTabRoot) {
-        positionStyle = {...verticalAnchor, left: variables.navigationTabBarSize, width: windowWidth - variables.navigationTabBarSize - sidePanelOffset};
+        positionStyle = {...verticalAnchor, left: navigationBarWidth, width: windowWidth - navigationBarWidth - sidePanelOffset};
     } else {
         const lhnWidth = selectedTab === NAVIGATION_TABS.INBOX ? variables.inboxSideBarWidth : variables.sideBarWithLHBWidth;
-        positionStyle = {...verticalAnchor, left: variables.navigationTabBarSize, width: lhnWidth - variables.cropBorderWidth};
+        positionStyle = {...verticalAnchor, left: navigationBarWidth, width: lhnWidth - variables.cropBorderWidth};
     }
 
     // pAbsolute is only applied on wide layouts. On narrow layout the bar is placed by its parent
@@ -239,12 +255,18 @@ function DebugTabView({selectedTab}: Props) {
     // and the DebugTabView's own placement.
     return (
         <View
-            testID="DebugTabViewContainer"
-            style={[shouldUseNarrowLayout ? positionStyle : {...styles.pAbsolute, ...positionStyle}]}
-            pointerEvents="box-none"
+            testID={isPlaceholder ? undefined : 'DebugTabViewContainer'}
+            style={[
+                shouldUseNarrowLayout ? positionStyle : {...styles.pAbsolute, ...positionStyle},
+                // Native keeps its floating buttons above a full-width bar, so only the mobile web bar needs this.
+                isMobileWebLandscape && styles.debugTabViewMobileWebLandscape,
+                isPlaceholder && styles.visibilityHidden,
+            ]}
+            pointerEvents={isPlaceholder ? 'none' : 'box-none'}
+            aria-hidden={isPlaceholder}
         >
             <View
-                testID="DebugTabView"
+                testID={isPlaceholder ? undefined : 'DebugTabView'}
                 style={[
                     StyleUtils.getBackgroundColorStyle(theme.cardBG),
                     styles.p3,
@@ -261,7 +283,10 @@ function DebugTabView({selectedTab}: Props) {
                     />
                     {!!message && <Text style={[StyleUtils.getColorStyle(theme.text), styles.lh20]}>{translate(message)}</Text>}
                 </View>
-                <Button onPress={navigateTo}>
+                <Button
+                    onPress={navigateTo}
+                    sentryLabel={CONST.SENTRY_LABEL.DEBUG_TAB_VIEW.VIEW_BUTTON}
+                >
                     <Button.Text>{translate('common.view')}</Button.Text>
                 </Button>
             </View>
@@ -269,5 +294,5 @@ function DebugTabView({selectedTab}: Props) {
     );
 }
 
-export {getSettingsMessage, useDebugTabViewHeight};
+export {getSettingsMessage, getSettingsRoute, useDebugTabViewHeight};
 export default DebugTabView;

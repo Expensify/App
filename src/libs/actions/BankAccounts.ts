@@ -8,6 +8,8 @@ import type {
     BankAccountHandlePlaidErrorParams,
     ConnectBankAccountParams,
     CreateCollectOnlyDepositAccountParams,
+    CreateTestBankAccountParams,
+    CreateWithdrawalABAAccountParams,
     DeletePaymentBankAccountParams,
     LinkPlaidToBankAccountParams,
     EnableGlobalReimbursementsForUSDBankAccountParams,
@@ -25,6 +27,8 @@ import type {
     VerifyIdentityForBankAccountParams,
 } from '@libs/API/parameters';
 import type AskForCorpaySignerInformationParams from '@libs/API/parameters/AskForCorpaySignerInformationParams';
+import type CreateWiseBankAccountParams from '@libs/API/parameters/CreateWiseBankAccountParams';
+import type GetWiseBankAccountFieldsParams from '@libs/API/parameters/GetWiseBankAccountFieldsParams';
 import type {SaveCorpayOnboardingCompanyDetails} from '@libs/API/parameters/SaveCorpayOnboardingCompanyDetailsParams';
 import type SaveCorpayOnboardingDirectorInformationParams from '@libs/API/parameters/SaveCorpayOnboardingDirectorInformationParams';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
@@ -47,7 +51,7 @@ import type {BankAccountList, InitiatingBankAccountUnlock, LastPaymentMethod, La
 import type {BankAccountAdditionalData} from '@src/types/onyx/BankAccount';
 import type PlaidBankAccount from '@src/types/onyx/PlaidBankAccount';
 import type {BankAccountStep, ReimbursementAccountStep, ReimbursementAccountSubStep} from '@src/types/onyx/ReimbursementAccount';
-import type {OnyxData} from '@src/types/onyx/Request';
+import type {AnyOnyxData, OnyxData} from '@src/types/onyx/Request';
 
 import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
@@ -111,6 +115,45 @@ function createCollectOnlyDepositAccount(parameters: CreateCollectOnlyDepositAcc
     };
 
     API.write(WRITE_COMMANDS.CREATE_COLLECT_ONLY_DEPOSIT_ACCOUNT, parameters, onyxData);
+}
+
+/** Creates an ABA withdrawal account. */
+function createWithdrawalABAAccount(parameters: CreateWithdrawalABAAccountParams) {
+    const onyxData: OnyxData<typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM | typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM_DRAFT> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM,
+                value: {isLoading: true, errors: null},
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM,
+                value: {isLoading: false, isSuccess: true},
+            },
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM_DRAFT,
+                value: null,
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM,
+                value: {isLoading: false, isSuccess: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+            },
+        ],
+    };
+
+    API.write(WRITE_COMMANDS.CREATE_WITHDRAWAL_ABA_ACCOUNT, parameters, onyxData);
+}
+
+/** Clears the result of the last attempt to create an ABA withdrawal account, so the form starts fresh. */
+function clearCreateWithdrawalABAAccount() {
+    Onyx.merge(ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM, {isSuccess: null, errors: null});
 }
 
 export {
@@ -571,11 +614,6 @@ function clearLinkPlaidBankAccountErrors(bankAccountID: number) {
     });
 }
 
-/**
- * Adds a bank account via Plaid
- *
- * TODO: offline pattern for this command will have to be added later once the pattern B design doc is complete
- */
 function addPersonalBankAccount(
     account: Partial<PlaidBankAccount & PersonalBankAccountForm>,
     personalPolicyID: string | undefined,
@@ -703,6 +741,12 @@ function addPersonalBankAccount(
     }
 
     API.write(WRITE_COMMANDS.ADD_PERSONAL_BANK_ACCOUNT, parameters, onyxData);
+}
+
+function createTestBankAccount(type: CreateTestBankAccountParams['type']) {
+    const parameters: CreateTestBankAccountParams = {type};
+
+    API.write(WRITE_COMMANDS.CREATE_TEST_BANK_ACCOUNT, parameters);
 }
 
 function deletePaymentBankAccount(
@@ -1336,6 +1380,77 @@ function clearCorpayBankAccountFields() {
     Onyx.set(ONYXKEYS.CORPAY_FIELDS, null);
 }
 
+function getWiseBankAccountFields(country: string, currency?: string, inputs?: Record<string, unknown>) {
+    const parameters: GetWiseBankAccountFieldsParams = {country, currency, inputs: inputs && JSON.stringify(inputs)};
+    const onyxData: OnyxData<typeof ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS,
+                value: {
+                    isLoading: true,
+                    errors: null,
+                },
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS,
+                value: {
+                    // The form shows a Try again link next to this error, and the country list a Confirm button, so the message does not ask to try later
+                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessageWithoutRetry'),
+                },
+            },
+        ],
+        finallyData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS,
+                value: {
+                    isLoading: false,
+                },
+            },
+        ],
+    };
+    API.read(READ_COMMANDS.GET_WISE_BANK_ACCOUNT_FIELDS, parameters, onyxData);
+}
+
+function createWiseBankAccount(country: string, currency: string | undefined, inputs: Record<string, unknown>, confirmVerificationOfPayee = false) {
+    const parameters: CreateWiseBankAccountParams = {country, currency, inputs: JSON.stringify(inputs)};
+    if (confirmVerificationOfPayee) {
+        parameters.confirmVerificationOfPayee = true;
+    }
+    const onyxData: AnyOnyxData = {
+        optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, value: {isLoading: true, isSuccess: null, errors: null, errorFields: null}}],
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, value: {isSuccess: true}}],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM,
+                // Key 0 so a server-sent error always sorts newer than this fallback, even with device clock skew
+                value: {errors: getMicroSecondOnyxErrorWithTranslationKey('walletPage.addBankAccountFailure', 0)},
+            },
+        ],
+        finallyData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, value: {isLoading: false}}],
+    };
+    API.write(WRITE_COMMANDS.CREATE_WISE_BANK_ACCOUNT, parameters, onyxData);
+}
+
+function clearWiseBankAccountFields() {
+    Onyx.set(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, null);
+}
+
+/** Drops the form but keeps the picked country, since the country list opens as a new screen that starts on the stored country */
+function clearWiseBankAccountFieldsKeepingCountry(country: string) {
+    Onyx.set(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, {country});
+}
+
+/** Drops the result of the last submit, so the next visit opens on the form instead of the success screen */
+function clearWiseBankAccountForm() {
+    Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {isSuccess: null, errors: null, errorFields: null});
+}
+
 function clearReimbursementAccountBankCreation() {
     Onyx.merge(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {isCreateCorpayBankAccount: null, isSuccess: null, isLoading: null});
 }
@@ -1740,7 +1855,7 @@ function createCorpayBankAccountForWalletFlow(data: InternationalBankAccountForm
         inputs: JSON.stringify(inputData),
     };
 
-    const onyxData: OnyxData<typeof ONYXKEYS.REIMBURSEMENT_ACCOUNT> = {
+    const onyxData: OnyxData<typeof ONYXKEYS.REIMBURSEMENT_ACCOUNT | typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM_DRAFT> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -1761,6 +1876,11 @@ function createCorpayBankAccountForWalletFlow(data: InternationalBankAccountForm
                     errors: null,
                     isSuccess: true,
                 },
+            },
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM_DRAFT,
+                value: null,
             },
         ],
         failureData: [
@@ -2070,6 +2190,7 @@ export {
     linkPlaidToBankAccount,
     clearLinkPlaidBankAccountErrors,
     createCorpayBankAccount,
+    createTestBankAccount,
     deletePaymentBankAccount,
     handlePlaidError,
     openPersonalBankAccountSetupView,
@@ -2086,6 +2207,7 @@ export {
     clearPersonalBankAccountSetupType,
     validatePlaidSelection,
     fetchCorpayFields,
+    getWiseBankAccountFields,
     shareBankAccount,
     setShareBankAccountAdmins,
     clearShareBankAccount,
@@ -2103,11 +2225,16 @@ export {
     clearReimbursementAccountSaveCorpayOnboardingBeneficialOwners,
     clearReimbursementAccountSaveCorpayOnboardingDirectorInformation,
     clearCorpayBankAccountFields,
+    clearWiseBankAccountFields,
+    clearWiseBankAccountFieldsKeepingCountry,
+    clearWiseBankAccountForm,
+    createWiseBankAccount,
     finishCorpayBankAccountOnboarding,
     shareBankAccountAndSetPayer,
     clearReimbursementAccountFinishCorpayBankAccountOnboarding,
     enableGlobalReimbursementsForUSDBankAccount,
     clearEnableGlobalReimbursementsForUSDBankAccount,
+    clearCreateWithdrawalABAAccount,
     askForCorpaySignerInformation,
     clearEnterSignerInformationFormSave,
     sendReminderForCorpaySignerInformation,
@@ -2121,5 +2248,6 @@ export {
     pressLockedBankAccount,
     uploadUserKYBDocs,
     createCollectOnlyDepositAccount,
+    createWithdrawalABAAccount,
     openDepositAccountSetup,
 };

@@ -15,12 +15,12 @@ import {getChatListItemReportName, isChatThread, isInvoiceReport} from '@libs/Re
 
 import {fontScale} from '@styles/typography';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -50,7 +50,6 @@ function SearchActionHeaderContent({action, report, isWhisper, onPress, children
     } else if (isInvoiceReport(report)) {
         reportForHeaderReportID = report?.reportID;
     }
-    const [isInvoiceLinkedToBill = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(reportForHeaderReportID)}`, {selector: isLinkedToBillSelector});
     const reportTransactionsCollection = useReportTransactionsCollection(reportForHeaderReportID);
     const linkedTransactions = Object.values(reportTransactionsCollection ?? {}).filter((transaction): transaction is Transaction => !!transaction);
 
@@ -65,7 +64,6 @@ function SearchActionHeaderContent({action, report, isWhisper, onPress, children
         convertToDisplayString,
         personalDetailsList,
         derivedReportName,
-        isInvoiceLinkedToBill,
     );
 
     return (
@@ -75,6 +73,7 @@ function SearchActionHeaderContent({action, report, isWhisper, onPress, children
                     <Text style={styles.chatItemMessageHeaderPolicy}>{translate('common.in')}&nbsp;</Text>
                     <TextLink
                         fontSize={fontScale.micro}
+                        sentryLabel={CONST.SENTRY_LABEL.SEARCH_ACTION_HEADER.REPORT_NAME_LINK}
                         onPress={() => {
                             onPress?.();
                         }}

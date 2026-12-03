@@ -1,23 +1,26 @@
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import type {ColumnRole} from '@components/ImportColumn';
 import ImportSpreadsheetColumns from '@components/ImportSpreadsheetColumns';
+import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useCloseImportPage from '@hooks/useCloseImportPage';
+import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useImportSpreadsheetConfirmModal from '@hooks/useImportSpreadsheetConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
+import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
+import useThemeStyles from '@hooks/useThemeStyles';
 
 import {importPolicyMembers, setImportedSpreadsheetMemberData} from '@libs/actions/Policy/Member';
 import Tab from '@libs/actions/Tab';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {
     findColumnName,
-    findDuplicate,
+    findDuplicateColumnLabel,
     generateColumnNames,
     getApproverColumnRole,
     getImportedApprovers,
@@ -46,15 +49,17 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {ImportedSpreadsheetMemberData} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React, {useState} from 'react';
+import {View} from 'react-native';
 
 type ImportedMembersPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBERS_IMPORTED | typeof SCREENS.WORKSPACE.WORKFLOWS_IMPORTED>;
 
 function ImportedMembersPage({route}: ImportedMembersPageProps) {
-    const {translate} = useLocalize();
-    const [spreadsheet, spreadsheetMetadata] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
+    const {translate, formatPhoneNumber} = useLocalize();
+    const styles = useThemeStyles();
+    const {showConfirmModal} = useConfirmModal();
+    const [spreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const [isImporting, setIsImporting] = useState(false);
     const [isValidationEnabled, setIsValidationEnabled] = useState(false);
     const {setIsClosing} = useCloseImportPage();
@@ -62,7 +67,6 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
     const policyID = route.params.policyID;
     const policy = usePolicy(policyID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rulesCollection) => filterRulesForPolicy(rulesCollection, policyID)});
-    const {isBetaEnabled} = usePermissions();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const canAssignElevatedRoles = canMemberAssignElevatedRole(policy, currentUserLogin);
@@ -77,12 +81,12 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
     const {containsHeader = true} = spreadsheet ?? {};
     const isControlPolicy = isControlPolicyUtil(policy);
 
-    // With multiple approvers, each row lists every approver of the member's workflow, each with their own limit, instead of
-    // the member's own submitsTo, forwardsTo and limit
-    const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
+    // With rules, each row lists every approver of the member's workflow, each with their own approval type and limit,
+    // instead of the member's own submitsTo, forwardsTo and limit
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
 
     // Approval workflows don't route any report while approvals are off, so their approvers are only imported while approvals are on
-    const canImportApprovers = isMultipleApproversBetaEnabled && getApprovalWorkflow(policy) !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+    const canImportApprovers = shouldUseApprovalWorkflowRules && getApprovalWorkflow(policy) !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
 
     const columnRoles: ColumnRole[] = [
         {text: translate('common.ignore'), value: CONST.CSV_IMPORT_COLUMNS.IGNORE},
@@ -91,7 +95,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
     if (canAssignElevatedRoles) {
         columnRoles.push({text: translate('common.role'), value: CONST.CSV_IMPORT_COLUMNS.ROLE});
     }
-    if (isMultipleApproversBetaEnabled) {
+    if (shouldUseApprovalWorkflowRules) {
         columnRoles.push(
             {text: translate('workspace.common.customField1'), value: CONST.CSV_IMPORT_COLUMNS.CUSTOM_FIELD_1},
             {text: translate('workspace.common.customField2'), value: CONST.CSV_IMPORT_COLUMNS.CUSTOM_FIELD_2},
@@ -106,8 +110,8 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             for (let position = 1; position <= approverCount; position++) {
                 columnRoles.push(
                     {text: translate('spreadsheet.approverColumn', position), value: getApproverColumnRole(position, 'approver')},
-                    {text: translate('spreadsheet.approverLimitColumn', position), value: getApproverColumnRole(position, 'approvalLimit')},
-                    {text: translate('spreadsheet.approverOverLimitApproverColumn', position), value: getApproverColumnRole(position, 'overLimitApprover')},
+                    {text: translate('spreadsheet.approverApprovalTypeColumn', position), value: getApproverColumnRole(position, 'approvalType')},
+                    {text: translate('spreadsheet.approverLimitColumn', position), value: getApproverColumnRole(position, 'limit')},
                 );
             }
         }
@@ -142,17 +146,15 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             return {required: translate('spreadsheet.fieldNotMapped', missingRequiredColumns.text)};
         }
 
-        const duplicate = findDuplicate(columns);
+        const duplicate = findDuplicateColumnLabel(columns, columnRoles);
         if (duplicate) {
-            // Approver columns have internal names like approverLimit2, so the error names them by their label instead
-            const duplicateName = isMultipleApproversBetaEnabled ? (columnRoles.find((role) => role.value === duplicate)?.text ?? duplicate) : duplicate;
-            return {duplicates: translate('spreadsheet.singleFieldMultipleColumns', duplicateName)};
+            return {duplicates: translate('spreadsheet.singleFieldMultipleColumns', duplicate)};
         }
 
         const decimals = getCurrencyDecimals(currency);
-        const hasInvalidApprovalLimit = columns.some(
+        const invalidAmountColumn = columns.find(
             (column, columnIndex) =>
-                (column === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD || parseApproverColumnRole(column)?.field === 'approvalLimit') &&
+                (column === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD || parseApproverColumnRole(column)?.field === 'limit') &&
                 spreadsheet?.data?.at(columnIndex)?.some((value, index) => {
                     if (containsHeader && index === 0) {
                         return false;
@@ -161,8 +163,8 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
                     return !validateAmount(normalizedValue, decimals);
                 }),
         );
-        if (hasInvalidApprovalLimit) {
-            return {approvalLimit: translate('spreadsheet.invalidApprovalLimit')};
+        if (invalidAmountColumn) {
+            return {approvalLimit: translate(invalidAmountColumn === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD ? 'spreadsheet.invalidApprovalLimit' : 'spreadsheet.invalidOverAmount')};
         }
 
         const approversError = canImportApprovers ? getApprovers().error : undefined;
@@ -189,6 +191,25 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
 
         const errors = validate();
         if (Object.keys(errors).length > 0) {
+            return;
+        }
+
+        // A mismatched approval type and limit can happen on any number of approvers, so they're listed together in a modal
+        // that scrolls once the list gets long, instead of as an error for the first row with one
+        const {approversByRow, limitMismatchApproverEmails} = canImportApprovers ? getApprovers() : {approversByRow: [], limitMismatchApproverEmails: []};
+        if (limitMismatchApproverEmails.length > 0) {
+            showConfirmModal({
+                title: translate('spreadsheet.importFailedTitle'),
+                subtitle: (
+                    <View style={[styles.renderHTML, styles.flexRow, styles.mb4]}>
+                        <RenderHTML html={translate('spreadsheet.approvalLimitMismatch')} />
+                    </View>
+                ),
+                prompt: limitMismatchApproverEmails.map((email) => `${CONST.DOT_SEPARATOR} ${formatPhoneNumber(email)}`).join('\n'),
+                confirmText: translate('common.buttonConfirm'),
+                shouldShowCancelButton: false,
+                shouldEnablePromptScroll: true,
+            });
             return;
         }
 
@@ -233,8 +254,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
         const membersEmailsColumn = columns.findIndex((column) => column === CONST.CSV_IMPORT_COLUMNS.EMAIL);
 
         // Approvers are matched against members by email, so both are read the way the backend stores logins
-        const membersEmails = spreadsheet?.data[membersEmailsColumn].map((email) => (isMultipleApproversBetaEnabled ? email.trim().toLowerCase() : email));
-        const {approversByRow} = canImportApprovers ? getApprovers() : {approversByRow: []};
+        const membersEmails = spreadsheet?.data[membersEmailsColumn].map((email) => (shouldUseApprovalWorkflowRules ? email.trim().toLowerCase() : email));
         const membersRoles = membersRolesColumn !== -1 ? spreadsheet?.data[membersRolesColumn].map((role) => role) : [];
         const membersSubmitsToColumn = columns.findIndex((column) => column === CONST.CSV_IMPORT_COLUMNS.SUBMIT_TO);
         const membersForwardsToColumn = columns.findIndex((column) => column === CONST.CSV_IMPORT_COLUMNS.APPROVE_TO);
@@ -270,7 +290,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             }
             const customField1 = membersCustomField1Column !== -1 ? (membersCustomField1?.[containsHeader ? index + 1 : index] ?? '') : undefined;
             const customField2 = membersCustomField2Column !== -1 ? (membersCustomField2?.[containsHeader ? index + 1 : index] ?? '') : undefined;
-            if (isMultipleApproversBetaEnabled) {
+            if (shouldUseApprovalWorkflowRules) {
                 const approvers = approversByRow.at(index) ?? [];
                 return {email, role, customField1, customField2, approvers: approvers.length > 0 ? approvers : undefined};
             }
@@ -309,9 +329,9 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
         const allMembers = [...(members ?? [])];
 
         // Add approvers who are not in the workspace
-        const approverEmails = (members ?? []).flatMap((member) => (member.approvers ?? []).flatMap((approver) => [approver.email, approver.overLimitForwardsTo ?? '']));
+        const approverEmails = (members ?? []).flatMap((member) => (member.approvers ?? []).map((approver) => approver.email));
         for (const approverEmail of approverEmails) {
-            if (!approverEmail || allMembers.some((member) => member.email === approverEmail) || isPolicyMemberWithoutPendingDelete(approverEmail, policy)) {
+            if (allMembers.some((member) => member.email === approverEmail) || isPolicyMemberWithoutPendingDelete(approverEmail, policy)) {
                 continue;
             }
             isRoleMissing = true;
@@ -374,7 +394,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             Navigation.navigate(isWorkflowsImport ? ROUTES.WORKSPACE_WORKFLOWS_IMPORTED_CONFIRMATION.getRoute(policyID) : ROUTES.WORKSPACE_MEMBERS_IMPORTED_CONFIRMATION.getRoute(policyID));
         } else {
             setIsImporting(true);
-            const importFinalModal = await importPolicyMembers(policy, allMembers, shouldShowMemberRolePermissionWarning, rules);
+            const importFinalModal = await importPolicyMembers(policy, allMembers, shouldShowMemberRolePermissionWarning, rules, currentUserLogin);
             const didShowImportFinalModal = await showImportSpreadsheetConfirmModal(importFinalModal, {onModalHide: navigateBackToMembers});
             if (!didShowImportFinalModal) {
                 setIsImporting(false);
@@ -383,10 +403,6 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             closeImportPageAndModal();
         }
     };
-
-    if (!spreadsheet && isLoadingOnyxValue(spreadsheetMetadata)) {
-        return;
-    }
 
     const spreadsheetColumns = spreadsheet?.data;
     if (!spreadsheetColumns) {

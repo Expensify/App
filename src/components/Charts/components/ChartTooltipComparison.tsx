@@ -1,5 +1,5 @@
 import type {TooltipChange, TooltipRow} from '@components/Charts/utils/formatTooltipComparison';
-import formatValueWithNote from '@components/Charts/utils/formatValueWithNote';
+import formatTooltipValue from '@components/Charts/utils/formatTooltipValue';
 import Icon from '@components/Icon';
 import Text from '@components/Text';
 
@@ -11,6 +11,8 @@ import variables from '@styles/variables';
 
 import React from 'react';
 import {View} from 'react-native';
+
+import ChartTooltipRow from './ChartTooltipRow';
 
 type ChartTooltipComparisonProps = {
     /** One row per compared series */
@@ -25,31 +27,25 @@ function ChartTooltipComparison({rows, change}: ChartTooltipComparisonProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong']);
-    const changeColor = StyleUtils.getSpendChangeColor(!!change?.isIncrease);
+    const isIncrease = !!change?.isIncrease;
 
     return (
         <>
-            {rows.map((row) => {
-                const content = formatValueWithNote(row.value, row.note);
-                return (
-                    <View
-                        key={row.key}
-                        style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}
-                    >
-                        <View style={row.isAverage ? styles.chartTooltipAverageDash : [styles.chartTooltipDot, StyleUtils.getBackgroundColorStyle(row.color)]} />
-                        <Text style={styles.chartTooltipText}>{row.label ? `${row.label}: ${content}` : content}</Text>
-                    </View>
-                );
-            })}
+            {rows.map((row) => (
+                <ChartTooltipRow
+                    key={row.key}
+                    row={row}
+                />
+            ))}
             {!!change && (
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
                     <Icon
-                        src={change.isIncrease ? icons.ArrowUpLong : icons.ArrowDownLong}
-                        fill={changeColor}
+                        src={isIncrease ? icons.ArrowUpLong : icons.ArrowDownLong}
+                        fill={StyleUtils.getSpendChangeIconColor(isIncrease)}
                         width={variables.iconSizeXXSmall}
                         height={variables.iconSizeXXSmall}
                     />
-                    <Text style={[styles.chartTooltipText, StyleUtils.getColorStyle(changeColor)]}>{formatValueWithNote(change.value, change.percentage)}</Text>
+                    <Text style={[styles.chartTooltipText, StyleUtils.getColorStyle(StyleUtils.getSpendChangeTextColor(isIncrease))]}>{formatTooltipValue(change)}</Text>
                 </View>
             )}
         </>

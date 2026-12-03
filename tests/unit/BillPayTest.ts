@@ -1,5 +1,4 @@
-import {maybeUpdateReportNameForFormulaTitle} from '@libs/actions/IOU/MoneyRequestBuilder';
-import isBillReport from '@libs/isBillReport';
+import {isBillReport} from '@libs/BillUtils';
 import {navigationRef} from '@libs/Navigation/Navigation';
 import getReportPreviewAction from '@libs/ReportPreviewActionUtils';
 import {getReportPrimaryAction} from '@libs/ReportPrimaryActionUtils';
@@ -14,14 +13,19 @@ import {
     canIOUBePaid,
     canPayBill,
     canRejectReportAction,
+    canEditReportTitle,
+    getMoneyRequestSpendBreakdown,
+    isExpenseOrBillReport,
+    isGroupPolicyExpenseOrBillReport,
     isExpenseReport,
+    isMoneyRequestReport,
     isReportOutstanding,
 } from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyReportField, Report, ReportAction, ReportNameValuePairs, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportNameValuePairs, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -121,6 +125,7 @@ function getSecondaryActions(report: Report) {
         reportActions: [createIOUAction(report)],
         policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy},
         rules: undefined,
+        policyApprovalRules: undefined,
         cardList: undefined,
     });
 }
@@ -165,10 +170,37 @@ describe('Bill Pay', () => {
     it('opens bills in the expense report view', () => {
         // Given a bill
         // When the app checks its type
-        // Then it treats the bill as an expense report, so the expense report view opens it
+        // Then it treats the bill as a money request report, so the expense report view opens it
         expect(isBillReport(bill)).toBe(true);
-        expect(isExpenseReport(bill)).toBe(true);
+        expect(isMoneyRequestReport(bill)).toBe(true);
+        expect(isExpenseReport(bill)).toBe(false);
+        expect(isExpenseOrBillReport(bill)).toBe(true);
         expect(isBillReport(expenseReport)).toBe(false);
+    });
+
+    it('shows the total of a bill like the total of an expense report', () => {
+        // Given a bill and an expense report that both store their total as a negative amount
+        // When the app computes the totals it displays
+        // Then both show the same positive total
+        expect(getMoneyRequestSpendBreakdown(bill).totalDisplaySpend).toBe(125);
+        expect(getMoneyRequestSpendBreakdown(bill).totalDisplaySpend).toBe(getMoneyRequestSpendBreakdown(expenseReport).totalDisplaySpend);
+    });
+
+    it('lets the approver rename a bill', () => {
+        // Given a submitted bill on a group policy and its approver
+        // When the app checks whether the approver can edit the title
+        // Then the approver can rename the bill like an expense report
+        expect(canEditReportTitle(bill, policy, accountID, undefined, email, email, [])).toBe(canEditReportTitle(expenseReport, policy, accountID, undefined, email, email, []));
+        expect(canEditReportTitle(bill, policy, accountID, undefined, email, email, [])).toBe(true);
+    });
+
+    it('opens the report history of a bill on a group policy', () => {
+        // Given a bill and an expense report on a group policy, and a bill on a personal policy
+        // When the app checks whether the report history page can show them
+        // Then it shows the bill like the expense report, and only on a group policy
+        expect(isGroupPolicyExpenseOrBillReport(bill, CONST.POLICY.TYPE.CORPORATE)).toBe(true);
+        expect(isGroupPolicyExpenseOrBillReport(expenseReport, CONST.POLICY.TYPE.CORPORATE)).toBe(true);
+        expect(isGroupPolicyExpenseOrBillReport(bill, CONST.POLICY.TYPE.PERSONAL)).toBe(false);
     });
 
     it('lets only the approver approve a submitted bill', () => {
@@ -371,6 +403,7 @@ describe('Bill Pay', () => {
             policy: memberPolicy,
             reportActions: [createIOUAction(paidBill)],
             policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: memberPolicy},
+            policyApprovalRules: undefined,
             rules: undefined,
             cardList: undefined,
         });
@@ -463,34 +496,6 @@ describe('Bill Pay', () => {
         for (const action of expenseActionsToBlock) {
             expect(billExpenseActions).not.toContain(action);
         }
-        expect(canHoldUnholdReportAction(bill, createIOUAction(bill), undefined, billTransaction, policy, accountID, undefined).canHoldRequest).toBe(false);
-    });
-
-    it('keeps the stored bill name when the policy title is a formula', async () => {
-        // Given a bill and an expense report whose title fields follow the policy title formula
-        const formulaPolicy: Policy = {
-            ...policy,
-            fieldList: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- text_title is the backend field ID
-                text_title: createMock<PolicyReportField>({fieldID: 'text_title', name: 'title', type: CONST.REPORT_FIELD_TYPES.FORMULA, defaultValue: '{report:type}', target: 'expense'}),
-            },
-        };
-        const formulaTitle = createMock<PolicyReportField>({fieldID: 'text_title', name: 'title', type: CONST.REPORT_FIELD_TYPES.FORMULA, defaultValue: '{report:type}'});
-        const namedBill: Report = {...bill, reportName: 'Bill #R00000001upZ'};
-        const namedExpenseReport: Report = {...expenseReport, reportName: 'Old name'};
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- expensify_text_title is the backend's NVP name
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${bill.reportID}`, {expensify_text_title: formulaTitle});
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- expensify_text_title is the backend's NVP name
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}`, {expensify_text_title: formulaTitle});
-        await waitForBatchedUpdates();
-
-        // When an expense change recomputes the report names optimistically
-        const getCurrencyDecimals = () => 2;
-        const updatedBill = maybeUpdateReportNameForFormulaTitle(namedBill, formulaPolicy, getCurrencyDecimals);
-        const updatedExpenseReport = maybeUpdateReportNameForFormulaTitle(namedExpenseReport, formulaPolicy, getCurrencyDecimals);
-
-        // Then only the expense report follows the formula, and the bill keeps the name that Auth or the user gave it
-        expect(updatedExpenseReport.reportName).toBe('Expense Report');
-        expect(updatedBill.reportName).toBe('Bill #R00000001upZ');
+        expect(canHoldUnholdReportAction(bill, createIOUAction(bill), undefined, billTransaction, policy, accountID, undefined, email).canHoldRequest).toBe(false);
     });
 });

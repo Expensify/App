@@ -18,6 +18,7 @@ import type {
     ReportAction,
     ReportActions,
     ReportAttributesDerivedValue,
+    Transaction,
     TransactionViolation,
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
@@ -206,7 +207,7 @@ type GetValidOptionsSharedConfig = {
     transactionViolations?: OnyxCollection<TransactionViolation[]>;
     action?: IOUAction;
     shouldBoldTitleByDefault?: boolean;
-    selectedOptions?: Option[];
+    selectedOptions?: readonly Option[];
 };
 
 type GetValidReportsConfig = {
@@ -214,6 +215,7 @@ type GetValidReportsConfig = {
     isDefaultRoomsBetaEnabled?: boolean;
     includeMultipleParticipantReports?: boolean;
     showChatPreviewLine?: boolean;
+    splitAndTrackTransactions?: Transaction[];
     forcePolicyNamePreview?: boolean;
     includeSelfDM?: boolean;
     includeOwnedWorkspaceChats?: boolean;
@@ -296,7 +298,7 @@ type GetOptionsConfig = {
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     sortedActions?: Record<string, ReportAction[]>;
     transactionThreadIDs?: Record<string, string | undefined>;
-    lastActions?: Record<string, ReportAction>;
+    lastActions: Record<string, ReportAction> | undefined;
     currentUserLogin?: string;
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];

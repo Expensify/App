@@ -59,14 +59,15 @@ Once a vendor is selected manually, Expensify preserves that selection and won't
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
 2. Select **Vendors**.
 3. Use **Find vendor** to search the list by name.
+4. Select a vendor to view its read-only **Name** and **External ID**.
 
 Vendors are managed in DualEntry, and the list refreshes when the connection syncs. To stop a vendor from appearing in the **Vendor** field on expenses, disable it in the **Enabled** column.
 
 ## How to set a default vendor for all company cards in DualEntry
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
-2. Select **Accounting**.
-3. On the DualEntry connection, select **Export**.
+2. Select **Connections**, then select **Configure** next to DualEntry.
+3. Select **Export**.
 4. Select **Default vendor for all company cards**.
 5. Select a vendor from your imported DualEntry vendor list.
 

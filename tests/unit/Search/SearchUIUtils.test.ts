@@ -3,8 +3,16 @@ import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleCon
 import type {TransactionCategoryGroupListItemType, TransactionMonthGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import {convertToDisplayStringWithoutCurrencyForLocale, getCurrencyDecimals} from '@libs/CurrencyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {getSections, getSortedTransactionData, isTransactionCategoryGroupListItemType, isTransactionMonthGroupListItemType, mapFiltersFormToLabelValueList} from '@libs/SearchUIUtils';
+import {
+    getDateDisplayValue,
+    getSections,
+    getSortedTransactionData,
+    isTransactionCategoryGroupListItemType,
+    isTransactionMonthGroupListItemType,
+    mapFiltersFormToLabelValueList,
+} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
@@ -13,6 +21,7 @@ import type SearchResults from '@src/types/onyx/SearchResults';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
 import createMock from '../../utils/createMock';
+import currencyList from '../currencyList.json';
 
 const localeCompare = (a: string, b: string) => a.localeCompare(b);
 const translate: LocalizedTranslate = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>) => {
@@ -25,7 +34,7 @@ const baseGetSectionsParams = {
     currentAccountID: 1,
     currentUserEmail: '',
     bankAccountList: undefined,
-    rules: undefined,
+    approvalRulesByPolicyID: undefined,
     conciergeReportID: undefined,
     convertToDisplayString,
     reportAttributesDerivedValue: undefined,
@@ -40,15 +49,60 @@ const buildGroupedQueryJSON = (groupBy: SearchQueryJSON['groupBy'], sortBy: Sear
 };
 
 describe('SearchUIUtils', () => {
-    it.each([CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT])('shows the currency in the %s filter chip', (key) => {
-        // Given a qualified amount in the advanced filters form.
-        const form: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, [`${key}EqualTo`]: '12.00 USD'};
+    describe('getDateDisplayValue', () => {
+        it.each(['unknown-preset', '2026-02-30'])('omits an invalid On date %s without leaving a label prefix', (on) => {
+            // Given a malformed literal date in the single-date field
+            const form: Partial<SearchAdvancedFiltersForm> = {dateOn: on};
 
-        // When filter chips format their values with a localized hundredths formatter.
-        const filters = mapFiltersFormToLabelValueList(form, new Set(), undefined, translate, undefined, localeCompare, (amount) => (amount / 100).toFixed(2));
+            // When the date label is built during render
+            const label = getDateDisplayValue(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, form, translate, undefined);
 
-        // Then the chip shows the comparison currency instead of NaN or a hundredfold amount.
-        expect(filters).toContainEqual(expect.objectContaining({key, value: 'search.filters.amount.equalTo:12.00 USD'}));
+            // Then no dangling On fragment is produced
+            expect(label).toBe('');
+        });
+
+        it.each(Object.values(CONST.SEARCH.DATE_PRESETS))('translates the recognized preset %s', (preset) => {
+            // Given a known preset, regardless of whether the Insights picker offers it
+            const form: Partial<SearchAdvancedFiltersForm> = {dateOn: preset};
+
+            // When the date label is built
+            const label = getDateDisplayValue(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, form, translate, undefined);
+
+            // Then the preset uses its translated label rather than calendar-date formatting
+            expect(label).toBe(`search.filters.date.presets.${preset}`);
+        });
+
+        it('continues to display a valid custom day', () => {
+            // Given a valid calendar day
+            const form: Partial<SearchAdvancedFiltersForm> = {dateOn: '2026-11-08'};
+
+            // When the date label is built
+            const label = getDateDisplayValue(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, form, translate, undefined);
+
+            // Then the existing localized day label is preserved
+            expect(label).toBe('common.on November 8, 2026');
+        });
+    });
+
+    describe.each([CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT])('%s filter chip', (key) => {
+        it.each([
+            {operand: '1200.00 JPY', expected: '1,200 JPY'},
+            {operand: '-12.00 JPY', expected: '-12 JPY'},
+            {operand: '0.00 VND', expected: '0 VND'},
+            {operand: '12.00 USD', expected: '12.00 USD'},
+            {operand: '1250', expected: '12.50'},
+        ])('displays $operand as $expected', ({operand, expected}) => {
+            // Given a saved amount whose comparison currency determines its display precision.
+            const form: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, [`${key}EqualTo`]: operand};
+            const formatAmount = (amount: number, currency?: string) =>
+                convertToDisplayStringWithoutCurrencyForLocale(CONST.LOCALES.EN, amount, currency, (currencyCode) => getCurrencyDecimals(currencyCode, currencyList));
+
+            // When the chip uses the same localized formatter as the currency context.
+            const filters = mapFiltersFormToLabelValueList(form, new Set(), undefined, translate, undefined, localeCompare, formatAmount);
+
+            // Then zero-decimal currencies omit fractions while USD and Any currency keep their precision.
+            expect(filters).toContainEqual(expect.objectContaining({key, value: `search.filters.amount.equalTo:${expected}`}));
+        });
     });
 
     it('resets grouped child queries to date-desc sorting', () => {

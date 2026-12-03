@@ -1,4 +1,4 @@
-import {SearchQueryContext, SearchResultsContext} from '@components/Search/SearchContext';
+import {SearchQueryContext, SearchShouldUseLiveDataContext} from '@components/Search/SearchContext';
 import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
 
 import isSnapshotCompatibleKey from '@libs/SnapshotUtils';
@@ -14,20 +14,6 @@ import {use} from 'react';
 import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 type UseOnyxWithoutSnapshots = typeof useOnyxWithoutSnapshots;
-
-const COLLECTION_VALUES = Object.values(ONYXKEYS.COLLECTION);
-const getDataByPath = (data: SearchResults['data'], path: string) => {
-    // Handle prefixed collections
-    for (const collection of COLLECTION_VALUES) {
-        if (path.startsWith(collection)) {
-            const key = `${collection}${path.slice(collection.length)}`;
-            return data?.[key as keyof typeof data];
-        }
-    }
-
-    // Handle direct keys
-    return data?.[path as keyof typeof data];
-};
 
 // Helper function to get key data from snapshot
 const getKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: SearchResults, key: TKey): TReturnValue => {
@@ -45,31 +31,8 @@ const getKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: SearchResu
         }
         return (Object.keys(result).length > 0 ? result : undefined) as TReturnValue;
     }
-    return getDataByPath(snapshotData?.data, key) as TReturnValue;
+    return snapshotData?.data?.[key as keyof SearchResults['data']] as TReturnValue;
 };
-
-/**
- * Resolves the final `useOnyx` result, extracting the specific key's data out of the search snapshot
- * when applicable.
- *
- * This is a standalone top-level function (rather than being inlined in the `useMemo` callback) because
- * OXC's React Compiler currently fails to compile a hook when a generic type cast referencing the hook's
- * own type parameters (e.g. `as UseOnyxResult<TReturnValue>`) appears inside a nested closure. That
- * bailout is silent (no build warning) and disables automatic memoization for the entire file.
- */
-function resolveSnapshotAwareResult<TKey extends OnyxKey, TReturnValue>(
-    shouldUseSnapshot: boolean,
-    hasSelector: boolean,
-    originalResult: UseOnyxResult<OnyxValue<OnyxKey>>,
-    key: TKey,
-): UseOnyxResult<TReturnValue> {
-    if (!shouldUseSnapshot || hasSelector) {
-        return originalResult as UseOnyxResult<TReturnValue>;
-    }
-
-    const keyData = getKeyData(originalResult[0] as SearchResults, key);
-    return [keyData, originalResult[1]] as UseOnyxResult<TReturnValue>;
-}
 
 /**
  * Custom hook for accessing and subscribing to Onyx data with search snapshot support
@@ -82,9 +45,8 @@ const useOnyx: UseOnyxWithoutSnapshots = <TKey extends OnyxKey, TReturnValue = O
     let shouldUseLiveData = false;
     if (isOnSearch && isSnapshotCompatible) {
         const {currentSearchHash: searchContextCurrentSearchHash} = use(SearchQueryContext);
-        const {shouldUseLiveData: contextShouldUseLiveData} = use(SearchResultsContext);
         currentSearchHash = searchContextCurrentSearchHash;
-        shouldUseLiveData = !!contextShouldUseLiveData;
+        shouldUseLiveData = use(SearchShouldUseLiveDataContext);
     }
 
     const useOnyxOptions = options as UseOnyxOptions<OnyxKey, OnyxValue<OnyxKey>> | undefined;
@@ -93,18 +55,19 @@ const useOnyx: UseOnyxWithoutSnapshots = <TKey extends OnyxKey, TReturnValue = O
     // Determine if we should use snapshot data based on search state and key
     const shouldUseSnapshot = isOnSearch && !!currentSearchHash && isSnapshotCompatible && !shouldUseLiveData;
 
-    // Create selector function that handles both regular and snapshot data
-    const selector = !selectorProp || !shouldUseSnapshot ? selectorProp : (data: OnyxValue<OnyxKey> | undefined) => selectorProp(getKeyData(data as SearchResults, key));
+    // Selects the key out of the snapshot, so a write to another snapshot key does not re-render the reader.
+    const selector = !shouldUseSnapshot
+        ? selectorProp
+        : (data: OnyxValue<OnyxKey> | undefined) => {
+              const keyData = getKeyData<OnyxKey, OnyxValue<OnyxKey>>(data as SearchResults, key);
+              return selectorProp ? selectorProp(keyData) : keyData;
+          };
 
     const onyxOptions: UseOnyxOptions<OnyxKey, OnyxValue<OnyxKey>> = {...optionsWithoutSelector, selector};
     const snapshotKey = shouldUseSnapshot ? (`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentSearchHash}` as OnyxKey) : key;
 
-    const originalResult = useOnyxWithoutSnapshots(snapshotKey, onyxOptions);
-
-    // Extract the specific key data from snapshot if in search mode
-    const result = resolveSnapshotAwareResult<TKey, TReturnValue>(shouldUseSnapshot, !!selector, originalResult, key);
-
-    return result;
+    return useOnyxWithoutSnapshots(snapshotKey, onyxOptions) as UseOnyxResult<TReturnValue>;
 };
 
 export default useOnyx;
+export {getKeyData as getSnapshotKeyData};

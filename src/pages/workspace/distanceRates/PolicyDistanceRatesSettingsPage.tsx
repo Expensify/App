@@ -29,7 +29,7 @@ import {
     isMapOrGPSRequired,
     isSharedGovernmentRateCurrency,
 } from '@libs/PolicyDistanceRatesUtils';
-import {getDistanceRateCustomUnit, isControlPolicy} from '@libs/PolicyUtils';
+import {getDistanceRateCustomUnit, getUKFuelRateTaxErrors, isControlPolicy} from '@libs/PolicyUtils';
 import {getUnitTranslationKey} from '@libs/WorkspaceDisplayUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -46,7 +46,7 @@ import {
     setPolicyRequireMapOrGPS,
     setWorkspaceDistanceAutoUpdate,
 } from '@userActions/Policy/DistanceRate';
-import {enableDistanceRequestTax} from '@userActions/Policy/Policy';
+import {dismissUKFuelRateTaxError, enableDistanceRequestTax} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -57,6 +57,7 @@ import type {CommuterExclusions, CustomUnit} from '@src/types/onyx/Policy';
 import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type PolicyDistanceRatesSettingsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DISTANCE_RATES_SETTINGS>;
 
@@ -104,7 +105,6 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
     const policyID = route.params.policyID;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const [governmentMileageRates] = useOnyx(ONYXKEYS.GOVERNMENT_MILEAGE_RATES);
 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -115,6 +115,7 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
     const {canWrite: canWriteDistanceRates, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.DISTANCE_RATES);
     const isDistanceTrackTaxEnabled = !!customUnit?.attributes?.taxEnabled;
     const isPolicyTrackTaxEnabled = !!policy?.tax?.trackingEnabled;
+    const fuelRateTaxErrors = getUKFuelRateTaxErrors(policy, translate);
 
     const defaultCategory = customUnit?.defaultCategory;
     const defaultUnit = customUnit?.attributes?.unit;
@@ -152,7 +153,7 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const toggleAutoUpdateGovernmentRate = (isOn: boolean) => {
+    const toggleAutoUpdateGovernmentRate = async (isOn: boolean) => {
         if (!policy || !customUnit) {
             return;
         }
@@ -168,6 +169,8 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
             Navigation.navigate(ROUTES.WORKSPACE_DISTANCE_RATES_GOVERNMENT_RATE_COUNTRY.getRoute(policyID));
             return;
         }
+
+        const governmentMileageRates = await Onyx.get(ONYXKEYS.GOVERNMENT_MILEAGE_RATES);
 
         // The stored country tells the optimistic copy which rates to use, since the mileage rate key is shared by every policy.
         // The server ignores the country on disable, so it is only sent when turning on.
@@ -189,12 +192,13 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
         });
     };
 
-    const onToggleTrackTax = (isOn: boolean) => {
-        if (!customUnit?.attributes) {
+    const toggleTrackTax = async (isOn: boolean) => {
+        if (!policy || !customUnit?.attributes) {
             return;
         }
+        const governmentMileageRates = await Onyx.get(ONYXKEYS.GOVERNMENT_MILEAGE_RATES);
         const attributes = {...customUnit?.attributes, taxEnabled: isOn};
-        enableDistanceRequestTax(policyID, customUnit.name, customUnit.customUnitID, attributes, customUnit.attributes);
+        enableDistanceRequestTax(policy, customUnit.name, customUnit.customUnitID, attributes, customUnit.attributes, governmentMileageRates);
     };
 
     return (
@@ -267,6 +271,7 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                                     <Switch
                                         isOn={!!policy?.shouldAutoUpdateGovernmentDistanceRates}
                                         accessibilityLabel={translate('workspace.distanceRates.autoUpdateGovernmentRate')}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.AUTO_UPDATE_GOVERNMENT_RATE_SWITCH}
                                         onToggle={toggleAutoUpdateGovernmentRate}
                                         disabled={!canWriteDistanceRates}
                                         disabledAction={withReadOnlyFallback()}
@@ -301,6 +306,7 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                         title={translate('distance.error.mapOrGpsDistanceRequired.title')}
                         subtitle={translate('workspace.distanceRates.requireMapOrGPSDescription')}
                         switchAccessibilityLabel={translate('distance.error.mapOrGpsDistanceRequired.title')}
+                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.REQUIRE_MAP_OR_GPS_SWITCH}
                         shouldPlaceSubtitleBelowSwitch
                         shouldUseCompactSubtitleSpacing
                         wrapperStyle={[styles.mt2, styles.mh5]}
@@ -322,6 +328,7 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                         >
                             <View style={styles.mt3}>
                                 <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.SETTINGS_COMMUTER_EXCLUSIONS}
                                     name={translate('workspace.distanceRates.commuterExclusions.title')}
                                     value={getCommuterExclusionsSummary(policy?.commuterExclusions, defaultUnit, translate)}
                                     onPress={() => Navigation.navigate(ROUTES.WORKSPACE_DISTANCE_RATES_COMMUTER_EXCLUSIONS.getRoute(policyID))}
@@ -346,7 +353,8 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                                 <Switch
                                     isOn={isDistanceTrackTaxEnabled && isPolicyTrackTaxEnabled}
                                     accessibilityLabel={translate('workspace.distanceRates.trackTax')}
-                                    onToggle={onToggleTrackTax}
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.TRACK_TAX_SWITCH}
+                                    onToggle={toggleTrackTax}
                                     disabled={!canWriteDistanceRates || !isPolicyTrackTaxEnabled}
                                     disabledAction={withReadOnlyFallback()}
                                     showLockIcon={!canWriteDistanceRates}
@@ -367,6 +375,12 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                             </View>
                         )}
                     </OfflineWithFeedback>
+                    <OfflineWithFeedback
+                        errors={fuelRateTaxErrors}
+                        errorRowStyles={styles.mh5}
+                        pendingAction={customUnit?.pendingFields?.isUKFuelRateTaxErrorDismissed}
+                        onClose={canWriteDistanceRates && customUnit ? () => dismissUKFuelRateTaxError(policyID, customUnit) : undefined}
+                    />
                 </ContentWrapper>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>

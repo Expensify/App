@@ -2,7 +2,7 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import MoneyRequestReportTransactionsNavigation from '@components/MoneyRequestReportView/MoneyRequestReportTransactionsNavigation';
 
-import {createTransactionThreadReport} from '@libs/actions/Report';
+import {createTransactionThreadReport, openReport} from '@libs/actions/Report';
 import {clearActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import {getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
 
@@ -30,6 +30,7 @@ type MockOnyxState = {
     reportActionsCollection: Record<string, unknown>;
     reportsCollection: Record<string, unknown>;
     modal: Record<string, unknown> | undefined;
+    onboarding: Record<string, unknown> | undefined;
 };
 
 const mockState: MockOnyxState = {
@@ -41,6 +42,7 @@ const mockState: MockOnyxState = {
     reportActionsCollection: {},
     reportsCollection: {},
     modal: undefined,
+    onboarding: undefined,
 };
 
 type KeyboardShortcutRegistration = {
@@ -192,6 +194,7 @@ const resetMockState = () => {
     mockState.reportActionsCollection = {};
     mockState.reportsCollection = {};
     mockState.modal = undefined;
+    mockState.onboarding = undefined;
     mockKeyboardShortcuts.clear();
     mockGetRootState.mockReturnValue(makeRootState('testRoute'));
     mockIsOffline.value = false;
@@ -223,10 +226,13 @@ const setupUseOnyx = () => {
         if (key === ONYXKEYS.MODAL) {
             return loaded(selector ? selector(mockState.modal) : mockState.modal);
         }
+        if (key === ONYXKEYS.NVP_ONBOARDING) {
+            return loaded(selector ? selector(mockState.onboarding) : mockState.onboarding);
+        }
         if (key.startsWith(ONYXKEYS.COLLECTION.REPORT)) {
             return loaded(mockState.reportsCollection[key]);
         }
-        // NVP_ONBOARDING (selector-based), NVP_INTRO_SELECTED, BETAS and anything else are not relevant to resolution.
+        // NVP_INTRO_SELECTED, BETAS and anything else are not relevant to resolution.
         return loaded(undefined);
     });
 };
@@ -570,6 +576,71 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         });
     });
 
+    describe('fetching a sibling parent report whose actions are not loaded', () => {
+        beforeEach(() => {
+            // Reported siblings on multi-expense reports whose actions were never fetched, so a press has to load the parent report first.
+            mockState.transactionsCollection = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${CURRENT_ID}`]: {transactionID: CURRENT_ID, reportID: 'rCur'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${PREV_ID}`]: {transactionID: PREV_ID, reportID: 'rPrev'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${NEXT_ID}`]: {transactionID: NEXT_ID, reportID: 'rNext'},
+            };
+            mockState.reportsCollection = {
+                [`${ONYXKEYS.COLLECTION.REPORT}rPrev`]: {reportID: 'rPrev', transactionCount: 2},
+                [`${ONYXKEYS.COLLECTION.REPORT}rNext`]: {reportID: 'rNext', transactionCount: 2},
+            };
+        });
+
+        it('passes a pending guided setup to openReport so the onboarding data is still sent', () => {
+            // Given a user who hasn't finished the guided setup
+            mockState.onboarding = {hasCompletedGuidedSetupFlow: false};
+            renderNavigation();
+
+            // When they move to the next expense, whose parent report actions still need to be fetched
+            press('next-button');
+
+            // Then openReport gets the completion state from the component, not from a module-level Onyx subscription
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: false}));
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        it('passes a completed guided setup to openReport so no onboarding data is added', () => {
+            // Given a user who finished the guided setup
+            mockState.onboarding = {hasCompletedGuidedSetupFlow: true};
+            renderNavigation();
+
+            // When they move to the previous expense, whose parent report actions still need to be fetched
+            press('prev-button');
+
+            // Then openReport is told the setup is complete, so fetching the parent report doesn't post the guided setup again
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', hasCompletedGuidedSetupFlow: true}));
+        });
+
+        it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', () => {
+            // Given an onboarding NVP without the completion flag
+            mockState.onboarding = {};
+            renderNavigation();
+
+            // When they move to the next expense, whose parent report actions still need to be fetched
+            press('next-button');
+
+            // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: undefined}));
+        });
+
+        it('does not fetch the parent report while offline', () => {
+            // Given a user who is offline
+            mockState.onboarding = {hasCompletedGuidedSetupFlow: false};
+            mockIsOffline.value = true;
+            renderNavigation();
+
+            // When they move to the next expense
+            press('next-button');
+
+            // Then no fetch is staged, because there is nothing to wait for offline
+            expect(openReport).not.toHaveBeenCalled();
+        });
+    });
+
     describe('snapshot-backed sibling descriptors', () => {
         beforeEach(() => {
             mockState.transactionsCollection = {
@@ -663,6 +734,26 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
 
             renderNavigation();
 
+            expect(screen.getByText(counterFor(1, 2))).toBeTruthy();
+            expectArrowDisabled('prev-button', true);
+            press('prev-button');
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        // Regression guard for https://github.com/Expensify/App/issues/104307: splitting moves the original expense to the
+        // hidden split report, and its arrow led to a "not here" page.
+        it('drops a sibling that was split', () => {
+            // Given a seeded list whose previous sibling is a split original, moved to the hidden split report
+            mockState.transactionsCollection = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${CURRENT_ID}`]: {transactionID: CURRENT_ID, reportID: 'rCur'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${PREV_ID}`]: {transactionID: PREV_ID, reportID: CONST.REPORT.SPLIT_REPORT_ID},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${NEXT_ID}`]: {transactionID: NEXT_ID, reportID: 'rNext'},
+            };
+
+            // When the navigation renders
+            renderNavigation();
+
+            // Then the split original isn't counted and its arrow can't open it, since there is no page for it
             expect(screen.getByText(counterFor(1, 2))).toBeTruthy();
             expectArrowDisabled('prev-button', true);
             press('prev-button');

@@ -155,6 +155,7 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     if (quickAction?.action && quickActionReport) {
         return (
             <FABFocusableMenuItem
+                sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
                 itemId={ITEM_ID}
                 isVisible={isVisible}
                 pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
@@ -168,6 +169,7 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                 }}
                 shouldTeleportPortalToModalLayer
                 icon={getQuickActionIcon(icons, quickAction?.action)}
+                quickActionName={quickAction.action}
                 title={quickActionTitle}
                 rightIconAccountID={quickActionAvatars.at(0)?.id ?? CONST.DEFAULT_NUMBER_ID}
                 description={quickActionSubtitle}
@@ -202,6 +204,7 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
 
     return (
         <FABFocusableMenuItem
+            sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
             itemId={ITEM_ID}
             isVisible={isVisible}
             pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}

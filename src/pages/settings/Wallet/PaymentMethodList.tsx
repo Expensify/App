@@ -15,7 +15,17 @@ import usePermissions from '@hooks/usePermissions';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getBankAccountConnectionStatus, getBankAccountState, canLinkPlaid, isGlobalReimbursementsEnabled, isPersonalBankAccountMissingInfo} from '@libs/BankAccountUtils';
+import {
+    canLinkPlaid,
+    getBankAccountConnectionStatus,
+    getBankAccountState,
+    isGlobalReimbursementsEnabled,
+    isPersonalBankAccountMissingInfo,
+    isWiseOnboardingAwaitingDecision,
+    isWiseOnboardingMoreInfoNeeded,
+    isWiseOnboardingPendingSubmit,
+    isWiseOnboardingSubmitted,
+} from '@libs/BankAccountUtils';
 import type {BankAccountConnectionStatus} from '@libs/BankAccountUtils';
 import {getAssignedCardFeedAccess, getPolicyIDsNamedByCardFeeds} from '@libs/CardFeedUtils';
 import {
@@ -51,6 +61,7 @@ import colors from '@styles/theme/colors';
 import variables from '@styles/variables';
 
 import {updateSelectedFeed} from '@userActions/Card';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -59,7 +70,6 @@ import type {BankAccount, BankAccountList, CardList, Policy} from '@src/types/on
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ReactElement} from 'react';
 import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
@@ -69,6 +79,7 @@ import type {ValueOf} from 'type-fest';
 import {isActingAsDelegateSelector, isUserValidatedSelector} from '@selectors/Account';
 import cardOnWaitlistPolicyIDsSelector from '@selectors/CardOnWaitlist';
 import {createPoliciesForAssignedCardsSelector} from '@selectors/Policy';
+import {authTokenTypeSelector} from '@selectors/Session';
 import {FlashList} from '@shopify/flash-list';
 import lodashSortBy from 'lodash/sortBy';
 import React from 'react';
@@ -79,7 +90,7 @@ import type {CardPressHandlerParams, PaymentMethodPressHandlerParams} from './Wa
 
 import PaymentMethodListItem from './PaymentMethodListItem';
 
-type PaymentMethodPressHandler = ({event, accountType, accountData, methodID, icon, description, isDefault}: PaymentMethodPressHandlerParams) => void;
+type PaymentMethodPressHandler = ({event, accountType, accountData, methodID, icon, description, isDefault}: PaymentMethodPressHandlerParams) => void | Promise<void>;
 
 type CardPressHandler = ({event, cardID, cardData, icon}: CardPressHandlerParams) => void;
 
@@ -112,6 +123,9 @@ type PaymentMethodListProps = {
     /** Whether connection statuses and sync details should be shown */
     shouldShowConnectionStatus?: boolean;
 
+    /** Whether bank accounts with a Wise onboarding in progress show the in-progress row */
+    shouldShowWiseSetupInProgress?: boolean;
+
     /** Whether the right icon should be shown in PaymentMethodItem */
     shouldShowRightIcon?: boolean;
 
@@ -128,7 +142,7 @@ type PaymentMethodListProps = {
     shouldShowBankAccountSections?: boolean;
 
     /** Function to be called when the user presses the add bank account button */
-    onAddBankAccountPress?: () => void;
+    onAddBankAccountPress?: () => void | Promise<void>;
 
     /** The icon to be displayed in the right side of the payment method item */
     itemIconRight?: IconAsset;
@@ -161,6 +175,17 @@ function isPaymentMethodActive(actionPaymentMethodType: string, activePaymentMet
     return paymentMethod.accountType === actionPaymentMethodType && paymentMethod.methodID === activePaymentMethodID;
 }
 
+function getWiseSetupInProgress(paymentMethod: PaymentMethod): PaymentMethodItem['wiseSetupInProgress'] {
+    if (paymentMethod.accountType !== CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT) {
+        return undefined;
+    }
+    const bankAccount = paymentMethod as BankAccount;
+    const bankAccountID = bankAccount.accountData?.bankAccountID;
+    const isInReview = isWiseOnboardingAwaitingDecision(bankAccount);
+    const isSetupInProgress = isWiseOnboardingPendingSubmit(bankAccount) || isWiseOnboardingMoreInfoNeeded(bankAccount) || isInReview;
+    return bankAccountID && isSetupInProgress ? {bankAccountID, isInReview, isOnboardingSubmitted: isWiseOnboardingSubmitted(bankAccount.accountData)} : undefined;
+}
+
 function keyExtractor(item: PaymentMethod | string) {
     if (typeof item === 'string') {
         return item;
@@ -177,6 +202,7 @@ function PaymentMethodList({
     addBankAccountItemStyle,
     shouldShowAssignedCards = false,
     shouldShowConnectionStatus = false,
+    shouldShowWiseSetupInProgress = false,
     shouldSkipDefaultAccountValidation = false,
     onListContentSizeChange = () => {},
     style = {},
@@ -209,16 +235,15 @@ function PaymentMethodList({
     const [isActingAsDelegate] = useOnyx(ONYXKEYS.ACCOUNT, {
         selector: isActingAsDelegateSelector,
     });
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
-    const [bankAccountList = getEmptyObject<BankAccountList>(), bankAccountListResult] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const [bankAccountList = getEmptyObject<BankAccountList>()] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [userWallet] = useOnyx(ONYXKEYS.USER_WALLET);
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
-    const isLoadingBankAccountList = isLoadingOnyxValue(bankAccountListResult);
-    const [cardList = getEmptyObject<CardList>(), cardListResult] = useOnyx(ONYXKEYS.CARD_LIST);
-    const isLoadingCardList = isLoadingOnyxValue(cardListResult);
+    const [cardList = getEmptyObject<CardList>()] = useOnyx(ONYXKEYS.CARD_LIST);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const [allCardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const cardsForPolicyLookup = shouldShowAssignedCards ? Object.values(isLoadingCardList ? {} : (cardList ?? {})).filter((card) => !!card.domainName || !!card.fundID) : [];
+    const cardsForPolicyLookup = shouldShowAssignedCards ? Object.values(cardList).filter((card) => !!card.domainName || !!card.fundID) : [];
     const policiesForAssignedCardsSelectorFactory = createPoliciesForAssignedCardsSelector(cardsForPolicyLookup, getPolicyIDsNamedByCardFeeds(cardsForPolicyLookup, allCardFeeds));
     const [policiesForAssignedCards] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies: OnyxCollection<Policy>) => policiesForAssignedCardsSelectorFactory(policies),
@@ -234,8 +259,8 @@ function PaymentMethodList({
 
     const mapBankStatusToRowStatus = (
         status: BankAccountConnectionStatus,
-        onActionPress: (e: GestureResponderEvent | KeyboardEvent | undefined) => void,
-        onUnlockPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void,
+        onActionPress: (e: GestureResponderEvent | KeyboardEvent | undefined) => void | Promise<void>,
+        onUnlockPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void | Promise<void>,
         isPendingDelete = false,
         onPlaidPress?: () => void,
     ): PaymentMethodItem['connectionStatus'] => ({
@@ -262,7 +287,7 @@ function PaymentMethodList({
 
     const computeFilteredPaymentMethods = (): Array<PaymentMethodItem | string> => {
         if (shouldShowAssignedCards) {
-            const assignedCards = Object.values(isLoadingCardList ? {} : (cardList ?? {}))
+            const assignedCards = Object.values(cardList)
                 // Include active Expensify cards, company cards (domain), and personal cards
                 .filter(
                     (card) =>
@@ -555,6 +580,7 @@ function PaymentMethodList({
                     shouldShowRightIcon: true,
                     shouldShowThreeDotsMenu: false,
                     onPress: () => Navigation.navigate(ROUTES.SETTINGS_WALLET_TRAVEL_CVV),
+                    linkRoute: ROUTES.SETTINGS_WALLET_TRAVEL_CVV,
                 });
             }
 
@@ -571,7 +597,7 @@ function PaymentMethodList({
         // const paymentCardList = fundList ?? {};
         // const filteredCardList = Object.values(paymentCardList).filter((card) => !!card.accountData?.additionalData?.isP2PDebitCard);
         const filteredCardList = {};
-        let combinedPaymentMethods = formatPaymentMethods(isLoadingBankAccountList ? {} : (bankAccountList ?? {}), filteredCardList, styles, translate);
+        let combinedPaymentMethods = formatPaymentMethods(bankAccountList, filteredCardList, styles, translate);
 
         if (!isOffline) {
             combinedPaymentMethods = combinedPaymentMethods.filter(
@@ -640,8 +666,16 @@ function PaymentMethodList({
                     ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.BANK_ACCOUNT_LINK_PLAID.getRoute(methodID.toString())))
                     : undefined;
 
+            // Like the connection status, the Wise prompt belongs to the Wallet page and not to the pickers that reuse this list
+            // Cards share this list, and only a bank account's data carries the bankAccountID the Home task reads too
+            const wiseBankAccountID = paymentMethod.accountData && 'bankAccountID' in paymentMethod.accountData ? paymentMethod.accountData.bankAccountID : undefined;
+            const shouldShowWiseMoreInfoNeeded = shouldShowConnectionStatus && isWiseGlobalReimbursementsEnabled && isWiseOnboardingMoreInfoNeeded(paymentMethod) && !!wiseBankAccountID;
+            // An error or a connection problem on the row is more urgent, so the Wise prompt only adds the green dot when the row has none
+            const wiseMoreInfoNeededBrickRoadIndicator = shouldShowWiseMoreInfoNeeded ? CONST.BRICK_ROAD_INDICATOR_STATUS.INFO : undefined;
+
             return {
                 ...paymentMethod,
+                wiseMoreInfoNeeded: shouldShowWiseMoreInfoNeeded && wiseBankAccountID ? {bankAccountID: wiseBankAccountID} : undefined,
                 title: paymentMethod.title?.includes(CONST.MASKED_PAN_PREFIX) ? paymentMethod.accountData?.additionalData?.bankName : paymentMethod.title,
                 onPress: paymentMethodPress,
                 onThreeDotsMenuPress: paymentMethodThreeDotsPress,
@@ -651,9 +685,13 @@ function PaymentMethodList({
                 shouldShowRightIcon,
                 canDismissError: true,
                 isMissingPersonalInfo,
+                // The more info prompt already tells the admin what Wise waits on, so the in-progress line would repeat it
+                wiseSetupInProgress: shouldShowWiseSetupInProgress && !shouldShowWiseMoreInfoNeeded ? getWiseSetupInProgress(paymentMethod) : undefined,
                 isGlobalReimbursementsEnabled:
                     isWiseGlobalReimbursementsEnabled && paymentMethod.accountType === CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT && isGlobalReimbursementsEnabled(paymentMethod),
-                brickRoadIndicator: shouldShowConnectionStatus ? (bankConnectionStatus?.brickRoadIndicator ?? existingBrickRoadIndicator) : existingBrickRoadIndicator,
+                brickRoadIndicator: shouldShowConnectionStatus
+                    ? (bankConnectionStatus?.brickRoadIndicator ?? existingBrickRoadIndicator ?? wiseMoreInfoNeededBrickRoadIndicator)
+                    : existingBrickRoadIndicator,
                 connectionStatus: bankConnectionStatus
                     ? mapBankStatusToRowStatus(
                           bankConnectionStatus,
@@ -679,13 +717,20 @@ function PaymentMethodList({
     };
 
     const renderListFooterComponent = () => (
-        <MenuItem
-            onPress={onPressItem}
-            title={translate('bankAccount.addBankAccount')}
-            icon={expensifyIcons.Plus}
-            wrapperStyle={[styles.paymentMethod, listItemStyle, addBankAccountItemStyle]}
+        <MenuItem.Root
+            onPress={callIfAuthenticated(onPressItem, session)}
+            style={[styles.paymentMethod, listItemStyle, addBankAccountItemStyle]}
             sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.ADD_BANK_ACCOUNT}
-        />
+        >
+            <MenuItem.Row>
+                <MenuItem.Leading>
+                    <MenuItem.Icon src={expensifyIcons.Plus} />
+                </MenuItem.Leading>
+                <MenuItem.Content>
+                    <MenuItem.Title>{translate('bankAccount.addBankAccount')}</MenuItem.Title>
+                </MenuItem.Content>
+            </MenuItem.Row>
+        </MenuItem.Root>
     );
 
     const hasPersonalBank = filteredPaymentMethods.find((method) => (method as BankAccount).accountData?.type === CONST.BANK_ACCOUNT.TYPE.PERSONAL);

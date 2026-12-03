@@ -9,8 +9,10 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import useReportsParentHierarchy from '@hooks/useReportsParentHierarchy';
 
 import * as ClearReportActionErrorsActions from '@libs/actions/ClearReportActionErrors';
+import * as DeleteMoneyRequestActions from '@libs/actions/IOU/DeleteMoneyRequest';
 import {setHasRadio} from '@libs/NetworkState';
 import {getIOUActionForReportID} from '@libs/ReportActionsUtils';
+import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
 
 import ReportActionItem from '@pages/inbox/report/ReportActionItem';
 
@@ -26,6 +28,7 @@ import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
+import {getCurrencyDecimalsLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
 
@@ -43,6 +46,7 @@ const GRANDPARENT_REPORT_ACTION_ID = '33333';
 const UNRELATED_REPORT_ID = '22222';
 const SPLIT_CHILD_TRANSACTION_ID = '77777';
 const SPLIT_CONTAINER_TRANSACTION_ID = '66666';
+const SEND_MONEY_TRANSACTION_ID = '11111';
 
 const DEFAULT_ERROR_TIMESTAMP = Date.now() * 1000;
 const DEFAULT_ERRORS = {[DEFAULT_ERROR_TIMESTAMP]: 'Something went wrong. Please try again.'};
@@ -52,7 +56,7 @@ function getReportActionsFromOnyx(reportID: string): Promise<ReportActions | und
         const connection = Onyx.connect({
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
             callback: (value) => {
-                Onyx.disconnect(connection);
+                connection.unsubscribe();
                 resolve(value ?? undefined);
             },
         });
@@ -163,11 +167,12 @@ describe('ClearReportActionErrors UI', () => {
             renderReportActionItem(action, report);
             await waitForBatchedUpdatesWithAct();
 
-            // When the user presses the dismiss button
+            // When the user presses the dismiss button and the report actions read on press resolve
             const dismissButton = screen.getByLabelText('Dismiss');
             fireEvent.press(dismissButton);
+            await waitForBatchedUpdatesWithAct();
 
-            // Then clearAllRelatedReportActionErrors should be called with correct arguments
+            // Then clearAllRelatedReportActionErrors should be called with correct arguments, including the live report actions it walks
             expect(spy).toHaveBeenCalledTimes(1);
             const callParams = spy.mock.calls.at(0)?.at(0);
             expect(callParams?.reportID).toBe(REPORT_ID);
@@ -175,6 +180,7 @@ describe('ClearReportActionErrors UI', () => {
             expect(callParams?.originalReportID).toBe(REPORT_ID);
             expect(callParams?.isOffline).toBe(false);
             expect(callParams?.reports).toBeDefined();
+            expect(callParams?.reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]?.[REPORT_ACTION_ID]).toBeDefined();
             spy.mockRestore();
         });
 
@@ -315,6 +321,12 @@ describe('ClearReportActionErrors UI', () => {
                 parentReportID: GRANDPARENT_REPORT_ID,
                 parentReportActionID: GRANDPARENT_REPORT_ACTION_ID,
             });
+
+            // And the actions of every level of the chain are supplied too, so neither part of the walk reads the module-level fallback
+            const suppliedReportActions = spy.mock.calls.at(0)?.at(0)?.reportActions;
+            expect(suppliedReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CHILD_REPORT_ID}`]?.[CHILD_REPORT_ACTION_ID]).toBeDefined();
+            expect(suppliedReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]?.[PARENT_REPORT_ACTION_ID]).toBeDefined();
+            expect(suppliedReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${GRANDPARENT_REPORT_ID}`]?.[GRANDPARENT_REPORT_ACTION_ID]).toBeDefined();
             spy.mockRestore();
 
             // And the matching error is cleared at every level of the chain
@@ -376,6 +388,51 @@ describe('ClearReportActionErrors UI', () => {
 
             expect(childTransaction?.errors).toBeFalsy();
             expect(containerTransaction?.errors).toBeFalsy();
+        });
+    });
+
+    describe('Send money error dismissal', () => {
+        it('should pass the report actions read on press to cleanUpMoneyRequest when a failed payment is dismissed', async () => {
+            // Given a failed send-money payment action, and a stubbed cleanup so the test does not navigate away
+            const action: ReportAction = {
+                ...buildOptimisticIOUReportAction({
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                    amount: 1000,
+                    currency: CONST.CURRENCY.USD,
+                    comment: '',
+                    participants: [],
+                    transactionID: SEND_MONEY_TRANSACTION_ID,
+                    iouReportID: REPORT_ID,
+                    isSendMoneyFlow: true,
+                    reportActionID: REPORT_ACTION_ID,
+                }),
+                errors: DEFAULT_ERRORS,
+            };
+            const report = createMockReport({reportID: REPORT_ID, ownerAccountID: ACTOR_ACCOUNT_ID});
+            const spy = jest.spyOn(DeleteMoneyRequestActions, 'cleanUpMoneyRequest').mockImplementation(() => {});
+
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                    [REPORT_ACTION_ID]: action,
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            renderReportActionItem(action, report);
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user dismisses the error
+            fireEvent.press(screen.getByLabelText('Dismiss'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the cleanup receives the live report actions, which its error-clearing walk reads instead of the module-level fallback
+            expect(spy).toHaveBeenCalledTimes(1);
+            const callParams = spy.mock.calls.at(0)?.at(0);
+            expect(callParams?.transactionID).toBe(SEND_MONEY_TRANSACTION_ID);
+            expect(callParams?.relatedReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]?.[REPORT_ACTION_ID]).toBeDefined();
+            spy.mockRestore();
         });
     });
 

@@ -1,7 +1,18 @@
 import OnyxUpdateManager from '@libs/actions/OnyxUpdateManager';
-import {addPolicyAgentRule, clearMerchantRuleErrors, clearPolicyAgentRuleErrors, deleteRule, deletePolicyAgentRule, setRule, updatePolicyAgentRule} from '@libs/actions/Policy/Rules';
-import {WRITE_COMMANDS} from '@libs/API/types';
-import {buildMerchantRule} from '@libs/ExpenseDefaultRuleUtils';
+import {
+    addPolicyAgentRule,
+    clearMerchantRuleErrors,
+    clearPolicyAgentRuleErrors,
+    deleteRule,
+    deletePolicyAgentRule,
+    getPolicyRules,
+    getTransactionsMatchingRule,
+    setRule,
+    updatePolicyAgentRule,
+} from '@libs/actions/Policy/Rules';
+import * as API from '@libs/API';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {buildExpenseDefaultRule} from '@libs/ExpenseDefaultRuleUtils';
 import {flush as flushSequentialQueue} from '@libs/Network/SequentialQueue';
 import {toIndexMap} from '@libs/RuleUtils';
 
@@ -16,10 +27,12 @@ import type {AgentRule} from '@src/types/onyx/Policy';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+import Storage from 'react-native-onyx/dist/storage';
 
 import type {MockFetch} from '../utils/TestHelper';
 
 import createRandomPolicy from '../utils/collections/policies';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -32,7 +45,7 @@ function getPolicy(policyID: string): Promise<Policy | undefined> {
         const connection = Onyx.connect({
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             callback: (policy) => {
-                Onyx.disconnect(connection);
+                connection.unsubscribe();
                 resolve(policy);
             },
         });
@@ -51,7 +64,7 @@ async function getRules(): Promise<OnyxCollection<Rule>> {
 }
 
 /** A minimal merchant rule as stored in the rules collection. */
-function buildMerchantRuleForPolicy(policyID: string): Rule {
+function buildExpenseDefaultRuleForPolicy(policyID: string): Rule {
     return {
         scope: CONST.RULES.SCOPE.POLICY,
         scopeID: policyID,
@@ -483,7 +496,7 @@ describe('actions/PolicyRules', () => {
 
             setRule(
                 fakePolicy.id,
-                buildMerchantRule({merchantToMatch: 'Starbucks', matchType: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, category: 'Coffee'}, fakePolicy),
+                buildExpenseDefaultRule({merchantToMatch: 'Starbucks', matchType: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, category: 'Coffee'}, fakePolicy),
                 CONST.RULES.EXPENSE_DEFAULT.PRIORITY,
             );
             await waitForBatchedUpdates();
@@ -514,11 +527,11 @@ describe('actions/PolicyRules', () => {
             mockFetch?.pause?.();
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            setRule(fakePolicy.id, buildMerchantRule({merchantToMatch: 'Starbucks', category: 'Coffee', tag: 'Team A'}, fakePolicy), CONST.RULES.EXPENSE_DEFAULT.PRIORITY, ruleID);
+            setRule(fakePolicy.id, buildExpenseDefaultRule({merchantToMatch: 'Starbucks', category: 'Coffee', tag: 'Team A'}, fakePolicy), CONST.RULES.EXPENSE_DEFAULT.PRIORITY, ruleID);
             await waitForBatchedUpdates();
 
             const existingRule = (await getRules())?.[`${ONYXKEYS.COLLECTION.RULE}${ruleID}`];
-            setRule(fakePolicy.id, buildMerchantRule({merchantToMatch: 'Starbucks', category: 'Coffee'}, fakePolicy), CONST.RULES.EXPENSE_DEFAULT.PRIORITY, ruleID, existingRule);
+            setRule(fakePolicy.id, buildExpenseDefaultRule({merchantToMatch: 'Starbucks', category: 'Coffee'}, fakePolicy), CONST.RULES.EXPENSE_DEFAULT.PRIORITY, ruleID, existingRule);
             await waitForBatchedUpdates();
 
             const updatedRule = (await getRules())?.[`${ONYXKEYS.COLLECTION.RULE}${ruleID}`];
@@ -532,11 +545,46 @@ describe('actions/PolicyRules', () => {
             await waitForBatchedUpdates();
         });
 
+        it('keeps a migrated rule at its own priority when it is edited', async () => {
+            // Given a category tax default migrated from the old policy rules, which carries the higher priority
+            // the migration gives it rather than the one the editor saves at
+            const fakePolicy = createRandomPolicy(0);
+            const ruleID = 'migratedRule1';
+            const ruleKey = `${ONYXKEYS.COLLECTION.RULE}${ruleID}` as const;
+            mockFetch?.pause?.();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            await Onyx.set(ruleKey, {
+                ...buildExpenseDefaultRule({categoriesToMatch: ['Travel'], tax: 'id_TAX_RATE_1'}, fakePolicy),
+                scope: CONST.RULES.SCOPE.POLICY,
+                scopeID: fakePolicy.id,
+                priority: 40000,
+            });
+
+            // When the admin edits it
+            const existingRule = (await getRules())?.[ruleKey];
+            setRule(
+                fakePolicy.id,
+                buildExpenseDefaultRule({categoriesToMatch: ['Travel'], tax: 'id_TAX_RATE_1', comment: 'Mileage'}, fakePolicy),
+                CONST.RULES.EXPENSE_DEFAULT.PRIORITY,
+                ruleID,
+                existingRule,
+            );
+            await waitForBatchedUpdates();
+
+            // Then it keeps the priority it had, because priority decides which of two matching rules the engine
+            // applies last, and an edit that never touched the tax would otherwise change which rate wins
+            expect((await getRules())?.[ruleKey]?.priority).toBe(40000);
+
+            // Drain the paused requests, otherwise they sit in the sequential queue and every later write in this file stalls behind them.
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+        });
+
         it('does nothing when the editor produced no rule body', async () => {
             const fakePolicy = createRandomPolicy(0);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            setRule(fakePolicy.id, buildMerchantRule({merchantToMatch: '', category: 'Coffee'}, fakePolicy), CONST.RULES.EXPENSE_DEFAULT.PRIORITY);
+            setRule(fakePolicy.id, buildExpenseDefaultRule({merchantToMatch: '', category: 'Coffee'}, fakePolicy), CONST.RULES.EXPENSE_DEFAULT.PRIORITY);
             await waitForBatchedUpdates();
 
             expect(Object.keys((await getRules()) ?? {})).toHaveLength(0);
@@ -551,7 +599,7 @@ describe('actions/PolicyRules', () => {
             // When the rule is saved
             setRule(
                 fakePolicy.id,
-                buildMerchantRule({merchantToMatch: 'Starbucks', matchType: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, category: 'Coffee'}, fakePolicy),
+                buildExpenseDefaultRule({merchantToMatch: 'Starbucks', matchType: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, category: 'Coffee'}, fakePolicy),
                 CONST.RULES.EXPENSE_DEFAULT.PRIORITY,
                 ruleID,
             );
@@ -577,7 +625,7 @@ describe('actions/PolicyRules', () => {
         it('marks the rule as pending delete', async () => {
             const fakePolicy = createRandomPolicy(0);
             const ruleID = 'merchantRule1';
-            const rule = buildMerchantRuleForPolicy(fakePolicy.id);
+            const rule = buildExpenseDefaultRuleForPolicy(fakePolicy.id);
             mockFetch?.pause?.();
             await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}${ruleID}`, rule);
 
@@ -594,7 +642,7 @@ describe('actions/PolicyRules', () => {
             // Given a saved merchant rule
             const fakePolicy = createRandomPolicy(0);
             const ruleID = 'merchantRule1';
-            const rule = buildMerchantRuleForPolicy(fakePolicy.id);
+            const rule = buildExpenseDefaultRuleForPolicy(fakePolicy.id);
             await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}${ruleID}`, rule);
 
             // When it is deleted
@@ -610,7 +658,7 @@ describe('actions/PolicyRules', () => {
         it('removes the rule entirely when its pendingAction was ADD', async () => {
             const ruleID = 'merchantRule1';
             const rule: Rule = {
-                ...buildMerchantRuleForPolicy('policy1'),
+                ...buildExpenseDefaultRuleForPolicy('policy1'),
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
                 errors: {[ERROR_KEY]: 'boom'},
             };
@@ -625,7 +673,7 @@ describe('actions/PolicyRules', () => {
         it('clears only the errors when the rule has a non-ADD pending action', async () => {
             const ruleID = 'merchantRule1';
             const rule: Rule = {
-                ...buildMerchantRuleForPolicy('policy1'),
+                ...buildExpenseDefaultRuleForPolicy('policy1'),
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 errors: {[ERROR_KEY]: 'boom'},
             };
@@ -644,6 +692,378 @@ describe('actions/PolicyRules', () => {
             await waitForBatchedUpdates();
 
             expect(Object.keys((await getRules()) ?? {})).toHaveLength(0);
+        });
+    });
+    describe('getTransactionsMatchingRule', () => {
+        const PREVIEW_POLICY_ID = 'policy1';
+        const CATEGORY_FILTERS = JSON.stringify({left: CONST.RULES.EXPENSE_DEFAULT.FIELD.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: 'Advertising'});
+
+        /** The preview is a read, so there is no persisted request to inspect and the call itself is the assertion. */
+        let readSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            readSpy = jest.spyOn(API, 'read').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            readSpy.mockRestore();
+        });
+
+        it('asks the rules engine with the whole filter tree, not just a merchant', async () => {
+            // Given a preview of a rule that matches on a category
+            // When the preview is requested
+            getTransactionsMatchingRule(PREVIEW_POLICY_ID, CATEGORY_FILTERS);
+            await waitForBatchedUpdates();
+
+            // Then it goes to the command that reads a rule's own filters, scoped to the policy
+            expect(readSpy).toHaveBeenCalledWith(
+                READ_COMMANDS.GET_TRANSACTIONS_MATCHING_RULE,
+                {scope: CONST.RULES.SCOPE.POLICY, scopeID: PREVIEW_POLICY_ID, filters: CATEGORY_FILTERS},
+                expect.anything(),
+            );
+        });
+
+        it('drops the previous preview before asking again', async () => {
+            // Given a previous preview that matched an expense
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RULE_MATCHING_TRANSACTION}1`, {transactionID: '1'});
+            await waitForBatchedUpdates();
+
+            // When a different rule is previewed
+            getTransactionsMatchingRule(PREVIEW_POLICY_ID, CATEGORY_FILTERS);
+            await waitForBatchedUpdates();
+
+            // Then the old match is gone, so an expense the new rule does not match is not still listed
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RULE_MATCHING_TRANSACTION}1`)).toBeUndefined();
+        });
+    });
+
+    describe('getPolicyRules', () => {
+        const policyID = 'policy1';
+        const otherPolicyID = 'policy2';
+        const rule = buildExpenseDefaultRuleForPolicy(policyID);
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}1` as const;
+        const otherRuleKey = `${ONYXKEYS.COLLECTION.RULE}2` as const;
+        const pendingRuleKey = `${ONYXKEYS.COLLECTION.RULE}3` as const;
+        const newRuleKey = `${ONYXKEYS.COLLECTION.RULE}4` as const;
+        const statusKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policyID}` as const;
+        const command = SIDE_EFFECT_REQUEST_COMMANDS.GET_RULES;
+        const fetchTimeoutMs = 30 * 1000;
+
+        function pauseStorageClear() {
+            const storageClear = Promise.withResolvers<void>();
+            const removeItems = jest.mocked(Storage.removeItems).getMockImplementation();
+            jest.mocked(Storage.removeItems).mockImplementationOnce(async (keys) => {
+                await storageClear.promise;
+                await removeItems?.(keys);
+            });
+            return storageClear.resolve;
+        }
+
+        it('replaces only the fetched workspace rules and preserves pending edits', async () => {
+            // Given cached rules for two workspaces and an unsynced rule in the first one
+            const otherRule = buildExpenseDefaultRuleForPolicy(otherPolicyID);
+            const pendingRule = {...rule, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+            await Onyx.multiSet({[ruleKey]: rule, [otherRuleKey]: otherRule, [pendingRuleKey]: pendingRule});
+            const respond = jest.fn(() => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[newRuleKey]: rule}}));
+            mockFetch.mockAPICommand(command, respond);
+
+            // When both the workspace and its Rules page ask for the first workspace's rules
+            await Promise.all([getPolicyRules(policyID), getPolicyRules(policyID)]);
+            await waitForBatchedUpdates();
+
+            // Then one scoped request replaces the old rule and leaves the other workspace and pending edit alone
+            expect(respond).toHaveBeenCalledTimes(1);
+            expect(respond).toHaveBeenCalledWith(expect.objectContaining({scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID}));
+            expect(await getRules()).toEqual({[otherRuleKey]: otherRule, [pendingRuleKey]: pendingRule, [newRuleKey]: rule});
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${otherPolicyID}`)).toBeUndefined();
+        });
+
+        it('retries when a rule changes during the fetch', async () => {
+            // Given a cached rule and a request waiting on an older, empty snapshot
+            await Onyx.set(ruleKey, rule);
+            const updatedRule = {...rule, priority: 42};
+            const freshRules: Record<string, Rule> = {[ruleKey]: updatedRule};
+            const respond = jest.fn(() => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: freshRules})).mockReturnValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {}});
+            mockFetch.mockAPICommand(command, respond);
+            mockFetch.pause();
+            const request = getPolicyRules(policyID);
+            await waitForBatchedUpdates();
+
+            // When a newer update lands before the older snapshot
+            await Onyx.set(ruleKey, updatedRule);
+            await mockFetch.resume();
+            await request;
+
+            // Then the fetch retries and loads the latest version
+            expect(respond).toHaveBeenCalledTimes(2);
+            expect(await getOnyxValue(ruleKey)).toEqual(updatedRule);
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+        });
+
+        it('does not restore a rule added and deleted during the fetch', async () => {
+            // Given a delayed snapshot that captured a rule absent from the cache when the request started
+            const respond = jest.fn(() => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {}})).mockReturnValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}});
+            mockFetch.mockAPICommand(command, respond);
+            mockFetch.pause();
+            const request = getPolicyRules(policyID);
+            await waitForBatchedUpdates();
+
+            // When the rule is added and then removed before that snapshot arrives
+            await Onyx.set(ruleKey, rule);
+            await Onyx.set(ruleKey, null);
+            await mockFetch.resume();
+            await request;
+
+            // Then only the fresh, empty snapshot is accepted
+            expect(respond).toHaveBeenCalledTimes(2);
+            expect(await getOnyxValue(ruleKey)).toBeUndefined();
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+        });
+
+        it('preserves the cache when rules change during both attempts', async () => {
+            // Given two snapshots that each omit a rule that just changed
+            const updatedRule = {...rule, priority: 42};
+            const latestRule = {...rule, priority: 43};
+            const staleResponse = {jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[newRuleKey]: rule}};
+            const respond = jest
+                .fn(() => {
+                    Onyx.set(ruleKey, latestRule);
+                    return staleResponse;
+                })
+                .mockImplementationOnce(() => {
+                    Onyx.set(ruleKey, updatedRule);
+                    return staleResponse;
+                });
+            mockFetch.mockAPICommand(command, respond);
+
+            // When neither response can be safely applied
+            await getPolicyRules(policyID);
+
+            // Then the fetch stops after one retry and leaves the latest rule in place
+            expect(respond).toHaveBeenCalledTimes(2);
+            expect(await getOnyxValue(ruleKey)).toEqual(latestRule);
+            expect(await getOnyxValue(newRuleKey)).toBeUndefined();
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
+        });
+
+        it('discards a snapshot arriving during cache clear and allows a fresh request', async () => {
+            // Given a workspace refresh waiting on a snapshot and a cache clear still in storage
+            await Onyx.set(ruleKey, rule);
+            const respond = jest.fn(() => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
+            mockFetch.mockAPICommand(command, respond);
+            mockFetch.pause();
+            const request = getPolicyRules(policyID);
+            await waitForBatchedUpdates();
+            const resumeStorageClear = pauseStorageClear();
+            const clear = Onyx.clear();
+
+            try {
+                // When the old response arrives after the cache drops the status but before notifying subscribers
+                await waitForBatchedUpdates();
+                expect(await Onyx.get(statusKey)).toBeUndefined();
+                await mockFetch.resume();
+                expect(respond).toHaveBeenCalledTimes(1);
+
+                // Then the old response does not refill the cache, even briefly
+                expect(await Onyx.get(ruleKey)).toBeUndefined();
+            } finally {
+                resumeStorageClear();
+                await Promise.all([clear, request]);
+            }
+
+            // A new request after clearing can load the rules again.
+            await getPolicyRules(policyID);
+            expect(respond).toHaveBeenCalledTimes(2);
+            expect(await getOnyxValue(ruleKey)).toEqual(rule);
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+        });
+
+        it('does not restore the fetch status if the deadline expires during cache clear', async () => {
+            // Given a pending fetch and a cache clear that has dropped its status but is still in storage
+            jest.useFakeTimers();
+            mockFetch.pause();
+            const request = getPolicyRules(policyID);
+            await jest.advanceTimersByTimeAsync(0);
+            const resumeStorageClear = pauseStorageClear();
+            const clear = Onyx.clear();
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                expect(await Onyx.get(statusKey)).toBeUndefined();
+
+                // When the fetch deadline expires before the cache clear finishes
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+
+                // Then the expired fetch leaves the status empty so mounted screens can fetch again
+                expect(await Onyx.get(statusKey)).toBeUndefined();
+            } finally {
+                jest.useRealTimers();
+                resumeStorageClear();
+                await clear;
+                await mockFetch.resume();
+                await request;
+            }
+
+            expect(await getOnyxValue(statusKey)).toBeUndefined();
+        });
+
+        it('stops waiting at the deadline and applies a late response if no retry started', async () => {
+            // Given a response that will return after readers have stopped waiting
+            jest.useFakeTimers();
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
+            mockFetch.pause();
+            const request = getPolicyRules(policyID);
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
+
+                // When the fetch deadline passes before the response lands
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
+            } finally {
+                jest.useRealTimers();
+                await mockFetch.resume();
+                await request;
+            }
+
+            // Then the late response still fills the cache and marks the workspace loaded
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+            expect(await getOnyxValue(ruleKey)).toEqual(rule);
+        });
+
+        it('ignores a late response after a newer request starts', async () => {
+            // Given a response that will arrive after the deadline
+            jest.useFakeTimers();
+            const lateResponse = Promise.withResolvers<{jsonCode: number; rules: Record<string, Rule>}>();
+            const requestSpy = jest
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This test controls the response order for both attempts.
+                .spyOn(API, 'makeRequestWithSideEffects')
+                .mockReturnValueOnce(lateResponse.promise)
+                .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[newRuleKey]: rule}});
+            const firstRequest = getPolicyRules(policyID);
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                expect(requestSpy).toHaveBeenCalledTimes(1);
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+
+                // When a retry loads a more recent snapshot before the original response arrives
+                await getPolicyRules(policyID);
+                expect(requestSpy).toHaveBeenCalledTimes(2);
+            } finally {
+                lateResponse.resolve({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}});
+                await firstRequest;
+                requestSpy.mockRestore();
+                jest.useRealTimers();
+            }
+
+            // Then only the newer rules remain cached
+            expect(await getOnyxValue(ruleKey)).toBeUndefined();
+            expect(await getOnyxValue(newRuleKey)).toEqual(rule);
+        });
+
+        it('keeps rules loaded during a failed background refresh', async () => {
+            // Given a workspace whose rules already loaded successfully
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
+            await getPolicyRules(policyID);
+
+            // When a refresh starts and then fails
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.NO_RESPONSE}));
+            mockFetch.pause();
+            const refresh = getPolicyRules(policyID);
+            try {
+                await waitForBatchedUpdates();
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+            } finally {
+                await mockFetch.resume();
+                await refresh;
+            }
+
+            // Then the original snapshot remains available
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+            expect(await getOnyxValue(ruleKey)).toEqual(rule);
+        });
+
+        it('reports a snapshot as loaded when persistence finishes after the fetch deadline', async () => {
+            // Given the server responds in time but persisting the snapshot takes longer
+            jest.useFakeTimers();
+            const storageWrite = Promise.withResolvers<void>();
+            jest.mocked(Storage.multiSet).mockReturnValueOnce(storageWrite.promise);
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
+            const request = getPolicyRules(policyID);
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                expect(await Onyx.get(ruleKey)).toEqual(rule);
+
+                // When the deadline passes before the write finishes
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+            } finally {
+                jest.useRealTimers();
+                storageWrite.resolve();
+                await request;
+            }
+
+            // Then a snapshot already in the cache is reported as loaded after it is saved
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+        });
+
+        it('times out while waiting to send the request behind a write', async () => {
+            // Given a slow write already in the queue when the workspace refresh starts
+            jest.useFakeTimers();
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
+            mockFetch.pause();
+            addPolicyAgentRule(otherPolicyID, 'agentRule1', 'Require a receipt');
+            const request = getPolicyRules(policyID);
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, 1);
+                TestHelper.expectAPICommandToHaveBeenCalled(command, 0);
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADING);
+
+                // When the write is still pending at the refresh deadline
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+
+                // Then the screen stops waiting without needing the write to finish
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
+            } finally {
+                jest.useRealTimers();
+                await mockFetch.resume();
+                await request;
+            }
+
+            // The original attempt sends its request when the queue drains.
+            TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
+            expect(await getOnyxValue(ruleKey)).toEqual(rule);
+        });
+
+        it('times out while waiting to apply the snapshot behind a write', async () => {
+            // Given a write that starts while the workspace rules response is still in flight
+            jest.useFakeTimers();
+            const respond = jest.fn(() => {
+                mockFetch.pause();
+                addPolicyAgentRule(otherPolicyID, 'agentRule1', 'Require a receipt');
+                return {jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}};
+            });
+            mockFetch.mockAPICommand(command, respond);
+            const request = getPolicyRules(policyID);
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                expect(respond).toHaveBeenCalledTimes(1);
+                TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, 1);
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADING);
+
+                // When the response has arrived but the write is still pending at the refresh deadline
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+
+                // Then the screen stops waiting without needing the write to finish
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
+            } finally {
+                jest.useRealTimers();
+                await mockFetch.resume();
+                await request;
+            }
+
+            expect(await getOnyxValue(ruleKey)).toEqual(rule);
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
         });
     });
 });

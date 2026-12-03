@@ -53,7 +53,7 @@ import type {CardLimitType} from '@src/types/onyx/Card';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {emailSelector} from '@selectors/Session';
-import {format, toZonedTime} from 'date-fns-tz';
+import {format} from 'date-fns-tz';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -90,7 +90,7 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
     const personalDetails = usePersonalDetails();
     const assigneePersonalDetails = personalDetails?.[card?.accountID ?? CONST.DEFAULT_NUMBER_ID];
     const assigneeTimeZone = assigneePersonalDetails?.timezone?.selected;
-    const minDate = assigneeTimeZone ? toZonedTime(new Date(), assigneeTimeZone) : new Date();
+    const minDate = DateUtils.getCurrentDateInTimezone(assigneeTimeZone);
     const validFrom = card?.nameValuePairs?.validFrom;
     const validFromDefaultValue = validFrom ? DateUtils.formatUTCDateTimeToDateInTimezone(validFrom, assigneeTimeZone) : format(minDate, CONST.DATE.FNS_FORMAT_STRING);
 
@@ -276,6 +276,7 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                                         isActive={expirationToggle}
                                         onToggle={setExpirationToggle}
                                         switchAccessibilityLabel={translate('workspace.card.issueNewCard.addExpirationDate')}
+                                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.LIMIT_TYPE_ADD_EXPIRATION_DATE_SWITCH}
                                         shouldPlaceSubtitleBelowSwitch
                                         wrapperStyle={[styles.mv3]}
                                     />

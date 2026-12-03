@@ -18,6 +18,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactNode} from 'react';
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
@@ -36,6 +37,9 @@ type ToggleSettingOptionRowProps = {
     customTitle?: React.ReactNode;
     subtitle?: string | ReactNode;
     switchAccessibilityLabel: string;
+
+    /** Label for Sentry tracking of the switch, from `CONST.SENTRY_LABEL`. Each feature passes its own so their interactions aren't grouped together. */
+    switchSentryLabel: SentryLabel;
 
     /** subtitle should show below switch and title */
     shouldPlaceSubtitleBelowSwitch?: boolean;
@@ -72,14 +76,17 @@ type ToggleSettingOptionRowProps = {
     accordionStyle?: StyleProp<ViewStyle>;
     isActive: boolean;
 
-    /** Callback to be called when the switch is toggled */
-    onToggle: (isEnabled: boolean) => void;
+    /** Callback to be called when the switch is toggled. A union of two function types, so async handlers and sync callers that return a value both fit. */
+    onToggle: ((isEnabled: boolean) => void) | ((isEnabled: boolean) => Promise<void>);
 
     /** SubMenuItems will be shown when the option is enabled */
     subMenuItems?: React.ReactNode;
 
     /** If there is a pending action, we will grey out the option */
     pendingAction?: PendingAction;
+
+    /** Skips this row's own pending-action opacity, e.g. when an ancestor already dims it, to avoid stacking the dim */
+    shouldDisableOpacity?: boolean;
 
     /** Any error message to show */
     errors?: Errors;
@@ -113,6 +120,7 @@ function ToggleSettingOptionRow({
     parsedSubtitleContainerStyle,
     accordionStyle,
     switchAccessibilityLabel,
+    switchSentryLabel,
     shouldPlaceSubtitleBelowSwitch,
     shouldUseCompactSubtitleSpacing = false,
     shouldAnchorSwitchToTop = false,
@@ -127,6 +135,7 @@ function ToggleSettingOptionRow({
     isActive,
     disabledAction,
     pendingAction,
+    shouldDisableOpacity = false,
     errors,
     onCloseError,
     disabled = false,
@@ -229,6 +238,7 @@ function ToggleSettingOptionRow({
             accessibilityLabel={
                 typeof subtitle === 'string' && subtitle && !areSubtitleAndSwitchAccessibilityLabelEqual ? `${switchAccessibilityLabel}, ${subtitle}` : switchAccessibilityLabel
             }
+            sentryLabel={switchSentryLabel}
             onToggle={(isOn) => {
                 shouldAnimateAccordionSection.set(true);
                 onToggle(isOn);
@@ -242,6 +252,7 @@ function ToggleSettingOptionRow({
     return (
         <OfflineWithFeedback
             pendingAction={pendingAction}
+            shouldDisableOpacity={shouldDisableOpacity}
             errors={errors}
             errorRowStyles={[styles.mt2]}
             style={[wrapperStyle]}

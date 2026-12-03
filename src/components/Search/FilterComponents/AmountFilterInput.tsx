@@ -4,6 +4,7 @@ import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
 import type {SearchAmountFilterKeys} from '@components/Search/types';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 
 import {getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
@@ -32,13 +33,15 @@ type AmountFilterInputProps = {
     label: string;
     name?: string;
     autoFocus?: boolean;
+    errorText?: string;
     containerStyles?: StyleProp<ViewStyle>;
     onAmountChange: (amount: string) => void;
     onCurrencyChange: (currency: string) => void;
 };
 
-function AmountFilterInput({ref, baseFilterKey, amount, currency, label, name, autoFocus, containerStyles, onAmountChange, onCurrencyChange}: AmountFilterInputProps) {
+function AmountFilterInput({ref, baseFilterKey, amount, currency, label, name, autoFocus, errorText, containerStyles, onAmountChange, onCurrencyChange}: AmountFilterInputProps) {
     const {translate, preferredLocale} = useLocalize();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
     const [initialAmount] = useState(amount);
 
@@ -56,6 +59,7 @@ function AmountFilterInput({ref, baseFilterKey, amount, currency, label, name, a
                 inputMode={CONST.INPUT_MODE.DECIMAL}
                 shouldAllowNegative
                 autoFocus={autoFocus}
+                errorText={errorText}
             />
         );
     }
@@ -72,8 +76,9 @@ function AmountFilterInput({ref, baseFilterKey, amount, currency, label, name, a
                 currency={currency}
                 symbol={currency ? (getLocalizedCurrencySymbol(preferredLocale, currency) ?? '') : ''}
                 hideSymbol={!currency}
-                decimals={CONST.DEFAULT_CURRENCY_DECIMALS}
+                decimals={currency ? getCurrencyDecimals(currency) : CONST.DEFAULT_CURRENCY_DECIMALS}
                 label={label}
+                accessibilityLabel={[label.trim(), currency || translate('common.anyCurrency')].join(', ')}
                 testID={name}
                 onInputChange={onAmountChange}
                 allowNegativeInput
@@ -86,6 +91,7 @@ function AmountFilterInput({ref, baseFilterKey, amount, currency, label, name, a
                 shouldShowBigNumberPad={false}
                 shouldUseBorderlessButtons
                 autoFocus={autoFocus}
+                errorText={errorText}
             />
             <IOURequestStepCurrencyModal
                 isPickerVisible={isCurrencyPickerVisible}

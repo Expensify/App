@@ -1,5 +1,6 @@
 import {beforeAll, beforeEach, describe, expect, it} from '@jest/globals';
 
+import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import type * as NavigationModule from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
@@ -207,6 +208,49 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(updatedReport?.reportID).toBe(preexistingReportID);
         expect(updatedReport?.preexistingReportID).toBeFalsy();
         expect(updatedReport?.participants).toEqual(existingReport.participants);
+    });
+
+    it('should keep the preexisting report fields and errors when the optimistic report is sparse and has its own errors', async () => {
+        // Given a preexisting Concierge chat loaded from the server
+        const reportID = '1';
+        const preexistingReportID = '2';
+
+        const existingErrors = getMicroSecondOnyxErrorWithMessage('Comment failed');
+        const existingErrorFields = {createChat: getMicroSecondOnyxErrorWithMessage('Create chat failed')};
+        const existingReport = createRandomReport(Number(preexistingReportID), undefined);
+        existingReport.reportID = preexistingReportID;
+        existingReport.type = CONST.REPORT.TYPE.CHAT;
+        existingReport.reportName = 'Concierge';
+        existingReport.errors = existingErrors;
+        existingReport.errorFields = existingErrorFields;
+        existingReport.pendingFields = undefined;
+
+        // And a leftover optimistic report that only carries a "Report not found" error, as a cache clear can leave behind
+        const optimisticReport = {
+            reportID,
+            preexistingReportID,
+            participants: existingReport.participants,
+            errors: getMicroSecondOnyxErrorWithMessage('Optimistic error'),
+            errorFields: {notFound: getMicroSecondOnyxErrorWithMessage('Report not found')},
+            pendingFields: {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+        };
+
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, existingReport);
+        await waitForBatchedUpdates();
+
+        // When replaceOptimisticReportWithActualReport is called
+        replaceOptimisticReportWithActualReport(optimisticReport, undefined, 1);
+        await waitForBatchedUpdates();
+
+        // Then the preexisting report keeps the server fields the optimistic report did not have
+        const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`);
+        expect(updatedReport?.type).toBe(CONST.REPORT.TYPE.CHAT);
+        expect(updatedReport?.reportName).toBe('Concierge');
+
+        // And it keeps its own errors and doesn't pick up the optimistic ones, so it shows no Fix badge
+        expect(updatedReport?.errors).toEqual(existingErrors);
+        expect(updatedReport?.errorFields).toEqual(existingErrorFields);
+        expect(updatedReport?.pendingFields).toBeUndefined();
     });
 
     it('should handle preexisting report when participants is undefined in existing report', async () => {
@@ -1033,7 +1077,9 @@ describe('replaceOptimisticReportWithActualReport', () => {
         await waitForBatchedUpdates();
 
         // Then the navigation should update the backTo route with the preexisting report ID
-        expect(mockNavigate).toHaveBeenCalledWith(`/r/${preexistingReportID}`);
+        // The production code builds this path with a string replace and casts it to Route, but `/r/...` isn't in the Route
+        // union, so the typed toHaveBeenCalledWith rejects it. Checking the recorded calls asserts the same exact path.
+        expect(mockNavigate.mock.calls).toContainEqual([`/r/${preexistingReportID}`]);
 
         subscription.remove();
     });
@@ -1167,7 +1213,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
         await waitForBatchedUpdates();
 
         // Then openReport should be called with the parent IOU report ID
-        expect(mockOpenReport).toHaveBeenCalledWith({reportID: iouReportID, introSelected: undefined, hasReportActions: true, currentUserAccountID: 1});
+        expect(mockOpenReport).toHaveBeenCalledWith({reportID: iouReportID, introSelected: undefined, conciergeChat: undefined, hasReportActions: true, currentUserAccountID: 1});
 
         // And the optimistic report should be cleared
         const deletedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`);
@@ -1219,7 +1265,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(parentDraft).toBe(draftComment);
 
         // And openReport should be called after the draft is saved
-        expect(mockOpenReport).toHaveBeenCalledWith({reportID: iouReportID, introSelected: undefined, hasReportActions: true, currentUserAccountID: 1});
+        expect(mockOpenReport).toHaveBeenCalledWith({reportID: iouReportID, introSelected: undefined, conciergeChat: undefined, hasReportActions: true, currentUserAccountID: 1});
 
         // And the optimistic report should be cleared
         const deletedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`);
@@ -1266,7 +1312,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
         await waitForBatchedUpdates();
 
         // Then openReport should be called with the parent IOU report ID
-        expect(mockOpenReport).toHaveBeenCalledWith({reportID: iouReportID, introSelected: undefined, hasReportActions: true, currentUserAccountID: 1});
+        expect(mockOpenReport).toHaveBeenCalledWith({reportID: iouReportID, introSelected: undefined, conciergeChat: undefined, hasReportActions: true, currentUserAccountID: 1});
     });
 
     it('should transfer draft to parent IOU report and call openReport when user is on search report view with draft comment', async () => {
@@ -1314,7 +1360,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(parentDraft).toBe(draftComment);
 
         // And openReport should be called after the draft is saved
-        expect(mockOpenReport).toHaveBeenCalledWith({reportID: iouReportID, introSelected: undefined, hasReportActions: true, currentUserAccountID: 1});
+        expect(mockOpenReport).toHaveBeenCalledWith({reportID: iouReportID, introSelected: undefined, conciergeChat: undefined, hasReportActions: true, currentUserAccountID: 1});
 
         // And the optimistic report should be cleared
         const deletedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`);

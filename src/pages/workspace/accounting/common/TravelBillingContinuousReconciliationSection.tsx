@@ -1,6 +1,3 @@
-import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import OfflineWithFeedback from '@components/OfflineWithFeedback';
-
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -8,7 +5,7 @@ import useTravelBillingFundID from '@hooks/useTravelBillingFundID';
 
 import {getRouteParamForConnection} from '@libs/AccountingUtils';
 import {toggleTravelBillingContinuousReconciliation} from '@libs/actions/TravelBilling';
-import {getCardSettings, getConnectionBankAccountsForReconciliation} from '@libs/CardUtils';
+import {getCardSettings} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getIsTravelBillingEnabled} from '@libs/TravelBillingUtils';
@@ -21,19 +18,32 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type Policy from '@src/types/onyx/Policy';
 import type {ConnectionName} from '@src/types/onyx/Policy';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import TravelBillingReconciliationAccountRow from './TravelBillingReconciliationAccountRow';
 
 type TravelBillingContinuousReconciliationSectionProps = {
     policy: OnyxEntry<Policy>;
     connectionName: ConnectionName;
     isAutoSyncEnabled: boolean;
     isPayableAccountSet: boolean;
+    switchSentryLabel: SentryLabel;
+    reconciliationAccountSentryLabel: SentryLabel;
 };
 
-function TravelBillingContinuousReconciliationSection({policy, connectionName, isAutoSyncEnabled, isPayableAccountSet}: TravelBillingContinuousReconciliationSectionProps) {
+function TravelBillingContinuousReconciliationSection({
+    policy,
+    connectionName,
+    isAutoSyncEnabled,
+    isPayableAccountSet,
+    switchSentryLabel,
+    reconciliationAccountSentryLabel,
+}: TravelBillingContinuousReconciliationSectionProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
@@ -44,11 +54,6 @@ function TravelBillingContinuousReconciliationSection({policy, connectionName, i
     const isTravelBillingEnabled = getIsTravelBillingEnabled(travelSettings);
     const [travelBillingContinuousReconciliation] = useOnyx(`${ONYXKEYS.COLLECTION.TRAVEL_BILLING_USE_CONTINUOUS_RECONCILIATION}${workspaceAccountID}`);
     const [travelBillingContinuousReconciliationPendingAction] = useOnyx(`${ONYXKEYS.COLLECTION.TRAVEL_BILLING_USE_CONTINUOUS_RECONCILIATION_PENDING_ACTION}${workspaceAccountID}`);
-    const [travelBillingContinuousReconciliationConnection] = useOnyx(`${ONYXKEYS.COLLECTION.TRAVEL_BILLING_CONTINUOUS_RECONCILIATION_CONNECTION}${workspaceAccountID}`);
-    const [travelBillingReconciliationBankAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.TRAVEL_BILLING_RECONCILIATION_BANK_ACCOUNT_ID}${workspaceAccountID}`);
-    const travelBillingReconciliationBankAccount = getConnectionBankAccountsForReconciliation(policy?.connections, connectionName).find(
-        (account) => account.id === travelBillingReconciliationBankAccountID,
-    );
 
     const isToggleDisabled = !isPayableAccountSet || !isAutoSyncEnabled;
 
@@ -62,6 +67,19 @@ function TravelBillingContinuousReconciliationSection({policy, connectionName, i
         );
     };
 
+    const toggleContinuousReconciliation = async (isEnabled: boolean) => {
+        const [travelBillingContinuousReconciliationConnection, travelBillingReconciliationBankAccountID] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.TRAVEL_BILLING_CONTINUOUS_RECONCILIATION_CONNECTION}${workspaceAccountID}`,
+            `${ONYXKEYS.COLLECTION.TRAVEL_BILLING_RECONCILIATION_BANK_ACCOUNT_ID}${workspaceAccountID}`,
+        ]);
+
+        if (isEnabled && !travelBillingReconciliationBankAccountID) {
+            navigateToTravelBillingReconciliationAccountSettings();
+            return;
+        }
+        toggleTravelBillingContinuousReconciliation(workspaceAccountID, isEnabled, connectionName, travelBillingContinuousReconciliationConnection);
+    };
+
     if (!isTravelBillingEnabled) {
         return null;
     }
@@ -72,6 +90,7 @@ function TravelBillingContinuousReconciliationSection({policy, connectionName, i
                 title={translate('workspace.accounting.syncTravelBillingSettlements')}
                 isActive={!!travelBillingContinuousReconciliation}
                 switchAccessibilityLabel={translate('workspace.accounting.syncTravelBillingSettlements')}
+                switchSentryLabel={switchSentryLabel}
                 disabled={isToggleDisabled}
                 showLockIcon={isToggleDisabled}
                 disabledText={
@@ -79,24 +98,19 @@ function TravelBillingContinuousReconciliationSection({policy, connectionName, i
                         ? translate('workspace.accounting.syncTravelBillingSettlementsNoAutoSyncTooltip')
                         : translate('workspace.accounting.syncTravelBillingSettlementsNoAccountTooltip')
                 }
-                onToggle={(isEnabled) => {
-                    if (isEnabled && !travelBillingReconciliationBankAccountID) {
-                        navigateToTravelBillingReconciliationAccountSettings();
-                        return;
-                    }
-                    toggleTravelBillingContinuousReconciliation(workspaceAccountID, isEnabled, connectionName, travelBillingContinuousReconciliationConnection);
-                }}
+                onToggle={toggleContinuousReconciliation}
                 pendingAction={travelBillingContinuousReconciliationPendingAction}
                 wrapperStyle={[styles.mv3, styles.ph5]}
             />
             {!!travelBillingContinuousReconciliation && (
-                <OfflineWithFeedback pendingAction={travelBillingContinuousReconciliationPendingAction}>
-                    <MenuItemField
-                        name={translate('workspace.accounting.reconciliationAccount')}
-                        onPress={navigateToTravelBillingReconciliationAccountSettings}
-                        value={travelBillingReconciliationBankAccount?.name}
-                    />
-                </OfflineWithFeedback>
+                <TravelBillingReconciliationAccountRow
+                    workspaceAccountID={workspaceAccountID}
+                    connections={policy?.connections}
+                    connectionName={connectionName}
+                    pendingAction={travelBillingContinuousReconciliationPendingAction}
+                    sentryLabel={reconciliationAccountSentryLabel}
+                    onPress={navigateToTravelBillingReconciliationAccountSettings}
+                />
             )}
         </>
     );

@@ -4,8 +4,8 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import {write} from '@libs/API';
 import type {PayMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {isBillReport} from '@libs/BillUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import isBillReport from '@libs/isBillReport';
 import Log from '@libs/Log';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
@@ -77,7 +77,14 @@ function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCu
         getCurrencyDecimals,
     });
 
-    const optimisticNextStep = buildOptimisticNextStep({report, predictedNextStatus: CONST.REPORT.STATUS_NUM.REIMBURSED, isTrackIntentUser, rules});
+    // A paid report has no next approver, so personalDetailsByLogins isn't needed.
+    const optimisticNextStep = buildOptimisticNextStep({
+        report,
+        predictedNextStatus: CONST.REPORT.STATUS_NUM.REIMBURSED,
+        isTrackIntentUser,
+        rules,
+        personalDetailsByLogins: undefined,
+    });
 
     const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
     const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const;

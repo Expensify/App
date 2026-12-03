@@ -1,11 +1,16 @@
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
+import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
+import reconcileFailureDataWithServerErrors from '@libs/reconcileFailureDataWithServerErrors';
+import {logReceiptRolledBack} from '@libs/telemetry/ReceiptObservability';
 import {trackExpenseApiError} from '@libs/telemetry/trackExpenseCreationError';
 
+import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyOnyxUpdatesFromServer, OnyxUpdateEvent, OnyxUpdatesFromServer, Request} from '@src/types/onyx';
+import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -14,6 +19,8 @@ import type {Merge} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
+import {getResetSignInFlowUpdate, signOutFromOldDot} from './HybridApp';
+import notifySearchOfTransactionWrites from './notifySearchOfTransactionWrites';
 import {getCurrentFlushPromise, isEmpty as isQueuedOnyxUpdatesEmpty, queueOnyxUpdates} from './QueuedOnyxUpdates';
 
 // This key needs to be separate from ONYXKEYS.ONYX_UPDATES_FROM_SERVER so that it can be updated without triggering the callback when the server IDs are updated. If that
@@ -62,6 +69,76 @@ let pusherEventsPromise = Promise.resolve();
 
 let airshipEventsPromise = Promise.resolve();
 
+/**
+ * A clear from the server ends the session, so on HybridApp the sign-in flow restarts, the same as after a client sign-out. Onyx runs a batch's clear first and the
+ * rest of the batch only once the clear succeeds, so the reset joins that batch: it lands whenever the clear does, even if a later write fails, and never when the
+ * clear itself fails, because the old session would still be there to sign OldDot back in with. Returns undefined when there is no clear to handle.
+ */
+function getUpdatesWithSignInFlowReset(updates: AnyOnyxUpdate[] | undefined): AnyOnyxUpdate[] | undefined {
+    // Every Pusher and Airship event passes through here before its handler, and handlers like reconnectApp's never read their data, so it isn't always an array.
+    if (!CONFIG.IS_HYBRID_APP || !Array.isArray(updates) || !updates.some((update) => update.onyxMethod === Onyx.METHOD.CLEAR)) {
+        return undefined;
+    }
+    return [...updates, getResetSignInFlowUpdate()];
+}
+
+/** Pusher and Airship deliver updates as events, and any of them can carry the server's clear */
+function addSignInFlowResetToServerClears<TKey extends OnyxKey>(updates: Array<OnyxUpdateEvent<TKey>>) {
+    let hasServerClear = false;
+    const updatesToApply = updates.map((update) => {
+        const dataWithSignInFlowReset = getUpdatesWithSignInFlowReset(update.data);
+        if (dataWithSignInFlowReset) {
+            hasServerClear = true;
+        }
+        const data: AnyOnyxUpdate[] = dataWithSignInFlowReset ?? update.data;
+        return {eventType: update.eventType, data};
+    });
+    return {updatesToApply, hasServerClear};
+}
+
+/**
+ * Call once the batch carrying the server's clear has settled. The server has already ended the session, so OldDot signs out even when that batch failed.
+ */
+function signOutFromOldDotAfterServerClear(source: string) {
+    Log.info('[HybridApp] The server cleared Onyx. Performing sign-out on OldDot side', false, {source});
+    try {
+        signOutFromOldDot();
+    } catch (error) {
+        Log.alert('[HybridApp] Sign-out on OldDot side failed after the server cleared Onyx', {source, error: error instanceof Error ? error.message : String(error)});
+    }
+}
+
+/** The request's success or failure data for this response, then its finally data. All of it runs after the request, so it is applied together. */
+function getRequestUpdates<TKey extends OnyxKey>(request: Request<TKey>, response: Response<TKey>): Array<OnyxUpdate<TKey>> {
+    const finallyData = request.finallyData ?? [];
+    if (response.jsonCode === CONST.JSON_CODE.SUCCESS) {
+        return [...(request.successData ?? []), ...finallyData];
+    }
+    if (!request.failureData) {
+        return finallyData;
+    }
+
+    // 460 jsonCode in Expensify world means "admin required".
+    // Typically, this would only happen if a user attempts an API command that requires policy admin access when they aren't an admin.
+    // In this case, we don't want to apply failureData because it will likely result in a RedBrickRoad error on a policy field which is not accessible.
+    // Meaning that there's a red dot you can't dismiss.
+    if (response.jsonCode === CONST.JSON_CODE.ADMIN_REQUIRED) {
+        Log.info('[OnyxUpdateManager] Received 460 status code, not applying failure data');
+        return finallyData;
+    }
+
+    trackExpenseApiError({
+        command: request.command,
+        jsonCode: response.jsonCode ?? 0,
+        message: response.message,
+        errorUUID: response.UUID,
+        requestData: request.data,
+    });
+    logReceiptRolledBack({command: request.command, data: request.data, failureData: request.failureData, trigger: 'serverError'});
+
+    return [...reconcileFailureDataWithServerErrors(request.command, request.failureData, response.onyxData), ...finallyData];
+}
+
 function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     request: Request<TKey>,
     response: Response<TKey>,
@@ -71,50 +148,47 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     Log.info('[OnyxUpdateManager] Applying https update', false, {lastUpdateID});
     // For most requests we can immediately update Onyx. For write requests we queue the updates and apply them after the sequential queue has flushed to prevent a replay effect in
     // the UI. See https://github.com/Expensify/App/issues/12775 for more info.
-    const updateHandler: (updates: Array<OnyxUpdate<TKey>>) => Promise<unknown> = shouldQueueUpdates ? queueOnyxUpdates : Onyx.update;
+    const updateHandler: <TUpdateKey extends OnyxKey>(updates: Array<OnyxUpdate<TUpdateKey>>) => Promise<unknown> = shouldQueueUpdates ? queueOnyxUpdates : Onyx.update;
+
+    const finishApplying = () => {
+        Log.info('[OnyxUpdateManager] Done applying HTTPS update', false, {lastUpdateID});
+        return Promise.resolve(response);
+    };
 
     // First apply any onyx data updates that are being sent back from the API. We wait for this to complete and then
     // apply successData or failureData. This ensures that we do not update any pending, loading, or other UI states contained
     // in successData/failureData until after the component has received and API data.
-    const onyxDataUpdatePromise = response.onyxData ? updateHandler(response.onyxData) : Promise.resolve();
+    const onyxDataWithSignInFlowReset = getUpdatesWithSignInFlowReset(response.onyxData);
+    const onyxData: AnyOnyxUpdate[] | undefined = onyxDataWithSignInFlowReset ?? response.onyxData;
+
+    // Search writes its results and its request's data to the same snapshot, so one update renders and stores it once
+    if (request.command === READ_COMMANDS.SEARCH && !onyxDataWithSignInFlowReset && !response.paginationOnyxData) {
+        return updateHandler([...(onyxData ?? []), ...getRequestUpdates(request, response)]).then(finishApplying);
+    }
+
+    const onyxDataUpdatePromise = onyxData ? updateHandler(onyxData) : Promise.resolve();
+
+    if (onyxDataWithSignInFlowReset) {
+        // Queued updates land only when the SequentialQueue flushes, and that flush waits for this request, so returning the flush promise would deadlock.
+        (shouldQueueUpdates ? getCurrentFlushPromise() : onyxDataUpdatePromise)
+            // The failure still reaches whoever applied the batch.
+            .catch(() => {})
+            .then(() => signOutFromOldDotAfterServerClear(request.command));
+    }
 
     return onyxDataUpdatePromise
         .then(() => {
-            // Handle the request's success/failure data (client-side data)
-            if (response.jsonCode === 200 && request.successData) {
-                return updateHandler(request.successData);
-            }
-            if (response.jsonCode !== 200 && request.failureData) {
-                // 460 jsonCode in Expensify world means "admin required".
-                // Typically, this would only happen if a user attempts an API command that requires policy admin access when they aren't an admin.
-                // In this case, we don't want to apply failureData because it will likely result in a RedBrickRoad error on a policy field which is not accessible.
-                // Meaning that there's a red dot you can't dismiss.
-                if (response.jsonCode === CONST.JSON_CODE.ADMIN_REQUIRED) {
-                    Log.info('[OnyxUpdateManager] Received 460 status code, not applying failure data');
-                    return Promise.resolve();
-                }
-
-                trackExpenseApiError({
-                    command: request.command,
-                    jsonCode: response.jsonCode ?? 0,
-                    message: response.message,
-                    requestData: request.data,
-                });
-
-                return updateHandler(request.failureData);
+            // Onyx applies the updates of one batch concurrently, so pages sent together with their items could be written first.
+            if (response.paginationOnyxData) {
+                return updateHandler(response.paginationOnyxData);
             }
             return Promise.resolve();
         })
         .then(() => {
-            if (request.finallyData) {
-                return updateHandler(request.finallyData);
-            }
-            return Promise.resolve();
+            const requestUpdates = getRequestUpdates(request, response);
+            return requestUpdates.length > 0 ? updateHandler(requestUpdates) : Promise.resolve();
         })
-        .then(() => {
-            Log.info('[OnyxUpdateManager] Done applying HTTPS update', false, {lastUpdateID});
-            return Promise.resolve(response);
-        });
+        .then(finishApplying);
 }
 
 function applyPusherOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateEvent<TKey>>, lastUpdateID: number) {
@@ -122,11 +196,15 @@ function applyPusherOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateE
         Log.info('[OnyxUpdateManager] Applying pusher update', false, {lastUpdateID});
     });
 
-    const applyPromise = updates
+    const {updatesToApply, hasServerClear} = addSignInFlowResetToServerClears(updates);
+    const appliedPromise = updatesToApply
         .reduce((promise, update) => promise.then(() => PusherUtils.triggerMultiEventHandler(update.eventType, update.data)), pusherEventsPromise)
         .then(() => {
             Log.info('[OnyxUpdateManager] Done applying Pusher update', false, {lastUpdateID});
+            // Changes made elsewhere (another device, SmartScan, a posted card transaction) reach Search through here or through Airship pushes on native.
+            notifySearchOfTransactionWrites(updates.flatMap((update) => (update.eventType === Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE ? update.data : [])));
         });
+    const applyPromise = hasServerClear ? appliedPromise.finally(() => signOutFromOldDotAfterServerClear(CONST.ONYX_UPDATE_TYPES.PUSHER)) : appliedPromise;
 
     pusherEventsPromise = applyPromise.catch(() => {});
 
@@ -138,11 +216,15 @@ function applyAirshipOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdate
         Log.info('[OnyxUpdateManager] Applying Airship updates', false, {lastUpdateID});
     });
 
-    const applyPromise = updates
-        .reduce((promise, update) => promise.then(() => Onyx.update(update.data as Array<OnyxUpdate<TKey>>)), airshipEventsPromise)
+    const {updatesToApply, hasServerClear} = addSignInFlowResetToServerClears(updates);
+    const appliedPromise = updatesToApply
+        .reduce((promise, update) => promise.then(() => Onyx.update(update.data)), airshipEventsPromise)
         .then(() => {
             Log.info('[OnyxUpdateManager] Done applying Airship updates', false, {lastUpdateID});
+            notifySearchOfTransactionWrites(updates.flatMap((update) => update.data));
         });
+    // A push in the background lets the OS suspend the app once this resolves, so the OldDot sign-out is requested before it does
+    const applyPromise = hasServerClear ? appliedPromise.finally(() => signOutFromOldDotAfterServerClear(CONST.ONYX_UPDATE_TYPES.AIRSHIP)) : appliedPromise;
 
     airshipEventsPromise = applyPromise.catch(() => {});
 
@@ -198,7 +280,8 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
             Log.info('[OnyxUpdateManager] Applying success or failure data from request without onyxData from response');
 
             // We use a spread here instead of delete because we don't want to change the response for other middlewares
-            const {onyxData, ...responseWithoutOnyxData} = response;
+            // The pages describe the skipped onyxData, so writing them without it would mark items as loaded that were never stored.
+            const {onyxData, paginationOnyxData, ...responseWithoutOnyxData} = response;
             return applyHTTPSOnyxUpdates(request, responseWithoutOnyxData, Number(lastUpdateID));
         }
 
@@ -278,7 +361,13 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
         // them in server order instead of rewinding keys the catch-up already moved forward.
         const shouldQueueBehindStagedWrites = isCatchUpRequest && !isQueuedOnyxUpdatesEmpty() && Number(lastUpdateID) >= lastUpdateIDPendingWriteFlush;
         const shouldQueueUpdates = request.data?.apiRequestType === CONST.API_REQUEST_TYPE.WRITE || shouldQueueBehindStagedWrites;
-        const applyPromise = applyHTTPSOnyxUpdates(request, response, Number(lastUpdateID), shouldQueueUpdates);
+        const applyPromise = applyHTTPSOnyxUpdates(request, response, Number(lastUpdateID), shouldQueueUpdates).then((appliedResponse) => {
+            // Reconnects deliver the server changes this client missed, so they tell Search about them like Pusher would.
+            if (isCatchUpRequest || isFullReconnectRequest) {
+                notifySearchOfTransactionWrites(response.onyxData);
+            }
+            return appliedResponse;
+        });
 
         // WRITE requests only stage their updates in memory here — the real Onyx write happens later in
         // QueuedOnyxUpdates.flushQueue(). Gate the watermark on that flush, but detached from the returned promise:
@@ -368,5 +457,7 @@ function doesClientNeedToBeUpdated({previousUpdateID, clientLastUpdateID, update
     return false;
 }
 
-export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getPersistedLastUpdateID, saveUpdateInformation, applyHTTPSOnyxUpdates as INTERNAL_DO_NOT_USE_applyHTTPSOnyxUpdates};
+export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getPersistedLastUpdateID, saveUpdateInformation};
+/** @public Read only through `jest.requireActual` in tests, which knip cannot see. Remove this tag together with the last such call. */
+export {applyHTTPSOnyxUpdates as INTERNAL_DO_NOT_USE_applyHTTPSOnyxUpdates};
 export type {DoesClientNeedToBeUpdatedParams as ManualOnyxUpdateCheckIds};

@@ -136,11 +136,12 @@ jest.mock('@hooks/useReportIsArchived', () => ({
     default: () => mockIsReportArchived,
 }));
 
+const mockDisabledBetas: string[] = [];
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
     default: () => ({
-        isBetaEnabled: () => true,
-        isBetaEnabledOrUnknown: () => true,
+        isBetaEnabled: (beta: string) => !mockDisabledBetas.includes(beta),
+        isBetaEnabledOrUnknown: (beta: string) => !mockDisabledBetas.includes(beta),
     }),
 }));
 
@@ -197,6 +198,7 @@ describe('useSelectedTransactionsActions', () => {
         jest.clearAllMocks();
         await Onyx.clear();
         mockSelectedTransactionIDs.length = 0;
+        mockDisabledBetas.length = 0;
         for (const key of Object.keys(mockSelectedTransactions)) {
             delete mockSelectedTransactions[key];
         }
@@ -295,6 +297,46 @@ describe('useSelectedTransactionsActions', () => {
         editOption?.onSelected?.();
 
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_EDIT_MULTIPLE_TRANSACTIONS_RHP);
+    });
+
+    it('should not check whether the selected expenses can be edited together when the bulk edit beta is disabled', async () => {
+        // Given two selected expenses for a user without the bulk edit beta, who can never see the Edit multiple option
+        const transactionID1 = '123';
+        const transactionID2 = '456';
+        const report = createRandomReport(1, undefined);
+        const reportActions: ReportAction[] = [];
+        const transaction1 = createRandomTransaction(1);
+        transaction1.transactionID = transactionID1;
+        const transaction2 = createRandomTransaction(2);
+        transaction2.transactionID = transactionID2;
+
+        mockSelectedTransactionIDs.push(transactionID1, transactionID2);
+        mockDisabledBetas.push(CONST.BETAS.BULK_EDIT);
+
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID1}`, transaction1);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID2}`, transaction2);
+        });
+
+        const canEditMultipleTransactionsSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditMultipleTransactions');
+
+        // When the actions for the selection are built
+        const {result} = renderHookWithProvider(() =>
+            useSelectedTransactionsActions({
+                report,
+                reportActions,
+                allTransactionsLength: 2,
+                beginExportWithTemplate: mockBeginExportWithTemplate,
+            }),
+        );
+
+        await waitFor(() => {
+            expect(result.current.options.length).toBeGreaterThan(0);
+        });
+
+        // Then the per expense edit checks are skipped, because their result could not change which options are shown
+        expect(canEditMultipleTransactionsSpy).not.toHaveBeenCalled();
+        expect(result.current.options.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.EDIT)).toBeUndefined();
     });
 
     it('should handle basic export when online', async () => {
@@ -1030,7 +1072,17 @@ describe('useSelectedTransactionsActions', () => {
 
         mergeOption?.onSelected?.();
 
-        expect(setupMergeTransactionDataAndNavigate).toHaveBeenCalledWith(transaction.transactionID, [transaction], mockLocalCompare, mockGetCurrencyDecimals, [], false, false, undefined);
+        expect(setupMergeTransactionDataAndNavigate).toHaveBeenCalledWith(
+            transaction.transactionID,
+            [transaction],
+            mockLocalCompare,
+            mockTranslate,
+            mockGetCurrencyDecimals,
+            [],
+            false,
+            false,
+            undefined,
+        );
     });
 
     it('should resolve IOU actions from the Onyx collection when the paginated report actions miss them', async () => {
@@ -1094,6 +1146,7 @@ describe('useSelectedTransactionsActions', () => {
             undefined,
             CURRENT_USER_ACCOUNT_ID,
             expect.anything(),
+            undefined,
         );
     });
 

@@ -40,6 +40,8 @@ const sidePanelState: ReturnType<typeof useSidePanelState> = {
     shouldHideToolTip: false,
     sidePanelOffset: {current: new Animated.Value(0)},
     sidePanelTranslateX: {current: new Animated.Value(0)},
+    sidePanelWidth: 375,
+    sidePanelWidthBounds: {min: 375, max: 375},
 };
 
 function buildAction(overrides: Partial<ReportAction>): ReportAction {
