@@ -3,9 +3,10 @@ import FloatingCameraButton from '@components/FloatingCameraButton';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import useNativeTabBarCreateMenuState from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarCreateMenuState';
 import {setVerticalBarActionItems} from '@libs/Navigation/verticalBarHost';
 
-import NavigationTabBarFloatingActionButton from '@pages/inbox/sidebar/NavigationTabBarFloatingActionButton';
+import FABButtons from '@pages/inbox/sidebar/FABPopoverContent/FABButtons';
 
 import variables from '@styles/variables';
 
@@ -13,15 +14,45 @@ import type {ParamListBase} from '@react-navigation/native';
 import type {NativeStackHeaderItem, NativeStackNavigationProp} from '@react-navigation/native-stack';
 
 import {useNavigation} from '@react-navigation/native';
-import React, {useLayoutEffect} from 'react';
+import React, {useEffectEvent, useLayoutEffect} from 'react';
 import {View} from 'react-native';
+
+import type VerticalBarActionItemsProps from './types';
+
+type VerticalBarCreateButtonProps = {
+    /** Gets the button, which the create menu gives focus back to when it closes */
+    buttonRef: VerticalBarActionItemsProps['createButtonRef'];
+
+    /** Opens the create menu, or closes it while it is open */
+    onPress: () => void;
+};
+
+/**
+ * The create button as an item of the vertical bar. UIKit draws the item outside of the tabs, where the state of the
+ * create menu can't be passed down to it, so the button reads it from where the tab bar keeps it.
+ */
+function VerticalBarCreateButton({buttonRef, onPress}: VerticalBarCreateButtonProps) {
+    const styles = useThemeStyles();
+    const [isCreateMenuActive] = useNativeTabBarCreateMenuState();
+
+    return (
+        <View style={[styles.verticalBarItem, styles.justifyContentCenter]}>
+            <FABButtons
+                isActive={isCreateMenuActive}
+                fabRef={buttonRef}
+                onPress={onPress}
+                fabStyle={styles.verticalBarItemButton}
+            />
+        </View>
+    );
+}
 
 /**
  * The create and scan buttons as bar items of the screen that holds the tabs. On a foldable iPhone UIKit lays the items of
  * a navigation bar out in the vertical bar, next to the status items and the tab bar. The floating buttons would cover
  * the content instead, so this component moves them there while the tab bar is a column.
  */
-function VerticalBarActionItems() {
+function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: VerticalBarActionItemsProps) {
     // This renders inside the tab navigator, so it gets the navigation of the root stack screen that holds the tabs.
     // The bar items go on that screen's native bar, the one UIKit moves into the vertical bar.
     const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
@@ -30,6 +61,9 @@ function VerticalBarActionItems() {
     // UIKit never drops an item, so in a bar too short for all of them it draws the last over the tab bar. The bar of a
     // phone folded in landscape has room for one item above the tab bar. The create button is the one that stays.
     const hasRoomForScanItem = windowHeight >= variables.iosVerticalBarSeveralItemsMinHeight;
+    // The handler gets a new identity on every render. Read through an effect event, a press runs the latest one without
+    // the items being set again, which would make UIKit lay them out again.
+    const pressCreateButton = useEffectEvent(onCreateButtonPress);
 
     useLayoutEffect(() => {
         // The items are the floating buttons themselves, so they look and react to a press as they do over the content.
@@ -37,9 +71,10 @@ function VerticalBarActionItems() {
         const createItem: NativeStackHeaderItem = {
             type: 'custom',
             element: (
-                <View style={styles.verticalBarItem}>
-                    <NavigationTabBarFloatingActionButton fabStyle={styles.verticalBarItemButton} />
-                </View>
+                <VerticalBarCreateButton
+                    buttonRef={createButtonRef}
+                    onPress={() => pressCreateButton()}
+                />
             ),
             hidesSharedBackground: true,
         };
@@ -57,7 +92,7 @@ function VerticalBarActionItems() {
         setVerticalBarActionItems(navigation, hasRoomForScanItem ? [scanItem, createItem] : [createItem]);
         // This unmounts when the tab bar stops being a column or hides, and the floating buttons take over then.
         return () => setVerticalBarActionItems(navigation, undefined);
-    }, [navigation, styles.verticalBarItem, styles.verticalBarItemButton, hasRoomForScanItem]);
+    }, [navigation, createButtonRef, styles.verticalBarItem, styles.verticalBarItemButton, hasRoomForScanItem]);
 
     return null;
 }
