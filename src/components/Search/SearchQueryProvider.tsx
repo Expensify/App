@@ -6,7 +6,7 @@ import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
-import {FlatNavLastItemKeysProvider} from '@libs/Navigation/FlatNav/FlatNavLastItemKeysContext';
+import rememberFlatNavLastItem from '@libs/actions/FlatNavLastItem';
 import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
 
@@ -17,7 +17,7 @@ import {defaultExpensifyCardSelector} from '@src/selectors/Card';
 import type {NavigationState} from '@react-navigation/routers';
 
 import {useNavigation} from '@react-navigation/native';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 
 import type {SearchQueryActionsValue, SearchQueryContextValue} from './types';
 
@@ -84,6 +84,11 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
 
     const [shouldResetSearchQuery, setShouldResetSearchQuery] = useState(false);
 
+    // The key outlives the Search page, so a section left for another tab keeps its search
+    useEffect(() => {
+        rememberFlatNavLastItem(currentSearchKey);
+    }, [currentSearchKey]);
+
     const queryValue: SearchQueryContextValue = {
         currentSearchHash,
         currentSimilarSearchHash,
@@ -102,14 +107,7 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
 
     return (
         <SearchQueryContext value={queryValue}>
-            <SearchQueryActionsContext value={queryActionsValue}>
-                <FlatNavLastItemKeysProvider
-                    accountID={accountID}
-                    currentSearchKey={currentSearchKey}
-                >
-                    {children}
-                </FlatNavLastItemKeysProvider>
-            </SearchQueryActionsContext>
+            <SearchQueryActionsContext value={queryActionsValue}>{children}</SearchQueryActionsContext>
         </SearchQueryContext>
     );
 }

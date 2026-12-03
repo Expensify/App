@@ -122,6 +122,7 @@ import type {ExpensifyCardSettingsBase, NestedExpensifyCardSettings} from './Exp
 import type ExpensifyCardStatement from './ExpensifyCardStatement';
 import type ExportDownload from './ExportDownload';
 import type ExportTemplate from './ExportTemplate';
+import type FlatNavLastItemKeys from './FlatNavLastItemKeys';
 import type FrequentlyUsedEmoji from './FrequentlyUsedEmoji';
 import type FullPolicySnapshot from './FullPolicySnapshot';
 import type {FundList} from './Fund';
@@ -519,6 +520,7 @@ export type {
     DomainSettings,
     SaveSearch,
     SearchFilters,
+    FlatNavLastItemKeys,
     RecentSearchItem,
     SearchContext,
     SearchFooterConversion,

@@ -25,7 +25,6 @@ import type {
     FlatNavCannedSearchItem,
     FlatNavCannedSearchKey,
     FlatNavItem,
-    FlatNavLastItemKeys,
     FlatNavSavedSearchIconName,
     FlatNavSavedSearchItem,
     FlatNavSection,
@@ -204,21 +203,12 @@ function canOpenFlatNavItem(item: FlatNavItem): boolean {
  * The item a section opens when its row is pressed: the one the user last had open in it, or the first one that can be
  * opened when that one is gone or pending delete.
  */
-function getFlatNavSectionDefaultItem(section: FlatNavSection, lastItemKey?: SearchKey): FlatNavItem | undefined {
+function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: SearchKey): FlatNavItem | undefined {
     const lastItem = lastItemKey ? section.items.find((item) => item.key === lastItemKey) : undefined;
     if (lastItem && canOpenFlatNavItem(lastItem)) {
         return lastItem;
     }
     return section.items.find(canOpenFlatNavItem);
-}
-
-/** Records a search as the last one open in its section. Returns the same object when nothing changes, so it can be kept in state. */
-function getUpdatedFlatNavLastItemKeys(lastItemKeys: FlatNavLastItemKeys, searchKey: SearchKey | undefined): FlatNavLastItemKeys {
-    const sectionID = getFlatNavSectionIDForSearchKey(searchKey);
-    if (!sectionID || lastItemKeys[sectionID] === searchKey) {
-        return lastItemKeys;
-    }
-    return {...lastItemKeys, [sectionID]: searchKey};
 }
 
 /**
@@ -316,11 +306,10 @@ export {
     FLAT_NAV_SECTION_DEFINITIONS,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
-    getFlatNavSectionDefaultItem,
+    getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,
-    getUpdatedFlatNavLastItemKeys,
     shouldShowFlatNavSectionSubnav,
 };
 export type {BuildFlatNavSectionsParams};

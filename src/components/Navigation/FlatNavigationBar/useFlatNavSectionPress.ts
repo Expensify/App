@@ -21,16 +21,16 @@ type UseFlatNavSectionPressParams = {
 /** Returns the handler that opens the item a section lands on, on the query the user last left it with. */
 function useFlatNavSectionPress({isSearchSelected, activeItem}: UseFlatNavSectionPressParams) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const {navigateToSection, getSectionRoute, getSectionDefaultItem} = useFlatNavNavigation();
+    const {navigateToItem, getItemRoute, getSectionItemToOpen} = useFlatNavNavigation();
 
     return (section: FlatNavSection) => {
-        const defaultItem = getSectionDefaultItem(section);
-        if (!defaultItem) {
+        const item = getSectionItemToOpen(section);
+        if (!item) {
             return;
         }
 
         // The user is already looking at what the row opens.
-        if (isSearchSelected && activeItem?.itemKey === defaultItem.key) {
+        if (isSearchSelected && activeItem?.itemKey === item.key) {
             return;
         }
 
@@ -38,9 +38,9 @@ function useFlatNavSectionPress({isSearchSelected, activeItem}: UseFlatNavSectio
         interceptAnonymousUser(() => {
             // Only coming from another tab is a tab switch worth timing. Moving between sections is a navigation inside Search.
             if (!isSearchSelected) {
-                startNavigateToReportsTabSpans({opensPreloadedSearch: doesRouteOpenPreloadedSearch(getSectionRoute(section), getIdlePreloadedSearchQuery())});
+                startNavigateToReportsTabSpans({opensPreloadedSearch: doesRouteOpenPreloadedSearch(getItemRoute(item), getIdlePreloadedSearchQuery())});
             }
-            navigateToSection(section);
+            navigateToItem(item);
         }, session);
     };
 }

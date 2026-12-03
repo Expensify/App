@@ -9,12 +9,11 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {CommonActions, TabActions} from '@react-navigation/native';
 
-import type {FlatNavItem, FlatNavSection} from './Navigation/FlatNav/types';
+import type {FlatNavItem} from './Navigation/FlatNav/types';
 import type {SearchKey} from './SearchKeyUtils';
 
 import {setSearchContext} from './actions/Search';
 import FLAT_NAV from './Navigation/FlatNav/FLAT_NAV';
-import {getFlatNavSectionDefaultItem} from './Navigation/FlatNav/FlatNavUtils';
 import Navigation from './Navigation/Navigation';
 import navigationRef from './Navigation/navigationRef';
 import {buildCannedSearchQuery, getValidLastQuery, normalizeDatePresetsInQuery} from './SearchQueryUtils';
@@ -96,12 +95,6 @@ function getFlatNavItemRoute(item: FlatNavItem, searchFilters: OnyxEntry<SearchF
     });
 }
 
-/** Lets a section row be opened in a new browser tab. Undefined when the section has no item that can be opened. */
-function getFlatNavSectionRoute(section: FlatNavSection, searchFilters: OnyxEntry<SearchFilters>, lastItemKey: SearchKey | undefined): Route | undefined {
-    const defaultItem = getFlatNavSectionDefaultItem(section, lastItemKey);
-    return defaultItem ? getFlatNavItemRoute(defaultItem, searchFilters) : undefined;
-}
-
 /** Opens a flat nav item on the query the user last left it with. */
 function navigateToFlatNavItem(item: FlatNavItem, searchFilters: OnyxEntry<SearchFilters>, clearSelectedTransactions: () => void) {
     clearSelectedTransactions();
@@ -109,15 +102,6 @@ function navigateToFlatNavItem(item: FlatNavItem, searchFilters: OnyxEntry<Searc
     Navigation.navigate(getFlatNavItemRoute(item, searchFilters));
 }
 
-/** Opens the item a section lands on. Does nothing when the section has no item that can be opened. */
-function navigateToFlatNavSection(section: FlatNavSection, searchFilters: OnyxEntry<SearchFilters>, lastItemKey: SearchKey | undefined, clearSelectedTransactions: () => void) {
-    const defaultItem = getFlatNavSectionDefaultItem(section, lastItemKey);
-    if (!defaultItem) {
-        return;
-    }
-    navigateToFlatNavItem(defaultItem, searchFilters, clearSelectedTransactions);
-}
-
 export default navigateToCannedSpendSearch;
-export {getCannedSpendSearchRoute, getFlatNavSectionRoute, navigateToFlatNavItem, navigateToFlatNavSection, navigateToSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage};
+export {getCannedSpendSearchRoute, getFlatNavItemRoute, navigateToFlatNavItem, navigateToSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage};
 export type {SpendTabSearchKey};

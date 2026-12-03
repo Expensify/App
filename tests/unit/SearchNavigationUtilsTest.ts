@@ -1,13 +1,12 @@
 import {setSearchContext} from '@libs/actions/Search';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
-import type {FlatNavCannedSearchItem, FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
+import type {FlatNavCannedSearchItem, FlatNavSavedSearchItem} from '@libs/Navigation/FlatNav/types';
 import Navigation from '@libs/Navigation/Navigation';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
 import navigateToCannedSpendSearch, {
-    getFlatNavSectionRoute,
+    getFlatNavItemRoute,
     navigateToFlatNavItem,
-    navigateToFlatNavSection,
     navigateToSearch,
     navigateToSpendTab,
     showSpendTabSearchOnMountedSearchPage,
@@ -249,81 +248,20 @@ describe('SearchNavigationUtils', () => {
         });
     });
 
-    describe('navigateToFlatNavSection', () => {
-        it('should open the first item that can be opened', () => {
-            // Given a Saved section whose first saved search is pending delete
-            const section: FlatNavSection = {
-                id: FLAT_NAV.SECTION.SAVED,
-                translationPath: 'search.savedSearchesMenuItemTitle',
-                iconName: 'Bookmark',
-                items: [createSavedSearchItem({savedSearchID: '1', key: savedSearchIDToSearchKey('1'), isDisabled: true}), createSavedSearchItem()],
-            };
-
-            // When we navigate to the section
-            navigateToFlatNavSection(section, undefined, undefined, clearSelectedTransactions);
-
-            // Then the second saved search opens
-            expect(Navigation.navigate).toHaveBeenCalledTimes(1);
-            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: SAVED_QUERY, name: 'Coffee', searchKey: SAVED_SEARCH_KEY}));
-        });
-
-        it('should open the item the user last had open in the section', () => {
-            // Given a Saved section where the user last had the second saved search open
-            const section: FlatNavSection = {
-                id: FLAT_NAV.SECTION.SAVED,
-                translationPath: 'search.savedSearchesMenuItemTitle',
-                iconName: 'Bookmark',
-                items: [createSavedSearchItem({savedSearchID: '1', key: savedSearchIDToSearchKey('1'), name: 'Lunch'}), createSavedSearchItem()],
-            };
-
-            // When we navigate to the section
-            navigateToFlatNavSection(section, undefined, SAVED_SEARCH_KEY, clearSelectedTransactions);
-
-            // Then the user lands back on that saved search instead of the first one
-            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: SAVED_QUERY, name: 'Coffee', searchKey: SAVED_SEARCH_KEY}));
-        });
-
-        it('should do nothing when the section has no item', () => {
-            // Given an empty section
-            const section: FlatNavSection = {id: FLAT_NAV.SECTION.EXPENSES, translationPath: 'search.tabs.expenses', iconName: 'ReceiptMultiple', items: []};
-
-            // When we navigate to it
-            navigateToFlatNavSection(section, undefined, undefined, clearSelectedTransactions);
-
-            // Then navigation is aborted because the section has no item to open
-            expect(Navigation.navigate).not.toHaveBeenCalled();
-            expect(clearSelectedTransactions).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('getFlatNavSectionRoute', () => {
-        it('should give the route the section row opens, so the row links to the same search it navigates to', () => {
-            // Given a Saved section whose first saved search is pending delete, and a last query left on the second
+    describe('getFlatNavItemRoute', () => {
+        it('should give the route the item opens, so a row links to the same search it navigates to', () => {
+            // Given a saved search the user last left on another query
             const lastQuery = 'type:expense merchant:Starbucks category:Coffee';
             const searchFilters: SearchFilters = {[SAVED_SEARCH_KEY]: {query: lastQuery, timestamp: FILTER_TIMESTAMP}};
-            const section: FlatNavSection = {
-                id: FLAT_NAV.SECTION.SAVED,
-                translationPath: 'search.savedSearchesMenuItemTitle',
-                iconName: 'Bookmark',
-                items: [createSavedSearchItem({savedSearchID: '1', key: savedSearchIDToSearchKey('1'), isDisabled: true}), createSavedSearchItem()],
-            };
+            const item = createSavedSearchItem();
 
             // When the row asks for its link and is then pressed
-            const route = getFlatNavSectionRoute(section, searchFilters, undefined);
-            navigateToFlatNavSection(section, searchFilters, undefined, clearSelectedTransactions);
+            const route = getFlatNavItemRoute(item, searchFilters);
+            navigateToFlatNavItem(item, searchFilters, clearSelectedTransactions);
 
-            // Then the link is the route the press opens: the first item that can be opened, on its last query
+            // Then the link is the route the press opens: the saved search on its last query
             expect(route).toBe(ROUTES.SEARCH_ROOT.getRoute({query: lastQuery, name: 'Coffee', searchKey: SAVED_SEARCH_KEY}));
             expect(Navigation.navigate).toHaveBeenCalledWith(route);
-        });
-
-        it('should give no route when the section has no item', () => {
-            // Given an empty section
-            const section: FlatNavSection = {id: FLAT_NAV.SECTION.EXPENSES, translationPath: 'search.tabs.expenses', iconName: 'ReceiptMultiple', items: []};
-
-            // When we ask for its route
-            // Then there is none, so the row is not a link to nowhere
-            expect(getFlatNavSectionRoute(section, undefined, undefined)).toBeUndefined();
         });
     });
 

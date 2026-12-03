@@ -3,8 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
 import SearchQueryProvider from '@components/Search/SearchQueryProvider';
 
-import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
-import {useFlatNavLastItemKeys} from '@libs/Navigation/FlatNav/FlatNavLastItemKeysContext';
+import rememberFlatNavLastItem from '@libs/actions/FlatNavLastItem';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
@@ -64,6 +63,7 @@ jest.mock('@hooks/useOnyx', () => ({
 jest.mock('@hooks/useCardFeedsForDisplay', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useLoadSearchCategoryData', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useShouldReturnTripRooms', () => ({__esModule: true, default: () => false}));
+jest.mock('@libs/actions/FlatNavLastItem', () => ({__esModule: true, default: jest.fn()}));
 
 function setSearchRoute(q?: string, rawQuery?: string, searchKey?: string) {
     mockFocusedScreen = q === undefined ? undefined : {name: SCREENS.SEARCH.ROOT, params: {q, rawQuery, searchKey}};
@@ -209,12 +209,13 @@ describe('SearchQueryProvider flat nav sections', () => {
         mockRootState = undefined;
     });
 
-    it('should give the flat nav the search each section was left on, after Search is left for another tab', () => {
+    it('should record each search the user opens for the flat nav, and keep it after Search is left for another tab', () => {
         // Given the user opened Needs approval, then Export
+        jest.mocked(rememberFlatNavLastItem).mockClear();
         const suggestedSearches = getSuggestedSearches(mockAccountID);
         const {APPROVE, EXPORT} = CONST.SEARCH.SEARCH_KEYS;
         setSearchRoute(suggestedSearches[APPROVE].searchQuery, undefined, APPROVE);
-        const {result, rerender} = renderHook(() => useFlatNavLastItemKeys(), {wrapper: SearchQueryProvider});
+        const {rerender} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
         setSearchRoute(suggestedSearches[EXPORT].searchQuery, undefined, EXPORT);
         rerender({});
 
@@ -222,7 +223,7 @@ describe('SearchQueryProvider flat nav sections', () => {
         setSearchRoute();
         rerender({});
 
-        // Then Reports and Accounting each keep their search, so their rows reopen it
-        expect(result.current).toEqual({[FLAT_NAV.SECTION.REPORTS]: APPROVE, [FLAT_NAV.SECTION.ACCOUNTING]: EXPORT});
+        // Then both searches were recorded once and leaving Search records nothing, so Reports and Accounting each keep theirs
+        expect(jest.mocked(rememberFlatNavLastItem).mock.calls).toEqual([[APPROVE], [EXPORT]]);
     });
 });
