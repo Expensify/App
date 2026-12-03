@@ -7,6 +7,7 @@ import ReceiptStorage from '@libs/ReceiptStorage';
 import registerReportActionsPagination from '@libs/registerReportActionsPagination';
 
 import {setDeviceID} from '@userActions/Device';
+import {restoreHomeTodoReview} from '@userActions/HomeTodoReview';
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 import {clearActiveTransactionIDs} from '@userActions/TransactionThreadNavigation';
 
@@ -89,6 +90,7 @@ export default function () {
             ONYXKEYS.RAM_ONLY_UPDATE_REQUIRED,
             ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS,
             ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS,
+            ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW,
             ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES,
             ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS,
             ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN,
@@ -144,6 +146,8 @@ export default function () {
     // reloads: no mounted screen can refresh or release it, and an expense opened straight from a deeplink would
     // pick it up and page through whatever the user last saw. Drop it before anything can read it.
     clearActiveTransactionIDs();
+
+    restoreHomeTodoReview();
 
     // Register the commands after Onyx is initialized so every JS runtime can process paginated
     // responses. Initial snapshots remain asynchronous and gate only pagination, not app startup.

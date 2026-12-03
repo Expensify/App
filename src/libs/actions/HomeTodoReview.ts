@@ -1,3 +1,5 @@
+import {getSavedHomeTodoReview, saveHomeTodoReview} from '@libs/HomeTodoReviewSessionStorage';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {HomeTodoSearchKey} from '@src/types/onyx';
 
@@ -10,11 +12,23 @@ import Onyx from 'react-native-onyx';
  */
 
 function startHomeTodoReview(searchKey: HomeTodoSearchKey, reportIDs: string[]) {
-    return Onyx.set(ONYXKEYS.HOME_TODO_REVIEW, {searchKey, reportIDs});
+    const homeTodoReview = {searchKey, reportIDs};
+    saveHomeTodoReview(homeTodoReview);
+    return Onyx.set(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW, homeTodoReview);
 }
 
 function clearHomeTodoReview() {
-    return Onyx.set(ONYXKEYS.HOME_TODO_REVIEW, null);
+    saveHomeTodoReview(null);
+    return Onyx.set(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW, null);
 }
 
-export {startHomeTodoReview, clearHomeTodoReview};
+/** Brings back the review the tab had before a page refresh */
+function restoreHomeTodoReview() {
+    const savedHomeTodoReview = getSavedHomeTodoReview();
+    if (!savedHomeTodoReview) {
+        return;
+    }
+    Onyx.set(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW, savedHomeTodoReview);
+}
+
+export {startHomeTodoReview, clearHomeTodoReview, restoreHomeTodoReview};
