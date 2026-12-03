@@ -261,6 +261,14 @@ import {
 // ReportNameUtils imports helper functions from ReportUtils, and ReportUtils imports name generation functions from ReportNameUtils.
 // eslint-disable-next-line import/no-cycle
 import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportName} from './ReportNameUtils';
+import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
+import {
+    isInvoiceReport as isInvoiceReportState,
+    isIOUReport as isIOUReportState,
+    isOpenExpenseReport as isOpenExpenseReportState,
+    isProcessingReport as isProcessingReportState,
+    isSettled as isSettledState,
+} from './ReportTypeAndStatus';
 import {isTaskCompleted} from './TaskUtils';
 import {
     allHavePendingRTERViolation,
@@ -1492,7 +1500,7 @@ function isChatReport(report: OnyxEntry<Report>): boolean {
 }
 
 function isInvoiceReport(report: OnyxInputOrEntry<Report>): boolean {
-    return report?.type === CONST.REPORT.TYPE.INVOICE;
+    return isInvoiceReportState(report);
 }
 
 function isFinancialReportsForBusinesses(report: OnyxEntry<Report>): boolean {
@@ -1520,7 +1528,7 @@ function isExpenseOrBillReport(report: OnyxInputOrEntry<Report>): boolean {
  */
 function isIOUReport(reportOrID: OnyxInputOrEntry<Report> | string): boolean {
     const report = typeof reportOrID === 'string' ? (getReport(reportOrID, deprecatedAllReports) ?? null) : reportOrID;
-    return report?.type === CONST.REPORT.TYPE.IOU;
+    return isIOUReportState(report);
 }
 
 /**
@@ -1595,7 +1603,7 @@ function isCompletedTaskReport(report: OnyxEntry<Report>): boolean {
  */
 // TODO: currentUserAccountID will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
 function isReportManager(report: OnyxEntry<Report>, currentUserAccountID?: number): boolean {
-    return !!(report && report.managerID === (currentUserAccountID ?? deprecatedCurrentUserAccountID));
+    return isReportManagerState(report, currentUserAccountID ?? deprecatedCurrentUserAccountID);
 }
 
 /**
@@ -1619,7 +1627,7 @@ function isReportManuallyReimbursed(report: OnyxEntry<Report>): boolean {
  * Checks if the supplied report is an expense report in Open state and status.
  */
 function isOpenExpenseReport(report: OnyxInputOrEntry<Report>): boolean {
-    return isExpenseReport(report) && report?.stateNum === CONST.REPORT.STATE_NUM.OPEN && report?.statusNum === CONST.REPORT.STATUS_NUM.OPEN;
+    return isOpenExpenseReportState(report);
 }
 
 /**
@@ -1657,21 +1665,7 @@ function isSettled(reportOrID: OnyxInputOrEntry<Report> | string | undefined, re
         return false;
     }
     const report = typeof reportOrID === 'string' ? (getReport(reportOrID, reports ?? deprecatedAllReports) ?? null) : reportOrID;
-    if (!report) {
-        return false;
-    }
-
-    if (isEmptyObject(report)) {
-        return false;
-    }
-
-    // In case the payment is scheduled and we are waiting for the payee to set up their wallet,
-    // consider the report as paid as well.
-    if (report.isWaitingOnBankAccount && report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return false;
-    }
-
-    return report?.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
+    return isSettledState(report);
 }
 
 /**
@@ -1679,7 +1673,7 @@ function isSettled(reportOrID: OnyxInputOrEntry<Report> | string | undefined, re
  */
 // TODO: currentUserAccountID will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
 function isCurrentUserSubmitter(report: OnyxEntry<Report>, currentUserAccountID?: number): boolean {
-    return !!report && report.ownerAccountID === (currentUserAccountID ?? deprecatedCurrentUserAccountID);
+    return isCurrentUserSubmitterState(report, currentUserAccountID ?? deprecatedCurrentUserAccountID);
 }
 
 /**
@@ -2115,7 +2109,7 @@ function shouldEnableNegative(report: OnyxEntry<Report>, policy?: OnyxEntry<Poli
  * Returns true if report is still being processed
  */
 function isProcessingReport(report: OnyxEntry<Report>): boolean {
-    return report?.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && report?.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED;
+    return isProcessingReportState(report);
 }
 
 function isOpenReport(report: OnyxEntry<Report>): boolean {
@@ -6874,8 +6868,8 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 );
             }
 
-            // Check the cheaper condition first
-            if ((isOwner || isAdmin || isManager) && isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, moneyRequestReportNameValuePair)) {
+            // The report is outstanding at this point, because the isReportOutstanding check at the top of this callback returns false otherwise
+            if (isOwner || isAdmin || isManager) {
                 return true;
             }
 
@@ -11800,18 +11794,21 @@ function shouldBlockSubmitDueToPreventSelfApproval(
     }
 
     const reportOwnerLogin = reportOwnerPersonalDetails?.login;
-    const reportOwnerPersonalDetailsByLogin: PersonalDetailsByLogin = reportOwnerLogin && reportOwnerPersonalDetails ? {[reportOwnerLogin]: reportOwnerPersonalDetails} : {};
-    const nextApproverAccountID = getNextApproverAccountID(report, rules, reportOwnerPersonalDetailsByLogin);
-    const isSubmitterSameAsNextApprover = nextApproverAccountID === report?.ownerAccountID;
+
+    // getNextApproverAccountID scans the approval rules, so it runs only when the checks before it have not decided the result
+    const isSubmitterSameAsNextApprover = () => {
+        const reportOwnerPersonalDetailsByLogin: PersonalDetailsByLogin = reportOwnerLogin && reportOwnerPersonalDetails ? {[reportOwnerLogin]: reportOwnerPersonalDetails} : {};
+        return getNextApproverAccountID(report, rules, reportOwnerPersonalDetailsByLogin) === report?.ownerAccountID;
+    };
 
     if (isOpenExpenseReport(report)) {
         // An open report hasn't been routed to anybody yet, so what matters is who it is about to be submitted to.
         // getNextApproverAccountID answers "who approves after me", which points at somebody else whenever the
         // submitter is the first of several approvers, so it can't detect self-submission on its own.
-        return isSubmittingToSelf(policy, report, reportOwnerLogin, rules) || isSubmitterSameAsNextApprover;
+        return isSubmittingToSelf(policy, report, reportOwnerLogin, rules) || isSubmitterSameAsNextApprover();
     }
 
-    return isProcessingReport(report) && (report?.managerID === report?.ownerAccountID || isSubmitterSameAsNextApprover);
+    return isProcessingReport(report) && (report?.managerID === report?.ownerAccountID || isSubmitterSameAsNextApprover());
 }
 
 /**
@@ -12171,11 +12168,13 @@ function reasonForReportToBeInOptionList({
 
     // All unread chats (even archived ones) in GSD mode will be shown. This is because GSD mode is specifically for focusing the user on the most relevant chats, primarily, the unread ones
     if (isInFocusMode) {
+        // Muted reports are never shown as unread, so they skip the transaction thread lookup and isUnread, which can read the report's actions
+        if (getReportNotificationPreference(report) === CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE) {
+            return null;
+        }
         const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, currentReportActions);
         const oneTransactionThreadReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionThreadReportID}`];
-        return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) && getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE
-            ? CONST.REPORT_IN_LHN_REASONS.IS_UNREAD
-            : null;
+        return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) ? CONST.REPORT_IN_LHN_REASONS.IS_UNREAD : null;
     }
 
     // Archived reports should always be shown when in default (most recent) mode. This is because you should still be able to access and search for the chats to find them.
@@ -16172,7 +16171,7 @@ function isWorkspaceMemberLeavingWorkspaceRoom(report: OnyxEntry<Report>, isPoli
  * calling `disabledOptions.some(...)`, which would return false for those fields and hide them.
  */
 function hasEnabledListValue(reportField: PolicyReportField): boolean {
-    return reportField.values.some((_, index) => !reportField.disabledOptions.at(index));
+    return reportField.values.some((_, index) => !reportField.disabledOptions?.at(index));
 }
 
 function shouldHideSingleReportField(reportField: PolicyReportField) {
@@ -16819,6 +16818,7 @@ export {
     isPolicyExpenseChat,
     isProcessingReport,
     isOpenReport,
+    isOpenOrProcessingReport,
     isReportEligibleForViolationFix,
     getSubmitterUnfixableViolationNames,
     isAwaitingFirstLevelApproval,

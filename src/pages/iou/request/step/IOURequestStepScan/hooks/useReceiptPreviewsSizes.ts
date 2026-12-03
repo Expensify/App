@@ -14,6 +14,7 @@ function useReceiptPreviewsSizes(isInLandscapeMode: boolean) {
 
         const submitButtonHeight = styles.singleAvatarXLarge.height;
         const tabSelectorButtonHeight = variables.tabSelectorButtonHeight + styles.pb4.paddingBottom;
+        // A zero window size makes this negative, and a negative initialNumToRender crashes VirtualizedList.
         const initialReceiptsAmount = Math.max(0, (windowHeight - submitButtonHeight - tabSelectorButtonHeight - contentHeaderHeight) / previewItemSize);
 
         return {
@@ -24,6 +25,7 @@ function useReceiptPreviewsSizes(isInLandscapeMode: boolean) {
     }
 
     const previewItemSize = styles.receiptPlaceholder.width + styles.receiptPlaceholder.marginRight;
+    // A zero window size makes this negative, and a negative initialNumToRender crashes VirtualizedList.
     const initialReceiptsAmount = Math.max(0, (windowWidth - styles.ph4.paddingHorizontal * 2 - styles.singleAvatarXLarge.width) / previewItemSize);
 
     return {
