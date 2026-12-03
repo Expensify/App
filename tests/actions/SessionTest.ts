@@ -1242,6 +1242,24 @@ describe('Session', () => {
             expect(redirectToSignInSpy).toHaveBeenCalled();
         });
 
+        test('drops a half-finished two-factor sign-in', async () => {
+            // Given a user who entered the magic code and is waiting on the two-factor step, so there is a validate code but no token yet
+            await Onyx.set(ONYXKEYS.CREDENTIALS, {login: 'user@example.com', validateCode: '123456'});
+            await Onyx.set(ONYXKEYS.ACCOUNT, {requiresTwoFactorAuth: true});
+            await waitForBatchedUpdates();
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When switching into QA from the test tools on the sign-in page
+            await SessionUtil.signOutForServerSwitch(undefined, CONST.SERVER.PRODUCTION, jest.fn());
+            await waitForBatchedUpdates();
+
+            // Then the sign-in starts over, because the clear keeps a half-finished sign-in for a page refresh, and the
+            // validate code belongs to the server being left, so the next two-factor submit would fail on QA
+            expect(makeRequestSpy).not.toHaveBeenCalled();
+            expect(await getOnyxValue(ONYXKEYS.CREDENTIALS)).toBeUndefined();
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.requiresTwoFactorAuth).toBeUndefined();
+        });
+
         test('still switches the server when LogOut fails', async () => {
             // Given a signed-in user whose LogOut can't reach the server being left, as when it is down or the user is offline
             await TestHelper.signInWithTestUser();
@@ -1292,26 +1310,33 @@ describe('Session', () => {
         });
 
         test('on HybridApp, signs OldDot out once LogOut has its answer and before the server switches', async () => {
-            // Given a signed-in user on HybridApp
+            // Given a signed-in user on HybridApp, and a LogOut that hasn't answered yet
             await TestHelper.signInWithTestUser();
             jest.replaceProperty(CONFIG, 'IS_HYBRID_APP', true);
             const startSignOutSpy = jest.spyOn(HybridAppModule, 'startSignOut').mockImplementation(() => {});
             const signOutFromOldDotSpy = jest.spyOn(HybridAppModule, 'signOutFromOldDot').mockImplementation(() => {});
-            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            const logOutResponse = Promise.withResolvers<undefined>();
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockReturnValue(logOutResponse.promise);
             jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
             const switchServer = jest.fn();
 
             // When switching from staging into QA
-            await SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), CONST.SERVER.STAGING, switchServer);
+            const switchPromise = SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), CONST.SERVER.STAGING, switchServer);
+            await waitForBatchedUpdates();
 
-            // Then OldDot is signed out after LogOut answers but before the server switches, so it leaves the old server
-            const startSignOutOrder = startSignOutSpy.mock.invocationCallOrder.at(0) ?? 0;
-            const logOutOrder = makeRequestSpy.mock.invocationCallOrder.at(0) ?? 0;
-            const signOutFromOldDotOrder = signOutFromOldDotSpy.mock.invocationCallOrder.at(0) ?? 0;
-            expect(startSignOutOrder).toBeGreaterThan(0);
-            expect(startSignOutOrder).toBeLessThan(logOutOrder);
-            expect(logOutOrder).toBeLessThan(signOutFromOldDotOrder);
-            expect(signOutFromOldDotOrder).toBeLessThan(switchServer.mock.invocationCallOrder.at(0) ?? 0);
+            // Then OldDot stays signed in and the server stays put while LogOut is in flight, so the old server can still end the session
+            expect(startSignOutSpy).toHaveBeenCalled();
+            expect(makeRequestSpy).toHaveBeenCalled();
+            expect(signOutFromOldDotSpy).not.toHaveBeenCalled();
+            expect(switchServer).not.toHaveBeenCalled();
+
+            // When LogOut answers
+            logOutResponse.resolve(undefined);
+            await switchPromise;
+
+            // Then OldDot is signed out before the server switches, so it leaves the old server
+            expect(signOutFromOldDotSpy).toHaveBeenCalled();
+            expect(signOutFromOldDotSpy.mock.invocationCallOrder.at(0)).toBeLessThan(switchServer.mock.invocationCallOrder.at(0) ?? 0);
         });
     });
     describe('toggleTwoFactorAuth', () => {

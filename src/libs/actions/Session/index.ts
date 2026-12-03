@@ -442,8 +442,8 @@ function openOldDotSignOut(clearPromise: Promise<void>) {
     asyncOpenURL(clearPromise, `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${CONST.OLDDOT_URLS.SIGN_OUT}`, true, true);
 }
 
-/** Runs once LogOut has its answer: HybridApp signs out of OldDot too, and Fraud Protection learns that a support session ended */
-function finishLogOut(session: OnyxEntry<Session>, shouldSignOutFromOldDot = true) {
+/** Runs at the end of every sign-out, whether or not LogOut was sent: HybridApp signs out of OldDot too, and Fraud Protection learns that a support session ended */
+function finishSignOut(session: OnyxEntry<Session>, shouldSignOutFromOldDot = true) {
     if (CONFIG.IS_HYBRID_APP && shouldSignOutFromOldDot) {
         HybridAppModule.signOutFromOldDot();
     }
@@ -569,7 +569,7 @@ function signOutAndRedirectToSignIn(session: OnyxEntry<Session>, options: SignOu
     // Wait for signOut (if called), then redirect and update Onyx.
     return signOutPromise
         .then((response) => {
-            finishLogOut(session, shouldSignOutFromOldDot);
+            finishSignOut(session, shouldSignOutFromOldDot);
             if (shouldOpenOldDotSignOut(response)) {
                 openOldDotSignOut(
                     redirectToSignIn(signOutReason).then(() => {
@@ -646,8 +646,9 @@ function signOutAndRedirectToSignIn(session: OnyxEntry<Session>, options: SignOu
  * Signs out because the app is moving into or out of QA, whose database doesn't know the other servers' accounts.
  * Unlike `signOutAndRedirectToSignIn`, it never restores a stashed session or keeps an anonymous one, because those
  * belong to the server being left too.
+ * @param onLogOutSettled runs once LogOut has its answer, even a failed one, and before the redirect clears Onyx, which only keeps the active server that's stored by then
  */
-function signOutForServerSwitch(session: OnyxEntry<Session>, serverBeingLeft: Server, onLogOutDone: () => void): Promise<void> {
+function signOutForServerSwitch(session: OnyxEntry<Session>, serverBeingLeft: Server, onLogOutSettled: () => void): Promise<void> {
     hideContextMenu(false);
 
     if (CONFIG.IS_HYBRID_APP) {
@@ -667,19 +668,18 @@ function signOutForServerSwitch(session: OnyxEntry<Session>, serverBeingLeft: Se
                       throw error;
                   }
 
-                  // Any other failure, like the server being down or no connection, would otherwise leave the user on a
-                  // server their session doesn't work on, with no way out for a tester who can't clear the app's data
+                  // Stopping here would leave the user signed in to a server their session doesn't work on, with no way out for a tester who can't clear the app's data
                   Log.hmmm('[signOutForServerSwitch] LogOut failed, switching the server anyway', {error});
               },
           )
         : Promise.resolve();
 
     return signOutPromise.then((response) => {
-        finishLogOut(session);
-        onLogOutDone();
+        finishSignOut(session);
+        onLogOutSettled();
 
         // The clear drops the stashed session too, so nothing from the server being left is restored
-        const redirectPromise = redirectToSignIn(CONST.SIGN_OUT_REASON.SERVER_SWITCH);
+        const redirectPromise = redirectToSignIn(CONST.SIGN_OUT_REASON.SERVER_SWITCH).then(clearSignInData);
         if (shouldOpenOldDotSignOut(response)) {
             openOldDotSignOut(redirectPromise);
         } else {

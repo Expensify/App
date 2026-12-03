@@ -9,7 +9,6 @@ import Text from '@components/Text';
 
 import useActiveServer from '@hooks/useActiveServer';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {Server} from '@libs/ApiUtils';
@@ -23,6 +22,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 type ServerListItem = ListItem & {keyForList: Server};
 
@@ -35,8 +35,6 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {activeServer, isPinnedByEnvironment, isStagingIgnored, isQASelectable} = useActiveServer();
-
-    const [session] = useOnyx(ONYXKEYS.SESSION);
 
     // The resolved server arrives a tick after mount, so it cannot seed this state
     const [pickedServer, setPickedServer] = useState<Server>();
@@ -57,7 +55,9 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
 
     const goBack = () => Navigation.goBack(backToRoute, {compareParams: false});
 
-    const saveAndGoBack = () => {
+    const saveAndGoBack = async () => {
+        // The session is only needed on Save, so read it once here instead of subscribing to every session update
+        const session = await Onyx.get(ONYXKEYS.SESSION);
         setActiveServer(selectedServer, activeServer, session);
         goBack();
     };

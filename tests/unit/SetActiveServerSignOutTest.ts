@@ -72,7 +72,7 @@ describe('setActiveServer', () => {
 
         // Then production stays and the cancelled switch is logged
         expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.PRODUCTION);
-        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('was not switched'), expect.anything());
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('did not finish'), expect.anything());
     });
 
     describe('in HybridApp', () => {

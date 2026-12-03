@@ -1056,7 +1056,7 @@ function setActiveServer(server: Server, currentServer: Server, session: OnyxEnt
 
     // The server is stored after LogOut answers, so a cancelled SAML sign-out keeps the old one
     signOutForServerSwitch(session, currentServer, () => storeActiveServer(server)).catch((error: unknown) => {
-        Log.warn('[setActiveServer] The server was not switched because the sign-out failed', {error});
+        Log.warn('[setActiveServer] The server switch did not finish', {error});
     });
 }
 

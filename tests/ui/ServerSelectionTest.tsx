@@ -23,12 +23,13 @@ import SCREENS from '@src/SCREENS';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 // jest.mock factories cannot close over non-`mock`-prefixed module scope
 const mockQAServer = CONST.SERVER.QA;
-const mockSessionKey = ONYXKEYS.SESSION;
 const mockSession = {authToken: 'authToken', email: 'tester@example.com', accountID: 1};
 let mockActiveServer: ValueOf<typeof CONST.SERVER> = CONST.SERVER.PRODUCTION;
 let mockIsPinnedByEnvironment = false;
@@ -53,10 +54,7 @@ jest.mock('@libs/ApiUtils', () => ({
 
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
-    default: (key: string, options?: {selector?: (value: unknown) => unknown}) => {
-        const value = key === mockSessionKey ? mockSession : undefined;
-        return [value && options?.selector ? options.selector(value) : value, {status: 'loaded'}];
-    },
+    default: () => [undefined, {status: 'loaded'}],
 }));
 
 jest.mock('@libs/CloudflareAccess/Config', () => ({isQAAuthConfigured: jest.fn()}));
@@ -158,6 +156,8 @@ const mockReloadedServerPageState = (backTo: string) => {
 };
 
 describe('Server selection', () => {
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
     beforeEach(() => {
         mockActiveServer = CONST.SERVER.PRODUCTION;
         mockIsPinnedByEnvironment = false;
@@ -165,6 +165,8 @@ describe('Server selection', () => {
         mockIsQASelectable = true;
         jest.clearAllMocks();
         jest.mocked(isQAAuthConfigured).mockReturnValue(false);
+        // The selector reads the session on Save, so it has to be in Onyx rather than only in the useOnyx mock
+        Onyx.set(ONYXKEYS.SESSION, mockSession);
     });
 
     describe('the server row in the test tools', () => {
@@ -214,10 +216,11 @@ describe('Server selection', () => {
             expect(getConfirmButtonOptions().isDisabled).toBe(false);
         });
 
-        it('stores the picked server on Save and leaves the page, so the pick does not need a second press to dismiss', () => {
+        it('stores the picked server on Save and leaves the page, so the pick does not need a second press to dismiss', async () => {
             render(<ServerSelector />);
             act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.STAGING}));
             pressSave();
+            await waitForBatchedUpdatesWithAct();
 
             expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.STAGING, CONST.SERVER.PRODUCTION, mockSession);
             expect(Navigation.goBack).toHaveBeenCalledWith(undefined, {compareParams: false});
@@ -271,7 +274,7 @@ describe('Server selection', () => {
             expect(getListedServers()).toEqual([CONST.SERVER.PRODUCTION, CONST.SERVER.STAGING]);
         });
 
-        it('drops staging where a stored staging is ignored, and still commits QA, which is not', () => {
+        it('drops staging where a stored staging is ignored, and still commits QA, which is not', async () => {
             mockIsStagingIgnored = true;
             jest.mocked(isQAAuthConfigured).mockReturnValue(true);
             render(<ServerSelector />);
@@ -280,6 +283,7 @@ describe('Server selection', () => {
 
             act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.QA}));
             pressSave();
+            await waitForBatchedUpdatesWithAct();
 
             expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, mockSession);
         });

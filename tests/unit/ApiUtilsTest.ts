@@ -281,26 +281,14 @@ describe('ApiUtils', () => {
     });
 
     describe('doServersShareDatabase', () => {
-        it('shares the database between production and staging', () => {
-            // Given production and staging
-            // When checking whether they share a database
-            // Then they do
-            expect(ApiUtils.doServersShareDatabase(CONST.SERVER.PRODUCTION, CONST.SERVER.STAGING)).toBe(true);
-        });
-
-        it('does not share the database between QA and another server', () => {
-            // Given QA and another server
-            // When checking whether they share a database, in either order
-            // Then they don't
-            expect(ApiUtils.doServersShareDatabase(CONST.SERVER.PRODUCTION, CONST.SERVER.QA)).toBe(false);
-            expect(ApiUtils.doServersShareDatabase(CONST.SERVER.QA, CONST.SERVER.STAGING)).toBe(false);
-        });
-
-        it('shares the database of a server with itself', () => {
-            // Given QA on both sides
-            // When checking whether they share a database
-            // Then they do
-            expect(ApiUtils.doServersShareDatabase(CONST.SERVER.QA, CONST.SERVER.QA)).toBe(true);
+        // QA is the only server with its own database, so a session only carries over between production and staging, or to the same server
+        it.each([
+            [CONST.SERVER.PRODUCTION, CONST.SERVER.STAGING, true],
+            [CONST.SERVER.PRODUCTION, CONST.SERVER.QA, false],
+            [CONST.SERVER.QA, CONST.SERVER.STAGING, false],
+            [CONST.SERVER.QA, CONST.SERVER.QA, true],
+        ])('%s and %s share a database: %s', (serverA, serverB, expected) => {
+            expect(ApiUtils.doServersShareDatabase(serverA, serverB)).toBe(expected);
         });
     });
 });
