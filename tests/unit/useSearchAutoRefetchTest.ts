@@ -170,7 +170,7 @@ describe('useSearchAutoRefetch', () => {
             ...baseProps,
             transactions: {
                 transactions_1: row('1'),
-                transactions_2: row('2'),
+                transactions_2: createMock<Transaction>({transactionID: '2', reportID: CONST.REPORT.UNREPORTED_REPORT_ID}),
             },
             previousTransactions: {transactions_1: row('1')},
         });
@@ -284,7 +284,7 @@ describe('useSearchAutoRefetch', () => {
             ...initialProps,
             transactions: {
                 transactions_1: row('1'),
-                transactions_2: row('2'),
+                transactions_2: createMock<Transaction>({transactionID: '2', reportID: CONST.REPORT.UNREPORTED_REPORT_ID}),
             },
         });
 
@@ -1138,7 +1138,7 @@ describe('useSearchAutoRefetch', () => {
             await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
             const {initialProps, rerender} = renderWithResults({}, {transactions_1: row('1')}, {offset: 100});
             await waitForBatchedUpdatesWithAct();
-            const transactions = {transactions_1: row('1'), transactions_2: row('2')};
+            const transactions = {transactions_1: row('1'), transactions_2: createMock<Transaction>({transactionID: '2', reportID: CONST.REPORT.UNREPORTED_REPORT_ID})};
             rerender({transactions, previousTransactions: {transactions_1: row('1')}});
             await waitForBatchedUpdatesWithAct();
             expect(search).toHaveBeenCalledTimes(1);
@@ -1170,6 +1170,87 @@ describe('useSearchAutoRefetch', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then nothing is searched yet
+            expect(search).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('expenses that reach Onyx from other members', () => {
+        const currentUserAccountID = 1;
+        const shownTransaction = createMock<Transaction>({transactionID: '1', reportID: 'shown'});
+        const shownResults = {report_shown: {reportID: 'shown'}, transactions_1: row('1')};
+
+        beforeEach(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}own`, {reportID: 'own', ownerAccountID: currentUserAccountID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}other`, {reportID: 'other', ownerAccountID: 2});
+        });
+
+        afterEach(async () => {
+            await Onyx.clear();
+        });
+
+        async function addTransactionOnReport(reportID: string) {
+            const {rerender} = renderWithResults(shownResults, {transactions_1: shownTransaction});
+            await waitForBatchedUpdatesWithAct();
+            rerender({transactions: {transactions_1: shownTransaction, transactions_2: createMock<Transaction>({transactionID: '2', reportID})}});
+        }
+
+        it("should not trigger search when another member's expense lands on a report the results don't show", async () => {
+            // Given Search showing one report, on an account that shares workspaces with other members
+            // When Pusher delivers a new expense on another member's report, which can't join these results
+            await addTransactionOnReport('other');
+
+            // Then no refetch goes out, since every open Spend view of a busy shared account would otherwise refetch on each expense
+            expect(search).not.toHaveBeenCalled();
+        });
+
+        it('should trigger search when a new expense lands on a report the results show', async () => {
+            // Given Search showing one report
+            // When a new expense lands on that report
+            await addTransactionOnReport('shown');
+
+            // Then Search searches again, since the row's total and expense count come from the server
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it("should trigger search when a new expense lands on the user's own report the results don't show", async () => {
+            // Given Search showing one report
+            // When the user's own new expense arrives, for example created on another device
+            await addTransactionOnReport('own');
+
+            // Then Search searches again, since the user's own report can join the results
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it('should trigger search when a new expense lands on an IOU report the user pays', async () => {
+            // Given an IOU report another member owns, with the user as payer, like money the user sends or is asked for
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}iou`, {reportID: 'iou', type: CONST.REPORT.TYPE.IOU, ownerAccountID: 2, managerID: currentUserAccountID});
+
+            // When its expense arrives
+            await addTransactionOnReport('iou');
+
+            // Then Search searches again, since the user's own payments and requests belong in their results
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it('should trigger search when a new expense arrives before its report', async () => {
+            // Given Search showing one report
+            // When an expense lands on a report Onyx doesn't hold yet, so its owner is unknown
+            await addTransactionOnReport('notLoaded');
+
+            // Then Search searches again, since the next render no longer sees the expense as new and would never refetch for it
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it("should not trigger search when another member's expense lands while the results hold no expenses", async () => {
+            // Given Search showing no expenses, like a `from:` filter on the user with only empty reports
+            const {rerender} = renderWithResults({}, {transactions_1: row('1')});
+            await waitForBatchedUpdatesWithAct();
+
+            // When Pusher delivers another member's new expense
+            rerender({transactions: {transactions_1: row('1'), transactions_2: createMock<Transaction>({transactionID: '2', reportID: 'other'})}});
+
+            // Then no refetch goes out, since that expense can't join these results
             expect(search).not.toHaveBeenCalled();
         });
     });
@@ -1264,7 +1345,7 @@ describe('useSearchAutoRefetch', () => {
                 initialProps: buildProps(initialTransactions, initialTransactions),
             });
             // That search was started by adding an expense
-            const addedTransactions = {...initialTransactions, transactions_3: createMock<Transaction>({transactionID: '3'})};
+            const addedTransactions = {...initialTransactions, transactions_3: createMock<Transaction>({transactionID: '3', reportID: CONST.REPORT.UNREPORTED_REPORT_ID})};
             rerender(buildProps(addedTransactions, initialTransactions));
             expect(search).toHaveBeenCalledTimes(1);
             const settledProps = createMock<UseSearchAutoRefetch>({...buildProps(addedTransactions, addedTransactions), searchResults: loadingResults});
@@ -1378,7 +1459,8 @@ describe('useSearchAutoRefetch', () => {
             });
 
             // When an expense is created from the RHP
-            rerender(buildProps({transactions_1: transaction1, transactions_2: transaction2}, initialTransactions));
+            const createdTransaction = createMock<Transaction>({transactionID: '2', reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
+            rerender(buildProps({transactions_1: transaction1, transactions_2: createdTransaction}, initialTransactions));
 
             // Then the refetch goes out right away
             expect(search).toHaveBeenCalledTimes(1);

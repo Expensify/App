@@ -3,8 +3,10 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import {search} from '@libs/actions/Search';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import Log from '@libs/Log';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {isCurrentUserSubmitter, isIOUReport} from '@libs/ReportUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {shouldRefetchSearchOnReportActionChange, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {isReportActionEntry} from '@libs/SearchUIUtils';
@@ -12,7 +14,8 @@ import {isReportActionEntry} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MemberCustomFieldsByPolicyID} from '@src/selectors/Policy';
-import type {BulkAction, ReportActions, SearchResults, Transaction} from '@src/types/onyx';
+import {accountIDSelector} from '@src/selectors/Session';
+import type {BulkAction, Report, ReportActions, SearchResults, Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -111,6 +114,7 @@ function useSearchAutoRefetch({
     const isGroupedSearch = !!getValidGroupBy(queryJSON.groupBy);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
 
+    const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const searchResultsData = searchResults?.data;
 
     const prevTransactionsIDs = Object.keys(previousTransactions ?? {});
@@ -123,6 +127,11 @@ function useSearchAutoRefetch({
             }
         }
     }
+
+    const newReportIDsOutsideResults = getNewReportIDsOutsideResults(newTransactions, searchResultsData);
+    const [relevantNewReportIDs] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+        selector: (reports) => getRelevantReportIDs(newReportIDsOutsideResults, reports, currentUserAccountID),
+    });
 
     // Must run before the refetch effect, so it releases the latch first and a baseline kept or a write that arrived during an in-flight search is compared when the response lands.
     useEffect(() => {
@@ -238,14 +247,10 @@ function useSearchAutoRefetch({
                 : hasTransactionsIDsChange || hasWrittenResultTransaction || hasSyncedTransactionChange || hasChangedResultMemberCustomField || hasRelevantReportActionChange
         ) {
             // Transaction Onyx keys are `transactions_<id>` but search results yield bare IDs, so read the ID off the value.
-            const addedTransactionIDs: string[] = [];
+            const addedTransactions: Transaction[] = [];
             for (const [key, transaction] of Object.entries(transactions ?? {})) {
-                const transactionID = transaction?.transactionID;
-                if (!transactionID) {
-                    continue;
-                }
-                if (!previousTransactionsIDsSet.has(key)) {
-                    addedTransactionIDs.push(transactionID);
+                if (transaction?.transactionID && !previousTransactionsIDsSet.has(key)) {
+                    addedTransactions.push(transaction);
                 }
             }
 
@@ -254,10 +259,22 @@ function useSearchAutoRefetch({
                 currentSearchResultIDs = isChat ? extractReportActionIDsFromSearchResults(searchResultsData) : extractTransactionIDsFromSearchResults(searchResultsData);
             }
             const existingSearchResultIDsSet = new Set(currentSearchResultIDs);
-            const hasAGenuinelyNewID = (isChat ? reportActionsIDs : addedTransactionIDs).some((id) => !existingSearchResultIDsSet.has(id));
+            // Pusher delivers expenses from everyone the user shares a workspace with. Another member's expense on a report
+            // the results don't show can't change them, so only expenses on shown reports or reports that concern the user count.
+            // Grouped results total expenses across reports, so any new expense can change them.
+            const relevantNewReportIDsSet = new Set(relevantNewReportIDs);
+            const hasAGenuinelyNewID = isChat
+                ? reportActionsIDs.some((id) => !existingSearchResultIDsSet.has(id))
+                : addedTransactions.some(
+                      (transaction) =>
+                          !existingSearchResultIDsSet.has(transaction.transactionID) &&
+                          (isGroupedSearch ||
+                              isReportInSearchResults(searchResultsData, transaction.reportID) ||
+                              (!!transaction.reportID && relevantNewReportIDsSet.has(transaction.reportID))),
+                  );
 
-            // Only skip search if there are no new items AND search results aren't empty
-            // This ensures deletions that result in empty data still trigger search
+            // Only skip search if there are no new items AND, for chat, search results aren't empty.
+            // Expense searches already count every relevant new expense above, so an empty list has nothing else to refresh.
             // A deferred comparison can't see server edits to expenses added while inactive, so it always searches again.
             if (
                 !baseline &&
@@ -266,7 +283,7 @@ function useSearchAutoRefetch({
                 !hasSyncedTransactionChange &&
                 !hasChangedResultMemberCustomField &&
                 !hasRelevantReportActionChange &&
-                currentSearchResultIDs.length > 0
+                (!isChat || currentSearchResultIDs.length > 0)
             ) {
                 // Most transaction rows were never loaded into Onyx, so a row missing from Onyx is not a deletion. Only a member that just left the collection is.
                 const reportActionsIDsSet = new Set(reportActionsIDs);
@@ -276,9 +293,21 @@ function useSearchAutoRefetch({
                           ([key, transaction]) => !transactions?.[key] && !!transaction?.transactionID && existingSearchResultIDsSet.has(transaction.transactionID),
                       );
                 if (!hasDeletedID) {
+                    Log.info('[useSearchAutoRefetch] Skipped search, the change does not touch the results', false, {hash: queryJSON.hash, addedTransactionCount: addedTransactions.length});
                     return;
                 }
             }
+
+            Log.info('[useSearchAutoRefetch] Searching again', false, {
+                hash: queryJSON.hash,
+                addedTransactionCount: addedTransactions.length,
+                isDeferred: !!baseline,
+                hasAGenuinelyNewID,
+                hasWrittenResultTransaction,
+                hasSyncedTransactionChange,
+                hasChangedResultMemberCustomField,
+                hasRelevantReportActionChange,
+            });
 
             // Trigger the search
             TransitionTracker.runAfterTransitions({
@@ -311,6 +340,7 @@ function useSearchAutoRefetch({
         shouldReturnTripRooms,
         isInPreloadedTab,
         transactionWrites,
+        relevantNewReportIDs,
     ]);
 
     const [runningBulkActionKeys = ''] = useOnyx(ONYXKEYS.COLLECTION.BULK_ACTION, {selector: runningBulkActionKeysSelector});
@@ -420,6 +450,31 @@ function extractReportActionIDsFromSearchResults(searchResultsData: Partial<Sear
         .flat();
 }
 
+function isReportInSearchResults(searchResultsData: Partial<SearchResults['data']> | undefined, reportID: string | undefined): boolean {
+    return !!reportID && !!searchResultsData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+}
+
+function getNewReportIDsOutsideResults(newTransactions: Transaction[], searchResultsData: Partial<SearchResults['data']> | undefined): string[] {
+    return newTransactions.flatMap((transaction) => (transaction.reportID && !isReportInSearchResults(searchResultsData, transaction.reportID) ? [transaction.reportID] : []));
+}
+
+/**
+ * The given reports whose new expenses concern the user:
+ * unreported expenses, the user's own reports, IOU reports the user pays, and reports not loaded yet (their expense may arrive first).
+ */
+function getRelevantReportIDs(reportIDs: string[], reports: OnyxCollection<Report>, currentUserAccountID: number | undefined): string[] {
+    return reportIDs.filter((reportID) => {
+        if (reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
+            return true;
+        }
+        const report = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        if (!report) {
+            return true;
+        }
+        return !!currentUserAccountID && (isCurrentUserSubmitter(report, currentUserAccountID) || (isIOUReport(report) && report.managerID === currentUserAccountID));
+    });
+}
+
 function getIDsWrittenSince(writeIDs: Record<string, number> | undefined, handledWriteID: number): string[] {
     return Object.keys(writeIDs ?? {}).filter((id) => (writeIDs?.[id] ?? 0) > handledWriteID);
 }
@@ -446,13 +501,12 @@ function hasWrittenTransactionInSearchResults(
         return true;
     }
 
-    const isReportInSearchResults = (reportID: string | undefined) => !!reportID && !!searchResultsData[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-    if (writtenReportIDs.some(isReportInSearchResults)) {
+    if (writtenReportIDs.some((reportID) => isReportInSearchResults(searchResultsData, reportID))) {
         return true;
     }
     const searchResultIDs = new Set(extractTransactionIDsFromSearchResults(searchResultsData));
     return writtenTransactionIDs.some(
-        (transactionID) => searchResultIDs.has(transactionID) || isReportInSearchResults(transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID),
+        (transactionID) => searchResultIDs.has(transactionID) || isReportInSearchResults(searchResultsData, transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID),
     );
 }
 
@@ -475,8 +529,6 @@ function hasChangedTransactionInSearchResults(
         return false;
     }
 
-    const isReportInSearchResults = (reportID: string | undefined) => !!reportID && !!searchResultsData[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-
     const changedTransactionIDs: string[] = [];
     for (const key of transactionKeys) {
         const transaction = transactions?.[key];
@@ -487,7 +539,10 @@ function hasChangedTransactionInSearchResults(
         if (isGroupedSearch) {
             return true;
         }
-        if (transaction.reportID !== previousTransaction?.reportID && (isReportInSearchResults(transaction.reportID) || isReportInSearchResults(previousTransaction?.reportID))) {
+        if (
+            transaction.reportID !== previousTransaction?.reportID &&
+            (isReportInSearchResults(searchResultsData, transaction.reportID) || isReportInSearchResults(searchResultsData, previousTransaction?.reportID))
+        ) {
             return true;
         }
         changedTransactionIDs.push(transaction.transactionID);
