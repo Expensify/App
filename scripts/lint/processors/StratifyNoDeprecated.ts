@@ -10,6 +10,7 @@ import Processor from '../Processor';
 const NO_DEPRECATED_RULE_ID = '@typescript-eslint/no-deprecated';
 const NON_CHILD_KEYS = new Set(['loc', 'start', 'end', 'extra', 'leadingComments', 'trailingComments', 'innerComments']);
 const MEMBER_LIKE_TYPES = new Set(['MemberExpression', 'OptionalMemberExpression', 'TSQualifiedName']);
+const NAMED_DECLARATION_TYPES = new Set(['FunctionDeclaration', 'ClassDeclaration', 'TSEnumDeclaration']);
 
 function lineColumnToOffset(source: string, line: number, column: number): number {
     let lineStart = 0;
@@ -68,36 +69,55 @@ function parseSourceOrNull(source: string): ASTNode | null {
     }
 }
 
-/** Names the file imports, like `dep` in `import {dep} from './a'`. */
-function getImportedNames(ast: ASTNode): Set<string> {
+function hasDeprecatedJSDoc(node: ASTNode): boolean {
+    const comments = node.leadingComments;
+    return Array.isArray(comments) && comments.some((comment) => BabelASTUtils.isRecord(comment) && typeof comment.value === 'string' && comment.value.includes('@deprecated'));
+}
+
+function getDeclaredIdentifiers(declaration: ASTNode): unknown[] {
+    if (declaration.type === 'ExportNamedDeclaration' || declaration.type === 'ExportDefaultDeclaration') {
+        return BabelASTUtils.isASTNode(declaration.declaration) ? getDeclaredIdentifiers(declaration.declaration) : [];
+    }
+    if (declaration.type === 'VariableDeclaration') {
+        return Array.isArray(declaration.declarations) ? declaration.declarations.map((declarator) => (BabelASTUtils.isASTNode(declarator) ? declarator.id : null)) : [];
+    }
+    return NAMED_DECLARATION_TYPES.has(declaration.type) ? [declaration.id] : [];
+}
+
+/**
+ * Names whose value a shorthand key like `{dep}` reads and that may be deprecated: imports, and declarations in
+ * this file under an `@deprecated` JSDoc.
+ */
+function getPossiblyDeprecatedNames(ast: ASTNode): Set<string> {
     const names = new Set<string>();
-    const program = ast.program;
-    const body = BabelASTUtils.isASTNode(program) && Array.isArray(program.body) ? program.body : [];
-    for (const statement of body) {
-        if (!BabelASTUtils.isASTNode(statement) || statement.type !== 'ImportDeclaration' || !Array.isArray(statement.specifiers)) {
-            continue;
+    const stack = [ast];
+    for (let node = stack.pop(); node; node = stack.pop()) {
+        const identifiers =
+            node.type === 'ImportDeclaration' && Array.isArray(node.specifiers) ? node.specifiers.map((specifier) => (BabelASTUtils.isASTNode(specifier) ? specifier.local : null)) : [];
+        if (hasDeprecatedJSDoc(node)) {
+            identifiers.push(...getDeclaredIdentifiers(node));
         }
-        for (const specifier of statement.specifiers) {
-            const local = BabelASTUtils.isASTNode(specifier) ? specifier.local : null;
-            if (BabelASTUtils.isASTNode(local) && typeof local.name === 'string') {
-                names.add(local.name);
+        for (const identifier of identifiers) {
+            if (BabelASTUtils.isASTNode(identifier) && typeof identifier.name === 'string') {
+                names.add(identifier.name);
             }
         }
+        stack.push(...BabelASTUtils.children(node, NON_CHILD_KEYS));
     }
     return names;
 }
 
 /**
  * Whether the path ends on an object literal key like `{originalMessage: ...}`, which sets the property instead of reading it.
- * typescript-eslint never reported those. A shorthand `{dep}` also reads `dep`, so it is kept when `dep` is an import.
+ * typescript-eslint never reported those. A shorthand `{dep}` also reads `dep`, so it is kept when `dep` may be deprecated.
  */
-function isObjectLiteralWrite(path: ASTNode[], importedNames: ReadonlySet<string>): boolean {
+function isObjectLiteralWrite(path: ASTNode[], possiblyDeprecatedNames: ReadonlySet<string>): boolean {
     const key = path.at(-1);
     const property = path.at(-2);
     if (property?.type !== 'ObjectProperty' || property.key !== key || property.computed === true || path.at(-3)?.type !== 'ObjectExpression') {
         return false;
     }
-    return property.shorthand !== true || typeof key?.name !== 'string' || !importedNames.has(key.name);
+    return property.shorthand !== true || typeof key?.name !== 'string' || !possiblyDeprecatedNames.has(key.name);
 }
 
 function getSymbolNameFromMessage(message: LintMessage): string | null {
@@ -112,14 +132,14 @@ function toRuleIDSuffix(apiName: string): string {
 function stratifyMessages(messages: LintMessage[], source: string | null): LintMessage[] {
     const hasNoDeprecatedMessages = messages.some((message) => message.ruleID === NO_DEPRECATED_RULE_ID);
     const ast = source && hasNoDeprecatedMessages ? parseSourceOrNull(source) : null;
-    const importedNames = ast ? getImportedNames(ast) : new Set<string>();
+    const possiblyDeprecatedNames = ast ? getPossiblyDeprecatedNames(ast) : new Set<string>();
 
     return messages.flatMap((message) => {
         if (message.ruleID !== NO_DEPRECATED_RULE_ID) {
             return [message];
         }
         const path = source !== null && ast !== null ? findASTPathAtOffset(ast, lineColumnToOffset(source, message.line, message.column)) : null;
-        if (path && isObjectLiteralWrite(path, importedNames)) {
+        if (path && isObjectLiteralWrite(path, possiblyDeprecatedNames)) {
             return [];
         }
         const top = path ? topOfMemberChain(path) : null;

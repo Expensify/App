@@ -301,19 +301,26 @@ describe('stratifyMessages', () => {
         expect(result).toHaveLength(2);
     });
 
-    it('keeps a shorthand key that reads a deprecated import but drops one that reads a local', () => {
-        // Given shorthand keys that read an import (`dep`) and a local (`originalMessage`)
-        const source = ["import {dep} from './a';", 'const originalMessage = {};', 'const o = {dep, originalMessage};', ''].join('\n');
-        const messages = [
-            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`dep` is deprecated.', line: 3, column: 12}),
-            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`originalMessage` is deprecated.', line: 3, column: 17}),
-        ];
+    it('keeps shorthand keys that read an import or a deprecated declaration but drops one that reads a plain local', () => {
+        // Given shorthand keys that read an import, a deprecated local, a deprecated export and a plain local
+        const source = [
+            "import {dep} from './a';",
+            '/** @deprecated */',
+            'const localDep = 1;',
+            '/** @deprecated use newFn */',
+            'export function oldFn() {}',
+            'const originalMessage = {};',
+            'const o = {dep, localDep, oldFn, originalMessage};',
+            '',
+        ].join('\n');
+        const finding = (name: string, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 7, column});
+        const messages = [finding('dep', 12), finding('localDep', 17), finding('oldFn', 27), finding('originalMessage', 34)];
 
         // When the processor runs
         const result = stratifyMessages(messages, source);
 
-        // Then only the import is kept, since the imported value itself may be deprecated
-        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/dep`]);
+        // Then only `originalMessage` is dropped, since its value can't be deprecated and the finding is about the key
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/dep`, `${NO_DEPRECATED_RULE_ID}/localDep`, `${NO_DEPRECATED_RULE_ID}/oldFn`]);
     });
 });
 
