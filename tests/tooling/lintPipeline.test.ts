@@ -286,7 +286,7 @@ describe('stratifyMessages', () => {
         ]);
     });
 
-    it('keeps findings on computed keys and JSX props, which typescript-eslint also reported', () => {
+    it('keeps findings on computed keys and JSX props', () => {
         // Given a deprecated value used as a computed key and a deprecated JSX prop
         const source = ['const map = {[LEGACY_KEY]: 1};', 'const el = <Text fontSize={12} />;', ''].join('\n');
         const messages = [
@@ -297,8 +297,20 @@ describe('stratifyMessages', () => {
         // When the processor runs
         const result = stratifyMessages(messages, source);
 
-        // Then both are kept, since typescript-eslint reported them too
-        expect(result).toHaveLength(2);
+        // Then both are kept: a computed key reads the deprecated value, and typescript-eslint also reported deprecated JSX props like `fontSize`
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/LEGACY_KEY`, `${NO_DEPRECATED_RULE_ID}/fontSize`]);
+    });
+
+    it('keeps a read when non-ASCII text shifts its column onto a later object key', () => {
+        // Given a read of `dep` after Japanese text, whose CLI column counts UTF-8 bytes and so lands on the `k` key
+        const source = ["const c = [String('日本語'), dep, {k: 1}];", ''].join('\n');
+        const messages = [makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`dep` is deprecated.', line: 1, column: 33})];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then the finding is kept, since the key at that column is not the name the finding reports
+        expect(result.map((message) => message.line)).toEqual([1]);
     });
 
     it('keeps shorthand keys that read an import or a deprecated declaration but drops one that reads a plain local', () => {
