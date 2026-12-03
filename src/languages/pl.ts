@@ -263,7 +263,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Aby kontynuować, wypełnij formularz powyżej',
             pleaseSelectOne: 'Wybierz jedną z powyższych opcji',
             invalidRateError: 'Wprowadź prawidłową stawkę',
-            lowRateError: 'Stawka musi być większa niż 0',
+            lowRateError: 'Stawka nie może być ujemna',
             email: 'Wpisz prawidłowy adres e‑mail',
             login: 'Wystąpił błąd podczas logowania. Spróbuj ponownie.',
         },
@@ -1202,6 +1202,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 few: `Przejrzyj ${count} prośby administratora domeny`,
                 many: `Przejrzyj ${count} próśb administratora domeny`,
                 other: `Przejrzyj ${count} prośby administratora domeny`,
+            }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Zatwierdź 1 prośbę o scalenie kont',
+                other: `Zatwierdź ${count} prośby o połączenie konta`,
             }),
             reportSubmitted: 'Raport wysłany',
             reportApproved: 'Raport zatwierdzony',
@@ -11564,6 +11568,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         },
         filtersHeader: 'Filtry',
         filters: {
+            requiredWithViolationFilter: 'Wymagane przy filtrze naruszeń',
+            notAvailableWithViolationFilter: 'Niedostępne przy filtrze naruszeń',
             date: {
                 before: (date?: string) => `Przed ${date ?? ''}`,
                 after: (date?: string) => `Po ${date ?? ''}`,

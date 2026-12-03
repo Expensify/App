@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Completa il modulo sopra per continuare',
             pleaseSelectOne: 'Seleziona un’opzione sopra',
             invalidRateError: 'Inserisci un tasso valido',
-            lowRateError: 'La tariffa deve essere maggiore di 0',
+            lowRateError: 'La tariffa non può essere negativa',
             email: 'Inserisci un indirizzo email valido',
             login: 'Si è verificato un errore durante l’accesso. Riprova.',
         },
@@ -1176,6 +1176,10 @@ const translations: TranslationDeepObject<typeof en> = {
             reviewDomainAdminRequests: ({count}: {count: number}) => ({
                 one: 'Esamina 1 richiesta di amministratore del dominio',
                 other: `Esamina ${count} richieste di amministratore del dominio`,
+            }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Approva 1 richiesta di unione account',
+                other: `Approva ${count} richieste di unione dell’account`,
             }),
             reportSubmitted: 'Report inviato',
             reportApproved: 'Report approvato',
@@ -11502,6 +11506,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         },
         filtersHeader: 'Filtri',
         filters: {
+            requiredWithViolationFilter: 'Obbligatorio con il filtro delle violazioni',
+            notAvailableWithViolationFilter: 'Non disponibile con il filtro delle violazioni',
             date: {
                 before: (date?: string) => `Prima di ${date ?? ''}`,
                 after: (date?: string) => `Dopo ${date ?? ''}`,
