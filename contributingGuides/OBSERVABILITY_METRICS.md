@@ -127,7 +127,7 @@ This document lists all implemented telemetry metrics in the Expensify App.
 - User sees: Every chart of the dashboard with its data, including the data the selected compare mode adds, or the empty or no-expenses state
 - Technical: First commit of the selected load in which the dashboard has the data of every chart ([`src/pages/Insights/useInsightsDashboardSpans.ts`](https://github.com/Expensify/App/blob/main/src/pages/Insights/useInsightsDashboardSpans.ts)). When Onyx already has the data, that is the cached render, even while the request is still running
 - Canceled when the user makes another selection, leaves the tab, or the dashboard shows the error, offline or upsell state
-**Attributes**: `dashboard` (`spend`, `compliance` or `efficiency`), `cache_state` (`warm` when the data was in Onyx at the first render of the load, `cold` when the dashboard waited for it)
+**Attributes**: `dashboard` (`spend`, `compliance` or `efficiency`), `cache_state` (`warm` when the data was in Onyx at the first render after the selection, `cold` when the dashboard waited for it)
 
 ### Open Search Modal
 

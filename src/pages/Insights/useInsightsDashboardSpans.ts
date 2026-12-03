@@ -47,10 +47,10 @@ type UseInsightsDashboardSpansParams = {
 type TrackedLoad = {
     loadKey: string;
 
-    /** Content load span running when this load first rendered */
+    /** Content load span that measures this load, undefined when no selection started one */
     span: Span | undefined;
 
-    /** Whether the content was on screen in that first render */
+    /** Whether the dashboard already had its data when the user made the selection */
     isCached: boolean;
 };
 
@@ -89,7 +89,8 @@ function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters
 
         // The span is tied to its load when the new key first renders
         const previousLoad = loadRef.current;
-        const load = previousLoad?.loadKey === loadKey ? previousLoad : {loadKey, span: contentLoadSpan, isCached: isContentVisible};
+        const isSameSelection = !!contentLoadSpan && contentLoadSpan === previousLoad?.span;
+        const load = previousLoad?.loadKey === loadKey ? previousLoad : {loadKey, span: contentLoadSpan, isCached: isSameSelection ? previousLoad.isCached : isContentVisible};
         loadRef.current = load;
         const isContentLoadSpanForThisLoad = !!contentLoadSpan && contentLoadSpan === load.span;
 
