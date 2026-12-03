@@ -7024,6 +7024,13 @@ describe('PolicyUtils', () => {
         });
 
         describe('hasConfiguredRules', () => {
+            it.each(['maxExpenseAmountNoReceipt', 'maxExpenseAmountNoItemizedReceipt'] as const)('treats $0 %s as a configured receipt rule', (field) => {
+                // Given an explicit zero limit enables a receipt requirement.
+                // When no other rules can complete the Getting started task.
+                const hasRules = hasConfiguredRules(createMock<Policy>({[field]: 0}), undefined, false);
+                // Then the saved zero limit must not be mistaken for an unset rule.
+                expect(hasRules).toBe(true);
+            });
             it('returns false when policy is undefined', () => {
                 expect(hasConfiguredRules(undefined, undefined, false)).toBe(false);
             });

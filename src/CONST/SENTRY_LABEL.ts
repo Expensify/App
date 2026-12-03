@@ -93,6 +93,9 @@ const SENTRY_LABEL = {
     KEYPAD_AMOUNT_EDITOR: {
         INPUT: 'KeypadAmountEditor-Input',
     },
+    AMOUNT_FORM_FIELD: {
+        INPUT: 'AmountFormField-Input',
+    },
     TEST_TOOL_MENU: {
         INVALIDATE_AUTH_TOKEN: 'TestToolMenu-InvalidateAuthToken',
         DESTROY_CREDENTIALS: 'TestToolMenu-DestroyCredentials',
@@ -204,6 +207,7 @@ const SENTRY_LABEL = {
     },
     WISE_PAYMENT_DETAILS: {
         GOT_IT: 'WisePaymentDetails-GotIt',
+        DOWNLOAD_RECEIPT: 'WisePaymentDetails-DownloadReceipt',
     },
     PRODUCT_MARKETING_WINDOW: {
         CTA: 'ProductMarketingWindow-CTA',
@@ -231,6 +235,13 @@ const SENTRY_LABEL = {
             SAVED: 'NavigationTabBar-MoreMenu-Saved',
             INSIGHTS: 'NavigationTabBar-MoreMenu-Insights',
             WORKSPACES: 'NavigationTabBar-MoreMenu-Workspaces',
+        },
+        FLAT_NAV_SECTION: {
+            EXPENSES: 'NavigationTabBar-FlatNavSection-Expenses',
+            REPORTS: 'NavigationTabBar-FlatNavSection-Reports',
+            ACCOUNTING: 'NavigationTabBar-FlatNavSection-Accounting',
+            TRAVEL: 'NavigationTabBar-FlatNavSection-Travel',
+            SAVED: 'NavigationTabBar-FlatNavSection-Saved',
         },
     },
     FAB_MENU: {
@@ -1477,6 +1488,7 @@ const SENTRY_LABEL = {
             PAY: 'HomePage-ForYouItem-Pay',
             EXPORT: 'HomePage-ForYouItem-Export',
             REVIEW_DOMAIN_ADMIN_REQUESTS: 'HomePage-ForYouItem-ReviewDomainAdminRequests',
+            APPROVE_ACCOUNT_MERGE_REQUESTS: 'HomePage-ForYouItem-ApproveAccountMergeRequests',
         },
         FOR_YOU_ITEM_BUTTON: {
             REVIEW_EXPENSES: 'HomePage-ForYouItemButton-ReviewExpenses',
@@ -1485,6 +1497,7 @@ const SENTRY_LABEL = {
             PAY: 'HomePage-ForYouItemButton-Pay',
             EXPORT: 'HomePage-ForYouItemButton-Export',
             REVIEW_DOMAIN_ADMIN_REQUESTS: 'HomePage-ForYouItemButton-ReviewDomainAdminRequests',
+            APPROVE_ACCOUNT_MERGE_REQUESTS: 'HomePage-ForYouItemButton-ApproveAccountMergeRequests',
         },
         TIME_SENSITIVE_ITEM: {
             ACTIVATE_CARD: 'HomePage-TimeSensitiveItem-ActivateCard',
@@ -2431,6 +2444,12 @@ const SENTRY_LABEL = {
                 DIMENSION_SWITCH: 'WorkspaceAccountingCampfire-DimensionSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingCampfire-TaxRatesSwitch',
             },
+            ODOO: {
+                ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-AccountsSwitch',
+                ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-EnableNewAccountsSwitch',
+                ANALYTIC_PLAN_SWITCH: 'WorkspaceAccountingOdoo-AnalyticPlanSwitch',
+                TAX_RATES_SWITCH: 'WorkspaceAccountingOdoo-TaxRatesSwitch',
+            },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',
                 ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-EnableNewAccountsSwitch',
@@ -2746,6 +2765,7 @@ const SENTRY_LABEL = {
                 CAMPFIRE: 'WorkspaceConnections-AccountingEntityRow-Campfire',
                 BUSINESS_CENTRAL: 'WorkspaceConnections-AccountingEntityRow-BusinessCentral',
                 ZOHO_BOOKS: 'WorkspaceConnections-AccountingEntityRow-ZohoBooks',
+                ODOO: 'WorkspaceConnections-AccountingEntityRow-Odoo',
             },
             ACCOUNTING_CONFIG_ROW: {
                 IMPORT: 'WorkspaceConnections-AccountingConfigRow-Import',
