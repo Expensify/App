@@ -206,10 +206,14 @@ function getUpdatedTransaction({
         const waypointsActuallyChanged = !deepEqual(transactionChanges.waypoints, transaction?.comment?.waypoints);
 
         if (waypointsActuallyChanged && !transactionChanges.routes?.route0?.geometry?.coordinates) {
-            // The waypoints were changed, but there is no route – it is pending from the BE and we should mark the fields as pending
+            // The waypoints were changed, but there is no route – it is pending from the BE and we should mark the fields as pending.
+            // The old route's quantity/routes are cleared too, since they describe a trip that no longer matches the new waypoints.
             updatedTransaction.amount = CONST.IOU.DEFAULT_AMOUNT;
             updatedTransaction.modifiedAmount = CONST.IOU.DEFAULT_AMOUNT;
             updatedTransaction.modifiedMerchant = translate('iou.fieldPending');
+            lodashSet(updatedTransaction, 'comment.customUnit.quantity', null);
+            lodashSet(updatedTransaction, 'comment.customUnit.routeDistanceMeters', null);
+            updatedTransaction.routes = undefined;
         } else if (transactionChanges.routes?.route0?.geometry?.coordinates) {
             const mileageRate = DistanceRequestUtils.getRate({transaction: updatedTransaction, policy, personalPolicyOutputCurrency});
             const {unit, rate} = mileageRate;
