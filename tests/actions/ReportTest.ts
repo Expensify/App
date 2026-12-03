@@ -16,6 +16,7 @@ import {onServerDataReady} from '@libs/actions/Welcome';
 import {getOnboardingMessages} from '@libs/actions/Welcome/OnboardingFlow';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import * as API from '@libs/API';
+import type ChangeReportPolicyParams from '@libs/API/parameters/ChangeReportPolicyParams';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import trackConciergeResponse from '@libs/ConciergeResponseIndicator';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
@@ -25,7 +26,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
-import {getOriginalMessage, getReportActionMessage, isActionOfType, isDeletedAction} from '@libs/ReportActionsUtils';
+import {getCombinedReportActions, getOriginalMessage, getReportActionMessage, isActionOfType, isDeletedAction} from '@libs/ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {appendParam} from '@libs/Url';
@@ -63,7 +64,7 @@ import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 import type {MockFetch} from '../utils/TestHelper';
 
 import createCollection from '../utils/collections/createCollection';
-import createRandomPolicy from '../utils/collections/policies';
+import createRandomPolicy, {createCategoryTaxRulesCollection} from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
@@ -267,6 +268,58 @@ const parseGuidedSetupData = (value: string): GuidedSetupData => {
 
 type APIWriteSpy = jest.SpiedFunction<typeof API.write>;
 
+const emptyChangePolicyExpenseData = {
+    sourcePolicy: undefined,
+    policies: undefined,
+    policyCategories: undefined,
+    policyTagList: undefined,
+    transactionViolations: undefined,
+    reportActions: undefined,
+    getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+    isVendorMatchingBetaEnabled: false,
+};
+
+/**
+ * Seeds a report with an older comment, a newer whisper aimed at `whisperTargetAccountID`, and the actionable whisper
+ * built by `buildActionableWhisper`, so the resolve tests can check which of the first two the resolving user sees last.
+ */
+async function seedReportWithWhisperBeforeActionableWhisper(
+    idBase: number,
+    whisperTargetAccountID: number,
+    buildActionableWhisper: (reportActionID: string, reportID: string) => OnyxTypes.ReportAction,
+) {
+    const reportID = `${idBase}`;
+    const olderComment: OnyxTypes.ReportAction = {
+        reportActionID: `${idBase + 1}`,
+        reportID,
+        actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+        created: '2026-10-01 10:00:00.000',
+        message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+        originalMessage: {html: 'Older comment'},
+    };
+    /** Newer than `olderComment`, and only the whispered-to account can see it. */
+    const otherWhisper: OnyxTypes.ReportAction = {
+        reportActionID: `${idBase + 2}`,
+        reportID,
+        actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+        created: '2026-10-01 12:00:00.000',
+        message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [whisperTargetAccountID]}],
+        originalMessage: {whisperedTo: [whisperTargetAccountID]},
+    };
+    const actionableWhisper = buildActionableWhisper(`${idBase + 3}`, reportID);
+    const report: OnyxTypes.Report = {...createRandomReport(idBase, undefined), reportID};
+
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+        [olderComment.reportActionID]: olderComment,
+        [otherWhisper.reportActionID]: otherWhisper,
+        [actionableWhisper.reportActionID]: actionableWhisper,
+    });
+    await waitForBatchedUpdates();
+
+    return {report, olderComment, otherWhisper, actionableWhisper};
+}
+
 describe('actions/Report', () => {
     let apiWriteSpy: APIWriteSpy;
 
@@ -341,6 +394,93 @@ describe('actions/Report', () => {
             expect(parameters).not.toHaveProperty('optimisticConciergeReportActionID');
             expect(trackConciergeResponse).not.toHaveBeenCalled();
         }
+        await waitForBatchedUpdates();
+    });
+
+    it.each<[string, string, string | undefined, string | undefined, boolean]>([
+        ['Concierge DM', '300', undefined, undefined, true],
+        ['new Concierge thread', '300', undefined, '700', true],
+        ['existing Concierge thread', '400', '300', undefined, true],
+        ['ordinary chat', '600', undefined, undefined, false],
+    ])('starts thinking before the send completes in a %s', async (_name, reportID, parentReportID, conciergeThreadReportID, shouldStart) => {
+        // Given the network write has not completed.
+        apiWriteSpy.mockResolvedValue(undefined);
+        const targetReportID = conciergeThreadReportID ?? reportID;
+        AgentZeroOptimisticStore.clear(targetReportID, CONST.ACCOUNT_ID.CONCIERGE);
+
+        try {
+            // When a message is sent through the shared report action.
+            Report.addComment({
+                report: {
+                    ...createRandomReport(Number(reportID), undefined),
+                    reportID,
+                    parentReportID,
+                },
+                notifyReportID: reportID,
+                ancestors: [],
+                text: 'Please help me with expenses',
+                timezoneParam: CONST.DEFAULT_TIME_ZONE,
+                currentUserAccountID: 10,
+                delegateAccountID: undefined,
+                conciergeReportID: '300',
+                conciergeThreadReportID,
+                shouldNavigateToConciergeThread: false,
+            });
+
+            // Then only Concierge conversations start immediately, on the predicted reply destination.
+            const entry = AgentZeroOptimisticStore.getEntry(targetReportID, CONST.ACCOUNT_ID.CONCIERGE);
+            expect(!!entry).toBe(shouldStart);
+            if (shouldStart) {
+                expect(apiWriteSpy.mock.calls.at(-1)?.[1]).toEqual(
+                    expect.objectContaining({
+                        reportActionID: entry?.turns.at(0)?.questionReportActionID,
+                        optimisticConciergeReportActionID: entry?.turns.at(0)?.responseReportActionID,
+                    }),
+                );
+                expect(apiWriteSpy.mock.calls.at(-1)?.[2]).toEqual(
+                    expect.objectContaining({
+                        conciergeProcessingReportID: targetReportID,
+                    }),
+                );
+            }
+        } finally {
+            AgentZeroOptimisticStore.clear(targetReportID, CONST.ACCOUNT_ID.CONCIERGE);
+        }
+        await waitForBatchedUpdates();
+    });
+
+    it('does not start thinking for a pregenerated followup, which already shows its own scheduled reply', async () => {
+        // Given the network write has not completed.
+        apiWriteSpy.mockResolvedValue(undefined);
+        AgentZeroOptimisticStore.clear('300', CONST.ACCOUNT_ID.CONCIERGE);
+        const reportAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: '900',
+            actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+            message: [
+                {
+                    html: '<p>Here is help</p><followup-list><followup><followup-text>How do I set up QuickBooks?</followup-text><followup-response>Go to Settings.</followup-response></followup></followup-list>',
+                    text: 'Here is help',
+                    type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
+                },
+            ],
+        });
+
+        // When a followup with a pregenerated response is chosen in the Concierge DM.
+        resolveSuggestedFollowup(
+            {...createRandomReport(300, undefined), reportID: '300'},
+            undefined,
+            reportAction,
+            {text: 'How do I set up QuickBooks?', response: 'Go to Settings.'},
+            CONST.DEFAULT_TIME_ZONE,
+            10,
+            'user@example.com',
+            undefined,
+            '300',
+        );
+
+        // Then nothing waits for Concierge, because the scheduled reply is already on its way.
+        expect(AgentZeroOptimisticStore.getEntry('300', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        expect(apiWriteSpy.mock.calls.at(-1)?.[2]?.conciergeProcessingReportID).toBeUndefined();
         await waitForBatchedUpdates();
     });
 
@@ -1296,9 +1436,9 @@ describe('actions/Report', () => {
             })
             .then(() => {
                 // Ensure we show a notification for this new report action
-                expect(Report.showReportActionNotification).toBeCalledWith(
+                expect(Report.showReportActionNotification).toHaveBeenCalledWith(
                     REPORT_ID,
-                    REPORT_ACTION,
+                    expect.objectContaining(REPORT_ACTION),
                     undefined,
                     TEST_USER_ACCOUNT_ID,
                     TEST_USER_LOGIN,
@@ -2516,6 +2656,7 @@ describe('actions/Report', () => {
         const question = questionActions?.[String(request?.data?.reportActionID)];
 
         // Then the reply is visible immediately in the thread, after its question, using the server's reserved identity.
+        expect(AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
         expect(replyActions?.[answerID]).toMatchObject({actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, reportID: replyReportID});
         expect(replyActions?.[answerID]?.created).toBe(request?.data?.optimisticConciergeCreated);
         expect((replyActions?.[answerID]?.created ?? '') > (question?.created ?? '')).toBe(true);
@@ -2551,7 +2692,9 @@ describe('actions/Report', () => {
         });
 
         // Then thinking starts immediately in the new thread, not the parent chat.
-        expect(AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE)?.count).toBe(1);
+        const entry = AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
+        expect(AgentZeroOptimisticStore.getPendingCount(entry)).toBe(1);
+        expect(entry?.turns).toHaveLength(1);
         expect(AgentZeroOptimisticStore.getEntry(report.reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
         AgentZeroOptimisticStore.clear(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
     });
@@ -5236,6 +5379,7 @@ describe('actions/Report', () => {
             };
 
             Report.changeReportPolicy({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5275,6 +5419,7 @@ describe('actions/Report', () => {
 
             // When moving to another workspace
             Report.changeReportPolicy({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5340,6 +5485,7 @@ describe('actions/Report', () => {
 
             // When moving to another workspace
             Report.changeReportPolicy({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5415,6 +5561,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${newPolicy.id}`, newPolicy);
 
             Report.changeReportPolicy({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5516,6 +5663,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${newPolicy.id}`, newPolicy);
 
             Report.changeReportPolicy({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5605,6 +5753,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${newPolicy.id}`, newPolicy);
 
             Report.changeReportPolicy({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5662,6 +5811,7 @@ describe('actions/Report', () => {
 
             // When moving to another workspace
             Report.changeReportPolicyAndInviteSubmitter({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5757,6 +5907,7 @@ describe('actions/Report', () => {
 
             // Call changeReportPolicyAndInviteSubmitter
             Report.changeReportPolicyAndInviteSubmitter({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5806,6 +5957,7 @@ describe('actions/Report', () => {
             };
 
             Report.changeReportPolicyAndInviteSubmitter({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5841,6 +5993,7 @@ describe('actions/Report', () => {
             };
 
             Report.changeReportPolicyAndInviteSubmitter({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5875,6 +6028,7 @@ describe('actions/Report', () => {
             };
 
             Report.changeReportPolicyAndInviteSubmitter({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5909,6 +6063,7 @@ describe('actions/Report', () => {
             };
 
             Report.changeReportPolicyAndInviteSubmitter({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -5945,6 +6100,7 @@ describe('actions/Report', () => {
 
             // Do not set personal details for ownerAccountID so getLoginByAccountID returns empty
             Report.changeReportPolicyAndInviteSubmitter({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -6001,6 +6157,7 @@ describe('actions/Report', () => {
             mockFetch.pause?.();
 
             Report.changeReportPolicyAndInviteSubmitter({
+                ...emptyChangePolicyExpenseData,
                 report: expenseReport,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -6641,6 +6798,947 @@ describe('actions/Report', () => {
         });
     });
 
+    describe.each([false, true])('workspace distance rates (invite submitter: %s)', (inviteSubmitter) => {
+        const reportID = 'workspaceDistanceReport';
+        const ownerLogin = 'distance-owner@example.com';
+        let mockFetch: MockFetch;
+
+        function createDistancePolicy(id: string, rate: number, currency = 'USD'): OnyxTypes.Policy {
+            return {
+                ...createRandomPolicy(2),
+                id,
+                name: id,
+                type: CONST.POLICY.TYPE.TEAM,
+                outputCurrency: 'USD',
+                customUnits: {
+                    distance: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        customUnitID: 'distance',
+                        enabled: true,
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        rates: {[`${id}Rate`]: {customUnitRateID: `${id}Rate`, name: 'Distance rate', enabled: true, currency, rate}},
+                    },
+                },
+            };
+        }
+
+        function createDistanceTransaction(): OnyxTypes.Transaction {
+            return {
+                transactionID: 'distanceExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: -500,
+                currency: 'USD',
+                merchant: '10.00 mi @ $0.50 / mi',
+                reimbursable: true,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        customUnitRateID: 'sourceRate',
+                        quantity: 10,
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                    },
+                },
+            };
+        }
+
+        async function changeWorkspace({
+            transactions = [createDistanceTransaction()],
+            policy = createDistancePolicy('destination', 80),
+            reportOverrides = {},
+            reportActions = {},
+            transactionViolations = {},
+            rules,
+        }: {
+            transactions?: OnyxTypes.Transaction[];
+            policy?: OnyxTypes.Policy;
+            reportOverrides?: Partial<OnyxTypes.Report>;
+            reportActions?: OnyxTypes.ReportActions;
+            transactionViolations?: OnyxCollection<OnyxTypes.TransactionViolations>;
+            rules?: OnyxCollection<OnyxTypes.Rule>;
+        } = {}) {
+            const sourcePolicy = createDistancePolicy('source', 50);
+            const report: OnyxTypes.Report = {
+                ...createRandomReport(1, undefined),
+                reportID,
+                policyID: sourcePolicy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                currency: 'USD',
+                total: -500,
+                ownerAccountID: 1,
+                isWaitingOnBankAccount: false,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                ...reportOverrides,
+            };
+            mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            mockFetch.pause();
+            await Promise.all([
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report),
+                Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`, sourcePolicy),
+                Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy),
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, reportActions),
+                ...transactions.map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)),
+                ...transactions.map((transaction) =>
+                    Onyx.set(
+                        `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`,
+                        transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? null,
+                    ),
+                ),
+            ]);
+            await waitForBatchedUpdates();
+            const common = {
+                report,
+                policy,
+                sourcePolicy,
+                reportActions,
+                transactionViolations,
+                policyCategories: {},
+                policyTagList: {},
+                policies: {[`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`]: sourcePolicy},
+                parentReport: undefined,
+                reportPreviewAction: undefined,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+                isVendorMatchingBetaEnabled: false,
+                managerLogin: undefined,
+                hasViolationsParam: false,
+                isChangePolicyTrainingModalDismissed: true,
+                isASAPSubmitBetaEnabled: false,
+                isTrackIntentUser: false,
+                reportTransactions: transactions,
+                rules,
+                delegateAccountID: undefined,
+                personalDetailsByLogins: {[ownerLogin]: {accountID: 1, login: ownerLogin}},
+                isReportLastVisibleArchived: false,
+            };
+            if (inviteSubmitter) {
+                Report.changeReportPolicyAndInviteSubmitter({...common, currentUser: {accountID: 2}, submitterLogin: ownerLogin, employeeList: {}, reportActionsList: {}});
+            } else {
+                Report.changeReportPolicy({...common, currentUserAccountID: 1, email: ownerLogin, ownerLogin});
+            }
+            await waitForBatchedUpdates();
+            const command = inviteSubmitter ? WRITE_COMMANDS.CHANGE_REPORT_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.CHANGE_REPORT_POLICY;
+            const call = apiWriteSpy.mock.calls.find(([name]) => name === command);
+            function isPolicyParams(value: unknown): value is ChangeReportPolicyParams {
+                return !!value && typeof value === 'object' && 'reportID' in value && 'policyID' in value && 'reportPreviewReportActionID' in value && 'changePolicyReportActionID' in value;
+            }
+            type ThreadMap = Record<string, {modifiedExpenseReportActionID: string; transactionThreadReportID?: string; transactionThreadCreatedReportActionID?: string}>;
+            function isThreadMap(value: unknown): value is ThreadMap {
+                return (
+                    !!value &&
+                    typeof value === 'object' &&
+                    Object.values(value).every(
+                        (entry: unknown) => !!entry && typeof entry === 'object' && 'modifiedExpenseReportActionID' in entry && typeof entry.modifiedExpenseReportActionID === 'string',
+                    )
+                );
+            }
+            const params = call?.[1];
+            if (!isPolicyParams(params)) {
+                throw new Error('Expected change-workspace API parameters');
+            }
+            const threadMap: unknown = JSON.parse(params.transactionIDToReportActionAndThreadData ?? '{}');
+            if (!isThreadMap(threadMap)) {
+                throw new Error('Expected transaction thread map');
+            }
+            return {params, threadMap, requestData: call?.[2], common};
+        }
+
+        afterEach(async () => {
+            mockFetch?.succeed();
+            await mockFetch?.resume();
+        });
+
+        if (!inviteSubmitter) {
+            it.each([200, 400])('clears the total marker after two offline workspace moves finish with second response %s', async (secondResponse) => {
+                // Given a first queued move reprices the report and marks its total pending
+                setHasRadio(false);
+                await waitForBatchedUpdates();
+                const {common} = await changeWorkspace();
+                const firstReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                const firstTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}distanceExpense`);
+                if (!firstReport || !firstTransaction) {
+                    throw new Error('Expected the first move to update the cached report and expense');
+                }
+                expect(firstReport.total).toBe(-800);
+                expect(firstReport.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                const nextPolicy = createDistancePolicy('nextDestination', 90);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${nextPolicy.id}`, nextPolicy);
+
+                // When a second move captures that optimistic report before either request has completed
+                Report.changeReportPolicy({
+                    ...common,
+                    report: firstReport,
+                    reportTransactions: [firstTransaction],
+                    sourcePolicy: common.policy,
+                    policy: nextPolicy,
+                    policies: {...common.policies, [`${ONYXKEYS.COLLECTION.POLICY}${common.policy.id}`]: common.policy},
+                    reportActions: await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`),
+                    currentUserAccountID: 1,
+                    email: ownerLogin,
+                    ownerLogin,
+                });
+                await waitForBatchedUpdates();
+                expect(apiWriteSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.CHANGE_REPORT_POLICY)).toHaveLength(2);
+                let completedRequests = 0;
+                mockFetch.mockAPICommand(WRITE_COMMANDS.CHANGE_REPORT_POLICY, () => {
+                    completedRequests++;
+                    return {jsonCode: completedRequests === 2 ? secondResponse : 200};
+                });
+                setHasRadio(true);
+                await mockFetch.resume();
+                await SequentialQueue.waitForIdle();
+                await waitForNetworkPromises();
+                await waitForBatchedUpdates();
+
+                // Then the queue finishes and neither success nor failure restores the earlier optimistic marker
+                expect(completedRequests).toBe(2);
+                const finalReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                expect(finalReport?.policyID).toBe(secondResponse === 200 ? nextPolicy.id : common.policy.id);
+                expect(finalReport?.total).toBe(secondResponse === 200 ? -900 : -800);
+                expect(finalReport?.pendingFields?.total).toBeUndefined();
+            });
+        }
+
+        describe('distance taxes', () => {
+            function createTaxPolicy(rate = 80) {
+                return {
+                    ...createDistancePolicy('destination', rate),
+                    // Category tax rules only apply while Rules is on.
+                    areRulesEnabled: true,
+                    tax: {trackingEnabled: true},
+                    taxRates: {
+                        name: 'Tax',
+                        defaultExternalID: 'defaultTax',
+                        defaultValue: '10%',
+                        foreignTaxDefault: 'defaultTax',
+                        taxes: {
+                            destinationTax: {name: 'Destination VAT', value: '20%', isDisabled: false},
+                            defaultTax: {name: 'Default VAT', value: '10%', isDisabled: false},
+                            categoryTax: {name: 'Category VAT', value: '5%'},
+                        },
+                    },
+                    customUnits: {
+                        distance: {
+                            customUnitID: 'distance',
+                            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                            enabled: true,
+                            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, taxEnabled: true},
+                            rates: {
+                                destinationRate: {
+                                    customUnitRateID: 'destinationRate',
+                                    name: 'Distance rate',
+                                    enabled: true,
+                                    currency: 'USD',
+                                    rate,
+                                    attributes: {taxRateExternalID: 'destinationTax', taxClaimablePercentage: 1},
+                                },
+                            },
+                        },
+                    },
+                };
+            }
+
+            it.each(['rate', 'category', 'noTax', 'samePrice', 'absentSourceTax'])('recalculates fallback taxes and restores them on failure: %s', async (scenario) => {
+                // Given different source taxes and a destination with its own distance tax settings
+                const transaction: OnyxTypes.Transaction = {
+                    ...createDistanceTransaction(),
+                    category: 'Mileage',
+                    ...(scenario === 'absentSourceTax' ? {} : {taxCode: 'sourceTax', taxValue: '9%', taxAmount: -41}),
+                };
+                const policy = createTaxPolicy();
+                let expectedTaxCode = 'destinationTax';
+                let expectedTaxValue: string | undefined = '20%';
+                let expectedTaxAmount = -133;
+                if (scenario === 'noTax' || scenario === 'category') {
+                    policy.taxRates.taxes.destinationTax.isDisabled = true;
+                }
+                if (scenario === 'category') {
+                    expectedTaxCode = 'categoryTax';
+                    expectedTaxValue = '5%';
+                    expectedTaxAmount = -38;
+                }
+                if (scenario === 'noTax') {
+                    policy.taxRates.taxes.defaultTax.isDisabled = true;
+                    expectedTaxCode = '';
+                    expectedTaxValue = undefined;
+                    expectedTaxAmount = 0;
+                }
+                if (scenario === 'samePrice' && transaction.comment?.customUnit) {
+                    transaction.comment.customUnit.customUnitRateID = 'deletedRate';
+                    transaction.amount = -800;
+                    transaction.merchant = '10.00 mi @ $0.80 / mi';
+                }
+                const originalViolations: OnyxTypes.TransactionViolations = [{name: CONST.VIOLATIONS.TAX_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION}];
+
+                // When either workspace move is queued, taxes must use its destination rate before validation
+                const {params, threadMap} = await changeWorkspace({
+                    transactions: [transaction],
+                    policy,
+                    rules: scenario === 'rate' || scenario === 'category' ? createCategoryTaxRulesCollection(policy.id, 'Mileage', 'categoryTax') : undefined,
+                    reportActions: {
+                        distanceIOUAction: {
+                            reportActionID: 'distanceIOUAction',
+                            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                            actorAccountID: 1,
+                            created: '2026-03-15 00:00:00.000',
+                            originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                        },
+                    },
+                    transactionViolations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: originalViolations},
+                });
+
+                // Then the destination tax replaces the source tax, including clearing an unavailable tax value
+                const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+                expect(updated?.taxCode).toBe(expectedTaxCode);
+                expect(updated?.taxValue).toBe(expectedTaxValue);
+                expect(updated?.taxAmount).toBeCloseTo(expectedTaxAmount);
+                expect(
+                    (await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`))?.some(
+                        (violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY,
+                    ),
+                ).toBe(false);
+                if (scenario === 'samePrice') {
+                    expect(params.distanceRateUpdatedReportActionID).toBeDefined();
+                    expect(threadMap).toEqual({});
+                }
+                mockFetch.fail();
+                await mockFetch.resume();
+                await waitForBatchedUpdates();
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)).toEqual(transaction);
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`)).toEqual(originalViolations);
+            });
+
+            it.each(['matching', 'loadingWaypoints'])('preserves tax fields when tax repricing is skipped: %s', async (scenario) => {
+                // Given existing tax fields that must not be recalculated outside an eligible fallback
+                const transaction = {
+                    ...createDistanceTransaction(),
+                    taxCode: 'sourceTax',
+                    taxValue: '9%',
+                    taxAmount: -41,
+                    ...(scenario === 'loadingWaypoints' ? {pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}} : {}),
+                };
+                const policy = createTaxPolicy(scenario === 'matching' ? 50 : 80);
+
+                // When the workspace changes with matching rates or pending waypoints
+                await changeWorkspace({transactions: [transaction], policy});
+
+                // Then source taxes remain intact instead of being silently cleared or recalculated
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)).toMatchObject({taxCode: 'sourceTax', taxValue: '9%', taxAmount: -41});
+            });
+        });
+
+        it.each(['matching', 'fallback', 'samePriceFallback', 'existingThread', 'currency', 'approved', 'closed'] as const)('updates the expense and API IDs for %s', async (scenario) => {
+            // Given a distance expense moving between workspaces with different rate-selection outcomes
+            const transaction = createDistanceTransaction();
+            const policy = createDistancePolicy('destination', scenario === 'matching' ? 50 : 80, scenario === 'currency' ? 'EUR' : 'USD');
+            if (scenario === 'matching') {
+                transaction.modifiedAmount = -900;
+                transaction.modifiedMerchant = 'Manually edited merchant';
+            }
+            if (scenario === 'samePriceFallback' && transaction.comment?.customUnit) {
+                transaction.comment.customUnit.customUnitRateID = 'deletedRate';
+                transaction.amount = -800;
+                transaction.merchant = '10.00 mi @ $0.80 / mi';
+            }
+            const iouAction: OnyxTypes.ReportAction = {
+                reportActionID: 'distanceIOUAction',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 1,
+                created: '2026-03-15 00:00:00.000',
+                originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                ...(scenario === 'existingThread' ? {childReportID: 'existingDistanceThread'} : {}),
+            };
+            const isSkipped = scenario === 'approved' || scenario === 'closed';
+            const isUnchanged = isSkipped || scenario === 'matching' || scenario === 'samePriceFallback';
+
+            // When either workspace-change command runs while its API response is paused
+            const {params, threadMap} = await changeWorkspace({
+                transactions: [transaction],
+                policy,
+                reportActions: {[iouAction.reportActionID]: iouAction},
+                reportOverrides:
+                    scenario === 'approved' || scenario === 'closed'
+                        ? {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: scenario === 'approved' ? CONST.REPORT.STATUS_NUM.APPROVED : CONST.REPORT.STATUS_NUM.CLOSED}
+                        : {},
+            });
+
+            // Then matching and ineligible expenses keep their values, while fallback prices use the destination rate
+            const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            expect(updated?.amount).toBe(isUnchanged ? transaction.amount : -800);
+            let expectedModifiedAmount: number | undefined;
+            if (scenario === 'matching') {
+                expectedModifiedAmount = -900;
+            } else if (scenario === 'samePriceFallback' || !isUnchanged) {
+                expectedModifiedAmount = -800;
+            }
+            expect(updated?.modifiedAmount).toBe(expectedModifiedAmount);
+            expect(updated?.comment?.customUnit?.customUnitRateID).toBe(isSkipped ? transaction.comment?.customUnit?.customUnitRateID : 'destinationRate');
+            if (scenario === 'matching') {
+                expect(updated?.modifiedMerchant).toBe('Manually edited merchant');
+            }
+            if (isSkipped || scenario === 'matching') {
+                expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
+            } else {
+                const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+                const action = params.distanceRateUpdatedReportActionID ? actions?.[params.distanceRateUpdatedReportActionID] : undefined;
+                expect(action).toMatchObject({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    originalMessage: {policyName: 'destination'},
+                });
+                expect(action?.created).toBe(DateUtils.addMillisecondsFromDateTime(actions?.[params.changePolicyReportActionID]?.created ?? '', 1));
+            }
+            if (isUnchanged) {
+                expect(threadMap).toEqual({});
+            } else {
+                const entry = threadMap[transaction.transactionID];
+                const threadID = scenario === 'existingThread' ? 'existingDistanceThread' : entry.transactionThreadReportID;
+                const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadID}`);
+                expect(actions?.[entry.modifiedExpenseReportActionID]).toMatchObject({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    originalMessage: {
+                        oldAmount: 500,
+                        amount: 800,
+                        oldCurrency: 'USD',
+                        currency: scenario === 'currency' ? 'EUR' : 'USD',
+                        oldMerchant: '10.00 mi @ $0.50 / mi',
+                        merchant: scenario === 'currency' ? '10.00 mi @ €0.80 / mi' : '10.00 mi @ $0.80 / mi',
+                    },
+                });
+                if (scenario === 'existingThread') {
+                    expect(entry.transactionThreadCreatedReportActionID).toBeUndefined();
+                } else {
+                    expect(typeof entry.transactionThreadReportID).toBe('string');
+                    expect(typeof entry.transactionThreadCreatedReportActionID).toBe('string');
+                    expect(updated?.transactionThreadReportID).toBe(threadID);
+                }
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(scenario === 'currency' ? -500 : -800);
+            }
+            if (scenario === 'currency') {
+                expect(updated?.modifiedCurrency).toBe('EUR');
+            }
+        });
+
+        it.each([false, true])('keeps fallback messages ordered after reconciliation with an existing thread: %s', async (hasExistingThread) => {
+            // Given one fallback expense whose thread is displayed together with its report's messages
+            const transaction = createDistanceTransaction();
+            const iouAction: OnyxTypes.ReportAction = {
+                reportActionID: 'distanceIOUAction',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 1,
+                created: '2026-03-15 00:00:00.000',
+                originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                ...(hasExistingThread ? {childReportID: 'existingDistanceThread'} : {}),
+            };
+
+            // When the move is queued before an authoritative response replaces its message timestamps
+            const {params, threadMap} = await changeWorkspace({transactions: [transaction], reportActions: {[iouAction.reportActionID]: iouAction}});
+            const entry = threadMap[transaction.transactionID];
+            const threadID = hasExistingThread ? 'existingDistanceThread' : entry.transactionThreadReportID;
+            const notificationID = params.distanceRateUpdatedReportActionID;
+            if (!threadID || !notificationID) {
+                throw new Error('Expected fallback expense thread and distance notification');
+            }
+            const expectedOrder = [entry.modifiedExpenseReportActionID, params.changePolicyReportActionID, notificationID];
+            const readTimeline = async () => {
+                const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+                const threadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadID}`);
+                const orderedIDs = getCombinedReportActions(Object.values(reportActions ?? {}), threadID, Object.values(threadActions ?? {}))
+                    .map((action) => action.reportActionID)
+                    .filter((id) => expectedOrder.includes(id))
+                    .reverse();
+                return {reportActions, threadActions, orderedIDs};
+            };
+            const optimistic = await readTimeline();
+            const workspaceChangeCreated = optimistic.reportActions?.[params.changePolicyReportActionID]?.created;
+            if (!workspaceChangeCreated) {
+                throw new Error('Expected workspace-change timestamp');
+            }
+
+            // Then the expense explanation precedes the move and the report notice follows it without timestamp ties
+            expect(optimistic.threadActions?.[entry.modifiedExpenseReportActionID]?.created).toBe(DateUtils.subtractMillisecondsFromDateTime(workspaceChangeCreated, 1));
+            expect(optimistic.reportActions?.[notificationID]?.created).toBe(DateUtils.addMillisecondsFromDateTime(workspaceChangeCreated, 1));
+            expect(optimistic.orderedIDs).toEqual(expectedOrder);
+
+            // Model the reported server chronology at an independent absolute time, not the client's timestamps
+            const serverExpenseCreated = '2026-03-15 12:00:00.099';
+            const serverWorkspaceCreated = '2026-03-15 12:00:00.100';
+            const serverNotificationCreated = '2026-03-15 12:00:00.101';
+            const command = inviteSubmitter ? WRITE_COMMANDS.CHANGE_REPORT_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.CHANGE_REPORT_POLICY;
+            mockFetch.mockAPICommand(command, () => ({
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                        value: {[params.changePolicyReportActionID]: {created: serverWorkspaceCreated}, [notificationID]: {created: serverNotificationCreated}},
+                    },
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadID}`,
+                        value: {[entry.modifiedExpenseReportActionID]: {created: serverExpenseCreated}},
+                    },
+                ],
+            }));
+            await mockFetch.resume();
+            await waitForNetworkPromises();
+            await waitForBatchedUpdates();
+            const reconciled = await readTimeline();
+            expect(reconciled.threadActions?.[entry.modifiedExpenseReportActionID]?.created).toBe(serverExpenseCreated);
+            expect(reconciled.reportActions?.[params.changePolicyReportActionID]?.created).toBe(serverWorkspaceCreated);
+            expect(reconciled.reportActions?.[notificationID]?.created).toBe(serverNotificationCreated);
+            expect(reconciled.orderedIDs).toEqual(expectedOrder);
+        });
+
+        it.each([undefined, '0', 'existingDistanceThread'])('handles a missing IOU action with thread ID: %s', async (transactionThreadReportID) => {
+            // Given an expense whose IOU action has not been loaded
+            const transaction = {...createDistanceTransaction(), transactionThreadReportID};
+
+            // When repricing without a loaded IOU action
+            const {params, threadMap, requestData} = await changeWorkspace({transactions: [transaction]});
+
+            // Then repricing still works, but no orphan thread or CREATED action is generated
+            const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            expect(updated?.modifiedAmount).toBe(-800);
+            expect(params.distanceRateUpdatedReportActionID).toBeDefined();
+            expect(requestData?.optimisticData?.filter((update) => update.onyxMethod === Onyx.METHOD.SET && update.key.startsWith(ONYXKEYS.COLLECTION.REPORT))).toEqual([]);
+            expect(requestData?.optimisticData?.some((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}0`)).toBe(false);
+            if (transactionThreadReportID === 'existingDistanceThread') {
+                const entry = threadMap[transaction.transactionID];
+                expect(entry.transactionThreadCreatedReportActionID).toBeUndefined();
+                const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}existingDistanceThread`);
+                expect(actions?.[entry.modifiedExpenseReportActionID]?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE);
+            } else {
+                expect(threadMap).toEqual({});
+                expect(updated?.transactionThreadReportID).toBe(transactionThreadReportID);
+            }
+        });
+
+        it.each([
+            {childReportID: '0', transactionThreadReportID: '0', existingThreadID: undefined},
+            {childReportID: '0', transactionThreadReportID: 'existingDistanceThread', existingThreadID: 'existingDistanceThread'},
+            {childReportID: '', transactionThreadReportID: 'existingDistanceThread', existingThreadID: 'existingDistanceThread'},
+            {childReportID: 'existingIOUThread', transactionThreadReportID: '0', existingThreadID: 'existingIOUThread'},
+        ])('ignores placeholder thread IDs for $childReportID / $transactionThreadReportID', async ({childReportID, transactionThreadReportID, existingThreadID}) => {
+            // Given a legacy expense whose IOU action or transaction has a placeholder thread ID
+            const transaction = {...createDistanceTransaction(), transactionThreadReportID};
+            const iouAction: OnyxTypes.ReportAction = {
+                reportActionID: 'distanceIOUAction',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 1,
+                created: '2026-03-15 00:00:00.000',
+                originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                childReportID,
+            };
+
+            // When the move needs an expense explanation
+            const {threadMap, requestData} = await changeWorkspace({transactions: [transaction], reportActions: {[iouAction.reportActionID]: iouAction}});
+
+            // Then a real existing thread is reused or a new linked thread is created, never report zero
+            const entry = threadMap[transaction.transactionID];
+            const threadID = existingThreadID ?? entry.transactionThreadReportID;
+            expect(threadID).toBeTruthy();
+            expect(threadID).not.toBe('0');
+            const threadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadID}`);
+            expect(threadActions?.[entry.modifiedExpenseReportActionID]?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE);
+            const updatedKeys = [
+                ...(requestData?.optimisticData?.map((update) => update.key) ?? []),
+                ...(requestData?.successData?.map((update) => update.key) ?? []),
+                ...(requestData?.failureData?.map((update) => update.key) ?? []),
+            ];
+            expect(updatedKeys.some((key) => key === `${ONYXKEYS.COLLECTION.REPORT}0` || key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}0`)).toBe(false);
+            if (existingThreadID) {
+                expect(entry.transactionThreadReportID).toBeUndefined();
+                expect(entry.transactionThreadCreatedReportActionID).toBeUndefined();
+            } else {
+                expect(entry.transactionThreadCreatedReportActionID).toBeDefined();
+                expect(entry.transactionThreadCreatedReportActionID && threadActions?.[entry.transactionThreadCreatedReportActionID]?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.CREATED);
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${threadID}`)).toMatchObject({parentReportID: reportID, parentReportActionID: iouAction.reportActionID});
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`))?.transactionThreadReportID).toBe(threadID);
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`))?.[iouAction.reportActionID]?.childReportID).toBe(threadID);
+            }
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)).toEqual(transaction);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`))?.[iouAction.reportActionID]?.childReportID).toBe(childReportID);
+            if (!existingThreadID) {
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${threadID}`)).toBeUndefined();
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadID}`)).toBeUndefined();
+            }
+        });
+
+        it.each(['USD', 'EUR'])('preserves pending deletion when repricing into a %s report', async (outputCurrency) => {
+            // Given deletion tombstones before an active expense, including an ordinary expense in the destination currency
+            const deletedDistance = {
+                ...createDistanceTransaction(),
+                transactionID: 'deletedDistance',
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                convertedAmount: -500,
+            };
+            const deletedOrdinary = {
+                ...deletedDistance,
+                transactionID: 'deletedOrdinary',
+                currency: outputCurrency,
+                amount: -300,
+                reimbursable: false,
+                iouRequestType: undefined,
+                comment: {comment: 'Deleted lunch'},
+            };
+            const distance = {...createDistanceTransaction(), convertedAmount: -500};
+            const policy = {...createDistancePolicy('destination', 80, outputCurrency), outputCurrency};
+            const deletedIOUAction: OnyxTypes.ReportAction = {
+                reportActionID: 'deletedIOUAction',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 1,
+                created: '2026-03-15 00:00:00.000',
+                originalMessage: {IOUTransactionID: deletedDistance.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+            };
+            const originalTotals = {total: -500, unheldTotal: -500, reimbursableTotal: -500, unheldReimbursableTotal: -500, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0};
+
+            // When changing workspace while the deletions are still queued
+            const {threadMap, requestData} = await changeWorkspace({
+                transactions: [deletedDistance, deletedOrdinary, distance],
+                policy,
+                reportActions: {[deletedIOUAction.reportActionID]: deletedIOUAction},
+                reportOverrides: originalTotals,
+            });
+
+            // Then only the active expense is repriced and counted, and no phase of the move writes to the deleted expenses
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${distance.transactionID}`))?.modifiedAmount).toBe(-800);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({
+                total: -800,
+                unheldTotal: -800,
+                reimbursableTotal: -800,
+                unheldReimbursableTotal: -800,
+                nonReimbursableTotal: 0,
+                unheldNonReimbursableTotal: 0,
+            });
+            const updatedKeys = [
+                ...(requestData?.optimisticData?.map((update) => update.key) ?? []),
+                ...(requestData?.successData?.map((update) => update.key) ?? []),
+                ...(requestData?.failureData?.map((update) => update.key) ?? []),
+            ];
+            for (const deletedTransaction of [deletedDistance, deletedOrdinary]) {
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedTransaction.transactionID}`)).toEqual(deletedTransaction);
+                expect(threadMap[deletedTransaction.transactionID]).toBeUndefined();
+                expect(
+                    updatedKeys.some(
+                        (key) =>
+                            key === `${ONYXKEYS.COLLECTION.TRANSACTION}${deletedTransaction.transactionID}` ||
+                            key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${deletedTransaction.transactionID}`,
+                    ),
+                ).toBe(false);
+            }
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${distance.transactionID}`)).toEqual(distance);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedDistance.transactionID}`)).toEqual(deletedDistance);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedOrdinary.transactionID}`)).toEqual(deletedOrdinary);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(originalTotals);
+        });
+
+        it('updates a pending waypoint rate without repricing and restores its metadata on failure', async () => {
+            // Given an expense awaiting waypoints with manually edited price fields
+            const transaction = {
+                ...createDistanceTransaction(),
+                pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                modifiedAmount: -700,
+                modifiedMerchant: 'Edited distance',
+                modifiedCurrency: 'EUR',
+            };
+
+            // When changing workspace before the waypoint response, then failing the move
+            const {threadMap} = await changeWorkspace({transactions: [transaction]});
+            const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            expect(updated).toMatchObject({amount: -500, modifiedAmount: -700, modifiedMerchant: 'Edited distance', modifiedCurrency: 'EUR'});
+            expect(updated?.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+            expect(threadMap).toEqual({});
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then neither the original metadata nor the pending price fields are lost
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)).toEqual(transaction);
+        });
+
+        it('counts only unheld non-reimbursable expenses in their subtotal and restores totals on failure', async () => {
+            // Given all four combinations of hold and reimbursement with distinct amounts
+            const distance = createDistanceTransaction();
+            const ordinary = (transactionID: string, amount: number, reimbursable: boolean, held: boolean): OnyxTypes.Transaction => ({
+                ...createDistanceTransaction(),
+                transactionID,
+                amount,
+                reimbursable,
+                iouRequestType: undefined,
+                comment: {comment: 'Lunch', ...(held ? {hold: 'holdReportActionID'} : {})},
+            });
+            const originalTotals = {
+                total: -1400,
+                unheldTotal: -700,
+                nonReimbursableTotal: -600,
+                unheldNonReimbursableTotal: -200,
+                reimbursableTotal: -800,
+                unheldReimbursableTotal: -500,
+            };
+
+            // When the unheld reimbursable distance expense changes price
+            await changeWorkspace({
+                transactions: [
+                    distance,
+                    ordinary('unheldNonReimbursable', -200, false, false),
+                    ordinary('heldReimbursable', -300, true, true),
+                    ordinary('heldNonReimbursable', -400, false, true),
+                ],
+                reportOverrides: originalTotals,
+            });
+
+            // Then held expenses and reimbursable expenses cannot enter the unheld non-reimbursable subtotal
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({
+                total: -1700,
+                unheldTotal: -1000,
+                nonReimbursableTotal: -600,
+                unheldNonReimbursableTotal: -200,
+                reimbursableTotal: -1100,
+                unheldReimbursableTotal: -800,
+            });
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(originalTotals);
+        });
+
+        it.each([
+            {conversion: 'missing', fails: false},
+            {conversion: 'missing', fails: true},
+            {conversion: 'known', fails: false},
+            {conversion: 'zero', fails: false},
+        ])('preserves foreign contributions with $conversion conversions when failure is $fails', async ({conversion, fails}) => {
+            // Given cached report totals include a held foreign debit and an unheld foreign refund
+            const distance = createDistanceTransaction();
+            const debitContribution = conversion === 'zero' ? 0 : -900;
+            const refundContribution = conversion === 'zero' ? 0 : 300;
+            const foreignDebit: OnyxTypes.Transaction = {
+                ...distance,
+                transactionID: 'foreignDebit',
+                amount: -1200,
+                currency: 'CAD',
+                reimbursable: false,
+                iouRequestType: undefined,
+                comment: {comment: 'Foreign purchase', hold: 'foreignHold'},
+                ...(conversion === 'missing' ? {} : {convertedAmount: debitContribution}),
+            };
+            const foreignRefund: OnyxTypes.Transaction = {
+                ...foreignDebit,
+                transactionID: 'foreignRefund',
+                amount: 200,
+                currency: 'EUR',
+                comment: {comment: 'Foreign refund'},
+                ...(conversion === 'missing' ? {} : {convertedAmount: refundContribution}),
+            };
+            const originalTotals = {
+                total: -500 + debitContribution + refundContribution,
+                unheldTotal: -500 + refundContribution,
+                reimbursableTotal: -500,
+                unheldReimbursableTotal: -500,
+                nonReimbursableTotal: debitContribution + refundContribution,
+                unheldNonReimbursableTotal: refundContribution,
+            };
+            const repricedTotals = {
+                ...originalTotals,
+                total: originalTotals.total - 300,
+                unheldTotal: originalTotals.unheldTotal - 300,
+                reimbursableTotal: -800,
+                unheldReimbursableTotal: -800,
+            };
+
+            // When a USD distance expense reprices without changing the report's output currency
+            const previousTotalPending = fails || conversion === 'known' ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined;
+            const {params} = await changeWorkspace({
+                transactions: [distance, foreignDebit, foreignRefund],
+                reportOverrides: {...originalTotals, pendingFields: {total: previousTotalPending, reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
+            });
+            const expectedOptimisticTotals = repricedTotals;
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            const previewChatID = updatedReport?.parentReportID;
+            if (!previewChatID) {
+                throw new Error('Expected destination workspace chat');
+            }
+            const getPreview = async () => (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${previewChatID}`))?.[params.reportPreviewReportActionID];
+
+            // Then the known USD delta updates totals and preview without changing any cached foreign contribution
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${distance.transactionID}`))?.modifiedAmount).toBe(-800);
+            expect(updatedReport).toMatchObject(expectedOptimisticTotals);
+            expect(updatedReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            const expectedPreviewAmount = (Math.abs(expectedOptimisticTotals.total) / 100).toFixed(2);
+            expect(getReportActionMessage(await getPreview())?.text).toContain(`$${expectedPreviewAmount}`);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${foreignDebit.transactionID}`)).toEqual(foreignDebit);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${foreignRefund.transactionID}`)).toEqual(foreignRefund);
+            if (fails) {
+                mockFetch.fail();
+            } else {
+                const command = inviteSubmitter ? WRITE_COMMANDS.CHANGE_REPORT_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.CHANGE_REPORT_POLICY;
+                const serverPreview = `Owner spent $${(Math.abs(repricedTotals.total) / 100).toFixed(2)}`;
+                mockFetch.mockAPICommand(command, () => ({
+                    onyxData: [
+                        {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: repricedTotals},
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${previewChatID}`,
+                            value: {[params.reportPreviewReportActionID]: {message: [{text: serverPreview, html: serverPreview, isEdited: false, type: CONST.REPORT.MESSAGE.TYPE.COMMENT}]}},
+                        },
+                    ],
+                }));
+            }
+            await mockFetch.resume();
+            await waitForNetworkPromises();
+            await waitForBatchedUpdates();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(fails ? originalTotals : repricedTotals);
+            const reconciledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(reconciledReport?.pendingFields?.total).toBeUndefined();
+            expect(reconciledReport?.pendingFields?.reportName).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            if (fails) {
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${distance.transactionID}`)).toEqual(distance);
+                expect(await getPreview()).toBeUndefined();
+            } else {
+                expect(getReportActionMessage(await getPreview())?.text).toContain(`$${(Math.abs(repricedTotals.total) / 100).toFixed(2)}`);
+            }
+        });
+
+        it('updates the USD total when a foreign expense added offline has no cached contribution', async () => {
+            // Given the cached USD total excludes a newly added CAD expense awaiting conversion
+            const distance = createDistanceTransaction();
+            const foreign: OnyxTypes.Transaction = {
+                ...distance,
+                transactionID: 'offlineCADExpense',
+                amount: -1000,
+                currency: 'CAD',
+                iouRequestType: undefined,
+                comment: {comment: 'Offline purchase'},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            };
+            const originalTotals = {total: -500, unheldTotal: -500, reimbursableTotal: -500, unheldReimbursableTotal: -500, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0};
+
+            // When moving the report reprices its USD expense from five to eight dollars
+            const {params} = await changeWorkspace({transactions: [distance, foreign], reportOverrides: originalTotals});
+
+            // Then the known difference applies immediately and the unresolved report total is visibly pending
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(updatedReport).toMatchObject({
+                total: -800,
+                unheldTotal: -800,
+                reimbursableTotal: -800,
+                unheldReimbursableTotal: -800,
+                nonReimbursableTotal: 0,
+                unheldNonReimbursableTotal: 0,
+                pendingFields: {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${distance.transactionID}`))?.modifiedAmount).toBe(-800);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${foreign.transactionID}`)).toEqual(foreign);
+            const previews = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${updatedReport?.parentReportID}`);
+            expect(getReportActionMessage(previews?.[params.reportPreviewReportActionID])?.text).toContain('$8.00');
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+            const restored = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(restored).toMatchObject(originalTotals);
+            expect(restored?.pendingFields?.total).toBeUndefined();
+        });
+
+        it('does not invent missing cached subtotals while applying a known repricing delta', async () => {
+            // Given only the report total is cached and an unchanged foreign expense has no conversion
+            const foreign: OnyxTypes.Transaction = {
+                ...createDistanceTransaction(),
+                transactionID: 'foreignExpense',
+                currency: 'CAD',
+                iouRequestType: undefined,
+                comment: {comment: 'Foreign purchase'},
+            };
+            const missingSubtotals = {
+                unheldTotal: undefined,
+                reimbursableTotal: undefined,
+                unheldReimbursableTotal: undefined,
+                nonReimbursableTotal: undefined,
+                unheldNonReimbursableTotal: undefined,
+            };
+
+            // When the USD expense reprices but the missing foreign contribution cannot be reconstructed
+            await changeWorkspace({transactions: [createDistanceTransaction(), foreign], reportOverrides: {total: -500, ...missingSubtotals}});
+
+            // Then the known total delta is applied without assuming any unknown subtotal was zero
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(updatedReport?.total).toBe(-800);
+            expect(updatedReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            for (const field of ['unheldTotal', 'reimbursableTotal', 'unheldReimbursableTotal', 'nonReimbursableTotal', 'unheldNonReimbursableTotal'] as const) {
+                expect(updatedReport?.[field]).toBeUndefined();
+            }
+        });
+
+        it('keeps a currency reprice with unknown FX pending and restores the original conversion on failure', async () => {
+            // Given a USD report expense with a cached conversion that will be invalid after an EUR rate is selected
+            const distance = {...createDistanceTransaction(), convertedAmount: -500};
+
+            // When its fallback changes the expense currency without supplying a fresh USD conversion
+            await changeWorkspace({transactions: [distance], policy: createDistancePolicy('destination', 80, 'EUR')});
+
+            // Then the old report contribution is retained as pending, not replaced with a fabricated conversion
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(updatedReport?.total).toBe(-500);
+            expect(updatedReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${distance.transactionID}`);
+            expect(updatedTransaction?.modifiedCurrency).toBe('EUR');
+            expect(updatedTransaction?.convertedAmount).toBeUndefined();
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${distance.transactionID}`)).toEqual(distance);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.pendingFields?.total).toBeUndefined();
+        });
+
+        it('recomputes all violations and rolls back expense fields, totals and newly created threads on failure', async () => {
+            // Given distance and ordinary expenses, including an existing ordinary-expense violation
+            const distance = {...createDistanceTransaction(), convertedAmount: -500};
+            const ordinary: OnyxTypes.Transaction = {...createDistanceTransaction(), transactionID: 'ordinaryExpense', iouRequestType: undefined, comment: {comment: 'Lunch'}};
+            const originalViolations: OnyxTypes.TransactionViolations = [{name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: CONST.VIOLATION_TYPES.VIOLATION}];
+            // When changing workspace optimistically and then receiving a failed API response
+            const {params, threadMap, requestData} = await changeWorkspace({
+                transactions: [distance, ordinary],
+                reportActions: {
+                    distanceIOUAction: {
+                        reportActionID: 'distanceIOUAction',
+                        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                        actorAccountID: 1,
+                        created: '2026-03-15 00:00:00.000',
+                        originalMessage: {IOUTransactionID: distance.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                    },
+                },
+                transactionViolations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${ordinary.transactionID}`]: originalViolations},
+            });
+            expect(requestData?.optimisticData?.filter((update) => update.key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS))).toHaveLength(2);
+            expect(
+                (await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${ordinary.transactionID}`))?.some(
+                    (violation) => violation.name === CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE,
+                ),
+            ).toBe(false);
+            const entry = threadMap[distance.transactionID];
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+            // Then every added price field and thread is removed, and original values and violations return
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${distance.transactionID}`)).toEqual(distance);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${ordinary.transactionID}`)).toEqual(originalViolations);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${entry.transactionThreadReportID}`)).toBeUndefined();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-500);
+            const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+            expect(params.distanceRateUpdatedReportActionID && actions?.[params.distanceRateUpdatedReportActionID]).toBeUndefined();
+        });
+    });
+
     describe('buildOptimisticChangePolicyData', () => {
         const getPolicyOwnerPersonalDetailsByLogins = (destinationPolicy: OnyxTypes.Policy): PersonalDetailsByLogin => ({
             [destinationPolicy.owner]: {accountID: destinationPolicy.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID, login: destinationPolicy.owner},
@@ -6654,6 +7752,7 @@ describe('actions/Report', () => {
             };
             const policy = createRandomPolicy(Number(1));
             Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -6682,6 +7781,7 @@ describe('actions/Report', () => {
                 predictedNextStatus: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 isTrackIntentUser: false,
                 personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
+                rules: undefined,
             });
         });
 
@@ -6694,6 +7794,7 @@ describe('actions/Report', () => {
             };
             const policy = createRandomPolicy(Number(1));
             const {optimisticReportPreviewAction} = Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -6726,6 +7827,7 @@ describe('actions/Report', () => {
             };
             const policy = createRandomPolicy(Number(1));
             const {optimisticMovedReportAction} = Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -6776,6 +7878,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             const {optimisticData, successData, failureData} = Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -6816,6 +7919,85 @@ describe('actions/Report', () => {
             expect(failureTransaction?.value?.convertedAmount).toBe(transaction.convertedAmount);
         });
 
+        it("resolves the old workspace chat's last message from the current user's own whisper visibility", async () => {
+            const OLD_CHAT_REPORT_ID = 'oldChat79001';
+            const PREVIEW_ACTION_ID = '79002';
+            const WHISPER_TARGET_ACCOUNT_ID = 979;
+
+            const olderComment: OnyxTypes.ReportAction = {
+                reportActionID: '79003',
+                reportID: OLD_CHAT_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2026-10-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+                originalMessage: {html: 'Older comment'},
+            };
+            /** Newer than `olderComment`, and only the whispered-to account can see it. */
+            const whisper: OnyxTypes.ReportAction = {
+                reportActionID: '79004',
+                reportID: OLD_CHAT_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                created: '2026-10-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+                originalMessage: {whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]},
+            };
+            const report: OnyxTypes.Report = {
+                ...createRandomReport(79005, undefined),
+                reportID: '79005',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                parentReportID: OLD_CHAT_REPORT_ID,
+                parentReportActionID: PREVIEW_ACTION_ID,
+            };
+
+            // Given an expense report moving out of a workspace chat whose newest remaining action is a whisper aimed at one account
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${OLD_CHAT_REPORT_ID}`, {
+                [olderComment.reportActionID]: olderComment,
+                [whisper.reportActionID]: whisper,
+            });
+            await waitForBatchedUpdates();
+
+            const getOldChatUpdateFor = (currentUserAccountID: number) => {
+                // When the change-policy data is built for the given user
+                const {optimisticData} = Report.buildOptimisticChangePolicyData({
+                    ...emptyChangePolicyExpenseData,
+                    report,
+                    getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                    rules: undefined,
+                    delegateAccountID: undefined,
+                    personalDetailsByLogins: {},
+                    parentReport: undefined,
+                    policy: createRandomPolicy(79006),
+                    currentUserAccountID,
+                    currentUserEmail: '',
+                    ownerLogin: undefined,
+                    managerLogin: '',
+                    hasViolationsParam: false,
+                    isASAPSubmitBetaEnabled: true,
+                    isReportLastVisibleArchived: undefined,
+                    reportPreviewAction: undefined,
+                    isTrackIntentUser: false,
+                    reportTransactions: [],
+                });
+                const oldChatUpdate = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.REPORT}${OLD_CHAT_REPORT_ID}`);
+                const value: unknown = oldChatUpdate?.value;
+                if (!value || typeof value !== 'object' || !('lastMessageText' in value) || !('lastVisibleActionCreated' in value)) {
+                    return undefined;
+                }
+                return {lastMessageText: value.lastMessageText, lastVisibleActionCreated: value.lastVisibleActionCreated};
+            };
+
+            // Then the whisper's target gets the whisper, not the older comment, as the old chat's last message and last action
+            const targetUpdate = getOldChatUpdateFor(WHISPER_TARGET_ACCOUNT_ID);
+            expect(targetUpdate?.lastMessageText).not.toBe('Older comment');
+            expect(targetUpdate?.lastVisibleActionCreated).toBe(whisper.created);
+
+            // Then anyone else cannot see the whisper, so the older comment is the old chat's last message and last action
+            const otherUpdate = getOldChatUpdateFor(WHISPER_TARGET_ACCOUNT_ID + 1);
+            expect(otherUpdate?.lastMessageText).toBe('Older comment');
+            expect(otherUpdate?.lastVisibleActionCreated).toBe(olderComment.created);
+        });
+
         it('should NOT clear convertedAmount when source and destination currencies are the same', async () => {
             const reportID = 'testReport789';
             const transactionID = 'testTransaction012';
@@ -6845,6 +8027,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             const {optimisticData} = Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -6898,6 +8081,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             const {optimisticData} = Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -6964,6 +8148,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             const {optimisticData} = Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -7033,6 +8218,7 @@ describe('actions/Report', () => {
             const policy = createRandomPolicy(Number(1));
 
             const {optimisticData, failureData} = Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -7056,8 +8242,8 @@ describe('actions/Report', () => {
             const optimisticReportActionData = optimisticData.find((data) => data.key === parentReportActionKey);
             const failureReportActionData = failureData.find((data) => data.key === parentReportActionKey);
 
-            function isReportActions(value: OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>['value']): value is OnyxTypes.ReportActions {
-                return !!value && parentReportActionID in value;
+            function isReportActions(value: unknown): value is OnyxTypes.ReportActions {
+                return !!value && typeof value === 'object' && parentReportActionID in value;
             }
 
             expect(optimisticReportActionData).toBeDefined();
@@ -7119,6 +8305,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             const {optimisticData, failureData} = Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 rules: undefined,
@@ -12204,6 +13391,150 @@ describe('actions/Report', () => {
             expect(builtOriginalMessage?.type).toBe(CONST.IOU.REPORT_ACTION_TYPE.TRACK);
         });
 
+        describe("another member's legacy unreported expense with no IOU action", () => {
+            const adminSelfDMReportID = '605';
+            const snapshotHash = 67890;
+
+            /** Opens another member's legacy expense the way Search does: not owned, with no IOU action or self DM */
+            function openMemberLegacyExpenseAsAdmin(transaction: OnyxTypes.Transaction) {
+                return Report.createTransactionThreadReport({
+                    introSelected: TEST_INTRO_SELECTED,
+                    conciergeChat: undefined,
+                    currentUserLogin: TEST_USER_LOGIN,
+                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                    personalDetails: undefined,
+                    iouReportAction: createMock<OnyxTypes.ReportAction>({}),
+                    transaction,
+                    isOwnedByCurrentUser: false,
+                    snapshotHash,
+                });
+            }
+
+            /** Finds the action built for the thread under its generated parent report */
+            async function getPlaceholderAction(thread: OnyxTypes.Report | undefined) {
+                const parentReportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread?.parentReportID}`);
+                return Object.values(parentReportActions ?? {}).find((action) => action?.childReportID === thread?.reportID);
+            }
+
+            beforeEach(async () => {
+                // generateReportID returns one ID in this file, so the generated parent gets its own
+                jest.mocked(ReportUtils.generateReportID).mockReturnValueOnce('placeholder-parent');
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${adminSelfDMReportID}`, {
+                    reportID: adminSelfDMReportID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                });
+                await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, adminSelfDMReportID);
+                await waitForBatchedUpdates();
+            });
+
+            afterEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`, null);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminSelfDMReportID}`, null);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${adminSelfDMReportID}`, null);
+                await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, null);
+                await waitForBatchedUpdates();
+            });
+
+            it('should open the thread under a generated parent report and ask the backend to link the expense', async () => {
+                // Given an admin with a self DM, and a member's legacy expense
+                const mockFetch = TestHelper.createGlobalFetchMock();
+                global.fetch = mockFetch;
+                mockFetch.pause?.();
+                const transaction = {...createRandomTransaction(605), reportID: CONST.REPORT.UNREPORTED_REPORT_ID};
+
+                // When the admin opens it, before the response arrives
+                const result = openMemberLegacyExpenseAsAdmin(transaction);
+                await waitForBatchedUpdates();
+
+                // Then a thread is created
+                const threadReportID = result?.reportID;
+                expect(threadReportID).toBeDefined();
+                if (!threadReportID) {
+                    return;
+                }
+
+                // And it opens under a generated parent, not the admin's self DM
+                expect(result?.parentReportID).toBeDefined();
+                expect(result?.parentReportID).not.toBe(CONST.REPORT.UNREPORTED_REPORT_ID);
+                expect(result?.parentReportID).not.toBe(adminSelfDMReportID);
+                const adminSelfDMActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminSelfDMReportID}`);
+                expect(adminSelfDMActions).toBeUndefined();
+
+                // And the placeholder is a track action with no actor, since the owner is unknown until the backend responds
+                const placeholderAction = await getPlaceholderAction(result);
+                expect(placeholderAction?.actorAccountID).toBe(CONST.DEFAULT_NUMBER_ID);
+                const placeholderOriginalMessage = isActionOfType(placeholderAction, CONST.REPORT.ACTIONS.TYPE.IOU) ? getOriginalMessage(placeholderAction) : undefined;
+                expect(placeholderOriginalMessage?.type).toBe(CONST.IOU.REPORT_ACTION_TYPE.TRACK);
+
+                // And OpenReport asks the backend to create the IOU action with that ID
+                TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.OPEN_REPORT, 0, {
+                    reportID: threadReportID,
+                    transactionID: transaction.transactionID,
+                    moneyRequestPreviewReportActionID: placeholderAction?.reportActionID,
+                });
+
+                // And the row in the snapshot it was opened from points at the thread, since it has no IOU action for the next tap to find the thread through
+                const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`);
+                expect(snapshot?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]?.transactionThreadReportID).toBe(threadReportID);
+
+                await mockFetch.resume?.();
+                await waitForBatchedUpdates();
+            });
+
+            it('should remove the placeholder action once OpenReport succeeds', async () => {
+                // Given a member's legacy expense opened by an admin
+                const transaction = {...createRandomTransaction(606), reportID: CONST.REPORT.UNREPORTED_REPORT_ID};
+
+                // When OpenReport succeeds
+                const result = openMemberLegacyExpenseAsAdmin(transaction);
+                await waitForBatchedUpdates();
+                await waitForNetworkPromises();
+                await waitForBatchedUpdates();
+
+                // Then the placeholder is removed, since the backend returns the real IOU action
+                expect(await getPlaceholderAction(result)).toBeUndefined();
+            });
+
+            it('should remove the placeholder action when OpenReport fails', async () => {
+                // Given a member's legacy expense opened by an admin, and a server that rejects the request
+                const mockFetch = TestHelper.createGlobalFetchMock();
+                global.fetch = mockFetch;
+                mockFetch.fail?.();
+                const transaction = {...createRandomTransaction(607), reportID: CONST.REPORT.UNREPORTED_REPORT_ID};
+
+                // When OpenReport fails
+                const result = openMemberLegacyExpenseAsAdmin(transaction);
+                await waitForBatchedUpdates();
+                await waitForNetworkPromises();
+                await waitForBatchedUpdates();
+
+                // Then the placeholder and the Search row's link to the thread are removed too, so the next open starts over
+                expect(await getPlaceholderAction(result)).toBeUndefined();
+                const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`);
+                expect(snapshot?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]?.transactionThreadReportID).toBeUndefined();
+            });
+        });
+
+        it("should not open a legacy expense when the caller doesn't say whose it is", () => {
+            // Given a legacy unreported expense with no IOU action, from a caller that doesn't pass isOwnedByCurrentUser
+            const transaction = {...createRandomTransaction(608), reportID: CONST.REPORT.UNREPORTED_REPORT_ID};
+
+            // When its thread is created
+            const result = Report.createTransactionThreadReport({
+                introSelected: TEST_INTRO_SELECTED,
+                conciergeChat: undefined,
+                currentUserLogin: TEST_USER_LOGIN,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                transaction,
+            });
+
+            // Then nothing is created, because only a caller that decided the expense is another member's gets the generated parent
+            expect(result).toBeUndefined();
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 0);
+        });
+
         it('should return an optimistic transaction thread report when given a valid report and action', async () => {
             const parentReport: OnyxTypes.Report = {
                 ...createRandomReport(100, undefined),
@@ -12492,6 +13823,47 @@ describe('actions/Report', () => {
         });
     });
 
+    describe('resolveActionableReportMentionWhisper', () => {
+        it("resolves the report's restored last action from the resolving user's own whisper visibility", async () => {
+            global.fetch = TestHelper.createGlobalFetchMock();
+            const WHISPER_TARGET_ACCOUNT_ID = 999;
+
+            const resolveAs = async (currentUserAccountID: number, idBase: number) => {
+                const {report, olderComment, otherWhisper, actionableWhisper} = await seedReportWithWhisperBeforeActionableWhisper(
+                    idBase,
+                    WHISPER_TARGET_ACCOUNT_ID,
+                    (reportActionID, reportID) =>
+                        createMock<OnyxTypes.ReportAction>({
+                            reportActionID,
+                            reportID,
+                            actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER,
+                            created: '2026-10-01 13:00:00.000',
+                            message: [{html: 'Mentioned #room', text: 'Mentioned #room', type: 'COMMENT'}],
+                            originalMessage: {whisperedTo: [currentUserAccountID]},
+                        }),
+                );
+
+                // When the report mention whisper is dismissed by the given user
+                Report.resolveActionableReportMentionWhisper(report, actionableWhisper, CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.NOTHING, false, currentUserAccountID);
+                await waitForBatchedUpdates();
+
+                return {lastVisibleActionCreated: (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const))?.lastVisibleActionCreated, olderComment, otherWhisper};
+            };
+
+            // Given a report whose newest action after the report mention whisper is another whisper aimed at one account
+            const targeted = await resolveAs(WHISPER_TARGET_ACCOUNT_ID, 99100);
+
+            // Then that account sees the other whisper as the report's last action
+            expect(targeted.lastVisibleActionCreated).toBe(targeted.otherWhisper.created);
+
+            // Given the same setup resolved by an account the other whisper does not target
+            const other = await resolveAs(WHISPER_TARGET_ACCOUNT_ID + 1, 99200);
+
+            // Then the other whisper is invisible to them and the older comment is the report's last action
+            expect(other.lastVisibleActionCreated).toBe(other.olderComment.created);
+        });
+    });
+
     describe('resolveActionableMentionWhisper', () => {
         it('should optimistically add invited users to report.participants when resolution is INVITE', async () => {
             global.fetch = TestHelper.createGlobalFetchMock();
@@ -12539,7 +13911,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Call resolveActionableMentionWhisper with INVITE resolution
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // Verify optimistic participant update
@@ -12606,7 +13978,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Call with NOTHING resolution
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false, 1);
             await waitForBatchedUpdates();
 
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const);
@@ -12667,7 +14039,7 @@ describe('actions/Report', () => {
             });
             await waitForBatchedUpdates();
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const);
@@ -12745,7 +14117,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Call with parentReport to simulate oneTransactionThread context
-            Report.resolveActionableMentionWhisper(transactionThreadReport, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, parentReport);
+            Report.resolveActionableMentionWhisper(transactionThreadReport, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1, parentReport);
             await waitForBatchedUpdates();
 
             // Verify the invitee was added to the transaction thread participants
@@ -12824,7 +14196,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Pass parentReport as the same report (simulating viewing transaction thread directly)
-            Report.resolveActionableMentionWhisper(transactionThreadReport, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, transactionThreadReport);
+            Report.resolveActionableMentionWhisper(transactionThreadReport, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1, transactionThreadReport);
             await waitForBatchedUpdates();
 
             // Verify the invitee was added to the transaction thread participants
@@ -12888,7 +14260,7 @@ describe('actions/Report', () => {
 
             // Pause fetch so we can verify optimistic state, then trigger failure
             mockFetch.pause();
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // Verify the invitee was optimistically added
@@ -12935,7 +14307,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // The resolve request must carry the same (reportID, inviteeEmails) pair InviteToRoom sends, so the backend can email the new logins
@@ -12949,6 +14321,45 @@ describe('actions/Report', () => {
                 }),
                 expect.anything(),
             );
+        });
+
+        it("resolves the report's restored last action from the resolving user's own whisper visibility", async () => {
+            global.fetch = TestHelper.createGlobalFetchMock();
+            const WHISPER_TARGET_ACCOUNT_ID = 989;
+
+            const resolveAs = async (currentUserAccountID: number, idBase: number) => {
+                const {report, olderComment, otherWhisper, actionableWhisper} = await seedReportWithWhisperBeforeActionableWhisper(
+                    idBase,
+                    WHISPER_TARGET_ACCOUNT_ID,
+                    (reportActionID, reportID) =>
+                        createMock<OnyxTypes.ReportAction>({
+                            reportActionID,
+                            reportID,
+                            actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER,
+                            created: '2026-10-01 13:00:00.000',
+                            message: [{html: 'Mentioned @user1', text: 'Mentioned @user1', type: 'COMMENT'}],
+                            originalMessage: {inviteeAccountIDs: [200], inviteeEmails: ['user1@example.com'], whisperedTo: [currentUserAccountID]},
+                        }),
+                );
+
+                // When the mention whisper is dismissed by the given user
+                Report.resolveActionableMentionWhisper(report, actionableWhisper, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false, currentUserAccountID);
+                await waitForBatchedUpdates();
+
+                return {lastVisibleActionCreated: (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const))?.lastVisibleActionCreated, olderComment, otherWhisper};
+            };
+
+            // Given a report whose newest action after the mention whisper is another whisper aimed at one account
+            const targeted = await resolveAs(WHISPER_TARGET_ACCOUNT_ID, 98100);
+
+            // Then that account sees the other whisper as the report's last action
+            expect(targeted.lastVisibleActionCreated).toBe(targeted.otherWhisper.created);
+
+            // Given the same setup resolved by an account the other whisper does not target
+            const other = await resolveAs(WHISPER_TARGET_ACCOUNT_ID + 1, 98200);
+
+            // Then the other whisper is invisible to them and the older comment is the report's last action
+            expect(other.lastVisibleActionCreated).toBe(other.olderComment.created);
         });
 
         it('should NOT forward reportID and inviteeEmails when resolution is NOTHING', async () => {
@@ -12973,7 +14384,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false, 1);
             await waitForBatchedUpdates();
 
             const resolveCall = apiWriteSpy.mock.calls.find((call) => call.at(0) === WRITE_COMMANDS.RESOLVE_ACTIONABLE_MENTION_WHISPER);
@@ -13005,7 +14416,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             const resolveCall = apiWriteSpy.mock.calls.find((call) => call.at(0) === WRITE_COMMANDS.RESOLVE_ACTIONABLE_MENTION_WHISPER);
@@ -13045,7 +14456,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // The already-member's email must be dropped so they don't receive a duplicate room invitation
@@ -13090,7 +14501,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // already@example.com (index 0, accountID 200) is an existing member and is dropped; new@example.com
@@ -13145,7 +14556,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Let API.write run against the mock fetch so the optimistic Onyx update is actually applied.
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const);
@@ -13951,16 +15362,15 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
         });
 
-        // `lastMessageText` is resolved by a separate helper that still reads the signed-in account, so only the
-        // action-derived fields are asserted here.
         it('should point the last visible action at the whisper when the user is the one it targets', () => {
             // Given a report whose newest action is a whisper aimed at the user
             // When the optimistic last-report data is built for that user
             const result = Report.optimisticReportLastData(REPORT_ID, WHISPER_TARGET_ACCOUNT_ID, {}, true, false);
 
-            // Then the action fields describe the whisper
+            // Then the action fields and the message text describe the whisper
             expect(result.lastVisibleActionCreated).toBe(whisper.created);
             expect(result.lastActorAccountID).toBe(WHISPER_TARGET_ACCOUNT_ID);
+            expect(result.lastMessageText).not.toBe('Older comment');
         });
 
         it('should skip the whisper and point at the older comment when it targets somebody else', () => {
@@ -13968,9 +15378,10 @@ describe('actions/Report', () => {
             // When the optimistic last-report data is built for that account
             const result = Report.optimisticReportLastData(REPORT_ID, WHISPER_TARGET_ACCOUNT_ID + 1, {}, true, false);
 
-            // Then the whisper is invisible and the action fields describe the older comment
+            // Then the whisper is invisible and the action fields and the message text describe the older comment
             expect(result.lastVisibleActionCreated).toBe(comment.created);
             expect(result.lastActorAccountID).toBe(COMMENT_ACTOR_ACCOUNT_ID);
+            expect(result.lastMessageText).toBe('Older comment');
         });
     });
 
