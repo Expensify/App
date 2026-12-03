@@ -1,3 +1,5 @@
+import type * as HomeTodoReviewSessionStorage from '@libs/HomeTodoReviewSessionStorage/index.ts';
+
 import {clearHomeTodoReview, restoreHomeTodoReview, startHomeTodoReview} from '@userActions/HomeTodoReview';
 
 import CONST from '@src/CONST';
@@ -9,7 +11,7 @@ import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 // The React Native preset resolves index.native.ts first, so the web implementation is loaded by its path
-jest.mock('@libs/HomeTodoReviewSessionStorage', () => jest.requireActual('@libs/HomeTodoReviewSessionStorage/index.ts'));
+jest.mock('@libs/HomeTodoReviewSessionStorage', () => jest.requireActual<typeof HomeTodoReviewSessionStorage>('@libs/HomeTodoReviewSessionStorage/index.ts'));
 
 const HOME_TODO_REVIEW = {searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE, reportIDs: ['1', '2']};
 
