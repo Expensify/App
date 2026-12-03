@@ -58,8 +58,8 @@ function createPolicy(id: string, rates?: Record<string, Rate>): Policy {
                 customUnitID: CUSTOM_UNIT_ID,
                 name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
                 enabled: true,
-                // Missing rates mean they haven't been fetched yet, while an empty object means the workspace has none, so
-                // the unit is stored without them even though the type always expects them.
+                // Missing rates mean they haven't been fetched yet, while an empty object is shown as a workspace with none,
+                // so the unit is stored without them even though the type always expects them.
                 rates,
             }),
         },
@@ -166,8 +166,8 @@ describe('PerDiemRatesGate', () => {
         expect(screen.getByText(translateLocal('common.youAppearToBeOffline'))).toBeTruthy();
     });
 
-    it('shows the empty state when the workspace has no rates', async () => {
-        // Given a workspace whose rates were loaded and turned out to be empty
+    it('shows the empty state and still fetches when the workspace has no rates', async () => {
+        // Given a workspace holding an empty set of rates, which is also what enabling per diem writes optimistically
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, createPolicy(POLICY_ID, {}));
         });
@@ -179,5 +179,9 @@ describe('PerDiemRatesGate', () => {
         // Then the user is told there are no rates instead of seeing a form they can't fill in
         expect(screen.queryByText(CONTENT)).toBeNull();
         expect(screen.getByText(translateLocal('workspace.perDiem.requestEmptyList.title'))).toBeTruthy();
+
+        // And the rates are asked for once, since the device may hold a placeholder older than rates added on the server
+        expect(mockFetchPerDiemRates).toHaveBeenCalledTimes(1);
+        expect(mockFetchPerDiemRates).toHaveBeenCalledWith(POLICY_ID);
     });
 });

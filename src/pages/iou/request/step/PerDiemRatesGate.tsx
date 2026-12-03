@@ -23,6 +23,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ReactNode} from 'react';
 
@@ -51,18 +52,21 @@ function PerDiemRatesGate({policyID, backToRoute, emptyStateAction, children}: P
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const customUnit = getPerDiemCustomUnit(policy);
     const hasLoadedRates = !!customUnit?.rates;
+    const hasRates = !isEmptyObject(customUnit?.rates);
     const hasAvailableRates = hasAvailablePerDiemRates(customUnit?.rates);
 
     const isLoading = !isOffline && !hasLoadedRates;
     const shouldShowEmptyState = !hasAvailableRates && !isOffline && !isLoading;
     const shouldShowOfflineView = !hasAvailableRates && isOffline;
 
+    // Enabling per diem writes an empty rates object optimistically, so an empty one doesn't prove the workspace has no
+    // rates. Ask the server once in that case too, while the empty state stays on screen.
     useEffect(() => {
-        if (!policyID || hasLoadedRates || isOffline) {
+        if (!policyID || hasRates || isOffline) {
             return;
         }
         fetchPerDiemRates(policyID);
-    }, [hasLoadedRates, isOffline, policyID]);
+    }, [hasRates, isOffline, policyID]);
 
     if (isLoading) {
         return (

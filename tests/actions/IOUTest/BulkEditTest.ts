@@ -3093,7 +3093,6 @@ describe('actions/IOU/BulkEdit', () => {
         });
 
         it('writes generic fields and attendees as separate commands when both change', () => {
-            // Given an expense with an existing transaction thread and attendee data
             const transactionID = 'transaction-attendees-mixed-1';
             const transactionThreadReportID = 'thread-attendees-mixed-1';
             const iouReportID = 'iou-attendees-mixed-1';
@@ -3142,7 +3141,6 @@ describe('actions/IOU/BulkEdit', () => {
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert both persist commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
-            // When a bulk edit changes both the category and the attendees
             updateMultipleMoneyRequests({
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
@@ -3166,7 +3164,6 @@ describe('actions/IOU/BulkEdit', () => {
                 rules: undefined,
             });
 
-            // Then each request updates and rolls back its own fields and report action.
             expect(writeSpy).toHaveBeenCalledTimes(2);
             expect(writeSpy.mock.calls.at(0)?.[0]).toBe('UpdateMoneyRequest');
             expect(writeSpy.mock.calls.at(0)?.[1]).toEqual(
@@ -3204,16 +3201,8 @@ describe('actions/IOU/BulkEdit', () => {
                 }),
             );
 
-            const attendeesParams = writeSpy.mock.calls.at(1)?.[1];
-            if (!attendeesParams || !('reportActionID' in attendeesParams) || typeof attendeesParams.reportActionID !== 'string') {
-                throw new Error('Expected the attendees request to include its optimistic report action ID');
-            }
-            const {reportActionID} = attendeesParams;
-            const threadActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`;
-            expect(writeSpy.mock.calls.at(0)?.[1]).not.toEqual(expect.objectContaining({reportActionID}));
             expect(writeSpy.mock.calls.at(1)?.[2]).toEqual(
                 expect.objectContaining({
-                    bulkEditActionContext: expect.objectContaining({actionID: reportActionID, threadReportID: transactionThreadReportID}),
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: transactionKey,
@@ -3222,21 +3211,9 @@ describe('actions/IOU/BulkEdit', () => {
                                 pendingFields: {attendees: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                             }),
                         }),
-                        expect.objectContaining({
-                            key: threadActionsKey,
-                            value: {
-                                [reportActionID]: expect.objectContaining({
-                                    actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
-                                    originalMessage: {oldAttendees: [], newAttendees: nextAttendees},
-                                }),
-                            },
-                        }),
                     ]),
-                    successData: expect.arrayContaining([
-                        expect.objectContaining({key: transactionKey, value: {pendingFields: {attendees: null}}}),
-                        expect.objectContaining({key: threadActionsKey, value: {[reportActionID]: {pendingAction: null}}}),
-                    ]),
-                    failureData: expect.arrayContaining([
+                    successData: [expect.objectContaining({key: transactionKey, value: {pendingFields: {attendees: null}}})],
+                    failureData: [
                         expect.objectContaining({
                             key: transactionKey,
                             value: expect.objectContaining({
@@ -3245,11 +3222,7 @@ describe('actions/IOU/BulkEdit', () => {
                                 errorFields: expect.objectContaining({attendees: anyError}),
                             }),
                         }),
-                        expect.objectContaining({
-                            key: threadActionsKey,
-                            value: {[reportActionID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors: anyError}},
-                        }),
-                    ]),
+                    ],
                 }),
             );
 

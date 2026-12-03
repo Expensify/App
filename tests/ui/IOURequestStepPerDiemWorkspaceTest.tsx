@@ -392,7 +392,7 @@ describe('IOURequestStepPerDiemWorkspace', () => {
     });
 
     it('shows the empty state immediately after confirming a workspace with no rates', async () => {
-        // Given the workspace has loaded its rates and has none to offer
+        // Given the workspace holds an empty set of rates
         const policy = createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID, false);
         await act(async () => Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_A_ID}`, policy));
         const selectWorkspace = await renderPage(createEmptyDraft());
@@ -400,10 +400,10 @@ describe('IOURequestStepPerDiemWorkspace', () => {
         // When the user confirms the workspace
         await selectWorkspace(policy);
 
-        // Then the empty state appears in the workspace step
+        // Then the empty state appears in the workspace step, and the rates are still asked for in case some were added since
         expect(await screen.findByText(translateLocal('workspace.perDiem.requestEmptyList.title'))).toBeTruthy();
         expect(Navigation.navigate).not.toHaveBeenCalled();
-        expect(fetchPerDiemRates).not.toHaveBeenCalled();
+        expect(fetchPerDiemRates).toHaveBeenCalledWith(POLICY_A_ID);
 
         // When the user chooses to change workspaces
         jest.mocked(SelectionList).mockClear();

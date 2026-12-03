@@ -145,9 +145,9 @@ describe('Per diem workspace reconnect', () => {
         renderDestination(CONST.POLICY.ID_FAKE, legacyDraft);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the existing custom-unit lookup remains available
+        // Then the existing custom-unit lookup remains available, and its empty rates are still asked for
         expect(screen.UNSAFE_queryByType(WorkspaceEmptyStateSection)).toBeTruthy();
-        expect(fetchPerDiemRates).not.toHaveBeenCalled();
+        expect(fetchPerDiemRates).toHaveBeenCalledWith('legacy-workspace');
         expect(screen.getByTestId('DynamicIOURequestStepDestination').props.shouldShowNotFoundPage).toBe(false);
     });
 
