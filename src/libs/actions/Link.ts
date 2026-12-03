@@ -74,14 +74,20 @@ Onyx.connectWithoutView({
 });
 
 /**
+ * Whether the shared product host serves New Expensify on the URL's path and query, for the product this browser's `experience` cookie selects.
+ */
+function isAppURLOnSharedProductHost({pathname, search}: URL): boolean {
+    return isAppPathOnSharedProductHost(`${pathname}${search}`, readExperienceCookie());
+}
+
+/**
  * Whether an Expensify Classic link still opens Classic without a token. On the shared product host it opens New Expensify again when the host serves New Expensify on its path.
  */
 function canOpenOldDotLinkWithoutToken(url: string): boolean {
     if (!isSharedProductHost()) {
         return true;
     }
-    const {pathname, search} = new URL(url, window.location.origin);
-    return !isAppPathOnSharedProductHost(`${pathname}${search}`, readExperienceCookie());
+    return !isAppURLOnSharedProductHost(new URL(url, window.location.origin));
 }
 
 function showOpenOldDotLinkError() {
@@ -193,8 +199,8 @@ function isSharedProductHostAppLink(href: string): boolean {
     }
 
     try {
-        const {origin, pathname, search} = new URL(href);
-        return origin === window.location.origin && isAppPathOnSharedProductHost(`${pathname}${search}`, readExperienceCookie());
+        const parsedURL = new URL(href);
+        return parsedURL.origin === window.location.origin && isAppURLOnSharedProductHost(parsedURL);
     } catch {
         return false;
     }
