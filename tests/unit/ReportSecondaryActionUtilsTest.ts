@@ -7492,6 +7492,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: '',
+                managerLogin: undefined,
                 report,
                 chatReport: undefined,
                 reportTransactions: transactions,
