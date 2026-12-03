@@ -211,6 +211,7 @@ import {
 } from './ReportActionsUtils';
 import {buildMentionedReportIDToNameMapFromReportNames} from './ReportIDToNameMapUtils';
 import {getReportName} from './ReportNameUtils';
+import {getReportTransactions} from './ReportTransactions';
 import {
     canUserPerformWriteAction,
     excludeParticipantsForDisplay,
@@ -234,7 +235,6 @@ import {
     getReportOrDraftReport,
     getReportPreviewMessage,
     getReportSubtitlePrefix,
-    getReportTransactions,
     getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
     isAdminRoom,

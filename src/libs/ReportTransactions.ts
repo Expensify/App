@@ -1,7 +1,6 @@
 /**
  * Holds the Onyx-backed transactions of each report. This file never imports ReportUtils, so modules whose graph reaches
- * ReportUtils (like PolicyUtils/approvals) can use it without an import cycle. ReportUtils keeps a wrapper function with
- * the same name as `getReportTransactions`.
+ * ReportUtils (like PolicyUtils/approvals) can use it without an import cycle.
  */
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction} from '@src/types/onyx';
@@ -34,8 +33,9 @@ Onyx.connect({
 });
 
 /**
- * Prefer the `useReportTransactions` hook in React components, or pass `allReportsTransactions` instead of relying on the
- * Onyx-backed default.
+ * @deprecated This function is being migrated and will be removed later.
+ * If you need to use this function, you must explicitly pass the `allReportsTransactions` parameter
+ * instead of relying on the default value. In React components, prefer using the `useReportTransactions` hook.
  */
 function getReportTransactions(reportID: string | undefined, allReportsTransactions: Record<string, Transaction[]> = deprecatedReportsTransactions): Transaction[] {
     if (!reportID) {

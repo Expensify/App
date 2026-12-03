@@ -261,7 +261,7 @@ import {
 // eslint-disable-next-line import/no-cycle
 import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportName} from './ReportNameUtils';
 import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
-import {getReportTransactions as getReportTransactionsState} from './ReportTransactions';
+import {getReportTransactions} from './ReportTransactions';
 import {
     isInvoiceReport as isInvoiceReportState,
     isIOUReport as isIOUReportState,
@@ -1305,15 +1305,6 @@ function getReportOrDraftReport({reportID, searchReports, fallbackReport, report
     const shouldSkipDraft = reportDraft !== undefined && isEmptyObject(reportDraft);
     const resolvedDraft = shouldSkipDraft ? undefined : ((reportDraft as OnyxEntry<Report>) ?? deprecatedAllReportsDraft?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportID}`]);
     return searchReport ?? onyxReport ?? resolvedDraft ?? fallbackReport;
-}
-
-/**
- * @deprecated This function is being migrated and will be removed later.
- * If you need to use this function, you must explicitly pass the `allReportsTransactions` parameter
- * instead of relying on the default value. In React components, prefer using the `useReportTransactions` hook.
- */
-function getReportTransactions(reportID: string | undefined, allReportsTransactions?: Record<string, Transaction[]>): Transaction[] {
-    return getReportTransactionsState(reportID, allReportsTransactions);
 }
 
 /**
@@ -16683,7 +16674,6 @@ export {
     getReportFieldMaps,
     getReportFieldOptionExternalID,
     getReportIDFromLink,
-    getReportTransactions,
     getReportNotificationPreference,
     getReportNotificationPreferenceForSettings,
     getReportOfflinePendingActionAndErrors,
