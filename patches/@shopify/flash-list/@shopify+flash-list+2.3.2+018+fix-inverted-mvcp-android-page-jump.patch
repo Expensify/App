@@ -1,0 +1,202 @@
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
+@@ -59,7 +59,7 @@ const RecyclerViewComponent = (props, ref) => {
+     const refHolder = useMemo(() => new Map(), []);
+     // Initialize core RecyclerView manager and content offset management
+     const { recyclerViewManager, velocityTracker } = useRecyclerViewManager(props);
+-    const { applyOffsetCorrection, computeFirstVisibleIndexForOffsetCorrection, applyInitialScrollIndex, handlerMethods, isScrollingProgrammatically, isScrolling, runAfterProgrammaticScroll, notifyProgrammaticScrollSettled, notifyScrollActive, notifyScrollSettled, getLastScrollTime, } = useRecyclerViewController(recyclerViewManager, ref, scrollViewRef, scrollAnchorRef);
++    const { applyOffsetCorrection, computeFirstVisibleIndexForOffsetCorrection, applyInitialScrollIndex, retryClampedAndroidInvertedScroll, handlerMethods, isScrollingProgrammatically, isScrolling, runAfterProgrammaticScroll, notifyProgrammaticScrollSettled, notifyScrollActive, notifyScrollSettled, getLastScrollTime, } = useRecyclerViewController(recyclerViewManager, ref, scrollViewRef, scrollAnchorRef);
+     // Initialize view holder collection ref
+     const viewHolderCollectionRef = useRef(null);
+     // Hook to handle list loading
+@@ -227,6 +227,8 @@ const RecyclerViewComponent = (props, ref) => {
+      */
+     const onScrollHandler = useCallback((event) => {
+         var _a, _b, _c;
++        // Before the ignoreScrollEvents check, because that window covers the scroll event of the correction itself.
++        retryClampedAndroidInvertedScroll(event);
+         if (recyclerViewManager.ignoreScrollEvents) {
+             return;
+         }
+@@ -281,6 +283,7 @@ const RecyclerViewComponent = (props, ref) => {
+         notifyScrollActive,
+         notifyScrollSettled,
+         recyclerViewManager,
++        retryClampedAndroidInvertedScroll,
+         velocityTracker,
+     ]);
+     const parentRecyclerViewContext = useRecyclerViewContext();
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecyclerViewController.d.ts b/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecyclerViewController.d.ts
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecyclerViewController.d.ts
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecyclerViewController.d.ts
+@@ -1,4 +1,5 @@
+ import { RefObject } from "react";
++import { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+ import { FlashListRef } from "../../FlashListRef";
+ import { CompatScroller } from "../components/CompatScroller";
+ import { RecyclerViewManager } from "../RecyclerViewManager";
+@@ -23,6 +24,7 @@ export declare function useRecyclerViewController<T>(recyclerViewManager: Recycl
+     applyOffsetCorrection: () => void;
+     computeFirstVisibleIndexForOffsetCorrection: () => void;
+     applyInitialScrollIndex: () => void;
++    retryClampedAndroidInvertedScroll: (scrollEvent: NativeSyntheticEvent<NativeScrollEvent>) => void;
+     handlerMethods: FlashListRef<T>;
+     isScrollingProgrammatically: () => boolean;
+     isScrolling: () => boolean;
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecyclerViewController.js b/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecyclerViewController.js
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecyclerViewController.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecyclerViewController.js
+@@ -5,6 +5,7 @@ import { PlatformConfig } from "../../native/config/PlatformHelper";
+ import { WarningMessages } from "../../errors/WarningMessages";
+ import { useUnmountFlag } from "./useUnmountFlag";
+ import { useUnmountAwareTimeout } from "./useUnmountAwareCallbacks";
++const MAX_CLAMPED_SCROLL_RETRIES = 3;
+ /**
+  * Comprehensive hook that manages RecyclerView scrolling behavior and provides
+  * imperative methods for controlling the RecyclerView.
+@@ -29,6 +30,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+     // fire-time instead of the value it closed over, so a stale timeout scheduled by an earlier commit can't
+     // snap back to an outdated offset after a newer commit.
+     const latestInitialScrollOffsetRef = useRef(0);
++    const latestInitialScrollDataLengthRef = useRef(0);
+     // True while a `scrollToIndex` / `scrollToOffset` smooth scroll is in
+     // flight. Cleared exactly once on `isMomentumEnd` via
+     // `notifyProgrammaticScrollSettled`.
+@@ -46,6 +48,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+     const pendingAfterScrollRef = useRef(null);
+     const pendingAndroidInvertedRafId = useRef(null);
+     const skipNextAndroidInvertedCorrection = useRef(false);
++    const pendingAndroidInvertedScrollRef = useRef(null);
+     const lastDataLengthRef = useRef(recyclerViewManager.getDataLength());
+     const { setTimeout } = useUnmountAwareTimeout();
+     // Track the first visible item for maintaining scroll position
+@@ -193,9 +196,14 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+                                 if (pendingAndroidInvertedRafId.current !== null) {
+                                     cancelAnimationFrame(pendingAndroidInvertedRafId.current);
+                                 }
++                                pendingAndroidInvertedScrollRef.current = null;
+                                 // rAF scrollTo to correct after native layout commits
+                                 pendingAndroidInvertedRafId.current = requestAnimationFrame(() => {
+                                     pendingAndroidInvertedRafId.current = null;
++                                    pendingAndroidInvertedScrollRef.current = {
++                                        offset: horizontal ? scrollToParams.x : scrollToParams.y,
++                                        retries: 0,
++                                    };
+                                     (_c = scrollViewRef.current) === null || _c === void 0 ? void 0 : _c.scrollTo(scrollToParams);
+                                 });
+                             }
+@@ -274,6 +282,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+                     cancelAnimationFrame(pendingAndroidInvertedRafId.current);
+                     pendingAndroidInvertedRafId.current = null;
+                 }
++                pendingAndroidInvertedScrollRef.current = null;
+                 if (recyclerViewManager.props.inverted && Platform.OS === 'android') {
+                     skipNextAndroidInvertedCorrection.current = true;
+                 }
+@@ -324,6 +333,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+                     cancelAnimationFrame(pendingAndroidInvertedRafId.current);
+                     pendingAndroidInvertedRafId.current = null;
+                 }
++                pendingAndroidInvertedScrollRef.current = null;
+                 if (recyclerViewManager.props.inverted && Platform.OS === 'android') {
+                     skipNextAndroidInvertedCorrection.current = true;
+                 }
+@@ -369,6 +379,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+                     cancelAnimationFrame(pendingAndroidInvertedRafId.current);
+                     pendingAndroidInvertedRafId.current = null;
+                 }
++                pendingAndroidInvertedScrollRef.current = null;
+                 return new Promise((resolve) => {
+                     const { horizontal } = recyclerViewManager.props;
+                     if (scrollViewRef.current &&
+@@ -588,6 +599,38 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+         updateScrollOffsetWithCallback,
+         announceProgrammaticScroll,
+     ]);
++    /**
++     * Android clamps a scrollTo to the content that is mounted when it runs. The initial scroll and the offset correction
++     * can target items that are not mounted yet, so a scroll event that stops at the end of the content short of the
++     * target means the scroll was clamped. Scroll again, since the new items are mounted by then.
++     */
++    const retryClampedAndroidInvertedScroll = useCallback((scrollEvent) => {
++        const pendingScroll = pendingAndroidInvertedScrollRef.current;
++        if (pendingScroll === null) {
++            return;
++        }
++        const { horizontal } = recyclerViewManager.props;
++        const { contentOffset, contentSize, layoutMeasurement } = scrollEvent.nativeEvent;
++        const offset = horizontal ? contentOffset.x : contentOffset.y;
++        const maxOffset = horizontal
++            ? contentSize.width - layoutMeasurement.width
++            : contentSize.height - layoutMeasurement.height;
++        const isClamped = offset < pendingScroll.offset - 1 && offset >= maxOffset - 1;
++        if (!isClamped ||
++            pendingScroll.retries >= MAX_CLAMPED_SCROLL_RETRIES ||
++            pendingAndroidInvertedRafId.current !== null) {
++            pendingAndroidInvertedScrollRef.current = null;
++            return;
++        }
++        pendingScroll.retries += 1;
++        pendingAndroidInvertedRafId.current = requestAnimationFrame(() => {
++            var _a;
++            pendingAndroidInvertedRafId.current = null;
++            (_a = scrollViewRef.current) === null || _a === void 0 ? void 0 : _a.scrollTo(horizontal
++                ? { x: pendingScroll.offset, animated: false }
++                : { y: pendingScroll.offset, animated: false });
++        });
++    }, [recyclerViewManager, scrollViewRef]);
+     const applyInitialScrollIndex = useCallback(() => {
+         var _a, _b, _c;
+         const { horizontal, data, initialScrollIndexParams } = recyclerViewManager.props;
+@@ -643,19 +686,33 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+                     }
+                 }
+             }
+-            latestInitialScrollOffsetRef.current = offset;
+-            handlerMethods.scrollToOffset({
+-                offset,
+-                animated: false,
+-                skipFirstItemOffset: false,
+-            });
+-
+-            setTimeout(() => {
++            const scrollToInitialOffset = (targetOffset) => {
++                // The skip flag is for a caller's scroll. If the initial scroll left it set, the first page that lands
++                // after the initial scroll would skip its correction and the list would jump by that page.
++                const shouldSkipNextCorrection = skipNextAndroidInvertedCorrection.current;
+                 handlerMethods.scrollToOffset({
+-                    offset: latestInitialScrollOffsetRef.current,
++                    offset: targetOffset,
+                     animated: false,
+                     skipFirstItemOffset: false,
+                 });
++                skipNextAndroidInvertedCorrection.current = shouldSkipNextCorrection;
++                if (recyclerViewManager.props.inverted && !horizontal && Platform.OS === 'android') {
++                    pendingAndroidInvertedScrollRef.current = {
++                        offset: targetOffset + recyclerViewManager.firstItemOffset,
++                        retries: 0,
++                    };
++                }
++            };
++            latestInitialScrollOffsetRef.current = offset;
++            latestInitialScrollDataLengthRef.current = recyclerViewManager.getDataLength();
++            scrollToInitialOffset(offset);
++            setTimeout(() => {
++                // Items that landed after the offset was computed have moved the target, and offset correction keeps the
++                // position for them, so scrolling to the old offset would undo it.
++                if (recyclerViewManager.getDataLength() !== latestInitialScrollDataLengthRef.current) {
++                    return;
++                }
++                scrollToInitialOffset(latestInitialScrollOffsetRef.current);
+             }, 0);
+         }
+     }, [handlerMethods, recyclerViewManager, setTimeout]);
+@@ -677,6 +734,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+         applyOffsetCorrection,
+         computeFirstVisibleIndexForOffsetCorrection,
+         applyInitialScrollIndex,
++        retryClampedAndroidInvertedScroll,
+         handlerMethods,
+         isScrollingProgrammatically,
+         isScrolling,

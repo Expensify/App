@@ -214,3 +214,15 @@
 - Upstream PR/issue: https://github.com/Shopify/flash-list/issues/2334 (tracks the underlying web scrollbar oscillation addressed by patch 012; this patch releases the stale width lock after content changes).
 - E/App issue: https://github.com/Expensify/App/issues/103719
 - PR introducing patch: https://github.com/Expensify/App/pull/104066
+
+### [@shopify+flash-list+2.3.2+018+fix-inverted-mvcp-android-page-jump.patch](@shopify+flash-list+2.3.2+018+fix-inverted-mvcp-android-page-jump.patch)
+
+- Reason: Fixes inverted lists on Android jumping by about a page when newer items land after the list opened at `initialScrollIndex` (e.g. a chat opened at the unread marker or at a linked message while newer messages load). Patch `006` keeps the position for those items with a deferred `scrollTo`, and three gaps around the initial scroll undid it:
+  1. **Skip flag left set by the initial scroll**: `scrollToOffset` sets `skipNextAndroidInvertedCorrection`, so the next data change after a caller's scroll is not corrected. `applyInitialScrollIndex` scrolls through `scrollToOffset` too, so the flag was still set when the first page landed after the initial scroll, and that page was not corrected. The initial scroll now restores the flag to its previous value.
+  2. **Stale re-scroll**: the `setTimeout(0)` re-scroll in `applyInitialScrollIndex` could fire after a page landed, cancel that page's correction and scroll back to the offset computed before it. It now does nothing when the data length changed since the offset was computed.
+  3. **Clamped scroll**: Android clamps `scrollTo` to the content that is mounted when it runs, so a correction or an initial scroll that runs before the new items are mounted stops at the end of the old content. The target is now kept until the next scroll event, and if that event stops at the end of the content short of the target, the scroll is repeated on the next frame (at most 3 times). `RecyclerView`'s scroll handler passes each event to the new `retryClampedAndroidInvertedScroll` before the `ignoreScrollEvents` check, since that window covers the correction's own scroll event.
+  Changes 1 and 3 only run for inverted lists on Android. Change 2 runs on every platform, but it only skips a re-scroll whose offset no longer matches the data.
+- Files changed: `dist/recyclerview/RecyclerView.js`, `dist/recyclerview/hooks/useRecyclerViewController.js`, `dist/recyclerview/hooks/useRecyclerViewController.d.ts`
+- Upstream PR/issue: N/A, changes 1 and 3 fix the Android fallback added by patch `006`
+- E/App issue: https://github.com/Expensify/App/issues/108656
+- PR introducing patch: https://github.com/Expensify/App/pull/108742
