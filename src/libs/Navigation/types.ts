@@ -1161,6 +1161,10 @@ type WorkspaceSplitNavigatorParamList = {
         /** Whether the page was reached by picking a new approver, rather than by opening an approver already in the workflow */
         isAddingApprover?: string;
     };
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
+        policyID: string;
+        firstApproverEmail: string;
+    };
     [SCREENS.WORKSPACE.WORKFLOWS_AUTO_REPORTING_FREQUENCY]: {
         policyID: string;
     };
@@ -1640,6 +1644,12 @@ type InsightsDetailsParamList = {
 
         /** Whether the clicked chart counted the submitters' or the approvers' violations, absent for charts without a violation stage control */
         stage?: string;
+    };
+    [SCREENS.INSIGHTS_EXCLUDE]: {
+        dashboardID: string;
+
+        /** Ranking chart whose excluded items the panel edits */
+        graphKey: string;
     };
 };
 

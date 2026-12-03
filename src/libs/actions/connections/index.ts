@@ -172,6 +172,9 @@ function getSyncConnectionParameters(connectionName: PolicyConnectionName) {
         case CONST.POLICY.CONNECTIONS.NAME.ODOO: {
             return {readCommand: READ_COMMANDS.SYNC_POLICY_TO_ODOO, stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.ODOO_SYNC_CONNECTION};
         }
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT: {
+            return {readCommand: READ_COMMANDS.SYNC_POLICY_TO_COUNT, stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.COUNT_SYNC_CONNECTION};
+        }
         case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL: {
             return {
                 readCommand: READ_COMMANDS.SYNC_POLICY_TO_BUSINESS_CENTRAL,
@@ -401,6 +404,12 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
             break;
         case CONST.POLICY.CONNECTIONS.NAME.DIGITS:
             stageInProgress = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.DIGITS_SYNC_CONNECTION;
+            break;
+        case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+            stageInProgress = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.ODOO_SYNC_CONNECTION;
+            break;
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+            stageInProgress = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.COUNT_SYNC_CONNECTION;
             break;
         default:
             stageInProgress = null;

@@ -249,7 +249,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Por favor complete el formulario de arriba para continuar',
             pleaseSelectOne: 'Seleccione una de las opciones',
             invalidRateError: 'Por favor, introduce una tarifa válida',
-            lowRateError: 'La tarifa debe ser mayor que 0',
+            lowRateError: 'La tarifa no puede ser negativa',
             email: 'Por favor, introduzca una dirección de correo electrónico válida',
             login: 'Se produjo un error al iniciar sesión. Por favor intente nuevamente.',
         },
@@ -580,6 +580,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Importe',
         submitter: 'Remitente',
         clearField: (fieldName: string) => `Borrar ${fieldName}`,
+        previousExpense: 'Gasto anterior',
+        nextExpense: 'Gasto siguiente',
+        previousReport: 'Informe anterior',
+        nextReport: 'Informe siguiente',
     },
     socials: {
         podcast: 'Síguenos en Podcast',
@@ -1182,6 +1186,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Revisa 1 solicitud de administrador de dominio',
                 other: `Revisa ${count} solicitudes de administrador de dominio`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Aprobar 1 solicitud de fusión de cuenta',
+                other: `Aprobar ${count} solicitudes de fusión de cuentas`,
+            }),
             reportSubmitted: 'Informe enviado',
             reportApproved: 'Informe aprobado',
             reportPaid: 'Informe pagado',
@@ -1262,6 +1270,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `${amount} de media`,
+            flaggedExpenses: ({formattedCount}) => ({one: `En ${formattedCount} gasto`, other: `En ${formattedCount} gastos`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} infracción`, other: `${formattedCount} infracciones`}),
+            timeToSubmit: (time) => `${time} para enviar`,
+            timeToApprove: (time) => `${time} para aprobar`,
+            timeToPay: (time) => `${time} para pagar`,
+            vsPreviousPeriod: (change) => `${change} respecto al periodo anterior`,
+        },
         tagLevel: (level: string) => `Nivel de etiqueta ${level}`,
         noTaggedExpenses: 'No hay gastos con etiquetas',
         noExpensesForTagLevel: (tagLevelName: string) => `No hay gastos para ${tagLevelName} en este intervalo de fechas.`,
@@ -1369,6 +1386,39 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Gastos marcados',
         noFlaggedExpensesInRange: 'No hay gastos marcados en este intervalo',
+        exclude: {
+            title: 'Excluir',
+            titleWithCount: (count: number) => `Excluir (${count})`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Elige los usuarios que quieres excluir. Los totales de los otros gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Elige los comercios que quieras excluir. Los totales de los otros gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Elige las categorías que quieras excluir. Los totales de los demás gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Elige las etiquetas que quieras excluir. Los totales de los demás gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Elige los remitentes que quieres excluir. Los totales de otros gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Elige aprobadores para excluir. Los totales en otros gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Elige los pagadores que quieras excluir. Los totales en otros gráficos no cambian.',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Excluyendo a 1 gastador', other: `Excluyendo a ${count} gastadores`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: 'Excluyendo 1 comercio', other: `Excluyendo ${count} comercios`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: 'Excluyendo 1 categoría', other: `Excluyendo ${count} categorías`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: 'Excluyendo 1 etiqueta', other: `Excluyendo ${count} etiquetas`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Excluyendo a 1 remitente', other: `Excluyendo a ${count} remitentes`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Excluyendo a 1 aprobador', other: `Excluyendo a ${count} aprobadores`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Excluyendo a 1 pagador', other: `Excluyendo a ${count} pagadores`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Se excluyen todos los gastadores',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Se excluyen todos los comercios',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Todas las categorías están excluidas',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Todas las etiquetas están excluidas',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Se excluye a todos los remitentes',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Todos los aprobadores están excluidos',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Todos los pagadores están excluidos',
+            },
+            removeAnExclusion: 'Elimina una exclusión para verlos aquí.',
+            editExclusions: 'Editar exclusiones',
+        },
     },
     allSettingsScreen: {
         subscription: 'Suscripcion',
@@ -1401,14 +1451,19 @@ const translations: TranslationDeepObject<typeof en> = {
         singleFieldMultipleColumns: (fieldName) => `¡Vaya! Has mapeado un solo campo ("${fieldName}") a varias columnas. Por favor, revisa e inténtalo de nuevo.`,
         emptyMappedField: (fieldName) => `¡Vaya! El campo ("${fieldName}") contiene uno o más valores vacíos. Por favor, revísalo e inténtalo de nuevo.`,
         invalidApprovalLimit: 'Los límites de aprobación deben ser importes válidos en la moneda del espacio de trabajo.',
+        invalidOverAmount: 'Los importes superiores deben ser importes válidos para la moneda del espacio de trabajo.',
         approverColumn: (position: number) => `Aprobador ${position}`,
-        approverLimitColumn: (position: number) => `Límite del aprobador ${position}`,
-        approverOverLimitApproverColumn: (position: number) => `Aprobador ${position} por encima del límite de aprobación`,
+        approverApprovalTypeColumn: (position: number) => `Tipo de aprobación del aprobador ${position}`,
+        approverLimitColumn: (position: number) => `Aprobador ${position} por encima del importe`,
         approversOutOfOrder: (rowNumber: number) =>
             `¡Ups! Falta un aprobador en la fila ${rowNumber}. Por favor, indica los aprobadores en orden, empezando por Aprobador 1, e inténtalo de nuevo.`,
         approverRepeated: (rowNumber: number) => `¡Ups! La fila ${rowNumber} indica al mismo aprobador más de una vez. Por favor, revísala e inténtalo de nuevo.`,
-        approvalLimitIncomplete: (rowNumber: number) =>
-            `¡Ups! La fila ${rowNumber} tiene un límite de aprobación sin un aprobador para excesos de límite, o un aprobador para excesos de límite sin un límite de aprobación. Por favor, revisa y vuelve a intentarlo.`,
+        invalidApprovalType: (rowNumber: number) => `¡Ups! La fila ${rowNumber} tiene un tipo de aprobación que no es "Always" ni "Over limit". Por favor, revísala e inténtalo de nuevo.`,
+        firstApproverOverLimit: (rowNumber: number) =>
+            `¡Ups! La fila ${rowNumber} establece Aprobador 1 como "Over limit", pero todos los informes van al Aprobador 1. Por favor, revísalo e inténtalo de nuevo.`,
+        approvalLimitMismatch: `Hay una discrepancia entre el tipo de aprobación y el importe máximo para estos aprobadores. Los aprobadores con tipo “Over limit” necesitan un importe máximo y los aprobadores con tipo “Always” no pueden tenerlo. Por favor, corrígelo e inténtalo de nuevo. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Más información</a>.`,
+        decreasingApprovalLimits: (rowNumber: number) =>
+            `¡Ups! La fila ${rowNumber} tiene un aprobador de «Over limit» con un importe de exceso menor que el aprobador de «Over limit» inmediatamente anterior. Por favor, revísalo e inténtalo de nuevo.`,
         fieldValueTooLong: (fieldName, limit) => `¡Vaya! El campo ("${fieldName}") contiene uno o más valores de más de ${limit} caracteres. Por favor, revísalo e inténtalo de nuevo.`,
         importFailedTitle: 'Fallo en la importación',
         importFailedDescription: 'Por favor, asegúrate de que todos los campos estén llenos correctamente e inténtalo de nuevo. Si el problema persiste, por favor contacta a Concierge.',
@@ -1899,6 +1954,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Guardar recibo',
             genericDeleteFailureMessage: 'Error inesperado al eliminar este gasto. Por favor, inténtalo más tarde.',
             genericEditFailureMessage: 'Error inesperado al editar este gasto. Por favor, inténtalo más tarde.',
+            descriptionTooLong: 'Esta descripción es demasiado larga. Acórtala o elimina parte del formato.',
             genericSplitFailureMessage: 'Error inesperado al dividir este gasto. Por favor, inténtalo más tarde.',
             genericSmartscanFailureMessage: 'La transacción tiene campos vacíos',
             duplicateWaypointsErrorMessage: 'Por favor, elimina los puntos de ruta duplicados',
@@ -1967,13 +2023,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: 'Confirmar importe de pago',
         wisePaymentSummary: {
             confirmPayment: 'Confirmar pago',
-            reportTotal: 'Total del informe',
             employeeWillReceive: 'El empleado recibirá',
             companyWillPay: 'La empresa pagará',
             totalFees: 'Comisiones totales',
             fxRate: 'Tipo de cambio',
             paymentDetails: 'Detalles del pago',
-            debitedAmount: 'Importe cargado',
             employeeReceived: 'El empleado recibió',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>El destinatario podría recibir menos debido a las comisiones de su banco y a impuestos extranjeros. Al hacer clic en ${buttonText}, acepto los <a href="${CONST.WISE.TERMS_URL}">Términos de uso</a> y la <a href="${CONST.WISE.PRIVACY_URL}">Política de privacidad</a> de Wise.</muted-text-micro>`,
@@ -1988,6 +2042,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 informe',
                 other: `${count} informes`,
             }),
+            downloadReceipt: 'Descargar recibo',
+            paymentServicesProvidedByWise: 'Servicios de pago proporcionados por Wise',
+            companyPaid: 'Pagado por la empresa',
         },
         confirmPayAmount: 'Paga lo que no está retenido, o paga el informe completo.',
         confirmPayAllHoldAmount: () => ({
@@ -2838,7 +2895,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Si pierdes el acceso a tu aplicación de autenticación y no tienes estos códigos, quedarás bloqueado fuera de tu cuenta.<br><br>
             <strong>Nota</strong>: Al habilitar la autenticación de dos factores, se cerrará tu sesión en todas las demás sesiones.
         `),
-        errorStepCodes: 'Copia o descarga los códigos antes de continuar',
         stepVerify: 'Verificar',
         scanCode: 'Escanea el código QR usando tu',
         authenticatorApp: 'aplicación de autenticación',
@@ -3549,6 +3605,7 @@ ${amount} para ${merchant} - ${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `de ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Si el informe supera ${amount}`,
         finalApprover: 'Aprobador final',
+        approvalForkTooltip: 'Hay un problema con este flujo de trabajo. Haz clic para ver.',
         manager: 'Responsable',
         makeOrTrackPaymentsTitle: 'Realizar o seguir pagos',
         makeOrTrackPaymentsDescription: 'Añade un pagador autorizado para los pagos realizados en Expensify o realiza un seguimiento de los pagos realizados en otro lugar.',
@@ -3684,9 +3741,6 @@ ${amount} para ${merchant} - ${date}`,
         title: 'Edicion flujo de aprobación',
         deleteTitle: 'Eliminar flujo de trabajo de aprobación',
         deletePrompt: '¿Estás seguro de que quieres eliminar este flujo de trabajo de aprobación? Todos los miembros pasarán a usar el flujo de trabajo predeterminado.',
-        hiddenRoutesTitle: 'Algunos informes se enviarán de otra forma',
-        hiddenRoutesPrompt:
-            'Este flujo de trabajo se configuró con aprobadores que envían algunos informes a otros aprobadores según el total del informe. Al guardarlo, solo se mantienen los aprobadores que se muestran aquí, así que todos los informes pasarán por ellos.',
     },
     workflowsExpensesFromPage: {
         title: 'Gastos de',
@@ -3714,6 +3768,32 @@ ${amount} para ${merchant} - ${date}`,
         removeApprover: 'Eliminar aprobador',
         next: 'Siguiente',
         enterAmountError: 'Por favor, introduce un importe válido',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Bifurcación de aprobación',
+        description: () => ({
+            one: 'Este flujo de trabajo ha heredado una bifurcación en el flujo de aprobación de Expensify Classic que difiere del flujo de trabajo configurado.',
+            other: 'Este flujo de trabajo ha heredado bifurcaciones en el flujo de aprobación de Expensify Classic que difieren del flujo de trabajo configurado.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Bifurcación ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> aprueba informes en este flujo de trabajo.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `<strong>${approver}</strong> aprueba los informes superiores a ${amount} en este flujo de trabajo.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> aprueba los informes de <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> aprueba los informes de <strong>${sender}</strong>.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> aprueba de forma definitiva los informes ${range}.` : `<strong>${approver}</strong> aprueba de forma definitiva los informes.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> aprueba de forma definitiva los informes de <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> aprueba de forma definitiva los informes de <strong>${sender}</strong>.`,
+        underAmount: ({amount}: {amount: string}) => `por debajo de ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `más de ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `entre ${lowerAmount} y ${upperAmount}`,
+        removeFork: 'Eliminar bifurcación',
+        removeForks: 'Eliminar bifurcaciones',
     },
     workflowsPayerPage: {
         title: 'Pagador autorizado',
@@ -7194,11 +7274,11 @@ ${amount} para ${merchant} - ${date}`,
                 flipAmountSign: 'Invertir el signo del importe',
                 importButton: 'Importar transacciones',
             },
-            deletedCard: 'Tarjeta eliminada',
             assignNewCards: {
                 title: 'Asignar nuevas tarjetas',
                 description: 'Obtén las últimas tarjetas para asignar desde tu banco',
             },
+            unavailableCard: 'Tarjeta no disponible',
         },
         expensifyCard: {
             issueAndManageCards: 'Emitir y gestionar Tarjetas Expensify',
@@ -8149,6 +8229,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8396,6 +8478,14 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando proveedores';
                         case 'odooSyncConnection':
                             return 'Inicializando la conexión con Odoo';
+                        case 'countSyncTitle':
+                            return 'Sincronizando datos de COUNT';
+                        case 'countSyncConnection':
+                            return 'Iniciando conexión con COUNT';
+                        case 'countSyncImportData':
+                            return 'Cargando datos';
+                        case 'countSyncPayments':
+                            return 'Sincronizando pagos a proveedores';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
@@ -8470,6 +8560,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 '<muted-text-label>La conciliación continua se configura por cada fuente de tarjetas. Selecciona una fuente para cambiar cuál estás configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
@@ -9623,6 +9714,13 @@ ${reportName}`,
                 amountMatchTypeEqualTo: 'Igual a',
                 amountMatchTypeGreaterThan: 'Mayor que',
                 amountMatchTypeLessThan: 'Menos que',
+                cardClearsAmountTitle: '¿Quitar importe predeterminado?',
+                cardClearsAmountPrompt: 'Los gastos de tarjeta ya tienen un importe. Si eliges una tarjeta, se eliminará el importe predeterminado de esta regla.',
+                removeAmount: 'Eliminar importe',
+                amountClearsCardTitle: '¿Eliminar condición de tarjeta?',
+                amountClearsCardPrompt: 'Los gastos de tarjeta ya tienen un importe. Establecer un importe eliminará la condición de tarjeta de esta regla.',
+                removeCard: 'Eliminar tarjeta',
+                savingClearsAmountPrompt: 'Los gastos de tarjeta ya tienen un importe. Si guardas esta regla, se eliminará el importe predeterminado de ellos.',
             },
             categoryRules: {
                 title: 'Reglas de categoría',
@@ -10179,6 +10277,15 @@ ${reportName}`,
             odooURL: 'URL de Odoo',
             odooURLHint: 'Por ejemplo, https://acme.odoo.com',
             invalidURL: 'Introduce una URL de Odoo válida, como https://acme.odoo.com',
+            company: 'Empresa',
+            companySelectDescription: 'Elige la empresa en Odoo de la que te gustaría importar datos.',
+            noCompaniesFound: 'No se encontraron empresas',
+            noCompaniesFoundDescription: 'Añade una empresa en Odoo y vuelve a sincronizar la conexión',
+            importDescription: 'Elige qué configuraciones de codificación quieres importar desde Odoo.',
+            accountTypesDescription: 'Tus cuentas de gastos, activos corrientes y activos fijos de Odoo se importarán como categorías.',
+            enableNewAccountsTitle: 'Habilitar cuentas recién importadas',
+            enableNewAccountsDescription: 'Las nuevas cuentas de Odoo estarán disponibles como categorías.',
+            analyticPlansImport: 'Los planes analíticos de Odoo que actives se importan como etiquetas',
         },
         zohoBooks: {
             organization: 'Organización Zoho Books',
@@ -11399,6 +11506,8 @@ ${reportName}`,
         },
         filtersHeader: 'Filtros',
         filters: {
+            requiredWithViolationFilter: 'Obligatorio con el filtro de infracciones',
+            notAvailableWithViolationFilter: 'No disponible con el filtro de infracciones',
             date: {
                 before: (date) => `Antes de ${date ?? ''}`,
                 after: (date) => `Después de ${date ?? ''}`,
@@ -11592,6 +11701,8 @@ ${reportName}`,
             description: '¡Wow, esos son muchos elementos! Los agruparemos y Concierge te enviará un archivo en breve.',
         },
         exportedTo: 'Exported to',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integración`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, plantilla de exportación`,
         exportAll: {
             selectAllMatchingItems: 'Seleccionar todos los elementos coincidentes',
             allMatchingItemsSelected: 'Todos los elementos coincidentes seleccionados',
@@ -11617,7 +11728,6 @@ ${reportName}`,
             updateExisting: 'Actualizar existente',
         },
         chartValueUnavailable: 'No disponible',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: '¡Oh-oh, algo salió mal!',
@@ -11651,6 +11761,8 @@ ${reportName}`,
     },
     paidStatus: {markedAsPaid: 'Marcado como pagado', withdrawing: 'Retirando', confirmed: 'Confirmado'},
     reportLayout: {
+        switchToTableView: 'Cambiar a vista de tabla',
+        switchToExpenseView: 'Cambiar a vista de gasto',
         reportLayout: 'Diseño del informe',
         groupByLabel: 'Agrupar por:',
         selectGroupByOption: 'Selecciona cómo agrupar los gastos del informe',
@@ -12413,6 +12525,7 @@ ${reportName}`,
         selectAllMembers: 'Seleccionar todos los miembros',
         selectAllValues: 'Seleccionar todos los valores',
         selectAllRules: 'Seleccionar todas las reglas',
+        chatDetails: (chatName: string) => `Detalles de ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Informe eliminado',

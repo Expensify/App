@@ -30,6 +30,7 @@ import type {MoneyRequestReportTransactionListController, TransactionListItemDat
 import ExternalScrollFlashListTable, {createScrollOffsetStore} from './ExternalScrollFlashListTable';
 import MoneyRequestViewReportFields from './MoneyRequestViewReportFields';
 import ReportActionsListLoadingSkeleton from './ReportActionsListLoadingSkeleton';
+import ReportTableColumnSizing from './ReportTableColumnSizing';
 import StickyReportTableHeader from './StickyReportTableHeader';
 import useScrollToNewTransaction from './useScrollToNewTransaction';
 
@@ -423,20 +424,27 @@ function MoneyRequestReportUnifiedList({
                             {reportFieldsHeader}
                             {controller.beforeListContent}
                         </View>
-                        <ExternalScrollFlashListTable<TransactionListItemData>
-                            items={controller.transactionListItems}
-                            keyExtractor={unifiedListKeyExtractor}
-                            getItemType={unifiedListItemType}
-                            renderItem={(item, _index, meta) => controller.renderTransactionListItem(item, meta)}
-                            renderHeader={() => tableColumnHeader}
-                            estimatedRowHeight={variables.tableRowHeight}
-                            contentWidth={controller.tableMinWidth}
-                            store={scrollOffsetStore}
-                            viewportHeight={viewportHeight}
-                            offsetTop={columnHeaderOffsetTop}
-                            onTableEndOffsetChange={tableEndOffsetStore.setOffset}
-                            ref={tableRef}
-                        />
+                        <ReportTableColumnSizing
+                            {...controller.columnSizing}
+                            minTableWidth={controller.tableMinWidth}
+                        >
+                            {(contentWidth) => (
+                                <ExternalScrollFlashListTable<TransactionListItemData>
+                                    items={controller.transactionListItems}
+                                    keyExtractor={unifiedListKeyExtractor}
+                                    getItemType={unifiedListItemType}
+                                    renderItem={(item, _index, meta) => controller.renderTransactionListItem(item, meta)}
+                                    renderHeader={() => tableColumnHeader}
+                                    estimatedRowHeight={variables.tableRowHeight}
+                                    contentWidth={contentWidth}
+                                    store={scrollOffsetStore}
+                                    viewportHeight={viewportHeight}
+                                    offsetTop={columnHeaderOffsetTop}
+                                    onTableEndOffsetChange={tableEndOffsetStore.setOffset}
+                                    ref={tableRef}
+                                />
+                            )}
+                        </ReportTableColumnSizing>
                         {/* Rendered outside the horizontal scroller so the totals/add-expense summary stays pinned to the viewport. */}
                         {controller.afterListContent}
                     </>
