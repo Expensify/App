@@ -1414,10 +1414,6 @@ const translations = {
             }),
             today: 'Today',
         },
-        insightsSection: {
-            chartUnavailable: 'Chart unavailable',
-            notEnoughData: 'We don’t have enough data to populate this chart yet',
-        },
     },
     insightsPage: {
         headline: {
@@ -1437,9 +1433,19 @@ const translations = {
         writingYourInsights: 'Writing your insights',
         tagLevel: (level: string) => `Tag level ${level}`,
         tagLevelLabel: 'Tag level',
-        noTaggedExpenses: 'No tagged expenses',
-        // @context The selected tag list name can be a custom name like Department or a fallback like Tag level 2.
-        noExpensesForTagLevel: (tagLevelName: string) => `No expenses for ${tagLevelName} in this date range.`,
+        chartEmptyState: {
+            noExpenses: 'No expenses',
+            noTaggedExpenses: 'No tagged expenses',
+            noSubmittedReports: 'No submitted reports',
+            noApprovedReports: 'No approved reports',
+            noPaidReports: 'No paid reports',
+            noViolations: 'No violations',
+            noApprovedViolations: 'No approved violations',
+            tryDifferentDateOrWorkspace: 'Try a different date or workspace.',
+            tryDifferentDate: 'Try a different date.',
+            noExpensesBrokeRule: 'No expenses broke a rule.',
+            noApprovedExpensesBrokeRule: 'No one approved expenses that broke a rule.',
+        },
         parent: 'Parent',
         shareOfTotal: 'Share of total (%)',
         viewOnSpend: 'View on Spend',
@@ -4019,6 +4025,7 @@ const translations = {
         activateCard: 'Activate card',
         pleaseEnterLastFour: 'Please enter the last four digits of your card.',
         activatePhysicalCard: 'Activate physical card',
+        fillInAllDetails: 'Please fill in all the details below',
         error: {
             thatDidNotMatch: "That didn't match the last 4 digits on your card. Please try again.",
         },
@@ -9046,6 +9053,15 @@ const translations = {
                 createNew: 'Create new',
                 spendRulesEmptyStateTitle: 'No rules to choose from',
                 spendRulesEmptyStateSubtitle: 'No rules yet. You can create one from the previous screen.',
+                enterShippingAddress: 'Enter shipping address',
+                shippingAddressDescription: 'Tell us where we should send the new card.',
+                promptCardholder: 'Prompt cardholder',
+                promptCardholderDescription: 'The cardholder will be prompted to enter or confirm their shipping address.',
+                enterAddress: 'Enter address',
+                enterAddressDescription: 'Enter a shipping address for the card (e.g., the cardholder’s home address or an office address).',
+                shippingAddress: 'Shipping address',
+                enterPhoneNumber: 'Enter phone number',
+                phoneNumberDescription: "The cardholder doesn't have a phone number yet, and we need one to ship the card.",
             },
             deactivateCardModal: {
                 deactivate: 'Deactivate',

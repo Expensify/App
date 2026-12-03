@@ -78,7 +78,6 @@ const mockUsePreferredPolicy = jest.fn(() => ({
     isRestrictedToPreferredPolicy: false,
     preferredPolicyID: undefined as string | undefined,
     isRestrictedPolicyCreation: false,
-    isLoadingPreferredPolicy: false,
 }));
 jest.mock('@hooks/usePreferredPolicy', () => () => mockUsePreferredPolicy());
 
@@ -163,12 +162,11 @@ function setupUseCreateReportOnyx({activePolicy, preferredPolicy, emptyReportsCo
     });
 }
 
-function setPreferredPolicyRestriction(preferredPolicyID: string | undefined, isLoadingPreferredPolicy = false) {
+function setPreferredPolicyRestriction(preferredPolicyID: string | undefined) {
     mockUsePreferredPolicy.mockReturnValue({
         isRestrictedToPreferredPolicy: true,
         preferredPolicyID,
         isRestrictedPolicyCreation: false,
-        isLoadingPreferredPolicy,
     });
 }
 
@@ -184,7 +182,6 @@ describe('useCreateReport', () => {
             isRestrictedToPreferredPolicy: false,
             preferredPolicyID: undefined,
             isRestrictedPolicyCreation: false,
-            isLoadingPreferredPolicy: false,
         });
         mockUseShouldShowEmptyReportConfirmation.mockReturnValue(false);
         setupUseCreateReportOnyx();
@@ -245,33 +242,6 @@ describe('useCreateReport', () => {
                 expect(Navigation.navigate).toHaveBeenCalledWith(selectorRoute);
                 expect(onCreateReport).not.toHaveBeenCalled();
             }
-        });
-
-        it('hides the entry point and does nothing on press while the security group is still loading', () => {
-            // Given the domain lock cannot be evaluated yet because the security group has not loaded
-            setupUseCreateReportOnyx({
-                activePolicy: makePaidPolicy('p1'),
-                preferredPolicy,
-            });
-            setPreferredPolicyRestriction('preferred-1', true);
-            const onCreateReport = jest.fn();
-
-            setEligiblePolicies([makePaidPolicy('p1'), makePaidPolicy('p2')]);
-            const {result} = renderHook(() =>
-                useCreateReport({
-                    onCreateReport,
-                }),
-            );
-
-            // When the user presses "Create report" anyway
-            act(() => {
-                result.current.createReport();
-            });
-
-            // Then nothing is created or navigated, instead of silently falling back to the active workspace
-            expect(result.current.isVisible).toBe(false);
-            expect(onCreateReport).not.toHaveBeenCalled();
-            expect(Navigation.navigate).not.toHaveBeenCalled();
         });
     });
 

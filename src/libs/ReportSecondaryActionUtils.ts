@@ -1071,7 +1071,6 @@ function getSecondaryReportActions({
     policyApprovalRules,
     cardList,
     areStrictPolicyRulesEnabled = true,
-    isLoadingSecurityGroup = true,
     isSingleExpenseTableViewEnabled = false,
 }: {
     currentUserLogin: string;
@@ -1098,8 +1097,6 @@ function getSecondaryReportActions({
     policyApprovalRules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;
-    /** Defaults to loading so callers without security-group data cannot grant member reassignment. */
-    isLoadingSecurityGroup?: boolean;
     isSingleExpenseTableViewEnabled?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> = [];
@@ -1270,7 +1267,6 @@ function getSecondaryReportActions({
     const canReassignReportAsApprover = canReassignAsApprover({
         report,
         currentUserAccountID,
-        isLoadingSecurityGroup,
         areStrictPolicyRulesEnabled,
     });
     // A dynamic external workflow picks the next approver, so members, whose only change is a reassignment, cannot change it,

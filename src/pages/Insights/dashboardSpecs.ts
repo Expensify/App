@@ -81,6 +81,13 @@ type InsightsChartSpec = {
     /** Slot the request names the chart's snapshot under, and the response's `graphs` confirms it in */
     graphKey: InsightsGraphKey;
     titleKey: TranslationPaths;
+
+    /** Title shown when the chart has nothing to plot */
+    emptyTitleKey: TranslationPaths;
+
+    /** Subtitle shown when the chart has nothing to plot, left out by charts that suggest changing the date or workspace */
+    emptyDescriptionKey?: TranslationPaths;
+
     view: SearchView;
 
     /** Whether the chart spans the dashboard's whole width instead of sharing the two-column grid */
@@ -205,6 +212,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
         headlineChart: {
             graphKey: CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME,
             titleKey: 'search.spendOverTime',
+            emptyTitleKey: 'insightsPage.chartEmptyState.noExpenses',
             view: CONST.SEARCH.VIEW.LINE,
             detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES],
         },
@@ -213,6 +221,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_SPENDERS,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.SPENDERS,
                 titleKey: 'search.tabs.topSpenders',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noExpenses',
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL,
@@ -225,6 +234,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_MERCHANTS,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS,
                 titleKey: 'search.tabs.topMerchants',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noExpenses',
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL,
@@ -236,6 +246,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_CATEGORIES,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES,
                 titleKey: 'search.tabs.topCategories',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noExpenses',
                 view: CONST.SEARCH.VIEW.PIE,
                 groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL,
@@ -248,6 +259,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_TAGS,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.TAGS,
                 titleKey: 'search.tabs.topTags',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noTaggedExpenses',
                 view: CONST.SEARCH.VIEW.PIE,
                 groupBy: CONST.SEARCH.GROUP_BY.TAG,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL,
@@ -268,6 +280,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
         headlineChart: {
             graphKey: CONST.INSIGHTS.GRAPH.WORKFLOW_EFFICIENCY,
             titleKey: 'insightsPage.workflowEfficiency',
+            emptyTitleKey: 'insightsPage.chartEmptyState.noSubmittedReports',
             view: CONST.SEARCH.VIEW.BAR,
             metric: CONST.SEARCH.CHART_METRIC.DURATION,
             stages: WORKFLOW_STAGES,
@@ -276,6 +289,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             {
                 graphKey: CONST.INSIGHTS.GRAPH.AVERAGE_PROCESSING_TIME,
                 titleKey: 'insightsPage.averageProcessingTime',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noSubmittedReports',
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE,
                 metric: CONST.SEARCH.CHART_METRIC.DURATION,
@@ -287,6 +301,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 graphKey: CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS,
                 titleKey: 'insightsPage.longestToSubmit',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noSubmittedReports',
                 workflowStage: CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED,
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
@@ -299,6 +314,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 graphKey: CONST.INSIGHTS.GRAPH.SLOWEST_TO_APPROVE,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.APPROVERS,
                 titleKey: 'insightsPage.slowestToApprove',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noApprovedReports',
                 workflowStage: CONST.SEARCH.WORKFLOW_STAGES.SUBMITTED_APPROVED,
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
@@ -312,6 +328,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 graphKey: CONST.INSIGHTS.GRAPH.MOST_TIME_TO_PAY,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.PAYERS,
                 titleKey: 'insightsPage.mostTimeToPay',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noPaidReports',
                 workflowStage: CONST.SEARCH.WORKFLOW_STAGES.APPROVED_PAID,
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.PAID_BY,
@@ -333,6 +350,8 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
         headlineChart: {
             graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME,
             titleKey: 'insightsPage.violationsOverTime',
+            emptyTitleKey: 'insightsPage.chartEmptyState.noViolations',
+            emptyDescriptionKey: 'insightsPage.chartEmptyState.noExpensesBrokeRule',
             view: CONST.SEARCH.VIEW.LINE,
             ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
             hasViolationStageControl: true,
@@ -344,6 +363,8 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS,
                 violationStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED,
                 titleKey: 'insightsPage.violationsBySubmitter',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noViolations',
+                emptyDescriptionKey: 'insightsPage.chartEmptyState.noExpensesBrokeRule',
                 ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
@@ -358,6 +379,8 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.APPROVERS,
                 violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED,
                 titleKey: 'insightsPage.violationsByApprover',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noApprovedViolations',
+                emptyDescriptionKey: 'insightsPage.chartEmptyState.noApprovedExpensesBrokeRule',
                 ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.APPROVED],
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
@@ -370,6 +393,8 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             {
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
                 titleKey: 'insightsPage.topViolations',
+                emptyTitleKey: 'insightsPage.chartEmptyState.noViolations',
+                emptyDescriptionKey: 'insightsPage.chartEmptyState.noExpensesBrokeRule',
                 ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
                 hasViolationStageControl: true,
                 view: CONST.SEARCH.VIEW.TABLE,
