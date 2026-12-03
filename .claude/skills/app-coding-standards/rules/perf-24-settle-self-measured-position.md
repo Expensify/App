@@ -1,9 +1,9 @@
 ---
-ruleId: PERF-23
+ruleId: PERF-24
 title: A node positioned from its own measured size must settle
 ---
 
-## [PERF-23] A node positioned from its own measured size must settle
+## [PERF-24] A node positioned from its own measured size must settle
 
 ### Reasoning
 
