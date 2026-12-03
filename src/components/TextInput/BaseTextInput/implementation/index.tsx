@@ -479,7 +479,7 @@ function BaseTextInput({
                                     </View>
                                 )}
                                 {!!prefixCharacter && (
-                                    <View style={[styles.textInputPrefixWrapper, prefixContainerStyle]}>
+                                    <View style={[styles.textInputPrefixWrapper, isMultiline && styles.textInputPrefixWrapperMultiline, prefixContainerStyle]}>
                                         <Text
                                             onLayout={(event) => {
                                                 if (event.nativeEvent.layout.width === 0 && event.nativeEvent.layout.height === 0) {

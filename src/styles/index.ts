@@ -1924,6 +1924,13 @@ const staticStyles = (theme: ThemeColors) =>
             height: '100%',
         },
 
+        // In a multi-line input the prefix sits on the first line. A full-height box would centre it in the whole input, and on native
+        // its paddings would leave no room for the text while the input is still one line tall.
+        textInputPrefixWrapperMultiline: {
+            alignItems: 'flex-start',
+            height: 'auto',
+        },
+
         textInputSuffixWrapper: {
             position: 'absolute',
             right: 0,

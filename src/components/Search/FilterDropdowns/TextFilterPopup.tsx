@@ -15,7 +15,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {SearchAdvancedFiltersForm} from '@src/types/form/SearchAdvancedFiltersForm';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 
 import type {PopoverComponentProps} from './FilterPopupButton';
 
@@ -40,10 +40,14 @@ function TextFilterPopup({baseFilterKey, values, label, updateFilterForm, closeO
     const normalizedValue = shouldGrow && value !== undefined ? StringUtils.lineBreaksToSpaces(value) : value;
     const error = useTextFilterValidation(baseFilterKey, normalizedValue);
 
+    // On native, a hardware Enter in the growing input reaches both its submit handler and the popup's Enter shortcut, so apply only once.
+    const hasAppliedRef = useRef(false);
+
     const applyChanges = () => {
-        if (error) {
+        if (error || hasAppliedRef.current) {
             return;
         }
+        hasAppliedRef.current = true;
         updateFilterForm(getFilterFormValues(baseFilterKey, normalizedValue, isNegated));
         closeOverlay();
     };
@@ -53,7 +57,7 @@ function TextFilterPopup({baseFilterKey, values, label, updateFilterForm, closeO
             label={label}
             onApply={applyChanges}
             applySentryLabel={FILTER_VIEW_MAP[baseFilterKey].applySentryLabel}
-            shouldSubmitOnEnter={!shouldGrow}
+            shouldSubmitOnEnter
         >
             <NegatableFilter
                 baseFilterKey={baseFilterKey}
