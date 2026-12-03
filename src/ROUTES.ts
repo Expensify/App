@@ -2821,7 +2821,7 @@ const ROUTES = {
     SETTINGS_BANK_ACCOUNT_PURPOSE: 'settings/wallet/bank-account-purpose',
     SETTINGS_ADD_ABA_BANK_ACCOUNT: {
         route: 'settings/wallet/add-aba-bank-account/:subPage?',
-        getRoute: (subPage?: string) => {
+        getRoute: (subPage?: ValueOf<typeof CONST.ABA_DEPOSIT_ACCOUNT.SUB_PAGE_NAMES>) => {
             if (!subPage) {
                 return 'settings/wallet/add-aba-bank-account' as const;
             }
