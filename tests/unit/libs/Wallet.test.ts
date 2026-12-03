@@ -133,6 +133,7 @@ describe('Wallet platform provisioning', () => {
                     postalCode: 'SW1A',
                     phoneNumber: '+441234',
                 },
+                isGoogleOpaquePaymentCardSupported: false,
             },
             expect.any(Function),
         );
@@ -337,7 +338,7 @@ describe('Android Unified Push Provisioning', () => {
     const credentials = {opaquePaymentCard: 'opaque-from-second-call', googleOpaquePaymentCard: 'google-opaque'};
 
     /** Runs the first CreateDigitalWallet call and returns the handler that Google's credentials request is routed to, while tokenization is still pending. */
-    function startProvisioning(provisionedCard: Card, options?: Parameters<typeof addAndroid>[3]) {
+    function startProvisioning(provisionedCard: Card, options: Parameters<typeof addAndroid>[3] = {}) {
         mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...androidPayload}));
         const handlerPromise = new Promise<NonNullable<Parameters<typeof addCardToGoogleWallet>[1]>>((resolve) => {
             mockGoogle.mockImplementationOnce((_cardData, handler) => {
@@ -345,7 +346,7 @@ describe('Android Unified Push Provisioning', () => {
                 return new Promise(() => {});
             });
         });
-        addAndroid(provisionedCard, 'Jane', 'Card', options);
+        addAndroid(provisionedCard, 'Jane', 'Card', {isUnifiedPushProvisioningEnabled: true, ...options});
         return handlerPromise;
     }
 
@@ -360,12 +361,12 @@ describe('Android Unified Push Provisioning', () => {
         // When provisioning starts.
         await startProvisioning(usCard);
 
-        // Then the first call has no UPP fields and Google receives the TSP card data with a credentials handler.
+        // Then the first call has no UPP fields and Google is told it can ask for the Google OPC.
         expect(mockRequest).toHaveBeenCalledTimes(1);
         const params = mockRequest.mock.calls.at(0)?.[1];
         expect(params).toEqual({platform: 'android', appVersion: pkg.version, cardID: 123, deviceID: 'device', walletAccountID: 'wallet'});
         expect(params).not.toHaveProperty('serverSessionID');
-        expect(mockGoogle).toHaveBeenCalledWith(expect.objectContaining({opaquePaymentCard: 'opaque'}), expect.any(Function));
+        expect(mockGoogle).toHaveBeenCalledWith(expect.objectContaining({opaquePaymentCard: 'opaque', isGoogleOpaquePaymentCardSupported: true}), expect.any(Function));
     });
 
     it('answers Google with both OPCs from a second CreateDigitalWallet call tied to the server session', async () => {
@@ -469,16 +470,16 @@ describe('Android Unified Push Provisioning', () => {
         await expect(pending).rejects.toThrow('canceled');
     });
 
-    it('rejects Google credentials requests for a UK/EU card without a second call', async () => {
-        // Given a UK/EU card that stays on the existing flow.
-        const handler = await startProvisioning(card, {authentication});
+    it('keeps Google on the TSP OPC and rejects credentials requests when UPP is off', async () => {
+        // Given UPP is off, as for a card without the beta, so Google must not ask for the Google OPC.
+        const handler = await startProvisioning(usCard, {isUnifiedPushProvisioningEnabled: false});
 
-        // When Google asks for a Google OPC.
+        // When a Google OPC request still reaches the handler.
         const pending = handler(credentialsRequest);
 
-        // Then the request is rejected and no UPP call reaches the backend.
+        // Then Google was told the Google OPC is unsupported, and the request is rejected without a second call.
+        expect(mockGoogle).toHaveBeenCalledWith(expect.objectContaining({isGoogleOpaquePaymentCardSupported: false}), expect.any(Function));
         await expect(pending).rejects.toThrow('not supported');
         expect(mockRequest).toHaveBeenCalledTimes(1);
-        expect(mockRequest.mock.calls.at(0)?.[1]).toHaveProperty('signedChallenge');
     });
 });

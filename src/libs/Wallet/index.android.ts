@@ -1,5 +1,4 @@
 import {createDigitalGoogleWallet, createGoogleOpaquePaymentCard} from '@libs/actions/Wallet';
-import {isUkEuExpensifyCard} from '@libs/CardUtils';
 import {getErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 
@@ -17,7 +16,7 @@ import isCardStatusInWallet from './isCardStatusInWallet';
 // The backend accepts a token requestor ID of up to 15 digits
 const TOKEN_REQUESTOR_ID_REGEX = /^\d{1,15}$/;
 
-/** UK/EU cards have no Google OPC on the backend yet, so a Google request for one fails the provisioning */
+/** Google only asks for the Google OPC when isGoogleOpaquePaymentCardSupported is set, so this guards the handler the library requires */
 function rejectPaymentCredentials(): Promise<AndroidPaymentCredentialsResponse> {
     return Promise.reject(new Error('Google OPC is not supported for this card'));
 }
@@ -89,7 +88,7 @@ async function getTokenReferenceIDAwaitingVerification(card: Card): Promise<stri
 }
 
 async function handleAddCardToWallet(card: Card, cardHolderName: string, _cardDescription: string, options: AddCardToWalletOptions = {}): Promise<TokenizationStatus> {
-    const {authentication, signal} = options;
+    const {authentication, signal, isUnifiedPushProvisioningEnabled = false} = options;
     if (signal?.aborted) {
         return 'canceled';
     }
@@ -110,7 +109,10 @@ async function handleAddCardToWallet(card: Card, cardHolderName: string, _cardDe
     if (signal?.aborted) {
         return 'canceled';
     }
-    return addCardToGoogleWallet(cardData, isUkEuExpensifyCard(card) ? rejectPaymentCredentials : createPaymentCredentialsHandler(card, walletData, signal));
+    return addCardToGoogleWallet(
+        {...cardData, isGoogleOpaquePaymentCardSupported: isUnifiedPushProvisioningEnabled},
+        isUnifiedPushProvisioningEnabled ? createPaymentCredentialsHandler(card, walletData, signal) : rejectPaymentCredentials,
+    );
 }
 
 function isCardInWallet(card: Card): Promise<boolean> {

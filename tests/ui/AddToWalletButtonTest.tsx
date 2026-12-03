@@ -2,8 +2,10 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-na
 
 import AddToWalletButton from '@components/AddToWalletButton';
 import AddToWalletStatusText from '@components/AddToWalletButton/AddToWalletStatusText';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {createDigitalGoogleWallet} from '@libs/actions/Wallet';
+import * as Wallet from '@libs/Wallet/index';
 import {handleAddCardToWallet as handleAddCardToGoogleWallet, isCardInWallet as isCardInGoogleWallet} from '@libs/Wallet/index.android';
 
 import CONST from '@src/CONST';
@@ -83,14 +85,14 @@ let addEventListenerSpy: jest.SpiedFunction<typeof AppState.addEventListener>;
 
 function renderCardWalletSection() {
     return render(
-        <>
+        <OnyxListItemProvider>
             <AddToWalletButton
                 card={card}
                 cardHolderName="Card Holder"
                 cardDescription="Expensify Card"
             />
             <AddToWalletStatusText card={card} />
-        </>,
+        </OnyxListItemProvider>,
     );
 }
 
@@ -160,6 +162,25 @@ describe('AddToWalletButton', () => {
         // Then the card page does not get stuck on a spinner until it remounts
         expect(screen.queryByTestId('add-to-wallet-spinner')).not.toBeOnTheScreen();
         expect(screen.getByTestId('add-to-wallet-button')).toBeOnTheScreen();
+    });
+
+    it.each([
+        [[CONST.BETAS.US_GOOGLE_WALLET_UPP], true],
+        [[], false],
+    ])('passes the US Google Wallet UPP beta (betas %p) to provisioning', async (betas, isUnifiedPushProvisioningEnabled) => {
+        // Given the beta that decides whether Google may ask our backend for the Google OPC
+        await Onyx.set(ONYXKEYS.BETAS, betas);
+        mockGetCardStatus.mockResolvedValue('not found');
+        const handleAddCardToWalletSpy = jest.spyOn(Wallet, 'handleAddCardToWallet').mockResolvedValue('canceled');
+        renderCardWalletSection();
+        expect(await screen.findByTestId('add-to-wallet-button')).toBeOnTheScreen();
+
+        // When the user taps the Add button
+        fireEvent(screen.getByTestId('add-to-wallet-button'), 'touchEnd');
+
+        // Then provisioning gets UPP only when the beta is on, so users without it stay on the legacy flow
+        await waitFor(() => expect(handleAddCardToWalletSpy).toHaveBeenCalledWith(card, 'Card Holder', 'Expensify Card', {isUnifiedPushProvisioningEnabled}));
+        handleAddCardToWalletSpy.mockRestore();
     });
 
     it('does not flash the Add button after a successful add', async () => {

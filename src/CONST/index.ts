@@ -1668,6 +1668,7 @@ const CONST = {
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         EXPENSE_DEFAULT_CONDITIONS: 'expenseDefaultConditions',
         RECEIPT_SYNC: 'receiptSync',
+        US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
