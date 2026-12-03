@@ -32,4 +32,3 @@ function getABADepositAccountPrefill(privatePersonalDetails: OnyxEntry<PrivatePe
 }
 
 export default getABADepositAccountPrefill;
-export type {ABADepositAccountPrefill};
