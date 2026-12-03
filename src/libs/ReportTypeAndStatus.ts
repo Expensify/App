@@ -15,6 +15,18 @@ function isProcessingReport(report: OnyxEntry<Report>): boolean {
     return report?.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && report?.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED;
 }
 
+type Thread = {
+    parentReportID: string;
+    parentReportActionID: string;
+} & Report;
+
+/**
+ * Returns true if report has a parent
+ */
+function isThread(report: OnyxInputOrEntry<Report>): report is Thread {
+    return !!(report?.parentReportID && report?.parentReportActionID);
+}
+
 function isIOUReport(report: OnyxInputOrEntry<Report> | null): boolean {
     return report?.type === CONST.REPORT.TYPE.IOU;
 }
@@ -51,4 +63,5 @@ function isSettled(report: OnyxInputOrEntry<Report> | undefined): boolean {
     return report?.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
 }
 
-export {isProcessingReport, isIOUReport, isInvoiceReport, isOpenExpenseReport, isSettled};
+export {isProcessingReport, isIOUReport, isInvoiceReport, isOpenExpenseReport, isSettled, isThread};
+export type {Thread};

@@ -88,8 +88,8 @@ import type {OnboardingCompanySize, OnboardingMessage, OnboardingPurpose, Onboar
 import type {FormulaContext, compute as computeFormula, computeWithMetadata as computeFormulaWithMetadata} from './Formula';
 import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
 import type {PolicyPaymentAttribution} from './PolicyPaymentUtils';
-import type {LastVisibleMessage} from './ReportActionsUtils';
 import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
+import type {Thread} from './ReportTypeAndStatus';
 import type {AvatarSource} from './UserAvatarUtils';
 
 import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
@@ -252,13 +252,14 @@ import {getMentionedReportIDs, hasMentionedReportIDs} from './ReportIDToNameMapU
 // eslint-disable-next-line import/no-cycle
 import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportName} from './ReportNameUtils';
 import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
-import {getReportTransactions} from './ReportTransactions';
+import {doesReportContainRequestsFromMultipleUsers as doesReportContainRequestsFromMultipleUsersState, getReportTransactions} from './ReportTransactions';
 import {
     isInvoiceReport as isInvoiceReportState,
     isIOUReport as isIOUReportState,
     isOpenExpenseReport as isOpenExpenseReportState,
     isProcessingReport as isProcessingReportState,
     isSettled as isSettledState,
+    isThread as isThreadState,
 } from './ReportTypeAndStatus';
 import {isTaskCompleted} from './TaskUtils';
 import {
@@ -1043,10 +1044,7 @@ type NonHeldAndFullAmount = {
     hasValidNonHeldAmount: boolean;
 };
 
-type Thread = {
-    parentReportID: string;
-    parentReportActionID: string;
-} & Report;
+type LastVisibleMessage = ReturnType<typeof getLastVisibleMessageReportActionsUtils>;
 
 type SelfDMParameters = {
     reportID?: string;
@@ -1842,7 +1840,7 @@ function isWorkspaceTaskReport(report: OnyxEntry<Report>): boolean {
  * Returns true if report has a parent
  */
 function isThread(report: OnyxInputOrEntry<Report>): report is Thread {
-    return !!(report?.parentReportID && report?.parentReportActionID);
+    return isThreadState(report);
 }
 
 /**
@@ -15427,11 +15425,7 @@ function hasExportError(reportActions: OnyxEntry<ReportActions> | ReportAction[]
 }
 
 function doesReportContainRequestsFromMultipleUsers(iouReport: OnyxEntry<Report>, shouldExcludeDeletedTransactions = false): boolean {
-    const transactions = getReportTransactions(iouReport?.reportID).filter(
-        (transaction) => !shouldExcludeDeletedTransactions || transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-    );
-
-    return isIOUReport(iouReport) && transactions.some((transaction) => (Number(transaction?.modifiedAmount) || transaction?.amount) <= 0);
+    return doesReportContainRequestsFromMultipleUsersState(iouReport, shouldExcludeDeletedTransactions);
 }
 
 /**
