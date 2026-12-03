@@ -4,7 +4,7 @@
  */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import isTeachersUnitePolicyID from '@libs/isTeachersUnitePolicyID';
+import isTeachersUnitePolicyID, {getTeachersUnitePolicyID} from '@libs/isTeachersUnitePolicyID';
 import {getIsOffline} from '@libs/NetworkState';
 import {getEffectiveWorkArrangement} from '@libs/WorkArrangementUtils';
 
@@ -40,7 +40,9 @@ const filterActiveEmployeeWorkspaces = createPolicyCollectionFilter(
         isActivePolicy(policy, currentUserLogin) && shouldShowPolicy(policy, isOffline, currentUserLogin) && isPolicyUser(policy, currentUserLogin),
 );
 const filterGroupPaidPolicies = createPolicyCollectionFilter((policy) => isPaidGroupPolicy(policy) && !policy.isJoinRequestPending && shouldShowPolicy(policy, false, undefined));
-const filterPoliciesWhereReportCanBeCreated = createPolicyCollectionFilter((policy, currentUserLogin: string | undefined) => canCreateReportOnPolicy(policy, currentUserLogin));
+const filterPoliciesWhereReportCanBeCreated = createPolicyCollectionFilter(
+    (policy, currentUserLogin: string | undefined, teachersUnitePolicyID: string) => canCreateReportOnPolicy(policy, currentUserLogin) && policy.id !== teachersUnitePolicyID,
+);
 const filterPoliciesToCheckForErrors = createPolicyCollectionFilter((policy) => shouldCheckPolicyForErrors(policy));
 
 type WorkspaceDetails = {
@@ -319,7 +321,7 @@ function getGroupPoliciesWhereReportCanBeCreated(policies: OnyxCollection<Policy
     if (isEmptyObject(policies)) {
         return CONST.EMPTY_ARRAY;
     }
-    return filterPoliciesWhereReportCanBeCreated(policies, currentUserLogin);
+    return filterPoliciesWhereReportCanBeCreated(policies, currentUserLogin, getTeachersUnitePolicyID());
 }
 
 /**

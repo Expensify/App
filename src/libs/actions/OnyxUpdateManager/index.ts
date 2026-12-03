@@ -6,6 +6,7 @@ import {getCurrentRequest, registerPauseWatchdogEscalation, unpause as unpauseSe
 import {finalReconnectAppAfterActivatingReliableUpdates, getMissingOnyxUpdates, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
 import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
 import {getOngoingRequest} from '@userActions/PersistedRequests';
+import {getCurrentAccountID, getCurrentFlushPromise} from '@userActions/QueuedOnyxUpdates';
 import {isReconnectFamilyRequest, reconnectCoverageFrom} from '@userActions/RequestConflictUtils';
 import updateSessionAuthTokens from '@userActions/Session/updateSessionAuthTokens';
 
@@ -18,11 +19,12 @@ import type {OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import {validateAndApplyDeferredUpdates} from './utils';
+import {isFetchQueuedBehindStagedWrites, validateAndApplyDeferredUpdates} from './utils';
 import {
     clear as clearDeferredOnyxUpdates,
     enqueue as enqueueDeferredOnyxUpdates,
     getMissingOnyxUpdatesQueryPromise,
+    getUpdates as getDeferredOnyxUpdates,
     isEmpty as isEmptyDeferredOnyxUpdates,
     setMissingOnyxUpdatesQueryPromise,
 } from './utils/DeferredOnyxUpdates';
@@ -145,15 +147,62 @@ registerPauseWatchdogEscalation(() => {
 // Fetches the missing updates and afterwards validates and applies the deferred updates, which recurses
 // while the deferred updates still have gaps. When the fetch settles without progress, escalateIfFetchStalled
 // takes over and the deferred updates are skipped: they sit behind the unclosed gap and could never apply.
+// A catch-up queued behind staged WRITE updates holds them back without escalating, until it flushes.
 function fetchMissingUpdates(lastUpdateIDFromClient: number, updateIDTo: number | string | undefined, clientLastUpdateID?: number) {
     setMissingOnyxUpdatesQueryPromise(
         getMissingOnyxUpdates(lastUpdateIDFromClient, updateIDTo).then((response) => {
+            if (isFetchQueuedBehindStagedWrites(response, lastUpdateIDFromClient)) {
+                Log.info('[OnyxUpdateManager] GetMissingOnyxMessages response is queued behind staged WRITE updates, holding back deferred updates until it flushes', false, {
+                    lastUpdateIDFromClient,
+                    responseLastUpdateID: response?.lastUpdateID,
+                });
+                replayDeferredUpdatesAfterFlush(getDeferredOnyxUpdates());
+                return;
+            }
             if (escalateIfFetchStalled(response, lastUpdateIDFromClient)) {
                 return;
             }
-            return validateAndApplyDeferredUpdates(clientLastUpdateID);
+            return validateAndReplayHeldUpdates(clientLastUpdateID);
         }),
     );
+}
+
+// A gap fetch inside validation can also get queued behind staged WRITE updates; replay what it held back after the flush.
+function validateAndReplayHeldUpdates(clientLastUpdateID?: number) {
+    return validateAndApplyDeferredUpdates(clientLastUpdateID).then((heldUpdates) => {
+        if (!heldUpdates) {
+            return;
+        }
+        replayDeferredUpdatesAfterFlush(heldUpdates);
+    });
+}
+
+// The flush only runs once this manager finishes and unpauses the SequentialQueue, so this must not be awaited.
+function replayDeferredUpdatesAfterFlush(updates: ReturnType<typeof getDeferredOnyxUpdates>) {
+    const accountID = getCurrentAccountID();
+    getCurrentFlushPromise()
+        // flushQueue already logs the failure. Replay anyway: validation then fetches the range again from the persisted ID.
+        .catch(() => {})
+        .then(() => replayDeferredUpdatesWhenIdle(updates, accountID));
+}
+
+function replayDeferredUpdatesWhenIdle(updates: ReturnType<typeof getDeferredOnyxUpdates>, accountID: number | undefined) {
+    // Signed out or switched accounts in the meantime, so the held updates belong to the previous session. The
+    // watermark can't tell: the flush advances it back from the queued catch-up even after a sign-out.
+    if (getCurrentAccountID() !== accountID || Object.keys(updates).length === 0) {
+        return;
+    }
+
+    // A running cycle has already picked the updates it applies and clears the rest when it finishes, so wait it out.
+    const runningCycle = getMissingOnyxUpdatesQueryPromise();
+    if (runningCycle) {
+        runningCycle.catch(() => {}).then(() => replayDeferredUpdatesWhenIdle(updates, accountID));
+        return;
+    }
+
+    enqueueDeferredOnyxUpdates(updates);
+    setMissingOnyxUpdatesQueryPromise(validateAndReplayHeldUpdates());
+    getMissingOnyxUpdatesQueryPromise()?.finally(finalizeUpdatesAndResumeQueue);
 }
 
 // This function will reset the query variables, unpause the SequentialQueue and log an info to the user.
@@ -263,7 +312,7 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
             // A full reconnectApp does not apply the triggering update here; it comes back in the reconnect response.
             // We still drain the deferred queue afterwards so an update enqueued while the reconnect is in flight is applied
             // in order instead of being cleared by finalizeUpdatesAndResumeQueue.
-            setMissingOnyxUpdatesQueryPromise(finalReconnectAppAfterActivatingReliableUpdates().then(() => validateAndApplyDeferredUpdates(clientLastUpdateID)));
+            setMissingOnyxUpdatesQueryPromise(finalReconnectAppAfterActivatingReliableUpdates().then(() => validateAndReplayHeldUpdates(clientLastUpdateID)));
 
             return true;
         }
@@ -295,7 +344,7 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
                 reconnectCoverageFrom: reconnectCoverageFrom(ongoingCatchUp),
             });
 
-            setMissingOnyxUpdatesQueryPromise(getCurrentRequest().then(() => validateAndApplyDeferredUpdates(clientLastUpdateID)));
+            setMissingOnyxUpdatesQueryPromise(getCurrentRequest().then(() => validateAndReplayHeldUpdates(clientLastUpdateID)));
 
             return true;
         }
