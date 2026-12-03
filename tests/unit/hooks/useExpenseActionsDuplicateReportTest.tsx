@@ -64,6 +64,30 @@ function makeWorkspaceChat(reportID: string, policyID: string): Report {
     });
 }
 
+const OTHER_POLICY_ID = 'other';
+
+/** Puts an expense report on the source workspace into Onyx, with the given default workspace and any other workspaces the user belongs to. */
+async function setUpExpenseReport(sourcePolicy: Policy, defaultPolicy: Policy, otherPolicies: Policy[] = []) {
+    await Onyx.set(ONYXKEYS.SESSION, {email: USER_EMAIL, accountID: USER_ACCOUNT_ID});
+    await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, defaultPolicy.id);
+    for (const policy of [sourcePolicy, defaultPolicy, ...otherPolicies]) {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+    }
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SOURCE_CHAT_ID}`, makeWorkspaceChat(SOURCE_CHAT_ID, sourcePolicy.id));
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${DEFAULT_CHAT_ID}`, makeWorkspaceChat(DEFAULT_CHAT_ID, defaultPolicy.id));
+    await Onyx.set(
+        `${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`,
+        createMock<Report>({
+            reportID: EXPENSE_REPORT_ID,
+            policyID: sourcePolicy.id,
+            chatReportID: SOURCE_CHAT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: USER_ACCOUNT_ID,
+        }),
+    );
+    await waitForBatchedUpdatesWithAct();
+}
+
 describe('useExpenseActions Duplicate report target', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -81,24 +105,7 @@ describe('useExpenseActions Duplicate report target', () => {
         ['a Teachers Unite workspace', {id: CONST.TEACHERS_UNITE.TEST_POLICY_ID}, DEFAULT_POLICY_ID, DEFAULT_CHAT_ID],
     ])('duplicates a report from %s into the right workspace', async (_, sourceOverrides, expectedPolicyID, expectedChatID) => {
         // Given an expense report on the source workspace, while the user's default workspace is another eligible one
-        const sourcePolicy = makePolicy(SOURCE_POLICY_ID, sourceOverrides);
-        await Onyx.set(ONYXKEYS.SESSION, {email: USER_EMAIL, accountID: USER_ACCOUNT_ID});
-        await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, DEFAULT_POLICY_ID);
-        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`, sourcePolicy);
-        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${DEFAULT_POLICY_ID}`, makePolicy(DEFAULT_POLICY_ID));
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SOURCE_CHAT_ID}`, makeWorkspaceChat(SOURCE_CHAT_ID, sourcePolicy.id));
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${DEFAULT_CHAT_ID}`, makeWorkspaceChat(DEFAULT_CHAT_ID, DEFAULT_POLICY_ID));
-        await Onyx.set(
-            `${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`,
-            createMock<Report>({
-                reportID: EXPENSE_REPORT_ID,
-                policyID: sourcePolicy.id,
-                chatReportID: SOURCE_CHAT_ID,
-                type: CONST.REPORT.TYPE.EXPENSE,
-                ownerAccountID: USER_ACCOUNT_ID,
-            }),
-        );
-        await waitForBatchedUpdatesWithAct();
+        await setUpExpenseReport(makePolicy(SOURCE_POLICY_ID, sourceOverrides), makePolicy(DEFAULT_POLICY_ID));
         const {result} = renderHook(() => useExpenseActions({reportID: EXPENSE_REPORT_ID}), {wrapper});
         await waitFor(() => expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.shouldShow).toBe(true));
 
@@ -110,5 +117,35 @@ describe('useExpenseActions Duplicate report target', () => {
         const params = jest.mocked(duplicateReport).mock.calls.at(0)?.at(0);
         expect(params?.targetPolicy?.id).toBe(expectedPolicyID);
         expect(params?.parentChatReport?.reportID).toBe(expectedChatID);
+    });
+
+    it('offers Duplicate report on an eligible workspace when the archived default leaves no single default', async () => {
+        // Given an archived default workspace and two other eligible workspaces, so there is no single default, and a report on one of them
+        await setUpExpenseReport(makePolicy(SOURCE_POLICY_ID), makePolicy(DEFAULT_POLICY_ID, {archivedDate: '2024-01-01'}), [makePolicy(OTHER_POLICY_ID)]);
+        const {result} = renderHook(() => useExpenseActions({reportID: EXPENSE_REPORT_ID}), {wrapper});
+        await waitFor(() => expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.shouldShow).toBe(true));
+
+        // When Duplicate report is selected from the report's actions
+        act(() => result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.onSelected?.());
+
+        // Then the copy is created on the report's own workspace, which doesn't need a default workspace
+        const params = jest.mocked(duplicateReport).mock.calls.at(0)?.at(0);
+        expect(params?.targetPolicy?.id).toBe(SOURCE_POLICY_ID);
+        expect(params?.parentChatReport?.reportID).toBe(SOURCE_CHAT_ID);
+    });
+
+    it('hides Duplicate report when neither the report workspace nor a default workspace can receive the copy', async () => {
+        // Given a report on an archived workspace, and an archived default with two eligible workspaces left, so there is no single default
+        await setUpExpenseReport(makePolicy(SOURCE_POLICY_ID, {archivedDate: '2024-01-01'}), makePolicy(DEFAULT_POLICY_ID, {archivedDate: '2024-01-01'}), [
+            makePolicy(OTHER_POLICY_ID),
+            makePolicy(`${OTHER_POLICY_ID}2`),
+        ]);
+
+        // When the report's actions are built
+        const {result} = renderHook(() => useExpenseActions({reportID: EXPENSE_REPORT_ID}), {wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Duplicate report isn't offered, since there is nowhere to put the copy without asking the user
+        expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.shouldShow).toBe(false);
     });
 });

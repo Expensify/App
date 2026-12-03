@@ -198,6 +198,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
         rules,
     });
     const duplicateTargetPolicy = canDuplicateIntoSourceReport ? policy : defaultExpensePolicy;
+    const canDuplicateReportIntoSourcePolicy = canCreateReportOnPolicy(policy, currentUserLogin);
     const duplicateTargetReport = canDuplicateIntoSourceReport ? moneyRequestReport : activePolicyExpenseChat;
 
     // Duplicate detection
@@ -460,15 +461,15 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
             iconFill: isDuplicateReportActive ? undefined : theme.icon,
             value: CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.DUPLICATE_REPORT,
-            shouldShow: !!defaultExpensePolicy,
+            // The copy goes to the report's own workspace when it can still receive reports, so a default workspace is only needed otherwise
+            shouldShow: canDuplicateReportIntoSourcePolicy || !!defaultExpensePolicy,
             shouldCloseModalOnSelect: false,
             onSelected: () => {
                 if (!isDuplicateReportActive) {
                     return;
                 }
 
-                const isSourcePolicyValid = canCreateReportOnPolicy(policy, currentUserLogin);
-                const targetPolicyForDuplicate = isSourcePolicyValid ? policy : defaultExpensePolicy;
+                const targetPolicyForDuplicate = canDuplicateReportIntoSourcePolicy ? policy : defaultExpensePolicy;
 
                 if (targetPolicyForDuplicate && shouldRestrictUserBillableActions(targetPolicyForDuplicate, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                     onDuplicateReset?.();
@@ -479,7 +480,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 temporarilyDisableDuplicateReportAction();
                 wasDuplicateReportTriggeredRef.current = true;
 
-                const targetChatForDuplicate = isSourcePolicyValid ? chatReport : activePolicyExpenseChat;
+                const targetChatForDuplicate = canDuplicateReportIntoSourcePolicy ? chatReport : activePolicyExpenseChat;
                 const activePolicyCategories = allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${targetPolicyForDuplicate?.id}`] ?? {};
                 const reportDuplicateParticipants = getMoneyRequestParticipantsFromReport(targetChatForDuplicate, currentUserPersonalDetails?.accountID);
                 const reportDuplicateParticipantsPolicyTags = getPolicyTagsSelector(reportDuplicateParticipants)(allPolicyTags);
