@@ -279,6 +279,22 @@ async function getReportActionDraftMessage(reportID: string, reportActionID: str
     return draftMessage;
 }
 
+function getComposerWithTrackedFocus() {
+    const input = ReportActionComposeFocusManager.composerRef.current;
+    if (!input) {
+        throw new Error('Expected the report composer to be mounted');
+    }
+    let isFocused = false;
+    input.isFocused = () => isFocused;
+    input.focus = () => {
+        isFocused = true;
+    };
+    input.blur = () => {
+        isFocused = false;
+    };
+    return input;
+}
+
 function renderNestedThreadNarrowMessageCompose() {
     mockUseResponsiveLayout.mockReturnValue(narrowLayout);
     mockRouteReportID.current = nestedThreadReport.reportID;
@@ -547,32 +563,25 @@ describe('ReportActionMessageEdit layout and draft (narrow vs wide)', () => {
         expect(await getReportActionDraftMessage(threadReport.reportID, rootChatMessageAction.reportActionID)).toBeUndefined();
     });
 
-    it.each([
-        {dismissKeyboard: true, keyboardState: 'dismissed'},
-        {dismissKeyboard: false, keyboardState: 'open'},
-    ])('keeps the iOS keyboard $keyboardState when canceling a message edit', async ({dismissKeyboard}) => {
-        // Given a draft in the same iPhone composer where the user edits a message.
-        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
+    it.each(
+        [CONST.PLATFORM.IOS, CONST.PLATFORM.ANDROID, CONST.PLATFORM.MOBILE_WEB].flatMap((platform) => [
+            {platform, dismissKeyboard: true, keyboardState: 'dismissed'},
+            {platform, dismissKeyboard: false, keyboardState: 'open'},
+        ]),
+    )('keeps the $platform keyboard $keyboardState when canceling a message edit', async ({platform, dismissKeyboard}) => {
+        // Given a draft in the same mobile composer where the user edits a message.
+        jest.mocked(getPlatform).mockImplementation((shouldMobileWebBeDistinctFromWeb = false) =>
+            platform === CONST.PLATFORM.MOBILE_WEB && !shouldMobileWebBeDistinctFromWeb ? CONST.PLATFORM.WEB : platform,
+        );
         await seedReportAndActions();
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${defaultReport.reportID}`, 'Unsent reply');
         renderNarrowMessageCompose();
         await waitForBatchedUpdatesWithAct();
-        const input = ReportActionComposeFocusManager.composerRef.current;
-        if (!input) {
-            throw new Error('Expected the report composer to be mounted');
-        }
-        let isFocused = false;
-        input.isFocused = () => isFocused;
-        input.focus = () => {
-            isFocused = true;
-        };
-        input.blur = () => {
-            isFocused = false;
-        };
+        const input = getComposerWithTrackedFocus();
         await setReportActionDraftWithMessage('Message to edit');
         await waitForBatchedUpdatesWithAct();
         await act(async () => jest.advanceTimersByTimeAsync(CONST.COMPOSER_FOCUS_DELAY));
-        expect(isFocused).toBe(true);
+        expect(input.isFocused()).toBe(true);
 
         // When the user cancels, either directly or after tapping the list to dismiss the keyboard.
         if (dismissKeyboard) {
@@ -586,7 +595,32 @@ describe('ReportActionMessageEdit layout and draft (narrow vs wide)', () => {
         // Then the normal draft returns with the focus the user chose.
         expect(ReportActionComposeFocusManager.composerRef.current).toBe(input);
         expect(screen.getByTestId(CONST.COMPOSER.NATIVE_ID).props.value).toBe('Unsent reply');
-        expect(isFocused).toBe(!dismissKeyboard);
+        expect(input.isFocused()).toBe(!dismissKeyboard);
+    });
+
+    it.each<LayoutMode>(['narrow', 'wide'])('restores desktop composer focus after canceling a message edit on %s layout', async (layout) => {
+        // Given a desktop report with an unsent reply that should regain focus after editing.
+        await seedReportAndActions();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${defaultReport.reportID}`, 'Unsent reply');
+        mockUseResponsiveLayout.mockReturnValue(layout === 'narrow' ? narrowLayout : wideLayout);
+        render(<MessageEditLayoutHost layout={layout} />);
+        await waitForBatchedUpdatesWithAct();
+        const input = getComposerWithTrackedFocus();
+        await setReportActionDraftWithMessage('Message to edit');
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => jest.advanceTimersByTimeAsync(CONST.COMPOSER_FOCUS_DELAY));
+
+        // When the user cancels the edit after focus has left the main composer.
+        input.blur();
+        const mainComposer = screen.getByTestId(testIds.REPORT_ACTION_COMPOSE);
+        fireEvent(within(mainComposer).getByTestId(CONST.COMPOSER.NATIVE_ID), 'blur', {});
+        fireEvent.press(screen.getByTestId(layout === 'narrow' ? testIds.MESSAGE_EDIT_CANCEL_MAIN_COMPOSER : testIds.MESSAGE_EDIT_CANCEL_INLINE));
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => jest.advanceTimersByTimeAsync(CONST.COMPOSER_FOCUS_DELAY));
+
+        // Then the reply is ready for typing in the focused main composer on either desktop layout.
+        expect(within(mainComposer).getByTestId(CONST.COMPOSER.NATIVE_ID).props.value).toBe('Unsent reply');
+        expect(input.isFocused()).toBe(true);
     });
 
     it('cancel in narrow main composer returns to normal draft action row', async () => {

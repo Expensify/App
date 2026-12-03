@@ -328,8 +328,8 @@ function ComposerWithSuggestions({
     const ignoreEditSelectionResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
     const handleEditFocus = () => {
-        // On iOS both drafts share this input. Refocusing it when the edit ends reopens a dismissed keyboard.
-        if (editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF && shouldEditInComposer && getPlatform() === CONST.PLATFORM.IOS) {
+        // On mobile both drafts share this input. Refocusing it when the edit ends can reopen a dismissed keyboard.
+        if (editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF && shouldEditInComposer && getPlatform(true) !== CONST.PLATFORM.WEB) {
             return;
         }
 
