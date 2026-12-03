@@ -29,6 +29,7 @@ import {
     canMemberWrite,
     getConnectedIntegration,
     getCorrectedAutoReportingFrequency,
+    getPolicyList,
     getReimbursementChoice,
     isSubmittingToSelf,
     getValidConnectedIntegration,
@@ -718,8 +719,8 @@ function isChangeWorkspaceAction(report: Report, policies: OnyxCollection<Policy
     // Find available policies - stop early once we find 2 or after checking all
     let firstAvailablePolicy: Policy | undefined;
     let availablePoliciesCount = 0;
-    for (const policy of Object.values(policies ?? {})) {
-        if (!policy || !isWorkspaceEligibleForReportChange(submitterLogin, policy, report)) {
+    for (const policy of getPolicyList(policies)) {
+        if (!isWorkspaceEligibleForReportChange(submitterLogin, policy, report)) {
             continue;
         }
 
