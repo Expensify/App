@@ -330,6 +330,10 @@ Yes. **Taxes** must be enabled on the workspace, and **Track tax** must be enabl
 
 For UK Advisory Fuel Rate distance rates, it's the band's Advisory Fuel Rate, which is the fuel-only portion of the mileage rate. For example, 100 miles at £0.55 with a £0.14 Advisory Fuel Rate includes £14 of fuel, and the VAT on that fuel, £2.33, is reclaimable.
 
+## Why is Tax reclaimable on zero for the Cars & Vans (Electric) - Home charged rate?
+
+When an employee charges an electric car at home, HMRC treats the electricity as supplied to the employee, not the business, so the business can't reclaim VAT on it. The **Cars & Vans (Electric) - Home charged** rate still reimburses the standard mileage rate, with no VAT to reclaim. Learn more in [HMRC's VAT guidance on charging electric vehicles](https://www.gov.uk/guidance/vat-on-motoring-expenses-notice-70064#electricity-for-charging-electric-vehicles).
+
 ## What happens if I delete a distance rate?
 
 Deleted distance rates are permanently removed from the workspace and cannot be restored. If you want to prevent members from using a rate without removing it permanently, disable the rate instead.

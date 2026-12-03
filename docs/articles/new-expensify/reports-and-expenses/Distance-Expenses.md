@@ -206,10 +206,10 @@ On Control workspaces, workspace admins can enable **Auto-update government rate
 
 ## How to choose a UK Advisory Fuel Rate for a distance expense
 
-UK workspaces that reclaim VAT on mileage can have a distance rate for each HMRC Advisory Fuel Rate, such as **Cars & Vans (Petrol/Hybrid) - Up to 1400cc** or **Cars & Vans (Electric) - Home charged**.
+UK workspaces that reclaim VAT on mileage can have a distance rate for each HMRC Advisory Fuel Rate, such as **Cars & Vans (Petrol/Hybrid) - Up to 1400cc**.
 
 1. On the confirmation screen of a Distance expense, select the **Rate** field.
-2. Choose the rate that matches your vehicle's fuel type and engine size, or for an electric car, where you charged it.
+2. Choose the rate that matches your vehicle's fuel type and engine size.
 3. Select **Create expense**.
 
 Expensify remembers the last rate you chose on the workspace. When new rates take effect each quarter, check that the **Rate** field still shows your vehicle's rate.
