@@ -42,11 +42,13 @@ describe('MenuItem FullStory class', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
-        // When the row builds its accessibility label out of the name and the value
-        const row = screen.getByLabelText(ROW_ACCESSIBILITY_LABEL);
+        // When the row renders
+        const row = screen.getByRole(CONST.ROLE.BUTTON);
 
-        // Then the row itself is masked, because on the web that label is the button's aria-label and would record the value
+        // Then the row itself is masked, and its label drops the name and value it would build, because on the web that
+        // label is the button's aria-label, which FullStory records even on masked elements
         expect(row.props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(row.props.accessibilityLabel).toBe('');
     });
 
     it('leaves a composable row without masked text unmasked', async () => {
@@ -90,11 +92,13 @@ describe('MenuItem FullStory class', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
-        // When the row renders with the name and the value in its label
-        const row = screen.getByLabelText(ROW_ACCESSIBILITY_LABEL);
+        // When the row renders
+        const row = screen.getByRole(CONST.ROLE.BUTTON);
 
-        // Then the row is masked too, since the masked leaf still reports itself to the row
+        // Then the row is masked too, since the masked leaf still reports itself to the row, and the name and value it
+        // passes as its label stay out of the recorded aria-label
         expect(row.props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(row.props.accessibilityLabel).toBe('');
     });
 
     it('masks a legacy MenuItem row whose title is masked', async () => {
@@ -117,7 +121,8 @@ describe('MenuItem FullStory class', () => {
         // When the row renders, its label repeats the title
         const row = screen.getByRole(CONST.ROLE.BUTTON);
 
-        // Then the row is masked as well as the title
+        // Then the row is masked as well as the title, and its label doesn't repeat the title
         expect(row.props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(row.props.accessibilityLabel).not.toContain(FIELD_VALUE);
     });
 });
