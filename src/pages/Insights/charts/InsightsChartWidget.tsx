@@ -406,6 +406,7 @@ function InsightsChartWidget({
                                 chartContainerStyle={cardPaddingHorizontal}
                                 dateFilterKey={chart.dateFilterKey}
                                 trackedFrom={trackedFrom}
+                                shouldNameAveragePeriod={chart.graphKey === CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME}
                                 today={today}
                                 shouldShowSinglePointAsBar
                                 shouldShowGroupLabels={isTimeGrouped}

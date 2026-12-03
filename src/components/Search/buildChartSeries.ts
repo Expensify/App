@@ -73,6 +73,15 @@ function getAverageLabelKey(groupBy: SearchGroupBy): TranslationPaths {
     return AVERAGE_LABEL_KEYS[groupBy] ?? 'insightsPage.compare.average';
 }
 
+/** Value pill label of the average for each time group-by, which names the period a point covers */
+const AVERAGE_VALUE_KEYS = {
+    [CONST.SEARCH.GROUP_BY.DAY]: 'insightsPage.compare.dailyAverageValue',
+    [CONST.SEARCH.GROUP_BY.WEEK]: 'insightsPage.compare.weeklyAverageValue',
+    [CONST.SEARCH.GROUP_BY.MONTH]: 'insightsPage.compare.monthlyAverageValue',
+    [CONST.SEARCH.GROUP_BY.QUARTER]: 'insightsPage.compare.quarterlyAverageValue',
+    [CONST.SEARCH.GROUP_BY.YEAR]: 'insightsPage.compare.yearlyAverageValue',
+} as const satisfies Record<TimeGroupBy, TranslationPaths>;
+
 type BuildChartSeriesParams = {
     /** Grouped search results, in the order the search returned them */
     data: GroupedItem[];
@@ -112,6 +121,9 @@ type BuildChartSeriesParams = {
 
     /** First day the data was recorded, as a yyyy-MM-dd string. A compared bucket that ends before it has no data, so it plots nothing instead of 0. */
     trackedFrom?: string;
+
+    /** Names the period in the value pill of a time-grouped chart's average, like "$61k daily avg". Left out, the pill reads "$61k avg". */
+    shouldNameAveragePeriod?: boolean;
 
     /** Formats labels shared by paired time buckets, and the name of an average */
     translate: LocaleContextProps['translate'];
@@ -159,6 +171,7 @@ function buildChartSeries({
     isLaterPeriod,
     isEmptyLaterPeriod,
     trackedFrom,
+    shouldNameAveragePeriod = false,
     translate,
     dateFnsLocale,
     colorScheme,
@@ -313,9 +326,15 @@ function buildChartSeries({
 
     const pieColors = view === CONST.SEARCH.VIEW.PIE ? getSliceColorsByDataIndex(rows.map((row) => row.point)) : undefined;
     const primarySeries: ChartSeries = {key: CHART_SERIES_KEY.PRIMARY, label: periods && formatDates(periods.primary, dateFnsLocale)};
+    const averageValueKey = shouldNameAveragePeriod && isTimeGroupBy(groupBy) ? AVERAGE_VALUE_KEYS[groupBy] : undefined;
     const comparisonSeries: ChartSeries | undefined =
         averageValue !== undefined
-            ? {key: CHART_SERIES_KEY.COMPARISON, label: translate(getAverageLabelKey(groupBy)), isAverage: true}
+            ? {
+                  key: CHART_SERIES_KEY.COMPARISON,
+                  label: translate(getAverageLabelKey(groupBy)),
+                  isAverage: true,
+                  ...(averageValueKey && {formatAverageLabel: (amount: string) => translate(averageValueKey, amount)}),
+              }
             : comparedRows && {key: CHART_SERIES_KEY.COMPARISON, color: comparedRows.color, label: comparedRows.label ?? (periods && formatDates(periods.comparison, dateFnsLocale))};
 
     return {
