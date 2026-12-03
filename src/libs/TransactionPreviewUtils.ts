@@ -36,6 +36,7 @@ import {
     getExpenseTypeTranslationKey,
     getFormattedCreated,
     getTransactionType,
+    hasLocallyKnownDistance,
     hasMissingSmartscanFields,
     hasNoticeTypeViolation,
     hasPendingRTERViolation,
@@ -179,15 +180,6 @@ function getUniqueActionErrorsForTransaction(reportActions: OnyxTypes.ReportActi
     return [...new Set(reportErrors)].filter((err) => err.length);
 }
 
-/**
- * Whether a distance expense's route has actually resolved locally - even to a genuine 0-distance trip - rather than
- * still being computed by the server. This is the real signal for whether the amount/merchant are safe to show,
- * regardless of whether the resulting amount happens to be $0.
- */
-function hasResolvedDistance(transaction: OnyxEntry<OnyxTypes.Transaction>): boolean {
-    return typeof transaction?.comment?.customUnit?.quantity === 'number' || typeof transaction?.routes?.route0?.distance === 'number';
-}
-
 function getTransactionPreviewTextAndTranslationPaths({
     iouReport,
     policy,
@@ -325,7 +317,7 @@ function getTransactionPreviewTextAndTranslationPaths({
 
     const amount = isBillSplit ? getAmount(originalTransaction ?? transaction) : requestAmount;
     let displayAmountText: TranslationPathOrText = isTransactionScanning ? {translationPath: 'iou.receiptStatusTitle'} : {text: convertToDisplayString(amount, requestCurrency)};
-    if (isFetchingWaypoints && !hasResolvedDistance(transaction)) {
+    if (isFetchingWaypoints && !hasLocallyKnownDistance(transaction)) {
         displayAmountText = {translationPath: 'iou.fieldPending'};
     } else if (isFailedScanAmountPlaceholder(transaction, isMoneyRequestSettled)) {
         displayAmountText = {text: ''};
@@ -448,7 +440,7 @@ function createTransactionPreviewConditionals({
  - the expense is not a distance expense with a route that hasn't resolved yet - in this case,
    the merchant says: "Route pending...", which is already shown in the amount field;
 */
-    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !hasResolvedDistance(transaction));
+    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !hasLocallyKnownDistance(transaction));
     const shouldShowDescription = !!description && !shouldShowMerchant && !isScanning(transaction);
 
     return {
