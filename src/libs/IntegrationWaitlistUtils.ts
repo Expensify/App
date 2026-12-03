@@ -1,19 +1,32 @@
 /** Integrations whose connector isn't released yet, so the Connections page only offers an account-wide waitlist signup. */
 import CONST from '@src/CONST';
+import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-const INTEGRATION_WAITLIST_NVP_KEYS = {
+const CONNECTION_WAITLIST_NVP_KEYS = {
     [CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE]: ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST,
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: ONYXKEYS.NVP_ODOO_WAITLIST,
 } as const;
 
+// All ATS providers share the merge_ats connection, so their waitlists are keyed by Merge provider slug instead.
+const ATS_WAITLIST_NVP_KEYS = {
+    greenhouse: ONYXKEYS.NVP_GREENHOUSE_WAITLIST,
+} as const satisfies Partial<Record<MergeATSProviderSlug, string>>;
+
+const INTEGRATION_WAITLIST_NVP_KEYS = {...CONNECTION_WAITLIST_NVP_KEYS, ...ATS_WAITLIST_NVP_KEYS} as const;
+
 type WaitlistIntegration = keyof typeof INTEGRATION_WAITLIST_NVP_KEYS;
+type ATSWaitlistIntegration = keyof typeof ATS_WAITLIST_NVP_KEYS & MergeATSProviderSlug;
 
 /** Account field that holds the pending action and errors of a waitlist signup. */
 type IntegrationWaitlistField = `${WaitlistIntegration}Waitlist`;
 
 function isWaitlistIntegration(name: string): name is WaitlistIntegration {
     return Object.hasOwn(INTEGRATION_WAITLIST_NVP_KEYS, name);
+}
+
+function isATSWaitlistIntegration(name: string): name is ATSWaitlistIntegration {
+    return Object.hasOwn(ATS_WAITLIST_NVP_KEYS, name);
 }
 
 function getIntegrationWaitlistNVPKey(integration: WaitlistIntegration) {
@@ -24,5 +37,5 @@ function getIntegrationWaitlistField(integration: WaitlistIntegration): Integrat
     return `${integration}Waitlist`;
 }
 
-export {isWaitlistIntegration, getIntegrationWaitlistNVPKey, getIntegrationWaitlistField};
-export type {WaitlistIntegration};
+export {isWaitlistIntegration, isATSWaitlistIntegration, getIntegrationWaitlistNVPKey, getIntegrationWaitlistField};
+export type {WaitlistIntegration, ATSWaitlistIntegration};

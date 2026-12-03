@@ -18,7 +18,6 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -31,7 +30,6 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Beta} from '@src/types/onyx';
 import type Policy from '@src/types/onyx/Policy';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -50,7 +48,6 @@ const PAGE_CONFIG = {
         skippedEmployeesSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MERGE.SKIPPED_EMPLOYEES_TOGGLE_HR,
         confirmSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MERGE.SYNC_RESULTS_CONFIRM.HR,
         getProviderDisplayName: (policy: OnyxEntry<Policy>) => getConnectedHRProvider(policy)?.displayName ?? '',
-        shouldBeBlocked: () => false,
     },
     [CONST.POLICY.CONNECTIONS.CATEGORY.RECRUITING]: {
         featureName: CONST.POLICY.MORE_FEATURES.IS_RECRUITING_ENABLED,
@@ -59,7 +56,6 @@ const PAGE_CONFIG = {
         skippedEmployeesSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MERGE.SKIPPED_EMPLOYEES_TOGGLE_RECRUITING,
         confirmSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MERGE.SYNC_RESULTS_CONFIRM.RECRUITING,
         getProviderDisplayName: (policy: OnyxEntry<Policy>) => getConnectedATSProvider(policy)?.displayName ?? '',
-        shouldBeBlocked: (isBetaEnabled: (beta: Beta) => boolean) => !isBetaEnabled(CONST.BETAS.MERGE_ATS),
     },
 } as const;
 
@@ -75,12 +71,11 @@ function MergeSyncResultsPageBase({policyID, category}: MergeSyncResultsPageBase
     const {translate} = useLocalize();
     const theme = useTheme();
     const styles = useThemeStyles();
-    const {isBetaEnabled} = usePermissions();
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
     const illustrations = useMemoizedLazyIllustrations(['SyncUsers']);
     const [isSkippedSectionExpanded, setIsSkippedSectionExpanded] = useState(false);
 
-    const {featureName, dynamicRoutePath, testID, skippedEmployeesSentryLabel, confirmSentryLabel, shouldBeBlocked, getProviderDisplayName} = PAGE_CONFIG[category];
+    const {featureName, dynamicRoutePath, testID, skippedEmployeesSentryLabel, confirmSentryLabel, getProviderDisplayName} = PAGE_CONFIG[category];
     const backPath = useDynamicBackPath(dynamicRoutePath);
 
     const [providerDisplayName = ''] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
@@ -113,7 +108,6 @@ function MergeSyncResultsPageBase({policyID, category}: MergeSyncResultsPageBase
             policyID={policyID}
             featureName={featureName}
             policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
-            shouldBeBlocked={shouldBeBlocked(isBetaEnabled)}
         >
             <ScreenWrapper
                 testID={testID}

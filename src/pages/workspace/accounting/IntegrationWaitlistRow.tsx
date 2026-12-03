@@ -9,11 +9,13 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getPlatform from '@libs/getPlatform';
+import {isATSWaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 import type {WaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 
 import {clearIntegrationWaitlistError} from '@userActions/User';
 
 import CONST from '@src/CONST';
+import MERGE_ATS_PROVIDERS from '@src/CONST/MERGE_ATS_PROVIDERS';
 import type {Policy} from '@src/types/onyx';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -28,7 +30,7 @@ import useIntegrationWaitlist from './useIntegrationWaitlist';
 const ICON_NAMES = {
     [CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE]: 'ExactOnlineSquare',
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: 'OdooSquare',
-} as const satisfies Record<WaitlistIntegration, string>;
+} as const;
 
 type IntegrationWaitlistRowProps = {
     integration: WaitlistIntegration;
@@ -41,10 +43,12 @@ type IntegrationWaitlistRowProps = {
 function IntegrationWaitlistRow({integration, policy, style, titleWrapperStyle, isBadgeCondensed}: IntegrationWaitlistRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const iconName = ICON_NAMES[integration];
-    const icons = useMemoizedLazyExpensifyIcons([iconName]);
+    // ATS providers show the logo and name from their Merge entry, so only the other integrations need a bundled icon
+    const atsProvider = isATSWaitlistIntegration(integration) ? MERGE_ATS_PROVIDERS[integration] : undefined;
+    const iconName = isATSWaitlistIntegration(integration) ? undefined : ICON_NAMES[integration];
+    const icons = useMemoizedLazyExpensifyIcons(iconName ? [iconName] : []);
     const {signupTimestamp, pendingAction, errors} = useIntegrationWaitlist(integration);
-    const title = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[integration];
+    const title = isATSWaitlistIntegration(integration) ? MERGE_ATS_PROVIDERS[integration].displayName : CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[integration];
     const comingSoon = translate('workspace.accounting.integrationWaitlist.comingSoon');
     const isOnWaitlist = !!signupTimestamp && !pendingAction;
     const accessibilityLabel = [title, comingSoon, isOnWaitlist && translate('workspace.accounting.integrationWaitlist.onWaitlist')].filter(Boolean).join(', ');
@@ -65,7 +69,7 @@ function IntegrationWaitlistRow({integration, policy, style, titleWrapperStyle, 
                 <MenuItem.Row>
                     <MenuItem.Leading>
                         <UserAvatar
-                            source={icons[iconName]}
+                            source={atsProvider?.iconUrl ?? (iconName ? icons[iconName] : undefined)}
                             accountID={CONST.DEFAULT_NUMBER_ID}
                         />
                     </MenuItem.Leading>

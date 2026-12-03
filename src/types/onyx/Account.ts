@@ -140,7 +140,7 @@ type Account = {
     errorFields?: OnyxCommon.ErrorFields;
 
     /** Pending account changes while requests are queued. */
-    pendingFields?: OnyxCommon.PendingFields<'exactOnlineWaitlist' | 'odooWaitlist'>;
+    pendingFields?: OnyxCommon.PendingFields<'exactOnlineWaitlist' | 'odooWaitlist' | 'greenhouseWaitlist'>;
 
     /** Authentication success message */
     success?: string;

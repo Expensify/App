@@ -7,6 +7,7 @@ import useLocalize from '@hooks/useLocalize';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isATSWaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 import type {WaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 
 import {joinIntegrationWaitlist} from '@userActions/User';
@@ -23,6 +24,7 @@ import useIntegrationWaitlist from './useIntegrationWaitlist';
 const SENTRY_LABELS = {
     [CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE]: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.JOIN_WAITLIST.EXACT_ONLINE,
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.JOIN_WAITLIST.ODOO,
+    greenhouse: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.JOIN_WAITLIST.GREENHOUSE,
 } satisfies Record<WaitlistIntegration, string>;
 
 type IntegrationWaitlistButtonProps = {
@@ -35,7 +37,9 @@ function IntegrationWaitlistButton({integration, policy}: IntegrationWaitlistBut
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
-    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
+    // Recruiting providers belong to the More features section, not Accounting
+    const policyFeature = isATSWaitlistIntegration(integration) ? CONST.POLICY.POLICY_FEATURE.MORE_FEATURES : CONST.POLICY.POLICY_FEATURE.ACCOUNTING;
+    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, policyFeature);
     const {signupTimestamp, pendingAction, errors} = useIntegrationWaitlist(integration);
     const isJoiningWaitlist = useRef(false);
 
