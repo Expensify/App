@@ -71,9 +71,6 @@ export default function useCreateReport({
     const {isRestrictedToPreferredPolicy, preferredPolicyID} = usePreferredPolicy();
     const [preferredPolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(preferredPolicyID)}`);
 
-    // Wait for the security group to load, or a cold start reads as "not restricted".
-    const isPreferredPolicyResolved = !isLoadingPreferredPolicy;
-    const isVisible = isPreferredPolicyResolved;
     const shouldNavigateToUpgradePath = !defaultChatEnabledPolicySelection?.hasChatEnabledPolicies;
 
     const isLockedToPreferredPolicy = isRestrictedToPreferredPolicy && canCreateReportOnPolicy(preferredPolicy, login);
@@ -91,10 +88,6 @@ export default function useCreateReport({
 
     const createReport = () => {
         interceptAnonymousUser(() => {
-            if (!isPreferredPolicyResolved) {
-                return;
-            }
-
             // No valid policy at all → upgrade + create workspace flow
             if (shouldNavigateToUpgradePath) {
                 const freshReportID = generateReportID();
@@ -148,5 +141,5 @@ export default function useCreateReport({
         }, session);
     };
 
-    return {createReport, isVisible};
+    return {createReport, isVisible: true};
 }
