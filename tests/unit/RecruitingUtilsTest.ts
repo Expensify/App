@@ -499,10 +499,11 @@ describe('getRecruitingCards', () => {
             .filter(([, provider]) => 'beta' in provider)
             .map(([slug]) => slug);
 
-        // Then each has a waitlist, so users outside the beta never see a connect card for it
-        for (const slug of gatedSlugs) {
-            expect(isATSWaitlistIntegration(slug)).toBe(true);
-        }
+        // When each of them is checked for a waitlist
+        const slugsWithoutWaitlist = gatedSlugs.filter((slug) => !isATSWaitlistIntegration(slug));
+
+        // Then none is missing one, so users outside the beta never see a connect card for it
+        expect(slugsWithoutWaitlist).toEqual([]);
     });
 
     it('leaves a disconnected card without state or config rows', () => {
