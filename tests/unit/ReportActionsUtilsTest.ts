@@ -2696,6 +2696,21 @@ describe('ReportActionsUtils', () => {
             expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
         });
 
+        it('should return false for a MERGED_REPORTS action whose message is an empty array', () => {
+            // Given a merged reports action as OpenReport returns it, with no message fragments
+            const reportAction: ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                originalMessage: {sourceReports: [{reportID: '1', reportName: 'Taxi'}], movedTransactionCount: 1},
+                message: [],
+                reportActionID: '1',
+                created: '1',
+            };
+
+            // When it is checked for deletion
+            // Then it is not deleted, because its text comes from originalMessage and the history must keep showing it
+            expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
+        });
+
         it('should return true if message is an empty array', () => {
             const reportAction = {
                 created: '2022-11-09 22:27:01.825',
