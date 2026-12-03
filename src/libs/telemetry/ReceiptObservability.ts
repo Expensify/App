@@ -31,8 +31,6 @@ type ReceiptImageEditStep = 'crop' | 'rotate';
  */
 type ReceiptImageEditFailureReason = 'error' | 'emptyResult' | 'originalFallback' | 'missingSize';
 
-type ReceiptCameraCaptureFailureReason = 'error' | 'noCanvasContext' | 'emptyBlob';
-
 /**
  * Maps the picker capture path to a source. On native the picker is the OS gallery. On web the same callback fires
  * for both file browsing and drag and drop. Keeping it here means a new platform only has to change one place.
@@ -625,9 +623,8 @@ function logReceiptImageEditFailed({step, error, reason}: {step: ReceiptImageEdi
 }
 
 /**
- * An automatic crop (the odometer aspect ratio or the scanned document) failed, so the photo is kept uncropped. The
- * receipt is still usable, so this is a warning rather than an alert. Only the error name is logged, because native
- * errors can include the file path.
+ * An automatic crop (the odometer aspect ratio) failed, so the photo is kept uncropped. The photo is still usable, so
+ * this is a warning rather than an alert. Only the error name is logged, because native errors can include the file path.
  */
 function logReceiptAutoCropFailed({captureSource, reason, error}: {captureSource: ReceiptCaptureSource; reason: ReceiptImageEditFailureReason; error?: unknown}) {
     Log.hmmm(`${RECEIPT_LOG_PREFIX} autoCropFailed`, {
@@ -639,13 +636,10 @@ function logReceiptAutoCropFailed({captureSource, reason, error}: {captureSource
 }
 
 /** The in-app camera failed to produce a photo, so the user tapped the shutter and got nothing back. */
-function logCameraCaptureFailed(error: unknown, reason: ReceiptCameraCaptureFailureReason = 'error') {
-    const errorMessage = error instanceof Error ? error.message : String(error);
+function logCameraCaptureFailed(error: unknown) {
     Log.alert(`${RECEIPT_LOG_PREFIX} camera capture failed`, {
         event: 'cameraCaptureFailed',
-        reason,
-        // The web capture can fail without an error (no canvas context or an empty blob), and "undefined" would read as one
-        error: error === undefined ? undefined : errorMessage,
+        error: error instanceof Error ? error.message : String(error),
     });
 }
 
