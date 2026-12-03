@@ -9629,6 +9629,7 @@ describe('PolicyUtils', () => {
         describe('getExportReadyIntegration', () => {
             const quickbooksOnline = {config: {realmId: 'qbo-company', autoSync: {enabled: true}}, lastSync: {isConnected: true}};
             const netsuite = {accountID: 'netsuite-company', config: {autoSync: {enabled: true}}, verified: true};
+            const count = {config: {autoSync: {enabled: true}}, data: {workspace: {id: 'count-workspace'}}, lastSync: {isConnected: true}};
 
             it('uses Auth’s first export-ready connection when multiple connections qualify', () => {
                 // Given QBO appears before NetSuite in the workspace data, but both can auto-export
@@ -9668,15 +9669,25 @@ describe('PolicyUtils', () => {
                 expect(integration).toBeUndefined();
             });
 
-            it('does not offer a retry to a different ledger when Auth selects Count', () => {
-                // Given Count takes precedence over NetSuite, but Report_Export does not accept Count
-                const connections = {count: {config: {autoSync: {enabled: true}}, data: {workspace: {id: 'count-workspace'}}}, netsuite};
-                const policy = createMock<Policy>({connections});
+            it('retries reports against COUNT when Auth selects it', () => {
+                // Given a verified COUNT workspace whose connection takes precedence over NetSuite
+                const policy = createMock<Policy>({connections: {netsuite, count}});
 
                 // When selecting the retry destination
                 const integration = getExportReadyIntegration(policy);
 
-                // Then the retry is unavailable
+                // Then the retry uses COUNT
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.COUNT);
+            });
+
+            it('keeps retry unavailable when COUNT needs repair', () => {
+                // Given Auth selects COUNT but the connection has an authentication error
+                const policy = createMock<Policy>({connections: {count: {...count, lastSync: {isConnected: true, isAuthenticationError: true}}, netsuite}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry stays unavailable until COUNT is repaired
                 expect(integration).toBeUndefined();
             });
 

@@ -1,5 +1,6 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import {getExportLabelForConnection} from '@libs/AccountingUtils';
 import {exportReportToCSV, reExportFailedReports} from '@libs/actions/Report';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -140,6 +141,24 @@ describe('reExportFailedReports', () => {
 
         // Then the current export is left in progress
         expect(writeSpy).not.toHaveBeenCalled();
+    });
+
+    it('queues a retry with the COUNT connection key and export label', () => {
+        // Given a failed report on a workspace with COUNT selected for export
+        const connectionName = CONST.POLICY.CONNECTIONS.NAME.COUNT;
+        const exportLabel = getExportLabelForConnection(connectionName);
+
+        // When the admin retries the report
+        reExportFailedReports([{reportID: REPORT_ID}], connectionName, 'admins-room', 'export-failure', exportLabel);
+
+        // Then the request uses the COUNT key and the optimistic action names the destination
+        const [command, params, updates] = writeSpy.mock.calls.at(0) ?? [];
+        expect(command).toBe(WRITE_COMMANDS.REPORT_EXPORT);
+        expect(params).toMatchObject({connectionName, reportIDList: [REPORT_ID], type: 'MANUAL'});
+        const actions: unknown = updates?.optimisticData?.find(({key}) => key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`)?.value;
+        expect(Object.values(actions && typeof actions === 'object' ? actions : {})).toEqual([
+            expect.objectContaining({originalMessage: expect.objectContaining({label: CONST.EXPORT_LABELS.COUNT})}),
+        ]);
     });
 });
 

@@ -3684,6 +3684,9 @@ type Connection<ConnectionData, ConnectionConfig, TLastSync extends ConnectionLa
     config: ConnectionConfig;
 };
 
+/** COUNT connection fields used to identify the destination and check export readiness. */
+type CountConnection = Connection<{workspace?: {id: string}}, {autoSync?: {enabled: boolean; syncOnly?: boolean}}>;
+
 /** Available integration connections */
 type Connections = {
     /** QuickBooks Online integration connection */
@@ -3715,6 +3718,8 @@ type Connections = {
 
     /** Digits integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: Connection<DigitsConnectionData, DigitsConnectionsConfig>;
+
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: CountConnection;
 
     /** Zoho Books integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: Connection<ZohoBooksConnectionData, ZohoBooksConnectionsConfig>;

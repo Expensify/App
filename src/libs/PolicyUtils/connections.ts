@@ -19,7 +19,6 @@ import {CONST as COMMON_CONST} from 'expensify-common';
 type AccountingConnectionName = TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>;
 
 // Auth can choose legacy connections too, even when the manual export API cannot retry them.
-const COUNT_CONNECTION = 'count';
 const NETSUITE_QUICK_START = 'netsuiteQuickStart';
 const autoExportConnectionNames = new Set<string>([
     CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
@@ -32,7 +31,7 @@ const autoExportConnectionNames = new Set<string>([
     CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
     CONST.POLICY.CONNECTIONS.NAME.ODOO,
     CONST.POLICY.CONNECTIONS.NAME.DIGITS,
-    COUNT_CONNECTION,
+    CONST.POLICY.CONNECTIONS.NAME.COUNT,
     CONST.POLICY.CONNECTIONS.NAME.XERO,
     CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
     CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
@@ -120,7 +119,7 @@ function getAutoExportCompanyID(connectionName: string, connection: Connections[
             const company = data && typeof data === 'object' && 'company' in data ? data.company : undefined;
             return company && typeof company === 'object' && 'id' in company ? company.id : undefined;
         }
-        case COUNT_CONNECTION: {
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT: {
             const data = 'data' in connection ? connection.data : undefined;
             const workspace: unknown = data && typeof data === 'object' && 'workspace' in data ? data.workspace : undefined;
             return workspace && typeof workspace === 'object' && 'id' in workspace ? workspace.id : undefined;
@@ -140,7 +139,7 @@ function isAutoExportEnabled(autoSync: unknown): boolean {
     return syncOnly == null || syncOnly === false || syncOnly === 0;
 }
 
-function getExportReadyIntegration(policy: OnyxEntry<Policy>): AccountingConnectionName | undefined {
+function getExportReadyIntegration(policy: OnyxEntry<Policy>): AccountingConnectionName | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT | undefined {
     const eligibleConnectionNames = Object.entries<Connections[ConnectionName]>(policy?.connections ?? {})
         .filter(([name, connection]) => {
             const config = connection?.config;
@@ -157,7 +156,9 @@ function getExportReadyIntegration(policy: OnyxEntry<Policy>): AccountingConnect
 
     // Auth selects the first eligible connection in lexical order. A broken or unsupported destination must not fall through to a different ledger.
     const [connectionName] = eligibleConnectionNames.sort();
-    if (!isAccountingConnectionName(connectionName) || isConnectionUnverified(policy, connectionName) || isAuthenticationError(policy, connectionName)) {
+    // Existing COUNT connections can retry through Report_Export before App offers COUNT setup.
+    const canRetry = isAccountingConnectionName(connectionName) || connectionName === CONST.POLICY.CONNECTIONS.NAME.COUNT;
+    if (!canRetry || isConnectionUnverified(policy, connectionName) || isAuthenticationError(policy, connectionName)) {
         return undefined;
     }
     return connectionName;
