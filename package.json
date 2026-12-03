@@ -185,7 +185,7 @@
     "react-content-loader": "^7.0.0",
     "react-dom": "19.3.0",
     "react-error-boundary": "^4.0.11",
-    "react-fast-pdf": "^1.0.34",
+    "react-fast-pdf": "^1.0.51",
     "react-freeze": "1.0.3",
     "react-is": "^18.3.1",
     "react-map-gl": "^8.1.1",
