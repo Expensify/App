@@ -4015,6 +4015,11 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         accounting: {
             title: '你是否使用任何会计软件？',
             otherAccountingSoftware: '软件名称',
+            soon: '即将推出',
+            waitlistNotice: '继续即表示加入等候名单。此集成准备就绪后，Concierge 会向你发送消息。',
+            unsupportedTitle: (software: string) => `We don’t support “${software}” yet`,
+            unsupportedSubtitle: 'Use the button below and we’ll look into supporting it in the future',
+            confirmSoftware: (software: string) => `Yes, “${software}” is what I use`,
         },
         interestedFeatures: {
             title: '选择你想要的功能',

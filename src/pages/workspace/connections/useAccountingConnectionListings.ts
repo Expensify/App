@@ -9,6 +9,7 @@ import usePermissions from '@hooks/usePermissions';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import accountingIntegrationIconNames, {accountingConnectionIconNames} from '@libs/accountingIntegrationIconNames';
 import {isConnectionInProgress, isConnectionUnverified} from '@libs/actions/connections';
 import Navigation from '@libs/Navigation/Navigation';
 import {getIntegrationLastSuccessfulDate, isConnectPageConnectionName, shouldShowReimbursableExportDestinationAccountError} from '@libs/PolicyUtils';
@@ -56,23 +57,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
     const {activeIntegration, popoverAnchorRefs} = useAccountingState();
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
-    const accountingIcons = useMemoizedLazyExpensifyIcons([
-        'IntacctSquare',
-        'IntuitSquare',
-        'QBOSquare',
-        'XeroSquare',
-        'NetSuiteSquare',
-        'QBDSquare',
-        'CertiniaSquare',
-        'AcumaticaSquare',
-        'RilletSquare',
-        'DualEntrySquare',
-        'CampfireSquare',
-        'DigitsSquare',
-        'BusinessCentralSquare',
-        'ZohoBooksSquare',
-        'OdooSquare',
-    ]);
+    const accountingIcons = useMemoizedLazyExpensifyIcons(accountingConnectionIconNames);
 
     if (!policyID) {
         return [];
@@ -173,20 +158,20 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
             return [
                 listing,
                 // Sage Accounting shares the Sage logo with Sage Intacct
-                getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, accountingIcons.IntacctSquare),
-                ...(canUseOdooIntegration ? [] : [getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.ODOO)]),
+                getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, accountingIcons[accountingIntegrationIconNames.sageAccounting]),
+                ...(canUseOdooIntegration ? [] : [getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.ODOO, accountingIcons[accountingIntegrationIconNames.odoo])]),
             ];
         }
         if (name === CONST.POLICY.CONNECTIONS.NAME.CERTINIA) {
             // Acumatica is placed after Certinia, as in the design. Its connector flow arrives in a later release,
             // so only its waitlist is offered for now.
-            return [listing, getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.ACUMATICA, accountingIcons.AcumaticaSquare)];
+            return [listing, getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.ACUMATICA, accountingIcons[accountingIntegrationIconNames.acumatica])];
         }
         return listing;
     });
 
     // The connector flow arrives in a later release, so beta users also see the waitlist for now.
-    listings.push(getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE));
+    listings.push(getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE, accountingIcons[accountingIntegrationIconNames.exactOnline]));
     return listings;
 }
 

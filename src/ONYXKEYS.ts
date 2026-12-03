@@ -12,6 +12,7 @@ import type * as OnyxTypes from './types/onyx';
 import type DefaultP2PMileageRate from './types/onyx/DefaultP2PMileageRate';
 import type {Attendee, DistanceExpenseType, Participant} from './types/onyx/IOU';
 import type Onboarding from './types/onyx/Onboarding';
+import type OnboardingAccountingDraft from './types/onyx/OnboardingAccountingDraft';
 import type {AnyOnyxUpdate} from './types/onyx/Request';
 import type {SavedCSVColumnLayoutList} from './types/onyx/SavedCSVColumnLayout';
 import type {SearchDataTypes} from './types/onyx/SearchResults';
@@ -646,8 +647,11 @@ const ONYXKEYS = {
     /** Onboarding personal track goal selected by the user during Onboarding flow */
     ONBOARDING_PERSONAL_TRACK_GOAL: 'onboardingPersonalTrackGoal',
 
-    /** Onboarding user reported integration selected by the user during Onboarding flow */
+    /** Client-side onboarding selection, including connector IDs independently of the canonical API answer. */
     ONBOARDING_USER_REPORTED_INTEGRATION: 'onboardingUserReportedIntegration',
+
+    /** Complete accounting answer retained while navigating between onboarding steps. */
+    ONBOARDING_ACCOUNTING_DRAFT: 'onboardingAccountingDraft',
 
     /** Whether the user kept Accounting enabled during Onboarding feature selection */
     ONBOARDING_ACCOUNTING_ENABLED: 'onboardingAccountingEnabled',
@@ -2200,6 +2204,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS]: Record<string, TransactionThreadNavigationDescriptor>;
     [ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES]: OnyxTypes.ExportTemplate[];
     [ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION]: OnboardingAccounting;
+    [ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: OnboardingAccountingDraft;
     [ONYXKEYS.ONBOARDING_ACCOUNTING_ENABLED]: boolean;
     [ONYXKEYS.ONBOARDING_INTERESTED_FEATURES_MAP]: OnboardingFeatureMapItem[];
     [ONYXKEYS.HYBRID_APP]: OnyxTypes.HybridApp;

@@ -370,6 +370,32 @@ describe('useGettingStartedItems', () => {
     });
 
     describe('row 2a - Connect to [accounting system]', () => {
+        it.each(['dualEntry', 'campfire', 'digits', 'zohoBooks', 'businessCentral', 'odoo'] as const)(
+            'keeps the Connect step for client-side %s identity after transient state resets',
+            async (connectionName) => {
+                // Given the server stores Other while the submitted client-side selection keeps the connector ID
+                await setupManageTeamScenario({accounting: 'other', policy: {areConnectionsEnabled: true}});
+                await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {userReportedIntegration: 'other'});
+                await Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, connectionName);
+                const firstVisit = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+                const connectItem = firstVisit.result.current.items.find((item) => item.key === 'connectAccounting');
+                expect(connectItem?.label).toContain(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName]);
+                expect(connectItem?.isComplete).toBe(false);
+
+                // When transient onboarding fields are cleared and Home remounts
+                firstVisit.unmount();
+                await Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, null);
+                await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, null);
+                const nextVisit = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+
+                // Then the local preference still offers Connect without pretending that a connection succeeded
+                expect(nextVisit.result.current.items.find((item) => item.key === 'connectAccounting')?.label).toContain(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName]);
+                expect(nextVisit.result.current.items.find((item) => item.key === 'connectAccounting')?.isComplete).toBe(false);
+            },
+        );
+
         const directConnectIntegrations = [
             {key: CONST.POLICY.CONNECTIONS.NAME.QBO, name: 'QuickBooks Online'},
             {key: CONST.POLICY.CONNECTIONS.NAME.QBD, name: 'QuickBooks Desktop'},
