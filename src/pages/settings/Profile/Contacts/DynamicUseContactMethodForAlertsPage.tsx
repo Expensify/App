@@ -1,0 +1,87 @@
+/**
+ * Asks for the magic code sent to the default contact method before another contact method starts getting action-required alerts.
+ */
+import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import ScreenWrapper from '@components/ScreenWrapper';
+import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
+
+import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
+
+import {clearContactMethodErrors, requestValidateCodeAction, setAlertContactMethod} from '@libs/actions/User';
+import {getLatestErrorField} from '@libs/ErrorUtils';
+import Navigation from '@libs/Navigation/Navigation';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
+import {expensifyLoginsSelector, getContactMethod} from '@libs/UserUtils';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type SCREENS from '@src/SCREENS';
+import {emailSelector} from '@src/selectors/Session';
+
+import {primaryLoginSelector} from '@selectors/Account';
+import React, {useEffect} from 'react';
+
+type DynamicUseContactMethodForAlertsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.DYNAMIC_USE_CONTACT_METHOD_FOR_ALERTS>;
+
+function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodForAlertsPageProps) {
+    const {translate} = useLocalize();
+    const contactMethod = addSMSDomainIfPhoneNumber(route.params.contactMethod);
+    const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
+    const [defaultEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
+    const [savedAlertContactMethod] = useOnyx(ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN);
+    const listPath = useDynamicBackPath(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path);
+    const defaultContactMethod = getContactMethod(primaryLogin, defaultEmail);
+
+    const loginData = loginList?.[contactMethod];
+    const alertLoginError = getLatestErrorField(loginData, 'alertLogin');
+
+    // The alert contact method is only saved once the server accepts the magic code
+    useEffect(() => {
+        if (savedAlertContactMethod !== contactMethod || loginData?.pendingFields?.alertLogin) {
+            return;
+        }
+        Navigation.goBack(listPath);
+    }, [savedAlertContactMethod, contactMethod, loginData?.pendingFields?.alertLogin, listPath]);
+
+    useEffect(() => {
+        return () => {
+            clearContactMethodErrors(contactMethod, 'alertLogin');
+        };
+    }, [contactMethod]);
+
+    if (!loginData?.validatedDate) {
+        return (
+            <ScreenWrapper testID="DynamicUseContactMethodForAlertsPage">
+                <FullPageNotFoundView
+                    shouldShow
+                    linkTranslationKey="contacts.goBackContactMethods"
+                    onBackButtonPress={() => Navigation.goBack(listPath)}
+                    onLinkPress={() => Navigation.goBack(listPath)}
+                />
+            </ScreenWrapper>
+        );
+    }
+
+    return (
+        <ValidateCodeActionContent
+            title={translate('delegate.makeSureItIsYou')}
+            sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON})}
+            validateCodeReasonCode={CONST.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON}
+            descriptionPrimary={translate('contacts.enterSecurityCode', defaultContactMethod)}
+            validateCodeActionErrorField="alertLogin"
+            validateError={alertLoginError}
+            handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode)}
+            isLoading={!!loginData.pendingFields?.alertLogin}
+            clearError={() => clearContactMethodErrors(contactMethod, 'alertLogin')}
+            onClose={() => Navigation.goBack(listPath)}
+        />
+    );
+}
+
+export default DynamicUseContactMethodForAlertsPage;

@@ -16,6 +16,7 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {NewLogin} from '@src/types/onyx';
+import type {LoginList} from '@src/types/onyx/Login';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
@@ -498,25 +499,34 @@ describe('actions/User', () => {
     });
 
     describe('setAlertContactMethod', () => {
-        it('saves the new alert contact method right away and restores the previous one if the request fails', () => {
-            // When the user picks their phone for alerts while their work email gets them
-            UserActions.setAlertContactMethod('+15555551234@expensify.sms', 'user@example.com');
+        const phone = '+15555551234@expensify.sms';
+        const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
 
-            // Then the phone is sent to the server and shown right away, and a failed request brings back the email
-            const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
-            expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD);
-            expect(mockAPI.write.mock.calls.at(0)?.[1]).toEqual({partnerUserID: '+15555551234@expensify.sms'});
-            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)?.value).toBe('+15555551234@expensify.sms');
-            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)?.value).toBe('user@example.com');
+        it('sends the magic code and saves the alert contact method only once the server accepts it', () => {
+            // When the user enters the magic code to get alerts on their phone
+            UserActions.setAlertContactMethod(phone, '123456');
+
+            // Then the phone and the code are sent, the phone shows as pending, and it's saved as the alert contact method only on success
+            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD);
+            expect(parameters).toEqual({partnerUserID: phone, validateCode: '123456'});
+            expect(onyxData?.optimisticData?.some((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)).toBe(false);
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {pendingFields: {alertLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {alertLogin: null}},
+            });
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)?.value).toBe(phone);
         });
 
-        it('clears the alert contact method if the request fails and none was saved before', () => {
-            // When the user picks a contact method for alerts for the first time
-            UserActions.setAlertContactMethod('+15555551234@expensify.sms', undefined);
+        it('shows an error on the contact method when the request fails', () => {
+            // When the server rejects the request
+            UserActions.setAlertContactMethod(phone, '123456');
 
-            // Then a failed request clears the setting, so alerts keep going to the default contact method
+            // Then the pending state is cleared and the phone gets an error the user can see and dismiss
             const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
-            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)?.value).toBeNull();
+            const failureLogins = onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value as LoginList | undefined;
+            expect(failureLogins?.[phoneLoginKey]?.pendingFields?.alertLogin).toBeNull();
+            expect(Object.values(failureLogins?.[phoneLoginKey]?.errorFields?.alertLogin ?? {})).toHaveLength(1);
+            expect(onyxData?.failureData?.some((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)).toBe(false);
         });
     });
 

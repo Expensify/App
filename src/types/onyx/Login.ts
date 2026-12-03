@@ -17,7 +17,7 @@ type Login = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Field-specific server side errors keyed by microtime */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    'defaultLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin'
+    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin'
 >;
 
 /** Record of user login data, indexed by partnerUserID */

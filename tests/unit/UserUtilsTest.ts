@@ -483,6 +483,7 @@ describe('UserUtils', () => {
                     errorFields: {
                         revoke: {message: 'Unable to revoke login'},
                         defaultLogin: undefined,
+                        alertLogin: undefined,
                         validateLogin: undefined,
                         addedLogin: undefined,
                         deletedLogin: undefined,

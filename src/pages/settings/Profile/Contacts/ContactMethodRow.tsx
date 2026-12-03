@@ -18,7 +18,8 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUserSecurityGroup from '@hooks/useUserSecurityGroup';
 
-import {deleteContactMethod, setAlertContactMethod} from '@libs/actions/User';
+import {clearContactMethodErrors, deleteContactMethod} from '@libs/actions/User';
+import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
@@ -84,7 +85,6 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Bell', 'Star', 'Trashcan']);
     const session = useSession();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
-    const [savedAlertContactMethod] = useOnyx(ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN);
     const {securityGroup} = useUserSecurityGroup();
     const {isActingAsDelegate} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
@@ -138,7 +138,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             showLockedAccountModal();
             return;
         }
-        setAlertContactMethod(partnerUserID, savedAlertContactMethod);
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.getRoute(partnerUserID)));
     };
 
     const remove = async () => {
@@ -179,7 +179,12 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     }
 
     return (
-        <OfflineWithFeedback pendingAction={pendingAction}>
+        <OfflineWithFeedback
+            pendingAction={pendingAction}
+            errors={getLatestErrorField(loginList?.[partnerUserID], 'alertLogin')}
+            errorRowStyles={styles.ph5}
+            onClose={() => clearContactMethodErrors(partnerUserID, 'alertLogin')}
+        >
             {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
             <MenuItem.Root shouldBeAccessible={false}>
                 <MenuItem.Row>

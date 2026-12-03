@@ -52,9 +52,9 @@ type Login = OnyxValueWithOfflineFeedback<
             timestamp: string;
         };
 
-        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'deletedLogin'>;
+        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'alertLogin' | 'deletedLogin'>;
     },
-    'defaultLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent'
+    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent'
 >;
 
 /** Record of user login data, indexed by partnerID_partnerUserID */

@@ -1072,30 +1072,70 @@ function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<P
 }
 
 /**
- * Sets the contact method that gets action-required notifications.
+ * Sets the contact method that gets action-required notifications, once the server has checked the magic code sent to the default contact method.
  *
  * @param contactMethod - partnerUserID of a validated contact method on the account
- * @param previousAlertContactMethod - the saved alert contact method, restored if the request fails
+ * @param validateCode - the magic code sent to the default contact method
  */
-function setAlertContactMethod(contactMethod: string, previousAlertContactMethod: string | undefined) {
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN>> = [
+function setAlertContactMethod(contactMethod: string, validateCode: string) {
+    const loginKey = getExpensifyLoginKey(contactMethod);
+    // Pattern C: only set a pending indicator optimistically, because the server can reject the magic code
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.LOGINS,
+            value: {
+                [loginKey]: {
+                    pendingFields: {
+                        alertLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                    },
+                    errorFields: {
+                        alertLogin: null,
+                    },
+                },
+            },
+        },
+    ];
+
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN | typeof ONYXKEYS.LOGINS>> = [
         {
             onyxMethod: Onyx.METHOD.SET,
             key: ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN,
             value: contactMethod,
         },
-    ];
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN>> = [
         {
-            onyxMethod: Onyx.METHOD.SET,
-            key: ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN,
-            value: previousAlertContactMethod ?? null,
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.LOGINS,
+            value: {
+                [loginKey]: {
+                    pendingFields: {
+                        alertLogin: null,
+                    },
+                },
+            },
         },
     ];
 
-    const parameters: SetAlertContactMethodParams = {partnerUserID: contactMethod};
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.LOGINS,
+            value: {
+                [loginKey]: {
+                    pendingFields: {
+                        alertLogin: null,
+                    },
+                    errorFields: {
+                        alertLogin: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('contacts.genericFailureMessages.setAlertContactMethod'),
+                    },
+                },
+            },
+        },
+    ];
 
-    API.write(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD, parameters, {optimisticData, failureData});
+    const parameters: SetAlertContactMethodParams = {partnerUserID: contactMethod, validateCode};
+
+    API.write(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD, parameters, {optimisticData, successData, failureData});
 }
 
 /**
