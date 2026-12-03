@@ -64,6 +64,15 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
         if (existingDistanceUnit && newDistanceUnit !== existingDistanceUnit && !isOdometerDistanceRequest(transaction)) {
             const conversionFactor = existingDistanceUnit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES ? CONST.CUSTOM_UNITS.MILES_TO_KILOMETERS : CONST.CUSTOM_UNITS.KILOMETERS_TO_MILES;
             updatedTransaction.comment.customUnit.quantity = roundToTwoDecimalPlaces((transaction.comment?.customUnit?.quantity ?? 0) * conversionFactor);
+
+            // A home and office destination keeps the saved exclusion, so its distances move to the new unit too
+            const {commuterExclusion, reimbursableDistance} = updatedTransaction.comment.customUnit;
+            if (typeof commuterExclusion === 'number') {
+                updatedTransaction.comment.customUnit.commuterExclusion = roundToTwoDecimalPlaces(commuterExclusion * conversionFactor);
+            }
+            if (typeof reimbursableDistance === 'number') {
+                updatedTransaction.comment.customUnit.reimbursableDistance = roundToTwoDecimalPlaces(reimbursableDistance * conversionFactor);
+            }
         }
     }
 

@@ -1,3 +1,4 @@
+import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getDistanceTransactionForPolicyChange from '@libs/getDistanceTransactionForPolicyChange';
 
 import CONST from '@src/CONST';
@@ -245,9 +246,9 @@ describe('getDistanceTransactionForPolicyChange', () => {
     });
 
     describe('commuter exclusion', () => {
-        function createExcludedParams(destinationCommuterExclusions?: ReturnType<typeof createPolicy>['commuterExclusions']) {
+        function createExcludedParams(destinationCommuterExclusions?: ReturnType<typeof createPolicy>['commuterExclusions'], unit: Unit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES) {
             // A matching 50-cent rate keeps the price unless the exclusion changes the reimbursed distance
-            const params = createParams(50);
+            const params = createParams(50, 'USD', unit);
             params.policy.commuterExclusions = destinationCommuterExclusions;
             params.transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.DISTANCE_MAP;
             params.transaction.amount = -400;
@@ -326,6 +327,29 @@ describe('getDistanceTransactionForPolicyChange', () => {
             expect(result.commuterExclusionUpdate).toEqual({});
             expect(result.isRepriced).toBe(false);
             expect(result.updatedTransaction.comment?.customUnit).toMatchObject({commuterExclusion: 2, reimbursableDistance: 8});
+        });
+
+        it('converts the saved exclusion to the unit of a home and office destination that measures kilometers', () => {
+            // Given a 10 mi expense with a 2 mi exclusion, moving to a kilometer policy that excludes commutes by home and office
+            const params = createExcludedParams({method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE}, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+
+            // When selecting the destination rate
+            const result = getDistanceTransactionForPolicyChange(params);
+
+            // Then the saved exclusion moves to kilometers with the trip, and the same 8 mi is priced in kilometers
+            expect(result.updatedTransaction.comment?.customUnit).toMatchObject({
+                distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                quantity: 16.09,
+                commuterExclusion: 3.22,
+                reimbursableDistance: 12.87,
+            });
+            expect(result.updatedTransaction.modifiedAmount).toBe(
+                -DistanceRequestUtils.getDistanceRequestAmount(
+                    DistanceRequestUtils.convertToDistanceInMeters(12.87, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS),
+                    CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    50,
+                ),
+            );
         });
 
         it('updates the exclusion of an expense already on a rate the destination has', () => {

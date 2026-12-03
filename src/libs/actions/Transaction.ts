@@ -1368,6 +1368,15 @@ function getChangeTransactionsReportOnyxData({
                         const distance = roundToTwoDecimalPlaces((transaction.comment?.customUnit?.quantity ?? 0) * conversionFactor);
                         if (updatedTransaction.comment?.customUnit) {
                             updatedTransaction.comment.customUnit.quantity = distance;
+
+                            // A home and office destination keeps the saved exclusion, so its distances move to the new unit too
+                            const {commuterExclusion, reimbursableDistance} = updatedTransaction.comment.customUnit;
+                            if (typeof commuterExclusion === 'number') {
+                                updatedTransaction.comment.customUnit.commuterExclusion = roundToTwoDecimalPlaces(commuterExclusion * conversionFactor);
+                            }
+                            if (typeof reimbursableDistance === 'number') {
+                                updatedTransaction.comment.customUnit.reimbursableDistance = roundToTwoDecimalPlaces(reimbursableDistance * conversionFactor);
+                            }
                         }
                     }
 

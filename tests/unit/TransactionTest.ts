@@ -2533,7 +2533,7 @@ describe('Transaction', () => {
                 commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
             };
 
-            function buildDestinationPolicy(commuterExclusions?: Policy['commuterExclusions'], rateID = DESTINATION_RATE_ID): Policy {
+            function buildDestinationPolicy(commuterExclusions?: Policy['commuterExclusions'], rateID = DESTINATION_RATE_ID, unit: Unit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES): Policy {
                 return {
                     ...createRandomPolicy(Number(DESTINATION_POLICY_ID), CONST.POLICY.TYPE.TEAM),
                     id: DESTINATION_POLICY_ID,
@@ -2541,7 +2541,7 @@ describe('Transaction', () => {
                     commuterExclusions,
                     customUnits: {
                         distanceUnit: {
-                            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                            attributes: {unit},
                             customUnitID: 'distanceUnit',
                             defaultCategory: '',
                             enabled: true,
@@ -2672,6 +2672,30 @@ describe('Transaction', () => {
                 expect(movedTransaction?.comment?.customUnit?.commuterExclusion).toBe(2);
                 expect(movedTransaction?.comment?.customUnit?.reimbursableDistance).toBe(8);
                 expect(movedTransaction?.modifiedAmount).toBe(getExpectedAmount(8));
+            });
+
+            it('converts the saved exclusion to the unit of a home and office workspace that measures kilometers', async () => {
+                // Given a 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion
+                // When it moves to a kilometer workspace that excludes commutes by home and office, which only the server can match
+                const movedTransaction = await moveDistanceExpense(
+                    SOURCE_COMMUTER_EXCLUSION,
+                    buildDestinationPolicy({method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE}, DESTINATION_RATE_ID, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS),
+                );
+
+                // Then the saved exclusion moves to kilometers with the trip, so the preview prices the same 8 mi in kilometers
+                expect(movedTransaction?.comment?.customUnit).toMatchObject({
+                    distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    quantity: 16.09,
+                    commuterExclusion: 3.22,
+                    reimbursableDistance: 12.87,
+                });
+                expect(movedTransaction?.modifiedAmount).toBe(
+                    -DistanceRequestUtils.getDistanceRequestAmount(
+                        DistanceRequestUtils.convertToDistanceInMeters(12.87, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS),
+                        CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                        DESTINATION_RATE,
+                    ),
+                );
             });
 
             it('reprices an expense whose rate the new workspace also has when the exclusion changes', async () => {
