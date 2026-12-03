@@ -20,7 +20,7 @@ Workspace admins can transfer workspace ownership to themselves to become the wo
 
 Before you begin:
 
-- You'll need to be a workspace admin on the workspace you're transferring. To take over an Annual subscription that includes multiple workspaces, you must be a workspace Admin on every workspace in that subscription.
+- You'll need to be a workspace admin on the workspace you're transferring. To take over an Annual subscription that includes multiple workspaces, you must be a workspace admin on every workspace in that subscription.
 - If you're a workspace admin on multiple paid workspaces owned by the same person, you may be offered the option to take over those workspaces together.
 - You'll need a payment card on file. If you don't have one, you'll be prompted to add it during the transfer.
 
