@@ -6,6 +6,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import type handleWalletStatementNavigationDefault from '@components/WalletStatementModal/walletNavigationUtils';
 
 import useAncestors from '@hooks/useAncestors';
+import useMarkAllMessagesAsRead from '@hooks/useMarkAllMessagesAsRead';
 
 import type {GuidedSetupData, TaskForParameters} from '@libs/actions/Report';
 import markAllMessagesAsRead from '@libs/actions/Report/MarkAllMessageAsRead';
@@ -4641,30 +4642,25 @@ describe('actions/Report', () => {
             expect(report?.manuallyMarkedUnreadReportActionID).toBeFalsy();
         });
 
-        it('should mark the given reports as read on the first call after its module loads', () => {
-            // Given an unread chat, and the action loaded fresh as on native, where a module first loads when the user taps
+        it('should mark the reports in Onyx as read on the first call from the hook', async () => {
+            // Given an unread chat that is only in Onyx, as on native where the action module first loads when the user taps
             const currentTime = DateUtils.getDBTime();
             const unreadReport: OnyxTypes.Report = {
-                ...createRandomReport(5, undefined),
+                ...createRandomReport(6, undefined),
                 lastMessageText: 'test',
                 lastReadTime: DateUtils.subtractMillisecondsFromDateTime(currentTime, 1000),
                 lastVisibleActionCreated: currentTime,
             };
-            let freshMarkAllMessagesAsRead: typeof markAllMessagesAsRead | undefined;
-            jest.isolateModules(() => {
-                freshMarkAllMessagesAsRead = jest.requireActual<{default: typeof markAllMessagesAsRead}>('@libs/actions/Report/MarkAllMessageAsRead').default;
-            });
-            if (!freshMarkAllMessagesAsRead) {
-                throw new Error('The action did not load');
-            }
-            const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${unreadReport.reportID}`, unreadReport);
+            const {result} = renderHook(() => useMarkAllMessagesAsRead());
 
-            // When the user marks all as read right away, before any Onyx subscription in that module could have fired
-            freshMarkAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1}, {[`${ONYXKEYS.COLLECTION.REPORT}${unreadReport.reportID}`]: unreadReport}, undefined);
+            // When the user marks all as read for the first time
+            result.current(undefined, undefined, undefined, {accountID: 1});
+            await waitForBatchedUpdates();
 
-            // Then the chat is marked read, because the action reads the reports it is given
-            expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.MARK_ALL_AS_READ, {[unreadReport.reportID]: expect.any(String)});
-            emitSpy.mockRestore();
+            // Then the chat is read, because the hook reads the reports from Onyx at tap time
+            const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${unreadReport.reportID}`);
+            expect(ReportUtils.isUnread(report, undefined, undefined, undefined)).toBe(false);
         });
     });
 
