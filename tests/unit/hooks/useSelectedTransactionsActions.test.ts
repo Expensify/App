@@ -1028,6 +1028,42 @@ describe('useSelectedTransactionsActions', () => {
         expect(initSplitExpense).toHaveBeenCalled();
     });
 
+    it('should give the split check the report actions from both Onyx and the paginated prop', async () => {
+        // Given a submitted expense whose forward is only in Onyx, while the paginated report actions passed in stop at the submit
+        const transactionID = '123';
+        const report = {
+            ...createRandomReport(1, undefined),
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+        const submittedAction: ReportAction = {...createRandomReportAction(1), reportActionID: 'submitted', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED};
+        const forwardedAction: ReportAction = {...createRandomReportAction(2), reportActionID: 'forwarded', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED};
+        mockSelectedTransactionIDs.push(transactionID);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {...createRandomTransaction(1), transactionID, reportID: report.reportID});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[forwardedAction.reportActionID]: forwardedAction});
+        const isSplitActionSpy = jest.spyOn(require('@libs/ReportSecondaryActionUtils'), 'isSplitAction').mockReturnValue(true);
+
+        // When the bulk actions are built
+        renderHookWithProvider(() =>
+            useSelectedTransactionsActions({
+                report,
+                reportActions: [submittedAction],
+                allTransactionsLength: 1,
+                policy: createRandomPolicy(1),
+                beginExportWithTemplate: mockBeginExportWithTemplate,
+            }),
+        );
+
+        // Then the split check sees the forward from Onyx and the submit from the prop, so a forward the paginated list missed still counts
+        await waitFor(() => {
+            expect(isSplitActionSpy.mock.calls.at(-1)?.at(9)).toEqual(
+                expect.arrayContaining([expect.objectContaining({reportActionID: 'submitted'}), expect.objectContaining({reportActionID: 'forwarded'})]),
+            );
+        });
+    });
+
     it('should show merge option when transaction can be merged', async () => {
         const transactionID = '123';
         const report = createRandomReport(1, undefined);
