@@ -128,4 +128,3 @@ function isSearchQuerySavable(currentQueryJSON: SearchQueryJSON | undefined, def
 }
 
 export {getChangedDisplayOptions, getChangedDisplayOptionsCount, getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable};
-export type {ChangedDisplayOptions};
