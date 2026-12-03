@@ -29,6 +29,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
+import getABADepositAccountPrefill from './getABADepositAccountPrefill';
+
 const isSuccessSelector = (form: OnyxEntry<ABADepositAccountForm>) => !!form?.isSuccess;
 
 const REQUIRED_FIELDS = [INPUT_IDS.BSB_NUMBER, INPUT_IDS.ACCOUNT_NUMBER, INPUT_IDS.FIRST_NAME, INPUT_IDS.LAST_NAME, INPUT_IDS.BILLING_ADDRESS, INPUT_IDS.CITY];
@@ -58,6 +60,7 @@ function ABADepositDetails({onBackButtonPress, onSuccess}: ABADepositDetailsProp
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [isSuccess] = useOnyx(ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM, {selector: isSuccessSelector});
+    const [prefill] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {selector: getABADepositAccountPrefill});
 
     // Clear any result left from an earlier attempt
     useEffect(() => {
@@ -122,6 +125,7 @@ function ABADepositDetails({onBackButtonPress, onSuccess}: ABADepositDetailsProp
                     <InputWrapper
                         InputComponent={TextInput}
                         inputID={INPUT_IDS.FIRST_NAME}
+                        defaultValue={prefill?.[INPUT_IDS.FIRST_NAME]}
                         label={translate('common.firstName')}
                         aria-label={translate('common.firstName')}
                         role={CONST.ROLE.PRESENTATION}
@@ -132,6 +136,7 @@ function ABADepositDetails({onBackButtonPress, onSuccess}: ABADepositDetailsProp
                     <InputWrapper
                         InputComponent={TextInput}
                         inputID={INPUT_IDS.LAST_NAME}
+                        defaultValue={prefill?.[INPUT_IDS.LAST_NAME]}
                         label={translate('common.lastName')}
                         aria-label={translate('common.lastName')}
                         role={CONST.ROLE.PRESENTATION}
@@ -142,6 +147,7 @@ function ABADepositDetails({onBackButtonPress, onSuccess}: ABADepositDetailsProp
                     <InputWrapper
                         InputComponent={AddressSearch}
                         inputID={INPUT_IDS.BILLING_ADDRESS}
+                        defaultValue={prefill?.[INPUT_IDS.BILLING_ADDRESS]}
                         label={translate('addDebitCardPage.billingAddress')}
                         containerStyles={styles.mt6}
                         renamedInputKeys={ADDRESS_SEARCH_INPUT_KEYS}
@@ -154,6 +160,7 @@ function ABADepositDetails({onBackButtonPress, onSuccess}: ABADepositDetailsProp
                     <InputWrapper
                         InputComponent={TextInput}
                         inputID={INPUT_IDS.CITY}
+                        defaultValue={prefill?.[INPUT_IDS.CITY]}
                         label={translate('common.city')}
                         aria-label={translate('common.city')}
                         role={CONST.ROLE.PRESENTATION}
