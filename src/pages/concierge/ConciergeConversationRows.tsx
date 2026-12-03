@@ -118,29 +118,32 @@ function ConciergeConversationText({title, lastMessage, isUnread: isConversation
 
     return (
         <View style={[styles.chatLinkRowPressable, styles.flexGrow1, styles.optionItemAvatarNameWrapper, styles.optionRowCompact, styles.justifyContentCenter]}>
-            <View style={[styles.flex1, styles.flexRow, styles.overflowHidden, StyleUtils.getCompactContentContainerStyles()]}>
-                <Text
-                    numberOfLines={1}
-                    style={[
-                        styles.optionDisplayName,
-                        styles.optionDisplayNameCompact,
-                        styles.pre,
-                        styles.sidebarLinkText,
-                        isConversationUnread && styles.sidebarLinkTextBold,
-                        styles.flexShrink0,
-                        styles.mw100,
-                    ]}
-                >
-                    {title}
-                </Text>
-                {!!lastMessageFirstSentence && (
-                    <Text
-                        numberOfLines={1}
-                        style={[styles.sidebarLinkText, styles.textLabelSupporting, styles.optionAlternateTextCompact, styles.pre, styles.ml2]}
-                    >
-                        {lastMessageFirstSentence}
-                    </Text>
-                )}
+            <View style={[styles.flexRow, styles.alignItemsCenter]}>
+                <View style={[styles.flex1, styles.flexRow, styles.overflowHidden, StyleUtils.getCompactContentContainerStyles()]}>
+                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.mw100, styles.overflowHidden]}>
+                        <Text
+                            numberOfLines={1}
+                            style={[
+                                styles.optionDisplayName,
+                                styles.optionDisplayNameCompact,
+                                styles.pre,
+                                styles.sidebarLinkText,
+                                isConversationUnread && styles.sidebarLinkTextBold,
+                                styles.flexShrink0,
+                            ]}
+                        >
+                            {title}
+                        </Text>
+                    </View>
+                    {!!lastMessageFirstSentence && (
+                        <Text
+                            numberOfLines={1}
+                            style={[styles.sidebarLinkText, styles.textLabelSupporting, styles.optionAlternateTextCompact, styles.pre, styles.ml2]}
+                        >
+                            {lastMessageFirstSentence}
+                        </Text>
+                    )}
+                </View>
             </View>
         </View>
     );
