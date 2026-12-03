@@ -6665,6 +6665,11 @@ const CONST = {
             NVP_CAMPFIRE_EXPORT_ACCOUNT: 'campfire_export_account',
 
             /**
+             * Name of Card NVP for Digits custom export accounts
+             */
+            NVP_DIGITS_EXPORT_ACCOUNT: 'digits_export_account',
+
+            /**
              * Name of Card NVP for Zoho Books custom export accounts
              */
             NVP_ZOHO_BOOKS_EXPORT_ACCOUNT: 'zohobooks_export_account',
@@ -6740,6 +6745,11 @@ const CONST = {
              * Name of Card NVP for Campfire custom export accounts
              */
             NVP_CAMPFIRE_EXPORT_ACCOUNT_POLICY_ID: 'campfire_export_account_policy_id',
+
+            /**
+             * Name of Card NVP for Digits custom export accounts
+             */
+            NVP_DIGITS_EXPORT_ACCOUNT_POLICY_ID: 'digits_export_account_policy_id',
 
             /**
              * Name of Card NVP for Zoho Books custom export accounts
