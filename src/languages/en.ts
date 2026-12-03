@@ -12228,6 +12228,8 @@ const translations = {
         confirmed: 'Confirmed',
     },
     reportLayout: {
+        switchToTableView: 'Switch to table view',
+        switchToExpenseView: 'Switch to expense view',
         reportLayout: 'Report layout',
         groupByLabel: 'Group by:',
         selectGroupByOption: 'Select how to group report expenses',

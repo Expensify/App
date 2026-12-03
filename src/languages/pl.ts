@@ -11816,6 +11816,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
     },
     paidStatus: {markedAsPaid: 'Oznaczone jako opłacone', withdrawing: 'Wypłata', confirmed: 'Potwierdzone'},
     reportLayout: {
+        switchToTableView: 'Przełącz na widok tabeli',
+        switchToExpenseView: 'Przełącz na widok wydatku',
         reportLayout: 'Układ raportu',
         groupByLabel: 'Grupuj według:',
         selectGroupByOption: 'Wybierz sposób grupowania wydatków raportu',

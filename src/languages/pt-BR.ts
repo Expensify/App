@@ -11769,6 +11769,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
     },
     paidStatus: {markedAsPaid: 'Marcado como pago', withdrawing: 'Sacando', confirmed: 'Confirmado'},
     reportLayout: {
+        switchToTableView: 'Alternar para visualização de tabela',
+        switchToExpenseView: 'Alternar para visualização de despesa',
         reportLayout: 'Layout do relatório',
         groupByLabel: 'Agrupar por:',
         selectGroupByOption: 'Selecione como agrupar as despesas do relatório',

@@ -12039,6 +12039,8 @@ ${reportName}`,
         confirmed: 'Επιβεβαιώθηκε',
     },
     reportLayout: {
+        switchToTableView: 'Μετάβαση σε προβολή πίνακα',
+        switchToExpenseView: 'Μετάβαση σε προβολή εξόδου',
         reportLayout: 'Διάταξη αναφοράς',
         groupByLabel: 'Ομαδοποίηση κατά:',
         selectGroupByOption: 'Επιλέξτε πώς θα ομαδοποιηθούν οι δαπάνες αναφοράς',

@@ -11598,6 +11598,8 @@ ${reportName}`,
     },
     paidStatus: {markedAsPaid: '支払い済みにマークしました', withdrawing: '出金中', confirmed: '確認済み'},
     reportLayout: {
+        switchToTableView: 'テーブル表示に切り替え',
+        switchToExpenseView: '経費表示に切り替え',
         reportLayout: 'レポートレイアウト',
         groupByLabel: 'グループ化基準:',
         selectGroupByOption: 'レポート内の経費のグループ化方法を選択',
