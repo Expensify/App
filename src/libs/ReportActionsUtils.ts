@@ -1731,6 +1731,15 @@ function getVisibleReportActionErrors(reportAction: OnyxEntry<ReportAction>): Re
 }
 
 /**
+ * Whether the action previews a vendor invoice that the current user pays through its linked bill. The bill receiver
+ * must not see that invoice in chats, but can still open it directly.
+ */
+function isReportPreviewHiddenForBillReceiver(reportAction: OnyxEntry<ReportAction>): boolean {
+    const linkedReportID = getIOUReportIDFromReportActionPreview(reportAction);
+    return !!linkedReportID && !!getReportOrDraftReport({reportID: linkedReportID})?.isHiddenForBillReceiver;
+}
+
+/**
  * Checks if a reportAction is fit for display, meaning that it's not deprecated, is of a valid
  * and supported type, it's not deleted and also not closed.
  */
@@ -1847,6 +1856,10 @@ function shouldReportActionBeVisible(
     }
 
     if (!isVisiblePreviewOrMoneyRequest(reportAction)) {
+        return false;
+    }
+
+    if (isReportPreviewHiddenForBillReceiver(reportAction)) {
         return false;
     }
 
@@ -2685,7 +2698,7 @@ const isIOUActionMatchingTransactionList = (
     return !!IOUTransactionID && reportTransactionIDs.includes(IOUTransactionID);
 };
 
-const oneTransactionThreadReportTypesSet = new Set<Report['type']>([CONST.REPORT.TYPE.IOU, CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.UNSUPPORTED_TYPE.BILL, CONST.REPORT.TYPE.INVOICE]);
+const oneTransactionThreadReportTypesSet = new Set<Report['type']>([CONST.REPORT.TYPE.IOU, CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.TYPE.BILL, CONST.REPORT.TYPE.INVOICE]);
 
 function canHaveOneTransactionThread(type: Report['type']): boolean {
     return oneTransactionThreadReportTypesSet.has(type);
@@ -2707,7 +2720,7 @@ function getOneTransactionThreadReportAction(
     }
 
     // Loaded actions can miss some expenses of a bill, so only the count from the server shows that a bill has one expense.
-    if (report?.type === CONST.REPORT.UNSUPPORTED_TYPE.BILL && report.transactionCount !== 1) {
+    if (report?.type === CONST.REPORT.TYPE.BILL && report.transactionCount !== 1) {
         return;
     }
 

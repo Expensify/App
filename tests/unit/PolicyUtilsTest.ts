@@ -27,6 +27,7 @@ import {
     canSubmitPerDiemExpenseFromWorkspace,
     canSubmitOwnReportOnPolicy,
     canUnarchivePolicy,
+    EXPENSE_CREATOR_ROLES,
     evaluateApprovalWorkflowRule,
     findVendorByID,
     getVendorFeaturePolicyIDs,
@@ -1798,6 +1799,8 @@ describe('PolicyUtils', () => {
                 expect(canRoleCreateExpenses(CONST.POLICY.ROLE.ADMIN)).toBe(true);
                 expect(canRoleCreateExpenses(CONST.POLICY.ROLE.AUDITOR)).toBe(true);
                 expect(canRoleCreateExpenses(CONST.POLICY.ROLE.APPROVE_ONLY)).toBe(false);
+                expect(EXPENSE_CREATOR_ROLES).toContain(CONST.POLICY.ROLE.USER);
+                expect(EXPENSE_CREATOR_ROLES).not.toContain(CONST.POLICY.ROLE.APPROVE_ONLY);
             });
 
             it('blocks expense creation when the policy role cannot be resolved', () => {
@@ -7079,6 +7082,13 @@ describe('PolicyUtils', () => {
         });
 
         describe('hasConfiguredRules', () => {
+            it.each(['maxExpenseAmountNoReceipt', 'maxExpenseAmountNoItemizedReceipt'] as const)('treats $0 %s as a configured receipt rule', (field) => {
+                // Given an explicit zero limit enables a receipt requirement.
+                // When no other rules can complete the Getting started task.
+                const hasRules = hasConfiguredRules(createMock<Policy>({[field]: 0}), undefined, false);
+                // Then the saved zero limit must not be mistaken for an unset rule.
+                expect(hasRules).toBe(true);
+            });
             it('returns false when policy is undefined', () => {
                 expect(hasConfiguredRules(undefined, undefined, false)).toBe(false);
             });

@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: '请填写上面的表单以继续',
             pleaseSelectOne: '请在上方选择一个选项',
             invalidRateError: '请输入有效的费率',
-            lowRateError: '费率必须大于 0',
+            lowRateError: '费率不能为负数',
             email: '请输入有效的邮箱地址',
             login: '登录时发生错误。请重试。',
         },
@@ -1140,6 +1140,10 @@ const translations: TranslationDeepObject<typeof en> = {
             reviewDomainAdminRequests: ({count}: {count: number}) => ({
                 one: `审核 ${count} 个域管理员请求`,
                 other: `审核 ${count} 个域管理员请求`,
+            }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '批准 1 个账户合并请求',
+                other: `批准 ${count} 个账户合并请求`,
             }),
             reportSubmitted: '报表已提交',
             reportApproved: '报销单已批准',
@@ -7952,6 +7956,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8197,6 +8203,14 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步供应商';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
+                        case 'countSyncTitle':
+                            return '正在同步 COUNT 数据';
+                        case 'countSyncConnection':
+                            return '正在初始化与 COUNT 的连接';
+                        case 'countSyncImportData':
+                            return '正在加载数据';
+                        case 'countSyncPayments':
+                            return '正在同步供应商付款';
                         case 'campfireSyncImportData':
                             return '正在加载数据';
                         case 'campfireSyncPayments':
@@ -8266,6 +8280,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             continuousReconciliationFeedSelection: '<muted-text-label>按卡片流水单独配置持续对账。选择一个流水以更改您正在配置的流水。</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `您的 QuickBooks Online 连接将于 ${date} 过期。`,
             qboConnectionExpired: ({date}: {date: string}) => `您与 QuickBooks Online 的连接已于 ${date} 过期。`,
             netSuiteOAuthMigrationRequired: '请在 2027 年 2 月前将您的 NetSuite 连接升级到 OAuth 2.0。',
@@ -10990,6 +11005,8 @@ ${reportName}`,
         },
         filtersHeader: '筛选器',
         filters: {
+            requiredWithViolationFilter: '使用违规筛选条件时为必选项',
+            notAvailableWithViolationFilter: '使用违规筛选条件时不可用',
             date: {
                 before: (date?: string) => `在 ${date ?? ''} 之前`,
                 after: (date?: string) => `在 ${date ?? ''} 之后`,
