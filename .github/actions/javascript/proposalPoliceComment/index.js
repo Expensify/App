@@ -44577,6 +44577,127 @@ var require_ExpensiMark = __commonJS({
       }
       return text.replace(regexp, replacement);
     }
+    function scanHtmlTagEnd(html, start) {
+      let quote = "";
+      let index = start;
+      for (; index < html.length; index++) {
+        const character = html[index];
+        if (quote) {
+          if (character === quote) {
+            quote = "";
+          }
+        } else if (character === '"' || character === "'") {
+          quote = character;
+        } else if (character === ">" || character === "<") {
+          break;
+        }
+      }
+      return index;
+    }
+    function findHtmlAttribute(attributes, name) {
+      var _a3;
+      const attribute = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'<>]+))?/g;
+      for (const match2 of attributes.matchAll(attribute)) {
+        const value = (_a3 = match2[2]) !== null && _a3 !== void 0 ? _a3 : match2[3];
+        if (match2[1].toLowerCase() === name && value !== void 0) {
+          return { start: match2.index, end: match2.index + match2[0].length, value };
+        }
+      }
+      return void 0;
+    }
+    function replaceHtmlElements(html, tag, replacement, allowNestedContent = false) {
+      const tagStart = /<(\/?)([a-z][\w:-]*)(?=[\s/>])|<!--/gi;
+      const output = [];
+      let outputStart = 0;
+      let codeDepth = 0;
+      let preDepth = 0;
+      let openingTag;
+      const appendReplacement = (range, attributes, content) => {
+        const result = replacement(attributes, content, range.start);
+        if (result === void 0) {
+          return;
+        }
+        output.push(html.slice(outputStart, range.start), result);
+        outputStart = range.end;
+      };
+      for (let match2 = tagStart.exec(html); match2; match2 = tagStart.exec(html)) {
+        const start = match2.index;
+        if (match2[0] === "<!--") {
+          const end2 = html.indexOf("-->", tagStart.lastIndex);
+          if (end2 === -1) {
+            break;
+          }
+          tagStart.lastIndex = end2 + 3;
+          continue;
+        }
+        const attributesStart = tagStart.lastIndex;
+        const end = scanHtmlTagEnd(html, attributesStart);
+        if (html[end] !== ">") {
+          tagStart.lastIndex = end;
+          continue;
+        }
+        tagStart.lastIndex = end + 1;
+        const name = match2[2].toLowerCase();
+        const isClosing = match2[1] === "/";
+        const isSelfClosing = html[end - 1] === "/";
+        const depthChange = isClosing ? -1 : Number(!isSelfClosing);
+        if (name === "code") {
+          codeDepth = Math.max(0, codeDepth + depthChange);
+        } else if (name === "pre") {
+          preDepth = Math.max(0, preDepth + depthChange);
+        }
+        if (name !== tag || codeDepth > 0 || preDepth > 0) {
+          continue;
+        }
+        if (isClosing) {
+          if (openingTag) {
+            const { range, attributes } = openingTag;
+            const content = html.slice(range.end, start);
+            if (allowNestedContent || !/[<>]/.test(content)) {
+              appendReplacement({ start: range.start, end: end + 1 }, attributes, content);
+            }
+            openingTag = void 0;
+          }
+        } else {
+          const range = { start, end: end + 1 };
+          const attributes = html.slice(attributesStart, end);
+          if (tag === "img") {
+            appendReplacement(range, attributes, "");
+          } else {
+            openingTag = isSelfClosing ? void 0 : { range, attributes };
+          }
+        }
+      }
+      return output.length ? output.concat(html.slice(outputStart)).join("") : html;
+    }
+    function replaceMediaWithMarkdown(html, tag, extras) {
+      const { attrCachingFn } = resolveAttributeCache(extras);
+      return replaceHtmlElements(html, tag, (attributes, content) => {
+        const source = findHtmlAttribute(attributes, tag === "img" ? "src" : "data-expensify-source");
+        if (!source || tag === "video" && /\s/.test(source.value)) {
+          return void 0;
+        }
+        const extraAttributes = attributes.slice(source.end);
+        if (tag === "video") {
+          if (extraAttributes && typeof attrCachingFn === "function") {
+            attrCachingFn(source.value, extraAttributes);
+          }
+          return content ? `![${content}](${source.value})` : `!(${source.value})`;
+        }
+        const alt = findHtmlAttribute(extraAttributes, "alt");
+        if (extraAttributes && typeof attrCachingFn === "function") {
+          const cachedAttributes = (alt ? extraAttributes.slice(0, alt.start) + extraAttributes.slice(alt.end) : extraAttributes).trim();
+          attrCachingFn(source.value, cachedAttributes.endsWith("/") ? cachedAttributes.slice(0, -1).trimEnd() : cachedAttributes);
+        }
+        return (alt === null || alt === void 0 ? void 0 : alt.value) ? `![${alt.value}](${source.value})` : `!(${source.value})`;
+      });
+    }
+    function replaceAttachmentsWithText(html, tag) {
+      return replaceHtmlElements(html, tag, (attributes) => {
+        const source = findHtmlAttribute(attributes, tag === "img" ? "src" : "data-expensify-source");
+        return source && (tag === "img" || !/\s/.test(source.value)) ? "[Attachment]" : void 0;
+      });
+    }
     function canUseCandidateScanning(text, shouldEscapeText) {
       return shouldEscapeText || !text.includes("<") && !text.includes(">");
     }
@@ -45683,6 +45804,33 @@ ${"<blockquote>".repeat(i)}`, "\n");
               return `<blockquote>${resultString}</blockquote>`;
             }
           },
+          // Convert links and media while the code tags still mark their boundaries.
+          {
+            name: "anchor",
+            process: (html) => replaceHtmlElements(html, "a", (attributes, label, start) => {
+              var _a3;
+              const href = (_a3 = findHtmlAttribute(attributes, "href")) === null || _a3 === void 0 ? void 0 : _a3.value;
+              if (href === void 0) {
+                return void 0;
+              }
+              const email = href.startsWith("mailto:") ? href.slice(7) : "";
+              if (email === label) {
+                return email;
+              }
+              if (html.endsWith("](", start) && (href === label || href === `https://${label}`)) {
+                return label;
+              }
+              return `[${label}](${email || href})`;
+            }, true)
+          },
+          {
+            name: "image",
+            process: (html, extras) => replaceMediaWithMarkdown(html, "img", extras)
+          },
+          {
+            name: "video",
+            process: (html, extras) => replaceMediaWithMarkdown(html, "video", extras)
+          },
           {
             name: "inlineCodeBlock",
             regex: /<(code)(?:"[^"]*"|'[^']*'|[^'">])*>(.*?)<\/\1>(?![^<]*(<\/pre>|<\/code>))/gi,
@@ -45694,75 +45842,6 @@ ${"<blockquote>".repeat(i)}`, "\n");
             replacement: (_extras, _match, _g1, g2) => `\`\`\`
 ${g2}
 \`\`\``
-          },
-          {
-            name: "anchor",
-            regex: /(\]\()?<(a)[^><]*href\s*=\s*(['"])(.*?)\3(?:".*?"|'.*?'|[^'"><])*>([\s\S]*?)<\/\2>(?![^<]*(<\/pre>|<\/code>))/gi,
-            replacement: (_extras, _match, g1, _g2, _g3, g4, g5) => {
-              const incompleteLinkStart = g1 !== null && g1 !== void 0 ? g1 : "";
-              const email = g4.startsWith("mailto:") ? g4.slice(7) : "";
-              if (email === g5) {
-                return `${incompleteLinkStart}${email}`;
-              }
-              if (incompleteLinkStart && (g4 === g5 || g4 === `https://${g5}`)) {
-                return `${incompleteLinkStart}${g5}`;
-              }
-              return `${incompleteLinkStart}[${g5}](${email || g4})`;
-            }
-          },
-          {
-            name: "image",
-            regex: /<img[^><]*src\s*=\s*(['"])(.*?)\1(.*?)>(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            /**
-             * @param extras - The extras object
-             * @param _match - The full match
-             * @param _g1 - The first capture group (the quote)
-             * @param imgSource - The second capture group - src attribute value
-             * @param imgAttrs - The third capture group - any attributes after src
-             * @returns The markdown image tag
-             */
-            replacement: (extras, _match, _g1, imgSource, imgAttrs) => {
-              let altText = "";
-              const altRegex = /alt\s*=\s*(['"])(.*?)\1/i;
-              const altMatch = imgAttrs.match(altRegex);
-              const attrCachingFn = resolveAttributeCache(extras).attrCachingFn;
-              let attributes = imgAttrs;
-              if (altMatch) {
-                altText = altMatch[2];
-                attributes = attributes.replace(altRegex, "");
-              }
-              attributes = attributes.replace(/\s*\/\s*$/, "").trim();
-              if (imgAttrs && attrCachingFn && typeof attrCachingFn === "function") {
-                attrCachingFn(imgSource, attributes);
-              }
-              if (altText) {
-                return `![${altText}](${imgSource})`;
-              }
-              return `!(${imgSource})`;
-            }
-          },
-          {
-            name: "video",
-            regex: /<video[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/video>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            /**
-             * @param extras - The extras object
-             * @param match The full match
-             * @param _g1 The first capture group
-             * @param videoSource - the second capture group - video source (video URL)
-             * @param videoAttrs - the third capture group - video attributes (data-expensify-width, data-expensify-height, etc...)
-             * @param videoName - the fourth capture group will be the video file name (the text between opening and closing video tags)
-             * @returns The markdown video tag
-             */
-            replacement: (extras, _match, _g1, videoSource, videoAttrs, videoName) => {
-              const attrCachingFn = resolveAttributeCache(extras).attrCachingFn;
-              if (videoAttrs && attrCachingFn && typeof attrCachingFn === "function") {
-                attrCachingFn(videoSource, videoAttrs);
-              }
-              if (videoName) {
-                return `![${videoName}](${videoSource})`;
-              }
-              return `!(${videoSource})`;
-            }
           },
           {
             name: "reportMentions",
@@ -45804,6 +45883,24 @@ ${g2}
             replacement: "\n"
           },
           {
+            name: "removeStyle",
+            regex: /<style>.*?<\/style>/gi,
+            replacement: ""
+          },
+          // Convert attachments before the whitespace rules remove the <pre> boundaries.
+          {
+            name: "image",
+            process: (html) => replaceAttachmentsWithText(html, "img")
+          },
+          {
+            name: "video",
+            process: (html) => replaceAttachmentsWithText(html, "video")
+          },
+          {
+            name: "otherAttachments",
+            process: (html) => replaceAttachmentsWithText(html, "a")
+          },
+          {
             name: "blockquoteWrapHeadingOpen",
             regex: /<blockquote><h1>/gi,
             replacement: "<blockquote>"
@@ -45824,29 +45921,9 @@ ${g2}
             replacement: "\n$2"
           },
           {
-            name: "removeStyle",
-            regex: /<style>.*?<\/style>/gi,
-            replacement: ""
-          },
-          {
-            name: "image",
-            regex: /<img[^><]*src\s*=\s*(['"])(.*?)\1(?:[^><]*alt\s*=\s*(['"])(.*?)\3)?[^><]*>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            replacement: "[Attachment]"
-          },
-          {
-            name: "video",
-            regex: /<video[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/video>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            replacement: "[Attachment]"
-          },
-          {
             name: "victoryChart",
             regex: /<VictoryChart\b[^>]*\/>|<VictoryChart\b[^>]*>[\s\S]*?<\/VictoryChart>/gi,
             replacement: "[chart]"
-          },
-          {
-            name: "otherAttachments",
-            regex: /<a[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/a>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            replacement: "[Attachment]"
           },
           {
             name: "reportMentions",
@@ -46150,14 +46227,15 @@ ${g2}
         generatedMarkdown = _ExpensiMark.unpackNestedQuotes(generatedMarkdown);
         const { text: textWithPlaceholders, tags: victoryChartTags } = extractVictoryChartTags(generatedMarkdown);
         generatedMarkdown = textWithPlaceholders;
-        const processRule = (rule) => {
+        for (const rule of this.htmlToMarkdownRules) {
+          if ("process" in rule) {
+            generatedMarkdown = rule.process(generatedMarkdown, extras);
+            continue;
+          }
           if (rule.pre) {
             generatedMarkdown = rule.pre(generatedMarkdown);
           }
           generatedMarkdown = replaceTextWithExtras(generatedMarkdown, rule.regex, extras, rule.replacement);
-        };
-        for (const rule of this.htmlToMarkdownRules) {
-          processRule(rule);
         }
         const decoded = str_1.default.htmlDecode(replaceBlockElementWithNewLine(generatedMarkdown));
         return restoreVictoryChartTags(decoded, victoryChartTags);
@@ -46167,11 +46245,8 @@ ${g2}
        */
       htmlToText(htmlString, extras = EXTRAS_DEFAULT) {
         let replacedText = htmlString;
-        const processRule = (rule) => {
-          replacedText = replaceTextWithExtras(replacedText, rule.regex, extras, rule.replacement);
-        };
         for (const rule of this.htmlToTextRules) {
-          processRule(rule);
+          replacedText = "process" in rule ? rule.process(replacedText, extras) : replaceTextWithExtras(replacedText, rule.regex, extras, rule.replacement);
         }
         replacedText = str_1.default.htmlDecode(replacedText);
         return replacedText;
@@ -53383,6 +53458,25 @@ function isProposal(body) {
   return lowerCaseBody.includes(CONST_default.PROPOSAL_KEYWORD.toLowerCase()) && lowerCaseBody.includes(CONST_default.PROPOSAL_HEADER_A) && lowerCaseBody.includes(CONST_default.PROPOSAL_HEADER_B);
 }
 var isProposal_default = isProposal;
+
+// .github/libs/isTeamMember.ts
+async function getTeamMembership(octokit, org, teamSlug, username) {
+  try {
+    await octokit.teams.getMembershipForUserInOrg({
+      org,
+      team_slug: teamSlug,
+      username
+    });
+    return true;
+  } catch (error2) {
+    if (error2 instanceof RequestError && error2.status === 404) {
+      return false;
+    }
+    const message2 = error2 instanceof Error ? error2.message : String(error2);
+    warning(`Could not verify ${teamSlug} membership for ${username}: ${message2}`);
+    return void 0;
+  }
+}
 
 // prompts/proposalPolice/input.ts
 function escapeForXMLWrapper(text) {
@@ -64981,6 +65075,10 @@ function chunkArray(items, size) {
 
 // node_modules/@actions/github/lib/github.js
 var context2 = new Context();
+function getOctokit(token, options, ...additionalPlugins) {
+  const GitHubWithPlugins = GitHub.plugin(...additionalPlugins);
+  return new GitHubWithPlugins(getOctokitOptions(token, options));
+}
 
 // node_modules/date-fns/constants.js
 var daysInYear = 365.2425;
@@ -67055,6 +67153,73 @@ function toZonedTime(date, timeZone, options) {
 // .github/actions/javascript/proposalPoliceComment/proposalPoliceComment.ts
 var PROPOSAL_POLICE_MODEL = "gpt-5.6-luna";
 var DUPLICATE_SIMILARITY_THRESHOLD = 90;
+var TRUSTED_AUTHOR_ASSOCIATIONS = /* @__PURE__ */ new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+var TRUSTED_TEAM_SLUGS = ["expensify-expensify", "contributor-plus", "backend-contributors", "external-expert-contributors", "applause"];
+var PARTNER_AGENCY_PATTERN = /(^|\s)from\s+(Callstack|Margelo|Software\s?Mansion)([^A-Za-z0-9_]|$)/i;
+async function getTrustedTeamMembership(login) {
+  const orgToken = getInput("OS_BOTIFY_TOKEN");
+  if (!orgToken) {
+    return void 0;
+  }
+  const orgOctokit = getOctokit(orgToken);
+  let hasFailedCheck = false;
+  for (const teamSlug of TRUSTED_TEAM_SLUGS) {
+    const isMember = await getTeamMembership(orgOctokit.rest, CONST_default.GITHUB_OWNER, teamSlug, login);
+    if (isMember) {
+      return true;
+    }
+    hasFailedCheck ||= isMember === void 0;
+  }
+  return hasFailedCheck ? void 0 : false;
+}
+function hasHelpWantedLabel(labels) {
+  return labels.some((label) => (typeof label === "string" ? label : label.name) === CONST_default.LABELS.HELP_WANTED);
+}
+async function hasMergedAppPullRequest(login) {
+  const { data } = await GithubUtils_default.octokit.search.issuesAndPullRequests({
+    q: `repo:${CONST_default.GITHUB_OWNER}/${CONST_default.APP_REPO} is:pr is:merged author:${login}`,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub's REST API parameter name
+    per_page: 1
+  });
+  if (data.incomplete_results && data.total_count === 0) {
+    throw new Error(`The merged PR search for ${login} returned incomplete results`);
+  }
+  return data.total_count > 0;
+}
+async function hideCommentFromNewContributor(payload) {
+  const { comment, issue: issue2 } = payload;
+  const author = comment.user.login;
+  if (isBotUser_default(author, comment.user.type) || author === issue2.user.login || TRUSTED_AUTHOR_ASSOCIATIONS.has(comment.author_association)) {
+    console.log("Comment is from a bot, the issue author, or an org member, leaving it visible.", author);
+    return;
+  }
+  const isTrustedTeamMember = await getTrustedTeamMembership(author);
+  if (isTrustedTeamMember) {
+    console.log("Commenter is on a trusted team, leaving the comment visible.", author);
+    return;
+  }
+  if (isTrustedTeamMember === void 0) {
+    warning(`Could not verify ${author}'s team membership, leaving comment ${comment.id} visible.`);
+    return;
+  }
+  try {
+    const { data: currentIssue } = await GithubUtils_default.octokit.issues.get({ ...context2.repo, issue_number: issue2.number });
+    if (hasHelpWantedLabel(currentIssue.labels) || currentIssue.assignees?.some((assignee) => assignee.login === author)) {
+      console.log('Issue now has "Help Wanted" or the commenter is assigned, leaving the comment visible.', author);
+      return;
+    }
+    if (await hasMergedAppPullRequest(author)) {
+      console.log("Commenter has a merged App PR, leaving the comment visible.", author);
+      return;
+    }
+  } catch (error2) {
+    const message2 = error2 instanceof Error ? error2.message : String(error2);
+    warning(`Could not check whether ${author} can comment before "Help Wanted", leaving comment ${comment.id} visible: ${message2}`);
+    return;
+  }
+  notice(`ProposalPolice hid comment ${comment.id} by ${author}, who has no merged App PR, on an issue without "Help Wanted"`);
+  await GithubUtils_default.minimizeCommentAsSpam(comment.node_id);
+}
 function isCommentCreatedEvent(payload) {
   return payload.action === CONST_default.ACTIONS.CREATED;
 }
@@ -67086,6 +67251,10 @@ async function run() {
     throw new Error("ProposalPolice\u2122 only supports the issue_comment webhook event");
   }
   const payload = context2.payload;
+  if (isCommentCreatedEvent(payload) && payload.issue.state === CONST_default.STATE.OPEN && !payload.issue.pull_request && !hasHelpWantedLabel(payload.issue.labels)) {
+    await hideCommentFromNewContributor(payload);
+    return;
+  }
   if (payload.issue?.state !== CONST_default.STATE.OPEN || !payload.issue?.labels.some((issueLabel) => issueLabel.name === CONST_default.LABELS.HELP_WANTED)) {
     console.log('Issue is not open or does not have the "Help Wanted" label, skipping checks.');
     return;
@@ -67114,7 +67283,6 @@ async function run() {
     return;
   }
   const apiKey = getInput("PROPOSAL_POLICE_API_KEY", { required: true });
-  const isTrustedCommenter = getInput("IS_TRUSTED_COMMENTER") === "true";
   const openAI = new OpenAIUtils_default(apiKey);
   const issueNumber = payload.issue?.number ?? -1;
   const commentID = payload.comment?.id ?? -1;
@@ -67124,6 +67292,7 @@ async function run() {
     const newProposalAuthor = payload.comment.user.login;
     if (!isProposal_default(newProposalBody)) {
       console.log("Comment does not follow the proposal template. Classifying what it is trying to do...");
+      const isTrustedCommenter = PARTNER_AGENCY_PATTERN.test(newProposalBody) || !!await getTrustedTeamMembership(newProposalAuthor);
       const intentResponse = await openAI.promptResponses({
         instructions: buildCommentIntentInstructions(),
         input: buildCommentIntentInput(newProposalBody, isTrustedCommenter),

@@ -1,5 +1,4 @@
-import SkeletonRect from '@components/SkeletonRect';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -15,17 +14,17 @@ function SearchInputSelectionSkeleton() {
 
     return (
         <View style={[styles.searchRouterTextInputContainer, styles.searchAutocompleteInputResults, styles.searchInputSkeleton]}>
-            <SkeletonViewContentLoader
+            <Skeleton
                 height={variables.searchAutocompleteInputSkeletonHeight}
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}
                 style={[styles.ml1]}
             >
-                <SkeletonRect
+                <Skeleton.Rect
                     width={variables.searchAutocompleteInputSkeletonWidth}
                     height={variables.searchAutocompleteInputSkeletonHeight}
                 />
-            </SkeletonViewContentLoader>
+            </Skeleton>
         </View>
     );
 }
