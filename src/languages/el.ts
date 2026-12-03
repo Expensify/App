@@ -262,7 +262,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Συμπληρώστε τη φόρμα παραπάνω για να συνεχίσετε',
             pleaseSelectOne: 'Παρακαλώ επιλέξτε μια από τις παραπάνω επιλογές',
             invalidRateError: 'Παρακαλούμε εισαγάγετε έγκυρο συντελεστή',
-            lowRateError: 'Το ποσοστό πρέπει να είναι μεγαλύτερο από 0',
+            lowRateError: 'Το ποσοστό δεν μπορεί να είναι αρνητικό',
             email: 'Παρακαλούμε εισαγάγετε μια έγκυρη διεύθυνση email',
             login: 'Προέκυψε σφάλμα κατά τη σύνδεση. Παρακαλούμε δοκιμάστε ξανά.',
         },
@@ -1186,6 +1186,10 @@ const translations: TranslationDeepObject<typeof en> = {
             reviewDomainAdminRequests: ({count}: {count: number}) => ({
                 one: 'Ελέγξτε 1 αίτημα διαχειριστή τομέα',
                 other: `Ελέγξτε ${count} αιτήματα διαχειριστή τομέα`,
+            }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Έγκριση 1 αιτήματος συγχώνευσης λογαριασμού',
+                other: `Εγκρίνετε ${count} αιτήματα συγχώνευσης λογαριασμών`,
             }),
             submit: ({count}: {count: number}) => ({
                 one: 'Υποβολή 1 αναφοράς',
@@ -8442,6 +8446,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8689,6 +8695,14 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός προμηθευτών';
                         case 'odooSyncConnection':
                             return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
+                        case 'countSyncTitle':
+                            return 'Γίνεται συγχρονισμός δεδομένων COUNT';
+                        case 'countSyncConnection':
+                            return 'Γίνεται αρχικοποίηση σύνδεσης με το COUNT';
+                        case 'countSyncImportData':
+                            return 'Φόρτωση δεδομένων';
+                        case 'countSyncPayments':
+                            return 'Συγχρονισμός πληρωμών προμηθευτών';
                         case 'campfireSyncImportData':
                             return 'Φόρτωση δεδομένων';
                         case 'campfireSyncPayments':
@@ -8763,6 +8777,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 '<muted-text-label>Η συνεχής συμφωνία είναι ρυθμισμένη ανά ροή καρτών. Επιλέξτε μια ροή για να αλλάξετε ποια ρυθμίζετε.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online λήγει στις ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online έληξε στις ${date}.`,
             netSuiteOAuthMigrationRequired: 'Αναβαθμίστε τη σύνδεσή σας με το NetSuite σε OAuth 2.0 έως τον Φεβρουάριο 2027.',
@@ -11734,6 +11749,8 @@ ${reportName}`,
         },
         filtersHeader: 'Φίλτρα',
         filters: {
+            requiredWithViolationFilter: 'Απαιτείται με φίλτρο παραβάσεων',
+            notAvailableWithViolationFilter: 'Δεν είναι διαθέσιμο με φίλτρο παραβάσεων',
             date: {
                 before: (date?: string) => `Πριν από ${date ?? ''}`,
                 after: (date?: string) => `Μετά από ${date ?? ''}`,

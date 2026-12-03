@@ -78,7 +78,7 @@ const OTHER_HOST = 'new.expensify.com';
 // The worker builds one network strategy for each kind of page navigation, in this order
 const NETWORK_HANDLES = [mockUpgradeNavigation, mockSharedUpgradeNavigation, mockSharedNavigation];
 
-let realLocation: Location;
+let realURL: string;
 let realFetch: typeof fetch;
 let realAddEventListener: typeof globalThis.addEventListener;
 
@@ -87,11 +87,7 @@ function startWorker(hostname: string) {
     jest.clearAllMocks();
     mockRegistrationOrder.length = 0;
     mockRegisteredMatchers.length = 0;
-    Object.defineProperty(window, 'location', {
-        value: {hostname},
-        writable: true,
-        configurable: true,
-    });
+    setDocumentURL(`https://${hostname}/`);
     jest.isolateModules(() => {
         jest.requireActual('../../web/service-worker');
     });
@@ -200,7 +196,7 @@ describe('service worker navigation', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        realLocation = window.location;
+        realURL = window.location.href;
         for (const handle of NETWORK_HANDLES) {
             handle.mockReset();
             handle.mockResolvedValue(createMock<Response>({type: 'basic'}));
@@ -221,11 +217,7 @@ describe('service worker navigation', () => {
     afterEach(() => {
         jest.clearAllTimers();
         jest.useRealTimers();
-        Object.defineProperty(window, 'location', {
-            value: realLocation,
-            writable: true,
-            configurable: true,
-        });
+        setDocumentURL(realURL);
         Reflect.deleteProperty(globalThis, 'caches');
         Reflect.deleteProperty(globalThis, 'cookieStore');
     });
