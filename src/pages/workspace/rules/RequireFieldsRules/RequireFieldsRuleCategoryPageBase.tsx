@@ -25,6 +25,8 @@ import {View} from 'react-native';
 
 type RequireFieldsRuleCategoryPageBaseProps = {
     policyID: string;
+    /** The rule being edited, which the back route returns to. Absent while creating. */
+    ruleID?: string;
     categoryName?: string;
 };
 
@@ -35,7 +37,7 @@ const SETTING_FIELD_KEYS = [
     INPUT_IDS.ITEMIZED_RECEIPT_SETTING,
 ] as const satisfies readonly RequireFieldsRuleSettingFieldKey[];
 
-function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFieldsRuleCategoryPageBaseProps) {
+function RequireFieldsRuleCategoryPageBase({policyID, ruleID, categoryName}: RequireFieldsRuleCategoryPageBaseProps) {
     const isEditing = !!categoryName;
     const policy = usePolicy(policyID);
     const {canWrite: canWriteRules} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
@@ -71,7 +73,7 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
         getRequireFieldsRuleBackToRoute({
             policyID,
             isEditing,
-            categoryName: isEditing ? categoryName : undefined,
+            ruleID: isEditing ? ruleID : undefined,
         });
 
     const onSave = (value?: string) => {

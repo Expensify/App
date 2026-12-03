@@ -9,11 +9,14 @@ import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import type {RequireFieldsRuleForm, RequireFieldsRuleSettingFieldKey} from '@src/types/form/RequireFieldsRuleForm';
 import INPUT_IDS from '@src/types/form/RequireFieldsRuleForm';
-import type {Policy, PolicyCategories, PolicyCategory} from '@src/types/onyx';
+import type {Policy, PolicyCategory} from '@src/types/onyx';
 import type {GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
+import type {RequireFieldActionField, RequireFieldRule} from '@src/types/onyx/RequireFieldRules';
+import type Rule from '@src/types/onyx/Rule';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type {OnboardingTaskCompletionOnyxData} from './actions/Task';
@@ -28,7 +31,6 @@ import {
     setPolicyCategoryReceiptsAndItemizedReceiptRequired,
     setPolicyCategoryReceiptsRequired,
 } from './actions/Policy/Category';
-import {setDraftRequireFieldsRule} from './actions/User';
 import {getDecodedCategoryName} from './CategoryUtils';
 import {
     isPendingDeleteOrUpdate,
@@ -42,6 +44,7 @@ import {
     isItemizedReceiptWaivedForCategory,
     categoryHasAnyRequireFieldsRule,
 } from './PolicyRulesUtils';
+import {getPolicyRequireFieldRules, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategories, getRequireFieldRuleFields} from './RequireFieldRuleUtils';
 
 const REQUIRE_FIELDS_SETTING_FIELD_KEYS = [INPUT_IDS.DESCRIPTION_SETTING, INPUT_IDS.ATTENDEES_SETTING, INPUT_IDS.RECEIPT_SETTING, INPUT_IDS.ITEMIZED_RECEIPT_SETTING] as const;
 
@@ -58,18 +61,6 @@ type RequireFieldsTableItem = TableData & {
     pendingAction?: PendingAction;
     action: () => void;
 };
-
-function getRequireFieldsRuleKey(categoryName: string): string {
-    return categoryName;
-}
-
-function parseRequireFieldsRuleKey(ruleKey: string): {categoryName: string} {
-    return {categoryName: ruleKey};
-}
-
-function getRequireFieldsRuleNavigationRoute(policyID: string, categoryName: string): Route {
-    return ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, categoryName);
-}
 
 function getDescriptionSettingFromCategory(category: PolicyCategory | undefined): FieldRequirementsDirection {
     if (!category) {
@@ -250,11 +241,10 @@ function saveRequireFieldsRule(
 
 function deleteRequireFieldsRule(
     policyData: PolicyData,
-    ruleKey: string,
+    categoryName: string,
     isVendorMatchingBetaEnabled: boolean | undefined,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
-    const {categoryName} = parseRequireFieldsRuleKey(ruleKey);
     if (!categoryName || !policyData.policy?.id) {
         return;
     }
@@ -435,57 +425,64 @@ function getRequireFieldsRuleDescriptionsForCategory(
     return descriptions;
 }
 
+/** The rule type each `RequireField` action maps onto, which is what names the row's description. */
+const RULE_TYPE_BY_REQUIRE_FIELD = {
+    [CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_DESCRIPTION,
+    [CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ATTENDEES,
+    [CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_RECEIPTS_OVER,
+    [CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER,
+} as const satisfies Record<RequireFieldActionField, RequireFieldsRuleType>;
+
 function createRequireFieldsTableItem({
     policyID,
-    categoryName,
-    category,
+    ruleID,
+    rule,
     translate,
     convertToDisplayString,
     policyCurrency,
     onNavigate,
 }: {
     policyID: string;
-    categoryName: string;
-    category: PolicyCategory;
+    ruleID: string;
+    rule: Rule & RequireFieldRule;
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     policyCurrency: string;
     onNavigate: (route: Route) => void;
 }): RequireFieldsTableItem {
-    const ruleKey = getRequireFieldsRuleKey(categoryName);
-    const pendingAction = getRequireFieldsPendingActionForCategory(category);
-    const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-    const decodedCategoryName = getDecodedCategoryName(categoryName);
-    const conditionText = translate('workspace.rules.requireFieldsTable.conditionCategoryIs', decodedCategoryName);
+    const categoryNames = getRequireFieldRuleCategories(rule);
+    const decodedCategoryNames = categoryNames.map(getDecodedCategoryName);
+    // No amount comparison means the requirement applies from the first cent, which the descriptions spell as 0.
+    const amountThreshold = getRequireFieldRuleAmountThreshold(rule) ?? 0;
     const typeLabel = translate('workspace.rules.requireFieldsTable.typeLabel');
-    const ruleDescriptions = getRequireFieldsRuleDescriptionsForCategory(category, translate, convertToDisplayString, policyCurrency, isPendingDelete);
+
+    // A rule that names no category applies to every expense on the workspace, so it has no condition to show.
+    const conditionText = decodedCategoryNames.length > 0 ? translate('workspace.rules.requireFieldsTable.conditionCategoryIs', decodedCategoryNames.join(', ')) : '';
+
+    const ruleDescriptions = getRequireFieldRuleFields(rule).map((field) =>
+        getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[field], amountThreshold, convertToDisplayString, policyCurrency),
+    );
     const ruleDescription = formatRequireFieldsRuleDescriptions(ruleDescriptions);
 
     return {
-        keyForList: ruleKey,
-        ruleID: ruleKey,
-        categoryName,
+        keyForList: ruleID,
+        ruleID,
+        categoryName: categoryNames.at(0) ?? '',
         typeLabel,
         conditionText,
         ruleDescription,
         // The Type column reads "Require" now, but the rules are still called field requirements everywhere else, so
         // the old name stays searchable rather than making admins learn the column's shorthand to find a row.
-        searchTokens: [decodedCategoryName, ruleDescription, typeLabel, translate('workspace.rules.requireFieldsRule.title'), ...ruleDescriptions],
-        pendingAction,
-        disabled: isPendingDelete,
-        action: () => {
-            setDraftRequireFieldsRule({
-                [INPUT_IDS.CATEGORY]: categoryName,
-                ...getRequireFieldsFormFromCategory(category),
-            });
-            onNavigate(getRequireFieldsRuleNavigationRoute(policyID, categoryName));
-        },
+        searchTokens: [...decodedCategoryNames, ruleDescription, typeLabel, translate('workspace.rules.requireFieldsRule.title'), ...ruleDescriptions],
+        pendingAction: rule.pendingAction,
+        disabled: rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+        action: () => onNavigate(ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, ruleID)),
     };
 }
 
 function getRequireFieldsTableData({
     policy,
-    policyCategories,
+    rules,
     translate,
     convertToDisplayString,
     localeCompare,
@@ -493,64 +490,46 @@ function getRequireFieldsTableData({
     onNavigate,
 }: {
     policy: Policy | undefined;
-    policyCategories: PolicyCategories | undefined;
+    rules: OnyxCollection<Rule> | undefined;
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     localeCompare: LocaleContextProps['localeCompare'];
     isOffline: boolean;
     onNavigate: (route: Route) => void;
 }): RequireFieldsTableItem[] {
-    if (!policy?.id || !policyCategories) {
+    if (!policy?.id) {
         return [];
     }
 
     const policyID = policy.id;
     const policyCurrency = policy.outputCurrency ?? CONST.CURRENCY.USD;
-    const rules: RequireFieldsTableItem[] = [];
 
-    for (const [categoryName, category] of Object.entries(policyCategories)) {
-        if (!category?.enabled) {
-            continue;
-        }
-
-        const pendingAction = getRequireFieldsPendingActionForCategory(category);
-        const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-
-        if (!isOffline && isPendingDelete) {
-            continue;
-        }
-
-        if (!categoryHasAnyRequireFieldsRule(category) && !isPendingDelete) {
-            continue;
-        }
-
-        const tableItem = createRequireFieldsTableItem({
-            policyID,
-            categoryName,
-            category,
-            translate,
-            convertToDisplayString,
-            policyCurrency,
-            onNavigate,
-        });
-
-        if (tableItem.ruleDescription) {
-            rules.push(tableItem);
-        }
-    }
-
-    return rules.sort((a, b) => localeCompare(a.conditionText, b.conditionText));
+    return getPolicyRequireFieldRules(rules, policyID)
+        .filter(({rule}) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+        .map(({ruleID, rule}) =>
+            createRequireFieldsTableItem({
+                policyID,
+                ruleID,
+                rule,
+                translate,
+                convertToDisplayString,
+                policyCurrency,
+                onNavigate,
+            }),
+        )
+        .filter((item) => !!item.ruleDescription)
+        .sort((first, second) => localeCompare(first.conditionText, second.conditionText));
 }
 
 type RequireFieldsRuleBackToRouteParams = {
     policyID: string;
     isEditing: boolean;
-    categoryName?: string;
+    ruleID?: string;
 };
 
-function getRequireFieldsRuleBackToRoute({policyID, isEditing, categoryName}: RequireFieldsRuleBackToRouteParams): Route {
-    if (isEditing && categoryName) {
-        return ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, categoryName);
+function getRequireFieldsRuleBackToRoute({policyID, isEditing, ruleID}: RequireFieldsRuleBackToRouteParams): Route {
+    if (isEditing && ruleID) {
+        return ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, ruleID);
     }
 
     // Create from Rules tab must stay on /new without ?categoryName=, otherwise goBack remounts
@@ -685,7 +664,6 @@ export {
     getRequireFieldsPendingActionForCategory,
     getRequireFieldsRuleBackToRoute,
     getRequireFieldsRuleDescriptionsForCategory,
-    getRequireFieldsRuleKey,
     getRequireFieldsRuleValidationError,
     getRequireFieldsTableData,
     hasRequireFieldsRuleChanges,
