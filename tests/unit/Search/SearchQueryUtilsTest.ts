@@ -873,6 +873,18 @@ describe('SearchQueryUtils', () => {
             expect(result).toContain('footerCurrency:eur');
         });
 
+        test('sends travel values typed in any case with their stored spelling', () => {
+            // Given travel values typed in other cases, while Auth only matches the stored camelCase spelling
+            const userQuery = 'type:expense travel-type:HotelBlock travel-platform:AmexGbt,NAVAN';
+
+            // When the typed query is rebuilt before it's submitted
+            const result = getQueryWithUpdatedValues(userQuery);
+
+            // Then each value is sent with its stored spelling, so the search still finds those expenses
+            expect(result).toContain('travelType:hotelBlock');
+            expect(result).toContain('travelPlatform:amexGBT,navan');
+        });
+
         test('maps a typed year to date preset to this year', () => {
             // Given a typed query on the deprecated year to date preset
             const userQuery = 'type:expense date:year-to-date';

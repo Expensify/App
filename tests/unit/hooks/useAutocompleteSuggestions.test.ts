@@ -104,8 +104,6 @@ jest.mock('@libs/SearchQueryUtils', () => ({
     isFilterSupported: jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils').isFilterSupported,
     resolvePolicyIDFromName: jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils').resolvePolicyIDFromName,
     getViolationDisplayName: jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils').getViolationDisplayName,
-    getTravelTypeDisplayName: jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils').getTravelTypeDisplayName,
-    getTravelPlatformDisplayName: jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils').getTravelPlatformDisplayName,
     VIOLATION_FILTER_VALUES: jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils').VIOLATION_FILTER_VALUES,
     isGroupBySupportedBySearch: jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils').isGroupBySupportedBySearch,
 }));
