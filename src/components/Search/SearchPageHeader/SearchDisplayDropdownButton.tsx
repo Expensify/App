@@ -13,7 +13,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getChangedDisplayOptionsCount} from '@libs/SearchQueryUtils';
+import {getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
 
 import CONST from '@src/CONST';
 import type {SearchResults} from '@src/types/onyx';

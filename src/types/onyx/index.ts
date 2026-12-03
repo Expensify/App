@@ -83,6 +83,7 @@ import type DismissedReferralBanners from './DismissedReferralBanners';
 import type Domain from './Domain';
 import type {DomainSecurityGroup, SamlMetadata, UserSecurityGroupData} from './Domain';
 import type DomainAccountMergeRequest from './DomainAccountMergeRequest';
+import type DomainAccountMergeRequestsToReview from './DomainAccountMergeRequestsToReview';
 import type DomainErrors from './DomainErrors';
 import type DomainHighlightItems from './DomainHighlightItems';
 import type DomainPendingActions from './DomainPendingActions';
@@ -135,7 +136,17 @@ import type ImportedSpreadsheet from './ImportedSpreadsheet';
 import type ImportedSpreadsheetMemberData from './ImportedSpreadsheetMemberData';
 import type InitiatingBankAccountUnlock from './InitiatingBankAccountUnlock';
 import type InsightsDashboard from './InsightsDashboard';
-import type {AIInsight, AIInsightChip, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsResponseTagLevels, InsightsSearchKey} from './InsightsDashboard';
+import type {
+    AIInsight,
+    AIInsightChip,
+    InsightsDashboardID,
+    InsightsExclusions,
+    InsightsExclusionsSearchKey,
+    InsightsFutureExpenses,
+    InsightsGraphKey,
+    InsightsResponseTagLevels,
+    InsightsSearchKey,
+} from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
 import type {InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
 import type InsightsExplanation from './InsightsExplanation';
@@ -239,6 +250,7 @@ import type SearchFilters from './SearchFilters';
 import type SearchFooterConversion from './SearchFooterConversion';
 import type SearchResults from './SearchResults';
 import type SearchSidebar from './SearchSidebar';
+import type SearchSnapshotAccess from './SearchSnapshotAccess';
 import type SearchTagFiltersPaginationState from './SearchTagFiltersPaginationState';
 import type SearchUserFiltersState from './SearchUserFiltersState';
 import type SecurityGroup from './SecurityGroup';
@@ -325,6 +337,7 @@ export type {
     DismissedReferralBanners,
     Domain,
     DomainAccountMergeRequest,
+    DomainAccountMergeRequestsToReview,
     Download,
     ExportDownload,
     BulkAction,
@@ -354,6 +367,8 @@ export type {
     InsightsDetails,
     InsightsDetailsHistoryPeriod,
     InsightsDetailsSummary,
+    InsightsExclusions,
+    InsightsExclusionsSearchKey,
     InsightsExplanation,
     InsightsFutureExpenses,
     InsightsGraphKey,
@@ -492,6 +507,7 @@ export type {
     PolicyJoinMember,
     PolicyRoomsMetadata,
     SearchResults,
+    SearchSnapshotAccess,
     SearchTagFiltersPaginationState,
     SearchUserFiltersState,
     ReviewDuplicates,
