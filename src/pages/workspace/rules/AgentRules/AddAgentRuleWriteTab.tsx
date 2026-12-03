@@ -16,7 +16,7 @@ import Log from '@libs/Log';
 
 import ImpossibleRuleNotice from '@pages/workspace/rules/ImpossibleRuleNotice';
 import RuleCheckNotice from '@pages/workspace/rules/RuleCheckNotice';
-import useFetchPolicyCategoriesOnFocus from '@pages/workspace/rules/useFetchPolicyCategoriesOnFocus';
+import useLoadPolicyCategoriesWhenEnabled from '@pages/workspace/rules/useLoadPolicyCategoriesWhenEnabled';
 import useOpenGeneratedRule from '@pages/workspace/rules/useOpenGeneratedRule';
 import useSuggestionButtonRow, {useSuggestionButton} from '@pages/workspace/rules/useSuggestionButtonRow';
 
@@ -53,7 +53,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
     const formRef = useRef<FormRef>(null);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const openGeneratedRule = useOpenGeneratedRule(policyID);
-    useFetchPolicyCategoriesOnFocus(policyID);
+    useLoadPolicyCategoriesWhenEnabled(policyID);
     const {refusal, standardRule, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
         policyID,
         formID: ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM,

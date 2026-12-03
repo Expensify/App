@@ -31,7 +31,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import DescribeRuleForm from './DescribeRuleForm';
-import useFetchPolicyCategoriesOnFocus from './useFetchPolicyCategoriesOnFocus';
+import useLoadPolicyCategoriesWhenEnabled from './useLoadPolicyCategoriesWhenEnabled';
 import useOpenGeneratedRule from './useOpenGeneratedRule';
 
 type DescribeNewRuleFormProps = {
@@ -48,7 +48,7 @@ function DescribeNewRuleForm({policyID, children}: DescribeNewRuleFormProps) {
     const isFocused = useIsFocused();
     const icons = useMemoizedLazyExpensifyIcons(['Sparkles']);
     const openGeneratedRule = useOpenGeneratedRule(policyID);
-    useFetchPolicyCategoriesOnFocus(policyID);
+    useLoadPolicyCategoriesWhenEnabled(policyID);
 
     useFocusEffect(() => {
         // The Describe modal of the rule editors uses the same form. Clear it when New rule loses focus, so the modal
