@@ -66,7 +66,7 @@ describe('getMoreMenuItems', () => {
 
         // Then they come in the order of the design, labelled and drawn like their flat nav sections and tabs
         expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
-        expect(items.at(0)).toMatchObject({translationPath: 'search.tabs.accounting', iconName: 'Connect'});
+        expect(items.at(0)).toMatchObject({translationPath: 'search.tabs.accounting', iconName: 'Book'});
         expect(items.at(1)).toMatchObject({translationPath: 'search.savedSearchesMenuItemTitle', iconName: 'Bookmark'});
         expect(items.at(2)).toMatchObject({translationPath: 'common.insights', iconName: 'PieChart'});
         expect(items.at(3)).toMatchObject({translationPath: 'common.workspacesTabTitle', iconName: 'Buildings'});

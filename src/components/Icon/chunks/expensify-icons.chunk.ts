@@ -30,6 +30,7 @@ import Bill from '@assets/images/bill.svg';
 import Binoculars from '@assets/images/binoculars.svg';
 import boltSlash from '@assets/images/bolt-slash.svg';
 import Bolt from '@assets/images/bolt.svg';
+import Book from '@assets/images/book.svg';
 import Bookmark from '@assets/images/bookmark.svg';
 import Bot from '@assets/images/bot.svg';
 import Box from '@assets/images/box.svg';
@@ -157,6 +158,7 @@ import NetSuiteExport from '@assets/images/integrationicons/export/netsuite-icon
 import QBOExport from '@assets/images/integrationicons/export/qbo-icon.svg';
 import SageIntacctExport from '@assets/images/integrationicons/export/sage-intacct-icon.svg';
 import XeroExport from '@assets/images/integrationicons/export/xero-icon.svg';
+import GmailSquare from '@assets/images/integrationicons/gmail-icon-square.svg';
 import GrokSquare from '@assets/images/integrationicons/grok-icon-square.svg';
 import GustoSquare from '@assets/images/integrationicons/gusto-icon-square.svg';
 import Instacart from '@assets/images/integrationicons/instacart.svg';
@@ -351,6 +353,7 @@ const Expensicons = {
     Bell,
     Binoculars,
     Bolt,
+    Book,
     Bot,
     Box,
     Briefcase,
@@ -573,6 +576,7 @@ const Expensicons = {
     ChatGPTSquare,
     ClaudeSquare,
     CursorSquare,
+    GmailSquare,
     GrokSquare,
     MCPSquare,
     IntacctSquare: SageIntacctSquare,
