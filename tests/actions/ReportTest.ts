@@ -7007,6 +7007,8 @@ describe('actions/Report', () => {
             function createTaxPolicy(rate = 80) {
                 return {
                     ...createDistancePolicy('destination', rate),
+                    // Category tax rules only apply while Rules is on.
+                    areRulesEnabled: true,
                     tax: {trackingEnabled: true},
                     taxRates: {
                         name: 'Tax',
