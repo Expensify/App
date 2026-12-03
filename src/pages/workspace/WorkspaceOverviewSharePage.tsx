@@ -4,12 +4,14 @@ import ContextMenuItem from '@components/ContextMenuItem';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {useSession} from '@components/OnyxListItemProvider';
 import QRShareWithDownload from '@components/QRShare/QRShareWithDownload';
 import type {QRShareWithDownloadHandle} from '@components/QRShare/QRShareWithDownload/types';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
+import Switch from '@components/Switch';
 import Text from '@components/Text';
 
 import useEnvironment from '@hooks/useEnvironment';
@@ -19,7 +21,10 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {clearPolicyErrorField, setPolicyAutomaticJoiningEnabled} from '@libs/actions/Policy/Policy';
 import Clipboard from '@libs/Clipboard';
+import {getEmailDomain, isDomainPublic} from '@libs/LoginUtils';
+import Parser from '@libs/Parser';
 import {getDefaultWorkspaceAvatar, getRoom} from '@libs/ReportUtils';
 import shouldAllowDownloadQRCode from '@libs/shouldAllowDownloadQRCode';
 import addTrailingForwardSlash from '@libs/UrlUtils';
@@ -67,6 +72,11 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const adminRoomReportID = !policy?.id ? undefined : (getRoom(CONST.REPORT.CHAT_TYPE.POLICY_ADMINS, policy?.id)?.reportID ?? String(policy?.chatReportIDAdmins));
 
     const adminsRoomLink = adminRoomReportID ? `${urlWithTrailingSlash}${ROUTES.REPORT_WITH_ID.getRoute(adminRoomReportID)}` : '';
+
+    // Keep the toggle hidden until the saved value is loaded so an unknown value is never presented as disabled.
+    const ownerDomain = getEmailDomain(policy?.owner ?? '');
+    const shouldShowPreApproveJoinRequests = !!ownerDomain && !isDomainPublic(ownerDomain) && policy?.automaticJoiningEnabled !== undefined;
+    const preApproveJoinRequestsTitle = translate('workspace.common.shareNote.preApproveJoinRequests', ownerDomain);
 
     return (
         <AccessOrNotFoundWrapper
@@ -133,6 +143,27 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
                                         </MenuItem.Content>
                                     </MenuItem.Row>
                                 </MenuItemSectionRoot>
+                            )}
+                            {!!policyID && shouldShowPreApproveJoinRequests && (
+                                <OfflineWithFeedback
+                                    style={styles.pv3}
+                                    pendingAction={policy?.pendingFields?.automaticJoiningEnabled}
+                                    errors={policy?.errorFields?.automaticJoiningEnabled ?? undefined}
+                                    errorRowStyles={styles.mt2}
+                                    onClose={() => clearPolicyErrorField(policyID, 'automaticJoiningEnabled')}
+                                >
+                                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween]}>
+                                        <View style={[styles.flex1, styles.mr6, styles.renderHTML]}>
+                                            <RenderHTML html={`<comment>${preApproveJoinRequestsTitle}</comment>`} />
+                                        </View>
+                                        <Switch
+                                            accessibilityLabel={Parser.htmlToText(preApproveJoinRequestsTitle)}
+                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.SHARE_PRE_APPROVE_JOIN_REQUESTS}
+                                            isOn={!!policy?.automaticJoiningEnabled}
+                                            onToggle={(isEnabled) => setPolicyAutomaticJoiningEnabled(policyID, isEnabled, policy?.automaticJoiningEnabled)}
+                                        />
+                                    </View>
+                                </OfflineWithFeedback>
                             )}
                         </View>
                     </View>

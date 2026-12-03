@@ -5666,6 +5666,7 @@ ${amount} voor ${merchant} - ${date}`,
             topLevel: 'Topniveau',
             appliedOnExport: 'Niet geïmporteerd in Expensify, toegepast bij export',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Verzoeken om lid te worden van <strong>${domain}</strong> vooraf goedkeuren`,
                 header: 'Deel je werkruimte met andere leden',
                 content: (adminsRoomLink: string) =>
                     `Deel deze QR-code of kopieer de link hieronder om het leden makkelijk te maken toegang tot je werkruimte aan te vragen. Alle verzoeken om lid te worden van de werkruimte verschijnen in de <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a>-ruimte ter beoordeling.`,

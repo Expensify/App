@@ -5479,6 +5479,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             topLevel: '顶级',
             appliedOnExport: '未导入 Expensify，在导出时应用',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `预先批准来自<strong>${domain}</strong>的加入请求`,
                 header: '与其他成员共享你的工作区',
                 content: (adminsRoomLink: string) =>
                     `将此二维码分享给他人或复制下方链接，方便成员请求访问你的工作区。所有加入工作区的请求都会显示在 <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> 聊天室中，供你审核。`,

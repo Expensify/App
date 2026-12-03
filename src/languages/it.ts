@@ -5665,6 +5665,7 @@ ${amount} per ${merchant} - ${date}`,
             topLevel: 'Primo livello',
             appliedOnExport: 'Non importato in Expensify, applicato all’esportazione',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Preapprova le richieste di adesione da <strong>${domain}</strong>`,
                 header: 'Condividi il tuo spazio di lavoro con altri membri',
                 content: (adminsRoomLink: string) =>
                     `Condividi questo codice QR o copia il link qui sotto per facilitare ai membri la richiesta di accesso al tuo spazio di lavoro. Tutte le richieste di adesione allo spazio di lavoro verranno visualizzate nella stanza <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> per la tua revisione.`,

@@ -5702,6 +5702,7 @@ ${amount} für ${merchant} – ${date}`,
             topLevel: 'Oberste Ebene',
             appliedOnExport: 'Nicht in Expensify importiert, beim Export angewendet',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Beitrittsanfragen von <strong>${domain}</strong> vorab genehmigen`,
                 header: 'Teile deinen Workspace mit anderen Mitgliedern',
                 content: (adminsRoomLink: string) =>
                     `Teile diesen QR-Code oder kopiere den Link unten, damit Mitglieder ganz einfach Zugriff auf deinen Workspace anfordern können. Alle Anfragen zum Beitritt zum Workspace werden zur Überprüfung im Raum <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> angezeigt.`,

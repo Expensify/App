@@ -1924,6 +1924,7 @@ const SENTRY_LABEL = {
             RULES_DOCUMENT_MENU: 'WorkspaceOverview-RulesDocumentMenu',
             SHARE_COPY: 'WorkspaceOverview-ShareCopy',
             SHARE_DOWNLOAD_QR_CODE: 'WorkspaceOverview-ShareDownloadQRCode',
+            SHARE_PRE_APPROVE_JOIN_REQUESTS: 'WorkspaceOverview-SharePreApproveJoinRequests',
             NAME: 'WorkspaceOverview-Name',
             DESCRIPTION: 'WorkspaceOverview-Description',
             CURRENCY: 'WorkspaceOverview-Currency',

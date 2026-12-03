@@ -5774,6 +5774,7 @@ ${amount} για ${merchant} - ${date}`,
             topLevel: 'Ανώτερο επίπεδο',
             appliedOnExport: 'Δεν εισάγεται στο Expensify, εφαρμόζεται κατά την εξαγωγή',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Προέγκριση αιτημάτων συμμετοχής από το <strong>${domain}</strong>`,
                 header: 'Κοινοποιήστε τον χώρο εργασίας σας σε άλλα μέλη',
                 content: (adminsRoomLink: string) =>
                     `Μοιραστείτε αυτόν τον κωδικό QR ή αντιγράψτε τον παρακάτω σύνδεσμο για να διευκολύνετε τα μέλη να ζητούν πρόσβαση στον χώρο εργασίας σας. Όλα τα αιτήματα για να συμμετάσχουν στον χώρο εργασίας θα εμφανίζονται στο δωμάτιο <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> για την εξέτασή σας.`,
