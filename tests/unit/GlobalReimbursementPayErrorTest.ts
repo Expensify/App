@@ -19,6 +19,9 @@ import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+let mockIsClientTheLeader = true;
+jest.mock('@libs/ActiveClientManager', () => ({...jest.requireActual<Record<string, unknown>>('@libs/ActiveClientManager'), isClientTheLeader: jest.fn(() => mockIsClientTheLeader)}));
+
 const IOU_REPORT_ID = '12345';
 const REPORT_ACTION_ID = '67890';
 const OTHER_REPORT_ACTION_ID = '11111';
@@ -161,6 +164,7 @@ describe('GlobalReimbursementPayError middleware', () => {
         const payment = createMock<PayMoneyRequestFunctionParams>({iouReport: createMock<Report>({reportID: IOU_REPORT_ID})});
 
         afterEach(() => {
+            mockIsClientTheLeader = true;
             settlePaymentWithoutWiseQuote(IOU_REPORT_ID, false);
             takePaymentsToPayWithQuote();
         });
@@ -202,6 +206,18 @@ describe('GlobalReimbursementPayError middleware', () => {
                 [REPORT_ACTION_ID]: {errors: {error: 'Failed to pay'}},
                 [OTHER_REPORT_ACTION_ID]: {errors: {error: 'Other error'}},
             });
+        });
+
+        it('does not follow a payment sent from a tab that is not the leader', () => {
+            // Given a tab that is not the leader, which never flushes the queue and so never gets the payment's response
+            mockIsClientTheLeader = false;
+
+            // When it pays from a Wise account without a quote
+            followPaymentWithoutWiseQuote(IOU_REPORT_ID, payment);
+
+            // Then the payment isn't kept, since nothing would ever settle it
+            expect(settlePaymentWithoutWiseQuote(IOU_REPORT_ID, true)).toBe(false);
+            expect(takePaymentsToPayWithQuote()).toEqual([]);
         });
 
         it('drops the signal and keeps the error for a bulk payment, so bulk pay does not open one quote per report', async () => {
