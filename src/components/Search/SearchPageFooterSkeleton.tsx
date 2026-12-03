@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -31,18 +31,18 @@ function SearchPageFooterSkeleton({width = DEFAULT_SKELETON_WIDTH, height = DEFA
 
     return (
         <View style={[styles.overflowHidden, {height: skeletonHeight, width}]}>
-            <SkeletonLoader
+            <Skeleton
                 height={skeletonHeight}
                 width={width}
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}
             >
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     y={barVerticalOffset}
                     width={width}
                     height={BAR_HEIGHT}
                 />
-            </SkeletonLoader>
+            </Skeleton>
         </View>
     );
 }

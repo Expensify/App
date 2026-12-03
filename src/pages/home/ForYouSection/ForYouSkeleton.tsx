@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
 import {BAR_HEIGHT} from '@components/Skeletons/SkeletonTextLine';
 
@@ -29,7 +29,7 @@ function ForYouSkeleton() {
                     horizontalPadding={horizontalPadding}
                     rowHeight={rowHeight}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={titleX}
                     y={(rowHeight - BAR_HEIGHT) / 2}
                     width={TITLE_BAR_WIDTH}

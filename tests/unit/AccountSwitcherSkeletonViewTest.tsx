@@ -2,7 +2,7 @@ import {fireEvent, render} from '@testing-library/react-native';
 
 import AccountSwitcherSkeletonView from '@components/AccountSwitcherSkeletonView';
 import ComposeProviders from '@components/ComposeProviders';
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 import ThemeProvider from '@components/ThemeProvider';
 import ThemeStylesProvider from '@components/ThemeStylesContextProvider';
 
@@ -76,7 +76,7 @@ function getSwitchButtonRectProps(): Record<string, unknown> {
         </ComposeProviders>,
     );
 
-    const buttonRect = view.UNSAFE_getAllByType(SkeletonLoader.Rect).find((rect) => rect.props.height === variables.componentSizeSmall);
+    const buttonRect = view.UNSAFE_getAllByType(Skeleton.Rect).find((rect) => rect.props.height === variables.componentSizeSmall);
 
     if (!buttonRect) {
         throw new Error('Expected the skeleton to render a rect at the button height');
@@ -132,8 +132,8 @@ describe('AccountSwitcherSkeletonView', () => {
         );
         // When the container reports its width.
         fireEvent(view.UNSAFE_getAllByType(View)[0], 'layout', {nativeEvent: {layout: {width: 320, height: 240, x: 0, y: 0}}});
-        const circle = view.UNSAFE_getByType(SkeletonLoader.Circle);
-        const bars = view.UNSAFE_getAllByType(SkeletonLoader.Rect);
+        const circle = view.UNSAFE_getByType(Skeleton.Circle);
+        const bars = view.UNSAFE_getAllByType(Skeleton.Rect);
         const size = getAvatarSize(CONST.AVATAR_SIZE.XXXX_LARGE);
         const nameLineTop = size + styles.gap3.gap;
         const loginLineTop = nameLineTop + variables.lineHeightSizeH1 + styles.gap1.gap;
@@ -159,9 +159,9 @@ describe('AccountSwitcherSkeletonView', () => {
         );
         // When its circle and text bars are rendered.
         const size = getAvatarSize(CONST.AVATAR_SIZE.DEFAULT);
-        const bars = view.UNSAFE_getAllByType(SkeletonLoader.Rect);
+        const bars = view.UNSAFE_getAllByType(Skeleton.Rect);
         // Then the bars keep the original offsets and percentages relative to the entire loader.
-        expect(view.UNSAFE_getByType(SkeletonLoader.Circle).props).toMatchObject({x: 0, y: 0, diameter: size});
+        expect(view.UNSAFE_getByType(Skeleton.Circle).props).toMatchObject({x: 0, y: 0, diameter: size});
         expect(bars.find((rect) => rect.props.y === 6 && rect.props.height === 8)?.props).toMatchObject({x: size + styles.gap3.gap, width: '45%'});
         expect(bars.find((rect) => rect.props.y === 26 && rect.props.height === 8)?.props).toMatchObject({x: size + styles.gap3.gap, width: '55%'});
     });

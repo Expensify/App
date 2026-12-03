@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useContainerWidth from '@hooks/useContainerWidth';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -34,18 +34,18 @@ function ReuseRouteSkeleton({fixedNumItems = 3}: ReuseRouteSkeletonProps) {
         const barX = rowPaddingHorizontal + iconSize + iconGap;
         return (
             <>
-                <SkeletonLoader.Circle
+                <Skeleton.Circle
                     x={rowPaddingHorizontal}
                     y={rowTop + (rowHeight - iconSize) / 2}
                     diameter={iconSize}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={barX}
                     y={rowTop + 16}
                     width={36}
                     height={labelBarHeight}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={barX}
                     y={rowTop + 37}
                     width={valueBarWidth}
@@ -57,7 +57,7 @@ function ReuseRouteSkeleton({fixedNumItems = 3}: ReuseRouteSkeletonProps) {
 
     const skeletonItem = () => (
         <>
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 x={cardPadding}
                 y={cardPadding}
                 width={cardWidth - cardPadding * 2}

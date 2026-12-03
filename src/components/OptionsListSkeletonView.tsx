@@ -4,7 +4,7 @@ import type {LayoutChangeEvent} from 'react-native';
 
 import React from 'react';
 
-import SkeletonLoader from './SkeletonLoader';
+import Skeleton from './Skeleton';
 import ItemListSkeletonView from './Skeletons/ItemListSkeletonView';
 
 function getLinedWidth(index: number): `${number}%` {
@@ -47,18 +47,18 @@ function OptionsListSkeletonView({shouldAnimate = true, shouldStyleAsTable = fal
 
                 return (
                     <>
-                        <SkeletonLoader.Circle
+                        <Skeleton.Circle
                             x={shouldStyleAsTable ? 16 : 20}
                             y={12}
                             diameter={40}
                         />
-                        <SkeletonLoader.Rect
+                        <Skeleton.Rect
                             x={textStartX}
                             y={18}
                             width="20%"
                             height={8}
                         />
-                        <SkeletonLoader.Rect
+                        <Skeleton.Rect
                             x={textStartX}
                             y={38}
                             width={shouldStyleAsTable ? '10%' : lineWidth}

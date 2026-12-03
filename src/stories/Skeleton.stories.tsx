@@ -1,5 +1,5 @@
 import AvatarSkeleton from '@components/AvatarSkeleton';
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 
@@ -18,24 +18,24 @@ type ComparisonProps = {shouldAnimate: boolean};
 function ViewRow() {
     return (
         <>
-            <SkeletonLoader.Circle
+            <Skeleton.Circle
                 diameter={40}
                 x={8}
                 y={12}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 width={200}
                 height={8}
                 x={64}
                 y={12}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 width={280}
                 height={8}
                 x={64}
                 y={28}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 width={160}
                 height={8}
                 x={64}
@@ -50,7 +50,7 @@ function Comparison({shouldAnimate}: ComparisonProps) {
     return (
         <View style={{width: ROW_WIDTH, height: ROW_COUNT * ROW_HEIGHT}}>
             {Array.from({length: ROW_COUNT}, (_, index) => (
-                <SkeletonLoader
+                <Skeleton
                     key={index}
                     width={ROW_WIDTH}
                     height={ROW_HEIGHT}
@@ -60,7 +60,7 @@ function Comparison({shouldAnimate}: ComparisonProps) {
                     foregroundColor={theme.skeletonLHNOut}
                 >
                     <ViewRow />
-                </SkeletonLoader>
+                </Skeleton>
             ))}
         </View>
     );
@@ -71,36 +71,36 @@ function Geometry() {
     return (
         <View style={{width: ROW_WIDTH}}>
             <AvatarSkeleton />
-            <SkeletonLoader
+            <Skeleton
                 width="100%"
                 height={ROW_HEIGHT}
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}
             >
-                <SkeletonLoader.Circle
+                <Skeleton.Circle
                     x={8}
                     y={8}
                     diameter={40}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={64}
                     y={12}
                     width="100%"
                     height={8}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={64}
                     y={32.5}
                     width="50%"
                     height={8}
                 />
-            </SkeletonLoader>
+            </Skeleton>
         </View>
     );
 }
 
 const meta: Meta<typeof Comparison> = {
-    title: 'Components/SkeletonLoader',
+    title: 'Components/Skeleton',
     component: Comparison,
     argTypes: {shouldAnimate: {control: 'boolean'}},
     parameters: {

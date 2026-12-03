@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
 import {BAR_HEIGHT} from '@components/Skeletons/SkeletonTextLine';
 
@@ -76,20 +76,20 @@ function RecentlyAddedPlaceholder({shouldShowSkeleton}: RecentlyAddedPlaceholder
 
         return (
             <>
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={0}
                     y={(ITEM_HEIGHT - RECEIPT_HEIGHT) / 2}
                     width={RECEIPT_WIDTH}
                     height={RECEIPT_HEIGHT}
                     borderRadius={4}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={textX}
                     y={firstLineY}
                     width={merchantWidth}
                     height={BAR_HEIGHT}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={textX}
                     y={secondLineY}
                     width={DATE_WIDTH}
@@ -98,13 +98,13 @@ function RecentlyAddedPlaceholder({shouldShowSkeleton}: RecentlyAddedPlaceholder
                 {/* Right-aligned, so they can only be placed once measured; a guessed position would visibly jump. */}
                 {containerWidth > 0 && (
                     <>
-                        <SkeletonLoader.Rect
+                        <Skeleton.Rect
                             x={containerWidth - AMOUNT_WIDTH}
                             y={firstLineY}
                             width={AMOUNT_WIDTH}
                             height={BAR_HEIGHT}
                         />
-                        <SkeletonLoader.Rect
+                        <Skeleton.Rect
                             x={containerWidth - TYPE_WIDTH}
                             y={secondLineY}
                             width={TYPE_WIDTH}

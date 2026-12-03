@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import type {DimensionValue, StyleProp, ViewStyle} from 'react-native';
 
-type SkeletonLoaderProps = {
+type SkeletonProps = {
     /** Pure skeleton geometry, rendered once for each color layer. */
     children: ReactNode;
     width?: DimensionValue;
@@ -31,4 +31,4 @@ type SkeletonViewCircleProps = Pick<SkeletonViewRectProps, 'x' | 'y' | 'testID'>
     diameter: number;
 };
 
-export type {SkeletonLoaderProps, SkeletonViewRectProps, SkeletonViewCircleProps};
+export type {SkeletonProps, SkeletonViewRectProps, SkeletonViewCircleProps};

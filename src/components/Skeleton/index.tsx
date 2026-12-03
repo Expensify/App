@@ -10,14 +10,14 @@ import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import type {SkeletonLoaderProps} from './types';
+import type {SkeletonProps} from './types';
 
 import {DEFAULT_SPEED_SECONDS, getSkeletonAnimation} from './animations';
 import SkeletonContext from './SkeletonContext';
 import SkeletonViewCircle from './SkeletonViewCircle';
 import SkeletonViewRect from './SkeletonViewRect';
 
-function SkeletonLoader({children, width, height, style, backgroundColor, foregroundColor, shouldAnimate = true, speed = DEFAULT_SPEED_SECONDS, testID}: SkeletonLoaderProps) {
+function Skeleton({children, width, height, style, backgroundColor, foregroundColor, shouldAnimate = true, speed = DEFAULT_SPEED_SECONDS, testID}: SkeletonProps) {
     const styles = useThemeStyles();
     const isReducedMotionEnabled = Accessibility.useReducedMotion();
     const isAnimating = shouldAnimate && !isReducedMotionEnabled && speed > 0 && Number.isFinite(speed);
@@ -44,7 +44,8 @@ function SkeletonLoader({children, width, height, style, backgroundColor, foregr
     );
 }
 
-SkeletonLoader.Rect = SkeletonViewRect;
-SkeletonLoader.Circle = SkeletonViewCircle;
+Skeleton.displayName = 'Skeleton';
+Skeleton.Rect = SkeletonViewRect;
+Skeleton.Circle = SkeletonViewCircle;
 
-export default SkeletonLoader;
+export default Skeleton;

@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -18,19 +18,19 @@ function ActionableItemSkeleton() {
 
     return (
         <View style={styles.actionableItemButtonSkeleton}>
-            <SkeletonLoader
+            <Skeleton
                 height={BAR_HEIGHT}
                 width={BAR_WIDTH + BAR_PADDING * 2}
                 backgroundColor={theme.buttonHoveredBG}
                 foregroundColor={theme.skeletonLHNOut}
             >
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={BAR_PADDING}
                     y={BAR_PADDING}
                     width={BAR_WIDTH}
                     height={8}
                 />
-            </SkeletonLoader>
+            </Skeleton>
         </View>
     );
 }

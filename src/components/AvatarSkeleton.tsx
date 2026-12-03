@@ -7,7 +7,7 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
-import SkeletonLoader from './SkeletonLoader';
+import Skeleton from './Skeleton';
 
 type AvatarSkeletonProps = {
     size?: ValueOf<typeof CONST.AVATAR_SIZE>;
@@ -19,15 +19,15 @@ function AvatarSkeleton({size = CONST.AVATAR_SIZE.SMALL}: AvatarSkeletonProps) {
     const avatarSize = StyleUtils.getAvatarSize(size);
 
     return (
-        <SkeletonLoader
+        <Skeleton
             shouldAnimate
             height={avatarSize}
             width={avatarSize}
             backgroundColor={theme.skeletonLHNIn}
             foregroundColor={theme.skeletonLHNOut}
         >
-            <SkeletonLoader.Circle diameter={avatarSize} />
-        </SkeletonLoader>
+            <Skeleton.Circle diameter={avatarSize} />
+        </Skeleton>
     );
 }
 

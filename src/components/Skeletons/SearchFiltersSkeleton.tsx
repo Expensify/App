@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -33,7 +33,7 @@ function SearchFiltersSkeleton({shouldAnimate = true, itemCount = 5, width = 84,
 
     return (
         <View style={StyleUtils.getWidthStyle(fullRowWidth)}>
-            <SkeletonLoader
+            <Skeleton
                 shouldAnimate={shouldAnimate}
                 width={fullRowWidth}
                 height={height}
@@ -41,7 +41,7 @@ function SearchFiltersSkeleton({shouldAnimate = true, itemCount = 5, width = 84,
                 foregroundColor={theme.skeletonLHNOut}
             >
                 {skeletonCount.map((_, index) => (
-                    <SkeletonLoader.Rect
+                    <Skeleton.Rect
                         // eslint-disable-next-line react/no-array-index-key
                         key={index}
                         x={index * PILL_SPACING}
@@ -50,17 +50,17 @@ function SearchFiltersSkeleton({shouldAnimate = true, itemCount = 5, width = 84,
                         height={height}
                     />
                 ))}
-            </SkeletonLoader>
+            </Skeleton>
 
             <View style={[styles.pAbsolute, styles.w100]}>
-                <SkeletonLoader
+                <Skeleton
                     shouldAnimate={shouldAnimate}
                     height={28}
                     backgroundColor={theme.hoverComponentBG}
                     foregroundColor={theme.buttonHoveredBG}
                 >
                     {skeletonCount.map((_, index) => (
-                        <SkeletonLoader.Rect
+                        <Skeleton.Rect
                             // eslint-disable-next-line react/no-array-index-key
                             key={index}
                             x={12 + index * PILL_SPACING}
@@ -69,7 +69,7 @@ function SearchFiltersSkeleton({shouldAnimate = true, itemCount = 5, width = 84,
                             height={height * PILL_HEIGHT_RATIO}
                         />
                     ))}
-                </SkeletonLoader>
+                </Skeleton>
             </View>
         </View>
     );

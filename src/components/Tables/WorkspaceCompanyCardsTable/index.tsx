@@ -510,7 +510,7 @@ function WorkspaceCompanyCardsTable({
                 height: shouldUseNarrowTableLayout ? variables.cardIconHeight : variables.cardIconSmallHeight,
             }}
             selectedFeed={feedName}
-            useSkeletonLoader
+            useSkeleton
         />
     );
 

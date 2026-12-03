@@ -8,7 +8,7 @@ import type {DimensionValue} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
-import SkeletonLoader from './SkeletonLoader';
+import Skeleton from './Skeleton';
 
 type TransactionPreviewSkeletonViewProps = {
     transactionPreviewWidth: DimensionValue;
@@ -24,7 +24,7 @@ function TransactionPreviewSkeletonView({transactionPreviewWidth}: TransactionPr
 
     return (
         <View style={[styles.p4, styles.mtn1, styles.justifyContentBetween, {width: transactionPreviewWidth}]}>
-            <SkeletonLoader
+            <Skeleton
                 testID="TransactionPreviewSkeletonView"
                 shouldAnimate
                 width={widthOfTheLeftSkeleton}
@@ -32,35 +32,35 @@ function TransactionPreviewSkeletonView({transactionPreviewWidth}: TransactionPr
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}
             >
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     y={4}
                     width={64}
                     height={8}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     y={24}
                     width={widthOfTheLeftSkeleton}
                     height={20}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     y={54.75}
                     width={80}
                     height={7}
                 />
-            </SkeletonLoader>
+            </Skeleton>
             <View style={[styles.r0, styles.b0, styles.p4, styles.mtn1, styles.pAbsolute]}>
-                <SkeletonLoader
+                <Skeleton
                     width={widthOfTheRightSkeleton}
                     height={height}
                     foregroundColor={theme.skeletonLHNOut}
                     backgroundColor={theme.skeletonLHNIn}
                 >
-                    <SkeletonLoader.Rect
+                    <Skeleton.Rect
                         y={24}
                         width={widthOfTheRightSkeleton}
                         height={20}
                     />
-                </SkeletonLoader>
+                </Skeleton>
             </View>
         </View>
     );

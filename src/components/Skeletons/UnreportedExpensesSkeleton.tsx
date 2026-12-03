@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useContainerWidth from '@hooks/useContainerWidth';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -48,37 +48,37 @@ function UnreportedExpensesSkeleton({fixedNumberOfItems}: UnreportedExpensesSkel
     const skeletonItem = (args: {itemIndex: number}) => {
         return (
             <>
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={16}
                     y={26}
                     width={20}
                     height={20}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={48}
                     y={16}
                     width={36}
                     height={40}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={96}
                     y={18}
                     width={getMessageSkeletonWidth(args.itemIndex)}
                     height={12}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={96}
                     y={42}
                     width={60}
                     height={8}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={pageWidth - 16 - getExpenseAmountSkeletonWidth(args.itemIndex)}
                     y={18}
                     width={getExpenseAmountSkeletonWidth(args.itemIndex)}
                     height={12}
                 />
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={pageWidth - 16 - 32}
                     y={42}
                     width={32}

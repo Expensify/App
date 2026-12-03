@@ -1,6 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import {getCartesianChartHeight} from '@components/Charts/utils/chartHeights';
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
 import SkeletonTextLine, {BAR_HEIGHT} from '@components/Skeletons/SkeletonTextLine';
 import WidgetContainer from '@components/WidgetContainer';
@@ -74,13 +74,13 @@ function renderIconTwoBarRow({itemIndex, horizontalPadding, rowHeight, iconTextG
                 horizontalPadding={horizontalPadding}
                 rowHeight={rowHeight}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 x={textX}
                 y={upperBarY}
                 width={TWO_BAR_ROW_BAR_WIDTHS[itemIndex % TWO_BAR_ROW_BAR_WIDTHS.length]}
                 height={BAR_HEIGHT}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 x={textX}
                 y={lowerBarY}
                 width={LOWER_BAR_WIDTH}
@@ -97,13 +97,13 @@ function renderIconTwoBarWithTrailingRow(args: TrailingSkeletonRowArgs) {
     return (
         <>
             {renderIconTwoBarRow(args)}
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 x={width - horizontalPadding - TRAILING_BAR_WIDTH}
                 y={upperBarY}
                 width={TRAILING_BAR_WIDTH}
                 height={BAR_HEIGHT}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 x={width - horizontalPadding - TRAILING_SUB_BAR_WIDTH}
                 y={lowerBarY}
                 width={TRAILING_SUB_BAR_WIDTH}

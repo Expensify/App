@@ -1,4 +1,4 @@
-/** Absolutely positioned skeleton shape that must be rendered inside SkeletonLoader. */
+/** Absolutely positioned skeleton shape that must be rendered inside Skeleton. */
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import React, {useContext} from 'react';
@@ -13,7 +13,7 @@ function SkeletonViewRect({x = 0, y = 0, width, height, borderRadius, testID}: S
     const styles = useThemeStyles();
     const loader = useContext(SkeletonContext);
     if (!loader) {
-        throw new Error('SkeletonViewRect must be rendered inside SkeletonLoader');
+        throw new Error('SkeletonViewRect must be rendered inside Skeleton');
     }
 
     const shapeWidth = resolveSkeletonDimension(width);

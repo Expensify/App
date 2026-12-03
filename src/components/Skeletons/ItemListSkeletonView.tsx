@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -73,7 +73,7 @@ function ItemListSkeletonView({
     for (let i = 0; i < numItems; i++) {
         const opacity = gradientOpacityEnabled && numItems > 1 ? 1 - i / (numItems - 1) : 1;
         const loader = (
-            <SkeletonLoader
+            <Skeleton
                 speed={speed}
                 key={`skeletonContainer${i}`}
                 shouldAnimate={shouldAnimate}
@@ -94,7 +94,7 @@ function ItemListSkeletonView({
                 {renderSkeletonItem({
                     itemIndex: i,
                 })}
-            </SkeletonLoader>
+            </Skeleton>
         );
         if (itemContainerStyle) {
             const isLastItem = i === numItems - 1;

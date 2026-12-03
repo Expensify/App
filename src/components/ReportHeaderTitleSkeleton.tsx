@@ -6,7 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import React from 'react';
 
-import SkeletonLoader from './SkeletonLoader';
+import Skeleton from './Skeleton';
 
 type ReportHeaderTitleSkeletonProps = {
     shouldAnimate?: boolean;
@@ -23,31 +23,31 @@ function ReportHeaderTitleSkeleton({shouldAnimate = true}: ReportHeaderTitleSkel
     const circleY = height / 2;
     const titleOffsetX = avatarSize + 15;
     return (
-        <SkeletonLoader
+        <Skeleton
             shouldAnimate={shouldAnimate}
             width={styles.w100.width}
             height={height}
             backgroundColor={theme.skeletonLHNIn}
             foregroundColor={theme.skeletonLHNOut}
         >
-            <SkeletonLoader.Circle
+            <Skeleton.Circle
                 x={0}
                 y={circleY - radius}
                 diameter={avatarSize}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 x={titleOffsetX}
                 y={circleY - 12}
                 width="30%"
                 height={8}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 x={titleOffsetX}
                 y={circleY + 8}
                 width="40%"
                 height={8}
             />
-        </SkeletonLoader>
+        </Skeleton>
     );
 }
 

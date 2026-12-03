@@ -1,7 +1,7 @@
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
 import {BAR_HEIGHT} from '@components/Skeletons/SkeletonTextLine';
 
@@ -79,7 +79,7 @@ function SpendSummaryRow({state, testIDPrefix, description, totals, iconSrc, onP
                                 horizontalPadding={horizontalPadding}
                                 rowHeight={rowHeight}
                             />
-                            <SkeletonLoader.Rect
+                            <Skeleton.Rect
                                 x={titleX}
                                 y={(rowHeight - BAR_HEIGHT) / 2}
                                 width={titleWidth}

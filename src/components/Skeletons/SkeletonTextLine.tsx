@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 
@@ -19,19 +19,19 @@ function SkeletonTextLine({lineHeight, barWidth}: SkeletonTextLineProps) {
     const theme = useTheme();
 
     return (
-        <SkeletonLoader
+        <Skeleton
             shouldAnimate
             width={barWidth}
             height={lineHeight}
             backgroundColor={theme.skeletonLHNIn}
             foregroundColor={theme.skeletonLHNOut}
         >
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 y={(lineHeight - BAR_HEIGHT) / 2}
                 width={barWidth}
                 height={BAR_HEIGHT}
             />
-        </SkeletonLoader>
+        </Skeleton>
     );
 }
 

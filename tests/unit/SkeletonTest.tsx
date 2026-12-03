@@ -2,8 +2,8 @@ import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import OptionsListSkeletonView from '@components/OptionsListSkeletonView';
 import SkeletonViewLines from '@components/ReportActionsSkeletonView/SkeletonViewLines';
-import SkeletonLoader from '@components/SkeletonLoader';
-import {getSkeletonRadius, resolveSkeletonDimension} from '@components/SkeletonLoader/geometry';
+import Skeleton from '@components/Skeleton';
+import {getSkeletonRadius, resolveSkeletonDimension} from '@components/Skeleton/geometry';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
 import SearchFiltersSkeleton from '@components/Skeletons/SearchFiltersSkeleton';
 import SkeletonTextLine from '@components/Skeletons/SkeletonTextLine';
@@ -37,14 +37,14 @@ function getStyle(testID: string): unknown {
 function Shapes() {
     return (
         <>
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 testID="bar"
                 x={72}
                 y={12.5}
                 width="100%"
                 height={8}
             />
-            <SkeletonLoader.Circle
+            <Skeleton.Circle
                 testID="circle"
                 x={8}
                 y={4}
@@ -54,20 +54,20 @@ function Shapes() {
     );
 }
 
-describe('SkeletonLoader', () => {
+describe('Skeleton', () => {
     beforeEach(() => jest.mocked(Accessibility.useReducedMotion).mockReturnValue(false));
 
     it('preserves whole-canvas percentages, fractional offsets, clipping and corner radii', () => {
         // Given shapes that extend beyond the canvas after translation.
         render(
-            <SkeletonLoader
+            <Skeleton
                 {...palette}
                 width={200}
                 height={64}
                 testID="loader"
             >
                 <Shapes />
-            </SkeletonLoader>,
+            </Skeleton>,
         );
         // When resolving their View geometry.
         const bar = getStyle('bar');
@@ -80,7 +80,7 @@ describe('SkeletonLoader', () => {
     it('keeps shape dimensions responsive when styles override the declared canvas width', () => {
         // Given a canvas whose actual width is changed by its caller's style.
         render(
-            <SkeletonLoader
+            <Skeleton
                 {...palette}
                 testID="loader"
                 width={200}
@@ -88,7 +88,7 @@ describe('SkeletonLoader', () => {
                 style={{width: 150}}
             >
                 <Shapes />
-            </SkeletonLoader>,
+            </Skeleton>,
         );
         // When the caller's style overrides the canvas, without any measurement.
         const canvas = getStyle('loader');
@@ -100,7 +100,7 @@ describe('SkeletonLoader', () => {
     it('removes animation immediately for static mode and live reduced-motion changes', () => {
         // Given an animated loader with a non-default speed.
         const loader = (shouldAnimate: boolean) => (
-            <SkeletonLoader
+            <Skeleton
                 {...palette}
                 shouldAnimate={shouldAnimate}
                 speed={3}
@@ -109,7 +109,7 @@ describe('SkeletonLoader', () => {
                 testID="loader"
             >
                 <Shapes />
-            </SkeletonLoader>
+            </Skeleton>
         );
         const view = render(loader(true));
         expect(getStyle('loader-pulse')).toMatchObject({animationDuration: 3000});
@@ -127,18 +127,18 @@ describe('SkeletonLoader', () => {
     it('fades a foreground shape group rather than the entire canvas', () => {
         // Given the pulse loader with two shapes.
         render(
-            <SkeletonLoader
+            <Skeleton
                 {...palette}
                 width={200}
                 height={64}
                 testID="loader"
             >
                 <Shapes />
-            </SkeletonLoader>,
+            </Skeleton>,
         );
         // When it renders both color layers.
         const pulseStyle = getStyle('loader-pulse');
-        const foregroundShapes = within(screen.getByTestId('loader-pulse', {includeHiddenElements: true})).UNSAFE_getAllByType(SkeletonLoader.Rect);
+        const foregroundShapes = within(screen.getByTestId('loader-pulse', {includeHiddenElements: true})).UNSAFE_getAllByType(Skeleton.Rect);
         // Then only the foreground group animates and shape identifiers remain unique.
         expect(screen.getAllByTestId('bar', {includeHiddenElements: true})).toHaveLength(1);
         expect(getStyle('bar')).not.toHaveProperty('animationName');
@@ -155,14 +155,14 @@ describe('SkeletonLoader', () => {
     it.each([0, NaN])('keeps base geometry static when speed is %s', (speed) => {
         // Given a loader with a speed that cannot run an animation.
         render(
-            <SkeletonLoader
+            <Skeleton
                 {...palette}
                 height={64}
                 speed={speed}
                 testID="loader"
             >
                 <Shapes />
-            </SkeletonLoader>,
+            </Skeleton>,
         );
         // When the shapes render.
         const bar = getStyle('bar');
@@ -185,11 +185,11 @@ describe('SkeletonLoader', () => {
             />,
         );
         // When the callback's new loader receives its actual layout.
-        const loader = view.UNSAFE_getByType(SkeletonLoader);
+        const loader = view.UNSAFE_getByType(Skeleton);
         // Then row fading never divides by zero and height reservation remains intact.
         expect(StyleSheet.flatten(loader.props.style)).toMatchObject({opacity: 1, minHeight: 64, marginRight: 20});
         expect(screen.getByTestId('bar', {includeHiddenElements: true})).toBeTruthy();
-        expect(view.UNSAFE_getAllByType(SkeletonLoader.Rect)).toHaveLength(2);
+        expect(view.UNSAFE_getAllByType(Skeleton.Rect)).toHaveLength(2);
     });
 
     it('fills the available list height and forwards the layout callback', () => {
@@ -213,20 +213,20 @@ describe('SkeletonLoader', () => {
     it.each([undefined, '100%'] as const)('lays out percentage shapes without measurement with canvas width %s', (width) => {
         // Given a responsive loader with no numeric canvas dimensions.
         const loader = (shouldAnimate: boolean) => (
-            <SkeletonLoader
+            <Skeleton
                 {...palette}
                 width={width}
                 height="100%"
                 shouldAnimate={shouldAnimate}
                 testID="loader"
             >
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     testID="responsive"
                     x={12.5}
                     width="100%"
                     height="50%"
                 />
-            </SkeletonLoader>
+            </Skeleton>
         );
         const view = render(loader(true));
         // When no measurement is available, and then animation is disabled by either mechanism.
@@ -246,14 +246,14 @@ describe('SkeletonLoader', () => {
         // Given a responsive loader with motion initially off.
         jest.mocked(Accessibility.useReducedMotion).mockReturnValue(mode === 'reduced-motion');
         const loader = (shouldAnimate: boolean) => (
-            <SkeletonLoader
+            <Skeleton
                 {...palette}
                 height={64}
                 shouldAnimate={shouldAnimate}
                 testID="loader"
             >
                 <Shapes />
-            </SkeletonLoader>
+            </Skeleton>
         );
         const view = render(loader(mode !== 'disabled'));
         expect(screen.queryByTestId('loader-pulse', {includeHiddenElements: true})).toBeNull();
@@ -268,7 +268,7 @@ describe('SkeletonLoader', () => {
     it('preserves base geometry through resize and motion changes', () => {
         // Given mounted geometry inside a responsive loader.
         const loader = (shouldAnimate: boolean, speed = 1.2, width = 200) => (
-            <SkeletonLoader
+            <Skeleton
                 {...palette}
                 height={64}
                 shouldAnimate={shouldAnimate}
@@ -277,7 +277,7 @@ describe('SkeletonLoader', () => {
                 width={width}
             >
                 <Shapes />
-            </SkeletonLoader>
+            </Skeleton>
         );
         const view = render(loader(true));
         const baseShape = screen.getByTestId('bar', {includeHiddenElements: true});
@@ -295,14 +295,14 @@ describe('SkeletonLoader', () => {
     it('keeps the loader non-interactive and hidden from accessibility', () => {
         // Given caller styles that would otherwise accept pointer events.
         render(
-            <SkeletonLoader
+            <Skeleton
                 {...palette}
                 height={64}
                 style={{pointerEvents: 'auto'}}
                 testID="loader"
             >
                 <Shapes />
-            </SkeletonLoader>,
+            </Skeleton>,
         );
         // When the loader is rendered.
         const bar = screen.getByTestId('bar', {includeHiddenElements: true});
@@ -322,10 +322,10 @@ describe('SkeletonLoader', () => {
             />,
         );
         // When its row callbacks are rendered by the single View loader path.
-        const rectangles = view.UNSAFE_getAllByType(SkeletonLoader.Rect);
+        const rectangles = view.UNSAFE_getAllByType(Skeleton.Rect);
         // Then every row uses a circle and View geometry.
-        expect(view.UNSAFE_getAllByType(SkeletonLoader)).toHaveLength(3);
-        expect(view.UNSAFE_getAllByType(SkeletonLoader.Circle)).toHaveLength(3);
+        expect(view.UNSAFE_getAllByType(Skeleton)).toHaveLength(3);
+        expect(view.UNSAFE_getAllByType(Skeleton.Circle)).toHaveLength(3);
         expect(rectangles[0].props).toMatchObject({x: 20, y: 12, width: 40, height: 40, borderRadius: 20});
         expect(rectangles.filter((rect) => rect.props.y === 38).map((rect): unknown => rect.props.width)).toEqual(['100%', '50%', '25%']);
     });
@@ -339,21 +339,21 @@ describe('SkeletonLoader', () => {
             />,
         );
         // When the loader renders its circle and bars without animation.
-        const bar = view.UNSAFE_getAllByType(SkeletonLoader.Rect).find((rect) => rect.props.y === 31);
+        const bar = view.UNSAFE_getAllByType(Skeleton.Rect).find((rect) => rect.props.y === 31);
         const canvas = view.UNSAFE_getAllByType(View)[0];
         // Then 100% remains the whole canvas width before the 72px offset, and overflow is clipped.
         expect(bar?.props).toMatchObject({x: 72, y: 31, width: '100%', height: 8});
         expect(StyleSheet.flatten(canvas.props.style)).toMatchObject({overflow: 'hidden', marginRight: 20});
-        expect(view.UNSAFE_getByType(SkeletonLoader.Circle).props).toMatchObject({x: 20, y: 6, diameter: 40});
+        expect(view.UNSAFE_getByType(Skeleton.Circle).props).toMatchObject({x: 20, y: 6, diameter: 40});
     });
 
     it('reserves scrollable space for every filter pill and its independently colored overlay', () => {
         // Given five filter placeholders overlaid with their text bars.
         const view = render(<SearchFiltersSkeleton shouldAnimate={false} />);
         // When both independently colored loaders render their geometry.
-        const loaders = view.UNSAFE_getAllByType(SkeletonLoader);
-        const pills = within(loaders[0]).UNSAFE_getAllByType(SkeletonLoader.Rect);
-        const bars = within(loaders[1]).UNSAFE_getAllByType(SkeletonLoader.Rect);
+        const loaders = view.UNSAFE_getAllByType(Skeleton);
+        const pills = within(loaders[0]).UNSAFE_getAllByType(Skeleton.Rect);
+        const bars = within(loaders[1]).UNSAFE_getAllByType(Skeleton.Rect);
         const baseCanvas = within(loaders[0]).UNSAFE_getAllByType(View)[0];
         const overlayCanvas = within(loaders[1]).UNSAFE_getAllByType(View)[0];
         const row = view.UNSAFE_getAllByType(View)[0];
@@ -384,8 +384,8 @@ describe('SkeletonLoader', () => {
         );
         // When the wrapper and base loader reserve their width.
         const row = view.UNSAFE_getAllByType(View)[0];
-        const baseLoader = view.UNSAFE_getAllByType(SkeletonLoader)[0];
-        const pills = within(baseLoader).UNSAFE_queryAllByType(SkeletonLoader.Rect);
+        const baseLoader = view.UNSAFE_getAllByType(Skeleton)[0];
+        const pills = within(baseLoader).UNSAFE_queryAllByType(Skeleton.Rect);
         // Then pill count and width remain independent of the full scrollable canvas width.
         expect(StyleSheet.flatten(row.props.style)).toMatchObject({width: expectedWidth});
         expect(baseLoader.props.width).toBe(expectedWidth);
@@ -404,14 +404,14 @@ describe('SkeletonLoader', () => {
             />,
         );
         // When the loader reserves the line box around its absolute shapes.
-        const loader = view.UNSAFE_getByType(SkeletonLoader);
+        const loader = view.UNSAFE_getByType(Skeleton);
         // Then its width does not collapse and the 12px bar stays vertically centered.
         expect(loader.props).toMatchObject({width: 200, height: lineHeightScale.text});
-        expect(view.UNSAFE_getAllByType(SkeletonLoader.Rect)[0].props).toMatchObject({y: (lineHeightScale.text - 12) / 2, width: 200, height: 12});
+        expect(view.UNSAFE_getAllByType(Skeleton.Rect)[0].props).toMatchObject({y: (lineHeightScale.text - 12) / 2, width: 200, height: 12});
     });
 });
 
-describe('SkeletonLoader geometry', () => {
+describe('Skeleton geometry', () => {
     it.each([
         [8, 2],
         [9, 4],

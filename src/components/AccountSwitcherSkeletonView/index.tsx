@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -71,34 +71,34 @@ function AccountSwitcherSkeletonView({
             {shouldStackHeader && !stackedWidth ? (
                 <View style={StyleUtils.getHeight(stackedHeight)} />
             ) : (
-                <SkeletonLoader
+                <Skeleton
                     shouldAnimate={shouldAnimate}
                     backgroundColor={theme.skeletonLHNIn}
                     foregroundColor={theme.skeletonLHNOut}
                     width={shouldStackHeader ? stackedWidth : width}
                     height={shouldStackHeader ? stackedHeight : avatarPlaceholderSize}
                 >
-                    <SkeletonLoader.Circle
+                    <Skeleton.Circle
                         x={shouldStackHeader ? (stackedWidth - avatarPlaceholderSize) / 2 : 0}
                         y={0}
                         diameter={avatarPlaceholderSize}
                     />
                     {shouldStackHeader ? (
                         <>
-                            <SkeletonLoader.Rect
+                            <Skeleton.Rect
                                 x={(stackedWidth - nameBarWidth) / 2}
                                 y={nameLineTop + (variables.lineHeightSizeH1 - BAR_HEIGHT) / 2}
                                 width={nameBarWidth}
                                 height={BAR_HEIGHT}
                             />
-                            <SkeletonLoader.Rect
+                            <Skeleton.Rect
                                 x={(stackedWidth - loginBarWidth) / 2}
                                 y={loginLineTop + (variables.lineHeightNormal - BAR_HEIGHT) / 2}
                                 width={loginBarWidth}
                                 height={BAR_HEIGHT}
                             />
                             {!!shouldShowSwitchButton && (
-                                <SkeletonLoader.Rect
+                                <Skeleton.Rect
                                     x={(stackedWidth - SWITCH_BUTTON_WIDTH) / 2}
                                     y={switchButtonTop}
                                     width={SWITCH_BUTTON_WIDTH}
@@ -109,13 +109,13 @@ function AccountSwitcherSkeletonView({
                         </>
                     ) : (
                         <>
-                            <SkeletonLoader.Rect
+                            <Skeleton.Rect
                                 x={rectXTranslation}
                                 y={6}
                                 width="45%"
                                 height={BAR_HEIGHT}
                             />
-                            <SkeletonLoader.Rect
+                            <Skeleton.Rect
                                 x={rectXTranslation}
                                 y={26}
                                 width="55%"
@@ -123,7 +123,7 @@ function AccountSwitcherSkeletonView({
                             />
                         </>
                     )}
-                </SkeletonLoader>
+                </Skeleton>
             )}
         </View>
     );

@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
 
 import useContainerWidth from '@hooks/useContainerWidth';
@@ -57,18 +57,18 @@ function InsightsDataTableSkeleton({fixedNumItems, shouldShowIndicator = true, r
                 renderSkeletonItem={() => (
                     <>
                         {shouldShowIndicator && (
-                            <SkeletonLoader.Circle
+                            <Skeleton.Circle
                                 x={rowPaddingX}
                                 diameter={INDICATOR_SIZE}
                             />
                         )}
-                        <SkeletonLoader.Rect
+                        <Skeleton.Rect
                             x={textStartX}
                             y={barOffsetY}
                             width={LABEL_WIDTH}
                             height={BAR_HEIGHT}
                         />
-                        <SkeletonLoader.Rect
+                        <Skeleton.Rect
                             x={amountX}
                             y={barOffsetY}
                             width={AMOUNT_WIDTH}

@@ -1,4 +1,4 @@
-/** Circular skeleton geometry positioned by its top-left corner inside SkeletonLoader. */
+/** Circular skeleton geometry positioned by its top-left corner inside Skeleton. */
 import React from 'react';
 
 import type {SkeletonViewCircleProps} from './types';

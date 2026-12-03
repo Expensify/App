@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -36,7 +36,7 @@ type WidgetSkeletonRowIconProps = {
 
 function WidgetSkeletonRowIcon({horizontalPadding, rowHeight}: WidgetSkeletonRowIconProps) {
     return (
-        <SkeletonLoader.Rect
+        <Skeleton.Rect
             x={horizontalPadding}
             y={(rowHeight - ICON_SLOT_SIZE) / 2}
             width={ICON_SLOT_SIZE}
@@ -57,7 +57,7 @@ type WidgetSkeletonRowButtonProps = {
 
 function WidgetSkeletonRowButton({cardWidth, horizontalPadding, rowHeight}: WidgetSkeletonRowButtonProps) {
     return (
-        <SkeletonLoader.Rect
+        <Skeleton.Rect
             x={cardWidth - horizontalPadding - BUTTON_WIDTH}
             y={(rowHeight - BUTTON_HEIGHT) / 2}
             width={BUTTON_WIDTH}

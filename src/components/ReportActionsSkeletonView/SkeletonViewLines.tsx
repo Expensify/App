@@ -1,4 +1,4 @@
-import SkeletonLoader from '@components/SkeletonLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -17,7 +17,7 @@ function SkeletonViewLines({numberOfRows, shouldAnimate = true}: SkeletonViewLin
     const theme = useTheme();
     const styles = useThemeStyles();
     return (
-        <SkeletonLoader
+        <Skeleton
             shouldAnimate={shouldAnimate}
             height={CONST.CHAT_SKELETON_VIEW.HEIGHT_FOR_ROW_COUNT[numberOfRows]}
             backgroundColor={theme.skeletonLHNIn}
@@ -25,25 +25,25 @@ function SkeletonViewLines({numberOfRows, shouldAnimate = true}: SkeletonViewLin
             speed={CONST.TIMING.SKELETON_ANIMATION_SPEED}
             style={styles.mr5}
         >
-            <SkeletonLoader.Circle
+            <Skeleton.Circle
                 x={20}
                 y={6}
                 diameter={40}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 x={72}
                 y={11}
                 width="20%"
                 height={8}
             />
-            <SkeletonLoader.Rect
+            <Skeleton.Rect
                 x={72}
                 y={31}
                 width="100%"
                 height={8}
             />
             {numberOfRows > 1 && (
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={72}
                     y={51}
                     width="50%"
@@ -51,14 +51,14 @@ function SkeletonViewLines({numberOfRows, shouldAnimate = true}: SkeletonViewLin
                 />
             )}
             {numberOfRows > 2 && (
-                <SkeletonLoader.Rect
+                <Skeleton.Rect
                     x={72}
                     y={71}
                     width="50%"
                     height={8}
                 />
             )}
-        </SkeletonLoader>
+        </Skeleton>
     );
 }
 
