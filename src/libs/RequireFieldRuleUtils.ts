@@ -124,4 +124,3 @@ function getCategoryRequireFieldRules(rulesCollection: OnyxCollection<Rule> | un
 }
 
 export {getCategoryRequireFieldRules, getPolicyRequireFieldRules, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategories, getRequireFieldRuleFields};
-export type {RequireFieldRuleWithID};
