@@ -1510,6 +1510,8 @@ const DYNAMIC_ROUTES = {
             SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER,
             SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW,
         ],
+        getRoute: (shouldOnlyShowExpenseCreatorRoles?: boolean) => getUrlWithParams('role', {shouldOnlyShowExpenseCreatorRoles: shouldOnlyShowExpenseCreatorRoles ? 'true' : undefined}),
+        queryParams: ['shouldOnlyShowExpenseCreatorRoles'],
     },
     WORKSPACE_INVITE_MESSAGE_CATEGORY_VISIBILITY: {
         path: 'category-visibility',

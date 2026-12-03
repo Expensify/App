@@ -238,6 +238,7 @@ import {
     isSelfDMOrSelfDMThread,
     isSortableColumnName,
     isThreadMemberProtectedByParentReport,
+    isTripRoomTraveler,
     isUnread,
     isUnsupportedReportType,
     getUploadingAttachmentIDsRemovedFromDraft,
@@ -304,6 +305,7 @@ import type {
     ReportAttributesDerivedValue,
     ReportMetadata,
     ReportNameValuePairs,
+    Rule,
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
@@ -326,6 +328,7 @@ import Onyx from 'react-native-onyx';
 import {chatReportR14932 as mockedChatReport, iouReportR14932 as mockIOUReport} from '../../__mocks__/reportData/reports';
 import {transactionR14932 as mockTransaction} from '../../__mocks__/reportData/transactions';
 import * as NumberUtils from '../../src/libs/NumberUtils';
+import * as ReportActionsUtils from '../../src/libs/ReportActionsUtils';
 import {createRandomCompanyCard, createRandomExpensifyCard} from '../utils/collections/card';
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomPolicyCategories from '../utils/collections/policyCategory';
@@ -1997,6 +2000,55 @@ describe('ReportUtils', () => {
             // When checking a member whose accountID is unknown
             // Then they aren't protected, so an unknown member can't match a missing ownerAccountID or managerID
             expect(isThreadMemberProtectedByParentReport(iouReport, undefined)).toBe(false);
+        });
+    });
+
+    describe('isTripRoomTraveler', () => {
+        const travelerAccountID = 1;
+        const invitedAccountID = 2;
+        const workspaceChat: Report = {
+            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+            type: CONST.REPORT.TYPE.CHAT,
+            ownerAccountID: travelerAccountID,
+        };
+        const tripRoom: Report = {
+            ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
+            type: CONST.REPORT.TYPE.CHAT,
+            ownerAccountID: CONST.DEFAULT_NUMBER_ID,
+            parentReportID: workspaceChat.reportID,
+        };
+
+        it('should protect the owner of the workspace chat the trip room sits in', () => {
+            // Given a trip room with no owner, inside the traveler's workspace chat
+            // When checking whether the traveler can be removed from the trip room
+            // Then they are protected, because the backend keeps them in the room and removing them doesn't stick
+            expect(isTripRoomTraveler(tripRoom, workspaceChat, travelerAccountID)).toBe(true);
+        });
+
+        it('should not protect a member who was invited into the trip room', () => {
+            // Given the traveler's workspace chat
+            // When checking whether a member invited into the trip room can be removed
+            // Then they aren't protected, so removing invited members keeps working
+            expect(isTripRoomTraveler(tripRoom, workspaceChat, invitedAccountID)).toBe(false);
+        });
+
+        it('should not protect anyone outside a trip room', () => {
+            // Given a comment thread inside the same workspace chat
+            const thread: Report = {...createRandomReport(3, undefined), type: CONST.REPORT.TYPE.CHAT, parentReportID: workspaceChat.reportID};
+
+            // When checking whether the workspace chat owner can be removed from the thread
+            // Then they aren't protected, so threads keep their existing rules
+            expect(isTripRoomTraveler(thread, workspaceChat, travelerAccountID)).toBe(false);
+        });
+
+        it('should not protect anyone when the parent is not a workspace chat or is missing', () => {
+            // Given a parent report that isn't a workspace chat, and a parent that isn't loaded
+            const groupChat: Report = {...workspaceChat, chatType: CONST.REPORT.CHAT_TYPE.GROUP};
+
+            // When checking whether the parent's owner can be removed from the trip room
+            // Then nobody is protected, so the existing room member rules still apply
+            expect(isTripRoomTraveler(tripRoom, groupChat, travelerAccountID)).toBe(false);
+            expect(isTripRoomTraveler(tripRoom, undefined, travelerAccountID)).toBe(false);
         });
     });
 
@@ -11791,6 +11843,45 @@ describe('ReportUtils', () => {
             ).toBeFalsy();
         });
 
+        it('should not look up the transaction thread of a muted report in focus mode', async () => {
+            // Given an unread chat the current user muted, which focus mode never shows as unread
+            const report: Report = {
+                ...LHNTestUtils.getFakeReport([1, 2], 0, true),
+                type: CONST.REPORT.TYPE.CHAT,
+                participants: {
+                    '1': {
+                        notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE,
+                    },
+                },
+                lastMessageText: 'fake',
+            };
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+            const getOneTransactionThreadReportIDSpy = jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID');
+
+            // When the reason to show the report in focus mode is resolved, with requiresAttention passed in so only the unread check could look up the thread
+            const reason = reasonForReportToBeInOptionList({
+                report,
+                chatReport: mockedChatReport,
+                currentReportId: '',
+                isInFocusMode: true,
+                isDefaultRoomsBetaEnabled: true,
+                doesReportHaveViolations: false,
+                excludeEmptyChats: false,
+                hasDraftComment: false,
+                isReportArchived: undefined,
+                hasGuidesEmails: false,
+                conciergeReportID: undefined,
+                derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                requiresAttention: false,
+            });
+
+            // Then the report is hidden without the transaction thread lookup, because a muted report is never shown as unread
+            expect(reason).toBeNull();
+            expect(getOneTransactionThreadReportIDSpy).not.toHaveBeenCalled();
+            getOneTransactionThreadReportIDSpy.mockRestore();
+        });
+
         it('should return HAS_ADD_WORKSPACE_ROOM_ERRORS when the report has addWorkspaceRoom errors', () => {
             const report: Report = {
                 ...LHNTestUtils.getFakeReport(),
@@ -18914,6 +19005,27 @@ describe('ReportUtils', () => {
             expect(canJoinChat(publicReport, undefined, policyWithGuestUser, undefined)).toBe(true);
             expect(canJoinChat(publicReport, undefined, policyWithApproveOnlyUser, undefined)).toBe(true);
         });
+
+        it('does not offer Join to workspace admins in a trip room, like a workspace chat, but still offers it to auditors', async () => {
+            // Given a trip room the current user is a hidden member of, as workspace admins and auditors are
+            const tripRoom: Report = {
+                ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
+                type: CONST.REPORT.TYPE.CHAT,
+                parentReportID: '12345',
+                parentReportActionID: '67890',
+                participants: {[currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}},
+            };
+            const workspace = createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE);
+            await Onyx.set(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
+
+            // When an admin of the trip's workspace opens it
+            // Then there's no Join, because admins post in the room without joining
+            expect(canJoinChat(tripRoom, undefined, {...workspace, role: CONST.POLICY.ROLE.ADMIN}, undefined)).toBe(false);
+
+            // When an auditor of the workspace opens it
+            // Then Join shows, the same as on a workspace chat they're hidden in
+            expect(canJoinChat(tripRoom, undefined, {...workspace, role: CONST.POLICY.ROLE.AUDITOR}, undefined)).toBe(true);
+        });
     });
 
     describe('isRootGroupChat', () => {
@@ -21826,6 +21938,46 @@ describe('ReportUtils', () => {
             const result = shouldBlockSubmitDueToPreventSelfApproval(report, policyWithPreventOn, undefined, undefined);
 
             // Then Submit isn't blocked, because an unknown owner login is never treated as the login the report submits to
+            expect(result).toBe(false);
+        });
+
+        it('does not look up the next approver for an approved report', async () => {
+            // Given an approved report on a workspace that prevents self-approval, which can no longer be submitted, so its next approver never matters
+            const policyWithPreventOn: Policy = {
+                ...createRandomPolicy(1),
+                id: policyID,
+                preventSelfApproval: true,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                employeeList: {
+                    [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.USER, submitsTo: currentUserEmail},
+                },
+            };
+            const report: Report = {
+                ...createExpenseReport(1),
+                ownerAccountID: currentUserAccountID,
+                managerID: currentUserAccountID,
+                policyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            };
+            const approvalRules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                {},
+                {
+                    ownKeys: () => {
+                        throw new Error('Approval rules should not be scanned');
+                    },
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithPreventOn);
+            await Onyx.merge(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[currentUserAccountID]: ownerPersonalDetails});
+            await waitForBatchedUpdates();
+
+            // When checking whether Submit is blocked, listing the approval rules would fail the test
+            const result = shouldBlockSubmitDueToPreventSelfApproval(report, policyWithPreventOn, approvalRules, ownerPersonalDetails);
+
+            // Then Submit isn't blocked, and the next approver lookup is skipped, because only open and processing reports use it
             expect(result).toBe(false);
         });
     });
@@ -26707,6 +26859,20 @@ describe('ReportUtils', () => {
     });
 
     describe('shouldHideSingleReportField', () => {
+        it.each([
+            {values: ['A', 'B'], hidden: false},
+            {values: [], hidden: true},
+        ])('handles missing disabledOptions with values $values', ({values, hidden}) => {
+            // Given a list field whose payload omits disabled flags
+            const reportField = createMock<PolicyReportField>({type: CONST.REPORT_FIELD_TYPES.LIST, values});
+
+            // When checking visibility
+            const isHidden = shouldHideSingleReportField(reportField);
+
+            // Then missing flags enable existing values, but cannot create options for an empty list
+            expect(isHidden).toBe(hidden);
+        });
+
         it('should return true if report field has title type', () => {
             const reportField = createMock<PolicyReportField>({
                 fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
