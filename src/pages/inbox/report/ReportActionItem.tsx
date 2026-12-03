@@ -107,7 +107,7 @@ import ActionContentRouter from './actionContents/ActionContentRouter';
 import {RestrictedReadOnlyContextMenuActions} from './ContextMenu/ContextMenuActions';
 import MiniReportActionContextMenu from './ContextMenu/MiniReportActionContextMenu';
 import {hideContextMenu, hideDeleteModal, isActiveReportAction, showContextMenu} from './ContextMenu/ReportActionContextMenu';
-import {useReportActionActiveEdit} from './ReportActionEditMessageContext';
+import {useEditingReportActionID} from './ReportActionEditMessageContext';
 import {useReportActionItemState} from './ReportActionIndexContext';
 import ReportActionItemContentCreated from './ReportActionItemContentCreated';
 import ReportActionItemFrame from './ReportActionItemFrame';
@@ -242,7 +242,7 @@ function ReportActionItem({
     });
     const isAgentProcessingInThread = !isOffline && !!action.childReportID && (threadProcessingAgentIDs?.length ?? 0) > 0;
 
-    const {editingMessage, editingReportAction} = useReportActionActiveEdit();
+    const editingReportActionID = useEditingReportActionID();
 
     const isConciergeGreeting = action.reportActionID === CONST.CONCIERGE_GREETING_ACTION_ID;
     const shouldDisplayContextMenuValue = shouldDisplayContextMenu && !isConciergeGreeting;
@@ -275,8 +275,7 @@ function ReportActionItem({
     const highlightedBackgroundColorIfNeeded = isReportActionLinked || shouldHighlight ? StyleUtils.getBackgroundColorStyle(theme.messageHighlightBG) : {};
 
     const isDeletedParentAction = isDeletedParentActionUtils(action);
-    const draftMessage = editingReportAction && action && editingReportAction.reportActionID === action.reportActionID ? (editingMessage ?? undefined) : undefined;
-    const hasDraft = draftMessage !== undefined;
+    const hasDraft = editingReportActionID === action.reportActionID;
     const isEditingInline = !shouldEditInComposer && hasDraft;
 
     // IOUDetails only exists when we are sending money
@@ -508,7 +507,7 @@ function ReportActionItem({
                     <ReportActionItemContentCreated
                         parentReportAction={parentReportAction}
                         transactionID={createdTransactionID}
-                        draftMessage={draftMessage}
+                        hasDraft={hasDraft}
                         shouldHideThreadDividerLine={shouldHideThreadDividerLine}
                     />
                 </ShowContextMenuActionsContext.Provider>
@@ -570,7 +569,7 @@ function ReportActionItem({
                         <ReportActionItemContentCreated
                             parentReportAction={parentReportAction}
                             transactionID={createdTransactionID}
-                            draftMessage={draftMessage}
+                            hasDraft={hasDraft}
                             shouldHideThreadDividerLine={shouldHideThreadDividerLine}
                         />
                     )}
@@ -682,7 +681,7 @@ function ReportActionItem({
                                                                 originalReportID={originalReportID}
                                                                 iouReport={iouReport}
                                                                 displayAsGroup={displayAsGroup}
-                                                                draftMessage={draftMessage}
+                                                                isEditingInline={isEditingInline}
                                                                 isWhisper={isWhisper}
                                                                 hovered={isHoveredOrActive}
                                                                 isHidden={isHidden}

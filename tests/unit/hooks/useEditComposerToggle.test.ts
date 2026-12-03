@@ -418,6 +418,98 @@ describe('useEditComposerToggle', () => {
         expect(onValueChange).toHaveBeenCalledWith('plain draft for wide');
     });
 
+    it('keeps a pending comment and its selection when resizing from inline edit to composer edit and back', () => {
+        // Given an inline edit while the bottom composer contains a separate draft
+        mockUseResponsiveLayout.mockReturnValue(wideLayoutResult());
+
+        const onValueChange = jest.fn();
+        const onSelectionChange = jest.fn();
+        const composerRef = makeComposerRef();
+        const {rerender} = renderHook(
+            (props: {isNarrow: boolean; selection: TextSelection; isEditing: boolean}) => {
+                mockUseResponsiveLayout.mockReturnValue(props.isNarrow ? narrowLayoutResult() : wideLayoutResult());
+                composerEditStateRef.current = defaultComposerEditState(
+                    props.isEditing
+                        ? {
+                              editingState: CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING,
+                              editingMessage: 'editing message',
+                              editingReportActionID: '1',
+                              currentEditMessageSelection: {start: 1, end: 4},
+                          }
+                        : {},
+                );
+
+                return useEditComposerToggle({selection: props.selection, composerRef, onValueChange, onSelectionChange, getPendingComment: () => 'normal draft'});
+            },
+            {initialProps: {isNarrow: false, selection: {start: 3, end: 3}, isEditing: false}},
+        );
+
+        // When the draft cursor moves before the edit hands off to the bottom composer
+        rerender({isNarrow: false, selection: {start: 2, end: 7}, isEditing: true});
+        onValueChange.mockClear();
+        onSelectionChange.mockClear();
+
+        rerender({isNarrow: true, selection: {start: 2, end: 7}, isEditing: true});
+        expect(onValueChange).toHaveBeenLastCalledWith('editing message');
+        expect(onSelectionChange).toHaveBeenLastCalledWith({start: 1, end: 4});
+
+        onValueChange.mockClear();
+        onSelectionChange.mockClear();
+        // Then switching back to the inline editor restores the separate draft and its cursor
+        rerender({isNarrow: false, selection: {start: 1, end: 4}, isEditing: true});
+
+        expect(onValueChange).toHaveBeenLastCalledWith('normal draft');
+        expect(onSelectionChange).toHaveBeenLastCalledWith({start: 2, end: 7});
+    });
+
+    it('restores a preexisting edit message on mount and restores the normal draft when editing ends', () => {
+        // Given a persisted message edit when the composer hook mounts
+        const onValueChange = jest.fn();
+        const onSelectionChange = jest.fn();
+        const onFocus = jest.fn();
+        const composerRef = makeComposerRef();
+
+        const {rerender} = renderHook(
+            (isEditing: boolean) => {
+                composerEditStateRef.current = defaultComposerEditState(
+                    isEditing
+                        ? {
+                              editingState: CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING,
+                              isEditingInComposer: true,
+                              editingMessage: 'restored edit',
+                              editingReportActionID: '1',
+                              draftComment: 'normal draft',
+                          }
+                        : {draftComment: 'normal draft'},
+                );
+
+                return useEditComposerToggle({
+                    selection: {start: 4, end: 4},
+                    composerRef,
+                    onValueChange,
+                    onSelectionChange,
+                    onFocus,
+                });
+            },
+            {initialProps: true},
+        );
+
+        // When the hook mounts and the edit later ends
+        expect(onValueChange).toHaveBeenCalledWith('restored edit');
+        expect(onSelectionChange).toHaveBeenCalledWith({start: 'restored edit'.length, end: 'restored edit'.length});
+        expect(onFocus).toHaveBeenCalled();
+
+        onValueChange.mockClear();
+        onSelectionChange.mockClear();
+        onFocus.mockClear();
+        rerender(false);
+
+        // Then the saved normal draft is restored and focus returns to the composer
+        expect(onValueChange).toHaveBeenCalledWith('normal draft');
+        expect(onSelectionChange).toHaveBeenCalledWith({start: 'normal draft'.length, end: 'normal draft'.length});
+        expect(onFocus).toHaveBeenCalled();
+    });
+
     it('passes selection through to ReportActionComposeUtils when toggling (non-iOS / web mock)', () => {
         const onValueChange = jest.fn();
         const onSelectionChange = jest.fn();

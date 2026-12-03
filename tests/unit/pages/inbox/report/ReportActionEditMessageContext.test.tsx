@@ -140,7 +140,9 @@ describe('ReportActionEditMessageContextProvider', () => {
     });
 
     afterEach(async () => {
-        await Onyx.clear();
+        await act(async () => {
+            await Onyx.clear();
+        });
         await waitForBatchedUpdatesWithAct();
     });
 
@@ -579,6 +581,208 @@ describe('ReportActionEditMessageContextProvider', () => {
             });
 
             expect(result.current.activeEdit.editingMessage).toBe('replaced');
+        });
+
+        it('switches directly to another action with its persisted text and cursor', async () => {
+            // Given the user has changed the current draft and moved the cursor.
+            await seedOnyxLayer(localDraftOnyxData());
+            const {result} = await renderActiveEditAndActionsHook();
+            act(() => {
+                result.current.activeEditActions.setEditingMessage('unsaved local text');
+                result.current.activeEditActions.setCurrentEditMessageSelection({start: 1, end: 3});
+                result.current.activeEditActions.submitEdit();
+            });
+            const nextAction = createReportActionWithId(THREAD_ACTION_ID);
+
+            // When Onyx chooses another action without an intermediate empty draft bucket.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${MAIN_REPORT_ID}`, {[THREAD_ACTION_ID]: nextAction});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${MAIN_REPORT_ID}`, {[THREAD_ACTION_ID]: {message: 'next draft'}});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the new edit starts with its own persisted text rather than the old submitted session.
+            expect(result.current.activeEdit).toMatchObject({
+                editingState: CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING,
+                editingReportID: MAIN_REPORT_ID,
+                editingReportActionID: THREAD_ACTION_ID,
+                editingReportAction: nextAction,
+                editingMessage: 'next draft',
+                currentEditMessageSelection: {start: 'next draft'.length, end: 'next draft'.length},
+            });
+        });
+
+        it('keeps local text and cursor when the persisted draft and action update for the same target', async () => {
+            // Given the composer has local input ahead of its persisted draft.
+            await seedOnyxLayer(localDraftOnyxData());
+            const {result} = await renderActiveEditAndActionsHook();
+            act(() => {
+                result.current.activeEditActions.setEditingMessage((message) => `${message ?? ''} locally edited`);
+                result.current.activeEditActions.setCurrentEditMessageSelection({start: 2, end: 5});
+            });
+            const updatedAction = {...createReportActionWithId(MAIN_ACTION_ID), actorAccountID: 42};
+
+            // When Onyx delivers draft persistence and an updated action for that same target.
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${MAIN_REPORT_ID}`, {[MAIN_ACTION_ID]: {message: 'older persisted text'}});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${MAIN_REPORT_ID}`, {[MAIN_ACTION_ID]: updatedAction});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the provider exposes the latest action without replacing local input.
+            expect(result.current.activeEdit.editingMessage).toBe('draft body locally edited');
+            expect(result.current.activeEdit.currentEditMessageSelection).toEqual({start: 2, end: 5});
+            expect(result.current.activeEdit.editingReportAction).toEqual(updatedAction);
+        });
+
+        it('starts a new session when the same action ID is selected on a different report', async () => {
+            // Given the visible report takes precedence over a linked thread with the same action ID.
+            const data = localDraftOnyxData();
+            data.fullReportActionsCollection[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`] = {
+                [MAIN_ACTION_ID]: createReportActionWithId(MAIN_ACTION_ID),
+            };
+            data.fullDraftsCollection[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${THREAD_REPORT_ID}`] = {[MAIN_ACTION_ID]: {message: 'thread draft'}};
+            await seedOnyxLayer(data);
+            const {result} = await renderActiveEditAndActionsHook(THREAD_REPORT_ID);
+            act(() => {
+                result.current.activeEditActions.setEditingMessage('visible report edit');
+            });
+
+            // When clearing the visible draft makes the thread draft the canonical target.
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${MAIN_REPORT_ID}`, {});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the report ID participates in session identity along with the action ID.
+            expect(result.current.activeEdit.editingReportID).toBe(THREAD_REPORT_ID);
+            expect(result.current.activeEdit.editingReportActionID).toBe(MAIN_ACTION_ID);
+            expect(result.current.activeEdit.editingMessage).toBe('thread draft');
+            expect(result.current.activeEdit.currentEditMessageSelection).toEqual({start: 'thread draft'.length, end: 'thread draft'.length});
+        });
+
+        it('ignores callbacks retained from a previous target without running their state updaters', async () => {
+            // Given an input callback can outlive the action that created it.
+            await seedOnyxLayer(localDraftOnyxData());
+            const {result} = await renderActiveEditAndActionsHook();
+            const previousActions = result.current.activeEditActions;
+            const staleMessageUpdater = jest.fn(() => 'stale input');
+            const staleSelectionUpdater = jest.fn(() => ({start: 0, end: 0}));
+
+            // When another target is selected before the callbacks arrive.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${MAIN_REPORT_ID}`, {[THREAD_ACTION_ID]: createReportActionWithId(THREAD_ACTION_ID)});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${MAIN_REPORT_ID}`, {[THREAD_ACTION_ID]: {message: 'next draft'}});
+            });
+            await waitForBatchedUpdatesWithAct();
+            act(() => {
+                previousActions.setEditingMessage(staleMessageUpdater);
+                previousActions.setCurrentEditMessageSelection(staleSelectionUpdater);
+                previousActions.submitEdit();
+                previousActions.stopEditing();
+            });
+
+            // Then the current session is unchanged and stale updater functions never run.
+            expect(result.current.activeEdit.editingState).toBe(CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING);
+            expect(result.current.activeEdit.editingReportActionID).toBe(THREAD_ACTION_ID);
+            expect(result.current.activeEdit.editingMessage).toBe('next draft');
+            expect(result.current.activeEdit.currentEditMessageSelection).toEqual({start: 'next draft'.length, end: 'next draft'.length});
+            expect(staleMessageUpdater).not.toHaveBeenCalled();
+            expect(previousActions.isActiveEdit()).toBe(false);
+            expect(result.current.activeEditActions.isActiveEdit()).toBe(true);
+            expect(staleSelectionUpdater).not.toHaveBeenCalled();
+        });
+
+        it('ignores old callbacks when a canceled action is edited again', async () => {
+            // Given the same action can be edited again after its previous draft is removed.
+            await seedOnyxLayer(localDraftOnyxData());
+            const {result} = await renderActiveEditAndActionsHook();
+            const previousActions = result.current.activeEditActions;
+
+            // When the old session ends and a new draft appears for the same target.
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${MAIN_REPORT_ID}`, {});
+            });
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.activeEdit.editingState).toBe(CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF);
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${MAIN_REPORT_ID}`, {[MAIN_ACTION_ID]: {message: 'new session'}});
+            });
+            await waitForBatchedUpdatesWithAct();
+            act(() => {
+                previousActions.setEditingMessage('old session input');
+                previousActions.stopEditing();
+            });
+
+            // Then matching report and action IDs do not make old callbacks valid for the new session.
+            expect(result.current.activeEdit.editingState).toBe(CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING);
+            expect(result.current.activeEdit.editingMessage).toBe('new session');
+        });
+
+        it('preserves an empty visible draft while its missing action hydrates and clears when canceled', async () => {
+            // Given a persisted empty message still identifies an active edit before its action hydrates.
+            const data = localDraftOnyxData();
+            data.mainReportActions = {};
+            data.fullReportActionsCollection[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${MAIN_REPORT_ID}`] = {};
+            data.fullDraftsCollection[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${MAIN_REPORT_ID}`] = {[MAIN_ACTION_ID]: {message: ''}};
+            await seedOnyxLayer(data);
+            const {result} = await renderActiveEditAndActionsHook();
+            expect(result.current.activeEdit).toMatchObject({
+                editingState: CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING,
+                editingReportID: MAIN_REPORT_ID,
+                editingReportActionID: MAIN_ACTION_ID,
+                editingReportAction: null,
+                editingMessage: '',
+                currentEditMessageSelection: {start: 0, end: 0},
+            });
+
+            // When the action hydrates after the composer has received local input.
+            act(() => {
+                result.current.activeEditActions.setEditingMessage('local input');
+                result.current.activeEditActions.setCurrentEditMessageSelection({start: 1, end: 2});
+            });
+            const hydratedAction = createReportActionWithId(MAIN_ACTION_ID);
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${MAIN_REPORT_ID}`, {[MAIN_ACTION_ID]: hydratedAction});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then hydration updates the action without resetting text or cursor, and clearing the draft ends the session.
+            expect(result.current.activeEdit.editingReportAction).toEqual(hydratedAction);
+            expect(result.current.activeEdit.editingMessage).toBe('local input');
+            expect(result.current.activeEdit.currentEditMessageSelection).toEqual({start: 1, end: 2});
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${MAIN_REPORT_ID}`, {});
+            });
+            await waitForBatchedUpdatesWithAct();
+            act(() => {
+                result.current.activeEditActions.stopEditing();
+            });
+            expect(result.current.activeEdit).toMatchObject({
+                editingState: CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF,
+                editingReportID: null,
+                editingReportActionID: null,
+                editingReportAction: null,
+                editingMessage: null,
+                currentEditMessageSelection: null,
+            });
+        });
+
+        it('ignores input received after stopping before persistence clears', async () => {
+            // Given the persisted target can remain present until draft cleanup finishes.
+            await seedOnyxLayer(localDraftOnyxData());
+            const {result} = await renderActiveEditAndActionsHook();
+            const previousActions = result.current.activeEditActions;
+
+            // When input is queued after the session is stopped.
+            act(() => {
+                previousActions.stopEditing();
+                previousActions.setEditingMessage('late stopped input');
+            });
+
+            // Then Onyx can rehydrate the persisted draft, but late input cannot recreate the stopped session.
+            expect(result.current.activeEdit.editingState).toBe(CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING);
+            expect(result.current.activeEdit.editingMessage).toBe('draft body');
         });
     });
 });

@@ -57,15 +57,9 @@ function useEditMessage({
     const accountIDToName = useMentionedAccountIDToNameMap(originalHtml);
     const [availableMentionLogins] = useAllPersonalDetails(shortMentionLoginsSelector(email ?? ''));
 
-    const {stopEditing, submitEdit} = useReportActionActiveEditActions();
+    const {isActiveEdit, stopEditing, submitEdit} = useReportActionActiveEditActions();
 
-    function deleteDraft(): void {
-        if (!reportAction) {
-            return;
-        }
-
-        stopEditing();
-
+    function clearDraftAndScroll() {
         clearAllReportActionDrafts();
 
         if (!shouldScrollToLastMessage) {
@@ -80,12 +74,19 @@ function useEditMessage({
         reportScrollManager.scrollToBottom();
     }
 
+    function deleteDraft(): void {
+        if (!stopEditing()) {
+            return;
+        }
+        clearDraftAndScroll();
+    }
+
     /**
      * Save the draft of the comment to be the new comment message. This will take the comment out of "edit mode" with
      * the new content.
      */
     function publishDraft(draftMessage: string) {
-        if (!reportAction) {
+        if (!reportAction || !isActiveEdit()) {
             return;
         }
 
@@ -103,7 +104,9 @@ function useEditMessage({
             return;
         }
 
-        submitEdit();
+        if (!submitEdit()) {
+            return;
+        }
 
         editReportComment(
             originalReport,
@@ -117,7 +120,7 @@ function useEditMessage({
             reportIDToName,
             accountIDToName,
         );
-        deleteDraft();
+        clearDraftAndScroll();
     }
 
     return {publishDraft, deleteDraft};

@@ -28,7 +28,6 @@ import type * as UseComposerSuggestionsModule from '@pages/inbox/report/ReportAc
 import type * as UseEditComposerToggleModule from '@pages/inbox/report/ReportActionCompose/useEditComposerToggle';
 import type * as ReportActionEditMessageContextModule from '@pages/inbox/report/ReportActionEditMessageContext';
 import type * as UseDebouncedSaveDraftModule from '@pages/inbox/report/useDebouncedSaveDraft';
-import type * as UseDebouncedSaveReportActionDraftModule from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
 
 import type * as ReportModule from '@userActions/Report';
 import {saveReportActionDraft} from '@userActions/Report';
@@ -125,6 +124,9 @@ jest.mock('@libs/cropOrRotateImage/getDeviceOrientationAwareImageSize', () =>
 );
 jest.mock('@pages/inbox/report/ReportActionEditMessageContext', () => ({
     useReportActionActiveEditActions: () => ({
+        isActiveEdit: () => true,
+        debouncedSaveReportActionDraft: jest.fn(),
+        isEditDraftSavePending: {current: false},
         setEditingMessage: jest.fn<
             ReturnType<ReturnType<typeof ReportActionEditMessageContextModule.useReportActionActiveEditActions>['setEditingMessage']>,
             Parameters<ReturnType<typeof ReportActionEditMessageContextModule.useReportActionActiveEditActions>['setEditingMessage']>
@@ -138,14 +140,6 @@ jest.mock('@pages/inbox/report/ReportActionEditMessageContext', () => ({
 jest.mock('@pages/inbox/report/useDebouncedSaveDraft', () => () => ({
     saveDraft: jest.fn<ReturnType<ReturnType<typeof UseDebouncedSaveDraftModule.default>['saveDraft']>, Parameters<ReturnType<typeof UseDebouncedSaveDraftModule.default>['saveDraft']>>(),
     isSavePending: {current: false},
-}));
-jest.mock('@pages/inbox/report/useDebouncedSaveReportActionDraft', () => () => ({
-    saveDraft: jest.fn<
-        ReturnType<ReturnType<typeof UseDebouncedSaveReportActionDraftModule.default>['saveDraft']>,
-        Parameters<ReturnType<typeof UseDebouncedSaveReportActionDraftModule.default>['saveDraft']>
-    >(),
-    isSavePending: {current: false},
-    cancelSaveDraft: jest.fn<void, []>(),
 }));
 jest.mock('@pages/inbox/report/useDraftMessageVideoAttributeCache', () => () => {});
 jest.mock('@pages/inbox/report/useShouldEditInComposer', () => () => false);

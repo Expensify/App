@@ -40,7 +40,6 @@ import willBlurTextInputOnTapOutsideFunc from '@libs/willBlurTextInputOnTapOutsi
 
 import {useReportActionActiveEditActions} from '@pages/inbox/report/ReportActionEditMessageContext';
 import useDebouncedSaveDraft from '@pages/inbox/report/useDebouncedSaveDraft';
-import useDebouncedSaveReportActionDraft from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
 import useDraftMessageVideoAttributeCache from '@pages/inbox/report/useDraftMessageVideoAttributeCache';
 import useShouldEditInComposer from '@pages/inbox/report/useShouldEditInComposer';
 
@@ -228,10 +227,10 @@ function ComposerWithSuggestions({
     const composerRef = useRef<ComposerRef | null>(null);
 
     const {editingState, editingReportID, editingReportAction, effectiveDraft, currentEditMessageSelection} = useComposerEditState();
-    const {setEditingMessage, setCurrentEditMessageSelection} = useReportActionActiveEditActions();
+    const {isActiveEdit, setEditingMessage, setCurrentEditMessageSelection, debouncedSaveReportActionDraft, isEditDraftSavePending} = useReportActionActiveEditActions();
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
 
-    const isEditing = editingState !== CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF;
+    const isEditingInComposer = shouldEditInComposer && editingState !== CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF;
     const text = useComposerText();
     const {setText} = useComposerActions();
     // Snapshot of provider text at mount — used for one-time selection cursor + emoji baseline + autofocus decision.
@@ -239,9 +238,6 @@ function ComposerWithSuggestions({
     const [initialText] = useState(() => effectiveDraft ?? text);
     const [initialEmojis] = useState<Emoji[]>(() => (initialText ? extractEmojis(initialText) : []));
     const emojisPresentBefore = useRef<Emoji[]>(initialEmojis);
-
-    // Save the draft of the report action. This debounced so that we're not ceaselessly saving your edit.
-    const {saveDraft: debouncedSaveReportActionDraft, isSavePending: isDraftSavePending, cancelSaveDraft: cancelSaveReportActionDraft} = useDebouncedSaveReportActionDraft();
 
     // Save the draft of the report comment. This debounced so that we're not ceaselessly saving your edit. Saving the draft
     // allows one to navigate somewhere else and come back to the comment and still have it in edit mode.
@@ -255,29 +251,20 @@ function ComposerWithSuggestions({
 
     useDraftMessageVideoAttributeCache({
         draftMessage: text,
-        isEditing,
+        isEditing: isEditingInComposer,
         editingReportAction,
         updateDraftMessage: setText,
-        isEditInProgressRef: isDraftSavePending,
+        isEditInProgressRef: isEditDraftSavePending,
     });
 
-    // A pending report-action draft save belongs to the edit session that scheduled it. Without cancelling it at the
-    // session boundary, the trailing debounced write can land after Save/Cancel has already cleared the draft and
-    // re-open the editor with stale text (see the composer flipping back into edit mode after saving on narrow layout).
-    useEffect(() => {
-        if (editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING) {
+    const [selection, setSelection] = useState<TextSelection>(() => (isEditingInComposer ? currentEditMessageSelection : null) ?? {start: initialText.length, end: initialText.length});
+
+    const updateEditSelection = (nextSelection: TextSelection) => {
+        if (!isEditingInComposer) {
             return;
         }
-        cancelSaveReportActionDraft();
-    }, [editingState, cancelSaveReportActionDraft]);
-
-    // Switching from one edit target straight to another never passes through OFF, so it needs its own cancellation.
-    // Otherwise the first message's pending save can overwrite the draft of the message just switched to.
-    useEffect(() => {
-        cancelSaveReportActionDraft();
-    }, [editingReportID, editingReportAction?.reportActionID, cancelSaveReportActionDraft]);
-
-    const [selection, setSelection] = useState<TextSelection>(() => currentEditMessageSelection ?? {start: initialText.length, end: initialText.length});
+        setCurrentEditMessageSelection((previous) => ({...previous, ...nextSelection}));
+    };
 
     const {measureParentContainerAndReportCursor, onSaveScrollAndHideSuggestionMenu, resetScrollPosition, raiseIsScrollLayoutTriggered} = useComposerSuggestions({
         composerRef,
@@ -352,6 +339,7 @@ function ComposerWithSuggestions({
     useEditComposerToggle({
         selection,
         composerRef,
+        getPendingComment: () => (isCommentSavePending.current ? commentRef.current : undefined),
         onFocus: handleEditFocus,
         onValueChange: handleEditValueChange,
         onSelectionChange: setSelection,
@@ -464,6 +452,10 @@ function ComposerWithSuggestions({
      * Update the value of the comment in Onyx
      */
     const updateComment = (commentValue: string, shouldDebounceSaveComment?: boolean) => {
+        // A queued input event can outlive the edit that scheduled it.
+        if (isEditingInComposer && !isActiveEdit()) {
+            return;
+        }
         raiseIsScrollLayoutTriggered();
 
         // previous text before change
@@ -524,7 +516,7 @@ function ComposerWithSuggestions({
                 start: position,
                 end: position,
             }));
-            setCurrentEditMessageSelection((prevSelection) => ({...prevSelection, start: position, end: position}));
+            updateEditSelection({start: position, end: position});
         }
 
         commentRef.current = newCommentConverted;
@@ -621,7 +613,7 @@ function ComposerWithSuggestions({
                     end: newEnd,
                 }));
 
-                setCurrentEditMessageSelection((prevSelection) => ({...prevSelection, start: newStart, end: newEnd}));
+                updateEditSelection({start: newStart, end: newEnd});
 
                 updateComment(newText, true);
             }
@@ -673,10 +665,7 @@ function ComposerWithSuggestions({
         }
 
         setSelection(newSelection);
-        setCurrentEditMessageSelection((prevSelection) => ({
-            ...prevSelection,
-            ...newSelection,
-        }));
+        updateEditSelection(newSelection);
 
         if (!composerRef.current?.isFocused()) {
             return;
@@ -954,11 +943,7 @@ function ComposerWithSuggestions({
     const onSuggestionSelected = (suggestionSelection: TextSelection) => {
         const endOfSuggestionSelection = suggestionSelection.end;
         setSelection(suggestionSelection);
-        setCurrentEditMessageSelection((prevSelection) => ({
-            ...prevSelection,
-            start: suggestionSelection.start,
-            end: suggestionSelection.end,
-        }));
+        updateEditSelection(suggestionSelection);
 
         if (endOfSuggestionSelection === undefined) {
             return;
@@ -1040,7 +1025,13 @@ function ComposerWithSuggestions({
                 <SilentCommentUpdater
                     reportID={reportID}
                     value={text}
-                    updateComment={updateComment}
+                    updateComment={(comment) => {
+                        // A pending save or another tab can update the normal draft while this input holds an edit.
+                        if (isEditingInComposer) {
+                            return;
+                        }
+                        updateComment(comment);
+                    }}
                     commentRef={commentRef}
                     isCommentPendingSaved={isCommentSavePending}
                     isTransitioningToPreExistingReport={isTransitioningToPreExistingReport}

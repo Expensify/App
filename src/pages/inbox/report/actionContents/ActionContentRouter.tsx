@@ -121,7 +121,7 @@ type ActionContentRouterProps = {
     /** Should the comment have the appearance of being grouped with the previous comment? */
     displayAsGroup: boolean;
 
-    draftMessage: string | undefined;
+    isEditingInline: boolean;
     isWhisper: boolean;
 
     /** Whether the report action is hovered (or context menu / emoji picker active) */
@@ -163,7 +163,7 @@ function ActionContentRouter({
     iouReport,
     reportID,
     displayAsGroup,
-    draftMessage,
+    isEditingInline,
     isWhisper,
     hovered,
     isHidden,
@@ -639,7 +639,7 @@ function ActionContentRouter({
             reportID={reportID}
             originalReportID={originalReportID}
             displayAsGroup={displayAsGroup}
-            draftMessage={draftMessage}
+            isEditingInline={isEditingInline}
             isHidden={isHidden}
             updateHiddenState={updateHiddenState}
             isOnSearch={isOnSearch}
