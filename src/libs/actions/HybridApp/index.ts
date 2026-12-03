@@ -111,7 +111,11 @@ function closeReactNativeApp({shouldSetNVP, isTrackingGPS, shouldIgnoreTryNewDot
     }
 
     // OldDot is drawn by the same app, so frame drop measuring stops before its screens appear, and NewDot's runtime is torn down next.
-    suspendFrameDropMonitor();
+    try {
+        suspendFrameDropMonitor();
+    } catch {
+        // Telemetry must not block the handover to OldDot
+    }
 
     // eslint-disable-next-line no-restricted-properties
     HybridAppModule.closeReactNativeApp({shouldSetNVP});
