@@ -74,6 +74,25 @@ describe('WiseQuoteRequiredPayModal', () => {
         expect(mockConfirmWiseQuoteAndPay).toHaveBeenCalledWith(otherPayment);
     });
 
+    it('shows the quote again when a later payment is rejected for having none', async () => {
+        // Given a payment whose quote already opened, which cleared the signal
+        const payment = createMock<PayMoneyRequestFunctionParams>({iouReport: createMock<Report>({reportID: REPORT_ID})});
+        followPaymentWithoutWiseQuote(REPORT_ID, payment);
+        settlePaymentWithoutWiseQuote(REPORT_ID, true);
+        render(<WiseQuoteRequiredPayModal />);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED, {reportID: REPORT_ID});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin pays the same report again without a quote and the backend asks for one again
+        followPaymentWithoutWiseQuote(REPORT_ID, payment);
+        settlePaymentWithoutWiseQuote(REPORT_ID, true);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED, {reportID: REPORT_ID});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the quote opens again, since each signal is a new rejection even for the same report
+        expect(mockConfirmWiseQuoteAndPay).toHaveBeenCalledTimes(2);
+    });
+
     it('does nothing when the payment is not kept', async () => {
         // Given no payment kept for the report
         render(<WiseQuoteRequiredPayModal />);
