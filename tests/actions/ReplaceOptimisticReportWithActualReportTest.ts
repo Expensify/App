@@ -578,55 +578,16 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(parentChatReportActions?.['1']?.childReportID).toBe(preexistingReportID);
     });
 
-    it('should move the side panel to the preexisting thread when it shows the optimistic thread', async () => {
-        // Given the side panel showing an optimistic thread that Reply in thread created
-        const chatReportID = '9999';
-        const optimisticReportID = '1234';
-        const preexistingReportID = '5555';
-        await Onyx.set(ONYXKEYS.NVP_SIDE_PANEL, {open: true, reportID: optimisticReportID});
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {
-            reportID: optimisticReportID,
-            type: CONST.REPORT.TYPE.CHAT,
-            parentReportID: chatReportID,
-            parentReportActionID: '1',
-        });
-
-        // When OpenReport says the thread already exists under another ID
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {preexistingReportID});
-        await waitForBatchedUpdates();
-
-        // Then the side panel follows the preexisting thread instead of pointing at the removed report
-        const sidePanel = await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL);
-        expect(sidePanel?.reportID).toBe(preexistingReportID);
-        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeFalsy();
-    });
-
-    it('should leave the side panel alone when it shows another report', async () => {
-        // Given the side panel showing a report other than the optimistic one
-        const optimisticReportID = '1234';
-        await Onyx.set(ONYXKEYS.NVP_SIDE_PANEL, {open: true, reportID: '7777'});
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {reportID: optimisticReportID, type: CONST.REPORT.TYPE.CHAT});
-
-        // When OpenReport replaces the optimistic report
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {preexistingReportID: '5555'});
-        await waitForBatchedUpdates();
-
-        // Then the side panel keeps its report
-        const sidePanel = await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL);
-        expect(sidePanel?.reportID).toBe('7777');
-    });
-
-    it('should let the side panel composer hand over its live draft before moving to the preexisting thread', async () => {
-        // Given the side panel showing an optimistic thread while the main pane shows another report
+    it('should let a composer outside the main pane save its live draft before the optimistic report is removed', async () => {
+        // Given an optimistic thread open in Help while the main pane shows another report
         const optimisticReportID = '1234';
         const preexistingReportID = '5555';
         mockIsReady.mockReturnValue(true);
         mockGetActiveRoute.mockReturnValue('/r/7777');
         mockGetCurrentRoute.mockReturnValue({name: SCREENS.REPORT, params: {}});
-        await Onyx.set(ONYXKEYS.NVP_SIDE_PANEL, {open: true, reportID: optimisticReportID});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {reportID: optimisticReportID, type: CONST.REPORT.TYPE.CHAT});
 
-        // And the side panel composer listening, as it does while the user types there
+        // And the Help composer listening, as it does while it shows the report
         let capturedEventData: SwitchReportEventData | undefined;
         const subscription = DeviceEventEmitter.addListener(`switchToPreExistingReport_${optimisticReportID}`, (data: SwitchReportEventData) => {
             capturedEventData = data;
@@ -638,14 +599,14 @@ describe('replaceOptimisticReportWithActualReport', () => {
 
         // Then the composer is asked for its live text before anything is removed, because the saved draft can lag behind the typing
         expect(capturedEventData).toMatchObject({preexistingReportID, reportToCopyDraftTo: preexistingReportID});
-        expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.reportID).toBe(optimisticReportID);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeTruthy();
 
         // When the composer has saved its draft and runs the callback
         capturedEventData?.callback();
         await waitForBatchedUpdates();
 
-        // Then the side panel moves to the preexisting thread and the main pane stays where it was
-        expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.reportID).toBe(preexistingReportID);
+        // Then the optimistic report is removed and the main pane stays where it was
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeFalsy();
         expect(mockSetParams).not.toHaveBeenCalled();
         subscription.remove();
     });
@@ -1226,23 +1187,21 @@ describe('replaceOptimisticReportWithActualReport', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, existingReport);
         await waitForBatchedUpdates();
 
-        let capturedEventData: SwitchReportEventData | undefined;
-        const subscription = DeviceEventEmitter.addListener(`switchToPreExistingReport_${reportID}`, (data: SwitchReportEventData) => {
-            capturedEventData = data;
-        });
+        // And no composer showing the optimistic report
+        const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
 
         // When replaceOptimisticReportWithActualReport is called
         replaceOptimisticReportWithActualReport(optimisticReport, undefined, 1);
         await waitForBatchedUpdates();
 
         // Then the switchToPreExistingReport event should NOT be emitted
-        expect(capturedEventData).toBeUndefined();
+        expect(emitSpy).not.toHaveBeenCalledWith(`switchToPreExistingReport_${reportID}`, expect.anything());
 
         // But the optimistic report should still be cleared
         const deletedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
         expect(deletedReport).toBeFalsy();
 
-        subscription.remove();
+        emitSpy.mockRestore();
     });
 
     it('should call openReport when user is already on parent one expense report', async () => {
