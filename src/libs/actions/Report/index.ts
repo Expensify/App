@@ -8982,9 +8982,9 @@ function buildOptimisticChangePolicyData({
     // Queued deletions retain their report ID, but moving the report must not revive or count them.
     const activeReportTransactions = reportTransactions.filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
     const updatedReportTransactions = activeReportTransactions.map((transaction) => {
-        const {updatedTransaction, repricedTransaction, isFallback} = shouldMigrateDistanceRates
+        const {updatedTransaction, repricedTransaction, isFallback, isRepriced, commuterExclusionUpdate} = shouldMigrateDistanceRates
             ? getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, isExpenseReport: true, getCurrencySymbol, getCurrencyDecimals})
-            : {updatedTransaction: transaction, isFallback: false, repricedTransaction: undefined};
+            : {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
         hasFallbackDistanceRate ||= isFallback;
         hasRepricedTransaction ||= !!repricedTransaction;
         if (updatedTransaction !== transaction) {
@@ -8992,8 +8992,8 @@ function buildOptimisticChangePolicyData({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
                 value: {
-                    comment: {customUnit: {...updatedTransaction.comment?.customUnit, defaultP2PRate: null}},
-                    ...(isFallback
+                    comment: {customUnit: {...updatedTransaction.comment?.customUnit, ...commuterExclusionUpdate, defaultP2PRate: null}},
+                    ...(isRepriced
                         ? {
                               amount: updatedTransaction.amount,
                               modifiedAmount: updatedTransaction.modifiedAmount,
@@ -9018,6 +9018,10 @@ function buildOptimisticChangePolicyData({
                             defaultP2PRate: transaction.comment?.customUnit?.defaultP2PRate ?? null,
                             distanceUnit: transaction.comment?.customUnit?.distanceUnit ?? null,
                             quantity: transaction.comment?.customUnit?.quantity ?? null,
+                            commuterExclusion: transaction.comment?.customUnit?.commuterExclusion ?? null,
+                            reimbursableDistance: transaction.comment?.customUnit?.reimbursableDistance ?? null,
+                            commuterExclusionType: transaction.comment?.customUnit?.commuterExclusionType ?? null,
+                            commuterExclusionMethod: transaction.comment?.customUnit?.commuterExclusionMethod ?? null,
                         },
                     },
                     amount: transaction.amount,

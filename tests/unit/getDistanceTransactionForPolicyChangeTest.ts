@@ -243,4 +243,105 @@ describe('getDistanceTransactionForPolicyChange', () => {
         // Then the caller's storage sign is respected
         expect(result.updatedTransaction).toMatchObject({amount: 800, modifiedAmount: 800, taxAmount: 133});
     });
+
+    describe('commuter exclusion', () => {
+        function createExcludedParams(destinationCommuterExclusions?: ReturnType<typeof createPolicy>['commuterExclusions']) {
+            // A matching 50-cent rate keeps the price unless the exclusion changes the reimbursed distance
+            const params = createParams(50);
+            params.policy.commuterExclusions = destinationCommuterExclusions;
+            params.transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.DISTANCE_MAP;
+            params.transaction.amount = -400;
+            params.transaction.merchant = '8.00 mi @ $0.50 / mi';
+            params.transaction.comment = {
+                ...params.transaction.comment,
+                customUnit: {
+                    ...params.transaction.comment?.customUnit,
+                    commuterExclusion: 2,
+                    reimbursableDistance: 8,
+                    commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                },
+            };
+            return params;
+        }
+
+        it('clears the exclusion and pays the full distance when the destination excludes nothing', () => {
+            // Given a 10 mi expense with a 2 mi exclusion, moving to a policy with an equivalent rate and no exclusion
+            const params = createExcludedParams();
+
+            // When selecting the destination rate
+            const result = getDistanceTransactionForPolicyChange(params);
+
+            // Then the exclusion is removed, nulled for Onyx, and the full 10 mi is paid, as the server does
+            expect(result.isFallback).toBe(false);
+            expect(result.isRepriced).toBe(true);
+            expect(result.commuterExclusionUpdate).toEqual({commuterExclusion: null, reimbursableDistance: null, commuterExclusionMethod: null});
+            expect(result.updatedTransaction.comment?.customUnit?.commuterExclusion).toBeUndefined();
+            expect(result.updatedTransaction.comment?.customUnit?.reimbursableDistance).toBeUndefined();
+            expect(result.updatedTransaction).toMatchObject({amount: -500, modifiedAmount: -500, modifiedMerchant: '10.00 mi @ $0.50 / mi'});
+            expect(result.repricedTransaction).toBe(result.updatedTransaction);
+        });
+
+        it("applies the destination's fixed exclusion", () => {
+            // Given a 10 mi expense with a 2 mi exclusion, moving to a policy that excludes 3 mi of every trip
+            const params = createExcludedParams({
+                method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                fixedDistance: 3,
+                fixedDistanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            });
+
+            // When selecting the destination rate
+            const result = getDistanceTransactionForPolicyChange(params);
+
+            // Then the remaining 7 mi is priced
+            expect(result.isRepriced).toBe(true);
+            expect(result.updatedTransaction.comment?.customUnit).toMatchObject({commuterExclusion: 3, reimbursableDistance: 7});
+            expect(result.updatedTransaction).toMatchObject({amount: -350, modifiedAmount: -350});
+        });
+
+        it('keeps the price when the destination excludes the same distance', () => {
+            // Given a 10 mi expense with a 2 mi exclusion, moving to a policy that also excludes 2 mi
+            const params = createExcludedParams({
+                method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                fixedDistance: 2,
+                fixedDistanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            });
+
+            // When selecting the destination rate
+            const result = getDistanceTransactionForPolicyChange(params);
+
+            // Then the exclusion and price stay, as the server keeps the amount when the reimbursed distance is unchanged
+            expect(result.isRepriced).toBe(false);
+            expect(result.updatedTransaction.comment?.customUnit).toMatchObject({customUnitRateID: 'destinationRate', commuterExclusion: 2, reimbursableDistance: 8});
+            expect(result.updatedTransaction.modifiedAmount).toBeUndefined();
+        });
+
+        it('keeps the saved exclusion for a home and office destination', () => {
+            // Given a commuter-excluded expense moving to a policy that excludes commutes by home and office
+            const params = createExcludedParams({method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE});
+
+            // When selecting the destination rate
+            const result = getDistanceTransactionForPolicyChange(params);
+
+            // Then the saved exclusion stays until the server, which alone can match the trip to the home and office, responds
+            expect(result.commuterExclusionUpdate).toEqual({});
+            expect(result.isRepriced).toBe(false);
+            expect(result.updatedTransaction.comment?.customUnit).toMatchObject({commuterExclusion: 2, reimbursableDistance: 8});
+        });
+
+        it('updates the exclusion of an expense already on a rate the destination has', () => {
+            // Given a commuter-excluded expense whose rate the destination already has, moving to a policy without an exclusion
+            const params = createExcludedParams();
+            if (params.transaction.comment?.customUnit) {
+                params.transaction.comment.customUnit.customUnitRateID = 'destinationRate';
+            }
+
+            // When selecting the destination rate
+            const result = getDistanceTransactionForPolicyChange(params);
+
+            // Then the exclusion still follows the destination and the full distance is paid
+            expect(result.updatedTransaction).not.toBe(params.transaction);
+            expect(result.updatedTransaction.comment?.customUnit?.commuterExclusion).toBeUndefined();
+            expect(result.updatedTransaction.modifiedAmount).toBe(-500);
+        });
+    });
 });

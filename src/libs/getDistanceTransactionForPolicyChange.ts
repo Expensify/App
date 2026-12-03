@@ -7,6 +7,8 @@ import type {Policy, Rule, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import type {CommuterExclusionCustomUnitUpdate} from './DistanceRequestUtils';
+
 import DistanceRequestUtils from './DistanceRequestUtils';
 import {toLocaleDigit} from './LocaleDigitUtils';
 import {translateLocal} from './Localize';
@@ -37,7 +39,7 @@ type DistancePolicyChangeParams = {
 
 function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, getCurrencyDecimals, getCurrencySymbol, isExpenseReport}: DistancePolicyChangeParams) {
     if (!isDistanceRequest(transaction)) {
-        return {updatedTransaction: transaction, isFallback: false, repricedTransaction: undefined};
+        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
     }
     const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
     const currentRate =
@@ -46,9 +48,10 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
             : undefined;
     const selection = DistanceRequestUtils.getRateForPolicyChange({transaction, policy, currentRate});
     const selectedRate = selection?.rate;
-    if (!selectedRate?.customUnitRateID || selectedRate.customUnitRateID === currentRateID) {
-        return {updatedTransaction: transaction, isFallback: false, repricedTransaction: undefined};
+    if (!selectedRate?.customUnitRateID) {
+        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
     }
+    const isRateChanged = selectedRate.customUnitRateID !== currentRateID;
     const updatedTransaction: Transaction = {
         ...transaction,
         comment: {...transaction.comment, customUnit: {...transaction.comment?.customUnit, customUnitRateID: selectedRate.customUnitRateID, defaultP2PRate: undefined}},
@@ -56,18 +59,50 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
     // Legacy expenses without a stored unit must not have their quantity converted from an assumed unit.
     const existingDistanceUnit = transaction.comment?.customUnit?.distanceUnit;
     const newDistanceUnit = DistanceRequestUtils.getUpdatedDistanceUnit({transaction: updatedTransaction, policy});
-    if (updatedTransaction.comment?.customUnit) {
+    if (isRateChanged && updatedTransaction.comment?.customUnit) {
         updatedTransaction.comment.customUnit.distanceUnit = newDistanceUnit;
         if (existingDistanceUnit && newDistanceUnit !== existingDistanceUnit && !isOdometerDistanceRequest(transaction)) {
             const conversionFactor = existingDistanceUnit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES ? CONST.CUSTOM_UNITS.MILES_TO_KILOMETERS : CONST.CUSTOM_UNITS.KILOMETERS_TO_MILES;
             updatedTransaction.comment.customUnit.quantity = roundToTwoDecimalPlaces((transaction.comment?.customUnit?.quantity ?? 0) * conversionFactor);
         }
     }
+
+    // The destination's commuter exclusion replaces the one the expense has. Only the server can match a trip against
+    // the owner's home and office, so a policy that excludes commutes that way keeps the saved exclusion until it responds.
+    const isHomeAndOfficeDestination = policy.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE;
+    const commuterExclusionUpdate: CommuterExclusionCustomUnitUpdate = isHomeAndOfficeDestination
+        ? {}
+        : DistanceRequestUtils.getCommuterExclusionCustomUnitUpdate(updatedTransaction.comment?.customUnit, undefined, policy, transaction.iouRequestType);
+    const previousCustomUnit = transaction.comment?.customUnit;
+    const mergedCustomUnit = {...updatedTransaction.comment?.customUnit, ...commuterExclusionUpdate};
+    // Onyx needs null to remove a cleared field, but the transaction built here leaves it out
+    const updatedCustomUnit = {
+        ...mergedCustomUnit,
+        commuterExclusion: mergedCustomUnit.commuterExclusion ?? undefined,
+        reimbursableDistance: mergedCustomUnit.reimbursableDistance ?? undefined,
+        commuterExclusionType: mergedCustomUnit.commuterExclusionType ?? undefined,
+        commuterExclusionMethod: mergedCustomUnit.commuterExclusionMethod ?? undefined,
+    };
+    const isCommuterExclusionChanged =
+        updatedCustomUnit.commuterExclusion !== previousCustomUnit?.commuterExclusion ||
+        updatedCustomUnit.reimbursableDistance !== previousCustomUnit?.reimbursableDistance ||
+        updatedCustomUnit.commuterExclusionType !== previousCustomUnit?.commuterExclusionType ||
+        updatedCustomUnit.commuterExclusionMethod !== previousCustomUnit?.commuterExclusionMethod;
+    if (!isRateChanged && !isCommuterExclusionChanged) {
+        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+    }
+    updatedTransaction.comment = {...updatedTransaction.comment, customUnit: updatedCustomUnit};
+    const reimbursableDistance = updatedTransaction.comment?.customUnit?.reimbursableDistance;
+
     const isFallback = !selection?.isMatchingRate;
+    // A matching rate keeps the price unless the exclusion changes the distance the expense reimburses
+    const isRepriced = isFallback || reimbursableDistance !== previousCustomUnit?.reimbursableDistance;
     // Select the destination rate while waypoints load, but wait for their distance before calculating a price.
-    if (isFallback && !isFetchingWaypointsFromServer(transaction)) {
+    if (isRepriced && !isFetchingWaypointsFromServer(transaction)) {
         const {unit, rate} = selectedRate;
-        const distanceInMeters = getDistanceInMeters(updatedTransaction, unit);
+        // A commuter exclusion takes its distance out of what the expense reimburses
+        const distanceInMeters =
+            typeof reimbursableDistance === 'number' ? DistanceRequestUtils.convertToDistanceInMeters(reimbursableDistance, unit) : getDistanceInMeters(updatedTransaction, unit);
         const calculatedAmount = DistanceRequestUtils.getDistanceRequestAmount(distanceInMeters, unit, rate ?? 0);
         const updatedAmount = isExpenseReport ? -calculatedAmount : calculatedAmount;
         const updatedCurrency = selectedRate.currency ?? CONST.CURRENCY.USD;
@@ -94,15 +129,15 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
             updatedTransaction.taxAmount = isExpenseReport ? -taxAmount : taxAmount;
         }
     }
-    // A fallback with unchanged effective values gets a report message, but Auth posts no expense message.
+    // A repriced expense with unchanged effective values gets a report message, but Auth posts no expense message.
     const repricedTransaction =
-        isFallback &&
+        isRepriced &&
         (getAmount(updatedTransaction, true) !== getAmount(transaction, true) ||
             getMerchant(updatedTransaction) !== getMerchant(transaction) ||
             getCurrency(updatedTransaction) !== getCurrency(transaction))
             ? updatedTransaction
             : undefined;
-    return {updatedTransaction, isFallback, repricedTransaction};
+    return {updatedTransaction, isFallback, isRepriced, repricedTransaction, commuterExclusionUpdate};
 }
 
 export default getDistanceTransactionForPolicyChange;
