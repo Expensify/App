@@ -1718,10 +1718,13 @@ describe('getViolationsOnyxData', () => {
             expect(itemizedReceiptViolation?.data).toBeUndefined(); // Category-level violations don't have data
         });
 
-        it('should not add itemizedReceiptRequired violation when category is set to never', () => {
-            policy.maxExpenseAmountNoItemizedReceipt = 7500; // Policy requires itemized receipt over $75
-            policyCategories.Food.maxAmountNoItemizedReceipt = CONST.DISABLED_MAX_EXPENSE_VALUE; // Category set to "Never"
-            transaction.amount = -10000; // $100 expense - would trigger policy-level but category overrides
+        it('should add itemizedReceiptRequired violation from the policy when the category carries the waive sentinel', () => {
+            // Given a policy requiring an itemized receipt over $75 and a category carrying the waive sentinel
+            policy.maxExpenseAmountNoItemizedReceipt = 7500;
+            policyCategories.Food.maxAmountNoItemizedReceipt = CONST.DISABLED_MAX_EXPENSE_VALUE;
+
+            // When violations are calculated for a $100 expense with no receipt
+            transaction.amount = -10000;
             const result = ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled: false,
                 ownerLogin: undefined,
@@ -1734,8 +1737,10 @@ describe('getViolationsOnyxData', () => {
                 isInvoiceTransaction: false,
             });
             const violations = getTransactionViolationsFromResult(result);
+
+            // Then the policy requirement applies, because a category value no longer suppresses it
             const itemizedReceiptViolation = violations.find((v: TransactionViolation) => v.name === CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED);
-            expect(itemizedReceiptViolation).toBeUndefined(); // Category "Never" should override policy
+            expect(itemizedReceiptViolation).toBeDefined();
         });
 
         it('should use policy-level threshold when category is set to default', () => {
@@ -1758,16 +1763,16 @@ describe('getViolationsOnyxData', () => {
             expect(itemizedReceiptViolation).toBeDefined(); // Should follow policy threshold
         });
 
-        it('should add receiptRequired when itemizedReceiptRequired existed but category changed to never require itemized', () => {
-            // Given a transaction that previously had an itemizedReceiptRequired violation because the policy requires itemized receipts
-            policy.maxExpenseAmountNoReceipt = 100; // $1.00
-            policy.maxExpenseAmountNoItemizedReceipt = 100; // $1.00
-            policyCategories.Food.maxAmountNoReceipt = undefined;
-            policyCategories.Food.maxAmountNoItemizedReceipt = CONST.DISABLED_MAX_EXPENSE_VALUE;
-            transaction.amount = -300; // $3.00
-            const existingViolations: TransactionViolation[] = [{name: CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}];
+        it('should add receiptRequired from the policy when the category carries the receipt waive sentinel', () => {
+            // Given a policy requiring a receipt over $1.00 and a category carrying the receipt waive sentinel
+            policy.maxExpenseAmountNoReceipt = 100;
+            policy.maxExpenseAmountNoItemizedReceipt = undefined;
+            policyCategories.Food.maxAmountNoReceipt = CONST.DISABLED_MAX_EXPENSE_VALUE;
+            policyCategories.Food.maxAmountNoItemizedReceipt = undefined;
+            const existingViolations: TransactionViolation[] = [];
 
-            // When the category is changed to "never require itemized receipt"
+            // When violations are calculated for a $3.00 expense with no receipt
+            transaction.amount = -300;
             const result = ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled: false,
                 ownerLogin: undefined,
@@ -1781,7 +1786,7 @@ describe('getViolationsOnyxData', () => {
             });
             const violations = getTransactionViolationsFromResult(result);
 
-            // Then the itemized violation should be removed and replaced with receiptRequired because the policy still requires receipts
+            // Then the policy receipt requirement still applies, because the sentinel no longer waives it
             const itemizedViolation = violations.find((v: TransactionViolation) => v.name === CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED);
             const receiptViolation = violations.find((v: TransactionViolation) => v.name === CONST.VIOLATIONS.RECEIPT_REQUIRED);
             expect(itemizedViolation).toBeUndefined();
@@ -1847,16 +1852,16 @@ describe('getViolationsOnyxData', () => {
             expect(itemizedViolation).toBeDefined();
         });
 
-        it('should remove both violations when category is set to never for both receipt and itemized', () => {
-            // Given a transaction with an itemizedReceiptRequired violation from the policy
-            policy.maxExpenseAmountNoReceipt = 100; // $1.00
-            policy.maxExpenseAmountNoItemizedReceipt = 100; // $1.00
+        it('should keep the policy itemized requirement when both category waive sentinels are set', () => {
+            // Given a policy requiring both receipt types over $1.00 and a category carrying both waive sentinels
+            policy.maxExpenseAmountNoReceipt = 100;
+            policy.maxExpenseAmountNoItemizedReceipt = 100;
             policyCategories.Food.maxAmountNoReceipt = CONST.DISABLED_MAX_EXPENSE_VALUE;
             policyCategories.Food.maxAmountNoItemizedReceipt = CONST.DISABLED_MAX_EXPENSE_VALUE;
-            transaction.amount = -10000; // $100.00
             const existingViolations: TransactionViolation[] = [{name: CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}];
 
-            // When the category is set to "never" for both receipt types
+            // When violations are calculated for a $100.00 expense with no receipt
+            transaction.amount = -10000;
             const result = ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled: false,
                 ownerLogin: undefined,
@@ -1870,10 +1875,10 @@ describe('getViolationsOnyxData', () => {
             });
             const violations = getTransactionViolationsFromResult(result);
 
-            // Then no receipt violations should exist because category overrides take precedence over policy settings
+            // Then the itemized requirement applies and supersedes the receipt one, since neither sentinel waives anything
             const itemizedViolation = violations.find((v: TransactionViolation) => v.name === CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED);
             const receiptViolation = violations.find((v: TransactionViolation) => v.name === CONST.VIOLATIONS.RECEIPT_REQUIRED);
-            expect(itemizedViolation).toBeUndefined();
+            expect(itemizedViolation).toBeDefined();
             expect(receiptViolation).toBeUndefined();
         });
     });
