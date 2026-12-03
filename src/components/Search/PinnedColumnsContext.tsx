@@ -104,8 +104,8 @@ function usePinnedColumnSplit<Column>(
             basisParts.push(variables.searchTableColumnGap);
         }
         // On web a numeric `flex` expands to a zero basis, which discards a `width` declared beside it, so the cell starts from 0.
-        const zeroFlexBasis = flexValue > 0 ? 0 : width;
-        const basis = flexBasis !== undefined && flexBasis !== 'auto' ? flexBasis : zeroFlexBasis;
+        const fallbackBasis = flexValue > 0 ? 0 : width;
+        const basis = flexBasis !== undefined && flexBasis !== 'auto' ? flexBasis : fallbackBasis;
         basisParts.push(typeof basis === 'number' || typeof basis === 'string' ? basis : 0);
     }
     return {pinnedColumns, otherColumns, pinnedGroupFlexStyle: getPinnedGroupFlexStyle(basisParts, flexGrow, canShrink)};
