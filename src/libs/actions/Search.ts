@@ -150,6 +150,7 @@ import {prepareRejectMoneyRequestData, rejectMoneyRequest} from './IOU/RejectMon
 import {approveMoneyRequest} from './IOU/ReportWorkflow';
 import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
+import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
 
 type OnyxSearchResponse = {
     data: SearchResults['data'];
@@ -1701,6 +1702,7 @@ function search({
     };
     inFlightSearchRequests.set(dedupeKey, inFlightRequestState);
     notifySearchPageRequestListeners();
+    trackSearchSnapshotAccess([queryJSON.hash]);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_FILTERS>> = [...(onyxLoadingData.optimisticData ?? [])];
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_FILTERS>> = [...(onyxLoadingData.failureData ?? [])];
@@ -1784,6 +1786,8 @@ function search({
                 throw error;
             })
             .finally(() => {
+                // Both outcomes rewrite the snapshot, so it needs an access record even if it was evicted mid-flight
+                trackSearchSnapshotAccess([queryJSON.hash]);
                 releaseSearchSnapshot(jsonQuery);
                 inFlightSearchRequests.delete(dedupeKey);
                 notifySearchPageRequestListeners();

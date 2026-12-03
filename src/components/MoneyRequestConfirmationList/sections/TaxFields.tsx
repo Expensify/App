@@ -1,10 +1,10 @@
+import type {AmountEditingRef} from '@components/AmountEditingController';
+import AmountFormField from '@components/AmountFormField';
 import DropdownField from '@components/DropdownField';
 import DropdownFieldRow from '@components/DropdownFieldRow';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -65,7 +65,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     const {translate, preferredLocale} = useLocalize();
     const {convertToDisplayString, getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {isEditingSplitBill, isDiscardModalVisible, setEmptyTaxAmountTransactionID, fieldViewRefs} = useConfirmationFields();
-    const numberFormRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const taxAmountFieldRef = useRef<AmountEditingRef>(null);
 
     const taxSlice = useTransactionSelector(transactionID, taxSliceSelector);
     const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
@@ -123,14 +123,14 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
         // empty field) represents the same stored amount as the re-padded "5.00", so it must not be overwritten
         // while the user is typing. Only refresh the field when the stored tax amount genuinely differs (e.g. the
         // tax rate changed and the amount was recalculated externally).
-        const currentInput = numberFormRef.current?.getNumber();
+        const currentInput = taxAmountFieldRef.current?.getNumber();
         if (currentInput !== undefined) {
             const currentBackendAmount = toBackendTaxAmount(currentInput);
             if (currentBackendAmount === taxAmount) {
                 return;
             }
         }
-        numberFormRef.current?.updateNumber(taxAmountInput);
+        taxAmountFieldRef.current?.updateNumber(taxAmountInput);
         setEmptyTaxAmountTransactionID?.(undefined);
     }, [taxAmount, taxAmountInput, setEmptyTaxAmountTransactionID]);
 
@@ -243,23 +243,24 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
                     ref={fieldViewRefs?.taxAmount}
                     style={[styles.mh4, styles.mv2]}
                 >
-                    <NumberWithSymbolForm
-                        numberFormRef={numberFormRef}
+                    <AmountFormField
+                        ref={taxAmountFieldRef}
                         key={taxAmountInputKey}
-                        displayAsTextInput
-                        autoFocus={false}
                         value={taxAmountInput}
                         decimals={decimals}
-                        currency={effectiveCurrency}
-                        symbol={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
-                        label={translate('iou.taxAmount')}
                         errorText={taxAmountErrorText}
                         onInputChange={handleTaxAmountChange}
-                        shouldShowBigNumberPad={false}
-                        disabled={didConfirm}
-                        // The input reads `readOnly` over `disabled`, so the confirmed lock has to be repeated here.
-                        readOnly={didConfirm || isDiscardModalVisible}
-                    />
+                    >
+                        <AmountFormField.Input
+                            label={translate('iou.taxAmount')}
+                            accessibilityLabel={translate('iou.taxAmount')}
+                            prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
+                            submitBehavior="blurAndSubmit"
+                            disabled={didConfirm}
+                            // The input reads `readOnly` over `disabled`, so the confirmed lock has to be repeated here.
+                            readOnly={didConfirm || isDiscardModalVisible}
+                        />
+                    </AmountFormField>
                 </View>
             ) : (
                 readOnlyTaxAmountRow
