@@ -80,6 +80,8 @@ function useUnreadMarker({
     });
 
     const [unreadMarkerTime, setUnreadMarkerTime] = useState(reportLastReadTime);
+    // Messages up to this time were read by "Mark all as read", so they no longer get the offline "New" line.
+    const [markedAllAsReadUpToTime, setMarkedAllAsReadUpToTime] = useState('');
 
     useEffect(() => {
         if (isAnonymousUser) {
@@ -99,6 +101,7 @@ function useUnreadMarker({
                 return;
             }
             setUnreadMarkerTime((currentTime) => (readUpToTime > currentTime ? readUpToTime : currentTime));
+            setMarkedAllAsReadUpToTime(readUpToTime);
         });
 
         return () => {
@@ -123,7 +126,11 @@ function useUnreadMarker({
     const offlineScanStep = isReversed ? 1 : -1;
     for (let i = offlineScanStartIndex; i >= 0 && i < offlineBoundaryActions.length; i += offlineScanStep) {
         const message = offlineBoundaryActions.at(i);
-        if (message && wasMessageReceivedWhileOffline(message, isOffline, lastOfflineAt.current, lastOnlineAt.current, getLocalDateFromDatetime, currentUserAccountID)) {
+        if (
+            message &&
+            message.created > markedAllAsReadUpToTime &&
+            wasMessageReceivedWhileOffline(message, isOffline, lastOfflineAt.current, lastOnlineAt.current, getLocalDateFromDatetime, currentUserAccountID)
+        ) {
             earliestReceivedOfflineMessageIndex = i;
             break;
         }
