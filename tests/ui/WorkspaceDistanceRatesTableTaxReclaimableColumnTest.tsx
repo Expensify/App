@@ -468,9 +468,12 @@ describe('PolicyDistanceRatesPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the page delegates to the canonical action with the converted fraction and existing attributes
-        expect(updateDistanceTaxClaimableValue).toHaveBeenCalledWith(POLICY_ID, expect.objectContaining({customUnitID: CUSTOM_UNIT_ID}), [
-            {...rate, attributes: {...rate.attributes, taxClaimablePercentage: (2.3456 * 100) / 1000}},
-        ]);
+        expect(updateDistanceTaxClaimableValue).toHaveBeenCalledWith(
+            POLICY_ID,
+            expect.objectContaining({customUnitID: CUSTOM_UNIT_ID}),
+            [{...rate, attributes: {...rate.attributes, taxClaimablePercentage: (2.3456 * 100) / 1000}}],
+            {},
+        );
     });
 
     it.each(['10', '11'])('shows the inline error and rejects an invalid amount of %s', async (newAmount) => {

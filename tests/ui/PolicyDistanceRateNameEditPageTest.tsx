@@ -152,9 +152,12 @@ describe('PolicyDistanceRateNameEditPage', () => {
         await save();
 
         // Then the original suffix is appended back, so Onyx and the API still get the full raw name
-        expect(mockUpdatePolicyDistanceRateName).toHaveBeenCalledWith(policy.id, expect.objectContaining({customUnitID: CUSTOM_UNIT_ID}), [
-            expect.objectContaining({customUnitRateID: 'cars', name: 'Vans - From 9/1/26'}),
-        ]);
+        expect(mockUpdatePolicyDistanceRateName).toHaveBeenCalledWith(
+            policy.id,
+            expect.objectContaining({customUnitID: CUSTOM_UNIT_ID}),
+            [expect.objectContaining({customUnitRateID: 'cars', name: 'Vans - From 9/1/26'})],
+            {},
+        );
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -192,9 +195,12 @@ describe('PolicyDistanceRateNameEditPage', () => {
         await save();
 
         // Then the typed name is saved as is, with nothing appended
-        expect(mockUpdatePolicyDistanceRateName).toHaveBeenCalledWith(policy.id, expect.objectContaining({customUnitID: CUSTOM_UNIT_ID}), [
-            expect.objectContaining({customUnitRateID: 'summer', name: 'Winter'}),
-        ]);
+        expect(mockUpdatePolicyDistanceRateName).toHaveBeenCalledWith(
+            policy.id,
+            expect.objectContaining({customUnitID: CUSTOM_UNIT_ID}),
+            [expect.objectContaining({customUnitRateID: 'summer', name: 'Winter'})],
+            {},
+        );
 
         unmount();
         await waitForBatchedUpdatesWithAct();
