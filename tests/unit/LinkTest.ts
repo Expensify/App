@@ -114,7 +114,7 @@ const mockedReadExperienceCookie = jest.mocked(readExperienceCookie);
 const mockedMakeRequestWithSideEffects = jest.mocked(API.makeRequestWithSideEffects);
 
 const SHARED_PRODUCT_HOST_ORIGIN = 'https://expensify.com.dev';
-const realLocation = window.location;
+const realURL = window.location.href;
 
 /** Resolves the URL that the last Expensify Classic link was opened at */
 async function getOpenedClassicURL(): Promise<string | undefined> {
@@ -128,12 +128,12 @@ async function getOpenedClassicURL(): Promise<string | undefined> {
 
 /** Serves the page from the given origin, as the shared product host when isShared is true, without triggering a real navigation */
 function arrangePageOrigin(origin: string, isShared: boolean) {
-    Object.defineProperty(window, 'location', {value: {origin}, writable: true, configurable: true});
+    setDocumentURL(`${origin}/`);
     mockedIsSharedProductHost.mockReturnValue(isShared);
 }
 
 afterEach(() => {
-    Object.defineProperty(window, 'location', {value: realLocation, writable: true, configurable: true});
+    setDocumentURL(realURL);
     mockedIsSharedProductHost.mockReturnValue(false);
     mockedReadExperienceCookie.mockReturnValue(undefined);
     mockIsOffline = false;

@@ -6568,7 +6568,7 @@ describe('ReportUtils', () => {
         });
 
         it('should get the reportID from a link to the shared product host only when the app runs on it', () => {
-            const realLocation = window.location;
+            const realURL = window.location.href;
 
             // Given a report link on the shared product host
             const link = 'https://expensify.com.dev/r/75431276';
@@ -6578,11 +6578,11 @@ describe('ReportUtils', () => {
             expect(getReportIDFromLink(link)).toBe('');
 
             // When the app runs on that host
-            Object.defineProperty(window, 'location', {value: {origin: 'https://expensify.com.dev'}, writable: true, configurable: true});
+            setDocumentURL('https://expensify.com.dev/');
             const isSharedProductHostSpy = jest.spyOn(ExperienceCookie, 'isSharedProductHost').mockReturnValue(true);
             const reportID = getReportIDFromLink(link);
             isSharedProductHostSpy.mockRestore();
-            Object.defineProperty(window, 'location', {value: realLocation, writable: true, configurable: true});
+            setDocumentURL(realURL);
 
             // Then the link is a deep link of this app
             expect(reportID).toBe('75431276');
