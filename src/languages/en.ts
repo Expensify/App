@@ -3897,9 +3897,14 @@ const translations = {
         submitButton: 'Add workflow',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Choose workflow',
+        createNewWorkflow: 'Create new workflow',
         title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',
+        hiddenRoutesTitle: 'Some reports will be routed differently',
+        hiddenRoutesPrompt:
+            'This workflow was set up with approvers who send some reports to other approvers, depending on the report total. Saving it keeps only the approvers shown here, so every report will go through them.',
     },
     workflowsExpensesFromPage: {
         title: 'Expenses from',

@@ -1,5 +1,6 @@
 import type {SelectionListApprover} from '@components/ApproverSelectionList';
 import ApproverSelectionList from '@components/ApproverSelectionList';
+import Button from '@components/Button';
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -15,6 +16,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {
     clearApprovalWorkflowApprover,
     clearApprovalWorkflowApprovers,
+    selectMemberApprovalWorkflowDestination,
     removeApprovalWorkflowApprover,
     setApprovalWorkflowApprover,
     setApprovalWorkflowIsInitialFlow,
@@ -25,7 +27,14 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {getDefaultApprover, getMemberAccountIDsForWorkspace, isExpensifyTeam, shouldFilterExpensifyTeam, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
+import {
+    convertApprovalWorkflowRulesToWorkflows,
+    convertPolicyEmployeesToApprovalWorkflows,
+    getUnsafeLegacyMemberWorkflowFirstApprovers,
+    hasMemberApprovalWorkflowChanges,
+    isApprovalWorkflowLockedByIntegration,
+} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import MemberRightIcon from '@pages/workspace/MemberRightIcon';
@@ -37,9 +46,15 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Approver} from '@src/types/onyx/ApprovalWorkflow';
+import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
+import type Rule from '@src/types/onyx/Rule';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import {useNavigationState} from '@react-navigation/native';
 import React, {useState} from 'react';
+
+import ChooseMemberApprovalWorkflow from './ChooseMemberApprovalWorkflow';
 
 type WorkspaceWorkflowsApprovalsApproverPageProps = WithPolicyAndFullscreenLoadingProps &
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER | typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE>;
@@ -47,7 +62,7 @@ type WorkspaceWorkflowsApprovalsApproverPageProps = WithPolicyAndFullscreenLoadi
 function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsApproverPageProps) {
     const [personalDetails] = useAllPersonalDetails();
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, localeCompare} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const personalDetailsByEmail = usePersonalDetailsByEmail();
@@ -55,6 +70,12 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const approverIndex = Number(route.params.approverIndex) ?? 0;
+    const isMemberFirstApprover = !!approvalWorkflow?.memberWorkflow && approverIndex === 0;
+    const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
+        selector: (rules: OnyxCollection<Rule>) => (isMemberFirstApprover ? filterRulesForPolicy(rules, policy?.id) : undefined),
+    });
+    const [selectedEmail, setSelectedEmail] = useState<string>();
+    const [choosingApprover, setChoosingApprover] = useState<Approver>();
     const rhpRoutes = useNavigationState((state) => state.routes);
     const defaultApprover = getDefaultApprover(policy);
     const firstApprover = approvalWorkflow?.originalApprovers?.[0]?.email ?? '';
@@ -63,11 +84,22 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     // while this screen is still mounted during the dismiss animation.
     const [removingApprover, setRemovingApprover] = useState<Approver>();
 
+    // Keep workflow derivation after the hooks so the compiler can cache the approver list below.
+    const getMemberApprovalWorkflows = () => {
+        if (!isMemberFirstApprover) {
+            return [];
+        }
+        const params = {policy, personalDetails: personalDetails ?? {}, localeCompare, currentUserLogin, rules: getApprovalWorkflowRulesForPolicy(rulesCollection, policy?.id)};
+        return (shouldUseApprovalWorkflowRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params)).approvalWorkflows;
+    };
+    const approvalWorkflows = getMemberApprovalWorkflows();
+
     const isChangeApproverRoute = route.name === SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE;
     const isInitialCreationFlow = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && approvalWorkflow?.isInitialFlow;
     const currentApprover = approvalWorkflow?.approvers[approverIndex];
     const visibleSelectedApprover = removingApprover ?? currentApprover;
-    const visibleSelectedApproverEmail = visibleSelectedApprover?.email;
+    const visibleSelectedApproverEmail = isMemberFirstApprover ? (selectedEmail ?? visibleSelectedApprover?.email) : visibleSelectedApprover?.email;
+    const matchingWorkflows = approvalWorkflows.filter((workflow) => workflow.approvers.at(0)?.email === (choosingApprover?.email ?? visibleSelectedApproverEmail));
 
     // An approver who left the workspace isn't on employeeList, so they get their own selected row the admin can tap
     // to remove them. It only exists while they hold this slot, so once removed or replaced they can't be picked again.
@@ -80,12 +112,22 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
 
     const shouldShowNotFoundView = isApprovalWorkflowLockedByIntegration(policy) || shouldHideDynamicExternalWorkflowPeople(policy);
     const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
+    const unsafeLegacyFirstApprovers =
+        isMemberFirstApprover && !shouldUseApprovalWorkflowRules
+            ? getUnsafeLegacyMemberWorkflowFirstApprovers(policy, approvalWorkflow.memberWorkflow?.member.email ?? '')
+            : new Set<string>();
+    // Joining an existing destination loads its full chain instead of clearing onward routing.
+    if (unsafeLegacyFirstApprovers.size > 0) {
+        for (const workflow of approvalWorkflows) {
+            unsafeLegacyFirstApprovers.delete(workflow.approvers.at(0)?.email ?? '');
+        }
+    }
 
     let allApprovers: SelectionListApprover[];
     if (!employeeList) {
         allApprovers = [];
     } else {
-        const membersEmail = approvalWorkflow?.members?.map((member) => member.email);
+        const membersEmail = isMemberFirstApprover ? [approvalWorkflow?.memberWorkflow?.member.email] : approvalWorkflow?.members?.map((member) => member.email);
         const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(employeeList, employeePersonalDetails);
         const approvers = Object.values(employeeList)
             .map((employee): SelectionListApprover | null => {
@@ -94,6 +136,9 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
                     return null;
                 }
                 if (employee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+                    return null;
+                }
+                if (unsafeLegacyFirstApprovers.has(email)) {
                     return null;
                 }
                 if (shouldFilterOutExpensifyTeam && isExpensifyTeam(email) && visibleSelectedApproverEmail !== email) {
@@ -105,13 +150,13 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
 
                 // Do not allow the same email to be added twice
                 const isEmailAlreadyInApprovers = approversFromWorkflow?.some((approver, index) => approver?.email === email && index !== approverIndex);
-                if (isEmailAlreadyInApprovers && visibleSelectedApproverEmail !== email) {
+                if (!isMemberFirstApprover && isEmailAlreadyInApprovers && visibleSelectedApproverEmail !== email) {
                     return null;
                 }
 
                 // On employeeList a workflow is identified by its first approver, and everyone who submits to the default
                 // approver is in the default workflow, so no other workflow can start with them. Rules store each workflow separately.
-                if (!shouldUseApprovalWorkflowRules && !isDefault && approverIndex === 0 && defaultApprover === email) {
+                if (!isMemberFirstApprover && !shouldUseApprovalWorkflowRules && !isDefault && approverIndex === 0 && defaultApprover === email) {
                     return null;
                 }
                 const accountID = Number(policyMemberEmailsToAccountIDs[email] ?? '');
@@ -149,7 +194,7 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
                 text: nonMemberApprover.displayName,
                 alternateText: nonMemberApprover.email,
                 keyForList: nonMemberApprover.email,
-                isSelected: true,
+                isSelected: visibleSelectedApproverEmail === nonMemberApprover.email,
                 login: nonMemberApprover.email,
                 value: nonMemberApprover.email,
                 icons: [
@@ -169,7 +214,12 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
 
     const goBack = () => {
         let backToRoute;
-        if (isInitialCreationFlow) {
+        if (approvalWorkflow?.memberWorkflow) {
+            backToRoute =
+                rhpRoutes.length > 1
+                    ? undefined
+                    : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(route.params.policyID, firstApprover, undefined, approvalWorkflow.memberWorkflow.member.email);
+        } else if (isInitialCreationFlow) {
             backToRoute = createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path, ROUTES.WORKSPACE_WORKFLOWS.getRoute(route.params.policyID));
             clearApprovalWorkflowApprovers();
         } else if (approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT) {
@@ -187,6 +237,10 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
 
     const toggleApprover = (approvers: SelectionListApprover[]) => {
         const approver = approvers.at(0);
+        if (isMemberFirstApprover) {
+            setSelectedEmail(addSMSDomainIfPhoneNumber(approver?.login ?? ''));
+            return;
+        }
         const isRemovingApprover = approvers.length === 0;
 
         if (isRemovingApprover) {
@@ -202,7 +256,12 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
             if (isChangeApproverRoute) {
                 const workflowRoute =
                     approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT
-                        ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(route.params.policyID, firstApprover, approvalWorkflow?.memberEmail)
+                        ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(
+                              route.params.policyID,
+                              firstApprover,
+                              approvalWorkflow?.memberEmail,
+                              approvalWorkflow?.memberWorkflow?.member.email,
+                          )
                         : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(route.params.policyID);
                 // Don't compare params — see goBack above.
                 Navigation.goBack(workflowRoute, {compareParams: false});
@@ -256,6 +315,48 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
         Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(route.params.policyID, approverIndex, true));
     };
 
+    const selectDestination = (approver: Approver, destination?: ApprovalWorkflow) => {
+        if (!approvalWorkflow) {
+            return;
+        }
+        const context = approvalWorkflow.memberWorkflow;
+        // Compare the chosen persisted destination, not the edited draft, so returning to it preserves pending edits.
+        const isSameDestination = destination
+            ? !hasMemberApprovalWorkflowChanges({...approvalWorkflow, members: destination.members, approvers: destination.approvers, isDefault: destination.isDefault})
+            : !context?.destination;
+        if (context?.isConfirmed && approver.email === currentApprover?.email && isSameDestination) {
+            goBack();
+            return;
+        }
+        selectMemberApprovalWorkflowDestination(approvalWorkflow, approver, destination);
+        goBack();
+    };
+
+    const selectedMemberApprover = isMemberFirstApprover ? allApprovers.find((approver) => approver.login === visibleSelectedApproverEmail) : undefined;
+    const selectedMemberEmployee = visibleSelectedApproverEmail ? employeeList?.[visibleSelectedApproverEmail] : undefined;
+    const canConfirmMemberApprover =
+        !!visibleSelectedApproverEmail &&
+        !!selectedMemberApprover &&
+        !!selectedMemberEmployee &&
+        selectedMemberEmployee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+        !unsafeLegacyFirstApprovers.has(visibleSelectedApproverEmail);
+
+    const confirmMemberApprover = () => {
+        if (!canConfirmMemberApprover) {
+            return;
+        }
+        const approver: Approver = {
+            email: visibleSelectedApproverEmail,
+            displayName: selectedMemberApprover.text ?? visibleSelectedApproverEmail,
+            avatar: personalDetailsByEmail?.[visibleSelectedApproverEmail]?.avatar,
+        };
+        if (shouldUseApprovalWorkflowRules && matchingWorkflows.length > 1) {
+            setChoosingApprover(approver);
+            return;
+        }
+        selectDestination(approver, matchingWorkflows.at(0));
+    };
+
     const isAddingAdditionalApprover = approverIndex > 0 && !isChangeApproverRoute;
     let title = translate('workflowsApproverPage.title');
     if (approverIndex === 0) {
@@ -278,22 +379,46 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
             policyFeature={CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
         >
-            <ApproverSelectionList
-                testID="WorkspaceWorkflowsApprovalsApproverPage"
-                headerTitle={isAddingAdditionalApprover ? translate('workflowsCreateApprovalsPage.additionalApprover') : translate('workflowsPage.approver')}
-                subtitle={subtitle}
-                isLoadingReportData={isLoadingReportData}
-                policy={policy}
-                shouldShowNotFoundView={shouldShowNotFoundView}
-                shouldShowNotFoundViewLink
-                allApprovers={allApprovers}
-                onBackButtonPress={goBack}
-                shouldShowListEmptyContent={shouldShowListEmptyContent}
-                listEmptyContentSubtitle={translate('workflowsPage.emptyContent.approverSubtitle')}
-                allowMultipleSelection={false}
-                onSelectApprover={toggleApprover}
-                shouldRequirePolicyAdmin={false}
-            />
+            {choosingApprover ? (
+                <ChooseMemberApprovalWorkflow
+                    matches={matchingWorkflows}
+                    currency={policy?.outputCurrency}
+                    onSelect={(workflow) => selectDestination(choosingApprover, workflow)}
+                    onBack={() => setChoosingApprover(undefined)}
+                />
+            ) : (
+                <ApproverSelectionList
+                    testID="WorkspaceWorkflowsApprovalsApproverPage"
+                    headerTitle={isAddingAdditionalApprover ? translate('workflowsCreateApprovalsPage.additionalApprover') : translate('workflowsPage.approver')}
+                    subtitle={subtitle}
+                    isLoadingReportData={isLoadingReportData}
+                    policy={policy}
+                    shouldShowNotFoundView={shouldShowNotFoundView}
+                    shouldShowNotFoundViewLink
+                    allApprovers={allApprovers}
+                    onBackButtonPress={goBack}
+                    shouldShowListEmptyContent={shouldShowListEmptyContent}
+                    listEmptyContentSubtitle={translate('workflowsPage.emptyContent.approverSubtitle')}
+                    allowMultipleSelection={false}
+                    onSelectApprover={toggleApprover}
+                    shouldRequirePolicyAdmin={false}
+                >
+                    {isMemberFirstApprover && (
+                        <Button
+                            variant={CONST.BUTTON_VARIANT.SUCCESS}
+                            size={CONST.BUTTON_SIZE.LARGE}
+                            style={styles.w100}
+                            isDisabled={!canConfirmMemberApprover}
+                            shouldShowLoadingImmediatelyOnPress={false}
+                            onPress={confirmMemberApprover}
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_APPROVER_CONFIRM}
+                        >
+                            <Button.KeyboardShortcut />
+                            <Button.Text>{translate('common.confirm')}</Button.Text>
+                        </Button>
+                    )}
+                </ApproverSelectionList>
+            )}
         </AccessOrNotFoundWrapper>
     );
 }

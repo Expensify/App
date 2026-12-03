@@ -3727,9 +3727,14 @@ ${amount} voor ${merchant} - ${date}`,
         submitButton: 'Workflow toevoegen',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Workflow kiezen',
+        createNewWorkflow: 'Nieuwe workflow maken',
         title: 'Goedkeuringsworkflow bewerken',
         deleteTitle: 'Goedkeuringsworkflow verwijderen',
         deletePrompt: 'Weet je zeker dat je deze goedkeuringsworkflow wilt verwijderen? Alle leden zullen daarna de standaardworkflow volgen.',
+        hiddenRoutesTitle: 'Sommige rapporten worden anders doorgestuurd',
+        hiddenRoutesPrompt:
+            'Deze workflow is ingesteld met fiatteurs die sommige rapporten, afhankelijk van het rapporttotaal, naar andere fiatteurs sturen. Bij opslaan blijven alleen de hier getoonde fiatteurs over, dus elk rapport gaat langs hen.',
     },
     workflowsExpensesFromPage: {
         title: 'Uitgaven vanaf',

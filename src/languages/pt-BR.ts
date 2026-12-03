@@ -3728,9 +3728,14 @@ ${amount} para ${merchant} - ${date}`,
         submitButton: 'Adicionar fluxo de trabalho',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Escolher fluxo de trabalho',
+        createNewWorkflow: 'Criar novo fluxo de trabalho',
         title: 'Editar fluxo de aprovação',
         deleteTitle: 'Excluir fluxo de aprovação',
         deletePrompt: 'Tem certeza de que deseja excluir este fluxo de aprovação? Todos os membros passarão a seguir o fluxo padrão.',
+        hiddenRoutesTitle: 'Alguns relatórios serão encaminhados de outra forma',
+        hiddenRoutesPrompt:
+            'Este fluxo de trabalho foi configurado com aprovadores que enviam alguns relatórios para outros aprovadores, dependendo do total do relatório. Ao salvar, só ficam os aprovadores mostrados aqui, então todos os relatórios passarão por eles.',
     },
     workflowsExpensesFromPage: {
         title: 'Despesas de',

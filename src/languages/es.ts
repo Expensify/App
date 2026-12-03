@@ -3705,9 +3705,14 @@ ${amount} para ${merchant} - ${date}`,
         submitButton: 'Añadir flujo de trabajo',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Elegir flujo de trabajo',
+        createNewWorkflow: 'Crear nuevo flujo de trabajo',
         title: 'Edicion flujo de aprobación',
         deleteTitle: 'Eliminar flujo de trabajo de aprobación',
         deletePrompt: '¿Estás seguro de que quieres eliminar este flujo de trabajo de aprobación? Todos los miembros pasarán a usar el flujo de trabajo predeterminado.',
+        hiddenRoutesTitle: 'Algunos informes se enviarán de otra forma',
+        hiddenRoutesPrompt:
+            'Este flujo de trabajo se configuró con aprobadores que envían algunos informes a otros aprobadores según el total del informe. Al guardarlo, solo se mantienen los aprobadores que se muestran aquí, así que todos los informes pasarán por ellos.',
     },
     workflowsExpensesFromPage: {
         title: 'Gastos de',

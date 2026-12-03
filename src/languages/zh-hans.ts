@@ -3589,9 +3589,13 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         submitButton: '添加工作流',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: '选择工作流程',
+        createNewWorkflow: '创建新工作流程',
         title: '编辑审批流程',
         deleteTitle: '删除审批流程',
         deletePrompt: '确定要删除此审批流程吗？所有成员之后都将遵循默认流程。',
+        hiddenRoutesTitle: '部分报表的审批路径将会改变',
+        hiddenRoutesPrompt: '此工作流的部分审批人会根据报表总额将一些报表发送给其他审批人。保存后只保留此处显示的审批人，所有报表都将经过他们审批。',
     },
     workflowsExpensesFromPage: {
         title: '支出起始于',

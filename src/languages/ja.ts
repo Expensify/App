@@ -3685,9 +3685,14 @@ ${date} の ${merchant} への ${amount}`,
         submitButton: 'ワークフローを追加',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'ワークフローを選択',
+        createNewWorkflow: '新しいワークフローを作成',
         title: '承認ワークフローを編集',
         deleteTitle: '承認ワークフローを削除',
         deletePrompt: 'この承認ワークフローを削除してもよろしいですか？すべてのメンバーは以後、デフォルトのワークフローに従うようになります。',
+        hiddenRoutesTitle: '一部のレポートの承認ルートが変わります',
+        hiddenRoutesPrompt:
+            'このワークフローは、レポート合計に応じて一部のレポートを別の承認者に送る承認者で設定されています。保存すると、ここに表示されている承認者のみが残り、すべてのレポートがその承認者を経由します。',
     },
     workflowsExpensesFromPage: {
         title: '経費（開始日）',
