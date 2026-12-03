@@ -112,6 +112,10 @@ jest.mock('@libs/ReportUtils', () => {
             };
         }),
         getPolicyExpenseChat: jest.fn().mockImplementation(() => ({reportID: MOCKED_POLICY_EXPENSE_CHAT_REPORT_ID, hasOutstandingChildRequest: false})),
+        // createPolicyExpenseChats looks chats up through this index, so every owner gets the same mocked chat as getPolicyExpenseChat
+        getPolicyExpenseChatsByOwnerAccountID: jest.fn().mockImplementation(() => ({
+            get: () => ({reportID: MOCKED_POLICY_EXPENSE_CHAT_REPORT_ID, hasOutstandingChildRequest: false}),
+        })),
     };
 });
 /* eslint-enable @typescript-eslint/no-unsafe-assignment */
