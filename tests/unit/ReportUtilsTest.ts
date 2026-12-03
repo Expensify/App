@@ -260,8 +260,6 @@ import {
     parseMovedTransactionReportIDs,
     parseReportRouteParams,
     prepareOnboardingOnyxData,
-    pushTransactionAutoSelectionsOnyxData,
-    pushTransactionViolationsOnyxData,
     reasonForReportToBeInOptionList,
     replaceLocalAttachmentReferences,
     restoreAttachmentAnchorAttributes,
@@ -292,6 +290,7 @@ import {
 import {buildTransactionsByReportID} from '@libs/TodosUtils';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
 import {generateAccountID} from '@libs/UserUtils';
+import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import type {ThemeColors} from '@styles/theme/types';
