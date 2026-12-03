@@ -99,6 +99,9 @@ jest.mock('@react-navigation/stack', () => ({
         forScaleFromCenterAndroid: jest.fn(),
         forNoAnimation: jest.fn(),
     },
+    TransitionSpecs: {
+        TransitionIOSSpec: {},
+    },
 }));
 
 // Mock createPlatformStackNavigator
