@@ -1,3 +1,4 @@
+import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import Checkbox from '@components/Checkbox';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
@@ -47,6 +48,7 @@ function WorkspaceDuplicateSelectFeaturesForm({policyID}: WorkspaceDuplicateForm
     const localCurrency = currentUserPersonalDetails.localCurrencyCode ?? CONST.CURRENCY.USD;
     const {
         listItems: featuresToCopy,
+        areRulesLoading,
         effectiveSelectedFeatures: effectiveSelectedItems,
         selectableFeatures,
         confirmWorkflowsWithoutMembers,
@@ -145,12 +147,28 @@ function WorkspaceDuplicateSelectFeaturesForm({policyID}: WorkspaceDuplicateForm
         isDisabled: requiresTravelTermsConsent && !hasAcceptedTravelTerms,
     };
 
+    const header = (
+        <HeaderWithBackButton
+            onBackButtonPress={policyID ? () => Navigation.goBack(ROUTES.WORKSPACE_DUPLICATE.getRoute(policyID)) : undefined}
+            title={translate('workspace.common.duplicateWorkspace')}
+        />
+    );
+
+    // Wait for Merchant rules before the user can change the default selection.
+    if (areRulesLoading) {
+        return (
+            <>
+                {header}
+                <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
+                    <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+                </View>
+            </>
+        );
+    }
+
     return (
         <>
-            <HeaderWithBackButton
-                onBackButtonPress={policyID ? () => Navigation.goBack(ROUTES.WORKSPACE_DUPLICATE.getRoute(policyID)) : undefined}
-                title={translate('workspace.common.duplicateWorkspace')}
-            />
+            {header}
             <>
                 <View style={[styles.ph5, styles.pv3]}>
                     <Text style={[styles.textHeadline]}>{translate('workspace.copyPolicySettings.selectSettings.title')}</Text>

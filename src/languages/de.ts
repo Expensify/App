@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Bitte fülle das obige Formular aus, um fortzufahren',
             pleaseSelectOne: 'Bitte wähle oben eine Option aus',
             invalidRateError: 'Bitte einen gültigen Satz eingeben',
-            lowRateError: 'Der Satz muss größer als 0 sein',
+            lowRateError: 'Der Satz darf nicht negativ sein',
             email: 'Bitte gib eine gültige E-Mail-Adresse ein',
             login: 'Beim Anmelden ist ein Fehler aufgetreten. Bitte versuche es erneut.',
         },
@@ -1174,6 +1174,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Prüfen Sie 1 Domain-Admin-Anfrage',
                 other: `Prüfen Sie ${count} Domain-Admin-Anfragen`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '1 Kontozusammenführungsanfrage genehmigen',
+                other: `${count} Kontozusammenführungsanfragen genehmigen`,
+            }),
             reportSubmitted: 'Bericht eingereicht',
             reportApproved: 'Bericht genehmigt',
             reportPaid: 'Bericht bezahlt',
@@ -1420,14 +1424,20 @@ const translations: TranslationDeepObject<typeof en> = {
         singleFieldMultipleColumns: (fieldName: string) => `Ups! Du hast ein einzelnes Feld („${fieldName}“) mehreren Spalten zugeordnet. Bitte überprüfe dies und versuche es erneut.`,
         emptyMappedField: (fieldName: string) => `Ups! Das Feld („${fieldName}“) enthält einen oder mehrere leere Werte. Bitte überprüfe es und versuche es erneut.`,
         invalidApprovalLimit: 'Genehmigungslimits müssen gültige Beträge in der Währung des Arbeitsbereichs sein.',
+        invalidOverAmount: 'Überschreitungsbeträge müssen gültige Beträge in der Währung des Arbeitsbereichs sein.',
         approverColumn: (position: number) => `Genehmigende Person ${position}`,
-        approverLimitColumn: (position: number) => `Genehmigerlimit für Position ${position}`,
-        approverOverLimitApproverColumn: (position: number) => `Freigeber: Genehmigende Person über Limit (${position})`,
+        approverApprovalTypeColumn: (position: number) => `Genehmigertyp für Genehmigende(n) ${position}`,
+        approverLimitColumn: (position: number) => `Genehmigende:r ${position} über Betrag`,
         approversOutOfOrder: (rowNumber: number) =>
             `Ups! In Zeile ${rowNumber} fehlt eine approvierende Person. Bitte listen Sie die Genehmigenden der Reihe nach auf, beginnend mit Genehmiger 1, und versuchen Sie es erneut.`,
         approverRepeated: (rowNumber: number) => `Ups! In Zeile ${rowNumber} ist derselbe Genehmiger mehr als einmal aufgeführt. Bitte prüfen Sie dies und versuchen Sie es erneut.`,
-        approvalLimitIncomplete: (rowNumber: number) =>
-            `Ups! Zeile ${rowNumber} hat eine Genehmigungsgrenze ohne Genehmigenden für Überschreitungen oder einen Genehmigenden für Überschreitungen ohne Genehmigungsgrenze. Bitte überprüfen Sie dies und versuchen Sie es erneut.`,
+        invalidApprovalType: (rowNumber: number) =>
+            `Ups! Zeile ${rowNumber} hat einen Genehmigungstyp, der nicht „Always“ oder „Over limit“ ist. Bitte prüfen Sie dies und versuchen Sie es erneut.`,
+        firstApproverOverLimit: (rowNumber: number) =>
+            `Ups! Zeile ${rowNumber} setzt Genehmiger 1 auf „Over limit“, aber jeder Bericht geht an Genehmiger 1. Bitte überprüfen Sie dies und versuchen Sie es erneut.`,
+        approvalLimitMismatch: `Der Genehmigungstyp und der Betrag für Genehmigungen über diesem Wert passen für diese Genehmigenden nicht zusammen. Genehmigende vom Typ „Over limit“ benötigen einen Betrag für Genehmigungen über diesem Wert, und Genehmigende vom Typ „Always“ dürfen keinen solchen Betrag haben. Bitte korrigieren Sie dies und versuchen Sie es erneut. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Weitere Informationen</a>.`,
+        decreasingApprovalLimits: (rowNumber: number) =>
+            `Hoppla! Zeile ${rowNumber} hat eine(n) „Over limit“-Genehmiger:in mit einem niedrigeren Überbetrag als der/die „Over limit“-Genehmiger:in direkt davor. Bitte prüfen Sie die Angaben und versuchen Sie es erneut.`,
         fieldValueTooLong: (fieldName: string, limit: number) =>
             `Ups! Das Feld („${fieldName}“) enthält einen oder mehrere Werte mit mehr als ${limit} Zeichen. Bitte überprüfe es und versuche es erneut.`,
         importSuccessfulTitle: 'Import erfolgreich',
@@ -1995,13 +2005,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: 'Zahlungsbetrag bestätigen',
         wisePaymentSummary: {
             confirmPayment: 'Zahlung bestätigen',
-            reportTotal: 'Berichtssumme',
             employeeWillReceive: 'Mitarbeiter erhält',
             companyWillPay: 'Unternehmen zahlt',
             totalFees: 'Gesamtgebühren',
             fxRate: 'Wechselkurs',
             paymentDetails: 'Zahlungsdetails',
-            debitedAmount: 'Abgebuchter Betrag',
             employeeReceived: 'Mitarbeiter erhielt',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Der Empfänger erhält möglicherweise weniger aufgrund von Gebühren seiner Bank und ausländischen Steuern. Mit Klick auf ${buttonText} akzeptiere ich die <a href="${CONST.WISE.TERMS_URL}">Nutzungsbedingungen</a> und die <a href="${CONST.WISE.PRIVACY_URL}">Datenschutzrichtlinie</a> von Wise.</muted-text-micro>`,
@@ -2016,6 +2024,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 Bericht',
                 other: `${count} Berichte`,
             }),
+            downloadReceipt: 'Beleg herunterladen',
+            paymentServicesProvidedByWise: 'Zahlungsdienste bereitgestellt von Wise',
+            companyPaid: 'Vom Unternehmen bezahlt',
         },
         confirmPayAmount: 'Bezahle, was nicht zurückgestellt ist, oder bezahle den gesamten Bericht.',
         confirmPayAllHoldAmount: () => ({
@@ -7305,8 +7316,8 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 flipAmountSign: 'Betragsvorzeichen umkehren',
                 importButton: 'Transaktionen importieren',
             },
-            deletedCard: 'Gelöschte Karte',
             assignNewCards: {title: 'Neue Karten zuweisen', description: 'Holen Sie die neuesten Karten zum Zuweisen von Ihrer Bank'},
+            unavailableCard: 'Karte nicht verfügbar',
         },
         expensifyCard: {
             issueAndManageCards: 'Geben Sie Expensify Karten aus und verwalten Sie sie',
@@ -8318,6 +8329,8 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8564,6 +8577,14 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Anbieter werden synchronisiert';
                         case 'odooSyncConnection':
                             return 'Verbindung zu Odoo wird initialisiert';
+                        case 'countSyncTitle':
+                            return 'COUNT-Daten werden synchronisiert';
+                        case 'countSyncConnection':
+                            return 'Verbindung zu COUNT wird initialisiert';
+                        case 'countSyncImportData':
+                            return 'Daten werden geladen';
+                        case 'countSyncPayments':
+                            return 'Synchronisiere Lieferantenzahlungen';
                         case 'campfireSyncImportData':
                             return 'Daten werden geladen';
                         case 'campfireSyncPayments':
@@ -8638,6 +8659,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 '<muted-text-label>Die fortlaufende Abstimmung wird pro Kartenfeed konfiguriert. Wählen Sie einen Feed aus, um zu ändern, welchen Sie konfigurieren.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung läuft am ${date} ab.`,
             qboConnectionExpired: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung ist am ${date} abgelaufen.`,
             netSuiteOAuthMigrationRequired: 'Aktualisieren Sie Ihre NetSuite-Verbindung bis Februar 2027 auf OAuth 2.0.',
@@ -9562,6 +9584,13 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                 amountMatchTypeEqualTo: 'Gleich',
                 amountMatchTypeGreaterThan: 'Größer als',
                 amountMatchTypeLessThan: 'Weniger als',
+                cardClearsAmountTitle: 'Standardbetrag entfernen?',
+                cardClearsAmountPrompt: 'Kartenausgaben haben bereits einen Betrag. Wenn Sie eine Karte auswählen, wird der Standardbetrag aus dieser Regel entfernt.',
+                removeAmount: 'Betrag entfernen',
+                amountClearsCardTitle: 'Kartenbedingung entfernen?',
+                amountClearsCardPrompt: 'Kartenausgaben haben bereits einen Betrag. Wenn Sie einen Betrag festlegen, wird die Kartenbedingung aus dieser Regel entfernt.',
+                removeCard: 'Karte entfernen',
+                savingClearsAmountPrompt: 'Kartenausgaben haben bereits einen Betrag. Wenn Sie diese Regel speichern, wird der Standardbetrag daraus entfernt.',
             },
             categoryRules: {
                 title: 'Kategorienregeln',
@@ -10326,6 +10355,15 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             odooURL: 'Odoo-URL',
             odooURLHint: 'Zum Beispiel https://acme.odoo.com',
             invalidURL: 'Bitte geben Sie eine gültige Odoo-URL ein, z. B. https://acme.odoo.com',
+            company: 'Unternehmen',
+            companySelectDescription: 'Wählen Sie in Odoo das Unternehmen aus, aus dem Sie Daten importieren möchten.',
+            noCompaniesFound: 'Keine Unternehmen gefunden',
+            noCompaniesFoundDescription: 'Bitte fügen Sie in Odoo ein Unternehmen hinzu und synchronisieren Sie die Verbindung erneut',
+            importDescription: 'Wählen Sie aus, welche Kodierungskonfigurationen aus Odoo importiert werden sollen.',
+            accountTypesDescription: 'Ihre Odoo-Konten vom Typ Aufwand, Umlaufvermögen und Anlagevermögen werden als Kategorien importiert.',
+            enableNewAccountsTitle: 'Neu importierte Konten aktivieren',
+            enableNewAccountsDescription: 'Neue Odoo-Konten werden als Kategorien verfügbar sein.',
+            analyticPlansImport: 'Odoo-Analysepläne, die Sie aktivieren, werden als Tags importiert',
         },
         zohoBooks: {
             organization: 'Zoho Books-Organisation',
@@ -11502,6 +11540,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         },
         filtersHeader: 'Filter',
         filters: {
+            requiredWithViolationFilter: 'Bei Verstoßfilter erforderlich',
+            notAvailableWithViolationFilter: 'Mit Verstoßfilter nicht verfügbar',
             date: {
                 before: (date?: string) => `Vor ${date ?? ''}`,
                 after: (date?: string) => `Nach ${date ?? ''}`,
