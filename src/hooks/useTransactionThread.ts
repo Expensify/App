@@ -9,6 +9,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useOnyx from './useOnyx';
 import useReportIsArchived from './useReportIsArchived';
 import useReportTransactionsCollection from './useReportTransactionsCollection';
@@ -31,11 +32,13 @@ function selectTransactionThreadReportActions(
     canPerformWriteAction: boolean,
     transactionThreadReportID: string | undefined,
     reportActions: OnyxEntry<ReportActions> | undefined,
+    currentUserAccountID: number,
 ): ReportAction[] {
-    return getSortedReportActionsForDisplay(reportActions, canPerformWriteAction, true, undefined, transactionThreadReportID ?? undefined);
+    return getSortedReportActionsForDisplay(reportActions, canPerformWriteAction, true, undefined, transactionThreadReportID ?? undefined, currentUserAccountID);
 }
 
 function useTransactionThread({reportID, report, allReportActions, isOffline}: UseTransactionThreadParams): UseTransactionThreadResult {
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`);
 
     const allReportTransactions = useReportTransactionsCollection(reportID);
@@ -52,7 +55,7 @@ function useTransactionThread({reportID, report, allReportActions, isOffline}: U
     const canPerformWriteAction = canUserPerformWriteAction(report, isReportArchived);
 
     const [transactionThreadReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`, {
-        selector: (reportActions: OnyxEntry<ReportActions>) => selectTransactionThreadReportActions(!!canPerformWriteAction, transactionThreadReportID, reportActions),
+        selector: (reportActions: OnyxEntry<ReportActions>) => selectTransactionThreadReportActions(!!canPerformWriteAction, transactionThreadReportID, reportActions, currentUserAccountID),
     });
 
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);

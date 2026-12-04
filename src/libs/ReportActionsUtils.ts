@@ -2194,6 +2194,7 @@ function getSortedReportActionsForDisplay(
     shouldIncludeInvisibleActions = false,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     reportID?: string,
+    currentUserAccountID?: number,
 ): ReportAction[] {
     const canCache = shouldIncludeInvisibleActions && reportActions && !Array.isArray(reportActions);
     if (canCache) {
@@ -2220,7 +2221,7 @@ function getSortedReportActionsForDisplay(
                 if (!actionReportID) {
                     return false;
                 }
-                return isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData);
+                return isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData, currentUserAccountID);
             })
             .map(([, reportAction]) => reportAction);
     }
