@@ -3,7 +3,7 @@
  * and only to the people the server lets download it.
  */
 import Button from '@components/Button';
-import {getLatestWisePayerAccountID, getLatestWisePayerPolicyID, isLatestWiseReceiptAvailable} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
+import {getLatestWisePayerAccountID, getLatestWisePaymentPolicyID, isLatestWiseReceiptAvailable} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
 
 import useAlertModals from '@hooks/useAlertModals';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -45,8 +45,8 @@ function WiseReceiptDownloadButton({reportID}: WiseReceiptDownloadButtonProps) {
     const [isReceiptAvailable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {selector: isLatestWiseReceiptAvailable});
     const {accountID} = useCurrentUserPersonalDetails();
     const [ownerAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`, {selector: ownerAccountIDSelector});
-    const [payerPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {selector: getLatestWisePayerPolicyID});
-    const [hasWiseReceiptRole] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(payerPolicyID)}`, {selector: isWiseReceiptRoleSelector});
+    const [paymentPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {selector: getLatestWisePaymentPolicyID});
+    const [hasWiseReceiptRole] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(paymentPolicyID)}`, {selector: isWiseReceiptRoleSelector});
     const [payerAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {selector: getLatestWisePayerAccountID});
     const [isDownloading, setIsDownloading] = useState(false);
 
