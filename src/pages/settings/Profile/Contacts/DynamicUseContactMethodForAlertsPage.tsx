@@ -76,6 +76,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
             sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON})}
             validateCodeReasonCode={CONST.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON}
             descriptionPrimary={translate('contacts.enterSecurityCode', defaultContactMethod)}
+            shouldMaskDescription
             validateCodeActionErrorField="alertLogin"
             validateError={alertLoginError}
             handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode, defaultEmail, alertContactMethod)}
