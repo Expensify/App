@@ -20,6 +20,7 @@ const colors: Record<string, Color> = {
 
     // Dark Mode Theme Colors
     productDark100: '#061B09',
+    productDark150: '#072011',
     productDark200: '#072419',
     productDark300: '#0A2E25',
     productDark400: '#1A3D32',
@@ -32,6 +33,7 @@ const colors: Record<string, Color> = {
 
     // Light Mode Theme Colors
     productLight100: '#FCFBF9',
+    productLight150: '#FAF8F5',
     productLight200: '#F8F4F0',
     productLight300: '#F2EDE7',
     productLight400: '#E6E1DA',

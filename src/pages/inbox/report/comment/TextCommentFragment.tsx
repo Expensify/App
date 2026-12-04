@@ -8,10 +8,12 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {wrapAttachmentAnchorsInBlocks} from '@libs/AttachmentAnchorUtils';
+import convertDashLinesToLists from '@libs/convertDashLinesToLists';
 import convertToLTR from '@libs/convertToLTR';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {containsOnlyCustomEmoji as containsOnlyCustomEmojiUtil, containsOnlyEmojis as containsOnlyEmojisUtil, splitTextWithEmojis} from '@libs/EmojiUtils';
 import hydrateEmojiHtml from '@libs/hydrateEmojiHtml';
+import normalizeChatBlockSpacing from '@libs/normalizeChatBlockSpacing';
 import Parser from '@libs/Parser';
 import {getHtmlWithAttachmentID, getTextFromHtml} from '@libs/ReportActionsUtils';
 import {buildMentionedRoomPlaceholderMap} from '@libs/ReportIDToNameMapUtils';
@@ -54,9 +56,22 @@ type TextCommentFragmentProps = {
 
     /** Text of an IOU report action */
     iouMessage?: string;
+
+    /** Whether Concierge sent this message */
+    isFromConcierge?: boolean;
 };
 
-function TextCommentFragment({fragment, styleAsDeleted, reportActionID, styleAsMuted = false, source, style, displayAsGroup, iouMessage = ''}: TextCommentFragmentProps) {
+function TextCommentFragment({
+    fragment,
+    styleAsDeleted,
+    reportActionID,
+    styleAsMuted = false,
+    source,
+    style,
+    displayAsGroup,
+    iouMessage = '',
+    isFromConcierge = false,
+}: TextCommentFragmentProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const {html = ''} = fragment ?? {};
@@ -79,10 +94,13 @@ function TextCommentFragment({fragment, styleAsDeleted, reportActionID, styleAsM
     const containsOnlyEmojis = containsOnlyEmojisUtil(text ?? '');
     const containsOnlyCustomEmoji = containsOnlyCustomEmojiUtil(text);
     const containsEmojis = CONST.REGEX.EMOJIS.test(text ?? '');
-    if (!shouldRenderAsText(html, text ?? '') && !(containsOnlyEmojis && styleAsDeleted)) {
+    // Concierge replies are long and structured, so they get real lists and even paragraph spacing. Messages people type keep their spacing and hyphens as written.
+    const displayHtml = isFromConcierge ? normalizeChatBlockSpacing(convertDashLinesToLists(html)) : html;
+
+    if ((!shouldRenderAsText(html, text ?? '') || displayHtml !== html) && !(containsOnlyEmojis && styleAsDeleted)) {
         const editedTag = fragment?.isEdited ? `<edited ${styleAsDeleted ? 'deleted' : ''}></edited>` : '';
         // We need to replace the space at the beginning of each line with &nbsp;
-        const escapedHtml = html.replaceAll(/(^|<br \/>)[ ]+/gm, (match: string, p1: string) => p1 + '&nbsp;'.repeat(match.length - p1.length));
+        const escapedHtml = displayHtml.replaceAll(/(^|<br \/>)[ ]+/gm, (match: string, p1: string) => p1 + '&nbsp;'.repeat(match.length - p1.length));
         const htmlWithDeletedTag = styleAsDeleted ? `<del>${escapedHtml}</del>` : escapedHtml;
 
         let htmlContent = htmlWithDeletedTag;

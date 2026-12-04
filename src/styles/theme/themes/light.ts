@@ -54,6 +54,7 @@ const lightTheme = {
     componentBG: colors.productLight100,
     messageHighlightBG: colors.yellow100,
     hoverComponentBG: colors.productLight300,
+    reportActionHoverBG: colors.productLight150,
     activeComponentBG: colors.productLight400,
     signInSidebar: colors.green800,
     sidebar: colors.productLight100,

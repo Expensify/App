@@ -16,7 +16,7 @@ import BulletItemRenderer from './BulletItemRenderer';
 function ULRenderer({tnode, style}: CustomRendererProps<TBlock>) {
     const styles = useThemeStyles();
     return (
-        <View style={[style, styles.gap2]}>
+        <View style={[style, styles.gap1]}>
             {tnode.children.map((child, index) => {
                 const key = `${child.tagName ?? 'node'}-${index}`;
                 if (child.tagName === 'li') {

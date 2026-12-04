@@ -307,7 +307,7 @@ const webViewStyles = (theme: ThemeColors) =>
                 marginBottom: 0,
             },
             h1: {
-                marginBottom: 8,
+                marginBottom: 12,
             },
         },
 
@@ -316,7 +316,7 @@ const webViewStyles = (theme: ThemeColors) =>
             fontSize: variables.fontSizeNormal,
             ...FontUtils.fontFamily.platform.EXP_NEUE,
             flex: 1,
-            lineHeight: variables.fontSizeNormalHeight,
+            lineHeight: variables.lineHeightChat,
             ...writingDirection.ltr,
             overflow: 'visible',
         },
@@ -384,9 +384,10 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         h1: {
-            fontSize: variables.fontSizeLarge,
-            fontFamily: FontUtils.fontFamily.platform.EXP_NEUE_BOLD.fontFamily,
-            fontWeight: FontUtils.fontFamily.platform.EXP_NEUE_BOLD.fontWeight,
+            fontSize: variables.fontSizeH2,
+            lineHeight: variables.lineHeightSizeH2,
+            ...FontUtils.fontFamily.platform.EXP_NEW_KANSAS_MEDIUM,
+            marginTop: 8,
             marginBottom: 8,
         },
 
@@ -402,10 +403,28 @@ const staticStyles = (theme: ThemeColors) =>
 
         numberedListItemMarker: {
             fontSize: variables.fontSizeNormal,
-            lineHeight: variables.fontSizeNormalHeight,
+            lineHeight: variables.lineHeightChat,
             minWidth: 32,
             textAlign: 'right',
             paddingHorizontal: 8,
+        },
+
+        // 32 matches numberedListItemMarker's width so bullet and numbered item text line up, and 13 puts the dot near the middle of that column.
+        // The marker is one line tall so the dot follows the line height when the system text size changes.
+        bulletListItemMarker: {
+            width: 32,
+            height: variables.lineHeightChat,
+            paddingLeft: 13,
+            justifyContent: 'center',
+        },
+
+        // Expensify Neue's lowercase letters sit just below the middle of the line, so the dot moves down to meet them
+        bulletListItemDot: {
+            top: 1,
+            width: 5,
+            height: 5,
+            borderRadius: 2.5,
+            backgroundColor: theme.text,
         },
 
         autoCompleteSuggestionContainer: {
@@ -2571,7 +2590,7 @@ const staticStyles = (theme: ThemeColors) =>
             color: theme.heading,
             ...FontUtils.fontFamily.platform.EXP_NEUE_BOLD,
             fontSize: variables.fontSizeNormal,
-            lineHeight: variables.lineHeightXLarge,
+            lineHeight: variables.lineHeightChat,
             ...wordBreak.breakWord,
         },
 
@@ -2591,7 +2610,7 @@ const staticStyles = (theme: ThemeColors) =>
             color: theme.text,
             fontSize: variables.fontSizeNormal,
             ...FontUtils.fontFamily.platform.EXP_NEUE,
-            lineHeight: variables.lineHeightXLarge,
+            lineHeight: variables.lineHeightChat,
             maxWidth: '100%',
             ...whiteSpace.preWrap,
             ...wordBreak.breakWord,
@@ -2690,7 +2709,7 @@ const staticStyles = (theme: ThemeColors) =>
                 fontSize: variables.fontSizeNormal,
                 borderWidth: 0,
                 height: 'auto',
-                lineHeight: variables.lineHeightXLarge,
+                lineHeight: variables.lineHeightChat,
                 ...overflowXHidden,
 
                 // On Android, multiline TextInput with height: 'auto' will show extra padding unless they are configured with

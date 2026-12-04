@@ -58,6 +58,7 @@ const HTML_FALLBACK_FONTS = {
 // costly invalidations and commits.
 function BaseHTMLEngineProvider({textSelectable = false, children, enableExperimentalBRCollapsing = false}: BaseHTMLEngineProviderProps) {
     const styles = useThemeStyles();
+    const listSpacingStyle = {...styles.mt3, ...styles.mb5};
 
     // Declare nonstandard tags and their content model here
     /* eslint-disable @typescript-eslint/naming-convention */
@@ -227,21 +228,29 @@ function BaseHTMLEngineProvider({textSelectable = false, children, enableExperim
         'bullet-list': HTMLElementModel.fromCustomModel({
             tagName: 'bullet-list',
             contentModel: HTMLContentModel.block,
-            mixedUAStyles: {marginVertical: 12},
+            mixedUAStyles: listSpacingStyle,
         }),
         'bullet-item': HTMLElementModel.fromCustomModel({
             tagName: 'bullet-item',
             contentModel: HTMLContentModel.block,
         }),
+        // Matches the space above lists, so every gap between blocks of chat text is the same size
+        'block-gap': HTMLElementModel.fromCustomModel({
+            tagName: 'block-gap',
+            contentModel: HTMLContentModel.block,
+            isVoid: true,
+            mixedUAStyles: styles.mt3,
+        }),
         ul: HTMLElementModel.fromCustomModel({
             tagName: 'ul',
             contentModel: HTMLContentModel.block,
-            mixedUAStyles: styles.mv3,
+            // Extra space below sets a list apart from the paragraph that follows it
+            mixedUAStyles: listSpacingStyle,
         }),
         ol: HTMLElementModel.fromCustomModel({
             tagName: 'ol',
             contentModel: HTMLContentModel.block,
-            mixedUAStyles: styles.mv3,
+            mixedUAStyles: listSpacingStyle,
         }),
         'sparkles-icon': HTMLElementModel.fromCustomModel({
             tagName: 'sparkles-icon',
