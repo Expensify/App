@@ -35,12 +35,14 @@ import {
     getWorkspaceCustomUnitRateUpdatedMessage,
     getApprovalLimitUpdateMessage,
     getOverLimitForwardsToUpdateMessage,
+    getLastVisibleAction,
 } from '@libs/ReportActionsUtils';
 import {
     getLastActorDisplayName,
     getLastActorDisplayNameFromLastVisibleActions,
     getLastMessageTextForReport,
     getReportAlternateText,
+    getSplitAndTrackTransactionIDs,
     getWelcomeMessage,
     resolveLastActionContext,
     shouldShowLastActorDisplayName,
@@ -776,7 +778,197 @@ describe('ReportAlternateTextUtils', () => {
         expect(alternateText).toContain(expectedMessage);
     });
 
+    describe('getSplitAndTrackTransactionIDs', () => {
+        const groupChat: Report = {...createRandomReport(0, undefined), reportID: 'splitTrackGroupChat', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.GROUP};
+        const selfDM: Report = {...createRandomReport(1, undefined), reportID: 'splitTrackSelfDM', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM};
+
+        const buildIOUAction = (
+            report: Report,
+            type: typeof CONST.IOU.REPORT_ACTION_TYPE.SPLIT | typeof CONST.IOU.REPORT_ACTION_TYPE.TRACK | typeof CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+            transactionID: string,
+        ): ReportAction => ({
+            ...createRandomReportAction(1),
+            reportID: report.reportID,
+            reportActionID: `iou_${transactionID}`,
+            created: '2026-11-01 10:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            message: [{type: 'COMMENT', text: 'expense'}],
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- getSplitAndTrackTransactionIDs reads the transaction ID through getOriginalMessage, which needs this field
+            originalMessage: {IOUTransactionID: transactionID, type, amount: 1000, currency: CONST.CURRENCY.USD},
+            pendingAction: undefined,
+            errors: undefined,
+            shouldShow: true,
+        });
+
+        const buildComment = (report: Report, overrides: Partial<ReportAction> = {}): ReportAction => ({
+            ...createRandomReportAction(2),
+            reportID: report.reportID,
+            reportActionID: 'newerComment',
+            created: '2026-11-01 11:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: 'COMMENT', html: 'hi', text: 'hi'}],
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- the random fixture's whisperedTo would hide this comment, so the visibility check needs it overridden
+            originalMessage: {html: 'hi', whisperedTo: []},
+            pendingAction: undefined,
+            errors: undefined,
+            shouldShow: true,
+            ...overrides,
+        });
+
+        const toOptions = (...reports: Report[]) => reports.map((report) => ({item: report, private_isArchived: false}));
+
+        it('returns the transaction of a split that is the newest action', () => {
+            // Given a group chat whose newest action is a split
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction1');
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [split]});
+
+            // Then the split's transaction is returned
+            expect(result).toEqual(['splitTransaction1']);
+        });
+
+        it('returns the transaction of a split when a newer comment was deleted', () => {
+            // Given a split followed by a newer comment that was deleted, so the preview still renders the split
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction2');
+            const deletedComment = buildComment(groupChat, {
+                message: [{type: 'COMMENT', html: '', text: '', deleted: '2026-11-01 11:05:00.000', isDeletedParentAction: false}],
+            });
+
+            // When the transaction IDs are collected, with the newest action first like the sorted actions
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [deletedComment, split]});
+
+            // Then the split's transaction is still returned, because the deleted comment isn't the last visible action
+            expect(result).toEqual(['splitTransaction2']);
+        });
+
+        it('returns the transaction of a split when a newer comment is pending delete', () => {
+            // Given a split followed by a newer comment that was deleted offline and is still pending delete
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction3');
+            const pendingDeleteComment = buildComment(groupChat, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [pendingDeleteComment, split]});
+
+            // Then the split's transaction is still returned
+            expect(result).toEqual(['splitTransaction3']);
+        });
+
+        it('returns the transaction of a split when a newer comment failed to send', () => {
+            // Given a split followed by a newer comment that has an error
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction4');
+            const failedComment = buildComment(groupChat, {errors: {error1: 'failed'}});
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [failedComment, split]});
+
+            // Then the split's transaction is still returned
+            expect(result).toEqual(['splitTransaction4']);
+        });
+
+        it('returns nothing when a newer comment is visible', () => {
+            // Given a split followed by a newer comment that is visible, so the preview renders the comment
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction5');
+            const comment = buildComment(groupChat);
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [comment, split]});
+
+            // Then no transaction is needed
+            expect(result).toEqual([]);
+        });
+
+        it('returns the transaction of a track action in the self DM', () => {
+            // Given a self DM whose newest action is a tracked expense
+            const track = buildIOUAction(selfDM, CONST.IOU.REPORT_ACTION_TYPE.TRACK, 'trackTransaction1');
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(selfDM), {[selfDM.reportID]: [track]});
+
+            // Then the tracked transaction is returned
+            expect(result).toEqual(['trackTransaction1']);
+        });
+
+        it('ignores money request actions that are neither split nor track', () => {
+            // Given a group chat whose last action is a regular expense, whose transaction belongs to the report
+            const create = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.CREATE, 'createTransaction1');
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [create]});
+
+            // Then nothing is returned
+            expect(result).toEqual([]);
+        });
+
+        it('returns nothing for reports without actions', () => {
+            // Given reports that have no sorted actions, or no entry at all
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat, selfDM), {[groupChat.reportID]: []});
+
+            // Then nothing is returned
+            expect(result).toEqual([]);
+        });
+    });
+
     describe('getLastMessageTextForReport', () => {
+        it('describes the last visible message instead of an invoice hidden for the bill receiver', async () => {
+            // Given an invoice room whose newest action previews an invoice that the receiver pays through its linked bill
+            const room: Report = {
+                ...createRandomReport(0, CONST.REPORT.CHAT_TYPE.INVOICE),
+                reportID: '9200',
+                lastMessageText: 'Vendor sent an invoice',
+            };
+            const invoice: Report = {...createRandomReport(1, undefined), reportID: '9201', type: CONST.REPORT.TYPE.INVOICE, isHiddenForBillReceiver: true};
+            const commentAction = createMock<ReportAction>({
+                reportActionID: '9202',
+                actorAccountID: CURRENT_USER_ACCOUNT_ID,
+                reportID: room.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2026-11-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Thanks for the order', text: 'Thanks for the order'}],
+                pendingAction: null,
+                isOptimisticAction: false,
+            });
+            const invoicePreviewAction = createMock<ReportAction>({
+                reportActionID: '9203',
+                actorAccountID: CURRENT_USER_ACCOUNT_ID,
+                reportID: room.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2026-11-01 11:00:00.000',
+                message: {linkedReportID: invoice.reportID},
+                pendingAction: null,
+                isOptimisticAction: false,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${room.reportID}`, room);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${room.reportID}`, {
+                [commentAction.reportActionID]: commentAction,
+                [invoicePreviewAction.reportActionID]: invoicePreviewAction,
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When the Inbox picks the room's last visible action and computes its last message
+            const lastMessage = getLastMessageTextForReport({
+                lastAction: getLastVisibleAction(room.reportID),
+                lastOriginalAction: undefined,
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                translate: translateLocal,
+                convertToDisplayString,
+                report: room,
+                lastActorDetails: null,
+                isReportArchived: false,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then it shows the comment, because the receiver must not see the invoice in the Inbox
+            expect(lastMessage).toBe('Thanks for the order');
+        });
+
         it("resolves a closed report's fallback last message from the current user's own whisper visibility", async () => {
             const REPORT_ID = '83001';
             const WHISPER_TARGET_ACCOUNT_ID = 959;
@@ -1170,6 +1362,75 @@ describe('ReportAlternateTextUtils', () => {
         });
 
         describe('getReportPreviewMessage', () => {
+            it.each([
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: false, hasDerivedName: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Custom invoice title', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Formula report title', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: false, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: true},
+            ])('uses the report title only for loaded report previews: %j', async ({chatType, reportName, hasChildReport, isComment, hasDerivedName = true}) => {
+                // Given an invoice room or workspace chat with a report preview, or a newer comment
+                const report = makeReport({chatType});
+                const childReport = makeReport({
+                    reportID: '200',
+                    type: chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT ? CONST.REPORT.TYPE.EXPENSE : CONST.REPORT.TYPE.INVOICE,
+                    reportName,
+                });
+                const lastAction: ReportAction = {
+                    ...makeAction(isComment ? CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT : CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW),
+                    reportID: report.reportID,
+                    message: {type: 'COMMENT', text: 'Fixture message text', html: '<em>Fixture message html</em>', linkedReportID: childReport.reportID},
+                };
+                if (hasChildReport) {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${childReport.reportID}`, childReport);
+                    await waitForBatchedUpdates();
+                }
+
+                // When the Inbox builds its secondary preview
+                const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    lastAction,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    reportAttributesDerived: hasDerivedName ? {[childReport.reportID]: {reportName}} : undefined,
+                });
+
+                // Then loaded previews use the title, while missing reports and comments retain their existing preview
+                const expected = isComment
+                    ? 'Fixture message html'
+                    : formatReportLastMessageText(
+                          Parser.htmlToText(
+                              getReportPreviewMessage(
+                                  translateLocal,
+                                  convertToDisplayString,
+                                  {
+                                      personalDetails: PERSONAL_DETAILS,
+                                      policy: undefined,
+                                      reportOrID: null,
+                                      iouReportAction: lastAction,
+                                      isPreviewMessageForParentChatReport: true,
+                                      shouldConsiderScanningReceiptOrPendingRoute: true,
+                                      isForListPreview: true,
+                                      originalReportAction: lastAction,
+                                  },
+                                  formatPhoneNumber,
+                              ),
+                          ),
+                      );
+                expect(lastMessage).toBe(hasChildReport && !isComment ? reportName : expected);
+            });
+
             it('should format report preview message correctly for non-policy expense chat with IOU action', async () => {
                 const report: Report = {
                     ...createRandomReport(0, undefined),
@@ -1196,7 +1457,7 @@ describe('ReportAlternateTextUtils', () => {
                 };
                 const transaction: Transaction = {
                     ...createRandomTransaction(0),
-                    // The IOU action's transaction belongs to the IOU report, which is where the preview looks it up
+                    // The preview reads the IOU action's transaction from the IOU report's own transactions
                     reportID: iouReport.reportID,
                     amount: 100,
                     currency: CONST.CURRENCY.USD,

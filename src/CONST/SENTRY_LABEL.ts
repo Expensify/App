@@ -93,6 +93,9 @@ const SENTRY_LABEL = {
     KEYPAD_AMOUNT_EDITOR: {
         INPUT: 'KeypadAmountEditor-Input',
     },
+    AMOUNT_FORM_FIELD: {
+        INPUT: 'AmountFormField-Input',
+    },
     TEST_TOOL_MENU: {
         INVALIDATE_AUTH_TOKEN: 'TestToolMenu-InvalidateAuthToken',
         DESTROY_CREDENTIALS: 'TestToolMenu-DestroyCredentials',
@@ -204,6 +207,7 @@ const SENTRY_LABEL = {
     },
     WISE_PAYMENT_DETAILS: {
         GOT_IT: 'WisePaymentDetails-GotIt',
+        DOWNLOAD_RECEIPT: 'WisePaymentDetails-DownloadReceipt',
     },
     PRODUCT_MARKETING_WINDOW: {
         CTA: 'ProductMarketingWindow-CTA',
@@ -231,6 +235,13 @@ const SENTRY_LABEL = {
             SAVED: 'NavigationTabBar-MoreMenu-Saved',
             INSIGHTS: 'NavigationTabBar-MoreMenu-Insights',
             WORKSPACES: 'NavigationTabBar-MoreMenu-Workspaces',
+        },
+        FLAT_NAV_SECTION: {
+            EXPENSES: 'NavigationTabBar-FlatNavSection-Expenses',
+            REPORTS: 'NavigationTabBar-FlatNavSection-Reports',
+            ACCOUNTING: 'NavigationTabBar-FlatNavSection-Accounting',
+            TRAVEL: 'NavigationTabBar-FlatNavSection-Travel',
+            SAVED: 'NavigationTabBar-FlatNavSection-Saved',
         },
     },
     FAB_MENU: {
@@ -921,6 +932,11 @@ const SENTRY_LABEL = {
         CONTROL_DATE: 'Insights-ControlDate',
         CHART_MENU_VIEW_ON_SPEND: 'Insights-ChartMenuViewOnSpend',
         CHART_MENU_DOWNLOAD_CSV: 'Insights-ChartMenuDownloadCSV',
+        CHART_MENU_EXCLUDE: 'Insights-ChartMenuExclude',
+        EXCLUSIONS_NOTE: 'Insights-ExclusionsNote',
+        EDIT_EXCLUSIONS: 'Insights-EditExclusions',
+        EXCLUDE_RESET: 'Insights-ExcludeReset',
+        EXCLUDE_APPLY: 'Insights-ExcludeApply',
         CHART_MENU_VIOLATION_STAGE: 'Insights-ChartMenuViolationStage',
         CHART_MENU_VIOLATION_STAGE_APPLY: 'Insights-ChartMenuViolationStageApply',
         CHART_MENU_VIOLATION_STAGE_RESET: 'Insights-ChartMenuViolationStageReset',
@@ -1239,6 +1255,7 @@ const SENTRY_LABEL = {
     MORE_MENU: {
         MORE_BUTTON: 'MoreMenu-MoreButton',
         VIEW_DETAILS: 'MoreMenu-ViewDetails',
+        TOGGLE_SINGLE_EXPENSE_VIEW: 'MoreMenu-ToggleSingleExpenseView',
         EXPORT: 'MoreMenu-Export',
         EXPORT_FILE: 'MoreMenu-ExportFile',
         DOWNLOAD_PDF: 'MoreMenu-DownloadPDF',
@@ -1367,6 +1384,7 @@ const SENTRY_LABEL = {
         TAX_AMOUNT_FIELD: 'MoneyRequestView-TaxAmountField',
         ATTENDEES_FIELD: 'MoneyRequestView-AttendeesField',
         REPORT_FIELD: 'MoneyRequestView-ReportField',
+        CARD_FIELD: 'MoneyRequestView-CardField',
         TRIP_FIELD: 'MoneyRequestView-TripField',
         VIEW_TRIP_DETAILS_BUTTON: 'MoneyRequestView-ViewTripDetailsButton',
     },
@@ -1477,6 +1495,7 @@ const SENTRY_LABEL = {
             PAY: 'HomePage-ForYouItem-Pay',
             EXPORT: 'HomePage-ForYouItem-Export',
             REVIEW_DOMAIN_ADMIN_REQUESTS: 'HomePage-ForYouItem-ReviewDomainAdminRequests',
+            APPROVE_ACCOUNT_MERGE_REQUESTS: 'HomePage-ForYouItem-ApproveAccountMergeRequests',
         },
         FOR_YOU_ITEM_BUTTON: {
             REVIEW_EXPENSES: 'HomePage-ForYouItemButton-ReviewExpenses',
@@ -1485,6 +1504,7 @@ const SENTRY_LABEL = {
             PAY: 'HomePage-ForYouItemButton-Pay',
             EXPORT: 'HomePage-ForYouItemButton-Export',
             REVIEW_DOMAIN_ADMIN_REQUESTS: 'HomePage-ForYouItemButton-ReviewDomainAdminRequests',
+            APPROVE_ACCOUNT_MERGE_REQUESTS: 'HomePage-ForYouItemButton-ApproveAccountMergeRequests',
         },
         TIME_SENSITIVE_ITEM: {
             ACTIVATE_CARD: 'HomePage-TimeSensitiveItem-ActivateCard',
@@ -1611,6 +1631,9 @@ const SENTRY_LABEL = {
     TAX_PICKER_MODAL: {
         BACK_BUTTON: 'TaxPickerModal-BackButton',
     },
+    VALUE_FIELD_DROPDOWN: {
+        BACK_BUTTON: 'ValueFieldDropdown-BackButton',
+    },
     CREATE_DISTANCE_RATE: {
         COUNTRY_FIELD: 'CreateDistanceRate-CountryField',
         COUNTRY_BACK_BUTTON: 'CreateDistanceRate-CountryBackButton',
@@ -1726,6 +1749,10 @@ const SENTRY_LABEL = {
         EDIT_CATEGORIES_BUTTON: 'IOURequestStep-CategoryEditButton',
         EDIT_TAGS_BUTTON: 'IOURequestStep-TagEditButton',
         EDIT_PER_DIEM_RATES_BUTTON: 'IOURequestStep-EditPerDiemRatesButton',
+        CHANGE_PER_DIEM_WORKSPACE: 'IOURequestStep-ChangePerDiemWorkspace',
+        PER_DIEM_START_TIME_FIELD: 'IOURequestStep-PerDiemStartTimeField',
+        PER_DIEM_END_TIME_FIELD: 'IOURequestStep-PerDiemEndTimeField',
+        PER_DIEM_SUBRATE_FIELD: 'IOURequestStep-PerDiemSubrateField',
         HOURS_NEXT_BUTTON: 'IOURequestStep-HoursNextButton',
         SCAN_FILE_UPLOAD_BUTTON: 'IOURequestStep-ScanFileUploadButton',
         SCAN_CAMERA_PERMISSION_BUTTON: 'IOURequestStep-ScanCameraPermissionButton',
@@ -1778,6 +1805,8 @@ const SENTRY_LABEL = {
     },
     WORKSPACE_EXPENSIFY_CARD: {
         BULK_ACTIONS_DROPDOWN: 'WorkspaceExpensifyCard-BulkActionsDropdown',
+        ISSUE_CARD_SHIPPING_ADDRESS: 'WorkspaceExpensifyCard-IssueCardShippingAddress',
+        ISSUE_CARD_PHONE_NUMBER: 'WorkspaceExpensifyCard-IssueCardPhoneNumber',
     },
     WORKSPACE: {
         CONFIRMATION_FORM_AVATAR: 'WorkspaceConfirmationForm-Avatar',
@@ -1791,6 +1820,7 @@ const SENTRY_LABEL = {
         CONFIRMATION_FORM_KEEP_ME_AS_ADMIN_SWITCH: 'WorkspaceConfirmationForm-KeepMeAsAdminSwitch',
         IMPORT_SPREADSHEET_FILE_CONTAINS_HEADER_SWITCH: 'WorkspaceImportSpreadsheet-FileContainsHeaderSwitch',
         DUPLICATE_SELECT_FEATURES_SELECT_ALL: 'WorkspaceDuplicate-SelectFeaturesSelectAll',
+        DUPLICATE_SELECT_FEATURES_CONTINUE: 'WorkspaceDuplicate-SelectFeaturesContinue',
         COPY_SETTINGS_SELECT_FEATURES_SELECT_ALL: 'WorkspaceCopySettings-SelectFeaturesSelectAll',
         INVITE_MESSAGE_PRIVACY_LINK: 'WorkspaceInviteMessage-PrivacyLink',
         IMPORTED_MEMBERS_CONFIRMATION_PRIVACY_LINK: 'ImportedMembersConfirmation-PrivacyLink',
@@ -2196,6 +2226,8 @@ const SENTRY_LABEL = {
             APPROVAL_SECTION_EXPENSES_FROM: 'WorkspaceWorkflows-ApprovalSectionExpensesFrom',
             APPROVAL_SECTION_APPROVER: 'WorkspaceWorkflows-ApprovalSectionApprover',
             APPROVAL_SECTION_SHOW_ALL_MEMBERS: 'WorkspaceWorkflows-ApprovalSectionShowAllMembers',
+            APPROVAL_SECTION_FORK: 'WorkspaceWorkflows-ApprovalSectionFork',
+            APPROVAL_FORK_REMOVE: 'WorkspaceWorkflows-ApprovalForkRemove',
             REMOVE_APPROVER: 'WorkspaceWorkflows-RemoveApprover',
             ADD_APPROVALS_SWITCH: 'WorkspaceWorkflows-AddApprovalsSwitch',
             COLLECT_EMPLOYEE_BANK_DETAILS_SWITCH: 'WorkspaceWorkflows-CollectEmployeeBankDetailsSwitch',
@@ -2427,6 +2459,12 @@ const SENTRY_LABEL = {
                 ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingCampfire-EnableNewAccountsSwitch',
                 DIMENSION_SWITCH: 'WorkspaceAccountingCampfire-DimensionSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingCampfire-TaxRatesSwitch',
+            },
+            ODOO: {
+                ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-AccountsSwitch',
+                ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-EnableNewAccountsSwitch',
+                ANALYTIC_PLAN_SWITCH: 'WorkspaceAccountingOdoo-AnalyticPlanSwitch',
+                TAX_RATES_SWITCH: 'WorkspaceAccountingOdoo-TaxRatesSwitch',
             },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',
@@ -2743,6 +2781,7 @@ const SENTRY_LABEL = {
                 CAMPFIRE: 'WorkspaceConnections-AccountingEntityRow-Campfire',
                 BUSINESS_CENTRAL: 'WorkspaceConnections-AccountingEntityRow-BusinessCentral',
                 ZOHO_BOOKS: 'WorkspaceConnections-AccountingEntityRow-ZohoBooks',
+                ODOO: 'WorkspaceConnections-AccountingEntityRow-Odoo',
             },
             ACCOUNTING_CONFIG_ROW: {
                 IMPORT: 'WorkspaceConnections-AccountingConfigRow-Import',

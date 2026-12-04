@@ -3,6 +3,7 @@ import {renderHook} from '@testing-library/react-native';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
+import useTransactionThreadReport from '@hooks/useTransactionThreadReport';
 import useTransactionThreadReportID from '@hooks/useTransactionThreadReportID';
 
 import CONST from '@src/CONST';
@@ -12,6 +13,12 @@ import type {Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {OnyxKey, ResultMetadata, UseOnyxResult} from 'react-native-onyx';
 
 import createMock from '../../utils/createMock';
+
+let mockShouldUseSingleExpenseTableView = false;
+jest.mock('@hooks/useSingleExpenseReportView', () => ({
+    __esModule: true,
+    default: () => ({shouldUseSingleExpenseTableView: mockShouldUseSingleExpenseTableView}),
+}));
 
 jest.mock('@hooks/useNetwork', () => ({
     __esModule: true,
@@ -123,6 +130,7 @@ function transactionsRecordForReport(transactionsInput: Transaction[]): Record<s
 
 describe('useTransactionThreadReportID', () => {
     beforeEach(() => {
+        mockShouldUseSingleExpenseTableView = false;
         mockUseOnyx.mockReset();
         mockUsePaginatedReportActions.mockReset();
         mockUseReportTransactionsCollection.mockReset();
@@ -147,6 +155,52 @@ describe('useTransactionThreadReportID', () => {
         expect(result.current.transactionThreadReportID).toBeUndefined();
         expect(result.current.effectiveTransactionThreadReportID).toBeUndefined();
         expect(result.current.reportActions).toEqual([]);
+        expect(result.current.isSingleExpenseTableView).toBe(false);
+    });
+
+    it.each([
+        [true, CONST.REPORT.TYPE.EXPENSE, 1, true],
+        [false, CONST.REPORT.TYPE.EXPENSE, 1, false],
+        [true, CONST.REPORT.TYPE.EXPENSE, 2, false],
+        [true, CONST.REPORT.TYPE.EXPENSE, 0, false],
+        [true, CONST.REPORT.TYPE.INVOICE, 1, false],
+    ] as const)('derives single-expense table state with preference=%s, type=%s, count=%s', (shouldUseTable, type, count, expected) => {
+        // Given a report with a known presentation preference and visible expense count
+        mockShouldUseSingleExpenseTableView = shouldUseTable;
+        wireReportOnyx(makeExpenseReportWithChat({type}), makeDMChatReport(), MONEY_REPORT_ID);
+        mockUseReportTransactionsCollection.mockReturnValue(
+            transactionsRecordForReport(Array.from({length: count}, (_, index) => createMock<Transaction>({transactionID: `txn-${index}`, reportID: MONEY_REPORT_ID}))),
+        );
+
+        // When the report presentation is derived
+        const {result} = renderHook(() => useTransactionThreadReportID(MONEY_REPORT_ID));
+
+        // Then only an eligible one-row table bypasses inline-expense selection behavior
+        expect(result.current.isSingleExpenseTableView).toBe(expected);
+    });
+
+    it('passes the table state through the transaction-thread report hook without losing its raw thread ID', () => {
+        // Given a table containing one expense with a child thread
+        mockShouldUseSingleExpenseTableView = true;
+        wireReportOnyx(makeExpenseReportWithChat(), makeDMChatReport(), MONEY_REPORT_ID);
+        const action = makeIOUCreatedAction({childReportID: THREAD_REPORT_ID});
+        mockUsePaginatedReportActions.mockReturnValue({
+            reportActions: [action],
+            linkedAction: undefined,
+            oldestUnreadReportAction: undefined,
+            sortedAllReportActions: undefined,
+            hasOlderActions: false,
+            hasNewerActions: false,
+            report: undefined,
+        });
+        mockUseReportTransactionsCollection.mockReturnValue(transactionsRecordForReport([createMock<Transaction>({transactionID: 'txn-1', reportID: MONEY_REPORT_ID})]));
+
+        // When the intermediate hook loads the transaction thread
+        const {result} = renderHook(() => useTransactionThreadReport(MONEY_REPORT_ID));
+
+        // Then header consumers receive both the underlying thread and the table distinction
+        expect(result.current.isSingleExpenseTableView).toBe(true);
+        expect(result.current.transactionThreadReportID).toBe(THREAD_REPORT_ID);
     });
 
     it('returns undefined thread ids when the report is not an IOU, expense, or invoice report', () => {

@@ -1,5 +1,5 @@
 import {isSplitAction} from '@libs/ReportSecondaryActionUtils';
-import {canEditFieldOfMoneyRequest, canHoldUnholdReportAction, canRejectReportAction, getReimbursableTotal, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
+import {canHoldUnholdReportAction, canRejectReportAction, getReimbursableTotal, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
 import {
     getGroupTotalsByBreakdown,
     isGroupedItemArray,
@@ -14,7 +14,7 @@ import type {ShiftRangeBatch} from '@libs/shiftRangeSelection';
 import {getOriginalTransactionWithSplitInfo, hasValidModifiedAmount, isExpenseUnreported, isOnHold, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
-import type {OutstandingReportsByPolicyIDDerivedValue, Report, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
+import type {Report, Rule, Transaction} from '@src/types/onyx';
 import type {SearchGroupBase, SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -161,12 +161,6 @@ type MapTransactionItemToSelectedEntryParams = {
 
     currentUserAccountID: number;
 
-    /** Report name-value pairs collection, used for the change-report eligibility archived check */
-    reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
-
-    /** Derived outstanding reports per policy, used for the change-report eligibility check */
-    outstandingReportsByPolicyID: OutstandingReportsByPolicyIDDerivedValue | undefined;
-
     /** The current user's self-DM report, used as the parent for unreported (track) expenses */
     selfDMReport: OnyxEntry<Report>;
 
@@ -182,7 +176,7 @@ type MapTransactionItemToSelectedEntryParams = {
 
 /**
  * Builds the `[keyForList, SelectedTransactionInfo]` entry for a single transaction row, precomputing the
- * per-row action flags (hold/unhold, reject, split, change-report, etc.) that the selection footer and bulk
+ * per-row action flags (hold/unhold, reject, split, etc.) that the selection footer and bulk
  * actions rely on.
  */
 function mapTransactionItemToSelectedEntry({
@@ -191,8 +185,6 @@ function mapTransactionItemToSelectedEntry({
     originalItemTransaction,
     currentUserLogin,
     currentUserAccountID,
-    reportNameValuePairs,
-    outstandingReportsByPolicyID,
     selfDMReport,
     allowNegativeAmount,
     parentReport,
@@ -200,7 +192,17 @@ function mapTransactionItemToSelectedEntry({
 }: MapTransactionItemToSelectedEntryParams): [string, SelectedTransactionInfo] {
     // TODO: Pass reportOwnerLogin in Part 8. This runs once per search result, so it needs a precomputed map of accountID to login rather than a hook.
     // canModifyHoldStatus falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-    const {canHoldRequest, canUnholdRequest} = canHoldUnholdReportAction(item.report, item.reportAction, item.holdReportAction, item, item.policy, currentUserAccountID, rules, undefined);
+    const {canHoldRequest, canUnholdRequest} = canHoldUnholdReportAction(
+        item.report,
+        item.reportAction,
+        item.holdReportAction,
+        item,
+        item.policy,
+        currentUserAccountID,
+        rules,
+        undefined,
+        item.reportManagerLogin,
+    );
     const canRejectRequest = item.report ? canRejectReportAction(item.report, currentUserAccountID, item.policy) : false;
     const amount = hasValidModifiedAmount(item) ? Number(item.modifiedAmount) : item.amount;
     const isUnreported = isExpenseUnreported(item);
@@ -219,16 +221,6 @@ function mapTransactionItemToSelectedEntry({
             // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
             canSplit: isSplitAction(reportForSplit, [itemTransaction], originalItemTransaction, currentUserLogin, currentUserAccountID, rules, undefined, item.policy, parentReport),
             hasBeenSplit: getOriginalTransactionWithSplitInfo(itemTransaction, originalItemTransaction).isExpenseSplit,
-            canChangeReport: canEditFieldOfMoneyRequest({
-                reportAction: item.reportAction,
-                fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                outstandingReportsByPolicyID,
-                transaction: item,
-                report: item.report,
-                policy: item.policy,
-                reportNameValuePairs,
-                rules,
-            }),
             action: item.action,
             groupCurrency: item.groupCurrency,
             groupExchangeRate: item.groupExchangeRate,
@@ -309,7 +301,6 @@ function buildGroupSelectedEntry({amount, displayAmount, currency, action, repor
         hasBeenSplit: false,
         isHeld: false,
         canUnhold: false,
-        canChangeReport: false,
         action,
         reportID,
         policyID: policyID ?? CONST.POLICY.ID_FAKE,
@@ -469,12 +460,6 @@ type PrepareTransactionsListParams = {
 
     currentUserAccountID: number;
 
-    /** Report name-value pairs collection, used for the change-report eligibility archived check */
-    reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
-
-    /** Derived outstanding reports per policy, used for the change-report eligibility check */
-    outstandingReportsByPolicyID: OutstandingReportsByPolicyIDDerivedValue | undefined;
-
     /** The current user's self-DM report, used as the parent for unreported (track) expenses */
     selfDMReport: OnyxEntry<Report>;
 
@@ -496,8 +481,6 @@ function prepareTransactionsList({
     selectedTransactions,
     currentUserLogin,
     currentUserAccountID,
-    reportNameValuePairs,
-    outstandingReportsByPolicyID,
     selfDMReport,
     parentReport,
     rules,
@@ -514,8 +497,6 @@ function prepareTransactionsList({
         originalItemTransaction,
         currentUserLogin,
         currentUserAccountID,
-        reportNameValuePairs,
-        outstandingReportsByPolicyID,
         selfDMReport,
         allowNegativeAmount: false,
         parentReport,
