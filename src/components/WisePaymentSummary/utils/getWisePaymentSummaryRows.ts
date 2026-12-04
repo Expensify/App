@@ -23,7 +23,7 @@ type GetWisePaymentSummaryRowsParams = {
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
 };
 
-/** Rows every card shows: reimbursable amount, fees, company amount, employee amount and FX rate. Wise adds a tax row in some corridors */
+/** Rows every card shows: reimbursable amount, fees, company amount, employee amount and FX rate. Wise adds a tax row in some corridors, and BRL payments add a VET row */
 const WISE_PAYMENT_SUMMARY_ROW_COUNT = 5;
 
 type AmountBeingPaidParams = Pick<GetWisePaymentSummaryRowsParams, 'report' | 'isPayingUnheldOnly'>;
@@ -41,7 +41,7 @@ function getAmountsWithoutQuote(params: AmountBeingPaidParams): WisePaymentAmoun
     return {fee: 0, rate: 1, debitedAmount: amount, creditedAmount: amount, currency, paymentCurrency: currency};
 }
 
-function getFXRate({rate, currency, paymentCurrency}: WisePaymentAmounts, translate: LocaleContextProps['translate']): string {
+function getFXRate(rate: number, {currency, paymentCurrency}: WisePaymentAmounts, translate: LocaleContextProps['translate']): string {
     if (currency === paymentCurrency) {
         return translate('common.na');
     }
@@ -69,8 +69,13 @@ function getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, isPaid 
             label: translate(isPaid ? 'iou.wisePaymentSummary.employeeReceived' : 'iou.wisePaymentSummary.employeeWillReceive'),
             value: convertToDisplayString(amounts.creditedAmount, amounts.paymentCurrency),
         },
-        {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts, translate)},
+        {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts.rate, amounts, translate)},
     );
+
+    // The company's amount includes every fee and tax, so what the employee receives per unit of it is the VET
+    if (amounts.currency === CONST.WISE.VET_CURRENCY || amounts.paymentCurrency === CONST.WISE.VET_CURRENCY) {
+        rows.push({label: translate('iou.wisePaymentSummary.vet'), value: getFXRate(amounts.creditedAmount / amounts.debitedAmount, amounts, translate)});
+    }
 
     return rows;
 }

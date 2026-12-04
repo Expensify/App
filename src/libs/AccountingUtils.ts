@@ -27,6 +27,7 @@ const ROUTE_NAME_MAPPING = {
     [CONST.POLICY.CONNECTIONS.ROUTE.ZOHO_BOOKS]: CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
     [CONST.POLICY.CONNECTIONS.ROUTE.BUSINESS_CENTRAL]: CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
     [CONST.POLICY.CONNECTIONS.ROUTE.ODOO]: CONST.POLICY.CONNECTIONS.NAME.ODOO,
+    [CONST.POLICY.CONNECTIONS.ROUTE.COUNT]: CONST.POLICY.CONNECTIONS.NAME.COUNT,
 };
 
 const NAME_ROUTE_MAPPING = {
@@ -47,6 +48,7 @@ const NAME_ROUTE_MAPPING = {
     [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: CONST.POLICY.CONNECTIONS.ROUTE.ZOHO_BOOKS,
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: CONST.POLICY.CONNECTIONS.ROUTE.BUSINESS_CENTRAL,
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: CONST.POLICY.CONNECTIONS.ROUTE.ODOO,
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: CONST.POLICY.CONNECTIONS.ROUTE.COUNT,
 };
 
 const STANDARD_EXPORT_TEMPLATE_NAME_MAPPING = {
@@ -57,6 +59,34 @@ const STANDARD_EXPORT_TEMPLATE_NAME_MAPPING = {
 };
 
 const STANDARD_EXPORT_TEMPLATE_LABELS = new Set<string>(Object.values(STANDARD_EXPORT_TEMPLATE_NAME_MAPPING));
+
+const CONNECTION_NAME_BY_EXPORT_LABEL = new Map<string, ConnectionName>([
+    ...CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.map((name) => [getExportLabelForConnection(name).toLowerCase(), name] as const),
+    [CONST.EXPORT_LABELS.NETSUITE_QUICKSTART.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.NETSUITE],
+    [CONST.EXPORT_LABELS.INTACCT.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT],
+    [CONST.EXPORT_LABELS.CERTINIA.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.CERTINIA],
+    [CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.QBO],
+]);
+
+const EXPORT_TEMPLATE_SEARCH_PREFIX = 'template:';
+const ACCOUNTING_EXPORT_SEARCH_VALUES = new Set(
+    [...Object.values(CONST.EXPORT_LABELS), ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES, CONST.SEARCH.COUNT_EXPORT_LABEL].map((label) => label.toLowerCase()),
+);
+
+/** Returns a picker ID distinct from accounting destinations, even for identical names. */
+function getExportTemplateSearchValue(label: string): string {
+    return `${EXPORT_TEMPLATE_SEARCH_PREFIX}${label}`;
+}
+
+/** Maps a query destination to its picker ID, preserving literal names in existing searches. */
+function getExportedToPickerValue(label: string, isTemplate: boolean): string {
+    return !isTemplate && ACCOUNTING_EXPORT_SEARCH_VALUES.has(label.toLowerCase()) ? label : getExportTemplateSearchValue(label);
+}
+
+/** Returns the recorded template name without its Search discriminator. */
+function getExportedToDisplayName(value: string): string {
+    return value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX) ? value.slice(EXPORT_TEMPLATE_SEARCH_PREFIX.length) : value;
+}
 
 function getConnectionNameFromRouteParam(routeParam: ValueOf<typeof CONST.POLICY.CONNECTIONS.ROUTE>) {
     return ROUTE_NAME_MAPPING[routeParam];
@@ -71,6 +101,10 @@ function getExportLabelForConnection(connectionName: ConnectionName, policy?: On
         return CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
     }
     return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName];
+}
+
+function getConnectionNameFromExportLabel(label: string): ConnectionName | undefined {
+    return CONNECTION_NAME_BY_EXPORT_LABEL.get(label.toLowerCase());
 }
 
 function getExportLabelsForConnection(connectionName: ConnectionName, policies: Array<OnyxEntry<Policy>>): string[] {
@@ -142,7 +176,12 @@ function isStandardExportTemplateLabel(label: string): boolean {
 }
 
 export {
+    EXPORT_TEMPLATE_SEARCH_PREFIX,
+    getExportTemplateSearchValue,
+    getExportedToDisplayName,
+    getExportedToPickerValue,
     getAccountingIntegrationDisplayName,
+    getConnectionNameFromExportLabel,
     getConnectionNameFromRouteParam,
     getExportLabelForConnection,
     getExportLabelsForConnection,

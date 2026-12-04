@@ -110,7 +110,11 @@ describe('useExpenseActions Duplicate report target', () => {
         await waitFor(() => expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.shouldShow).toBe(true));
 
         // When Duplicate report is selected from the report's actions
-        act(() => result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.onSelected?.());
+        act(() => {
+            result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.onSelected?.();
+        });
+        // Selecting reads the remaining duplicate data from Onyx first, so wait for that before checking the call
+        await waitForBatchedUpdatesWithAct();
 
         // Then the copy stays on the source workspace only when a new report can be created there, otherwise it goes to the default workspace
         expect(duplicateReport).toHaveBeenCalledTimes(1);
@@ -126,7 +130,11 @@ describe('useExpenseActions Duplicate report target', () => {
         await waitFor(() => expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.shouldShow).toBe(true));
 
         // When Duplicate report is selected from the report's actions
-        act(() => result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.onSelected?.());
+        act(() => {
+            result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.onSelected?.();
+        });
+        // Selecting reads the remaining duplicate data from Onyx first, so wait for that before checking the call
+        await waitForBatchedUpdatesWithAct();
 
         // Then the copy is created on the report's own workspace, which doesn't need a default workspace
         const params = jest.mocked(duplicateReport).mock.calls.at(0)?.at(0);
@@ -142,7 +150,11 @@ describe('useExpenseActions Duplicate report target', () => {
         await waitFor(() => expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.shouldShow).toBe(true));
 
         // When Duplicate report is selected from the report's actions
-        act(() => result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.onSelected?.());
+        act(() => {
+            result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT]?.onSelected?.();
+        });
+        // Selecting reads the remaining duplicate data from Onyx first, so wait for that before checking the call
+        await waitForBatchedUpdatesWithAct();
 
         // Then the copy goes to the default workspace, since the source workspace has no chat to hold it
         const params = jest.mocked(duplicateReport).mock.calls.at(0)?.at(0);

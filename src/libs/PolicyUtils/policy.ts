@@ -132,6 +132,16 @@ function shouldShowPolicy(policy: OnyxEntry<Policy>, shouldShowPendingDeletePoli
     );
 }
 
+/** Checks whether to list the workspace in a workspace picker, leaving out workspaces the user only asked to join */
+function shouldShowPolicyInWorkspaceList(
+    policy: OnyxEntry<Policy>,
+    shouldShowPendingDeletePolicy: boolean,
+    currentUserLogin: string | undefined,
+    includeArchivedPolicy: boolean,
+): policy is Policy {
+    return !!policy && !policy.isJoinRequestPending && shouldShowPolicy(policy, shouldShowPendingDeletePolicy, currentUserLogin, includeArchivedPolicy);
+}
+
 /**
  * Get the active group policies where the current user can create policy rooms.
  */
@@ -435,6 +445,7 @@ export {
     hasOfficeWorkArrangement,
     getPolicyIDOrDefault,
     shouldShowPolicy,
+    shouldShowPolicyInWorkspaceList,
     getPoliciesForRoomCreation,
     getOwnedPaidPolicies,
     canCreateCategoryInSitu,

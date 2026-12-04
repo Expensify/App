@@ -18,6 +18,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 
+import useShouldShowInsightsWorkspaceControl from '@pages/Insights/controls/useShouldShowInsightsWorkspaceControl';
 import getInsightsDateLabel from '@pages/Insights/getInsightsDateLabel';
 
 import CONST from '@src/CONST';
@@ -44,6 +45,7 @@ function InsightsSectionContent() {
     // The persisted key can name an insight the user is no longer eligible for, so fall back to the first option.
     const config = insightConfigs.find((insightConfig) => insightConfig.key === selectedKey) ?? insightConfigs.at(0);
     const {queryJSON, groupBy, view, data, state, retry} = useInsightData(config);
+    const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl();
 
     const onSelectInsight = (key: SearchKey) => {
         if (key === config?.key) {
@@ -97,7 +99,13 @@ function InsightsSectionContent() {
             }
         >
             {state === INSIGHTS_CHART_STATE.OFFLINE && <ChartOfflineState />}
-            {state === INSIGHTS_CHART_STATE.EMPTY && <ChartEmptyState testID="insightsSectionEmptyState" />}
+            {state === INSIGHTS_CHART_STATE.EMPTY && (
+                <ChartEmptyState
+                    testID="insightsSectionEmptyState"
+                    title={translate(config.emptyTitleKey)}
+                    description={translate(shouldShowWorkspaceControl ? 'insightsPage.chartEmptyState.tryDifferentDateOrWorkspace' : 'insightsPage.chartEmptyState.tryDifferentDate')}
+                />
+            )}
             {state === INSIGHTS_CHART_STATE.ERROR && <ChartErrorState onRetry={retry} />}
             {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) && (
                 <View style={chartPaddingStyle}>
