@@ -27,7 +27,7 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
-import WorkspaceMembersTableRow from './WorkspaceMembersTableRow';
+import WorkspaceMembersTableRow, {getBankAccountLabel} from './WorkspaceMembersTableRow';
 
 type WorkspaceMembersTableColumnKey = 'member' | 'approver' | 'role' | 'travel' | 'actions' | 'officeLocation' | 'customField1' | 'customField2' | 'bankAccount';
 
@@ -44,6 +44,7 @@ type WorkspaceMemberRowData = TableData & {
     approverLogin?: string;
     approverPendingAction?: OnyxCommon.PendingAction;
     officeLocationName?: string;
+    hasBankAccount?: boolean;
     bankAccountLastFour?: string;
     name: string;
     email: string;
@@ -198,8 +199,7 @@ export default function WorkspaceMembersTable({
                       key: 'bankAccount' as const,
                       label: translate('common.bankAccount'),
                       dynamicSizing: {
-                          getContentToMeasure: (item: WorkspaceMemberRowData) =>
-                              item.bankAccountLastFour ? [{text: `${translate('paymentMethodList.accountLastFour')} ${item.bankAccountLastFour}`, fontSize: fontScale.text}] : [],
+                          getContentToMeasure: (item: WorkspaceMemberRowData) => [{text: getBankAccountLabel(item, translate), fontSize: fontScale.text}],
                       },
                   },
               ]
@@ -280,6 +280,10 @@ export default function WorkspaceMembersTable({
         }
 
         if (activeSorting.columnKey === 'bankAccount') {
+            // Members without a bank account stay last in both directions, and members whose account digits we don't have go right before them
+            if (!!item1.hasBankAccount !== !!item2.hasBankAccount) {
+                return item1.hasBankAccount ? -1 : 1;
+            }
             return compareOptionalValues(item1.bankAccountLastFour, item2.bankAccountLastFour, localeCompare, orderMultiplier, memberNameComparison);
         }
 

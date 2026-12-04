@@ -1,8 +1,8 @@
 ---
 title: Set Distance Rates
 description: Set and manage rates for distance reimbursement in your Expensify workspace.
-keywords: [New Expensify, distance rates, mileage reimbursement, enable distance rates, workspace settings, bulk edit rates, auto-update government rate, EUR government mileage rates, IRS standard rate, mileage rates, distance bands, auto-generated rate, lightning bolt icon, default currency change, miles kilometers unit, require GPS or map entry, disable manual distance, disable odometer entry, restrict distance expense types]
-internalScope: Audience is workspace admins. Covers configuring and auto-updating distance rates, requiring GPS or map entry, and excluding commutes using a fixed distance or home and office locations. Does not cover creating distance expenses or managing multiple office locations.
+keywords: [New Expensify, distance rates, mileage reimbursement, enable distance rates, workspace settings, bulk edit rates, auto-update government rate, EUR government mileage rates, IRS standard rate, mileage rates, distance bands, auto-generated rate, lightning bolt icon, default currency change, miles kilometers unit, require GPS or map entry, disable manual distance, disable odometer entry, restrict distance expense types, UK Advisory Fuel Rates, HMRC advisory fuel rates, AFR, approved mileage allowance payments, VAT on mileage, reclaim VAT on mileage, fuel rate distance rates, 20% tax rate error, missing VAT rate error, standard VAT rate, Standard VAT (20%), Tax reclaimable on]
+internalScope: Audience is workspace admins. Covers configuring and auto-updating distance rates, requiring GPS or map entry, excluding commutes, and managing office locations used for commute calculations. Does not cover creating distance expenses or detailed member management.
 ---
 
 # Set Distance Rates
@@ -55,6 +55,8 @@ To enable **Track tax** for distance rates:
 
 Once **Track tax** is enabled, you can assign a tax rate and tax reclaimable amount to an existing distance rate. The selected tax rate is automatically applied when the distance rate is used. 
 
+While **Track tax** is enabled, the **Distance rates** table shows a **Tax reclaimable on** column with each rate's tax reclaimable amount, so you can check them at a glance.
+
 **Note:** You can't assign a tax rate when creating a distance rate. Create the distance rate first, then edit it to configure the tax rate and tax reclaimable amount.
 
 ---
@@ -91,7 +93,7 @@ When **Remove fixed distance** is selected:
 
 On Control workspaces, **Exclude usual commute** calculates exclusions using each member's home address, work arrangement, and office. Distance rates determine the reimbursement per mile or kilometer; commute exclusions determine how much of the route is eligible before that rate is applied.
 
-Before enabling this method, add the workspace's company address in **Workspaces > [workspace name] > Overview > Company address**. This address provides the office reference for commute calculations.
+Before enabling this method, add at least one office in **Workspaces > [workspace name] > Overview**. An existing **Company address** counts as an office location. Each member's assigned office provides the office reference for commute calculations; members without an individual assignment use the primary office.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Distance rates**.
 2. Select **More (⋮) > Settings**.
@@ -114,6 +116,35 @@ To change the starting arrangement later, open **Exclude commutes > Default work
 
 ---
 
+## How to add office locations for commute exclusions
+
+Workspace admins can add multiple office locations so members' commutes are calculated against the office they use, rather than a single company address.
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Overview**.
+2. Under **Office locations**, select **Add office location**.
+3. Enter a name in the **Location name** field and the office address. The name is optional when adding an office; if left blank, a name is generated automatically.
+4. To use this office for members without an individual office assignment, select **Set as primary**.
+5. Select **Save**.
+
+Repeat these steps to add more offices. If there is no **Company address**, the first office you add becomes the primary office automatically.
+
+You can [assign members to an office individually or in bulk](/articles/new-expensify/workspaces/Manage-Workspace-Members-and-Access#how-to-assign-an-office-location-to-a-member). The assigned office is used by **Exclude usual commute**; it does not change the **Remove fixed distance** calculation.
+
+---
+
+## How to update or remove office locations for commute exclusions
+
+These steps apply to offices created with **Add office location**. To edit the company address instead, select **Workspaces > [workspace name] > Overview > Company address**.
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Overview**.
+2. Under **Office locations**, select the office you want to update.
+3. Edit the **Location name** field or address, or select **Set as primary** to make this the default office for members without an individual assignment.
+4. Select **Save**.
+
+To remove an office, open it and select the **Delete** icon, then select **Delete** to confirm. Members assigned to the deleted office use the primary office instead. You cannot delete the last office while **Exclude usual commute** is enabled if there is no **Company address**.
+
+---
+
 ## How to change a distance rate, effective dates, or tax rate
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name]**.
@@ -125,7 +156,7 @@ To change the starting arrangement later, open **Exclude commutes > Default work
    - **Start date**
    - **End date**
    - **Tax rate** (if enabled)
-   - **Tax reclaimable** (if enabled)
+   - **Tax reclaimable on** (if enabled)
 5. Select **Save**.
 
 On web with a wide screen, you can also edit a rate's **Name**, **Rate**, or **Tax reclaimable on** amount (if enabled) directly from the table. Hover over the value and select the **Edit** icon to edit it inline.
@@ -181,11 +212,57 @@ Workspace admins can still edit or disable an automatically added rate.
 
 ---
 
+## How UK workspaces get a distance rate for each Advisory Fuel Rate
+
+UK businesses can reclaim VAT on the fuel portion of mileage. HMRC publishes Advisory Fuel Rates for this, one for each fuel type and engine size. A GBP workspace gets a distance rate for each Advisory Fuel Rate when all of these are enabled:
+
+- **Auto-update government rate**
+- **Taxes**
+- **Track tax** on **Distance rates**
+
+The workspace gets a rate for each fuel type and engine size, such as **Cars & Vans (Diesel/Hybrid) - Up to 1600cc** and **Cars & Vans (Electric) - Home charged**. Each rate:
+
+- Uses the standard HMRC mileage rate as its amount, for example £0.55 per mile.
+- Uses the band's Advisory Fuel Rate as its **Tax reclaimable on** amount, for example £0.15.
+- Uses the workspace's enabled tax rate that matches the UK standard VAT rate, whatever its name. If there isn't one, Expensify adds a standard VAT tax rate.
+
+Expensify adds new rates when HMRC publishes new Advisory Fuel Rates, usually each quarter, or a new standard mileage rate. Each earlier rate gets an **End date**, and its name shows the dates it applied, such as **Cars & Vans (Diesel/Hybrid) - Up to 1600cc - 9/1/26 - 11/30/26**.
+
+The standard HMRC mileage rate stays enabled alongside them, without a tax rate. If you want members to use only the Advisory Fuel Rates, disable the standard rate.
+
+To hide rates your members don't need, disable them instead of deleting them. If you haven't edited a disabled rate, its replacement is added disabled too, but a deleted rate is added again with the next update.
+
+If you disable **Taxes** or **Track tax**, future updates add the single standard HMRC mileage rate instead. The Advisory Fuel Rate distance rates already in the workspace stay.
+
+---
+
+## How to fix the missing VAT rate error on UK Advisory Fuel Rates
+
+If an enabled Advisory Fuel Rate distance rate has no valid tax rate, a red dot leads from the workspace to **Workspaces > [workspace name] > Distance rates > Settings**. There, under **Track tax**, you'll see an error, and each affected rate shows the same error under its **Tax rate** field.
+
+This happens when:
+
+- The workspace imports tax rates from an accounting integration that has no standard VAT tax rate. Expensify doesn't add one, because the next sync would remove it. The error reads "Please add a 20% tax rate in [integration name] to track tax on the UK Advisory Fuel Rates."
+- The workspace has no accounting integration and its standard VAT tax rate was deleted or disabled. The error reads "Please add a 20% tax rate to track tax on the UK Advisory Fuel Rates."
+
+To fix the error, add a tax rate that matches the UK standard VAT rate:
+
+- **With an accounting integration:** Add it in the accounting integration, then sync the connection in Expensify.
+- **Without an accounting integration:** Add it in **Workspaces > [workspace name] > Taxes**.
+
+While **Auto-update government rate** is enabled, Expensify links the Advisory Fuel Rate distance rates to the standard VAT tax rate, and the error clears. Otherwise, select the standard VAT tax rate in each rate's **Tax rate** field.
+
+If you want the Advisory Fuel Rate distance rates without VAT, select the **Close** icon on the error to dismiss it. This hides the error for every admin on the workspace, and it won't appear again.
+
+[Learn how to track taxes](/articles/new-expensify/workspaces/Track-Taxes).
+
+---
+
 ## How to tell which distance rates Expensify created automatically
 
 On the **Distance rates** page, a rate that Expensify created from a published government rate shows a lightning bolt icon next to its amount. Hovering the icon shows the message **This rate is auto-generated.**
 
-A rate keeps the lightning bolt icon only while its amount, **Start date**, and **End date** still match the government rate it was created from. When a workspace admin edits any of those three values, the rate is no longer an unchanged copy of the government rate and the lightning bolt icon is removed.
+A rate keeps the lightning bolt icon only while its amount, **Start date**, **End date**, and **Tax reclaimable on** amount still match the government rate it was created from. When a workspace admin edits any of those values, the rate is no longer an unchanged copy of the government rate and the lightning bolt icon is removed. Editing a rate's name, **Tax rate**, or whether it's enabled doesn't remove the icon.
 
 Changes Expensify makes on its own, such as converting a rate between **Miles** and **Kilometers**, do not count as an edit. Those rates keep the lightning bolt icon.
 
@@ -247,9 +324,15 @@ Yes. Disabled distance rates remain in the workspace but cannot be selected on n
 
 Yes. **Taxes** must be enabled on the workspace, and **Track tax** must be enabled for **Distance rates**. You can then edit an existing distance rate to assign a tax rate and tax reclaimable amount. The selected tax rate is automatically applied when the distance rate is used.
 
-## What does Tax reclaimable mean for a distance rate?
+## What does Tax reclaimable on mean for a distance rate?
 
-**Tax reclaimable** represents the portion of the distance rate that can be reclaimed as tax. It is entered as a fixed monetary value for the distance rate.
+**Tax reclaimable on** represents the portion of the distance rate that tax can be reclaimed on. It is entered as a fixed monetary value for the distance rate.
+
+For UK Advisory Fuel Rate distance rates, it's the band's Advisory Fuel Rate, which is the fuel-only portion of the mileage rate. For example, 100 miles at £0.55 with a £0.14 Advisory Fuel Rate includes £14 of fuel, and the VAT on that fuel, £2.33, is reclaimable.
+
+## Why is Tax reclaimable on zero for the Cars & Vans (Electric) - Home charged rate?
+
+When an employee charges an electric car at home, HMRC treats the electricity as supplied to the employee, not the business, so the business can't reclaim VAT on it. The **Cars & Vans (Electric) - Home charged** rate still reimburses the standard mileage rate, with no VAT to reclaim. Learn more in [HMRC's VAT guidance on charging electric vehicles](https://www.gov.uk/guidance/vat-on-motoring-expenses-notice-70064#electricity-for-charging-electric-vehicles).
 
 ## What happens if I delete a distance rate?
 
@@ -259,7 +342,7 @@ Deleted distance rates are permanently removed from the workspace and cannot be 
 
 No. Editing a distance rate only affects future distance expenses. Existing expenses keep the rate that was applied when the expense was created.
 
-Moving an expense or report to another workspace is the one exception: the original workspace's rates don't exist in the destination, so Expensify selects a rate from the destination workspace and recalculates the amount. [Learn what happens to a distance expense that moves to another workspace](/articles/new-expensify/reports-and-expenses/Distance-Expenses).
+Moving an individual distance expense to another workspace can recalculate its amount if no equivalent rate is available in the destination workspace. [Learn what happens to a distance expense that moves to another workspace](/articles/new-expensify/reports-and-expenses/Distance-Expenses).
 
 ## Do I need at least one distance rate?
 
@@ -271,7 +354,7 @@ Yes. When **Distance rates** is enabled, the workspace must always have at least
 
 ## Why did the lightning bolt icon disappear from one of my distance rates?
 
-The lightning bolt icon means the rate still matches the government rate it was created from. It's removed once a workspace admin changes the rate amount, **Start date**, or **End date**. A rate that Expensify converted between **Miles** and **Kilometers** on its own keeps the icon.
+The lightning bolt icon means the rate still matches the government rate it was created from. It's removed once a workspace admin changes the rate amount, **Start date**, **End date**, or **Tax reclaimable on** amount. Changing the name, **Tax rate**, or whether the rate is enabled keeps the icon. A rate that Expensify converted between **Miles** and **Kilometers** on its own keeps the icon.
 
 ## Why did my workspace switch between Miles and Kilometers?
 

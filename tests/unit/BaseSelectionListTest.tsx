@@ -15,8 +15,9 @@ import type ReactNative from 'react-native';
 import * as NativeNavigation from '@react-navigation/native';
 import React, {useState} from 'react';
 
-// Captures scrollToIndex calls so tests can assert on scroll behaviour
+// Captures scrollToIndex and scrollToOffset calls so tests can assert on scroll behaviour
 const mockScrollToIndex = jest.fn();
+const mockScrollToOffset = jest.fn();
 
 // Mock FlashList
 jest.mock('@shopify/flash-list', () => {
@@ -24,7 +25,7 @@ jest.mock('@shopify/flash-list', () => {
     const RN = jest.requireActual<typeof ReactNative>('react-native');
 
     const FlashList = ReactLocal.forwardRef<
-        {scrollToIndex: (params: {index: number}) => void},
+        {scrollToIndex: (params: {index: number}) => void; scrollToOffset: (params: {offset: number; animated?: boolean}) => void},
         Omit<React.ComponentProps<typeof RN.ScrollView>, 'children'> & {
             data?: unknown[];
             renderItem?: (info: {item: unknown; index: number; target: string}) => React.ReactNode;
@@ -56,7 +57,7 @@ jest.mock('@shopify/flash-list', () => {
             },
             ref,
         ) => {
-            ReactLocal.useImperativeHandle(ref, () => ({scrollToIndex: mockScrollToIndex}));
+            ReactLocal.useImperativeHandle(ref, () => ({scrollToIndex: mockScrollToIndex, scrollToOffset: mockScrollToOffset}));
 
             return ReactLocal.createElement(
                 RN.ScrollView,
@@ -79,6 +80,7 @@ type BaseSelectionListTestProps<TItem extends ListItem> = {
     searchText?: string;
     setSearchText?: (searchText: string) => void;
     isDisabled?: boolean;
+    isSearchInsideList?: boolean;
 };
 
 const mockItems = Array.from({length: 10}, (_, index) => ({
@@ -130,11 +132,12 @@ describe('BaseSelectionList', () => {
     beforeEach(() => {
         onSelectRowMock.mockClear();
         mockScrollToIndex.mockClear();
+        mockScrollToOffset.mockClear();
         mockIsFocusRestoreInProgress.mockReturnValue(false);
     });
 
     function SelectionListRenderer<TItem extends ListItem>(props: BaseSelectionListTestProps<TItem>) {
-        const {data, canSelectMultiple, setSearchText, searchText, isDisabled} = props;
+        const {data, canSelectMultiple, setSearchText, searchText, isDisabled, isSearchInsideList} = props;
         const focusedKey = data.find((item) => item.isSelected)?.keyForList;
         return (
             <OnyxListItemProvider>
@@ -144,6 +147,7 @@ describe('BaseSelectionList', () => {
                         label: 'common.search',
                         onChangeText: setSearchText,
                         value: searchText,
+                        shouldBeInsideList: isSearchInsideList,
                     }}
                     ListItem={SingleSelectListItem}
                     onSelectRow={onSelectRowMock}
@@ -322,6 +326,69 @@ describe('BaseSelectionList', () => {
         expect(screen.getByTestId('selection-list-text-input')).toHaveProp('value', '');
         expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}1`)).toBeTruthy();
         expect(screen.queryByLabelText('common.clear')).toBeFalsy();
+    });
+
+    it('keeps a search input that sits inside the list in view while typing and clearing', () => {
+        function SearchableListWrapper() {
+            const [searchText, setSearchText] = useState('');
+
+            const filteredItems = searchText ? mockItems.filter((item) => item.text.toLowerCase().includes(searchText.toLowerCase())) : mockItems;
+
+            return (
+                <SelectionListRenderer
+                    data={filteredItems}
+                    searchText={searchText}
+                    setSearchText={setSearchText}
+                    isSearchInsideList
+                    canSelectMultiple
+                />
+            );
+        }
+
+        // Given a multi-select list whose search input is rendered in the list header, above the first row
+        render(<SearchableListWrapper />);
+
+        // When the user types a search
+        fireEvent.changeText(screen.getByTestId('selection-list-text-input'), 'Item 2');
+
+        // Then the list scrolls to its very top, since scrolling to the first row would push the input being typed in off screen
+        expect(mockScrollToOffset).toHaveBeenLastCalledWith({offset: 0, animated: false});
+        expect(mockScrollToIndex).not.toHaveBeenCalled();
+
+        // When the user clears the search
+        mockScrollToOffset.mockClear();
+        fireEvent.changeText(screen.getByTestId('selection-list-text-input'), '');
+
+        // Then the list stays at its very top too, because a multi-select list doesn't scroll back to a selected row
+        expect(mockScrollToOffset).toHaveBeenLastCalledWith({offset: 0, animated: false});
+        expect(mockScrollToIndex).not.toHaveBeenCalled();
+    });
+
+    it('scrolls to the first row while typing when the search input sits above the list', () => {
+        function SearchableListWrapper() {
+            const [searchText, setSearchText] = useState('');
+
+            const filteredItems = searchText ? mockItems.filter((item) => item.text.toLowerCase().includes(searchText.toLowerCase())) : mockItems;
+
+            return (
+                <SelectionListRenderer
+                    data={filteredItems}
+                    searchText={searchText}
+                    setSearchText={setSearchText}
+                    canSelectMultiple
+                />
+            );
+        }
+
+        // Given a list whose search input is rendered outside the list, so scrolling the list never moves it
+        render(<SearchableListWrapper />);
+
+        // When the user types a search
+        fireEvent.changeText(screen.getByTestId('selection-list-text-input'), 'Item 2');
+
+        // Then the list keeps scrolling to the first row, as it did before the input could sit inside the list
+        expect(mockScrollToIndex).toHaveBeenLastCalledWith({index: 0, animated: false});
+        expect(mockScrollToOffset).not.toHaveBeenCalled();
     });
 
     it('should render the selection-list testID', () => {

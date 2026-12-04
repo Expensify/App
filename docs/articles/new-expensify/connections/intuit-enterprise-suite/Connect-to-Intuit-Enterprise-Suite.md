@@ -32,7 +32,7 @@ To connect Intuit Enterprise Suite, you must:
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name]**.
 2. Select **Connections**.
-3. Select **Intuit Enterprise Suite**.
+3. Select **Intuit Enterprise Suite**, then select **Connect to Intuit Enterprise Suite**.
 4. Log in with your Intuit credentials when prompted.
 
 ---

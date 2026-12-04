@@ -19,8 +19,6 @@ const buildEntry = (item: TransactionListItemType): [string, SelectedTransaction
         originalItemTransaction: undefined,
         currentUserLogin: 'a@b.com',
         currentUserAccountID: 1,
-        reportNameValuePairs: undefined,
-        outstandingReportsByPolicyID: undefined,
         selfDMReport: undefined,
         allowNegativeAmount: true,
         parentReport: undefined,
