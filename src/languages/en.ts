@@ -2770,13 +2770,11 @@ const translations = {
         yourContactMethods: 'Your contact methods',
         // @context Badge on the contact method that gets time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
         alerts: 'Alerts',
-        // @context Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
-        alertsHelpText: `<muted-text>Alerts are time-sensitive notifications, like a card purchase that needs a receipt. <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">Learn more</a>.</muted-text>`,
         usedForNotifications: 'Used for notifications',
         // @context Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
-        usedForAlerts: 'Used for time-sensitive alerts',
+        usedForAlerts: `Used for <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">time-sensitive alerts</a>`,
         // @context Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
-        usedForNotificationsAndAlerts: 'Used for notifications and time-sensitive alerts',
+        usedForNotificationsAndAlerts: `Used for notifications and <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">time-sensitive alerts</a>`,
         // @context Menu item that makes this contact method get time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
         useForAlerts: 'Use for alerts',
         goBackContactMethods: 'Go back to contact methods',

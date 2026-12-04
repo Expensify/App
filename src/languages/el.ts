@@ -2670,10 +2670,9 @@ const translations: TranslationDeepObject<typeof en> = {
         newContactMethod: 'Νέος τρόπος επικοινωνίας',
         yourContactMethods: 'Οι τρόποι επικοινωνίας σας',
         alerts: 'Προειδοποιήσεις',
-        alertsHelpText: `<muted-text>Οι προειδοποιήσεις είναι επείγουσες ειδοποιήσεις, όπως μια αγορά με κάρτα που χρειάζεται απόδειξη. <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">Μάθετε περισσότερα</a>.</muted-text>`,
         usedForNotifications: 'Χρησιμοποιείται για ειδοποιήσεις',
-        usedForAlerts: 'Χρησιμοποιείται για επείγουσες προειδοποιήσεις',
-        usedForNotificationsAndAlerts: 'Χρησιμοποιείται για ειδοποιήσεις και επείγουσες προειδοποιήσεις',
+        usedForAlerts: `Χρησιμοποιείται για <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">επείγουσες προειδοποιήσεις</a>`,
+        usedForNotificationsAndAlerts: `Χρησιμοποιείται για ειδοποιήσεις και <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">επείγουσες προειδοποιήσεις</a>`,
         useForAlerts: 'Χρήση για προειδοποιήσεις',
         goBackContactMethods: 'Επιστρέψτε στις μεθόδους επικοινωνίας',
         integrationServerLogin: {

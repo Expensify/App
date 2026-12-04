@@ -9,6 +9,7 @@ import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {useSession} from '@components/OnyxListItemProvider';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
+import RenderHTML from '@components/RenderHTML';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
 
 import useConfirmRemoveContactMethod from '@hooks/useConfirmRemoveContactMethod';
@@ -22,6 +23,7 @@ import {clearContactMethodErrors, deleteContactMethod} from '@libs/actions/User'
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import Parser from '@libs/Parser';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
 import type {ContactMethodListOption} from '@libs/UserUtils';
 
@@ -42,9 +44,12 @@ type ContactMethodRowContentProps = {
     description: string;
     isDefault: boolean;
     isAlert: boolean;
+
+    /** Whether the description's links can be pressed, which they can't inside a row that is pressable itself */
+    shouldShowDescriptionLinks: boolean;
 };
 
-function ContactMethodRowContent({title, description, isDefault, isAlert}: ContactMethodRowContentProps) {
+function ContactMethodRowContent({title, description, isDefault, isAlert, shouldShowDescriptionLinks}: ContactMethodRowContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -67,7 +72,8 @@ function ContactMethodRowContent({title, description, isDefault, isAlert}: Conta
                     />
                 )}
             </View>
-            {!!description && <MenuItem.Description>{description}</MenuItem.Description>}
+            {!!description && shouldShowDescriptionLinks && <RenderHTML html={`<muted-text-label>${description}</muted-text-label>`} />}
+            {!!description && !shouldShowDescriptionLinks && <MenuItem.Description>{Parser.htmlToText(description)}</MenuItem.Description>}
         </MenuItem.Content>
     );
 }
@@ -110,6 +116,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                             description={description}
                             isDefault={isDefault}
                             isAlert={isAlert}
+                            shouldShowDescriptionLinks={false}
                         />
                         <MenuItem.Trailing>
                             {!!indicator && <MenuItem.BrickRoadIndicator status={indicator} />}
@@ -193,6 +200,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                         description={description}
                         isDefault={isDefault}
                         isAlert={isAlert}
+                        shouldShowDescriptionLinks
                     />
                     <MenuItem.Trailing>
                         {!!indicator && <MenuItem.BrickRoadIndicator status={indicator} />}

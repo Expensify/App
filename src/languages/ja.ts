@@ -2591,10 +2591,9 @@ const translations: TranslationDeepObject<typeof en> = {
         newContactMethod: '新しい連絡方法',
         yourContactMethods: 'あなたの連絡方法',
         alerts: 'アラート',
-        alertsHelpText: `<muted-text>アラートは、領収書が必要なカード購入など、緊急の通知です。<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">詳しく見る</a>。</muted-text>`,
         usedForNotifications: '通知に使用',
-        usedForAlerts: '緊急のアラートに使用',
-        usedForNotificationsAndAlerts: '通知と緊急のアラートに使用',
+        usedForAlerts: `<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">緊急のアラート</a>に使用`,
+        usedForNotificationsAndAlerts: `通知と<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">緊急のアラート</a>に使用`,
         useForAlerts: 'アラートに使用する',
         goBackContactMethods: '連絡方法に戻る',
         integrationServerLogin: {

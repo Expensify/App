@@ -2621,10 +2621,9 @@ const translations: TranslationDeepObject<typeof en> = {
         newContactMethod: 'Neue Kontaktmethode',
         yourContactMethods: 'Deine Kontaktmethoden',
         alerts: 'Warnungen',
-        alertsHelpText: `<muted-text>Warnungen sind zeitkritische Benachrichtigungen, zum Beispiel ein Kartenkauf, für den ein Beleg fehlt. <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">Mehr erfahren</a>.</muted-text>`,
         usedForNotifications: 'Für Benachrichtigungen verwendet',
-        usedForAlerts: 'Für zeitkritische Warnungen verwendet',
-        usedForNotificationsAndAlerts: 'Für Benachrichtigungen und zeitkritische Warnungen verwendet',
+        usedForAlerts: `Für <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">zeitkritische Warnungen</a> verwendet`,
+        usedForNotificationsAndAlerts: `Für Benachrichtigungen und <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">zeitkritische Warnungen</a> verwendet`,
         useForAlerts: 'Für Warnungen verwenden',
         goBackContactMethods: 'Zurück zu den Kontaktmethoden',
         integrationServerLogin: {

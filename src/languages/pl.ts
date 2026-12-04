@@ -2701,10 +2701,9 @@ const translations: TranslationDeepObject<typeof en> = {
         newContactMethod: 'Nowy sposób kontaktu',
         yourContactMethods: 'Twoje sposoby kontaktu',
         alerts: 'Alerty',
-        alertsHelpText: `<muted-text>Alerty to pilne powiadomienia, na przykład o zakupie kartą, który wymaga paragonu. <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">Dowiedz się więcej</a>.</muted-text>`,
         usedForNotifications: 'Używane do powiadomień',
-        usedForAlerts: 'Używane do pilnych alertów',
-        usedForNotificationsAndAlerts: 'Używane do powiadomień i pilnych alertów',
+        usedForAlerts: `Używane do <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
+        usedForNotificationsAndAlerts: `Używane do powiadomień i <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
         useForAlerts: 'Używaj do alertów',
         goBackContactMethods: 'Wróć do metod kontaktu',
         integrationServerLogin: {

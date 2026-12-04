@@ -2609,10 +2609,9 @@ const translations: TranslationDeepObject<typeof en> = {
         newContactMethod: 'Nieuwe contactmethode',
         yourContactMethods: 'Je contactmethoden',
         alerts: 'Waarschuwingen',
-        alertsHelpText: `<muted-text>Waarschuwingen zijn tijdgevoelige meldingen, zoals een kaartaankoop waarvoor een bonnetje nodig is. <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">Meer informatie</a>.</muted-text>`,
         usedForNotifications: 'Gebruikt voor meldingen',
-        usedForAlerts: 'Gebruikt voor tijdgevoelige waarschuwingen',
-        usedForNotificationsAndAlerts: 'Gebruikt voor meldingen en tijdgevoelige waarschuwingen',
+        usedForAlerts: `Gebruikt voor <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">tijdgevoelige waarschuwingen</a>`,
+        usedForNotificationsAndAlerts: `Gebruikt voor meldingen en <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">tijdgevoelige waarschuwingen</a>`,
         useForAlerts: 'Gebruiken voor waarschuwingen',
         goBackContactMethods: 'Ga terug naar contactmethoden',
         integrationServerLogin: {
