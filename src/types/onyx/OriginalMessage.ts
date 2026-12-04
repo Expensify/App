@@ -123,7 +123,7 @@ type OriginalMessageIOU = {
     isWiseReceiptAvailable?: boolean;
 
     /** Wise payment: the workspace that paid, whose admins and payments admins may download the receipt. Missing on payments made before the backend recorded it */
-    payingPolicyID?: string;
+    payerPolicyID?: string;
 
     /** Only exists when we are sending money */
     IOUDetails?: IOUDetails;

@@ -49,9 +49,9 @@ function getLatestWisePayerAccountID(reportActions: OnyxEntry<ReportActions>): n
 }
 
 /** The workspace whose admins and payments admins may download the latest Wise payment's receipt */
-function getLatestWisePayingPolicyID(reportActions: OnyxEntry<ReportActions>): string | undefined {
-    return getOriginalMessage(getLatestPaidWiseAction(reportActions))?.payingPolicyID;
+function getLatestWisePayerPolicyID(reportActions: OnyxEntry<ReportActions>): string | undefined {
+    return getOriginalMessage(getLatestPaidWiseAction(reportActions))?.payerPolicyID;
 }
 
 export default getPaidWisePaymentAmounts;
-export {getLatestPaidWisePaymentAmounts, getLatestWisePayerAccountID, getLatestWisePayingPolicyID, isLatestWiseReceiptAvailable};
+export {getLatestPaidWisePaymentAmounts, getLatestWisePayerAccountID, getLatestWisePayerPolicyID, isLatestWiseReceiptAvailable};
