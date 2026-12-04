@@ -187,6 +187,7 @@ function reportMatchesTodoBucket(
         approvalRules,
     }: TodoBucketContext,
 ): boolean {
+    // The submit, approve, and pay buckets check the held expenses before their action check, because the context already holds those values, while the action checks loop over the expenses
     switch (searchKey) {
         case CONST.SEARCH.SEARCH_KEYS.SUBMIT:
             if (report.ownerAccountID !== currentUserAccountID || !canSubmitOwnReportOnPolicy(policy, login)) {
@@ -200,11 +201,12 @@ function reportMatchesTodoBucket(
             }
 
             // isSubmitAction also allows workflow approvers to submit on the owner's behalf; the to-do only nudges the owner.
-            return isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, approvalRules, policy, undefined, login, currentUserAccountID) && !allExpensesHeld;
+            return !allExpensesHeld && isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, approvalRules, policy, undefined, login, currentUserAccountID);
         case CONST.SEARCH.SEARCH_KEYS.APPROVE:
-            return isApproveAction(report, reportTransactions, currentUserAccountID, reportMetadata, policy) && (!allExpensesHeld || currentUserPlacedHold);
+            return (!allExpensesHeld || currentUserPlacedHold) && isApproveAction(report, reportTransactions, currentUserAccountID, reportMetadata, policy);
         case CONST.SEARCH.SEARCH_KEYS.PAY:
             return (
+                (!allExpensesHeld || currentUserPlacedHold) &&
                 isPrimaryPayAction({
                     report,
                     reportTransactions,
@@ -217,8 +219,7 @@ function reportMatchesTodoBucket(
                     // payable, so keep it in the pay to-do to match the server's action:pay results.
                     isSecondaryAction: true,
                 }) &&
-                !isPayOptional(report, reportTransactions) &&
-                (!allExpensesHeld || currentUserPlacedHold)
+                !isPayOptional(report, reportTransactions)
             );
         case CONST.SEARCH.SEARCH_KEYS.EXPORT: {
             const reportActions = Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`] ?? []);
