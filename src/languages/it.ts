@@ -2066,6 +2066,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Scarica ricevuta',
             paymentServicesProvidedByWise: 'Servizi di pagamento forniti da Wise',
             companyPaid: "A carico dell'azienda",
+            floatingRateNote: ({currency}: {currency: string}) => `Il tasso di cambio in ${currency} non è garantito, quindi l'importo che il dipendente riceverà è una stima.`,
         },
         confirmPayAmount: 'Paga le voci non in sospeso oppure paga l’intero resoconto.',
         confirmPayAllHoldAmount: () => ({

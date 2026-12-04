@@ -2152,6 +2152,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Pobierz paragon',
             paymentServicesProvidedByWise: 'Usługi płatnicze świadczone przez Wise',
             companyPaid: 'Opłacone przez firmę',
+            floatingRateNote: ({currency}: {currency: string}) => `Kurs wymiany ${currency} nie jest gwarantowany, więc kwota, którą otrzyma pracownik, jest jedynie szacunkowa.`,
         },
         confirmPayAmount: 'Zapłać to, co nie jest wstrzymane, lub zapłać cały raport.',
         confirmPayAllHoldAmount: () => ({

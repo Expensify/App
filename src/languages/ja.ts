@@ -2045,6 +2045,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: '領収書をダウンロード',
             paymentServicesProvidedByWise: 'Wise によって提供される決済サービス',
             companyPaid: '会社負担',
+            floatingRateNote: ({currency}: {currency: string}) => `${currency}の為替レートは保証されていないため、従業員が受け取る金額は概算となります。`,
         },
         confirmPayAmount: '保留されていない金額のみ支払うか、レポート全額を支払ってください。',
         confirmPayAllHoldAmount: () => ({
