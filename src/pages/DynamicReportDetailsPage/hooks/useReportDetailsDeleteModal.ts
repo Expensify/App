@@ -9,18 +9,17 @@ import useLocalize from '@hooks/useLocalize';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {isTrackExpenseAction} from '@libs/ReportActionsUtils';
-import {getLastExpenseReportLocation, navigateBackOnDeleteTransaction} from '@libs/ReportUtils';
+import {navigateBackOnDeleteTransaction} from '@libs/ReportUtils';
 import {getDeleteConfirmationPrompt, getDeleteExpenseTitle} from '@libs/TransactionUtils';
 
 import type {CaseID, ReportDetailsRequestData} from '@pages/DynamicReportDetailsPage/types';
 import {CASES} from '@pages/DynamicReportDetailsPage/types';
 
-import {getNavigationUrlOnMoneyRequestDelete} from '@userActions/IOU/DeleteMoneyRequest';
+import {getNavigationUrlOnMoneyRequestDelete, navigateAwayFromDeletedLastExpenseReport} from '@userActions/IOU/DeleteMoneyRequest';
 import {getNavigationUrlAfterTrackExpenseDelete} from '@userActions/IOU/TrackExpense';
 import {setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {ReportAction} from '@src/types/onyx';
@@ -61,15 +60,9 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
         let urlToNavigateBack: Route | undefined;
         // Only proceed with navigation logic if transaction was actually deleted
         if (!isEmptyObject(requestParentReportAction)) {
-            const {isReportInSuperWideRHP, isReportInCentralPane} = getLastExpenseReportLocation(iouReport, iouReportTransactions);
-            if (isReportInSuperWideRHP) {
-                Navigation.dismissModal();
-                return;
-            }
-            if (isReportInCentralPane && iouReport?.chatReportID) {
-                const chatRoute = ROUTES.REPORT_WITH_ID.getRoute(iouReport.chatReportID);
-                setDeleteTransactionNavigateBackUrl(chatRoute);
-                navigateBackOnDeleteTransaction(chatRoute);
+            // Deleting the last expense also deletes its report, so going back to the screen under this expense
+            // would show the "Not here" page.
+            if (navigateAwayFromDeletedLastExpenseReport(iouReport, iouReportTransactions)) {
                 return;
             }
 

@@ -37,6 +37,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useThrottledButtonState from '@hooks/useThrottledButtonState';
 import useTransactionViolations from '@hooks/useTransactionViolations';
 
+import {navigateAwayFromDeletedLastExpenseReport} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {duplicateExpenseTransaction as duplicateTransactionAction} from '@libs/actions/IOU/Duplicate';
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
@@ -59,13 +60,11 @@ import {getSecondaryTransactionThreadActions} from '@libs/ReportSecondaryActionU
 import {
     canDuplicateExpenseIntoSourceReport,
     generateReportID,
-    getLastExpenseReportLocation,
     isCurrentUserSubmitter,
     isDM,
     isExpenseReport,
     isOpenReport,
     isSelfDM,
-    navigateBackOnDeleteTransaction,
     navigateToDetailsPage,
     rejectMoneyRequestReason,
 } from '@libs/ReportUtils';
@@ -622,37 +621,30 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                     const backToRoute = route.params?.backTo ?? Navigation.getActiveRoute();
                     setDeleteTransactionNavigateBackUrl(backToRoute);
 
-                    const {isReportInSuperWideRHP, isReportInCentralPane} = getLastExpenseReportLocation(iouReport, iouReportTransactions);
                     let afterDelete: (() => void) | undefined;
                     if (isTrackExpenseAction(parentReportAction) && !isExpenseSplit) {
-                        const deleteExpense = () =>
-                            deleteTrackExpense({
-                                chatReportID: report?.parentReportID,
-                                chatReport: parentReport,
-                                chatReportActions: parentReportActions,
-                                transactionThreadReportActions,
-                                transactionID: transaction.transactionID,
-                                reportAction: parentReportAction,
-                                iouReport,
-                                iouReportTransactions,
-                                chatIOUReport,
-                                transactions: duplicateTransactions,
-                                violations: duplicateTransactionViolations,
-                                isSingleTransactionView: true,
-                                isChatReportArchived: isParentReportArchived,
-                                isChatIOUReportArchived,
-                                isArchivedIOUReport,
-                                allTransactionViolationsParam: allTransactionViolations,
-                                currentUserAccountID: accountID,
-                                currentUserEmail: currentUserLogin ?? '',
-                                policy: iouPolicy,
-                                getCurrencyDecimals,
-                            });
-                        if (isReportInSuperWideRHP || isReportInCentralPane) {
-                            afterDelete = deleteExpense;
-                        } else {
-                            deleteExpense();
-                        }
+                        deleteTrackExpense({
+                            chatReportID: report?.parentReportID,
+                            chatReport: parentReport,
+                            chatReportActions: parentReportActions,
+                            transactionThreadReportActions,
+                            transactionID: transaction.transactionID,
+                            reportAction: parentReportAction,
+                            iouReport,
+                            iouReportTransactions,
+                            chatIOUReport,
+                            transactions: duplicateTransactions,
+                            violations: duplicateTransactionViolations,
+                            isSingleTransactionView: true,
+                            isChatReportArchived: isParentReportArchived,
+                            isChatIOUReportArchived,
+                            isArchivedIOUReport,
+                            allTransactionViolationsParam: allTransactionViolations,
+                            currentUserAccountID: accountID,
+                            currentUserEmail: currentUserLogin ?? '',
+                            policy: iouPolicy,
+                            getCurrencyDecimals,
+                        });
                     } else {
                         if (shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID])) {
                             deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, true);
@@ -674,14 +666,9 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                             removeTransaction(transaction.transactionID, {isDeleted: true});
                         };
                     }
-                    if (isReportInSuperWideRHP || (isReportInCentralPane && iouReport?.chatReportID)) {
-                        if (isReportInSuperWideRHP) {
-                            Navigation.dismissModal();
-                        } else if (iouReport?.chatReportID) {
-                            const chatRoute = ROUTES.REPORT_WITH_ID.getRoute(iouReport.chatReportID);
-                            setDeleteTransactionNavigateBackUrl(chatRoute);
-                            navigateBackOnDeleteTransaction(chatRoute);
-                        }
+                    // Deleting the last expense also deletes its report, so going back to the screen under this expense
+                    // would show the "Not here" page. The expense is deleted only after leaving, so the report is never shown deleted.
+                    if (navigateAwayFromDeletedLastExpenseReport(iouReport, iouReportTransactions)) {
                         TransitionTracker.runAfterTransitions({callback: () => afterDelete?.(), waitForUpcomingTransition: true});
                         return;
                     }

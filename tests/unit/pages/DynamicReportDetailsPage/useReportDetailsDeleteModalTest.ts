@@ -4,13 +4,13 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
-import {getLastExpenseReportLocation, navigateBackOnDeleteTransaction} from '@libs/ReportUtils';
+import {navigateBackOnDeleteTransaction} from '@libs/ReportUtils';
 
 import useReportDetailsDeleteModal from '@pages/DynamicReportDetailsPage/hooks/useReportDetailsDeleteModal';
 import type {ReportDetailsRequestData} from '@pages/DynamicReportDetailsPage/types';
 import {CASES} from '@pages/DynamicReportDetailsPage/types';
 
-import {getNavigationUrlOnMoneyRequestDelete} from '@userActions/IOU/DeleteMoneyRequest';
+import {getNavigationUrlOnMoneyRequestDelete, navigateAwayFromDeletedLastExpenseReport} from '@userActions/IOU/DeleteMoneyRequest';
 import {getNavigationUrlAfterTrackExpenseDelete} from '@userActions/IOU/TrackExpense';
 import {setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
 
@@ -57,10 +57,10 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
 jest.mock('@libs/ReportUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/ReportUtils'),
     navigateBackOnDeleteTransaction: jest.fn(),
-    getLastExpenseReportLocation: jest.fn(),
 }));
 jest.mock('@userActions/IOU/DeleteMoneyRequest', () => ({
     getNavigationUrlOnMoneyRequestDelete: jest.fn(),
+    navigateAwayFromDeletedLastExpenseReport: jest.fn(),
 }));
 jest.mock('@userActions/IOU/TrackExpense', () => ({
     getNavigationUrlAfterTrackExpenseDelete: jest.fn(),
@@ -116,7 +116,7 @@ describe('useReportDetailsDeleteModal', () => {
         });
         jest.mocked(getNavigationUrlOnMoneyRequestDelete).mockReturnValue(undefined);
         jest.mocked(getNavigationUrlAfterTrackExpenseDelete).mockReturnValue(undefined);
-        jest.mocked(getLastExpenseReportLocation).mockReturnValue({isReportInSuperWideRHP: false, isReportInCentralPane: false});
+        jest.mocked(navigateAwayFromDeletedLastExpenseReport).mockReturnValue(false);
         setRHPRoutes([{name: SCREENS.RIGHT_MODAL.REPORT_DETAILS}]);
     });
 
@@ -179,28 +179,24 @@ describe('useReportDetailsDeleteModal', () => {
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
     });
 
-    it.each([true, false])('should skip the deleted parent report when it is in the super wide RHP: %s', async (isReportInSuperWideRHP) => {
-        // Given the last expense was opened above its report, so the report below will also disappear
-        jest.mocked(getLastExpenseReportLocation).mockReturnValue({isReportInSuperWideRHP, isReportInCentralPane: !isReportInSuperWideRHP});
+    it('should leave a report that is deleted with its last expense instead of going back to it', async () => {
+        // Given the last expense was opened above its report, so the report below is deleted with it
+        jest.mocked(navigateAwayFromDeletedLastExpenseReport).mockReturnValue(true);
         setRHPRoutes([
             {name: SCREENS.RIGHT_MODAL.EXPENSE_REPORT, params: {reportID: '10'}},
             {name: SCREENS.RIGHT_MODAL.SEARCH_REPORT, params: {reportID: REPORT_ID}},
             {name: SCREENS.RIGHT_MODAL.REPORT_DETAILS},
         ]);
         const onDelete = jest.fn();
+        const requestData = buildRequestData({iouReport: {reportID: '10', chatReportID: '20'}});
 
         // When deletion is confirmed from details
-        await confirmDelete(buildRequestData({iouReport: {reportID: '10', chatReportID: '20'}}), onDelete);
+        await confirmDelete(requestData, onDelete);
 
-        // Then navigation never pops back to the deleted report and deletion still runs once
+        // Then the helper leaves the report, nothing pops back to it, and the delete still runs once
+        expect(navigateAwayFromDeletedLastExpenseReport).toHaveBeenCalledWith(requestData.iouReport, expect.any(Array));
         expect(mockDispatch).not.toHaveBeenCalled();
-        if (isReportInSuperWideRHP) {
-            expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
-            expect(navigateBackOnDeleteTransaction).not.toHaveBeenCalled();
-        } else {
-            expect(setDeleteTransactionNavigateBackUrl).toHaveBeenCalledWith(BACK_URL);
-            expect(navigateBackOnDeleteTransaction).toHaveBeenCalledWith(BACK_URL);
-        }
+        expect(getNavigationUrlOnMoneyRequestDelete).not.toHaveBeenCalled();
         expect(onDelete).toHaveBeenCalledTimes(1);
     });
 
