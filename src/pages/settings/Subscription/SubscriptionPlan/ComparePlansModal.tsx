@@ -66,6 +66,10 @@ function ComparePlansModal({isModalVisible, setIsModalVisible}: ComparePlansModa
 
     const maxHeight = isSmallScreenWidth ? undefined : windowHeight - 40;
 
+    // The legacy header put 16px of padding before the back button. The back button of the composed header pulls itself 12px
+    // into the padding (mln3), so the narrow layout needs 16px + 12px to keep the arrow where it was.
+    const headerStyle = isSmallScreenWidth ? {paddingLeft: 28} : [styles.pr3, styles.pl8];
+
     return (
         <SafeAreaConsumer>
             {({safeAreaPaddingBottomStyle}) => (
@@ -76,7 +80,7 @@ function ComparePlansModal({isModalVisible, setIsModalVisible}: ComparePlansModa
                     animationOut={isSmallScreenWidth ? animationOut : undefined}
                     innerContainerStyle={isSmallScreenWidth ? {...safeAreaPaddingBottomStyle, maxHeight} : {...styles.workspaceSection, ...safeAreaPaddingBottomStyle, maxHeight}}
                 >
-                    <Header style={isSmallScreenWidth ? styles.pl4 : [styles.pr3, styles.pl8]}>
+                    <Header style={headerStyle}>
                         {isSmallScreenWidth && <Header.BackButton onPress={onClose} />}
                         <Header.Title title={translate('subscription.compareModal.comparePlans')} />
                         {!isSmallScreenWidth && <Header.CloseButton onPress={onClose} />}
