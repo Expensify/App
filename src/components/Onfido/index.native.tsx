@@ -5,6 +5,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import convertEntrustResultToOnfidoPayload from '@libs/convertEntrustResultToOnfidoPayload';
+import getEntrustLanguage from '@libs/getEntrustLanguage';
 import getPlatform from '@libs/getPlatform';
 import goToSettings from '@libs/goToSettings';
 import isNativeOnfidoPermissionError, {getNativeOnfidoErrorType} from '@libs/isNativeOnfidoPermissionError';
@@ -29,7 +30,7 @@ import type {OnfidoProps} from './types';
 const {AppStateTracker} = NativeModules;
 
 function Onfido({sdkToken, onUserExit, onSuccess, onError}: OnfidoProps) {
-    const {translate} = useLocalize();
+    const {translate, preferredLocale} = useLocalize();
     const theme = useTheme();
     const styles = useThemeStyles();
 
@@ -183,6 +184,9 @@ function Onfido({sdkToken, onUserExit, onSuccess, onError}: OnfidoProps) {
                 FaceVideo({recordAudio: true}),
             ],
             configuration: {
+                localisation: {
+                    language: getEntrustLanguage(preferredLocale),
+                },
                 theme: {
                     mode: themeMode,
                     // Our success colors are identical in the light and dark app themes, so both modes get the same brand colors
