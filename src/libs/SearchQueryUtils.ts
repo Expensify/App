@@ -878,6 +878,16 @@ function getFilterFromQuery(queryJSON: SearchQueryJSON | undefined, filterKey: S
     return {value, isNegated};
 }
 
+/** Separate clauses must all match; negated values exclude equality matches, even for fields that also support contains. */
+function matchesSearchFilterClauses(clauses: QueryFilters, matchesValue: (value: QueryFilter['value'], operator: QueryFilter['operator']) => boolean): boolean {
+    return clauses.every(({filters}) => {
+        if (filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+            return filters.every(({value}) => !matchesValue(value, CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO));
+        }
+        return filters.some(({value, operator}) => matchesValue(value, operator));
+    });
+}
+
 /**
  * The Spend footer's display selections, read off the query the footer is showing. A value the footer cannot render is
  * dropped rather than displayed, so a hand-typed one behaves like no selection at all. The currency is upper-cased so
@@ -3915,6 +3925,7 @@ export {
     getFilterFormValues,
     getMerchantFilterFormValues,
     getFilterFromQuery,
+    matchesSearchFilterClauses,
     getValidLastQuery,
     doesQueryMatchDefaultFilterKeysAndType,
     doesQueryMatchSearchContext,
