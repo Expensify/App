@@ -1820,6 +1820,34 @@ describe('actions/Report', () => {
         expect(pages).toEqual([[CONST.PAGINATION_START_ID, newest.reportActionID], [historical.reportActionID]]);
     });
 
+    it('drops a cached newest-page boundary that no response confirmed this session when a linked openReport loads', async () => {
+        // Given a newest page cached by an earlier session, while the server may have newer actions now.
+        const fetchMock = TestHelper.createGlobalFetchMock();
+        global.fetch = fetchMock;
+        await registerReportActionsPagination();
+        const reportID = '2';
+        const cachedNewest = TestHelper.buildTestReportComment('2026-08-21 12:00:00.000', 1);
+        const historical = TestHelper.buildTestReportComment('2026-08-21 09:00:00.000', 1);
+        const actionKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+        await Onyx.set(actionKey, {[cachedNewest.reportActionID]: cachedNewest});
+        await Onyx.set(pagesKey, [[CONST.PAGINATION_START_ID, cachedNewest.reportActionID]]);
+        fetchMock.mockAPICommand(WRITE_COMMANDS.OPEN_REPORT, () => ({
+            jsonCode: 200,
+            hasOlderActions: true,
+            hasNewerActions: true,
+            onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionKey, value: {[historical.reportActionID]: historical}}],
+        }));
+
+        // When a linked request returns an older slice that has newer actions.
+        Report.openReport({reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1, reportActionID: historical.reportActionID});
+        await waitForBatchedUpdates();
+
+        // Then the unconfirmed boundary is dropped, so forward pagination can still fetch the newer actions.
+        const pages = await Onyx.get(pagesKey);
+        expect(pages?.flat()).not.toContain(CONST.PAGINATION_START_ID);
+    });
+
     it('should send only one OpenReport, replacing any extra ones with same reportIDs', async () => {
         global.fetch = TestHelper.createGlobalFetchMock();
 

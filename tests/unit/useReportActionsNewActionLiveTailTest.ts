@@ -282,6 +282,40 @@ describe('useReportActionsNewActionLiveTail', () => {
         }
     });
 
+    it('keeps a successful jump when another send happens before its page arrives', async () => {
+        // Given a send whose request succeeded while its page has not reached this tab yet.
+        const params = buildParams({linkedReportActionID: 'old', reportActionPages: undefined});
+        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        sendComment(9);
+        await waitForBatchedUpdates();
+        rerender({...params, liveTailRequestResults: {[lastLiveTailRequestID()]: loadedNewestPage}});
+
+        // When the reader sends again.
+        sendComment(10);
+        await waitForBatchedUpdates();
+
+        // Then no replacement request can fail and discard the pending jump.
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('requests the newest page again when a buffered collection replacement skipped it', async () => {
+        // Given a send from a historical message.
+        const params = buildParams({linkedReportActionID: 'old'});
+        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        sendComment(9);
+        await waitForBatchedUpdates();
+        const firstID = lastLiveTailRequestID();
+
+        // When its request settles without a page because a collection replacement was buffered.
+        rerender({...params, liveTailRequestResults: {[firstID]: {settled: true, shouldRetry: true}}});
+        await waitForBatchedUpdates();
+
+        // Then the hook retries without waiting for another send, and the link stays open.
+        expect(mockOpenReport).toHaveBeenCalledTimes(2);
+        expect(lastLiveTailRequestID()).not.toBe(firstID);
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+    });
+
     it.each([false, true])('finishes the jump outside a report navigator when in side panel is %s', async (isInSidePanel) => {
         // Given a send from a linked chat under the fallback navigator.
         mockNavigation = {...FALLBACK_NAVIGATION_CONTEXT_VALUE};

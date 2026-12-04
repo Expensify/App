@@ -51,7 +51,7 @@ type UseReportActionsNewActionLiveTailParams = {
     liveTailRequestResults: OnyxTypes.ReportPaginationState['liveTailRequestResults'];
 };
 
-type LiveTailJump = {stage: 'idle' | 'await_prune'} | {stage: 'open_report'; requestID: string; expiresAt: number} | {stage: 'await_scroll'; newestActionID: string};
+type LiveTailJump = {stage: 'idle' | 'await_prune'} | {stage: 'open_report'; requestID: string; expiresAt: number} | {stage: 'await_scroll'; newestActionID: string; expiresAt: number};
 
 /**
  * Owns subscribe-to-new-action scrolling, live-tail jump (openReport → scroll → prune), and the
@@ -80,6 +80,8 @@ function useReportActionsNewActionLiveTail({
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
     const liveTailJumpRef = useRef<LiveTailJump>({stage: 'idle'});
+    // The retry reuses these instead of reading Onyx inside the effect that sees the skipped page.
+    const liveTailParamsRef = useRef<Parameters<typeof openReport>[0] | undefined>(undefined);
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
 
     const openReportAtLiveTail = async (liveTailRequestID?: string) => {
@@ -93,9 +95,8 @@ function useReportActionsNewActionLiveTail({
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
         const fullPolicySnapshotLastModified = fullPolicySnapshotLastModifiedSelector(fullPolicySnapshotData);
-        openReport({
+        const params = {
             reportID,
-            liveTailRequestID,
             introSelected,
             conciergeChat,
             hasReportActions: true,
@@ -103,7 +104,9 @@ function useReportActionsNewActionLiveTail({
             isSelfTourViewed,
             hasCompletedGuidedSetupFlow,
             fullPolicySnapshot: policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined,
-        });
+        };
+        liveTailParamsRef.current = params;
+        openReport({...params, liveTailRequestID});
     };
 
     const scrollToBottomForCurrentUserAction = useEffectEvent((isFromCurrentUser: boolean, action?: OnyxTypes.ReportAction) => {
@@ -125,7 +128,8 @@ function useReportActionsNewActionLiveTail({
                 if (shouldJumpToLiveTail) {
                     const now = Date.now();
                     const jump = liveTailJumpRef.current;
-                    if ((jump.stage === 'open_report' && jump.expiresAt > now) || jump.stage === 'await_prune') {
+                    // A pending jump already brings this send into view. Replacing it could lose a successful page if the new request fails.
+                    if (('expiresAt' in jump && jump.expiresAt > now) || jump.stage === 'await_prune') {
                         return;
                     }
                     const requestID = rand64();
@@ -192,13 +196,20 @@ function useReportActionsNewActionLiveTail({
 
     useEffect(() => {
         if (liveTailJumpRef.current.stage === 'open_report') {
-            const {requestID} = liveTailJumpRef.current;
+            const {requestID, expiresAt} = liveTailJumpRef.current;
             const result = liveTailRequestResults?.[requestID];
             if (!result?.settled) {
                 return;
             }
 
             clearLiveTailRequestResult(reportID, requestID);
+            if (result.shouldRetry && liveTailParamsRef.current) {
+                // The page was skipped while a collection replacement was buffered. That replacement has committed by now.
+                const retryID = rand64();
+                liveTailJumpRef.current = {stage: 'open_report', requestID: retryID, expiresAt: Date.now() + millisecondsInWeek};
+                openReport({...liveTailParamsRef.current, liveTailRequestID: retryID});
+                return;
+            }
             if (!result.newestActionID) {
                 // Keep the historical route when this request failed or the update manager discarded its page.
                 liveTailJumpRef.current = {stage: 'idle'};
@@ -208,7 +219,7 @@ function useReportActionsNewActionLiveTail({
                 return;
             }
 
-            liveTailJumpRef.current = {stage: 'await_scroll', newestActionID: result.newestActionID};
+            liveTailJumpRef.current = {stage: 'await_scroll', newestActionID: result.newestActionID, expiresAt};
         }
 
         if (liveTailJumpRef.current.stage !== 'await_scroll') {

@@ -93,8 +93,11 @@ describe('OnyxUpdatesTest', () => {
         const response = {jsonCode: 200, hasNewerActions: false, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]};
         const beforeFlush = await Pagination(Promise.resolve(response), request, true);
 
-        // Then it keeps the server data without claiming a page that might disappear.
-        expect(beforeFlush?.onyxData).toEqual([{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]);
+        // Then it keeps the server data without claiming a page that might disappear, and asks the caller to retry.
+        expect(beforeFlush?.onyxData).toEqual([
+            {onyxMethod: Onyx.METHOD.MERGE, key, value: items},
+            {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}1`, value: {liveTailRequestResults: {jump: {shouldRetry: true}}}},
+        ]);
         await flushQueue();
         expect(await getOnyxValue(key)).toEqual(alsoSetSecondMember ? items : undefined);
 
