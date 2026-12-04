@@ -99,12 +99,8 @@ describe('useLifecycleActions', () => {
     describe.each([false, true])('skipAnimation=%s', (skipAnimation) => {
         it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('gates approval, animation, and selection cleanup on %s', async (action) => {
             // Given a selected report with a warning, using the real approval confirmation hook
-            let answerModal: (result: {action: typeof action}) => void = () => {};
-            mockShowConfirmModal.mockReturnValue(
-                new Promise((resolve) => {
-                    answerModal = resolve;
-                }),
-            );
+            const {promise: modalAnswer, resolve: answerModal} = Promise.withResolvers<{action: typeof action}>();
+            mockShowConfirmModal.mockReturnValue(modalAnswer);
             const startApprovedAnimation = jest.fn();
             const startAnimation = jest.fn();
             const startSubmittingAnimation = jest.fn();
@@ -200,12 +196,8 @@ describe('useHoldMenuSubmit approval confirmation', () => {
     describe.each([false, true])('full=%s', (full) => {
         it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('gates approval and its completion callback on %s', async (action) => {
             // Given a hold menu with an unheld expense warning, so both partial and full approval require confirmation
-            let answerModal: (result: {action: typeof action}) => void = () => {};
-            mockShowConfirmModal.mockReturnValue(
-                new Promise((resolve) => {
-                    answerModal = resolve;
-                }),
-            );
+            const {promise: modalAnswer, resolve: answerModal} = Promise.withResolvers<{action: typeof action}>();
+            mockShowConfirmModal.mockReturnValue(modalAnswer);
             const onConfirm = jest.fn();
             const onClose = jest.fn();
             const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE, onClose, onConfirm}));
