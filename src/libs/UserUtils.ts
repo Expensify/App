@@ -320,6 +320,7 @@ function getContactMethodsOptions(translate: LocalizedTranslate, formatPhoneNumb
 }
 
 export {
+    DEVICE_PARTNER_IDS,
     generateAccountID,
     getLoginListBrickRoadIndicator,
     getProfilePageBrickRoadIndicator,

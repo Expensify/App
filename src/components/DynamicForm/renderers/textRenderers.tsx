@@ -1,10 +1,10 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import DatePicker from '@components/DatePicker';
-import CurrencyDropdownAdapter from '@components/DynamicForm/adapters/CurrencyDropdownAdapter';
 import DynamicFormOnFileTextInput from '@components/DynamicForm/components/DynamicFormOnFileTextInput';
 import getLocalizedText, {getFieldLabel, getInputLabel} from '@components/DynamicForm/utils/getLocalizedText';
 import hasProvidedAnswer from '@components/DynamicForm/utils/hasProvidedAnswer';
 import InputWrapper from '@components/Form/InputWrapper';
+import CurrencyDropdownAdapter from '@components/FormDropdownField/CurrencyDropdownAdapter';
 import FSClassView from '@components/FSClassView';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import PercentageForm from '@components/PercentageForm';
@@ -106,16 +106,14 @@ const TEXT_RENDERERS: Pick<DynamicFieldRendererMap, 'text' | 'number' | 'date' |
     amount: (field, {values, translate, styles, currency}, inputProps) => {
         const chosenCurrency = field.currencyKey ? values[field.currencyKey] : undefined;
         const amountCurrency = typeof chosenCurrency === 'string' && chosenCurrency !== '' ? chosenCurrency : currency;
-        // AmountForm takes no FullStory class, so the mask goes on an FSClassView around it, which its input follows
+        // AmountFormInline takes no FullStory class, so the mask goes on an FSClassView around it, which its input follows
         const amountInput = (
             <FSClassView forwardedFSClass={inputProps.forwardedFSClass}>
                 <InputWrapper
-                    InputComponent={AmountForm}
+                    InputComponent={AmountFormInline}
                     {...inputProps}
                     label={getInputLabel(field, translate)}
                     currency={amountCurrency}
-                    displayAsTextInput
-                    isCurrencyPressable={false}
                 />
             </FSClassView>
         );
@@ -130,6 +128,8 @@ const TEXT_RENDERERS: Pick<DynamicFieldRendererMap, 'text' | 'number' | 'date' |
                     <View style={styles.mb4}>
                         <InputWrapper
                             InputComponent={CurrencyDropdownAdapter}
+                            sentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD}
+                            backButtonSentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_BACK}
                             inputID={field.currencyKey}
                             shouldSaveDraft={inputProps.shouldSaveDraft}
                             forwardedFSClass={inputProps.forwardedFSClass}

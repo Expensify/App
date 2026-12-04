@@ -7,16 +7,15 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import type {ListItem, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 import WorkspaceEmptyStateSection from '@components/WorkspaceEmptyStateSection';
 
-import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultExpensePolicy from '@hooks/useDefaultExpensePolicy';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useHeaderAreaHeight from '@hooks/useHeaderAreaHeight';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
-import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {fetchPerDiemRates} from '@libs/actions/Policy/PerDiem';
@@ -24,6 +23,7 @@ import {setTransactionReport} from '@libs/actions/Transaction';
 import {getInitialPerDiemTargetReport} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {getAvailablePerDiemRate} from '@libs/PolicyPerDiemUtils';
 import {getPerDiemCustomUnit, getPolicyByCustomUnitID, isPolicyAdmin} from '@libs/PolicyUtils';
 import {findSelfDMReportID, getPolicyExpenseChat} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
@@ -46,7 +46,6 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Report} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ForwardedRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -90,17 +89,16 @@ function DynamicIOURequestStepDestination({
 }: DynamicIOURequestStepDestinationProps) {
     const isEditPage = name === SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT;
     const editBackPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION_EDIT.path);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [customUnitPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies) => getPolicyByCustomUnitID(transaction, policies)?.id});
     const reportPolicyID = getIOURequestPolicyID(transaction, report);
-    const policyID = reportPolicyID === CONST.POLICY.ID_FAKE ? getPolicyByCustomUnitID(transaction, allPolicies)?.id : reportPolicyID;
-    const [policy, policyMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${explicitPolicyID ?? policyID}`);
+    const policyID = !reportPolicyID || reportPolicyID === CONST.POLICY.ID_FAKE ? (customUnitPolicyID ?? transaction?.comment?.customUnit?.customUnitPolicyID) : reportPolicyID;
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${explicitPolicyID ?? policyID}`);
     const {accountID} = useCurrentUserPersonalDetails();
-    const policyExpenseReport = policy?.id ? getPolicyExpenseChat(accountID, policy.id) : undefined;
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
-    const {top} = useSafeAreaInsets();
-    const {contentHeaderHeight} = useContentHeaderHeight();
+    const headerAreaHeight = useHeaderAreaHeight();
     const customUnit = getPerDiemCustomUnit(policy);
+    const hasPerDiemRates = !isEmptyObject(customUnit?.rates);
     const selectedDestination = transaction?.comment?.customUnit?.customUnitRateID;
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`);
 
@@ -117,9 +115,10 @@ function DynamicIOURequestStepDestination({
     const shouldShowNotFoundPage = isEmptyObject(policy);
 
     const {isOffline} = useNetwork();
-    const isLoading = !isOffline && (!customUnit?.rates || isLoadingOnyxValue(policyMetadata));
-    const shouldShowEmptyState = isEmptyObject(customUnit?.rates) && !isOffline && !isLoading;
-    const shouldShowOfflineView = isEmptyObject(customUnit?.rates) && isOffline;
+    const isLoading = !isOffline && !customUnit?.rates;
+    const hasAvailableRates = Object.values(customUnit?.rates ?? {}).some((rate) => getAvailablePerDiemRate(rate) !== undefined);
+    const shouldShowEmptyState = !hasAvailableRates && !isOffline && !isLoading;
+    const shouldShowOfflineView = !hasAvailableRates && isOffline;
 
     const navigateBack = () => {
         if (isEditPage) {
@@ -145,43 +144,55 @@ function DynamicIOURequestStepDestination({
         if (isEmptyObject(customUnit)) {
             return;
         }
-        let targetReport: OnyxEntry<Report> = explicitPolicyID && transaction?.isFromGlobalCreate ? policyExpenseReport : report;
-        let targetIouType = iouType;
-        let transactionReportID;
-        if (selectedDestination !== destination.keyForList) {
-            if (openedFromStartPage) {
-                ({targetReport, targetIouType, transactionReportID} = getInitialPerDiemTargetReport(
-                    targetReport,
-                    selfDMReport,
-                    targetIouType,
-                    defaultExpensePolicy,
-                    personalPolicy,
-                    transaction?.isFromGlobalCreate ?? false,
-                ));
-                setTransactionReport(transactionID, {reportID: transactionReportID}, true);
-                setMoneyRequestParticipantsFromReport(transactionID, targetReport, accountID, targetIouType !== CONST.IOU.TYPE.TRACK);
-                setCustomUnitID(transactionID, customUnit.customUnitID);
-                setMoneyRequestCategory(transactionID, customUnit?.defaultCategory ?? '', undefined);
+        const applyDestination = (initialTargetReport: OnyxEntry<Report>) => {
+            let targetReport = initialTargetReport;
+            let targetIouType = iouType;
+            let transactionReportID;
+            if (selectedDestination !== destination.keyForList) {
+                if (openedFromStartPage) {
+                    ({targetReport, targetIouType, transactionReportID} = getInitialPerDiemTargetReport(
+                        targetReport,
+                        selfDMReport,
+                        targetIouType,
+                        defaultExpensePolicy,
+                        personalPolicy,
+                        transaction?.isFromGlobalCreate ?? false,
+                    ));
+                    setTransactionReport(transactionID, {reportID: transactionReportID}, true);
+                    setMoneyRequestParticipantsFromReport(transactionID, targetReport, accountID, targetIouType !== CONST.IOU.TYPE.TRACK);
+                    setCustomUnitID(transactionID, customUnit.customUnitID, policy?.id);
+                    setMoneyRequestCategory(transactionID, customUnit?.defaultCategory ?? '', undefined);
+                }
+                setCustomUnitRateID(transactionID, destination.keyForList ?? '', transaction, policy, false, personalPolicy?.outputCurrency);
+                setMoneyRequestCurrency(transactionID, destination.currency);
+                clearSubrates(transactionID);
             }
-            setCustomUnitRateID(transactionID, destination.keyForList ?? '', transaction, policy, false, personalPolicy?.outputCurrency);
-            setMoneyRequestCurrency(transactionID, destination.currency);
-            clearSubrates(transactionID);
+
+            if (isEditPage) {
+                navigateBack();
+            } else {
+                // Time is a dynamic route: build it on the start base when the destination is shown inline on the start page
+                // (single per-diem policy) and on the destination base otherwise, so Time's back returns to the right step.
+                // Only the shape of this base reaches the stack - the base route already exists and keeps its own params.
+                const timeBase = openedFromStartPage
+                    ? ROUTES.MONEY_REQUEST_CREATE.getRoute(action, targetIouType, transactionID, targetReport?.reportID ?? reportID, backToReport)
+                    : createDynamicRoute(
+                          DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION.path,
+                          ROUTES.MONEY_REQUEST_CREATE.getRoute(action, targetIouType, transactionID, targetReport?.reportID ?? reportID, backToReport),
+                      );
+                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TIME.path, timeBase));
+            }
+        };
+
+        if (!explicitPolicyID || !transaction?.isFromGlobalCreate) {
+            applyDestination(report);
+            return;
         }
 
-        if (isEditPage) {
-            navigateBack();
-        } else {
-            // Time is a dynamic route: build it on the start base when the destination is shown inline on the start page
-            // (single per-diem policy) and on the destination base otherwise, so Time's back returns to the right step.
-            // Only the shape of this base reaches the stack - the base route already exists and keeps its own params.
-            const timeBase = openedFromStartPage
-                ? ROUTES.MONEY_REQUEST_CREATE.getRoute(action, targetIouType, transactionID, targetReport?.reportID ?? reportID, backToReport)
-                : createDynamicRoute(
-                      DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION.path,
-                      ROUTES.MONEY_REQUEST_CREATE.getRoute(action, targetIouType, transactionID, targetReport?.reportID ?? reportID, backToReport),
-                  );
-            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TIME.path, timeBase));
-        }
+        // The workspace chat is only needed on submit, so read it once here instead of subscribing to every report
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
+        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        applyDestination(getPolicyExpenseChat(accountID, policy?.id, reports));
     };
 
     const tabTitles = {
@@ -197,12 +208,11 @@ function DynamicIOURequestStepDestination({
     };
 
     useEffect(() => {
-        if (!isEmptyObject(customUnit?.rates) || isOffline) {
+        if (hasPerDiemRates || isOffline || !policy?.id) {
             return;
         }
-        fetchPerDiemRates(policy?.id);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOffline]);
+        fetchPerDiemRates(policy.id);
+    }, [hasPerDiemRates, isOffline, policy?.id]);
 
     useEffect(() => {
         // When the rates are not available for the policy, the transaction does not have valid customUnitID and moneyRequestCategory
@@ -227,7 +237,7 @@ function DynamicIOURequestStepDestination({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [transactionID, policy?.customUnits, transaction?.iouRequestType]);
 
-    const keyboardVerticalOffset = openedFromStartPage ? contentHeaderHeight + top + variables.tabSelectorButtonHeight + variables.tabSelectorButtonPadding : 0;
+    const keyboardVerticalOffset = openedFromStartPage ? headerAreaHeight + variables.tabSelectorButtonHeight + variables.tabSelectorButtonPadding : 0;
 
     return (
         <ScreenWrapper
@@ -295,7 +305,9 @@ function DynamicIOURequestStepDestination({
                         ref={destinationSelectionListRef}
                         selectedDestination={selectedDestination}
                         policyID={policy.id}
-                        onSubmit={updateDestination}
+                        onSubmit={(destination) => {
+                            updateDestination(destination);
+                        }}
                     />
                 )}
             </StepScreenWrapper>

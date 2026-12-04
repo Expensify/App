@@ -1,5 +1,6 @@
 import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction, resolveReplaceReceiptConflicts} from '@libs/actions/RequestConflictUtils';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import type {WriteCommand} from '@libs/API/types';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
@@ -513,6 +514,41 @@ describe('SequentialQueue', () => {
         }
     });
 
+    it('should log a [Receipt] rolledBack line when every request is set to fail', async () => {
+        // Given the network is set to fail every request, which applies each request's failure data
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: true, shouldForceOffline: false});
+        await clearPersistedRequests();
+        await waitForBatchedUpdates();
+
+        const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
+        const logInfoSpy = jest.spyOn(Log, 'info');
+
+        try {
+            // When a merchant edit with failure data for its transaction goes through the queue
+            const editRequest: Request<OnyxKey> = {
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_MERCHANT,
+                data: {transactionID: '91'},
+                failureData: [{key: `${ONYXKEYS.COLLECTION.TRANSACTION}91`, onyxMethod: 'merge', value: {merchant: 'Old merchant'}}],
+            };
+            SequentialQueue.push(editRequest);
+            await waitForBatchedUpdates();
+
+            // Then the rollback is logged with the reason and the reverted field name, so the dashboard can count it
+            expect(logInfoSpy).toHaveBeenCalledWith(
+                expect.stringContaining('rolled back'),
+                false,
+                expect.objectContaining({event: 'rolledBack', trigger: 'failAll', transactionID: '91', revertedTransactionFields: 'merchant'}),
+            );
+            expect(getAll().length).toBe(0);
+        } finally {
+            offlineSpy.mockRestore();
+            processSpy.mockRestore();
+            logInfoSpy.mockRestore();
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: false, shouldForceOffline: false});
+        }
+    });
+
     it('should reset the shared throttle when the queue stops because the app went offline', async () => {
         const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
         mockFetch.mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
@@ -567,6 +603,66 @@ describe('SequentialQueue', () => {
             ]);
         } finally {
             processSpy.mockRestore();
+        }
+    });
+
+    it('clears a pending Concierge turn when a queued write fails permanently with shouldFailAllRequests', async () => {
+        // Given a Concierge message with a local pending turn and simulated permanent failures enabled.
+        const reportID = '9001';
+        const reportActionID = 'action-fail-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-fail-1',
+        });
+        await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: true});
+        await waitForBatchedUpdates();
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH));
+
+        try {
+            // When SequentialQueue drops the request and applies failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+                failureData: [],
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the local Concierge turn is cleared instead of staying stuck for 120s.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        } finally {
+            processSpy.mockRestore();
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: false});
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
+        }
+    });
+
+    it('keeps a pending Concierge turn when a retried write rejects with DUPLICATE_RECORD', async () => {
+        // Given a Concierge message whose first attempt may have already reached the server.
+        const reportID = '9002';
+        const reportActionID = 'action-dup-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-dup-1',
+        });
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.DUPLICATE_RECORD));
+
+        try {
+            // When SequentialQueue drops the duplicate retry without applying failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the pending turn remains waiting for the server reply or completion.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual([reportActionID]);
+        } finally {
+            processSpy.mockRestore();
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
         }
     });
 });
