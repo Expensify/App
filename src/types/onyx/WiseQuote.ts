@@ -48,6 +48,9 @@ type WiseQuoteRequest = {
 
     /** Whether the company pays the FX conversion costs instead of the employee, which changes the fees Wise prices */
     isFXCostPaidByCompany?: boolean;
+
+    /** Whether the server answered the request. An answer with no `wiseQuote` means the payment doesn't go through Wise and is paid without a quote */
+    hasResponse?: boolean;
 };
 
 /** Why Wise refused to price the payment, sent by the server in place of a quote */
