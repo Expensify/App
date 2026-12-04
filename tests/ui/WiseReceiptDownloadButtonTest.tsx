@@ -28,6 +28,7 @@ jest.mock('@hooks/useAlertModals', () => jest.fn(() => ({showOfflineModal: mockS
 
 const REPORT_ID = '1';
 const POLICY_ID = 'ABC123';
+const MOVED_TO_POLICY_ID = 'DEF456';
 const EMPLOYEE_ACCOUNT_ID = 1;
 const PAYER_ACCOUNT_ID = 2;
 const APPROVER_ACCOUNT_ID = 3;
@@ -36,9 +37,15 @@ type RenderOptions = {
     isWiseReceiptAvailable?: boolean;
     currentUserAccountID?: number;
     policyRole?: Policy['role'];
+
+    /** Null for a payment made before the backend recorded the workspace that paid */
+    payingPolicyID?: string | null;
+
+    /** The workspace the report is in now, which the viewer has policyRole on */
+    reportPolicyID?: string;
 };
 
-function buildPayAction(isWiseReceiptAvailable: boolean): ReportAction {
+function buildPayAction(isWiseReceiptAvailable: boolean, payingPolicyID: string | undefined): ReportAction {
     return createMock<ReportAction>({
         reportActionID: '10',
         actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
@@ -54,15 +61,22 @@ function buildPayAction(isWiseReceiptAvailable: boolean): ReportAction {
             currency: CONST.CURRENCY.USD,
             creditedCurrency: CONST.CURRENCY.GBP,
             isWiseReceiptAvailable,
+            payingPolicyID,
         },
     });
 }
 
-async function renderButton({isWiseReceiptAvailable = true, currentUserAccountID = EMPLOYEE_ACCOUNT_ID, policyRole = CONST.POLICY.ROLE.USER}: RenderOptions = {}) {
-    const payAction = buildPayAction(isWiseReceiptAvailable);
+async function renderButton({
+    isWiseReceiptAvailable = true,
+    currentUserAccountID = EMPLOYEE_ACCOUNT_ID,
+    policyRole = CONST.POLICY.ROLE.USER,
+    payingPolicyID = POLICY_ID,
+    reportPolicyID = POLICY_ID,
+}: RenderOptions = {}) {
+    const payAction = buildPayAction(isWiseReceiptAvailable, payingPolicyID ?? undefined);
     await Onyx.set(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
-    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, createMock<Report>({reportID: REPORT_ID, policyID: POLICY_ID, ownerAccountID: EMPLOYEE_ACCOUNT_ID}));
-    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, createMock<Policy>({id: POLICY_ID, role: policyRole}));
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, createMock<Report>({reportID: REPORT_ID, policyID: reportPolicyID, ownerAccountID: EMPLOYEE_ACCOUNT_ID}));
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${reportPolicyID}`, createMock<Policy>({id: reportPolicyID, role: policyRole}));
     await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[payAction.reportActionID]: payAction});
     render(
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
@@ -169,6 +183,36 @@ describe('WiseReceiptDownloadButton', () => {
         await renderButton({currentUserAccountID: PAYER_ACCOUNT_ID});
 
         // Then the payer can download the receipt of the transfer they sent
+        expect(screen.getByText('Download receipt')).toBeTruthy();
+    });
+
+    it('hides from an admin of the workspace the paid report was moved to, because only the workspace that paid gives access', async () => {
+        // Given an available receipt on a report that was moved to another workspace after it was paid
+        // When an admin of that other workspace, who neither submitted nor paid the report, opens the payment details
+        await renderButton({currentUserAccountID: APPROVER_ACCOUNT_ID, policyRole: CONST.POLICY.ROLE.ADMIN, reportPolicyID: MOVED_TO_POLICY_ID});
+
+        // Then there is no download button, since the server only lets the admins of the workspace that paid download the receipt
+        expect(screen.queryByText('Download receipt')).toBeNull();
+    });
+
+    it('hides from an admin who did not pay, on a payment made before the backend recorded the workspace that paid', async () => {
+        // Given an available receipt on a payment that has no record of the workspace that paid
+        // When a workspace admin who neither submitted nor paid the report opens the payment details
+        await renderButton({currentUserAccountID: APPROVER_ACCOUNT_ID, policyRole: CONST.POLICY.ROLE.ADMIN, payingPolicyID: null});
+
+        // Then there is no download button, since without that record the server only lets the employee and the payer download the receipt
+        expect(screen.queryByText('Download receipt')).toBeNull();
+    });
+
+    it.each([
+        ['employee', EMPLOYEE_ACCOUNT_ID],
+        ['payer', PAYER_ACCOUNT_ID],
+    ])('still shows to the %s on a payment made before the backend recorded the workspace that paid', async (_, currentUserAccountID) => {
+        // Given an available receipt on a payment that has no record of the workspace that paid
+        // When the employee or the payer opens the payment details
+        await renderButton({currentUserAccountID, payingPolicyID: null});
+
+        // Then they can still download it, because their access comes from the payment itself, not from a workspace role
         expect(screen.getByText('Download receipt')).toBeTruthy();
     });
 });
