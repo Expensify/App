@@ -56,6 +56,9 @@ type BaseSelectionButtonProps = Partial<ChildrenProps> &
         accessibilityLabel: string;
         accessibilityHint?: string;
 
+        /** Native ID of the element that names the button, in place of its label. Not supported on iOS */
+        accessibilityLabelledBy?: string;
+
         /** stop propagation of the mouse down event */
         shouldStopMouseDownPropagation?: boolean;
 
@@ -120,6 +123,7 @@ function SelectionButton({
     onPress,
     accessibilityLabel,
     accessibilityHint,
+    accessibilityLabelledBy,
     forwardedFSClass,
     shouldStopMouseDownPropagation,
     shouldSelectOnPressEnter,
@@ -198,6 +202,7 @@ function SelectionButton({
             aria-checked={isIndeterminate ? 'mixed' : isChecked}
             accessibilityLabel={accessibilityLabel}
             accessibilityHint={accessibilityHint}
+            accessibilityLabelledBy={accessibilityLabelledBy}
             forwardedFSClass={forwardedFSClass}
             accessible={accessible}
             pressDimmingValue={1}

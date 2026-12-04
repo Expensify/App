@@ -26,6 +26,7 @@ function RadioButton({
     containerBorderRadius,
     caretSize,
     accessibilityLabel,
+    accessibilityLabelledBy,
     forwardedFSClass,
     shouldStopMouseDownPropagation,
     shouldSelectOnPressEnter = true,
@@ -50,6 +51,7 @@ function RadioButton({
             containerBorderRadius={containerBorderRadius}
             caretSize={caretSize}
             accessibilityLabel={accessibilityLabel}
+            accessibilityLabelledBy={accessibilityLabelledBy}
             forwardedFSClass={forwardedFSClass}
             shouldStopMouseDownPropagation={shouldStopMouseDownPropagation}
             shouldSelectOnPressEnter={shouldSelectOnPressEnter}
