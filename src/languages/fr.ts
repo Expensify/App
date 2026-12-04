@@ -1680,6 +1680,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Le montant total est supérieur de ${amount} à la dépense initiale.`,
         totalAmountLessThanOriginal: (amount: string) => `Le montant total est inférieur de ${amount} à la dépense initiale.`,
         splitExpenseZeroAmount: 'Veuillez saisir un montant valide avant de continuer.',
+        splitExpenseZeroDistance: 'Veuillez saisir une distance valide avant de continuer.',
         splitExpenseOneMoreSplit: 'Aucune répartition ajoutée. Ajoutez-en au moins une pour enregistrer.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Modifier ${amount} pour ${merchant}`,
         removeSplit: 'Supprimer la répartition',
@@ -2081,6 +2082,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Télécharger le reçu',
             paymentServicesProvidedByWise: 'Services de paiement fournis par Wise',
             companyPaid: 'Payé par l’entreprise',
+            vet: 'VET (taux effectif)',
         },
         confirmPayAmount: 'Payez ce qui n’est pas en attente, ou payez l’intégralité de la note de frais.',
         confirmPayAllHoldAmount: () => ({
@@ -2889,6 +2891,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Verrouiller le compte',
         lockMyAccount: 'Verrouiller mon compte',
         unlockAccount: 'Déverrouiller le compte',
+        pendingUnlockRequest: 'Demande de déverrouillage en attente',
         findYourSituation: 'La plupart des problèmes ne nécessitent pas de verrouiller votre compte ! Trouvez votre situation ci-dessous :',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">Carte perdue ou frais inconnus</a> : Annulez votre carte et contactez Concierge pour contester les transactions inconnues.',

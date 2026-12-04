@@ -1673,6 +1673,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Der Gesamtbetrag ist um ${amount} höher als die ursprüngliche Ausgabe.`,
         totalAmountLessThanOriginal: (amount: string) => `Der Gesamtbetrag ist um ${amount} geringer als die ursprüngliche Ausgabe.`,
         splitExpenseZeroAmount: 'Bitte gib einen gültigen Betrag ein, bevor du fortfährst.',
+        splitExpenseZeroDistance: 'Bitte gib eine gültige Entfernung ein, bevor du fortfährst.',
         splitExpenseOneMoreSplit: 'Keine Aufteilungen hinzugefügt. Füge mindestens eine hinzu, um zu speichern.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `${amount} für ${merchant} bearbeiten`,
         removeSplit: 'Aufteilung entfernen',
@@ -2074,6 +2075,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Beleg herunterladen',
             paymentServicesProvidedByWise: 'Zahlungsdienste bereitgestellt von Wise',
             companyPaid: 'Vom Unternehmen bezahlt',
+            vet: 'VET (effektiver Kurs)',
         },
         confirmPayAmount: 'Bezahle, was nicht zurückgestellt ist, oder bezahle den gesamten Bericht.',
         confirmPayAllHoldAmount: () => ({
@@ -2883,6 +2885,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Konto sperren',
         lockMyAccount: 'Sperren Sie mein Konto',
         unlockAccount: 'Konto entsperren',
+        pendingUnlockRequest: 'Ausstehende Entsperranfrage',
         findYourSituation: 'Die meisten Probleme erfordern keine Sperrung Ihres Kontos! Finden Sie Ihre Situation unten:',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">Karte verloren oder unbekannte Abbuchungen</a>: Sperren Sie Ihre Karte und kontaktieren Sie Concierge, um unbekannte Transaktionen anzufechten.',

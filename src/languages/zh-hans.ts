@@ -1611,6 +1611,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `总金额比原始报销多出 ${amount}。`,
         totalAmountLessThanOriginal: (amount: string) => `总金额比原始报销少 ${amount}。`,
         splitExpenseZeroAmount: '请在继续之前输入有效金额。',
+        splitExpenseZeroDistance: '请在继续之前输入有效距离。',
         splitExpenseOneMoreSplit: '尚未添加拆分。请至少添加一项以保存。',
         splitExpenseEditTitle: (amount: string, merchant: string) => `编辑 ${merchant} 的 ${amount}`,
         removeSplit: '移除拆分',
@@ -1996,6 +1997,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: '下载收据',
             paymentServicesProvidedByWise: '支付服务由 Wise 提供',
             companyPaid: '公司支付',
+            vet: 'VET（实际汇率）',
         },
         confirmPayAmount: '支付未冻结的部分，或支付整份报告。',
         confirmPayAllHoldAmount: () => ({
@@ -2772,6 +2774,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: '锁定账户',
         lockMyAccount: '锁定我的账户',
         unlockAccount: '解锁账户',
+        pendingUnlockRequest: '待处理的解锁请求',
         findYourSituation: '大多数问题都不需要锁定你的账户！请在以下列表中找到与你相符的情况：',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">卡片遗失或出现不明扣款</a>：请挂失您的卡片，并联系 Concierge 申诉未知交易。',

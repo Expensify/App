@@ -1670,6 +1670,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `L’importo totale è ${amount} superiore rispetto alla spesa originale.`,
         totalAmountLessThanOriginal: (amount: string) => `L’importo totale è di ${amount} inferiore rispetto alla spesa originale.`,
         splitExpenseZeroAmount: 'Inserisci un importo valido prima di continuare.',
+        splitExpenseZeroDistance: 'Inserisci una distanza valida prima di continuare.',
         splitExpenseOneMoreSplit: 'Nessuna suddivisione aggiunta. Aggiungine almeno una per salvare.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Modifica ${amount} per ${merchant}`,
         removeSplit: 'Rimuovi suddivisione',
@@ -2069,6 +2070,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Scarica ricevuta',
             paymentServicesProvidedByWise: 'Servizi di pagamento forniti da Wise',
             companyPaid: "A carico dell'azienda",
+            vet: 'VET (tasso effettivo di cambio)',
         },
         confirmPayAmount: 'Paga le voci non in sospeso oppure paga l’intero resoconto.',
         confirmPayAllHoldAmount: () => ({
@@ -2871,6 +2873,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Blocca account',
         lockMyAccount: 'Blocca il mio account',
         unlockAccount: 'Sblocca conto',
+        pendingUnlockRequest: 'Richiesta di sblocco in sospeso',
         findYourSituation: 'La maggior parte dei problemi non richiede il blocco del tuo account! Trova la tua situazione qui sotto:',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">Carta smarrita o addebiti non riconosciuti</a>: Annulla la tua carta e contatta Concierge per contestare le transazioni sconosciute.',
