@@ -528,6 +528,7 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: '休暇代理人',
         expensifyLogo: 'Expensifyロゴ',
         concierge: {
+            title: 'Concierge',
             greeting: 'こんにちは、どのようにお手伝いできますか？',
             showHistory: '履歴を表示',
             subtitle: 'あなた専用のAIアシスタント',
@@ -13102,6 +13103,7 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右クリックで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>長押しで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         connectionsMoved: 'すべての連携をひとまとめに',
+        conciergeHistory: '過去のConciergeとのチャットはこちら',
     },
     discardChangesConfirmation: {
         title: '変更を破棄しますか？',

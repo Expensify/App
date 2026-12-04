@@ -1,6 +1,8 @@
+import useConciergePageReportID from '@hooks/useConciergePageReportID';
 import useOnyx from '@hooks/useOnyx';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
+import isInConciergeConversation from '@libs/isInConciergeConversation';
 import {getTabNavigatorStateKey, isReportsTabPreloaded} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import Navigation, {startOpenReportSpan} from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
@@ -71,6 +73,11 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
 
     const [doesLastReportExist] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${lastReportRouteReportID}`, {selector: doesLastReportExistSelector});
 
+    const conciergePageReportID = useConciergePageReportID();
+    const [isLastReportOnConciergePage = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+        selector: (reports) => isInConciergeConversation(lastReportRouteReportID, conciergePageReportID, reports),
+    });
+
     const [doesLastReportActionExist] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${lastReportRouteReportID}`, {
         selector: makeDoesLastReportActionExistSelector(lastReportRouteReportActionID),
     });
@@ -82,7 +89,7 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
 
         startNavigateToInboxTabSpan({isWideLayout: true});
 
-        if (doesLastReportExist) {
+        if (doesLastReportExist && !isLastReportOnConciergePage) {
             // Fetch route params on-demand to avoid storing the full route object in render-time state
             const rootState = navigationRef.getRootState();
             const lastRoute = rootState ? getLastRoute(rootState, NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, SCREENS.REPORT) : undefined;

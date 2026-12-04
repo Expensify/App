@@ -522,6 +522,7 @@ const translations: TranslationDeepObject<typeof en> = {
         year: 'Año',
         quarter: 'Trimestre',
         concierge: {
+            title: 'Concierge',
             greeting: 'Hola, ¿en qué puedo ayudarte?',
             showHistory: 'Mostrar historial',
             subtitle: 'Tu asistente de IA personal',
@@ -13623,6 +13624,7 @@ ${reportName}`,
         markAllAsRead: '<tooltip>Haz clic derecho para <strong>marcar todo como leído</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantén pulsado para <strong>marcar todo como leído</strong>.</tooltip>',
         connectionsMoved: 'Todas tus conexiones en un solo lugar',
+        conciergeHistory: 'Encuentra aquí tus chats anteriores con Concierge',
     },
     discardChangesConfirmation: {
         title: '¿Descartar cambios?',

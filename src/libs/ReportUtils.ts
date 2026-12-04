@@ -125,6 +125,7 @@ import {isSharedProductHost} from './ExperienceCookie';
 import getAttachmentDetails from './fileDownload/getAttachmentDetails';
 import getBankAccountLastFourDigits from './getBankAccountLastFourDigits';
 import getBase62ReportID from './getBase62ReportID';
+import isInConciergeConversation, {isConciergePageThread} from './isInConciergeConversation';
 import isTeachersUnitePolicyID from './isTeachersUnitePolicyID';
 import {formatPhoneNumber as formatPhoneNumberPhoneUtils} from './LocalePhoneNumber';
 import {translateLocal} from './Localize';
@@ -2687,6 +2688,8 @@ function toLastAccessedReport(report: OnyxEntry<Report>): LastAccessedReport | u
  * Onyx subscriptions (non-UI, no view-based re-renders). `reports` lets a caller pass
  * its own subscribed collection and fall back to the module-scoped copy when omitted.
  * Returns a minimal slice, not the full Report.
+ *
+ * @param excludedConciergeReportID - The Concierge DM whose conversations are skipped, because the Concierge page shows them instead of the Inbox
  */
 function findLastAccessedReport(
     ignoreDomainRooms: boolean,
@@ -2696,6 +2699,7 @@ function findLastAccessedReport(
     excludeReportID: string | undefined,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     reports?: OnyxCollection<Report>,
+    excludedConciergeReportID?: string,
 ): LastAccessedReport | undefined {
     const reportsCollection = reports ?? deprecatedAllReports ?? {};
 
@@ -2708,6 +2712,10 @@ function findLastAccessedReport(
 
     const isEligible = (report: OnyxEntry<Report>) => {
         if (excludeReportID && report?.reportID === excludeReportID) {
+            return false;
+        }
+
+        if (excludedConciergeReportID && isInConciergeConversation(report?.reportID, excludedConciergeReportID, reportsCollection)) {
             return false;
         }
 
@@ -3007,11 +3015,13 @@ function isTripRoomTraveler(report: OnyxEntry<Report>, parentReport: OnyxInputOr
 }
 
 /**
- * Checks if a report aligns its action list to the top (transaction threads, money request / invoice reports).
+ * Checks if a report aligns its action list to the top (transaction threads, Concierge page threads, money request / invoice reports).
+ *
+ * @param conciergePageReportID - The Concierge DM, when its threads open on the Concierge page
  */
-function shouldReportAlignToTop(report: OnyxEntry<Report>, parentReportAction: OnyxEntry<ReportAction>): boolean {
+function shouldReportAlignToTop(report: OnyxEntry<Report>, parentReportAction: OnyxEntry<ReportAction>, conciergePageReportID?: string): boolean {
     const isTransactionThreadReport = isTransactionThread(parentReportAction) && !isSentMoneyReportAction(parentReportAction);
-    return isTransactionThreadReport || isMoneyRequestReport(report) || isInvoiceReport(report);
+    return isTransactionThreadReport || isConciergePageThread(report, conciergePageReportID) || isMoneyRequestReport(report) || isInvoiceReport(report);
 }
 
 /**

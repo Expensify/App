@@ -529,6 +529,7 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Délégué de vacances',
         expensifyLogo: 'Logo Expensify',
         concierge: {
+            title: 'Concierge',
             greeting: 'Bonjour, comment puis-je vous aider ?',
             showHistory: 'Afficher l’historique',
             subtitle: 'Votre assistant IA personnel',
@@ -13400,6 +13401,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         markAllAsRead: '<tooltip>Faites un clic droit pour <strong>tout marquer comme lu</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Faites un appui long pour <strong>tout marquer comme lu</strong>.</tooltip>',
         connectionsMoved: 'Toutes vos connexions au même endroit',
+        conciergeHistory: 'Retrouvez ici vos anciennes discussions avec Concierge',
     },
     discardChangesConfirmation: {
         title: 'Ignorer les modifications ?',

@@ -160,6 +160,9 @@ type ReportActionItemProps = {
     shouldUseThreadDividerLine?: boolean;
     shouldDisplayContextMenu?: boolean;
 
+    /** Whether this is the first message at the top of the list, so the hover menu sits lower to stay below the header */
+    isAtTopOfList?: boolean;
+
     /** Whether this is the newest comment of Concierge or of a custom agent that is eligible for the inline feedback prompt */
     isLatestConciergeFeedbackAction?: boolean;
 
@@ -197,6 +200,7 @@ function ReportActionItem({
     isThreadReportParentAction = false,
     shouldUseThreadDividerLine = false,
     shouldDisplayContextMenu = true,
+    isAtTopOfList = false,
     isLatestConciergeFeedbackAction = false,
     parentReportActionForTransactionThread,
     linkedTransactionRouteError: linkedTransactionRouteErrorProp,
@@ -630,6 +634,7 @@ function ReportActionItem({
                                                 anchor={popoverAnchorRef}
                                                 originalReportID={originalReportID}
                                                 displayAsGroup={displayAsGroup}
+                                                isAtTopOfList={isAtTopOfList}
                                                 disabledActions={disabledActions}
                                                 isVisible={hovered}
                                                 isThreadReportParentAction={isThreadReportParentAction}

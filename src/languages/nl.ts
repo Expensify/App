@@ -529,6 +529,7 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Vertegenwoordiger tijdens vakantie',
         expensifyLogo: 'Expensify-logo',
         concierge: {
+            title: 'Concierge',
             greeting: 'Hoi, waarmee kan ik je helpen?',
             showHistory: 'Geschiedenis weergeven',
             subtitle: 'Je persoonlijke AI-assistent',
@@ -13277,6 +13278,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         markAllAsRead: '<tooltip>Klik met de rechtermuisknop om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Houd ingedrukt om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         connectionsMoved: 'Al je connecties op één plek',
+        conciergeHistory: 'Vind hier je eerdere Concierge-chats',
     },
     discardChangesConfirmation: {
         title: 'Wijzigingen negeren?',
