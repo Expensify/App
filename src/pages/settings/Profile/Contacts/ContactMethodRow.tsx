@@ -199,9 +199,12 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
         });
     }
 
+    // A queued alert change greys the row out like the other pending changes, so no second change starts from stale data
+    const rowPendingAction = pendingAction ?? loginList?.[partnerUserID]?.pendingFields?.alertLogin;
+
     return (
         <OfflineWithFeedback
-            pendingAction={pendingAction}
+            pendingAction={rowPendingAction}
             errors={rowActionErrors}
             errorRowStyles={styles.ph5}
             onClose={() => {
@@ -227,7 +230,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                                 shouldSelfPosition
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU}
                                 menuItems={menuItems}
-                                disabled={!!pendingAction}
+                                disabled={!!rowPendingAction}
                                 anchorAlignment={{
                                     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
                                     vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,

@@ -13,7 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 
-import {clearContactMethodErrors, requestValidateCodeAction, setAlertContactMethod} from '@libs/actions/User';
+import {dismissContactMethodError, requestValidateCodeAction, setAlertContactMethod} from '@libs/actions/User';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -58,9 +58,10 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
         Navigation.goBack(listPath);
     }, [alertContactMethod, contactMethod, loginData?.pendingFields?.alertLogin, listPath]);
 
+    // Leaving keeps a queued request pending, so its row stays greyed out until the server answers
     useEffect(() => {
         return () => {
-            clearContactMethodErrors(contactMethod, 'alertLogin');
+            dismissContactMethodError(contactMethod, 'alertLogin');
         };
     }, [contactMethod]);
 
@@ -94,7 +95,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
             validateError={alertLoginError}
             handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode, defaultEmail, alertContactMethod)}
             isLoading={!!loginData.pendingFields?.alertLogin}
-            clearError={() => clearContactMethodErrors(contactMethod, 'alertLogin')}
+            clearError={() => dismissContactMethodError(contactMethod, 'alertLogin')}
             onClose={() => Navigation.goBack(listPath)}
         />
     );
