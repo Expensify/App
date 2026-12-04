@@ -1315,9 +1315,6 @@ type OriginalMessageReimbursementDequeued = {
 
     /** Currency of the money that wasn't reimbursed */
     currency: string;
-
-    /** Why the payment provider refused the payment, in its own words, when the reason is CANCEL_REASON_PAYMENT_FAILED */
-    returnReason?: string;
 };
 
 /** Model of CHANGE_POLICY report action */

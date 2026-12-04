@@ -2239,6 +2239,8 @@ const translations = {
             amountTooSmallForWise: 'This amount is too small to pay through Wise. Pay another way and mark the report as paid.',
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `We couldn't set up this payment. Our payment partner can't send money to a ${currency} bank account at the moment, and we've been notified. To pay now, pay another way and mark the report as paid.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `The most you can send to this recipient is ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `The reimbursement limit for a single report is ${limit}. Split the report into smaller reports to pay it.`,
         },
         confirmPayAmount: "Pay what's not on hold, or pay the entire report.",
         confirmPayAllHoldAmount: () => ({

@@ -1162,6 +1162,8 @@ const CONST = {
             MAX_AMOUNT: 'maxAmount',
             MIN_AMOUNT: 'minAmount',
             UNAVAILABLE: 'unavailable',
+            RECIPIENT_MAX_AMOUNT: 'recipientMaxAmount',
+            REPORT_LIMIT: 'reportLimit',
         },
 
         /** Server-derived state of the Wise onboarding */

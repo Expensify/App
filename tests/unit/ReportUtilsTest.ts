@@ -4659,7 +4659,6 @@ describe('ReportUtils', () => {
                     amount: 80000,
                     currency: CONST.CURRENCY.USD,
                     cancellationReason: CONST.REPORT.CANCEL_PAYMENT_REASONS.PAYMENT_FAILED,
-                    returnReason: 'The most you can send to this recipient is 10,000,000 IDR.',
                 },
             });
 
