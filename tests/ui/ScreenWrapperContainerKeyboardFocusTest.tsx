@@ -84,65 +84,110 @@ describe('ScreenWrapperContainer keyboard avoidance and focus', () => {
     });
 
     it('follows the keyboard on a focused screen', () => {
+        // Given a focused screen, which is the one the user sees and types in
+        // When it renders
         render(getScreen({isFocused: true}));
 
+        // Then it follows the keyboard, so the keyboard does not cover its content
         expect(isFollowingKeyboard()).toBe(true);
     });
 
     it('does not follow the keyboard on a screen that is not focused', () => {
+        // Given a screen that is not focused, such as a hidden bottom tab or a page under another page, which the user cannot see
+        // When it renders
         render(getScreen({isFocused: false}));
 
+        // Then it does not follow the keyboard, so it is not laid out again on every frame while the keyboard moves
         expect(isFollowingKeyboard()).toBe(false);
     });
 
     it('keeps a screen that loses focus while the keyboard is open following it until the keyboard has closed', () => {
+        // Given a focused screen with the keyboard open, so it has the keyboard's padding
         jest.mocked(KeyboardController.isVisible).mockReturnValue(true);
         const {rerender} = render(getScreen({isFocused: true}));
 
+        // When it loses focus while the keyboard is still open
         rerender(getScreen({isFocused: false}));
+
+        // Then it keeps following the keyboard, so it does not keep the padding it had and show it when it is focused again
         expect(isFollowingKeyboard()).toBe(true);
 
-        // A dismissal that is started and cancelled leaves the keyboard open
+        // When a dismissal is started and cancelled, which leaves the keyboard open
         closeKeyboard(300);
+
+        // Then it still follows the keyboard, because the keyboard has not closed
         expect(isFollowingKeyboard()).toBe(true);
 
+        // When the keyboard closes fully
         jest.mocked(KeyboardController.isVisible).mockReturnValue(false);
         closeKeyboard();
+
+        // Then it stops following the keyboard and stops listening for it, because there is no padding left to remove
         expect(isFollowingKeyboard()).toBe(false);
         expect(mockHideListeners.size).toBe(0);
     });
 
+    it('keeps following the keyboard and stops listening for it when a screen loses focus and regains it while the keyboard stays open', () => {
+        // Given a screen that lost focus while the keyboard was open, so it follows the keyboard until the keyboard closes
+        jest.mocked(KeyboardController.isVisible).mockReturnValue(true);
+        const {rerender} = render(getScreen({isFocused: true}));
+        rerender(getScreen({isFocused: false}));
+        expect(mockHideListeners.size).toBe(1);
+
+        // When it is focused again before the keyboard closes, such as when the user goes back to it
+        rerender(getScreen({isFocused: true}));
+
+        // Then it follows the keyboard because it is focused, and no longer waits for the keyboard to close, so no listener is left behind
+        expect(isFollowingKeyboard()).toBe(true);
+        expect(mockHideListeners.size).toBe(0);
+    });
+
     it('stops following the keyboard at once when a screen loses focus while the keyboard is closed', () => {
+        // Given a focused screen with the keyboard closed, so it has no keyboard padding
         const {rerender} = render(getScreen({isFocused: true}));
 
+        // When it loses focus
         rerender(getScreen({isFocused: false}));
 
+        // Then it stops following the keyboard at once and does not listen for it, because there is no padding to remove later
         expect(isFollowingKeyboard()).toBe(false);
         expect(mockHideListeners.size).toBe(0);
     });
 
     it('stops listening for the keyboard when a screen is removed while it still follows it', () => {
+        // Given a screen that lost focus while the keyboard was open, so it listens for the keyboard to close
         jest.mocked(KeyboardController.isVisible).mockReturnValue(true);
         const {rerender, unmount} = render(getScreen({isFocused: true}));
         rerender(getScreen({isFocused: false}));
         expect(mockHideListeners.size).toBe(1);
 
+        // When it is removed before the keyboard closes, such as when its page is closed
         unmount();
 
+        // Then it stops listening, so no listener is left for a screen that no longer exists
         expect(mockHideListeners.size).toBe(0);
     });
 
     it('does not follow the keyboard when the screen turns keyboard avoidance off, whatever its focus', () => {
+        // Given a focused screen that turns keyboard avoidance off, as some screens do to handle the keyboard themselves
         const {rerender} = render(getScreen({isFocused: true, shouldEnableKeyboardAvoidingView: false}));
+
+        // Then it does not follow the keyboard, because the screen's own choice comes first
         expect(isFollowingKeyboard()).toBe(false);
 
+        // When it loses focus
         rerender(getScreen({isFocused: false, shouldEnableKeyboardAvoidingView: false}));
+
+        // Then it still does not follow the keyboard, because focus only matters on screens that allow keyboard avoidance
         expect(isFollowingKeyboard()).toBe(false);
     });
 
     it('follows the keyboard as before when the caller does not say whether the screen is focused', () => {
+        // Given a caller that does not pass focus, such as a component used outside a navigation screen
+        // When it renders
         render(getScreen({}));
 
+        // Then it follows the keyboard as it did before this change, so such callers are not affected
         expect(isFollowingKeyboard()).toBe(true);
     });
 });
