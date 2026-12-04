@@ -3067,7 +3067,7 @@ PODS:
     - ReactNativeDependencies
     - Turf
     - Yoga
-  - RNNitroSQLite (10.2.0):
+  - RNNitroSQLite (10.5.0):
     - hermes-engine
     - NitroModules
     - RCTRequired
@@ -4281,7 +4281,7 @@ SPEC CHECKSUMS:
   RNLiveMarkdown: a72dd059e492e6fcc0f3bac536497f8f40101c4a
   RNLocalize: 680ec6ead065683e16f621b9b385f1418a862067
   rnmapbox-maps: caecd2d438e40bcc9959bf94861c441eac95c761
-  RNNitroSQLite: f895613421b40edf66a3fd1409bcfd06537160b3
+  RNNitroSQLite: 9b7b4963bc77c174fc2840898be3cd8a47f71e4f
   RNPermissions: 06b631418890451fb5564ac813a4a4053dde6f8f
   RNReactNativeHapticFeedback: 8304814aeaf457ff618b68e4a1af509e3a14dd92
   RNReanimated: 7441a3e18948e714df88b0827bff442c9bba2882
