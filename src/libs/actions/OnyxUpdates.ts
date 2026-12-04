@@ -1,8 +1,9 @@
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 import reconcileFailureDataWithServerErrors from '@libs/reconcileFailureDataWithServerErrors';
+import {endOperation, startOperation} from '@libs/telemetry/frameDrops/frameDropTimeline';
 import {logReceiptRolledBack} from '@libs/telemetry/ReceiptObservability';
 import {trackExpenseApiError} from '@libs/telemetry/trackExpenseCreationError';
 
@@ -108,6 +109,37 @@ function signOutFromOldDotAfterServerClear(source: string) {
     }
 }
 
+/** The request's success or failure data for this response, then its finally data. All of it runs after the request, so it is applied together. */
+function getRequestUpdates<TKey extends OnyxKey>(request: Request<TKey>, response: Response<TKey>): Array<OnyxUpdate<TKey>> {
+    const finallyData = request.finallyData ?? [];
+    if (response.jsonCode === CONST.JSON_CODE.SUCCESS) {
+        return [...(request.successData ?? []), ...finallyData];
+    }
+    if (!request.failureData) {
+        return finallyData;
+    }
+
+    // 460 jsonCode in Expensify world means "admin required".
+    // Typically, this would only happen if a user attempts an API command that requires policy admin access when they aren't an admin.
+    // In this case, we don't want to apply failureData because it will likely result in a RedBrickRoad error on a policy field which is not accessible.
+    // Meaning that there's a red dot you can't dismiss.
+    if (response.jsonCode === CONST.JSON_CODE.ADMIN_REQUIRED) {
+        Log.info('[OnyxUpdateManager] Received 460 status code, not applying failure data');
+        return finallyData;
+    }
+
+    trackExpenseApiError({
+        command: request.command,
+        jsonCode: response.jsonCode ?? 0,
+        message: response.message,
+        errorUUID: response.UUID,
+        requestData: request.data,
+    });
+    logReceiptRolledBack({command: request.command, data: request.data, failureData: request.failureData, trigger: 'serverError'});
+
+    return [...reconcileFailureDataWithServerErrors(request.command, request.failureData, response.onyxData), ...finallyData];
+}
+
 function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     request: Request<TKey>,
     response: Response<TKey>,
@@ -119,11 +151,22 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     // the UI. See https://github.com/Expensify/App/issues/12775 for more info.
     const updateHandler: <TUpdateKey extends OnyxKey>(updates: Array<OnyxUpdate<TUpdateKey>>) => Promise<unknown> = shouldQueueUpdates ? queueOnyxUpdates : Onyx.update;
 
+    const finishApplying = () => {
+        Log.info('[OnyxUpdateManager] Done applying HTTPS update', false, {lastUpdateID});
+        return Promise.resolve(response);
+    };
+
     // First apply any onyx data updates that are being sent back from the API. We wait for this to complete and then
     // apply successData or failureData. This ensures that we do not update any pending, loading, or other UI states contained
     // in successData/failureData until after the component has received and API data.
     const onyxDataWithSignInFlowReset = getUpdatesWithSignInFlowReset(response.onyxData);
     const onyxData: AnyOnyxUpdate[] | undefined = onyxDataWithSignInFlowReset ?? response.onyxData;
+
+    // Search writes its results and its request's data to the same snapshot, so one update renders and stores it once
+    if (request.command === READ_COMMANDS.SEARCH && !onyxDataWithSignInFlowReset && !response.paginationOnyxData) {
+        return updateHandler([...(onyxData ?? []), ...getRequestUpdates(request, response)]).then(finishApplying);
+    }
+
     const onyxDataUpdatePromise = onyxData ? updateHandler(onyxData) : Promise.resolve();
 
     if (onyxDataWithSignInFlowReset) {
@@ -143,48 +186,16 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
             return Promise.resolve();
         })
         .then(() => {
-            // Handle the request's success/failure data (client-side data)
-            if (response.jsonCode === 200 && request.successData) {
-                return updateHandler(request.successData);
-            }
-            if (response.jsonCode !== 200 && request.failureData) {
-                // 460 jsonCode in Expensify world means "admin required".
-                // Typically, this would only happen if a user attempts an API command that requires policy admin access when they aren't an admin.
-                // In this case, we don't want to apply failureData because it will likely result in a RedBrickRoad error on a policy field which is not accessible.
-                // Meaning that there's a red dot you can't dismiss.
-                if (response.jsonCode === CONST.JSON_CODE.ADMIN_REQUIRED) {
-                    Log.info('[OnyxUpdateManager] Received 460 status code, not applying failure data');
-                    return Promise.resolve();
-                }
-
-                trackExpenseApiError({
-                    command: request.command,
-                    jsonCode: response.jsonCode ?? 0,
-                    message: response.message,
-                    errorUUID: response.UUID,
-                    requestData: request.data,
-                });
-                logReceiptRolledBack({command: request.command, data: request.data, failureData: request.failureData, trigger: 'serverError'});
-
-                const reconciledFailureData = reconcileFailureDataWithServerErrors(request.command, request.failureData, response.onyxData);
-                return reconciledFailureData.length > 0 ? updateHandler(reconciledFailureData) : Promise.resolve();
-            }
-            return Promise.resolve();
+            const requestUpdates = getRequestUpdates(request, response);
+            return requestUpdates.length > 0 ? updateHandler(requestUpdates) : Promise.resolve();
         })
-        .then(() => {
-            if (request.finallyData) {
-                return updateHandler(request.finallyData);
-            }
-            return Promise.resolve();
-        })
-        .then(() => {
-            Log.info('[OnyxUpdateManager] Done applying HTTPS update', false, {lastUpdateID});
-            return Promise.resolve(response);
-        });
+        .then(finishApplying);
 }
 
 function applyPusherOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateEvent<TKey>>, lastUpdateID: number) {
+    let frameDropOperationID: number | undefined;
     pusherEventsPromise = pusherEventsPromise.then(() => {
+        frameDropOperationID = startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_PUSHER);
         Log.info('[OnyxUpdateManager] Applying pusher update', false, {lastUpdateID});
     });
 
@@ -197,6 +208,10 @@ function applyPusherOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateE
             notifySearchOfTransactionWrites(updates.flatMap((update) => (update.eventType === Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE ? update.data : [])));
         });
     const applyPromise = hasServerClear ? appliedPromise.finally(() => signOutFromOldDotAfterServerClear(CONST.ONYX_UPDATE_TYPES.PUSHER)) : appliedPromise;
+
+    // Attached to applyPromise itself, so the operation ends before the caller's continuations run.
+    const endFrameDropOperation = () => endOperation(frameDropOperationID);
+    applyPromise.then(endFrameDropOperation, endFrameDropOperation);
 
     pusherEventsPromise = applyPromise.catch(() => {});
 
