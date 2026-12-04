@@ -2,12 +2,16 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
+import DropdownField from '@components/DropdownField';
+import HeaderTitle from '@components/Header/primitives/HeaderTitle';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import MenuItem from '@components/MenuItem';
 import {ModalActions, ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
+import ValuePickerPopover from '@components/ValuePicker/ValuePickerPopover';
+import type {ValuePickerPopoverProps} from '@components/ValuePicker/ValuePickerPopover';
 
 import * as useConfirmModalModule from '@hooks/useConfirmModal';
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
@@ -18,6 +22,7 @@ import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
 import * as Link from '@libs/actions/Link';
 import * as Modal from '@libs/actions/Modal';
+import * as DistanceRateActions from '@libs/actions/Policy/DistanceRate';
 import * as MemberActions from '@libs/actions/Policy/Member';
 import * as PolicyActions from '@libs/actions/Policy/Policy';
 import {READ_COMMANDS} from '@libs/API/types';
@@ -27,6 +32,7 @@ import {generateAccountID} from '@libs/UserUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
+import MemberLocalTimePill from '@pages/workspace/members/memberDetails/MemberLocalTimePill';
 import WorkspaceMemberDetailsPage from '@pages/workspace/members/WorkspaceMemberDetailsPage';
 
 import * as PersonalDetailsActions from '@userActions/PersonalDetails';
@@ -36,12 +42,14 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
+import type {FundList, Policy} from '@src/types/onyx';
 import type {CompanyAddress, OfficeLocation} from '@src/types/onyx/Policy';
+
+import type {ComponentProps, ReactElement, ReactNode} from 'react';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
-import React from 'react';
+import React, {isValidElement} from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -94,6 +102,27 @@ const renderPage = (initialParams: SettingsNavigatorParamList[typeof SCREENS.WOR
             </PortalProvider>
         </ComposeProviders>,
     );
+};
+
+// Message, chat history and the leave, remove and transfer actions live in the header's More menu
+const openMoreMenu = async () => {
+    fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.more')));
+    await waitForBatchedUpdatesWithAct();
+};
+
+// The menu runs the picked action once it has closed, so the close is stubbed to call back right away
+const hasRenderDropdown = (props: unknown): props is Pick<ComponentProps<typeof DropdownField>, 'renderDropdown'> =>
+    typeof props === 'object' && props !== null && 'renderDropdown' in props && typeof props.renderDropdown === 'function';
+
+const isValuePickerPopover = (node: ReactNode): node is ReactElement<ValuePickerPopoverProps> => isValidElement(node) && node.type === ValuePickerPopover;
+
+const pressMoreMenuItem = async (text: string) => {
+    jest.spyOn(Modal, 'close').mockImplementation((callback) => {
+        callback?.();
+    });
+    const option = await screen.findByText(text);
+    fireEvent.press(option, {nativeEvent: {}, type: 'press', target: option, currentTarget: option});
+    await waitForBatchedUpdatesWithAct();
 };
 
 describe('WorkspaceMemberDetailsPage', () => {
@@ -216,12 +245,12 @@ describe('WorkspaceMemberDetailsPage', () => {
             });
             const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
             await waitForBatchedUpdatesWithAct();
+            await openMoreMenu();
             expect(await screen.findByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeDisabled();
             expect(screen.queryByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'))).not.toBeOnTheScreen();
 
             // When the member presses Leave
-            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.leaveWorkspace')));
-            await waitForBatchedUpdatesWithAct();
+            await pressMoreMenuItem(TestHelper.translateLocal('common.leaveWorkspace'));
 
             // Then the button uses the shared departure flow, never member removal
             expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({buttonVariant: CONST.BUTTON_VARIANT.DANGER}));
@@ -242,6 +271,7 @@ describe('WorkspaceMemberDetailsPage', () => {
             // When self details are opened
             const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
             await waitForBatchedUpdatesWithAct();
+            await openMoreMenu();
             const leaveButton = screen.getByText(TestHelper.translateLocal('common.leaveWorkspace'));
 
             // Then Leave stays visible but disabled and cannot start the flow
@@ -264,9 +294,9 @@ describe('WorkspaceMemberDetailsPage', () => {
             await waitForBatchedUpdatesWithAct();
 
             // When the admin removes that member
+            await openMoreMenu();
             expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
-            fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle')));
-            await waitForBatchedUpdatesWithAct();
+            await pressMoreMenuItem(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'));
 
             // Then the existing removal path is used, never workspace departure
             expect(MemberActions.removeMembers).toHaveBeenCalled();
@@ -328,9 +358,9 @@ describe('WorkspaceMemberDetailsPage', () => {
         // Then the member details include the work arrangement item
         expect(await screen.findByTestId('member-work-arrangement-menu-item')).toBeOnTheScreen();
         const workArrangementRoot = screen.UNSAFE_getAllByType(MenuItem.Root).find((root) => root.props.testID === 'member-work-arrangement-menu-item');
-        expect(workArrangementRoot?.props.isDisabled).toBeUndefined();
+        expect(workArrangementRoot?.props.isDisabled).toBeFalsy();
         expect(workArrangementRoot?.props.onPress).toEqual(expect.any(Function));
-        expect(workArrangementRoot?.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(1);
+        expect(workArrangementRoot?.findAll((node) => node.type === MenuItem.DownCaret)).toHaveLength(1);
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -567,8 +597,8 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the admin removes that approver
-        fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle')));
-        await waitForBatchedUpdatesWithAct();
+        await openMoreMenu();
+        await pressMoreMenuItem(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'));
         expect(showConfirmModal).toHaveBeenCalledTimes(1);
 
         // Then the member is shown submitting to the default approver, instead of being left submitting to someone
@@ -601,8 +631,8 @@ describe('WorkspaceMemberDetailsPage', () => {
             expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
         });
 
-        fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle')));
-        await waitForBatchedUpdatesWithAct();
+        await openMoreMenu();
+        await pressMoreMenuItem(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'));
 
         await waitFor(() => {
             expect(screen.getByText(TestHelper.translateLocal('workspace.rules.agentRules.unableToRemoveTitle'))).toBeOnTheScreen();
@@ -1070,7 +1100,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         // Then the bank account section shows the bank name and the last four
         expect(screen.getByText(TestHelper.translateLocal('common.bankAccount'))).toBeOnTheScreen();
         expect(screen.getByText(CONST.BANK_NAMES_USER_FRIENDLY[CONST.BANK_NAMES.CHASE])).toBeOnTheScreen();
-        expect(screen.getByText('1234')).toBeOnTheScreen();
+        expect(screen.getByText(TestHelper.translateLocal('workspace.people.memberDetailsPage.bankAccountEndingIn', {lastFour: '1234'}))).toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -1089,7 +1119,7 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         // Then the bank account section still shows, with the generic Bank account title in both the header and the row, and no last four
         expect(screen.getAllByText(TestHelper.translateLocal('common.bankAccount'))).toHaveLength(2);
-        expect(screen.queryByText(/^\d{4}$/)).not.toBeOnTheScreen();
+        expect(screen.queryByText(/\d{4}$/)).not.toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -1101,7 +1131,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         });
     };
 
-    it('shows the profile rows directly in the member details, in order, instead of a Profile row', async () => {
+    it('shows the member identity above the grouped fields, with the actions moved into the More menu', async () => {
         // Given a validated member with a timezone, so their local time can be shown
         await setMemberPersonalDetails({validated: true});
 
@@ -1109,19 +1139,24 @@ describe('WorkspaceMemberDetailsPage', () => {
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the email, display name, local time, role and chat history rows appear in that order
-        const expectedLabels = [
-            TestHelper.translateLocal('common.email'),
-            TestHelper.translateLocal('displayNamePage.headerTitle'),
-            TestHelper.translateLocal('detailsPage.localTime'),
-            TestHelper.translateLocal('common.role'),
-            TestHelper.translateLocal('profilePage.seeChatHistory'),
-        ];
-        const labels = (await screen.findAllByText(new RegExp(`^(${expectedLabels.join('|')})$`))).map((label) => String(label.props.children));
-        expect(labels).toEqual(expectedLabels);
+        // Then the header names the page, and the member's name, email and local time sit above the groups
+        expect(screen.UNSAFE_getByType(HeaderTitle).props.title).toBe(TestHelper.translateLocal('common.member'));
+        expect(screen.getByTestId('member-display-name')).toHaveTextContent('Invited User');
+        expect(screen.getByText(invitedEmail)).toBeOnTheScreen();
+        expect(screen.UNSAFE_getAllByType(MemberLocalTimePill)).toHaveLength(1);
 
-        // And the Profile row they used to sit behind is gone
-        expect(screen.queryByText(TestHelper.translateLocal('common.profile'))).not.toBeOnTheScreen();
+        // And the role sits in the Member details group, which no longer shares the page with Email or Display name rows
+        const labels = (
+            await screen.findAllByText(new RegExp(`^(${TestHelper.translateLocal('workspace.people.memberDetailsPage.memberDetails')}|${TestHelper.translateLocal('common.role')})$`))
+        ).map((label) => String(label.props.children));
+        expect(labels).toEqual([TestHelper.translateLocal('workspace.people.memberDetailsPage.memberDetails'), TestHelper.translateLocal('common.role')]);
+        expect(screen.queryByText(TestHelper.translateLocal('common.email'))).not.toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('displayNamePage.headerTitle'))).not.toBeOnTheScreen();
+
+        // And chat history is only offered from the More menu
+        expect(screen.queryByText(TestHelper.translateLocal('profilePage.seeChatHistory'))).not.toBeOnTheScreen();
+        await openMoreMenu();
+        expect(screen.getByText(TestHelper.translateLocal('profilePage.seeChatHistory'))).toBeOnTheScreen();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -1148,8 +1183,9 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the local time is hidden, because an agent has no local time, and the history entry uses the agent wording
+        expect(screen.UNSAFE_queryAllByType(MemberLocalTimePill)).toHaveLength(0);
+        await openMoreMenu();
         expect(await screen.findByText(TestHelper.translateLocal('profilePage.viewAgentHistory'))).toBeOnTheScreen();
-        expect(screen.queryByText(TestHelper.translateLocal('detailsPage.localTime'))).not.toBeOnTheScreen();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -1160,10 +1196,10 @@ describe('WorkspaceMemberDetailsPage', () => {
         // Given a member with no first or last name
         await setMemberPersonalDetails({firstName: '', lastName: '', displayName: invitedEmail});
 
-        // When the admin opens the member details and presses the display name row
+        // When the admin opens the member details and presses the Add a name pill
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(await screen.findByTestId('member-display-name-menu-item'), {nativeEvent: {}});
+        fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.people.memberDetailsPage.addAName')), {nativeEvent: {}});
 
         // Then the display name editor opens on top of the member details
         await waitFor(() => {
@@ -1176,15 +1212,16 @@ describe('WorkspaceMemberDetailsPage', () => {
     it('shows the display name as read-only once the member has a name', async () => {
         const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
 
-        // When the admin opens the details of a member whose name is already set and presses the display name row
+        // When the admin opens the details of a member whose name is already set and presses the name
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
-        const displayNameItem = await screen.findByTestId('member-display-name-menu-item');
-        fireEvent.press(displayNameItem, {nativeEvent: {}});
+        const displayNameHeading = await screen.findByTestId('member-display-name');
+        fireEvent.press(displayNameHeading, {nativeEvent: {}});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the name is shown but the editor doesn't open, because only an unset name can be set by an admin
-        expect(within(displayNameItem).getByText('Invited User')).toBeOnTheScreen();
+        // Then the name is the heading but there is no way to edit it, because only an unset name can be set by an admin
+        expect(displayNameHeading).toHaveTextContent('Invited User');
+        expect(screen.queryByText(TestHelper.translateLocal('workspace.people.memberDetailsPage.addAName'))).not.toBeOnTheScreen();
         expect(navigateSpy).not.toHaveBeenCalled();
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -1193,10 +1230,11 @@ describe('WorkspaceMemberDetailsPage', () => {
     it('opens a DM with the member from the Message button', async () => {
         const navigateToAndOpenReportSpy = jest.spyOn(ReportActions, 'navigateToAndOpenReport').mockImplementation(() => {});
 
-        // When the admin opens the member details and presses Message
+        // When the admin opens the member details and presses Message in the More menu
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.message')));
+        await openMoreMenu();
+        await pressMoreMenuItem(TestHelper.translateLocal('common.message'));
 
         // Then the 1:1 chat with the member is opened, found or created by their login
         expect(navigateToAndOpenReportSpy).toHaveBeenCalledWith(expect.objectContaining({login: invitedEmail}));
@@ -1209,8 +1247,9 @@ describe('WorkspaceMemberDetailsPage', () => {
         const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
         await waitForBatchedUpdatesWithAct();
 
-        // Then there is no Message button, because pressing it would optimistically create a self DM
-        expect(await screen.findByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
+        // Then the More menu has no Message item, because pressing it would optimistically create a self DM
+        await openMoreMenu();
+        expect(screen.getByText(TestHelper.translateLocal('profilePage.seeChatHistory'))).toBeOnTheScreen();
         expect(screen.queryByText(TestHelper.translateLocal('common.message'))).not.toBeOnTheScreen();
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -1226,10 +1265,11 @@ describe('WorkspaceMemberDetailsPage', () => {
             await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
         });
 
-        // When they open their own member details and press Message
+        // When they open their own member details and press Message in the More menu
         const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.message')));
+        await openMoreMenu();
+        await pressMoreMenuItem(TestHelper.translateLocal('common.message'));
 
         // Then the existing self DM opens, the same as from their Profile page
         expect(navigateSpy).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(selfDMReportID));
@@ -1280,8 +1320,8 @@ describe('WorkspaceMemberDetailsPage', () => {
         const roleRoot = screen.UNSAFE_getAllByType(MenuItem.Root).find((root) => root.props.testID === 'member-role-menu-item');
         expect(roleRoot).toBeDefined();
         expect(roleRoot?.props.onPress).toBeUndefined();
-        expect(roleRoot?.props.isDisabled).toBeUndefined();
-        expect(roleRoot?.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(0);
+        expect(roleRoot?.props.isDisabled).toBeFalsy();
+        expect(roleRoot?.findAll((node) => node.type === MenuItem.DownCaret)).toHaveLength(0);
 
         expect(roleItem).not.toHaveStyle({opacity: 0.5});
         expect(within(roleItem).queryByTestId('ArrowRight Icon')).not.toBeOnTheScreen();
@@ -1426,6 +1466,161 @@ describe('WorkspaceMemberDetailsPage', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0);
         TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0);
 
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    // Builds the list a dropdown field would open, the way the field does when pressed
+    const openFieldDropdown = (testID: string) => {
+        const fieldProps: unknown = screen.UNSAFE_getAllByType(DropdownField).find((dropdownField) => dropdownField.props.testID === testID)?.props;
+        if (!hasRenderDropdown(fieldProps)) {
+            throw new Error(`No dropdown field with testID ${testID}`);
+        }
+        const dropdown = fieldProps.renderDropdown({
+            isVisible: true,
+            onClose: () => {},
+            anchorPosition: {horizontal: 0, vertical: 0},
+            anchorAlignment: {horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP},
+            shouldMeasureAnchorPositionFromTop: true,
+            shouldSwitchPositionIfOverflow: false,
+            popoverWidth: CONST.POPOVER_DROPDOWN_WIDTH,
+            popoverHeight: CONST.POPOVER_DROPDOWN_MAX_HEIGHT,
+        });
+        if (!isValuePickerPopover(dropdown)) {
+            throw new Error(`The ${testID} field does not open a value list`);
+        }
+        return dropdown.props;
+    };
+
+    it('hides Remove from the More menu when the admin cannot remove the member', async () => {
+        // Given the admin opens their own profile, which they can leave but never remove
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they open the More menu
+        await openMoreMenu();
+
+        // Then Remove is not offered at all, rather than shown disabled
+        expect(screen.queryByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'))).not.toBeOnTheScreen();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('offers Transfer owner instead of Remove on the owner profile', async () => {
+        const ownerFundID = '1';
+
+        // Given an admin who is not the owner, with a payment card saved so native offers the transfer, opens the owner's profile
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.FUND_LIST, createMock<FundList>({[ownerFundID]: {}}));
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(ownerAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they open the More menu
+        await openMoreMenu();
+
+        // Then the owner can be handed over but not removed
+        expect(screen.getByText(TestHelper.translateLocal('workspace.people.transferOwner'))).toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'))).not.toBeOnTheScreen();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('saves a role picked from the inline dropdown without opening the role page', async () => {
+        const updateRoleSpy = jest.spyOn(MemberActions, 'updateWorkspaceMembersRole').mockImplementation(() => {});
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+
+        // Given the admin is on a member's profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they pick Auditor from the role dropdown
+        const dropdown = openFieldDropdown('member-role-menu-item');
+        expect(dropdown.selectedItem?.value).toBe(CONST.POLICY.ROLE.USER);
+        act(() => dropdown.onItemSelected?.({value: CONST.POLICY.ROLE.AUDITOR, text: '', keyForList: CONST.POLICY.ROLE.AUDITOR}));
+
+        // Then the role is saved in place, with no page pushed
+        expect(updateRoleSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], [invitedAccountID], CONST.POLICY.ROLE.AUDITOR);
+        expect(navigateSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not save the role when the member keeps their current one', async () => {
+        const updateRoleSpy = jest.spyOn(MemberActions, 'updateWorkspaceMembersRole').mockImplementation(() => {});
+
+        // Given the admin is on a member's profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they pick the role the member already has
+        act(() => openFieldDropdown('member-role-menu-item').onItemSelected?.({value: CONST.POLICY.ROLE.USER, text: '', keyForList: CONST.POLICY.ROLE.USER}));
+
+        // Then nothing is sent, since there is no change
+        expect(updateRoleSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('saves a work arrangement picked from the inline dropdown', async () => {
+        const setWorkArrangementSpy = jest.spyOn(DistanceRateActions, 'setEmployeeWorkArrangement').mockImplementation(() => {});
+
+        // Given an office based member on a home and office workspace
+        const unmount = await setupWorkArrangement({method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE, memberArrangement: true});
+
+        // When the admin picks Remote or mobile
+        const dropdown = openFieldDropdown('member-work-arrangement-menu-item');
+        act(() => dropdown.onItemSelected?.({value: dropdown.items.at(1)?.value, text: '', keyForList: ''}));
+
+        // Then the member is saved as having no regular workplace
+        expect(setWorkArrangementSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedAccountID], false, expect.anything());
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('saves a custom field when it loses focus, and only when its value changed', async () => {
+        const updateCustomFieldSpy = jest.spyOn(PolicyActions, 'updateMemberCustomField').mockImplementation(() => {});
+
+        // Given a Control workspace member whose first custom field is set
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[invitedEmail]: {employeeUserID: 'Designer'}}});
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        const input = await screen.findByTestId('member-customField1-menu-item');
+
+        // When the admin focuses the field and leaves it untouched
+        fireEvent(input, 'focus');
+        fireEvent(input, 'blur');
+
+        // Then nothing is saved
+        expect(updateCustomFieldSpy).not.toHaveBeenCalled();
+
+        // When the admin types a new value and leaves the field
+        fireEvent(input, 'focus');
+        fireEvent.changeText(input, ' Engineer ');
+        fireEvent(input, 'blur');
+
+        // Then the trimmed value is saved against the stored one
+        expect(updateCustomFieldSpy).toHaveBeenCalledWith(policy.id, invitedEmail, 'customField1', 'Engineer', 'Designer');
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('hides the Workflow and Expense details groups when none of their rows apply', async () => {
+        // Given a Collect workspace with approvals turned off, so neither the approver nor the Control only fields show
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+        });
+
+        // When the admin opens a member's profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the empty groups are gone along with their headings, while Member details stays
+        expect(await screen.findByText(TestHelper.translateLocal('workspace.people.memberDetailsPage.memberDetails'))).toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('workspace.people.memberDetailsPage.workflow'))).not.toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('workspace.people.memberDetailsPage.expenseDetails'))).not.toBeOnTheScreen();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

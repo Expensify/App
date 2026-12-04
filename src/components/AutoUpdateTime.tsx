@@ -1,6 +1,5 @@
+import useLiveLocalTime from '@hooks/useLiveLocalTime';
 import useLocalize from '@hooks/useLocalize';
-
-import DateUtils from '@libs/DateUtils';
 
 import type {Timezone} from '@src/types/onyx/PersonalDetails';
 
@@ -8,7 +7,7 @@ import type {Timezone} from '@src/types/onyx/PersonalDetails';
  * Displays the user's local time and updates it every minute.
  * The time auto-update logic is extracted to this component to avoid re-rendering a more complex component, e.g. DetailsPage.
  */
-import React, {useEffect, useRef, useState} from 'react';
+import React from 'react';
 
 import MenuItemField from './MenuItem/presets/MenuItemField';
 
@@ -18,28 +17,13 @@ type AutoUpdateTimeProps = {
 };
 
 function AutoUpdateTime({timezone}: AutoUpdateTimeProps) {
-    const {translate, getLocalDateFromDatetime, dateFnsLocale} = useLocalize();
-
-    const [, setTick] = useState(0);
-    const minuteRef = useRef(new Date().getMinutes());
-    const currentUserLocalTime = getLocalDateFromDatetime(undefined, timezone.selected);
-    const timezoneName = timezone.selected ? DateUtils.getZoneAbbreviation(currentUserLocalTime, timezone.selected, dateFnsLocale) : '';
-
-    useEffect(() => {
-        const interval = setInterval(() => {
-            if (new Date().getMinutes() === minuteRef.current) {
-                return;
-            }
-            setTick((t) => t + 1);
-            minuteRef.current = new Date().getMinutes();
-        }, 1000);
-        return () => clearInterval(interval);
-    }, []);
+    const {translate} = useLocalize();
+    const localTime = useLiveLocalTime(timezone);
 
     return (
         <MenuItemField
             name={translate('detailsPage.localTime')}
-            value={`${DateUtils.formatToLocalTime(currentUserLocalTime, dateFnsLocale)} ${timezoneName}`}
+            value={localTime}
         />
     );
 }
