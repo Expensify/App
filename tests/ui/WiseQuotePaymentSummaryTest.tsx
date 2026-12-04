@@ -14,6 +14,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import currencyList from '../unit/currencyList.json';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const searchReport: Report = {
@@ -93,5 +94,30 @@ describe('WiseQuotePaymentSummary', () => {
 
         // Then the card waits for the new quote instead of showing the old debit amount
         expect(screen.queryByText('$159.62')).toBeNull();
+    });
+
+    it('tells the payer the amount the employee receives is an estimate when Wise does not guarantee the rate', async () => {
+        // Given a quote to a currency Wise floats the rate of, where the amount received can change after the payer confirms
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {wiseQuote: {...wiseQuote, paymentCurrency: 'KES', isFloatingRate: true}});
+
+        // When the card shows the quote
+        renderSummary(true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the card says the amount received is an estimate
+        expect(screen.getByText(translateLocal('iou.wisePaymentSummary.floatingRateNote', {currency: 'KES'}))).toBeTruthy();
+    });
+
+    it('shows no estimate note for a quote at a guaranteed rate', async () => {
+        // Given a quote at a rate Wise guarantees, which says nothing about the rate type
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {wiseQuote});
+
+        // When the card shows the quote
+        renderSummary(true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the amounts show without the note, since the employee receives exactly what the card says
+        expect(screen.getByText('$159.62')).toBeTruthy();
+        expect(screen.queryByText(translateLocal('iou.wisePaymentSummary.floatingRateNote', {currency: 'EUR'}))).toBeNull();
     });
 });
