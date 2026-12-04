@@ -31,4 +31,3 @@ function getJSONFromSessionStorage<T>(key: SessionStorageKey, isValid: (value: u
 }
 
 export {saveJSONToSessionStorage, getJSONFromSessionStorage};
-export type {SessionStorageKey};
