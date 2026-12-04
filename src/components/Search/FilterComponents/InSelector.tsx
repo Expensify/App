@@ -60,9 +60,6 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const personalDetails = usePersonalDetails();
-    // Derived from the personalDetails above instead of read from the provider's store, which publishes a render later,
-    // so the options built here always get a login map that matches the list they're built from.
-    const personalDetailsByLogin = getPersonalDetailsByLogin(personalDetails);
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const {options, isLoading, getReportByID} = useFilteredOptions({
         enabled: ready,
@@ -124,7 +121,11 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                     isTrackIntentUser,
                     pendingDeleteMemberAccountIDs: pendingDeleteMemberAccountIDsByReportID?.[id],
                     formatPhoneNumber,
-                    personalDetailsByLogin,
+                    // Derived from personalDetails instead of read from the provider's store, which publishes a render later,
+                    // so the option always gets a login map that matches the list it's built from. It's derived here, where it's
+                    // used, because React Compiler treats the returned map as mutable: computed at the top of the component, its
+                    // mutable range would span every buildReportOption call and the hooks in between, dropping memoization.
+                    personalDetailsByLogin: getPersonalDetailsByLogin(personalDetails),
                 }),
             ),
             isSelected,
