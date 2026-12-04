@@ -3863,6 +3863,7 @@ const SENTRY_LABEL = {
             VACATION_DELEGATE: 'DomainMembers-VacationDelegate',
             BULK_ACTIONS_MENU_CLOSE_ACCOUNT: 'DomainMembers-BulkActionsMenuCloseAccount',
             BULK_ACTIONS_MENU_MOVE_TO_GROUP: 'DomainMembers-BulkActionsMenuMoveToGroup',
+            BULK_ACTIONS_NO_OPTIONS_AVAILABLE: 'DomainMembers-BulkActionsNoOptionsAvailable',
             MORE_MENU_SETTINGS: 'DomainMembers-MoreMenuSettings',
             MORE_MENU_DOWNLOAD_CSV: 'DomainMembers-MoreMenuDownloadCSV',
             ROW: 'DomainMembers-Row',

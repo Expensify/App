@@ -14100,6 +14100,7 @@ const translations = {
                 other: 'Close accounts',
             }),
             moveToGroup: 'Move to group',
+            noBulkActionsAvailable: 'No options available for the selected rows.',
             domainGroup: 'Domain group',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Choose where to move 1 member.',

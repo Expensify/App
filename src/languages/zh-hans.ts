@@ -12991,6 +12991,7 @@ ${reportName}`,
             reportSuspiciousActivityConfirmationPrompt: '我们会审核账户以确认解锁是否安全，如有任何问题将通过 Concierge 与您联系。',
             emptyMembers: {title: '此群组中没有成员', subtitle: '添加成员或尝试更改上方的筛选条件。'},
             moveToGroup: '移至群组',
+            noBulkActionsAvailable: '所选行没有可用的选项。',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: `选择将 ${count} 位成员移动到哪里。`,
                 other: `选择将 ${count} 位成员移动到哪里。`,

@@ -13853,6 +13853,7 @@ ${reportName}`,
             reportSuspiciousActivityConfirmationPrompt:
                 'Revisaremos la cuenta para verificar que sea seguro desbloquearla y nos comunicaremos a través de Concierge si tenemos alguna pregunta.',
             moveToGroup: 'Mover al grupo',
+            noBulkActionsAvailable: 'No hay opciones disponibles para las filas seleccionadas.',
             domainGroup: 'Grupo de dominio',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Elige a dónde mover 1 miembro.',

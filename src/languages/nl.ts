@@ -13497,6 +13497,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
                 'We beoordelen de account om te verifiëren dat het veilig is om deze te ontgrendelen en nemen via Concierge contact op als we vragen hebben.',
             emptyMembers: {title: 'Geen leden in deze groep', subtitle: 'Voeg een lid toe of probeer het filter hierboven te wijzigen.'},
             moveToGroup: 'Verplaatsen naar groep',
+            noBulkActionsAvailable: 'Geen opties beschikbaar voor de geselecteerde rijen.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Kies waar je 1 lid naartoe wilt verplaatsen.',
                 other: `Kies waar je ${count} leden naartoe wilt verplaatsen.`,

@@ -13594,6 +13594,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
             reportSuspiciousActivityConfirmationPrompt: 'Przejrzymy konto, aby potwierdzić, że bezpiecznie je odblokować, i skontaktujemy się przez Concierge w razie pytań.',
             emptyMembers: {title: 'Brak członków w tej grupie', subtitle: 'Dodaj członka lub spróbuj zmienić filtr powyżej.'},
             moveToGroup: 'Przenieś do grupy',
+            noBulkActionsAvailable: 'Brak dostępnych opcji dla wybranych wierszy.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Wybierz, dokąd przenieść 1 członka.',
                 few: `Wybierz, dokąd przenieść ${count} członków.`,
