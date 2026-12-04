@@ -12,9 +12,15 @@ import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginPr
 import * as useConfirmModalModule from '@hooks/useConfirmModal';
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import useNetwork from '@hooks/useNetwork';
+import * as usePreferredPolicyModule from '@hooks/usePreferredPolicy';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import * as Link from '@libs/actions/Link';
+import * as Modal from '@libs/actions/Modal';
+import * as MemberActions from '@libs/actions/Policy/Member';
+import * as PolicyActions from '@libs/actions/Policy/Policy';
+import {READ_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import {generateAccountID} from '@libs/UserUtils';
@@ -180,6 +186,113 @@ describe('WorkspaceMemberDetailsPage', () => {
         });
         jest.restoreAllMocks();
         jest.clearAllMocks();
+    });
+
+    describe('Leaving from self details', () => {
+        const showConfirmModal = jest.fn();
+
+        beforeEach(async () => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                    role: CONST.POLICY.ROLE.EDITOR,
+                    employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.EDITOR}},
+                });
+            });
+            showConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+            jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+            jest.spyOn(Modal, 'close').mockImplementation((callback) => {
+                callback?.();
+            });
+            jest.spyOn(PolicyActions, 'leaveWorkspace').mockImplementation(() => {});
+            jest.spyOn(MemberActions, 'removeMembers').mockImplementation(() => {});
+            jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        });
+
+        it.each([CONST.POLICY.ROLE.EDITOR, CONST.POLICY.ROLE.USER])('offers Leave instead of Remove on the signed-in nonowner’s details as %s', async (role) => {
+            // Given the signed-in nonowner's own details, without requiring roster-management access
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {role, employeeList: {[selfEmail]: {role}}});
+            });
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
+            await waitForBatchedUpdatesWithAct();
+            expect(await screen.findByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeDisabled();
+            expect(screen.queryByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'))).not.toBeOnTheScreen();
+
+            // When the member presses Leave
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.leaveWorkspace')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the button uses the shared departure flow, never member removal
+            expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({buttonVariant: CONST.BUTTON_VARIANT.DANGER}));
+            expect(PolicyActions.leaveWorkspace).toHaveBeenCalledWith(selfAccountID, selfEmail, expect.objectContaining({id: policy.id}));
+            expect(MemberActions.removeMembers).not.toHaveBeenCalled();
+            unmount();
+        });
+
+        it('disables Leave on the restricted member’s own details', async () => {
+            // Given the member's domain requires this workspace
+            jest.spyOn(usePreferredPolicyModule, 'default').mockReturnValue(
+                createMock<ReturnType<typeof usePreferredPolicyModule.default>>({
+                    isRestrictedToPreferredPolicy: true,
+                    preferredPolicyID: policy.id,
+                }),
+            );
+
+            // When self details are opened
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
+            await waitForBatchedUpdatesWithAct();
+            const leaveButton = screen.getByText(TestHelper.translateLocal('common.leaveWorkspace'));
+
+            // Then Leave stays visible but disabled and cannot start the flow
+            expect(leaveButton).toBeDisabled();
+            fireEvent.press(leaveButton);
+            expect(showConfirmModal).not.toHaveBeenCalled();
+            expect(PolicyActions.leaveWorkspace).not.toHaveBeenCalled();
+            unmount();
+        });
+
+        it('keeps other-member removal separate from leaving', async () => {
+            // Given an admin inspecting another member
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.ADMIN}},
+                });
+            });
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes that member
+            expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
+            fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the existing removal path is used, never workspace departure
+            expect(MemberActions.removeMembers).toHaveBeenCalled();
+            expect(PolicyActions.leaveWorkspace).not.toHaveBeenCalled();
+            unmount();
+        });
+
+        it('does not allow a read-only member to open another member’s workspace details', async () => {
+            // Given a member without roster-management access
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    role: CONST.POLICY.ROLE.USER,
+                    employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.USER}},
+                });
+            });
+
+            // When another member's workspace details are opened directly
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then neither the details screen nor its departure or removal actions are accessible
+            expect(screen.queryByTestId('WorkspaceMemberDetailsPage')).not.toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'))).not.toBeOnTheScreen();
+            unmount();
+        });
     });
 
     const setupWorkArrangement = async ({
@@ -524,7 +637,7 @@ describe('WorkspaceMemberDetailsPage', () => {
     });
 
     it('should not lock the Role field for an Authorized Payer who is already an Admin so they can be changed to Payments Admin', async () => {
-        // The admin member is the workspace Authorized Payer — Payments Admin is also a valid payer, so a lateral change is allowed.
+        // Given a Control workspace whose admin payer can also hold the Payments Admin role.
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
                 reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
@@ -539,16 +652,17 @@ describe('WorkspaceMemberDetailsPage', () => {
             expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
         });
 
-        // The locked hint must NOT be shown — an admin payer can still be changed to Payments Admin, another valid payer role.
+        // Then the payer can change roles without a lock hint.
+        expect(screen.getByTestId('member-role-menu-item')).not.toBeDisabled();
         expect(screen.queryByText(/Role can/)).not.toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should keep the Role field interactive for an admin Authorized Payer on a non-Control workspace because Editor also holds the payments permission', async () => {
-        // On a Team (non-Control) workspace, Payments Admin is not assignable, but Editor also holds the WORKFLOWS_PAYMENTS
-        // permission, so an admin payer still has another valid payer role to switch to. The Role row must stay interactive.
+    it('should lock the Role field with a hint for an admin Authorized Payer on a Collect workspace', async () => {
+        // Given a Collect workspace where Editor can pay but is not offered in the role picker.
+        const openLinkSpy = jest.spyOn(Link, 'openLink').mockImplementation(() => {});
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
                 type: CONST.POLICY.TYPE.TEAM,
@@ -557,6 +671,7 @@ describe('WorkspaceMemberDetailsPage', () => {
             });
         });
 
+        // When the payer's details are opened.
         const {unmount} = renderPage({policyID: policy.id, accountID: String(adminPayerAccountID)});
         await waitForBatchedUpdatesWithAct();
 
@@ -564,11 +679,19 @@ describe('WorkspaceMemberDetailsPage', () => {
             expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
         });
 
-        const roleItem = await screen.findByTestId('member-role-menu-item');
-
-        // Editor is another payer role the admin payer can switch to, so the row is interactive with no lock hint.
-        expect(roleItem).not.toBeDisabled();
-        expect(screen.queryByText(/Role can/)).not.toBeOnTheScreen();
+        // Then the role cannot be changed and the hint links to payment workflows.
+        const roleRoot = screen.UNSAFE_getAllByType(MenuItem.Root).find((node) => node.props.testID === 'member-role-menu-item');
+        expect(roleRoot).toBeDefined();
+        expect(roleRoot?.props.onPress).toBeUndefined();
+        expect(roleRoot?.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(0);
+        expect(screen.getByText(/Role can't be changed because this member is a/)).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('payer'), {preventDefault: jest.fn()});
+        expect(openLinkSpy).toHaveBeenCalledWith(
+            expect.stringContaining(ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy.id, CONST.TAB.WORKFLOWS.PAYMENTS)),
+            expect.any(String),
+            false,
+            expect.anything(),
+        );
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -931,6 +1054,47 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('shows the bank name and last four of the member bank account when they are sent', async () => {
+        // Given a workspace with payments on, where the admin gets the member's bank name and last four
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {
+                [invitedAccountID]: {hasBankAccount: true, bankName: CONST.BANK_NAMES.CHASE, bankAccountLastFour: '1234'},
+            });
+        });
+
+        // When the admin opens the member details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bank account section shows the bank name and the last four
+        expect(screen.getByText(TestHelper.translateLocal('common.bankAccount'))).toBeOnTheScreen();
+        expect(screen.getByText(CONST.BANK_NAMES_USER_FRIENDLY[CONST.BANK_NAMES.CHASE])).toBeOnTheScreen();
+        expect(screen.getByText('1234')).toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('shows a generic bank account row when only whether the member has a bank account is sent', async () => {
+        // Given a workspace with payments on, where the admin gets the member's bank account without its bank name and last four
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {[invitedAccountID]: {hasBankAccount: true, bankName: null, bankAccountLastFour: null}});
+        });
+
+        // When the admin opens the member details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bank account section still shows, with the generic Bank account title in both the header and the row, and no last four
+        expect(screen.getAllByText(TestHelper.translateLocal('common.bankAccount'))).toHaveLength(2);
+        expect(screen.queryByText(/^\d{4}$/)).not.toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     const setMemberPersonalDetails = async (personalDetails: Record<string, unknown>) => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[invitedAccountID]: personalDetails});
@@ -1121,6 +1285,146 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         expect(roleItem).not.toHaveStyle({opacity: 0.5});
         expect(within(roleItem).queryByTestId('ArrowRight Icon')).not.toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('loads the profile of a member with known personal details', async () => {
+        // Given a member whose personal details, and so their real accountID, are loaded
+        // When the admin opens their profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both profiles are requested once, with that accountID
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0, {policyID: policy.id, accountID: invitedAccountID});
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0, {accountID: invitedAccountID});
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('waits for an invite to finish before loading the invited member profile', async () => {
+        // Given a member whose invite is still in flight, so the app only has the accountID it generated from their email
+        const pendingEmail = 'pending@example.com';
+        const pendingOptimisticAccountID = generateAccountID(pendingEmail);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [pendingOptimisticAccountID]: {...TestHelper.buildPersonalDetails(pendingEmail, pendingOptimisticAccountID, 'Pending'), isOptimisticPersonalDetail: true},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[pendingEmail]: {email: pendingEmail, role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}},
+            });
+        });
+
+        // When the admin opens their profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(pendingOptimisticAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is requested yet, because the server would reject the generated accountID
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0);
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0);
+
+        // When the invite succeeds and the member's real accountID arrives
+        const pendingAccountID = 9999;
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [pendingOptimisticAccountID]: null,
+                [pendingAccountID]: TestHelper.buildPersonalDetails(pendingEmail, pendingAccountID, 'Pending'),
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[pendingEmail]: {pendingAction: null}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both profiles are requested once, with the real accountID
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0, {policyID: policy.id, accountID: pendingAccountID});
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0, {accountID: pendingAccountID});
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not load the profile when the link holds the accountID generated from the member email', async () => {
+        // Given a member with no personal details, so the page only has the accountID generated from their email
+        const memberWithoutDetails = 'nodetails@example.com';
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[memberWithoutDetails]: {email: memberWithoutDetails, role: CONST.POLICY.ROLE.USER}},
+            });
+        });
+
+        // When the admin opens their profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(generateAccountID(memberWithoutDetails))});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page still shows, but nothing is requested, because the server would reject the generated accountID
+        expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0);
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0);
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('loads the profiles of a real accountID from a link before its personal details are cached', async () => {
+        // Given a member whose personal details aren't cached, opened from a link that holds their real accountID
+        const uncachedEmail = 'uncached@example.com';
+        const uncachedAccountID = 4242;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[uncachedEmail]: {email: uncachedEmail, role: CONST.POLICY.ROLE.USER}},
+            });
+        });
+
+        // When the admin opens the link
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(uncachedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both profiles are requested with that accountID, since it can't be told apart from a real one and the
+        // public profile is what loads the missing personal details
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0, {policyID: policy.id, accountID: uncachedAccountID});
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0, {accountID: uncachedAccountID});
+
+        // When the public profile returns the member's personal details
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[uncachedAccountID]: TestHelper.buildPersonalDetails(uncachedEmail, uncachedAccountID, 'Uncached')});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page shows the member
+        expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
+        expect(screen.getAllByText('Uncached User').length).toBeGreaterThan(0);
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not load the profile when the cached personal details are a placeholder without the optimistic flag', async () => {
+        // Given a member whose only cached personal details are a placeholder under the accountID generated from their
+        // email, written by a flow that doesn't flag it as optimistic, and no invite in flight
+        const placeholderEmail = 'placeholder@example.com';
+        const placeholderAccountID = generateAccountID(placeholderEmail);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[placeholderAccountID]: TestHelper.buildPersonalDetails(placeholderEmail, placeholderAccountID, 'Placeholder')});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[placeholderEmail]: {email: placeholderEmail, role: CONST.POLICY.ROLE.USER}},
+            });
+        });
+
+        // When the admin opens their profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(placeholderAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page shows the member but nothing is requested, because the server would reject the generated accountID
+        expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0);
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0);
 
         unmount();
         await waitForBatchedUpdatesWithAct();

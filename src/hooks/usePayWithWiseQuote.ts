@@ -1,7 +1,7 @@
 import {payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {getWiseQuote} from '@libs/actions/Wise';
-import {shouldConfirmWiseQuoteBeforePaying} from '@libs/BankAccountUtils';
+import {getBankAccountIDForPayment, shouldConfirmWiseQuoteBeforePaying} from '@libs/BankAccountUtils';
 
 import useWiseQuoteConfirmModal from './useWiseQuoteConfirmModal';
 
@@ -17,17 +17,20 @@ function usePayWithWiseQuote() {
     const payWithWiseQuote = ({onPaymentSent, ...params}: PayWithWiseQuoteParams) => {
         const iouReport = params.iouReport;
         const reportID = iouReport?.reportID;
-        if (!iouReport || !reportID || !shouldConfirmWiseQuoteBeforePaying(params)) {
+        const bankAccountID = getBankAccountIDForPayment(params);
+        if (!iouReport || !reportID || !bankAccountID || !shouldConfirmWiseQuoteBeforePaying(params)) {
             payMoneyRequest(params);
             onPaymentSent?.();
             return;
         }
 
         const isPayingUnheldOnly = params.full === false;
-        getWiseQuote(iouReport, !isPayingUnheldOnly);
+        const getQuote = () => getWiseQuote(iouReport, !isPayingUnheldOnly, bankAccountID, params.policy?.globalReimbursementFXPreferCompany);
+        getQuote();
         showWiseQuoteConfirmModal({
             reportID,
             isPayingUnheldOnly,
+            getNewQuotes: getQuote,
             onConfirm: (wiseQuoteID) => {
                 payMoneyRequest({...params, wiseQuoteID});
                 onPaymentSent?.();

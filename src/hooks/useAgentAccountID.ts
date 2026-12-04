@@ -20,7 +20,7 @@ type AgentNavigation = {
  */
 function useAgentAccountID(routeAccountID: number | string, navigation: AgentNavigation) {
     const accountID = Number(routeAccountID);
-    const [mappedAccountID, metadata] = useOnyx(ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING, {selector: (mapping) => mapping?.[accountID]});
+    const [mappedAccountID] = useOnyx(ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING, {selector: (mapping) => mapping?.[accountID]});
     const [isMappedRealAccountID] = useOnyx(ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING, {
         selector: (mapping) => Object.values(mapping ?? {}).some((realAccountID) => realAccountID === accountID),
     });
@@ -54,7 +54,7 @@ function useAgentAccountID(routeAccountID: number | string, navigation: AgentNav
         navigation.setParams({accountID: String(resolvedAccountID)});
     }, [accountID, navigation, resolvedAccountID]);
 
-    return {...state, metadata, fallbackDisplayName, fallbackAvatar};
+    return {...state, fallbackDisplayName, fallbackAvatar};
 }
 
 export default useAgentAccountID;

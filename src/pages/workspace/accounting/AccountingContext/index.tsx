@@ -106,6 +106,7 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
         'DigitsSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
     ]);
     const hasReusablePoliciesConnectedToSageIntacct = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, policyID);
     const hasReusablePoliciesConnectedToQBD = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.QBD, policyID);
@@ -145,6 +146,7 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
                 cardFeeds,
                 cardList: cardLists,
                 isIntuitEnterpriseSuiteOverride: newActiveIntegration.isIntuitEnterpriseSuite,
+                isSandbox: newActiveIntegration.isSandbox,
             },
         );
 
@@ -168,7 +170,7 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
             ...(accountingIntegrationData?.hasUnmetConnectPrerequisite ? {integrationToDisconnect: undefined, shouldDisconnectIntegrationBeforeConnecting: false} : {}),
             key: Math.random(),
         };
-        // The setup pages redirect to More features while Connections is off, so they open a frame later, once the policy shows it on
+        // The setup pages redirect away while the accounting feature is off, so they open a frame later, once the policy shows it on
         if (shouldEnableConnections) {
             requestAnimationFrame(() => setActiveIntegration(activeIntegrationToStart));
         } else {
@@ -254,6 +256,7 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
                 cardFeeds,
                 cardList: cardLists,
                 isIntuitEnterpriseSuiteOverride: activeIntegration.isIntuitEnterpriseSuite,
+                isSandbox: activeIntegration.isSandbox,
             },
         )?.setupConnectionFlow;
     };

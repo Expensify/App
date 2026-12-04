@@ -47,17 +47,16 @@ function DynamicEditAgentPage({route, navigation}: DynamicEditAgentPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Trashcan', 'ChatBubble', 'MagnifyingGlass', 'Users']);
-    const {accountID, metadata: accountIDMetadata, personalDetailsAccountID, isSettling} = useAgentAccountID(route.params.accountID, navigation);
-    const [agent, agentMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`);
-    const [personalDetails, personalDetailsMetadata] = usePersonalDetail(personalDetailsAccountID);
+    const {accountID, personalDetailsAccountID, isSettling} = useAgentAccountID(route.params.accountID, navigation);
+    const [agent] = useOnyx(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`);
+    const [personalDetails] = usePersonalDetail(personalDetailsAccountID);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const {showConfirmModal} = useConfirmModal();
     const showRuleBotGuardModal = useRuleBotGuardModal();
     const chatWithAgent = useChatWithAgent();
     const switchToDelegator = useSwitchToDelegator();
-    const isOnyxLoaded = accountIDMetadata.status === 'loaded' && agentMetadata.status === 'loaded' && personalDetailsMetadata.status === 'loaded';
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
-    const shouldShowNotFoundPage = isLoadingApp === false && isOnyxLoaded && !agent && !personalDetails;
+    const shouldShowNotFoundPage = isLoadingApp === false && !agent && !personalDetails;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_EDIT.path);
 
     const agentLogin = personalDetails?.login ?? '';
@@ -98,12 +97,14 @@ function DynamicEditAgentPage({route, navigation}: DynamicEditAgentPageProps) {
         // Agents can't open their Agents pages, so land on Home instead of the default Settings tab
         switchToDelegator(agentLogin, ROUTES.HOME);
     };
+    const agentHistoryQuery = buildQueryStringFromFilterFormValues({
+        type: CONST.SEARCH.DATA_TYPES.CHAT,
+        from: [String(accountID)],
+    });
+    const agentHistoryRoute = ROUTES.SEARCH_ROOT.getRoute({query: agentHistoryQuery, rawQuery: agentHistoryQuery});
+
     const handleViewHistoryPress = () => {
-        const query = buildQueryStringFromFilterFormValues({
-            type: CONST.SEARCH.DATA_TYPES.CHAT,
-            from: [String(accountID)],
-        });
-        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, rawQuery: query}));
+        Navigation.navigate(agentHistoryRoute);
     };
 
     if (shouldShowNotFoundPage) {
@@ -175,6 +176,7 @@ function DynamicEditAgentPage({route, navigation}: DynamicEditAgentPageProps) {
                     title={translate('editAgentPage.viewAgentHistory')}
                     icon={icons.MagnifyingGlass}
                     onPress={handleViewHistoryPress}
+                    linkRoute={agentHistoryRoute}
                     isDisabled={areActionsDisabled}
                 />
                 <MenuItemAction

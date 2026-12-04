@@ -6,8 +6,9 @@ import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import FSClassView from '@components/FSClassView';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import StateSelector from '@components/StateSelector';
 import Text from '@components/Text';
@@ -37,7 +38,6 @@ import {useRoute} from '@react-navigation/native';
 import {subYears} from 'date-fns';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
-import {View} from 'react-native';
 
 function PrivatePersonalDetailsPage() {
     const route = useRoute<PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS>>();
@@ -229,10 +229,8 @@ function PrivatePersonalDetailsPage() {
             testID="PrivatePersonalDetailsPage"
         >
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                <HeaderWithBackButton
-                    title={translate('privatePersonalDetails.personalDetails')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('privatePersonalDetails.personalDetails')} />
+                {/* Only the fields are masked, so the headings and the Save button stay readable in session recordings */}
                 <FormProvider
                     style={[styles.flexGrow1, styles.ph5]}
                     formID={ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM}
@@ -241,7 +239,10 @@ function PrivatePersonalDetailsPage() {
                     submitButtonText={translate('common.save')}
                 >
                     <Text style={[styles.textStrong, styles.mb2]}>{translate('privatePersonalDetails.basicDetails')}</Text>
-                    <View style={styles.mb4}>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.LEGAL_FIRST_NAME}
@@ -255,8 +256,11 @@ function PrivatePersonalDetailsPage() {
                             autoComplete="given-name"
                             autoFocus={fieldToFocus === INPUT_IDS.LEGAL_FIRST_NAME}
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.LEGAL_LAST_NAME}
@@ -270,8 +274,11 @@ function PrivatePersonalDetailsPage() {
                             autoComplete="family-name"
                             autoFocus={fieldToFocus === INPUT_IDS.LEGAL_LAST_NAME}
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={DatePicker}
                             inputID={INPUT_IDS.DATE_OF_BIRTH}
@@ -283,8 +290,11 @@ function PrivatePersonalDetailsPage() {
                             autoComplete="birthdate-full"
                             autoFocus={fieldToFocus === INPUT_IDS.DATE_OF_BIRTH}
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.PHONE_NUMBER}
@@ -298,9 +308,12 @@ function PrivatePersonalDetailsPage() {
                             autoComplete="tel"
                             autoFocus={fieldToFocus === INPUT_IDS.PHONE_NUMBER}
                         />
-                    </View>
+                    </FSClassView>
                     <Text style={[styles.textStrong, styles.mb2]}>{translate('privatePersonalDetails.address')}</Text>
-                    <View style={styles.mb4}>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={AddressSearch}
                             inputID={INPUT_IDS.ADDRESS_LINE_1}
@@ -326,8 +339,11 @@ function PrivatePersonalDetailsPage() {
                                 }
                             }}
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.ADDRESS_LINE_2}
@@ -339,8 +355,11 @@ function PrivatePersonalDetailsPage() {
                             spellCheck={false}
                             autoComplete="address-line2"
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.CITY}
@@ -352,9 +371,12 @@ function PrivatePersonalDetailsPage() {
                             spellCheck={false}
                             autoComplete="street-address"
                         />
-                    </View>
+                    </FSClassView>
                     {selectedCountry === CONST.COUNTRY.US ? (
-                        <View style={[styles.mhn5, styles.mb4]}>
+                        <FSClassView
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                            style={[styles.mhn5, styles.mb4]}
+                        >
                             <InputWrapper
                                 InputComponent={StateSelector}
                                 inputID={INPUT_IDS.STATE}
@@ -362,9 +384,12 @@ function PrivatePersonalDetailsPage() {
                                 onValueChange={(value: unknown) => setSelectedState(typeof value === 'string' ? value : '')}
                                 shouldSaveDraft
                             />
-                        </View>
+                        </FSClassView>
                     ) : (
-                        <View style={styles.mb4}>
+                        <FSClassView
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                            style={styles.mb4}
+                        >
                             <InputWrapper
                                 InputComponent={TextInput}
                                 inputID={INPUT_IDS.STATE}
@@ -377,9 +402,12 @@ function PrivatePersonalDetailsPage() {
                                 shouldSaveDraft
                                 spellCheck={false}
                             />
-                        </View>
+                        </FSClassView>
                     )}
-                    <View style={styles.mb4}>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.ZIP_POST_CODE}
@@ -391,8 +419,11 @@ function PrivatePersonalDetailsPage() {
                             spellCheck={false}
                             autoComplete="postal-code"
                         />
-                    </View>
-                    <View style={styles.mhn5}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mhn5}
+                    >
                         <InputWrapper
                             InputComponent={CountrySelector}
                             inputID={INPUT_IDS.COUNTRY}
@@ -416,7 +447,7 @@ function PrivatePersonalDetailsPage() {
                             }}
                             shouldSaveDraft
                         />
-                    </View>
+                    </FSClassView>
                 </FormProvider>
             </DelegateNoAccessWrapper>
         </ScreenWrapper>

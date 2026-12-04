@@ -8,6 +8,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {TupleToUnion} from 'type-fest';
 
 import useAgentsTable from './useAgentsTable';
 import useOnyx from './useOnyx';
@@ -34,16 +35,31 @@ function useWorkspaceAgentsTable(policy: OnyxEntry<Policy>) {
         }
     }
 
+    // Both lists grow with the workspace, so they are indexed once. The first entry is kept for a repeated key. Rows are
+    // keyed by the agent record's accountID; a new agent's row may show its real details under another accountID.
+    const agentByRecordAccountID = new Map<string, AgentRowData>();
+    for (const agentItem of agents) {
+        if (!agentByRecordAccountID.has(agentItem.keyForList)) {
+            agentByRecordAccountID.set(agentItem.keyForList, agentItem);
+        }
+    }
+    const memberByAccountID = new Map<number, TupleToUnion<typeof workspaceMembers>>();
+    for (const member of workspaceMembers) {
+        if (!memberByAccountID.has(member.accountID)) {
+            memberByAccountID.set(member.accountID, member);
+        }
+    }
+
     const workspaceAgents: AgentRowData[] = [];
+    const shownAccountIDs = new Set<number>();
     for (const key of Object.keys(manageableWorkspaceAgents)) {
         const accountID = Number(key.slice(ONYXKEYS.COLLECTION.AGENT.length));
-        // Rows are keyed by the agent record's accountID; a new agent's row may show its real details under another ID.
-        const agent = agents.find((agentItem) => agentItem.keyForList === String(accountID));
+        const agent = agentByRecordAccountID.get(String(accountID));
 
         if (!agent) {
             // The new agent's other record carries its row.
             const otherRecordAccountID = otherRecordAccountIDs.get(accountID);
-            if (!agents.some((agentItem) => agentItem.keyForList === String(otherRecordAccountID))) {
+            if (!agentByRecordAccountID.has(String(otherRecordAccountID))) {
                 Log.warn('Manageable agent is not found in agents list', {accountID, policyID});
             }
             continue;
@@ -51,20 +67,21 @@ function useWorkspaceAgentsTable(policy: OnyxEntry<Policy>) {
 
         // Attach role if agent is a member of the policy. A new agent's row can show its real details, and its real
         // accountID is the one the workspace lists as a member.
-        const agentMembership = workspaceMembers.find((member) => member.accountID === accountID || member.accountID === agent.accountID);
+        const agentMembership = memberByAccountID.get(accountID) ?? memberByAccountID.get(agent.accountID);
         if (agentMembership) {
             const role = agentMembership.policyEmployee.role;
             agent.role = policyRoles.find((policyRole) => policyRole === role);
         }
 
         workspaceAgents.push(agent);
+        shownAccountIDs.add(agent.accountID);
     }
     for (const accountID of nonManageableWorkspaceAgentsIDs) {
         // A new agent whose temporary record is listed above can already be a member under its real accountID.
-        if (workspaceAgents.some((agent) => agent.accountID === accountID)) {
+        if (shownAccountIDs.has(accountID)) {
             continue;
         }
-        const agentMembership = workspaceMembers.find((member) => member.accountID === accountID);
+        const agentMembership = memberByAccountID.get(accountID);
 
         if (!agentMembership) {
             Log.warn('Non-manageable agent is not found in members list', {accountID, policyID});
