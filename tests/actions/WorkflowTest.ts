@@ -17,6 +17,7 @@ import {
     removeApprovalWorkflowApprover,
     removeApprovalWorkflowForks,
     removeApprovalWorkflowRules,
+    saveApprovalWorkflowsOnApproversRemoval,
     saveFastEditApprovalWorkflow,
     selectApprovalWorkflowForEdit,
     setApprovalWorkflow,
@@ -3539,6 +3540,188 @@ describe('actions/Workflow', () => {
 
             await mockFetch.resume();
             await waitForBatchedUpdates();
+        });
+    });
+
+    describe('saveApprovalWorkflowsOnApproversRemoval', () => {
+        const policyID = '123456789';
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+        const localeCompare = (a: string, b: string) => a.localeCompare(b);
+        const buildMember = (email: string) => ({email, displayName: email});
+        const buildApprover = (email: string) => ({email, displayName: email, isCircularReference: false});
+
+        /** Set up a policy whose default workflow, saved as rules, goes through `approverEmails` for the owner and employees 1 to 3 */
+        async function setUpDefaultWorkflowRules(approverEmails: string[]) {
+            const employeeList = Object.fromEntries(
+                [ownerEmail, employee1Email, employee2Email, employee3Email].map((email) => [
+                    email,
+                    {email, forwardsTo: '', role: email === ownerEmail ? CONST.POLICY.ROLE.ADMIN : CONST.POLICY.ROLE.USER, submitsTo: ownerEmail},
+                ]),
+            );
+            await Onyx.set(policyKey, {...createRandomPolicy(1), id: policyID, owner: ownerEmail, approver: ownerEmail, employeeList, rules: {}});
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: '123456789'});
+            await waitForBatchedUpdates();
+
+            const members = [ownerEmail, employee1Email, employee2Email, employee3Email].map(buildMember);
+            updateApprovalWorkflowRules({
+                approvalWorkflow: {members, approvers: approverEmails.map(buildApprover), isDefault: true},
+                initialApprovalWorkflow: {members, approvers: [buildApprover(ownerEmail)], isDefault: true},
+                policy: await getOnyxValue(policyKey),
+                rules: await getRulesCollection(),
+            });
+            await waitForBatchedUpdates();
+        }
+
+        /** The workflows the Workflows page builds from the policy's rules */
+        async function getWorkflowsFromRules(rules: Record<string, ApprovalWorkflowRule>, removedMemberEmails: string[] = []) {
+            const policy = await getOnyxValue(policyKey);
+            const employeeList = Object.fromEntries(Object.entries(policy?.employeeList ?? {}).filter(([email]) => !removedMemberEmails.includes(email)));
+            return convertApprovalWorkflowRulesToWorkflows({policy: policy && {...policy, employeeList}, personalDetails: {}, localeCompare, rules}).approvalWorkflows;
+        }
+
+        /** Whether a rule still routes a report to `email` or acts on a report sent to them */
+        function doRulesRouteThrough(rules: Array<Rule & ApprovalWorkflowRule>, email: string) {
+            return rules.some((rule) => Object.values(rule.actions).some((action) => action.approver === email) || JSON.stringify(rule.filters).includes(`"right":"${email}"`));
+        }
+
+        /** The rules once the backend puts the owner in a removed approver's place, which it does when the member is removed */
+        function replaceApproverWithOwner(rules: Array<Rule & ApprovalWorkflowRule>, email: string): Record<string, ApprovalWorkflowRule> {
+            const isRule = (value: unknown): value is ApprovalWorkflowRule => typeof value === 'object' && value !== null && 'actions' in value && 'filters' in value;
+            const replacedRules: unknown[] = rules.map((rule): unknown => JSON.parse(JSON.stringify(rule).split(email).join(ownerEmail)));
+            return Object.fromEntries(replacedRules.filter(isRule).map((rule, index) => [`rule${index}`, rule]));
+        }
+
+        it('saves the shortened default workflow as rules, so the owner is its only approver after the backend replaces the removed one', async () => {
+            // Given a default workflow saved as rules where employee1 approves first and the owner approves last
+            mockFetch.pause();
+            await setUpDefaultWorkflowRules([employee1Email, ownerEmail]);
+            const approvalWorkflows = await getWorkflowsFromRules(getApprovalWorkflowRulesForPolicy(await getRulesCollection(), policyID));
+            expect(approvalWorkflows.find((workflow) => workflow.isDefault)?.approvers.map(({email}) => email)).toEqual([employee1Email, ownerEmail]);
+
+            // When employee1 is removed from the workspace
+            saveApprovalWorkflowsOnApproversRemoval({
+                policy: await getOnyxValue(policyKey),
+                approvalWorkflows,
+                removedMemberEmails: [employee1Email],
+                ownerEmail,
+                rules: await getRulesCollection(),
+                shouldUseApprovalWorkflowRules: true,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the rules no longer route through employee1. Before, they did, and the backend turned "employee1 forwards to the
+            // owner" into "the owner forwards to the owner", which showed the owner as both first and final approver.
+            const rules = await getActivePolicyRules(policyID);
+            expect(doRulesRouteThrough(rules, employee1Email)).toBe(false);
+            const workflowsAfterRemoval = await getWorkflowsFromRules(replaceApproverWithOwner(rules, employee1Email), [employee1Email]);
+            expect(workflowsAfterRemoval.find((workflow) => workflow.isDefault)?.approvers.map(({email}) => email)).toEqual([ownerEmail]);
+            expect((await getOnyxValue(policyKey))?.approver).toBe(ownerEmail);
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
+        it('saves each removal against the rules the previous one left when several approvers are removed at once', async () => {
+            // Given a default workflow saved as rules that goes through employee1, then employee2, then the owner
+            mockFetch.pause();
+            await setUpDefaultWorkflowRules([employee1Email, employee2Email, ownerEmail]);
+            const approvalWorkflows = await getWorkflowsFromRules(getApprovalWorkflowRulesForPolicy(await getRulesCollection(), policyID));
+
+            // When employee1 and employee2 are removed together, which saves the default workflow once for each of them
+            saveApprovalWorkflowsOnApproversRemoval({
+                policy: await getOnyxValue(policyKey),
+                approvalWorkflows,
+                removedMemberEmails: [employee1Email, employee2Email],
+                ownerEmail,
+                rules: await getRulesCollection(),
+                shouldUseApprovalWorkflowRules: true,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the second save doesn't write back the rules the first one replaced, so neither removed approver is left in them
+            const rules = await getActivePolicyRules(policyID);
+            expect(doRulesRouteThrough(rules, employee1Email)).toBe(false);
+            expect(doRulesRouteThrough(rules, employee2Email)).toBe(false);
+            const workflowsAfterRemoval = await getWorkflowsFromRules(getApprovalWorkflowRulesForPolicy(await getRulesCollection(), policyID), [employee1Email, employee2Email]);
+            expect(workflowsAfterRemoval.find((workflow) => workflow.isDefault)?.approvers.map(({email}) => email)).toEqual([ownerEmail]);
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
+        it('keeps saving on employeeList when the workflows are not saved as rules', async () => {
+            // Given a default workflow on employeeList where employee1 approves first and the owner approves last
+            const employeeList = {
+                [ownerEmail]: {email: ownerEmail, forwardsTo: '', role: CONST.POLICY.ROLE.ADMIN, submitsTo: employee1Email},
+                [employee1Email]: {email: employee1Email, forwardsTo: ownerEmail, role: CONST.POLICY.ROLE.USER, submitsTo: employee1Email},
+                [employee2Email]: {email: employee2Email, forwardsTo: '', role: CONST.POLICY.ROLE.USER, submitsTo: employee1Email},
+            };
+            const policy: Policy = {...createRandomPolicy(1), id: policyID, owner: ownerEmail, approver: employee1Email, employeeList};
+            await Onyx.set(policyKey, policy);
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: '123456789'});
+            await waitForBatchedUpdates();
+            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails: {}, localeCompare});
+
+            // When employee1 is removed from the workspace
+            saveApprovalWorkflowsOnApproversRemoval({
+                policy,
+                approvalWorkflows,
+                removedMemberEmails: [employee1Email],
+                ownerEmail,
+                rules: {},
+                shouldUseApprovalWorkflowRules: false,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the members submit to the owner through employeeList, and no rules are written
+            expect(getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW)).toHaveLength(0);
+            expect(getFetchMockCalls(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL)).toHaveLength(1);
+            const updatedPolicy = await getOnyxValue(policyKey);
+            expect(updatedPolicy?.approver).toBe(ownerEmail);
+            expect(updatedPolicy?.employeeList?.[employee2Email]?.submitsTo).toBe(ownerEmail);
+        });
+
+        it('keeps saving on employeeList when the workflows could be saved as rules but the policy has none yet', async () => {
+            // Given a default workflow on employeeList where employee1 approves first and the owner approves last, on a policy without approval rules
+            const employeeList = {
+                [ownerEmail]: {email: ownerEmail, forwardsTo: '', role: CONST.POLICY.ROLE.ADMIN, submitsTo: employee1Email},
+                [employee1Email]: {email: employee1Email, forwardsTo: ownerEmail, role: CONST.POLICY.ROLE.USER, submitsTo: employee1Email},
+                [employee2Email]: {email: employee2Email, forwardsTo: '', role: CONST.POLICY.ROLE.USER, submitsTo: employee1Email},
+            };
+            const policy: Policy = {...createRandomPolicy(1), id: policyID, owner: ownerEmail, approver: employee1Email, employeeList};
+            await Onyx.set(policyKey, policy);
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: '123456789'});
+            await waitForBatchedUpdates();
+            const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails: {}, localeCompare, rules: {}});
+
+            // When employee1 is removed from the workspace
+            saveApprovalWorkflowsOnApproversRemoval({policy, approvalWorkflows, removedMemberEmails: [employee1Email], ownerEmail, rules: {}, shouldUseApprovalWorkflowRules: true});
+            await waitForBatchedUpdates();
+
+            // Then the removal is saved on employeeList, which still routes this policy's reports, instead of turning its workflows into rules
+            expect(getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW)).toHaveLength(0);
+            expect((await getOnyxValue(policyKey))?.employeeList?.[employee2Email]?.submitsTo).toBe(ownerEmail);
+        });
+
+        it('leaves the workflows alone when none of the removed members approves reports', async () => {
+            // Given a default workflow saved as rules that only the owner approves
+            await setUpDefaultWorkflowRules([ownerEmail]);
+            const approvalWorkflows = await getWorkflowsFromRules(getApprovalWorkflowRulesForPolicy(await getRulesCollection(), policyID));
+            const setApprovalWorkflowCallCount = getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW).length;
+
+            // When a member who approves nothing is removed
+            saveApprovalWorkflowsOnApproversRemoval({
+                policy: await getOnyxValue(policyKey),
+                approvalWorkflows,
+                removedMemberEmails: [employee2Email],
+                ownerEmail,
+                rules: await getRulesCollection(),
+                shouldUseApprovalWorkflowRules: true,
+            });
+            await waitForBatchedUpdates();
+
+            // Then nothing about the workflows is saved
+            expect(getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW)).toHaveLength(setApprovalWorkflowCallCount);
         });
     });
 
