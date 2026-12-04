@@ -500,10 +500,11 @@ describe('actions/User', () => {
     describe('setAlertContactMethod', () => {
         const phone = '+15555551234@expensify.sms';
         const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
+        const defaultEmail = 'user@example.com';
 
         it('sends the magic code and saves the alert contact method only once the server accepts it', () => {
             // When the user enters the magic code to get alerts on their phone
-            UserActions.setAlertContactMethod(phone, '123456');
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail);
 
             // Then the phone and the code are sent, the phone shows as pending, and it's saved as the alert contact method only on success
             const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
@@ -516,9 +517,20 @@ describe('actions/User', () => {
             expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)?.value).toBe(phone);
         });
 
+        it('clears the saved alert contact method when alerts go back to the default', () => {
+            // When the user moves alerts back to their default email
+            UserActions.setAlertContactMethod(defaultEmail, '123456', defaultEmail);
+
+            // Then the setting is cleared like the server does, so alerts keep following the default if it changes later
+            const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
+            const successUpdate = onyxData?.successData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN);
+            expect(successUpdate).toBeDefined();
+            expect(successUpdate?.value).toBeNull();
+        });
+
         it('shows an error on the contact method when the request fails', () => {
             // When the server rejects the request
-            UserActions.setAlertContactMethod(phone, '123456');
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail);
 
             // Then the pending state is cleared and the phone gets an error the user can see and dismiss
             const onyxData = mockAPI.write.mock.calls.at(0)?.[2];

@@ -15,7 +15,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
-import {expensifyLoginsSelector, getContactMethod} from '@libs/UserUtils';
+import {expensifyLoginsSelector, getAlertContactMethod, getContactMethod} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -40,14 +40,15 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
 
     const loginData = loginList?.[contactMethod];
     const alertLoginError = getLatestErrorField(loginData, 'alertLogin');
+    const alertContactMethod = getAlertContactMethod(loginList, defaultEmail, savedAlertContactMethod);
 
     // The alert contact method is only saved once the server accepts the magic code
     useEffect(() => {
-        if (savedAlertContactMethod !== contactMethod || loginData?.pendingFields?.alertLogin) {
+        if (alertContactMethod !== contactMethod || loginData?.pendingFields?.alertLogin) {
             return;
         }
         Navigation.goBack(listPath);
-    }, [savedAlertContactMethod, contactMethod, loginData?.pendingFields?.alertLogin, listPath]);
+    }, [alertContactMethod, contactMethod, loginData?.pendingFields?.alertLogin, listPath]);
 
     useEffect(() => {
         return () => {
@@ -76,7 +77,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
             descriptionPrimary={translate('contacts.enterSecurityCode', defaultContactMethod)}
             validateCodeActionErrorField="alertLogin"
             validateError={alertLoginError}
-            handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode)}
+            handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode, defaultEmail)}
             isLoading={!!loginData.pendingFields?.alertLogin}
             clearError={() => clearContactMethodErrors(contactMethod, 'alertLogin')}
             onClose={() => Navigation.goBack(listPath)}

@@ -1076,8 +1076,9 @@ function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<P
  *
  * @param contactMethod - partnerUserID of a validated contact method on the account
  * @param validateCode - the magic code sent to the default contact method
+ * @param defaultContactMethod - the account's default contact method
  */
-function setAlertContactMethod(contactMethod: string, validateCode: string) {
+function setAlertContactMethod(contactMethod: string, validateCode: string, defaultContactMethod: string | undefined) {
     const loginKey = getExpensifyLoginKey(contactMethod);
     // Pattern C: only set a pending indicator optimistically, because the server can reject the magic code
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
@@ -1101,7 +1102,8 @@ function setAlertContactMethod(contactMethod: string, validateCode: string) {
         {
             onyxMethod: Onyx.METHOD.SET,
             key: ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN,
-            value: contactMethod,
+            // The server clears the setting when alerts go back to the default, so alerts keep following the default if it changes
+            value: contactMethod === defaultContactMethod ? null : contactMethod,
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
