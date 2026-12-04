@@ -104,10 +104,16 @@ function DigitsCardProgramAccountSelectorPage({
     );
 
     const selectCardProgramAccount = (item: AccountListItem) => {
-        if (item.value !== cardProgramAccountID && policyID && feedKey) {
-            // Choosing the default account clears the feed's own account, so the backend removes the feed's entry
-            const value = item.value === defaultAccountID ? '' : item.value;
-            updateDigitsCardProgramAccount(policyID, feedKey, value, digitsConfig?.export?.cardProgramAccounts?.[feedKey]);
+        if (policyID && feedKey) {
+            // Choosing the default stores no account for the feed, so the backend removes the feed's entry and the feed
+            // follows the company card account when it changes. The check compares with the saved account rather than
+            // the one shown, so it also clears a feed account that happens to equal the default.
+            const savedAccountID = digitsConfig?.export?.cardProgramAccounts?.[feedKey];
+            const isChoosingDefault = item.value === defaultAccountID;
+            const hasChanged = isChoosingDefault ? !!savedAccountID : item.value !== savedAccountID;
+            if (hasChanged) {
+                updateDigitsCardProgramAccount(policyID, feedKey, isChoosingDefault ? '' : item.value, savedAccountID);
+            }
         }
         Navigation.goBack(backPath);
     };

@@ -13,7 +13,7 @@ import useCardsList from '@hooks/useCardsList';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {areCardsCustomExportInErrorFields, findMatchingCards, getCardsCustomExportPendingAction} from '@libs/CardFeedUtils';
+import {findMatchingCards} from '@libs/CardFeedUtils';
 import {getCardDescription, getCustomOrFormattedFeedName, isCard} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -26,11 +26,46 @@ import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnec
 import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import type {Card} from '@src/types/onyx';
+import type {CardFeedWithDomainID} from '@src/types/onyx/CardFeeds';
+import type {DigitsAccount} from '@src/types/onyx/Policy';
 
 import React from 'react';
 import {View} from 'react-native';
 
 import getDigitsCardProgramAccount from './getDigitsCardProgramAccount';
+
+type DigitsCardAccountCardRowProps = {
+    card: Card;
+    feedWithDomainID: CardFeedWithDomainID;
+    accounts: DigitsAccount[] | undefined;
+
+    /** The account the card's feed exports to, which a card without its own account uses */
+    cardProgramAccount: DigitsAccount | undefined;
+};
+
+function DigitsCardAccountCardRow({card, feedWithDomainID, accounts, cardProgramAccount}: DigitsCardAccountCardRowProps) {
+    const {translate} = useLocalize();
+    const nvpKey = CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT;
+    const isUsingCustomAccount = !!card.nameValuePairs && nvpKey in card.nameValuePairs;
+    const cardAccountID = card.nameValuePairs?.[nvpKey] ?? cardProgramAccount?.id;
+    const cardAccount = accounts?.find((account) => account.id === cardAccountID);
+    const cardAccountDisplayName = cardAccount ? `${cardAccount.name}${isUsingCustomAccount ? '' : ` (${translate('common.default').toLocaleLowerCase()})`}` : '';
+
+    // The card carries its own save state, so the row reads it directly instead of searching the feed's cards for it
+    return (
+        <OfflineWithFeedback pendingAction={card.nameValuePairs?.pendingFields?.[nvpKey]}>
+            <MenuItemField
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DIGITS.CARD_ACCOUNT_CARD_ROW}
+                name={getCardDescription(card, translate)}
+                onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedWithDomainID, String(card.cardID))))}
+                value={cardAccountDisplayName}
+            >
+                {!!card.nameValuePairs?.errorFields?.[nvpKey] && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+            </MenuItemField>
+        </OfflineWithFeedback>
+    );
+}
 
 type DigitsCardAccountCardListPageProps = WithPolicyConnectionsProps &
     PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_ACCOUNT_CARD_LIST>;
@@ -48,7 +83,7 @@ function DigitsCardAccountCardListPage({
     const [cardFeeds] = useCardFeeds(policyID);
     const cardFeed = cardFeeds?.[feedWithDomainID];
     const feedKey = cardFeed?.feed;
-    const digitsData = policy?.connections?.digits?.data;
+    const accounts = policy?.connections?.digits?.data?.accounts;
     const cardProgramAccount = getDigitsCardProgramAccount(policy, feedKey);
     const hasActiveCards = feedKey && findMatchingCards(cardFeeds ?? {}, {[feedWithDomainID]: cardList}, feedKey).length > 0;
     const title = getCustomOrFormattedFeedName(translate, feedKey, cardFeed?.customFeedName, false);
@@ -73,42 +108,15 @@ function DigitsCardAccountCardListPage({
             </View>
             {Object.values(cardList ?? {})
                 .filter(isCard)
-                .map((card) => {
-                    const cardID = card.cardID;
-                    const isUsingCustomAccount = typeof card.nameValuePairs === 'object' && CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT in card.nameValuePairs;
-                    const cardAccountID =
-                        (typeof card.nameValuePairs === 'object' ? card.nameValuePairs[CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT] : undefined) ??
-                        cardProgramAccount?.id;
-                    const cardAccount = digitsData?.accounts?.find((account) => account.id === cardAccountID);
-                    const cardAccountDisplayName = cardAccount ? `${cardAccount.name}${isUsingCustomAccount ? '' : ` (${translate('common.default').toLocaleLowerCase()})`}` : '';
-                    return (
-                        <OfflineWithFeedback
-                            key={cardID}
-                            pendingAction={getCardsCustomExportPendingAction(
-                                cardFeeds ?? {},
-                                {[feedWithDomainID]: cardList},
-                                CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT,
-                                feedKey,
-                                cardID,
-                            )}
-                        >
-                            <MenuItemField
-                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DIGITS.CARD_ACCOUNT_CARD_ROW}
-                                name={getCardDescription(card, translate)}
-                                onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedWithDomainID, String(cardID))))}
-                                value={cardAccountDisplayName}
-                            >
-                                {areCardsCustomExportInErrorFields(
-                                    cardFeeds ?? {},
-                                    {[feedWithDomainID]: cardList},
-                                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT,
-                                    feedKey,
-                                    cardID,
-                                ) && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
-                            </MenuItemField>
-                        </OfflineWithFeedback>
-                    );
-                })}
+                .map((card) => (
+                    <DigitsCardAccountCardRow
+                        key={card.cardID}
+                        card={card}
+                        feedWithDomainID={feedWithDomainID}
+                        accounts={accounts}
+                        cardProgramAccount={cardProgramAccount}
+                    />
+                ))}
         </ConnectionLayout>
     );
 }

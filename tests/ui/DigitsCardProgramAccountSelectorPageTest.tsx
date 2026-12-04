@@ -109,4 +109,32 @@ describe('DigitsCardProgramAccountSelectorPage', () => {
         // Then the feed's own account is cleared rather than saved, so the feed follows the company card account if it changes later
         expect(updateDigitsCardProgramAccount).toHaveBeenCalledWith(POLICY_ID, FEED, '', BANK_ACCOUNT.id);
     });
+
+    it("clears the feed's own account when it's the same account as the default", () => {
+        // Given a feed whose own account was later made the company card account too, so the shown and default accounts match
+        renderPage({[FEED]: CARD_ACCOUNT.id});
+
+        // When the admin picks the default account
+        const defaultRow = mockedSelectionScreen.mock.lastCall?.[0].data?.find((item) => item.keyForList === CARD_ACCOUNT.id);
+        if (defaultRow) {
+            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(defaultRow);
+        }
+
+        // Then the feed's own account is still cleared, so the feed doesn't stay on that account when the company card account changes again
+        expect(updateDigitsCardProgramAccount).toHaveBeenCalledWith(POLICY_ID, FEED, '', CARD_ACCOUNT.id);
+    });
+
+    it('saves nothing when the admin picks the account the feed already uses', () => {
+        // Given a feed that exports to its own account
+        renderPage({[FEED]: BANK_ACCOUNT.id});
+
+        // When the admin picks that same account again
+        const bankRow = mockedSelectionScreen.mock.lastCall?.[0].data?.find((item) => item.keyForList === BANK_ACCOUNT.id);
+        if (bankRow) {
+            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(bankRow);
+        }
+
+        // Then no update is sent, because nothing changed
+        expect(updateDigitsCardProgramAccount).not.toHaveBeenCalled();
+    });
 });

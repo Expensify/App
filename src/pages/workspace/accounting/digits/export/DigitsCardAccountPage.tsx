@@ -26,6 +26,10 @@ import {callIfAuthenticated} from '@userActions/Session';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {WorkspaceCardsList} from '@src/types/onyx';
+import type {CardFeedWithDomainID, CombinedCardFeed, CombinedCardFeeds} from '@src/types/onyx/CardFeeds';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
@@ -34,14 +38,58 @@ import {View} from 'react-native';
 import getDigitsCardProgramAccount from './getDigitsCardProgramAccount';
 import getDigitsCompanyCardAccount from './getDigitsCompanyCardAccount';
 
-function DigitsCardAccountPage({policy}: WithPolicyConnectionsProps) {
+type DigitsCardAccountFeedRowProps = Pick<WithPolicyConnectionsProps, 'policy'> & {
+    cardFeed: CombinedCardFeed;
+    feedWithDomainID: CardFeedWithDomainID;
+
+    /** Every card feed and card list, to find this feed's cards whose own account is saving or failed to save */
+    cardFeeds: CombinedCardFeeds;
+    cardLists: OnyxCollection<WorkspaceCardsList>;
+
+    /** How many of the feed's cards export to an account of their own */
+    customCardsCount: number | undefined;
+};
+
+function DigitsCardAccountFeedRow({policy, cardFeed, feedWithDomainID, cardFeeds, cardLists, customCardsCount}: DigitsCardAccountFeedRowProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const {translate} = useLocalize();
+    const policyID = policy?.id;
+    const feedKey = cardFeed.feed;
+    const feedName = getCustomOrFormattedFeedName(translate, feedKey, cardFeed.customFeedName, false);
+    const cardProgramAccount = getDigitsCardProgramAccount(policy, feedKey);
+    const isUsingDefaultAccount = cardProgramAccount?.id === getDigitsCompanyCardAccount(policy)?.id;
+    const cardProgramAccountDisplayName = cardProgramAccount ? `${cardProgramAccount.name}${isUsingDefaultAccount ? ` (${translate('common.default').toLocaleLowerCase()})` : ''}` : '';
+
+    return (
+        <OfflineWithFeedback pendingAction={getCardsCustomExportPendingAction(cardFeeds, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT, feedKey)}>
+            <MenuItem.Root
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DIGITS.CARD_ACCOUNT_FEED_ROW}
+                onPress={callIfAuthenticated(
+                    () => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_CARD_ACCOUNT_CARD_LIST.getRoute(policyID, feedWithDomainID)) : undefined),
+                    session,
+                )}
+            >
+                <MenuItemField.Row
+                    name={feedName ?? ''}
+                    value={cardProgramAccountDisplayName}
+                >
+                    {areCardsCustomExportInErrorFields(cardFeeds, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT, feedKey) && (
+                        <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
+                    )}
+                    <MenuItem.Chevron />
+                </MenuItemField.Row>
+                {!!customCardsCount && <MenuItem.HelpText message={translate('workspace.digits.cardAccount.countInfo', {count: customCardsCount})} />}
+            </MenuItem.Root>
+        </OfflineWithFeedback>
+    );
+}
+
+function DigitsCardAccountPage({policy}: WithPolicyConnectionsProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const policyID = policy?.id;
     const [cardFeeds] = useCardFeeds(policyID);
     const [cardLists] = useCardsLists();
-    const defaultAccountID = getDigitsCompanyCardAccount(policy)?.id;
     const cardsUsingCustomAccountsCount = getCardsUsingCustomExportCount(cardFeeds ?? {}, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT);
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_DIGITS_EXPORT.getRoute(policyID) : undefined;
 
@@ -64,41 +112,17 @@ function DigitsCardAccountPage({policy}: WithPolicyConnectionsProps) {
             {Object.values(cardFeeds ?? {})
                 .filter((cardFeed) => findMatchingCards(cardFeeds ?? {}, cardLists, cardFeed.feed).length > 0)
                 .map((cardFeed) => {
-                    const feedKey = cardFeed.feed;
-                    const feedName = getCustomOrFormattedFeedName(translate, feedKey, cardFeed.customFeedName, false);
-                    const feedDomainID = cardFeed.domainID ?? CONST.DEFAULT_MISSING_ID;
-                    const feedWithDomainID = getCardFeedWithDomainID(feedKey, feedDomainID);
-                    const cardProgramAccount = getDigitsCardProgramAccount(policy, feedKey);
-                    const isUsingDefaultAccount = cardProgramAccount?.id === defaultAccountID;
-                    const cardProgramAccountDisplayName = cardProgramAccount
-                        ? `${cardProgramAccount.name}${isUsingDefaultAccount ? ` (${translate('common.default').toLocaleLowerCase()})` : ''}`
-                        : '';
+                    const feedWithDomainID = getCardFeedWithDomainID(cardFeed.feed, cardFeed.domainID ?? CONST.DEFAULT_MISSING_ID);
                     return (
-                        <OfflineWithFeedback
+                        <DigitsCardAccountFeedRow
                             key={feedWithDomainID}
-                            pendingAction={getCardsCustomExportPendingAction(cardFeeds ?? {}, cardLists ?? {}, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT, feedKey)}
-                        >
-                            <MenuItem.Root
-                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DIGITS.CARD_ACCOUNT_FEED_ROW}
-                                onPress={callIfAuthenticated(
-                                    () => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_CARD_ACCOUNT_CARD_LIST.getRoute(policyID, feedWithDomainID)) : undefined),
-                                    session,
-                                )}
-                            >
-                                <MenuItemField.Row
-                                    name={feedName ?? ''}
-                                    value={cardProgramAccountDisplayName}
-                                >
-                                    {areCardsCustomExportInErrorFields(cardFeeds ?? {}, cardLists ?? {}, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT, feedKey) && (
-                                        <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
-                                    )}
-                                    <MenuItem.Chevron />
-                                </MenuItemField.Row>
-                                {!!cardsUsingCustomAccountsCount.perFeedCount[feedKey] && (
-                                    <MenuItem.HelpText message={translate('workspace.digits.cardAccount.countInfo', {count: cardsUsingCustomAccountsCount.perFeedCount[feedKey]})} />
-                                )}
-                            </MenuItem.Root>
-                        </OfflineWithFeedback>
+                            policy={policy}
+                            cardFeed={cardFeed}
+                            feedWithDomainID={feedWithDomainID}
+                            cardFeeds={cardFeeds ?? {}}
+                            cardLists={cardLists}
+                            customCardsCount={cardsUsingCustomAccountsCount.perFeedCount[cardFeed.feed]}
+                        />
                     );
                 })}
         </ConnectionLayout>
