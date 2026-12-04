@@ -38,14 +38,14 @@ function TriggerButton() {
         <View>
             <PressableWithoutFeedback
                 testID="open-tooltip-trigger"
-                accessibilityLabel="Open tooltip"
+                accessible={false}
                 onPress={openTooltip}
             >
                 <Text>Trigger</Text>
             </PressableWithoutFeedback>
             <PressableWithoutFeedback
                 testID="close-tooltip-button"
-                accessibilityLabel="Close tooltip"
+                accessible={false}
                 onPress={closeTooltip}
             >
                 <Text>Close</Text>
