@@ -35,9 +35,13 @@ import {callIfAuthenticated} from '@userActions/Session';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import React from 'react';
 import {View} from 'react-native';
+
+// The menu's actions can fail after the user is back on the list, and a verified row has no details page to show the error on
+const ROW_ACTION_ERROR_FIELDS = ['defaultLogin', 'alertLogin', 'deletedLogin'] as const;
 
 type ContactMethodRowContentProps = {
     title: string;
@@ -159,6 +163,11 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
         deleteContactMethod(partnerUserID, loginList ?? {}, backTo);
     };
 
+    const rowActionErrors: Errors = {};
+    for (const field of ROW_ACTION_ERROR_FIELDS) {
+        Object.assign(rowActionErrors, getLatestErrorField(loginList?.[partnerUserID], field));
+    }
+
     const menuItems: PopoverMenuItem[] = [];
     if (!isDefault && !securityGroup?.enableRestrictedPrimaryLogin) {
         menuItems.push({
@@ -188,11 +197,12 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     return (
         <OfflineWithFeedback
             pendingAction={pendingAction}
-            errors={{...getLatestErrorField(loginList?.[partnerUserID], 'deletedLogin'), ...getLatestErrorField(loginList?.[partnerUserID], 'alertLogin')}}
+            errors={rowActionErrors}
             errorRowStyles={styles.ph5}
             onClose={() => {
-                clearContactMethodErrors(partnerUserID, 'deletedLogin');
-                clearContactMethodErrors(partnerUserID, 'alertLogin');
+                for (const field of ROW_ACTION_ERROR_FIELDS) {
+                    clearContactMethodErrors(partnerUserID, field);
+                }
             }}
         >
             {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
