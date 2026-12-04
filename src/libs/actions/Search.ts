@@ -1147,8 +1147,27 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         includeLockedBankAccounts: params?.includeLockedBankAccounts ?? true,
     };
 
+    // Only a successful read marks the data fresh, so a failed one is requested again.
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
+            value: true,
+        },
+    ];
+
+    // A refresh after reconnecting can fail after an earlier success, so the failure clears the flag the success set.
+    // It's cleared to null, not set to false, so a failed first request changes nothing and focus doesn't request again at once.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
+            value: null,
+        },
+    ];
+
     if (hashWithStaleError === undefined) {
-        read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams);
+        read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {successData, failureData});
         return;
     }
 
@@ -1164,7 +1183,7 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         },
     ];
 
-    read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {optimisticData});
+    read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {optimisticData, successData, failureData});
 }
 
 function openSearchCardFiltersPage() {
