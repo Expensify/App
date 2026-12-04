@@ -12024,6 +12024,10 @@ ${reportName}`,
         exportedTo: 'Εξήχθη σε',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, ενσωμάτωση`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, πρότυπο εξαγωγής`,
+        groupsSelected: () => ({
+            one: '1 ομάδα επιλεγμένη',
+            other: (count: number) => `Έχουν επιλεγεί ${count} ομάδες`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Επιλέξτε όλα τα στοιχεία που ταιριάζουν',
             allMatchingItemsSelected: 'Έχουν επιλεγεί όλα τα στοιχεία που ταιριάζουν',

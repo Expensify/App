@@ -261,7 +261,8 @@ function getRestrictedPolicyID(
 }
 
 function isGroupSelection(key: string, transaction: SelectedTransactions[string]): boolean {
-    return key.startsWith(CONST.SEARCH.GROUP_PREFIX) || (!!transaction.isSelectedViaGroup && !!transaction.groupKey);
+    // Where groups share expenses, a row can be checked through another group's header while stored under a group it was checked in on its own
+    return key.startsWith(CONST.SEARCH.GROUP_PREFIX) || (!!transaction.isSelectedViaGroup && !!transaction.groupKey) || !!transaction.otherGroupChecks;
 }
 
 /**

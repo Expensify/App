@@ -11815,6 +11815,10 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         exportedTo: 'Wyeksportowano do',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integracja`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, szablon eksportu`,
+        groupsSelected: () => ({
+            one: 'Wybrano 1 grupę',
+            other: (count: number) => `Wybrane grupy: ${count}`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Zaznacz wszystkie pasujące elementy',
             allMatchingItemsSelected: 'Zaznaczono wszystkie pasujące elementy',

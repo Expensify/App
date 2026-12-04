@@ -11702,6 +11702,10 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         exportedTo: 'Geëxporteerd naar',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integratie`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, exportsjabloon`,
+        groupsSelected: () => ({
+            one: '1 groep geselecteerd',
+            other: (count: number) => `${count} groepen geselecteerd`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Selecteer alle overeenkomende items',
             allMatchingItemsSelected: 'Alle overeenkomende items geselecteerd',

@@ -11268,6 +11268,10 @@ ${reportName}`,
         exportedTo: '已导出到',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}，集成`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}，导出模板`,
+        groupsSelected: () => ({
+            one: '已选择 1 个分组',
+            other: (count: number) => `已选择 ${count} 个分组`,
+        }),
         exportAll: {selectAllMatchingItems: '选择所有匹配的项目', allMatchingItemsSelected: '已选择所有匹配的项目', selectAllOnThisPage: '选择本页全部内容'},
         errors: {
             pleaseSelectDatesForBothFromAndTo: '请选择起始和结束日期',

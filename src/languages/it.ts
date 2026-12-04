@@ -11753,6 +11753,10 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         exportedTo: 'Esportato in',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integrazione`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, modello di esportazione`,
+        groupsSelected: () => ({
+            one: '1 gruppo selezionato',
+            other: (count: number) => `${count} gruppi selezionati`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Seleziona tutti gli elementi corrispondenti',
             allMatchingItemsSelected: 'Tutti gli elementi corrispondenti selezionati',
