@@ -5,7 +5,6 @@ import ScrollView from '@components/ScrollView';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
 import Text from '@components/Text';
 
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -15,7 +14,6 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {InsightsDetailsParamList} from '@libs/Navigation/types';
 import {buildSearchQueryString} from '@libs/SearchQueryUtils';
 
-import {getEligiblePolicyIDs, getPoliciesInScope} from '@pages/Insights/dashboardSpecs';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import {INSIGHTS_GROUP_BY_OPTIONS} from '@pages/Insights/insightsFilters';
 import {scopeInsightsDrillDownQuery} from '@pages/Insights/insightsQueries';
@@ -28,7 +26,6 @@ import {getYear, parseISO} from 'date-fns';
 import React from 'react';
 import {View} from 'react-native';
 
-import buildInsightsDetailsQueries from './buildInsightsDetailsQueries';
 import InsightsBiggestChanges from './InsightsBiggestChanges';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import {getInsightsDetailsSectionStates} from './insightsDetailsSectionState';
@@ -37,6 +34,7 @@ import InsightsSummary from './InsightsSummary';
 import InsightsTopExpenses from './InsightsTopExpenses';
 import useBiggestChangesGroupBy from './useBiggestChangesGroupBy';
 import useInsightsDetailsItem from './useInsightsDetailsItem';
+import useInsightsDetailsQueries from './useInsightsDetailsQueries';
 import useRequestInsightsDetails from './useRequestInsightsDetails';
 
 type InsightsDetailsPageProps = PlatformStackScreenProps<InsightsDetailsParamList, typeof SCREENS.INSIGHTS_DETAILS>;
@@ -53,14 +51,6 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const {dashboardID, chartSpec, chartTitle, filters, item, itemColor} = useInsightsDetailsItem(route.params);
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
-    const {login} = useCurrentUserPersonalDetails();
-    // Search also returns members' own expenses, so it needs the workspaces the chart counts listed
-    const [compliancePolicyIDsKey] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies) => (dashboardID && isCompliance && policies ? getEligiblePolicyIDs(dashboardID, getPoliciesInScope(policies, filters.policyIDs), login).join(',') : undefined),
-    });
-    const compliancePolicyIDs = compliancePolicyIDsKey === undefined ? undefined : compliancePolicyIDsKey.split(',').filter(Boolean);
-    // Shown as not found instead of searching with no workspace filter, which would list flagged expenses from every workspace
-    const isComplianceScopeEmpty = compliancePolicyIDs?.length === 0;
 
     const {
         groupBy: biggestChangesGroupBy,
@@ -70,21 +60,18 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     } = useBiggestChangesGroupBy(filters.policyIDs);
 
     // The panel's requests, which can only be built once the item resolves
-    const {drillDownQuery, topExpensesQueryJSON, recentHistoryQueryJSON, detailsQuery, biggestChangesQuery} =
-        chartSpec && item && !isComplianceScopeEmpty
-            ? buildInsightsDetailsQueries({
-                  chartSpec,
-                  filters,
-                  compliancePolicyIDs,
-                  item,
-                  itemKey,
-                  periodStart,
-                  periodEnd,
-                  periodGroupBy,
-                  asOf,
-                  biggestChangesGroupBy: requestedBiggestChangesGroupBy,
-              })
-            : {drillDownQuery: undefined, topExpensesQueryJSON: undefined, recentHistoryQueryJSON: undefined, detailsQuery: undefined, biggestChangesQuery: undefined};
+    const {drillDownQuery, topExpensesQueryJSON, recentHistoryQueryJSON, detailsQuery, biggestChangesQuery, isComplianceScopeEmpty} = useInsightsDetailsQueries({
+        dashboardID,
+        chartSpec,
+        filters,
+        item,
+        itemKey,
+        periodStart,
+        periodEnd,
+        periodGroupBy,
+        asOf,
+        biggestChangesGroupBy: requestedBiggestChangesGroupBy,
+    });
 
     // Fetches the panel's sections and reads which of them have loaded
     const {requestDetails, requestBiggestChanges} = useRequestInsightsDetails(

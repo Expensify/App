@@ -115,3 +115,4 @@ function buildInsightsDetailsQueries({
 }
 
 export default buildInsightsDetailsQueries;
+export type {BuildInsightsDetailsQueriesParams, InsightsDetailsQueries};
