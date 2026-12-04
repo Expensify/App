@@ -154,6 +154,11 @@ const DYNAMIC_ROUTES = {
             getUrlWithParams(`${encodeURIComponent(contactMethod)}/details`, {shouldSkipInitialValidation: shouldSkipInitialValidation ? 'true' : undefined}),
         queryParams: ['shouldSkipInitialValidation'],
     },
+    USE_CONTACT_METHOD_FOR_ALERTS: {
+        path: ':contactMethod/use-for-alerts',
+        entryScreens: [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS],
+        getRoute: (contactMethod: string) => `${encodeURIComponent(contactMethod)}/use-for-alerts` as const,
+    },
     NEW_CONTACT_METHOD: {
         path: 'new-contact-method',
         entryScreens: [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS],

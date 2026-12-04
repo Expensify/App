@@ -497,6 +497,97 @@ describe('actions/User', () => {
         });
     });
 
+    describe('setAlertContactMethod', () => {
+        const phone = '+15555551234@expensify.sms';
+        const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
+        const defaultEmail = 'user@example.com';
+        const defaultLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${defaultEmail}`;
+        const workEmail = 'work@example.com';
+        const workLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${workEmail}`;
+
+        it('sends the magic code and flags the new alert login only once the server accepts it', () => {
+            // Given alerts go to the user's work email
+            const previousAlertContactMethod = workEmail;
+
+            // When the user enters the magic code to move alerts to their phone
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, previousAlertContactMethod);
+
+            // Then the phone and the code are sent, the phone shows as pending, and the flag moves from the work email to the phone only on success
+            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD);
+            expect(parameters).toEqual({partnerUserID: phone, validateCode: '123456'});
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {pendingFields: {alertLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {alertLogin: null}},
+            });
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [workLoginKey]: {additionalData: {isAlertLogin: null}},
+                [phoneLoginKey]: {additionalData: {isAlertLogin: true}, pendingFields: {alertLogin: null}},
+            });
+        });
+
+        it('clears the flag when alerts go back to the default', () => {
+            // Given alerts go to the user's phone
+            const previousAlertContactMethod = phone;
+
+            // When the user moves alerts back to their default email
+            UserActions.setAlertContactMethod(defaultEmail, '123456', defaultEmail, previousAlertContactMethod);
+
+            // Then no login is flagged, like the server does, so alerts keep following the default if it changes later
+            const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {additionalData: {isAlertLogin: null}},
+                [defaultLoginKey]: {additionalData: {isAlertLogin: null}, pendingFields: {alertLogin: null}},
+            });
+        });
+
+        it('shows an error on the contact method when the request fails', () => {
+            // Given alerts go to the default email
+            const previousAlertContactMethod = defaultEmail;
+
+            // When the user tries to move them to their phone and the server rejects the request
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, previousAlertContactMethod);
+
+            // Then the pending state is cleared and the phone gets a generic error under the lowest key, so a specific error from the server wins
+            const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
+            const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
+            expect(failedLogins).toContain(`"${phoneLoginKey}":{"pendingFields":{"alertLogin":null},"errorFields":{"alertLogin":{`);
+            expect(failedLogins).toContain('"alertLogin":{"0":"contacts.genericFailureMessages.setAlertContactMethod"}');
+            expect(failedLogins).not.toContain('isAlertLogin');
+        });
+    });
+
+    describe('dismissContactMethodError', () => {
+        it('clears the error but keeps a pending request on the same field', async () => {
+            // Given a phone whose alert change failed while its removal is still waiting to be sent
+            const phone = '+15555551234@expensify.sms';
+            const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
+            const errorKey = 1;
+            await Onyx.set(ONYXKEYS.LOGINS, {
+                [phoneLoginKey]: {
+                    created: '2024-01-01',
+                    accountID: 1,
+                    partnerID: CONST.PARTNER_ID.EXPENSIFY,
+                    partnerUserID: phone,
+                    lastLogin: '2024-01-02',
+                    validatedDate: '2024-01-01',
+                    errorFields: {alertLogin: {[errorKey]: 'Error updating contact method. Please try again.'}, deletedLogin: {[errorKey]: 'Failed to delete contact method.'}},
+                    pendingFields: {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                },
+            });
+
+            // When the user dismisses the row's errors
+            UserActions.dismissContactMethodError(phone, 'alertLogin');
+            UserActions.dismissContactMethodError(phone, 'deletedLogin');
+            await waitForBatchedUpdates();
+
+            // Then the errors are gone, and the removal still shows as pending
+            const logins = await getOnyxValue(ONYXKEYS.LOGINS);
+            expect(logins?.[phoneLoginKey]?.errorFields?.alertLogin).toBeUndefined();
+            expect(logins?.[phoneLoginKey]?.errorFields?.deletedLogin).toBeUndefined();
+            expect(logins?.[phoneLoginKey]?.pendingFields?.deletedLogin).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        });
+    });
+
     describe('requestValidateCodeAction', () => {
         it('should set lastValidateCodeRequestedAt optimistically and clear it on failure', () => {
             // When requestValidateCodeAction is called

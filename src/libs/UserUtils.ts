@@ -83,6 +83,7 @@ function expensifyLoginsSelector(logins: OnyxEntry<Logins>): LoginList | undefin
             partnerUserID: login.partnerUserID,
             validatedDate: login.validatedDate ?? undefined,
             validateCodeSent: login.validateCodeSent,
+            isAlertLogin: login.additionalData?.isAlertLogin,
             errorFields: login.errorFields,
             pendingFields: login.pendingFields,
             pendingAction: login.pendingAction,
@@ -319,6 +320,55 @@ function getContactMethodsOptions(translate: LocalizedTranslate, formatPhoneNumb
     });
 }
 
+/**
+ * Returns the contact method that gets action-required notifications. That's the validated login flagged for alerts while it's
+ * not being removed, and the default contact method otherwise, which is also where the server sends them.
+ */
+function getAlertContactMethod(loginList: LoginList | undefined, defaultEmail: string | undefined) {
+    const alertLogin = Object.values(loginList ?? {}).find((login) => login.isAlertLogin && !!login.validatedDate && !login.pendingFields?.deletedLogin);
+    return alertLogin?.partnerUserID ?? defaultEmail;
+}
+
+type ContactMethodOption = NonNullable<ReturnType<typeof getContactMethodsOptions>[number]>;
+
+type ContactMethodListOption = ContactMethodOption & {
+    isDefault: boolean;
+    isAlert: boolean;
+    isValidated: boolean;
+};
+
+/**
+ * Lists the contact methods with the default first and the alert contact method next, and describes what each one is used for
+ */
+function getContactMethodListOptions(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    loginList: LoginList | undefined,
+    defaultEmail: string | undefined,
+): ContactMethodListOption[] {
+    const alertContactMethod = getAlertContactMethod(loginList, defaultEmail);
+    const options: ContactMethodListOption[] = getContactMethodsOptions(translate, formatPhoneNumber, loginList, defaultEmail)
+        .filter((option): option is ContactMethodOption => !!option)
+        .map((option) => {
+            const isDefault = option.partnerUserID === defaultEmail;
+            const isAlert = option.partnerUserID === alertContactMethod;
+            let description = option.description;
+            if (isDefault && isAlert) {
+                description = translate('contacts.usedForNotificationsAndAlerts');
+            } else if (isAlert) {
+                description = translate('contacts.usedForAlerts');
+            } else if (isDefault) {
+                description = translate('contacts.usedForNotifications');
+            }
+            return {...option, description, isDefault, isAlert, isValidated: !!loginList?.[option.partnerUserID]?.validatedDate};
+        });
+
+    const defaultOptions = options.filter((option) => option.isDefault);
+    const alertOptions = options.filter((option) => option.isAlert && !option.isDefault);
+    const otherOptions = options.filter((option) => !option.isDefault && !option.isAlert);
+    return [...defaultOptions, ...alertOptions, ...otherOptions];
+}
+
 export {
     DEVICE_PARTNER_IDS,
     generateAccountID,
@@ -328,6 +378,8 @@ export {
     hasLoginListInfo,
     hashText,
     getContactMethod,
+    getAlertContactMethod,
+    getContactMethodListOptions,
     isCurrentUserValidated,
     getContactMethodsOptions,
     getLoginKey,
@@ -341,4 +393,4 @@ export {
     hasIntegrationServerLoginError,
     getIntegrationServerLoginCopy,
 };
-export type {AvatarSource};
+export type {AvatarSource, ContactMethodListOption};
