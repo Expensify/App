@@ -24,10 +24,10 @@ function getPaidWisePaymentAmounts(reportAction: OnyxInputOrEntry<ReportAction>)
 }
 
 /** The report's latest Wise payment action, so a report paid again after a cancel shows the payment that stands */
-function getLatestPaidWiseAction(reportActions: OnyxEntry<ReportActions>): ReportAction | undefined {
-    let latest: ReportAction | undefined;
+function getLatestPaidWiseAction(reportActions: OnyxEntry<ReportActions>): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> | undefined {
+    let latest: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> | undefined;
     for (const reportAction of Object.values(reportActions ?? {})) {
-        if (getPaidWisePaymentAmounts(reportAction) && (!latest || reportAction.created > latest.created)) {
+        if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.IOU) && getPaidWisePaymentAmounts(reportAction) && (!latest || reportAction.created > latest.created)) {
             latest = reportAction;
         }
     }
@@ -40,11 +40,7 @@ function getLatestPaidWisePaymentAmounts(reportActions: OnyxEntry<ReportActions>
 
 /** Only the latest payment counts, because the receipt of a canceled transfer is not the payment that stands */
 function isLatestWiseReceiptAvailable(reportActions: OnyxEntry<ReportActions>): boolean {
-    const reportAction = getLatestPaidWiseAction(reportActions);
-    if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.IOU)) {
-        return false;
-    }
-    return !!getOriginalMessage(reportAction)?.isWiseReceiptAvailable;
+    return !!getOriginalMessage(getLatestPaidWiseAction(reportActions))?.isWiseReceiptAvailable;
 }
 
 /** Whoever paid the report through Wise, who may download the receipt of the transfer they sent */
@@ -52,13 +48,9 @@ function getLatestWisePayerAccountID(reportActions: OnyxEntry<ReportActions>): n
     return getLatestPaidWiseAction(reportActions)?.actorAccountID;
 }
 
-/** Gets the workspace that made the latest Wise payment, whose admins may download its receipt, or undefined when the backend has no record of it */
+/** The workspace whose admins and payments admins may download the latest Wise payment's receipt */
 function getLatestWisePayingPolicyID(reportActions: OnyxEntry<ReportActions>): string | undefined {
-    const reportAction = getLatestPaidWiseAction(reportActions);
-    if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.IOU)) {
-        return undefined;
-    }
-    return getOriginalMessage(reportAction)?.payingPolicyID;
+    return getOriginalMessage(getLatestPaidWiseAction(reportActions))?.payingPolicyID;
 }
 
 export default getPaidWisePaymentAmounts;

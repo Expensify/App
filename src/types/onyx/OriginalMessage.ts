@@ -122,10 +122,7 @@ type OriginalMessageIOU = {
     /** Wise payment: true once the transfer is `outgoing_payment_sent`, which is when Wise starts to provide its receipt */
     isWiseReceiptAvailable?: boolean;
 
-    /**
-     * Wise payment: the workspace that paid, whose admins and payments admins may download the receipt even after the report moves to another workspace.
-     * Sent with `isWiseReceiptAvailable`, and missing on payments made before the backend recorded it, whose receipt only the employee and the payer may download
-     */
+    /** Wise payment: the workspace that paid, whose admins and payments admins may download the receipt. Missing on payments made before the backend recorded it */
     payingPolicyID?: string;
 
     /** Only exists when we are sending money */
