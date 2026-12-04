@@ -1143,6 +1143,9 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
         require<ReactComponentModule>('../../../../pages/workspace/accounting/businessCentral/BusinessCentralPrerequisitesPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_SETUP]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/businessCentral/BusinessCentralSetupPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_SETUP]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/OdooSetupPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXISTING_CONNECTIONS]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/OdooExistingConnectionsPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_SUBSIDIARY_SELECTOR]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/OdooSubsidiarySelector').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_IMPORT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/import/OdooImportPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_COMPANY_SELECTOR]: () =>
         require<ReactComponentModule>('../../../../pages/workspace/accounting/businessCentral/BusinessCentralCompanySelector').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_IMPORT]: () =>
@@ -1599,6 +1602,7 @@ const SearchColumnsModalStackNavigator = createModalStackNavigator<SearchColumns
 
 const InsightsDetailsModalStackNavigator = createModalStackNavigator<InsightsDetailsParamList>({
     [SCREENS.INSIGHTS_DETAILS]: () => require<ReactComponentModule>('../../../../pages/Insights/details/InsightsDetailsPage').default,
+    [SCREENS.INSIGHTS_EXCLUDE]: () => require<ReactComponentModule>('../../../../pages/Insights/exclude/InsightsExcludePage').default,
 });
 
 const ShareModalStackNavigator = createModalStackNavigator<ShareNavigatorParamList>({

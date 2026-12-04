@@ -45,6 +45,9 @@ type OriginalMessageIOU = {
      */
     IOUReportID?: string;
 
+    /** ID of the payment entry a pay action records. The REIMBURSED action of the same payment carries the same ID. */
+    entryID?: number;
+
     expenseReportID?: string;
 
     /** Was the action created automatically, not by a human */
@@ -115,6 +118,9 @@ type OriginalMessageIOU = {
 
     /** Wise payment: tax Wise charges on the transfer in some corridors, in cents of `currency` */
     tax?: number;
+
+    /** Wise payment: true once the transfer is `outgoing_payment_sent`, which is when Wise starts to provide its receipt */
+    isWiseReceiptAvailable?: boolean;
 
     /** Only exists when we are sending money */
     IOUDetails?: IOUDetails;
@@ -1382,6 +1388,9 @@ type OriginalMessageMarkedReimbursed = {
 type OriginalMessageReimbursed = {
     /** Accounts the payment message is actionable for, supplied by Auth. */
     actionableForAccountIDs?: number[];
+
+    /** ID of the payment entry. The IOU pay action of the same payment carries the same ID. */
+    entryID?: number;
 
     /** Whether this action was created from NewDot */
     isNewDot?: boolean;

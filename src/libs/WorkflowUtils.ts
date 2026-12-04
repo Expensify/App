@@ -126,14 +126,18 @@ function doesApproverGetReport(approver: Approver, amount: number): boolean {
 }
 
 /**
- * The approvers of a workflow imported from a spreadsheet. A spreadsheet lists an over-limit approver along with the approver
- * whose approval limit adds them, and they get the reports over it right after that approver.
+ * Whether an optional over-limit approver's amount is lower than the one of the optional over-limit approver right before them.
+ * Without approval workflow rules, an approver sends reports on to a single over-limit approver, over a single amount, so
+ * optional over-limit approvers in a row only work with amounts that go up. Rules keep to it too, so a workflow saves the same
+ * way either way.
  */
+function isOverLimitAmountBelowPreviousApprover(overLimitAmount: number | undefined, previousOverLimitAmount: number | undefined): boolean {
+    return overLimitAmount !== undefined && previousOverLimitAmount !== undefined && overLimitAmount < previousOverLimitAmount;
+}
+
+/** The approvers of a workflow imported from a spreadsheet, which lists each one in their own place, over-limit approvers included */
 function getApproversFromImportedApprovers(importedApprovers: ImportedSpreadsheetApprover[]): Approver[] {
-    return importedApprovers.flatMap(({email, approvalLimit, overLimitForwardsTo}) => [
-        {email, displayName: email},
-        ...(approvalLimit && approvalLimit > 0 && overLimitForwardsTo ? [{email: overLimitForwardsTo, displayName: overLimitForwardsTo, overLimitAmount: approvalLimit}] : []),
-    ]);
+    return importedApprovers.map(({email, overLimitAmount}) => ({email, displayName: email, ...(overLimitAmount !== undefined && {overLimitAmount})}));
 }
 
 /** Whether the email names someone, rather than the "no one" Expensify Classic can store for nobody */
@@ -2697,6 +2701,39 @@ function convertApprovalWorkflowRulesToWorkflows({
     return {approvalWorkflows: sortedApprovalWorkflows, usedApproverEmails: [...usedApproverEmails], availableMembers};
 }
 
+/**
+ * Every login the approval workflows can show, read straight from the policy and its rules without building the workflows.
+ * It can hold logins no workflow shows, but never misses one.
+ */
+function getApprovalWorkflowLogins(policy: OnyxEntry<Policy>, rules: Record<string, ApprovalWorkflowRule>): string[] {
+    const logins = new Set<string>();
+    const addLogin = (email: string | null | undefined) => {
+        if (!email) {
+            return;
+        }
+        logins.add(email);
+    };
+    addLogin(getHRFinalApprover(policy) ?? getDefaultApprover(policy));
+    addLogin(getHRAdvancedModeFinalApprover(policy));
+
+    for (const employee of Object.values(policy?.employeeList ?? {})) {
+        addLogin(employee?.email);
+        addLogin(employee?.submitsTo);
+        addLogin(employee?.forwardsTo);
+        addLogin(employee?.overLimitForwardsTo);
+    }
+
+    for (const rule of Object.values(rules)) {
+        for (const action of fromIndexMap(rule.actions)) {
+            if (action.name === CONST.RULES.ACTIONS.FORWARD_TO) {
+                addLogin(action.approver);
+            }
+        }
+    }
+
+    return [...logins];
+}
+
 type HasApprovalWorkflowWithNonMemberApproverParams = {
     /** Policy whose approval workflows are checked */
     policy: OnyxEntry<Policy>;
@@ -2828,6 +2865,7 @@ export {
     getFirstApproverByMemberEmail,
     getEnforcedApprovalWorkflows,
     getEnforcedApprovalWorkflowsForMembers,
+    getApprovalWorkflowLogins,
     getApprovalWorkflowRulesOfflineFeedback,
     getApprovalWorkflowSource,
     getNonMemberApproverError,
@@ -2847,6 +2885,7 @@ export {
     getEligibleExistingBusinessBankAccounts,
     getOpenConnectedToPolicyBusinessBankAccounts,
     isOptionalOverLimitApprover,
+    isOverLimitAmountBelowPreviousApprover,
     INITIAL_APPROVAL_WORKFLOW,
     mergeWorkflowMembersWithAvailableMembers,
     reconcileApprovalWorkflowRulesForCreate,

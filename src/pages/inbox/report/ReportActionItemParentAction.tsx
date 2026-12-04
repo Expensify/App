@@ -8,7 +8,7 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, isMoneyRequestAction, replaceBaseURLInPolicyChangeLogAction} from '@libs/ReportActionsUtils';
 import {shouldExcludeAncestorReportAction} from '@libs/ReportUtils';
 
 import type {ReportHierarchyInfo} from '@userActions/ClearReportActionErrors';
@@ -124,7 +124,8 @@ function ReportActionItemParentAction({
                     <AncestorReportActionItem
                         key={ancestorReportAction.reportActionID}
                         report={ancestorReport}
-                        reportAction={ancestorReportAction}
+                        // Ancestors come straight from Onyx, so resolve policy link placeholders as the main list does.
+                        reportAction={replaceBaseURLInPolicyChangeLogAction(ancestorReportAction)}
                         shouldDisplayNewMarker={shouldDisplayNewMarker}
                         reportNameValuePairs={ancestorsReportNameValuePairs}
                         conciergePersonalDetail={conciergePersonalDetail}
