@@ -2,11 +2,12 @@ import {act, render, screen} from '@testing-library/react-native';
 
 import ScreenWrapperContainer from '@components/ScreenWrapper/ScreenWrapperContainer';
 
-import type {EmitterSubscription, View} from 'react-native';
+import type {View} from 'react-native';
+import type * as RNKeyboardController from 'react-native-keyboard-controller';
 import type {KeyboardEventData} from 'react-native-keyboard-controller';
 
 import React from 'react';
-import {KeyboardController, KeyboardEvents} from 'react-native-keyboard-controller';
+import {KeyboardController} from 'react-native-keyboard-controller';
 
 // Keyboard avoidance itself needs a device, so this mock only shows whether the view was asked to follow the keyboard.
 jest.mock('@components/KeyboardAvoidingView', () => {
@@ -34,10 +35,24 @@ type KeyboardListener = (event: KeyboardEventData) => void;
 // The keyboard's hide listeners that are subscribed, so a test can close the keyboard and see who stopped listening
 const mockHideListeners = new Set<KeyboardListener>();
 
-/** The container only calls `remove`, as the library's own web stub assumes */
-function isEmitterSubscription(value: unknown): value is EmitterSubscription {
-    return typeof value === 'object' && value !== null && 'remove' in value;
-}
+jest.mock('react-native-keyboard-controller', () => {
+    const keyboardControllerMock = jest.requireActual<typeof RNKeyboardController>('react-native-keyboard-controller/jest');
+    return {
+        ...keyboardControllerMock,
+        KeyboardEvents: {
+            addListener: jest.fn((name: string, listener: KeyboardListener) => {
+                if (name === 'keyboardDidHide') {
+                    mockHideListeners.add(listener);
+                }
+                return {
+                    remove: () => {
+                        mockHideListeners.delete(listener);
+                    },
+                };
+            }),
+        },
+    };
+});
 
 function closeKeyboard(height = 0) {
     act(() => {
@@ -67,20 +82,6 @@ describe('ScreenWrapperContainer keyboard avoidance and focus', () => {
     beforeEach(() => {
         mockHideListeners.clear();
         jest.mocked(KeyboardController.isVisible).mockReturnValue(false);
-        jest.mocked(KeyboardEvents.addListener).mockImplementation((name, listener) => {
-            if (name === 'keyboardDidHide') {
-                mockHideListeners.add(listener);
-            }
-            const subscription = {
-                remove: () => {
-                    mockHideListeners.delete(listener);
-                },
-            };
-            if (!isEmitterSubscription(subscription)) {
-                throw new Error('The mock subscription must have remove');
-            }
-            return subscription;
-        });
     });
 
     it('follows the keyboard on a focused screen', () => {

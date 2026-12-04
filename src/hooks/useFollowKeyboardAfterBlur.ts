@@ -4,11 +4,7 @@ import {KeyboardController, KeyboardEvents} from 'react-native-keyboard-controll
 // The keyboard's visibility is read when a screen renders, not followed, so keyboard events do not re-render every mounted screen
 const skipSubscribing = () => () => {};
 
-/**
- * Tells whether a screen that lost focus while the keyboard was open or moving should keep following the keyboard.
- * It stays true until the keyboard has fully closed or the screen is focused again, so the screen does not keep
- * the keyboard padding it had when it lost focus and show it when it is focused again.
- */
+/** Keeps a screen that lost focus with the keyboard open following the keyboard until it closes, so no keyboard padding is left behind. */
 function useFollowKeyboardAfterBlur(isFocused: boolean): boolean {
     const isKeyboardVisible = useSyncExternalStore(skipSubscribing, KeyboardController.isVisible);
     const [isFollowingKeyboardAfterBlur, setIsFollowingKeyboardAfterBlur] = useState(false);
