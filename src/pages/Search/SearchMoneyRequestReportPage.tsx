@@ -160,7 +160,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     const hasLoadedReportActionsForAccessError = hasLoadedReportActions(reportLoadingState, isOffline);
     const isReportPendingDeletion = isMoneyRequestReportPendingDeletion(report);
     const isThreadReportDeletedForReview = isThreadReportDeleted(report, reportLoadingState, isOffline);
-    const {wasParentActionDeleted} = getParentReportActionDeletionStatus({
+    const {isParentActionDeleted, isParentActionMissingAfterLoad, wasParentActionDeleted} = getParentReportActionDeletionStatus({
         parentReportID: report?.parentReportID,
         parentReportActionID: report?.parentReportActionID,
         parentReportAction,
@@ -388,13 +388,16 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
             isLoadingApp,
             isOffline,
             hasDeleteTransactionNavigateBackUrl: !!deleteTransactionNavigateBackUrl,
-            isInvalidReportPath: !!reportID && !doesReportIDLookValid,
+            isInvalidReportPath: (!!reportIDFromRoute && !isValidReportIDFromPath(reportIDFromRoute)) || (!!reportID && !doesReportIDLookValid),
             isBillHidden,
-            isParentActionDeleted: wasParentActionDeleted,
+            isParentActionDeleted,
+            isParentActionMissingAfterLoad,
         });
     }, [
         shouldShowAccessErrorPage,
         reportIDFromRoute,
+        isParentActionDeleted,
+        isParentActionMissingAfterLoad,
         isLoadingApp,
         isOffline,
         reportID,
