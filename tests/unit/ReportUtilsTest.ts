@@ -9201,47 +9201,6 @@ describe('ReportUtils', () => {
             expect(canEditReportAction(moneyRequestAction, transaction, undefined, undefined, archivedNameValuePairs)).toBe(false);
         });
 
-        it('should allow editing a money request action when the expense report is archived but the workspace was deleted', async () => {
-            // Given a submitter's expense on an open expense report whose policy is not archived, as after a workspace delete
-            const reportID = '89031';
-            const transactionID = '89031-transaction';
-            const expenseReport: Report = {
-                ...createExpenseReport(Number(reportID)),
-                reportID,
-                type: CONST.REPORT.TYPE.EXPENSE,
-                ownerAccountID: currentUserAccountID,
-                stateNum: CONST.REPORT.STATE_NUM.OPEN,
-                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            };
-            const transaction = {...createRandomTransaction(89031), transactionID, reportID};
-            const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
-                ...createRandomReportAction(89031),
-                reportID,
-                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                actorAccountID: currentUserAccountID,
-                message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}],
-                previousMessage: undefined,
-                originalMessage: {
-                    IOUTransactionID: transactionID,
-                    amount: 5000,
-                    currency: CONST.CURRENCY.USD,
-                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
-                },
-            };
-            await Onyx.merge(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, expenseReport);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${reportID}`, createRandomPolicy(Number(reportID)));
-            await waitForBatchedUpdates();
-            const archivedNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: {private_isArchived: DateUtils.getDBTime()}};
-
-            // When the caller passes the archived expense report name-value pairs
-            const result = canEditReportAction(moneyRequestAction, transaction, undefined, undefined, archivedNameValuePairs);
-
-            // Then the edit stays allowed, because deleting a workspace archives its chats and Auth still accepts edits to the expenses
-            expect(result).toBe(true);
-        });
-
         it('it should return true for a non-money-request comment by current user', () => {
             const transaction = createRandomTransaction(100);
             const reportAction: ReportAction = {

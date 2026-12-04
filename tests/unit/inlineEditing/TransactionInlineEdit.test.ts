@@ -602,10 +602,12 @@ describe('TransactionInlineEdit', () => {
                 // When resolving the permissions with and without the archived NVP
                 const editable = getTransactionEditPermissions(adminParams);
                 const archived = getTransactionEditPermissions({...adminParams, reportNameValuePairs});
+                const archivedWithActivePolicy = getTransactionEditPermissions({...adminParams, policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN}, reportNameValuePairs});
 
                 // Then only the archived NVP locks the expense
                 expect(editable.canEditDescription).toBe(true);
                 expect(archived).toEqual(allFalsePermissions);
+                expect(archivedWithActivePolicy.canEditDescription).toBe(true);
             });
         });
 

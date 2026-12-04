@@ -144,10 +144,12 @@ describe('canEditMultipleTransactions', () => {
         const archivedPolicies = {...policies, [`${ONYXKEYS.COLLECTION.POLICY}${policy2.id}`]: {...policy2, archivedDate: '2024-01-01 00:00:00'}};
         const resultWithSnapshot = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, archivedPolicies, undefined, false, snapshotData);
         const resultWithoutSnapshot = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, policies, undefined);
+        const resultWithSnapshotAndActivePolicy = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, policies, undefined, false, snapshotData);
 
         // Then bulk edit is blocked only when the snapshot marks the report as archived
         expect(resultWithSnapshot).toBe(false);
         expect(resultWithoutSnapshot).toBe(true);
+        expect(resultWithSnapshotAndActivePolicy).toBe(true);
     });
 
     it('returns false when any selected transaction has no editable fields', () => {
