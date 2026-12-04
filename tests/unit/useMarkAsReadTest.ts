@@ -820,6 +820,22 @@ describe('useMarkAsRead', () => {
             expect(readNewestAction).toHaveBeenCalledTimes(1);
         });
 
+        it('does not mark read when the user marked a message unread before OpenReport brings the unread page', async () => {
+            // Given a chat that opened while an unread message is in no page, so the read waits for OpenReport
+            const props = {report: REPORT, sortedVisibleReportActions: [UNREAD_ACTION, READ_ACTION], oldestUnreadReportActionID: UNREAD_ACTION.reportActionID};
+            const {rerender} = renderWithAnchor(props);
+
+            // When the user marks a message as unread, and only then OpenReport brings the page
+            act(() => {
+                DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`, '2023-01-01 08:59:59.999');
+            });
+            await setPages([[CONST.PAGINATION_START_ID, UNREAD_ACTION.reportActionID, READ_ACTION.reportActionID, CONST.PAGINATION_END_ID]]);
+            rerender(props);
+
+            // Then the chat stays unread, because the read that waited for the page would overwrite the user's own unread choice
+            expect(readNewestAction).not.toHaveBeenCalled();
+        });
+
         it('still marks read a message that arrives while the chat is open, though it is in no page either', () => {
             // Given a chat that opened with nothing unread
             mockIsUnread = false;

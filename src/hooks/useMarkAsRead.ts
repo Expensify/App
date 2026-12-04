@@ -319,7 +319,16 @@ function useMarkAsRead({
     // skipped read.
     useEffect(() => {
         handleReportChangeMarkAsRead();
-    }, [report?.lastVisibleActionCreated, transactionThreadReport?.lastVisibleActionCreated, reportID, isVisible, isReportActionsLoaded, isHiddenFromUser, isWaitingForUnreadPage]);
+    }, [report?.lastVisibleActionCreated, transactionThreadReport?.lastVisibleActionCreated, reportID, isVisible, isReportActionsLoaded, isHiddenFromUser]);
+
+    // Retries the read held for the unread page once the wait ends. Marking a message unread while waiting clears the skipped read,
+    // so the retry can't undo that choice.
+    useEffect(() => {
+        if (isWaitingForUnreadPage || !readActionSkippedRef.current) {
+            return;
+        }
+        handleReportChangeMarkAsRead();
+    }, [isWaitingForUnreadPage]);
 
     // isFocused is passed as an arg because the Effect Event closure can be stale (stuck true) on frozen screens,
     // re-marking a just-unread report as read on report switch
