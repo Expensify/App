@@ -545,7 +545,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             shouldShowEmployeeUserID: shouldShowCustomField1Column,
             shouldShowEmployeePayrollID: shouldShowCustomField2Column,
             errors: getLatestErrorMessageField({errors: {...policyEmployee.errorFields?.categoryVisibility, ...policyEmployee.errors}}),
-            pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility,
+            pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility ?? policyEmployee.pendingFields?.canUseTravel,
             disabled: isPendingDeleteOrError,
             canEditRole,
             onChangeRole: (newRole) => changeMemberRole(login, accountID, policyEmployee.role, newRole),
