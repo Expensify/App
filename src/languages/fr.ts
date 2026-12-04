@@ -11776,7 +11776,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
                 [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
                 [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
-                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Avantage',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Autre',
             },
         },
