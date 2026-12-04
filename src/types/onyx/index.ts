@@ -51,6 +51,7 @@ import type ChronosTimeTracking from './ChronosTimeTracking';
 import type CloudflareSession from './CloudflareSession';
 import type CompanyCardNumberSearch from './CompanyCardNumberSearch';
 import type CompanyCardsLoadingState from './CompanyCardsLoadingState';
+import type CompanyCardsPageLoadingState from './CompanyCardsPageLoadingState';
 import type ConciergePendingFollowupList from './ConciergePendingFollowupList';
 import type CopyPolicySettings from './CopyPolicySettings';
 import type CopyPolicySettingsNVP from './CopyPolicySettingsNVP';
@@ -69,6 +70,7 @@ import type {
     NonPersonalAndWorkspaceCardListDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     OutstandingReportsByPolicyIDDerivedValue,
+    ApprovalRulesByPolicyIDDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
     ReportAttributesDerivedValue,
     ReportTransactionsAndViolationsDerivedValue,
@@ -81,6 +83,7 @@ import type DismissedReferralBanners from './DismissedReferralBanners';
 import type Domain from './Domain';
 import type {DomainSecurityGroup, SamlMetadata, UserSecurityGroupData} from './Domain';
 import type DomainAccountMergeRequest from './DomainAccountMergeRequest';
+import type DomainAccountMergeRequestsToReview from './DomainAccountMergeRequestsToReview';
 import type DomainErrors from './DomainErrors';
 import type DomainHighlightItems from './DomainHighlightItems';
 import type DomainPendingActions from './DomainPendingActions';
@@ -126,12 +129,24 @@ import type Fund from './Fund';
 import type GeneratedRule from './GeneratedRule';
 import type GovernmentMileageRate from './GovernmentMileageRate';
 import type GpsDraftDetails from './GpsDraftDetails';
+import type HomeTodoReview from './HomeTodoReview';
+import type {HomeTodoSearchKey} from './HomeTodoReview';
 import type HybridApp from './HybridApp';
 import type ImportedSpreadsheet from './ImportedSpreadsheet';
 import type ImportedSpreadsheetMemberData from './ImportedSpreadsheetMemberData';
 import type InitiatingBankAccountUnlock from './InitiatingBankAccountUnlock';
 import type InsightsDashboard from './InsightsDashboard';
-import type {AIInsight, AIInsightChip, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsResponseTagLevels, InsightsSearchKey} from './InsightsDashboard';
+import type {
+    AIInsight,
+    AIInsightChip,
+    InsightsDashboardID,
+    InsightsExclusions,
+    InsightsExclusionsSearchKey,
+    InsightsFutureExpenses,
+    InsightsGraphKey,
+    InsightsResponseTagLevels,
+    InsightsSearchKey,
+} from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
 import type {InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
 import type InsightsExplanation from './InsightsExplanation';
@@ -235,7 +250,9 @@ import type SearchFilters from './SearchFilters';
 import type SearchFooterConversion from './SearchFooterConversion';
 import type SearchResults from './SearchResults';
 import type SearchSidebar from './SearchSidebar';
+import type SearchSnapshotAccess from './SearchSnapshotAccess';
 import type SearchTagFiltersPaginationState from './SearchTagFiltersPaginationState';
+import type SearchUserFiltersState from './SearchUserFiltersState';
 import type SecurityGroup from './SecurityGroup';
 import type {DomainSecurityGroupMembership} from './SecurityGroup';
 import type SelectedTabRequest from './SelectedTabRequest';
@@ -320,6 +337,7 @@ export type {
     DismissedReferralBanners,
     Domain,
     DomainAccountMergeRequest,
+    DomainAccountMergeRequestsToReview,
     Download,
     ExportDownload,
     BulkAction,
@@ -349,6 +367,8 @@ export type {
     InsightsDetails,
     InsightsDetailsHistoryPeriod,
     InsightsDetailsSummary,
+    InsightsExclusions,
+    InsightsExclusionsSearchKey,
     InsightsExplanation,
     InsightsFutureExpenses,
     InsightsGraphKey,
@@ -487,7 +507,9 @@ export type {
     PolicyJoinMember,
     PolicyRoomsMetadata,
     SearchResults,
+    SearchSnapshotAccess,
     SearchTagFiltersPaginationState,
+    SearchUserFiltersState,
     ReviewDuplicates,
     PrivateSubscription,
     OAuthConnections,
@@ -501,6 +523,7 @@ export type {
     CardFeeds,
     CardFeedsStatusByDomainID,
     CompanyCardsLoadingState,
+    CompanyCardsPageLoadingState,
     CompanyCardNumberSearch,
     ReceiptTranslation,
     ReceiptTranslationState,
@@ -561,6 +584,7 @@ export type {
     LastSearchParams,
     ReportTransactionsAndViolationsDerivedValue,
     OutstandingReportsByPolicyIDDerivedValue,
+    ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
     NonPersonalAndWorkspaceCardListDerivedValue,
@@ -576,6 +600,8 @@ export type {
     VacationDelegatePolicyDiff,
     BillingReceiptDetails,
     ExportTemplate,
+    HomeTodoReview,
+    HomeTodoSearchKey,
     HybridApp,
     AppReview,
     AppReviewLastPrompt,

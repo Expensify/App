@@ -278,4 +278,74 @@ describe('DynamicSplitExpensePage', () => {
         // Then the splits are saved with the names of the known users, so mentions in their descriptions stay readable
         expect(updateSplitTransactionsFromSplitExpensesFlow).toHaveBeenCalledWith(expect.objectContaining({accountIDToName: expectedAccountIDToName}));
     });
+
+    it('blocks Save for a $0-rate split with an amount but no distance of its own, and allows it once a distance is set', async () => {
+        // Given a $0-rate distance expense, with a policy that owns that rate
+        const customUnitRateID = 'zeroRate';
+        const distanceCustomUnit = {customUnitID: 'unit1', customUnitRateID, quantity: 5};
+        const zeroRateSplitTransactionID = 'zeroRateSplit';
+        const otherSplitTransactionID = 'otherSplit';
+
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {
+            id: 'policy1',
+            customUnits: {
+                unit1: {
+                    customUnitID: 'unit1',
+                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                    attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                    rates: {
+                        [customUnitRateID]: {customUnitRateID, name: 'Zero rate', rate: 0, currency: CONST.CURRENCY.USD, enabled: true},
+                    },
+                },
+            },
+        });
+
+        await Promise.all([
+            Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_TRANSACTION_ID}`, {iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE, comment: {customUnit: distanceCustomUnit}}),
+            Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${zeroRateSplitTransactionID}`, {
+                ...makeTransaction(zeroRateSplitTransactionID, SELF_DM_REPORT_ID, 100),
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                comment: {customUnit: {...distanceCustomUnit, quantity: 0}},
+            }),
+            Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${otherSplitTransactionID}`, {
+                ...makeTransaction(otherSplitTransactionID, SELF_DM_REPORT_ID, 200),
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                comment: {customUnit: distanceCustomUnit},
+            }),
+            Onyx.merge(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${ORIGINAL_TRANSACTION_ID}`, {
+                comment: {
+                    splitExpenses: [
+                        {transactionID: zeroRateSplitTransactionID, amount: 100, created: '2024-01-01', customUnit: {...distanceCustomUnit, quantity: 0}},
+                        {transactionID: otherSplitTransactionID, amount: 200, created: '2024-01-01', customUnit: distanceCustomUnit},
+                    ],
+                },
+            }),
+        ]);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the split page renders and Save is pressed while the $0-rate split still has no distance of its own
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Save'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the quantity-required error blocks the save
+        expect(screen.getByText('Please enter a valid distance before continuing.')).toBeOnTheScreen();
+
+        // When the split's own distance is filled in and Save is pressed again
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${ORIGINAL_TRANSACTION_ID}`, {
+            comment: {
+                splitExpenses: [
+                    {transactionID: zeroRateSplitTransactionID, amount: 100, created: '2024-01-01', customUnit: {...distanceCustomUnit, quantity: 2}},
+                    {transactionID: otherSplitTransactionID, amount: 200, created: '2024-01-01', customUnit: distanceCustomUnit},
+                ],
+            },
+        });
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Save'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error no longer blocks the save
+        expect(screen.queryByText('Please enter a valid distance before continuing.')).not.toBeOnTheScreen();
+    });
 });

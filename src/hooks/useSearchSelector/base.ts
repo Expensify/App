@@ -9,11 +9,13 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
+import useTransactionsByID from '@hooks/useTransactionsByID';
 
 import type {GetOptionsConfig, Option, OptionList, Options, SearchOption} from '@libs/OptionsListUtils';
 import {getEmptyOptions, getSearchOptions, getSearchValueForPhoneOrEmail, getValidOptions} from '@libs/OptionsListUtils';
 import {getPersonalDetailSearchTerms} from '@libs/OptionsListUtils/searchMatchUtils';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
+import {getSplitAndTrackTransactionIDs} from '@libs/ReportAlternateTextUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
 
@@ -161,11 +163,21 @@ const CONTEXTS_APPLYING_GET_VALID_OPTIONS_CONFIG: ReadonlySet<SearchSelectorCont
     CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_ATTENDEES,
 ]);
 
-const doOptionsMatch = (option1: Pick<Option, 'accountID' | 'reportID' | 'login'>, option2: Pick<Option, 'accountID' | 'reportID' | 'login'>) => {
+type OptionMatchFields = Pick<Option, 'accountID' | 'reportID' | 'login'>;
+
+/** The keys a selected option can be matched by. A key that is empty, or a reportID of '-1', never matches. */
+const getOptionMatchKeys = (option: OptionMatchFields) => ({
+    accountID: option.accountID || undefined,
+    reportID: option.reportID && option.reportID !== '-1' ? option.reportID : undefined,
+    login: option.login || undefined,
+});
+
+const doOptionsMatch = (option1: OptionMatchFields, option2: OptionMatchFields) => {
+    const keys = getOptionMatchKeys(option1);
     return (
-        (option1.accountID && option1.accountID === option2.accountID) ||
-        (option1.reportID && option1.reportID !== '-1' && option1.reportID === option2.reportID) ||
-        (option1.login && option1.login === option2.login)
+        (keys.accountID !== undefined && keys.accountID === option2.accountID) ||
+        (keys.reportID !== undefined && keys.reportID === option2.reportID) ||
+        (keys.login !== undefined && keys.login === option2.login)
     );
 };
 
@@ -243,6 +255,13 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     });
     const areOptionsInitialized = !isLoadingOptions;
     const defaultOptions = filteredOptions ?? emptyOptionList;
+
+    // Only the share destination list shows the chat preview line. A split or track action's transaction isn't part of its chat, so read it here for that preview.
+    const splitAndTrackTransactionIDs =
+        searchContext === CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_SHARE_DESTINATION
+            ? getSplitAndTrackTransactionIDs(defaultOptions.reports, sortedActions, visibleReportActionsData)
+            : undefined;
+    const [splitAndTrackTransactions] = useTransactionsByID(splitAndTrackTransactionIDs);
 
     const optionsWithContacts = (() => {
         if (!contactOptions?.length || !areOptionsInitialized) {
@@ -389,6 +408,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         selectedOptions,
                         includeMultipleParticipantReports: true,
                         showChatPreviewLine: true,
+                        splitAndTrackTransactions,
                         forcePolicyNamePreview: true,
                         includeThreads: true,
                         includeMoneyRequests: true,
@@ -466,7 +486,26 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
         }
     })();
 
-    const isOptionSelected = (option: OptionData) => selectedOptions.some((selected) => doOptionsMatch(selected, option));
+    // Same keys doOptionsMatch compares, indexed once so each option is checked in O(1) on every keystroke
+    const selectedAccountIDs = new Set<number>();
+    const selectedReportIDs = new Set<string>();
+    const selectedLogins = new Set<string>();
+    for (const selected of selectedOptions) {
+        const {accountID, reportID, login} = getOptionMatchKeys(selected);
+        if (accountID !== undefined) {
+            selectedAccountIDs.add(accountID);
+        }
+        if (reportID !== undefined) {
+            selectedReportIDs.add(reportID);
+        }
+        if (login !== undefined) {
+            selectedLogins.add(login);
+        }
+    }
+    const isOptionSelected = (option: OptionData) =>
+        (option.accountID !== undefined && selectedAccountIDs.has(option.accountID)) ||
+        (option.reportID !== undefined && selectedReportIDs.has(option.reportID)) ||
+        (option.login !== undefined && selectedLogins.has(option.login));
 
     const searchOptions = {
         ...baseOptions,

@@ -2,7 +2,7 @@ import AutoUpdateTime from '@components/AutoUpdateTime';
 import UserAvatar from '@components/Avatar/UserAvatar';
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
@@ -24,6 +24,7 @@ import {useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useEnvironment from '@hooks/useEnvironment';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsSupportalSession from '@hooks/useIsSupportalSession';
@@ -60,6 +61,7 @@ import {
     canMemberAssignRole,
     canMemberManageMemberWithRole,
     canMemberWrite,
+    canReimburserChangeRole,
     canLeaveWorkspace,
     goBackFromInvalidPolicy,
     hasActiveExpensifyCard,
@@ -67,7 +69,6 @@ import {
     isPolicyAdmin,
     isPolicyApprover,
     isPolicyOwner,
-    PAYER_ROLES,
     shouldHideDynamicExternalWorkflowPeople,
     tryNavigateToSubmitWorkspaceUpgrade,
 } from '@libs/PolicyUtils';
@@ -77,7 +78,7 @@ import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButt
 import {startSpan} from '@libs/telemetry/activeSpans';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 import {getEffectiveWorkArrangement, getMemberLoginByAccountID, getWorkArrangementLabel, isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
-import {getFirstApproverLabel, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration, updateWorkflowDataOnApproverRemoval} from '@libs/WorkflowUtils';
+import {getFirstApproverLabel, hasApprovalWorkflowForks, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration, updateWorkflowDataOnApproverRemoval} from '@libs/WorkflowUtils';
 
 import Navigation from '@navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -131,6 +132,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const {isBetaEnabled} = usePermissions();
     const isWorkArrangementBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
     const {formatPhoneNumber, translate, localeCompare, toLocaleOrdinalWithWords} = useLocalize();
+    const {environmentURL} = useEnvironment();
     const StyleUtils = useStyleUtils();
     const illustrations = useThemeIllustrations();
     const companyCardFeedIcons = useCompanyCardFeedIcons();
@@ -192,10 +194,9 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const memberLoginToCopy = isSMSLogin ? formatPhoneNumber(phoneNumber ?? '') : memberLogin;
     const isReimburser = isPolicyReimburser(policy, memberLogin);
     const isExpensifyCardholder = hasActiveExpensifyCard(policy, memberLogin);
-    // Only let the Authorized Payer change roles when there is another payer role they can actually move to.
-    const assignablePayerRoles = PAYER_ROLES.filter((payerRole) => canMemberAssignRole(policy, currentUserLogin, payerRole));
-    const canReimburserChangeRole = assignablePayerRoles.some((payerRole) => payerRole !== member?.role);
-    const canEditSelectedMemberRole = !isSelectedMemberOwner && !isSelectedMemberCurrentUser && canManageSelectedMemberRole && (!isReimburser || canReimburserChangeRole);
+    const isReimburserRoleLocked = isReimburser && !canReimburserChangeRole(policy, currentUserLogin, member?.role);
+    const canEditSelectedMemberRole = !isSelectedMemberOwner && !isSelectedMemberCurrentUser && canManageSelectedMemberRole && !isReimburserRoleLocked;
+    const workspaceWorkflowsPageURL = `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}`;
     const shouldShowCategoryVisibility = isControlPolicy(policy) && !!policy?.areCategoriesEnabled;
     const [policyCategoriesVisibility] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {selector: policyCategoriesVisibilitySelector});
 
@@ -254,6 +255,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         // A member who approves their own expenses still has a workflow, so open it rather than offering to build a
         // second one. The row names them as their own approver, and a blank create page would contradict that.
         if (memberFirstApprover?.email) {
+            if (hasApprovalWorkflowForks(memberApprovalWorkflow)) {
+                Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_FORK.getRoute(policyID, memberFirstApprover.email));
+                return;
+            }
+
             // The editor matches the member ahead of the approver, against workflows that are not filtered down to the
             // enforced ones. A downgrade leaves a member on an inert workflow while the row already shows the default
             // approver they submit to, so naming the member there would open a workflow the workspace no longer runs.
@@ -508,7 +514,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                         onLeave={goBackFromInvalidPolicy}
                     />
                 )}
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={displayName}
                     subtitle={policy?.name}
                 />
@@ -584,6 +590,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                             <MenuItem.Root
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_ROLE}
                                 testID="member-role-menu-item"
+                                style={isReimburserRoleLocked && styles.pb1}
                                 onPress={
                                     canEditSelectedMemberRole
                                         ? callIfAuthenticated(() => {
@@ -609,6 +616,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     {canEditSelectedMemberRole && <MenuItem.Chevron />}
                                 </MenuItemField.Row>
                             </MenuItem.Root>
+                            {isReimburserRoleLocked && <MenuItem.HelpTextHTML>{translate('common.roleCannotBeChanged', workspaceWorkflowsPageURL)}</MenuItem.HelpTextHTML>}
                             {shouldShowCategoryVisibility && (
                                 <OfflineWithFeedback
                                     pendingAction={member?.pendingFields?.categoryVisibility}
@@ -772,7 +780,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     })}
                                 </>
                             )}
-                            {!!memberBankAccount?.bankAccountLastFour && (
+                            {!!memberBankAccount && (
                                 <>
                                     <View style={[styles.ph5, styles.pt3, styles.pb1]}>
                                         <Text style={StyleUtils.combineStyles([styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting])}>
@@ -791,7 +799,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             </MenuItem.Leading>
                                             <MenuItem.Content>
                                                 <MenuItem.Title>{memberBankName}</MenuItem.Title>
-                                                <MenuItem.Description>{memberBankAccount.bankAccountLastFour}</MenuItem.Description>
+                                                {!!memberBankAccount.bankAccountLastFour && <MenuItem.Description>{memberBankAccount.bankAccountLastFour}</MenuItem.Description>}
                                             </MenuItem.Content>
                                         </MenuItem.Row>
                                     </MenuItem.Root>

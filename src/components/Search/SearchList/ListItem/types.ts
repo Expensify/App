@@ -2,7 +2,6 @@ import type {SearchColumnType, SearchGroupBy, SearchQueryJSON} from '@components
 import type {ListItemProps} from '@components/SelectionList/ListItem/types';
 import type {ListItem} from '@components/SelectionList/types';
 
-import type {TransactionPreviewData} from '@libs/actions/Search';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
@@ -113,6 +112,11 @@ type TransactionListItemType = ListItem &
 
         /** The personal details of the user paying the request */
         to: PersonalDetails;
+
+        /**
+         * Login of the report's manager, looked up once when the row is built from the personal details the search returned.
+         */
+        reportManagerLogin: string | undefined;
 
         /** final and formatted "from" value used for displaying and sorting */
         formattedFrom: string;
@@ -677,7 +681,7 @@ type GroupChildrenContentProps = {
     searchType?: SearchDataTypes;
     columns?: SearchColumnType[];
     canSelectMultiple: boolean;
-    onSelectRow: (item: SearchListItem, transactionPreviewData?: TransactionPreviewData, event?: ModifiedMouseEvent) => void;
+    onSelectRow: (item: SearchListItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent) => void;
     onCheckboxPress: (item: SearchListItem, itemTransactions?: TransactionListItemType[], shiftKey?: boolean) => void;
     onLongPressRow?: (item: SearchListItem, itemTransactions?: TransactionListItemType[]) => void;
     nonPersonalAndWorkspaceCards?: CardList;

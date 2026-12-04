@@ -35,7 +35,7 @@ import {deleteRule, setRule} from '@libs/actions/Policy/Rules';
 import {openPolicyTagsPage} from '@libs/actions/Policy/Tag';
 import Tab from '@libs/actions/Tab';
 import {completeReviewWorkspaceSettingsTask} from '@libs/actions/Task';
-import {clearDraftMerchantRule, setDraftMerchantRule} from '@libs/actions/User';
+import {clearDraftMerchantRule, setDraftMerchantRule, updateDraftMerchantRule} from '@libs/actions/User';
 import {getTaxRateDisplayName, hasUsableTaxRates} from '@libs/CategoryTaxRulesUtils';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import {
@@ -44,15 +44,16 @@ import {
     getExpenseDefaultFormValues,
     getMerchantTypeLabel,
     getPolicyExpenseDefaultRules,
+    hasCardAndAmountConflict,
     hasExpenseDefaultConditions,
     haveSameConditions,
 } from '@libs/ExpenseDefaultRuleUtils';
 import type {ExpenseDefaultFormValues} from '@libs/ExpenseDefaultRuleUtils';
-import {getAmountComparisonText, getDateComparisonText, getHasConditionText, getHasConditionValueText} from '@libs/MerchantTypeRulesUtils';
+import {getAmountComparisonText, getCardConditionName, getDateComparisonText, getHasConditionText, getHasConditionValueText, getSubmitterConditionName} from '@libs/MerchantTypeRulesUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
-import {findPolicyTagAtLevel, getCleanedTagName, getTagLists, getTaxByID, getVendorRuleDisplayValue, hasVendorFeature} from '@libs/PolicyUtils';
+import {findPolicyTagAtLevel, getCleanedTagName, getTagLists, getTaxByID, getVendorRuleDisplayValue, hasVendorFeature, resolveCurrentTaxCode} from '@libs/PolicyUtils';
 import {getEnabledTags} from '@libs/TagsOptionsListUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
@@ -83,6 +84,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import {getDefaultMatchType} from './matchTypeOptions';
+import useCardAmountConflictModal from './useCardAmountConflictModal';
 import useMerchantRuleRoute from './useMerchantRuleRoute';
 
 type ExpenseDefaultRulePageBaseProps = {
@@ -181,7 +183,7 @@ function ExpenseDefaultRulePageBase({
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const policy = usePolicy(policyID);
     const {canWrite: canWriteRules} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
-    const {submitters: submitterNamesByAccountID, cards: cardDescriptionsByID, areCardsLoaded} = useExpenseDefaultConditionNames(policy);
+    const {submitters: submitterNamesByAccountID, cards: cardDescriptionsByID} = useExpenseDefaultConditionNames(policy);
     // The page is on its way out, so the rule it was editing no longer being there is expected rather than an
     // error worth showing.
     const [isClosing, setIsClosing] = useState(false);
@@ -199,6 +201,7 @@ function ExpenseDefaultRulePageBase({
     const policyTags = getTagLists(policyTagsFromOnyx) ?? getEmptyArray<ValueOf<PolicyTagLists>>();
     const [shouldShowError, setShouldShowError] = useState(false);
     const {showConfirmModal} = useConfirmModal();
+    const {confirmSaveClearsAmount} = useCardAmountConflictModal();
     const [shouldUpdateMatchingTransactions, setShouldUpdateMatchingTransactions] = useState(false);
     // The footer remounts when it moves on rotation, so the page owns the modal to keep it open
     const [isDescribeRuleModalVisible, setIsDescribeRuleModalVisible] = useState(false);
@@ -215,7 +218,7 @@ function ExpenseDefaultRulePageBase({
 
     // This route is deep linkable, so it can be the first screen mounted. Nothing else on the way in fetches the
     // rules collection, which would leave the not-found guard below reading an empty collection for a valid rule.
-    const {areRulesLoading} = useRulesPrefetch();
+    const {areRulesLoading} = useRulesPrefetch(policyID);
 
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     // Get the existing rule from the rules collection (for edit mode)
@@ -243,11 +246,14 @@ function ExpenseDefaultRulePageBase({
 
         // An undefined result means the rule uses parts of the format this form can't show. Saving it back would
         // drop them, so the editor stays empty and the rules list keeps such rules read-only.
-        const formValues = getExpenseDefaultFormValues(existingRule);
+        const formValues = getExpenseDefaultFormValues(existingRule, policy);
         if (!formValues) {
             return;
         }
         setDraftMerchantRule(formValues);
+        // `policy` only names the rule's tax rate while it is read. Seeding again every time the policy is written
+        // to would overwrite whatever the admin has typed since.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isEditing, existingRule, initialCategoryName, initialCategoryToMatch]);
 
     // Clear the form on unmount
@@ -307,8 +313,6 @@ function ExpenseDefaultRulePageBase({
     const formTags = getTagArrayFromName(form?.tag ?? '');
 
     const isBillableEnabled = policy?.disabledFields?.defaultBillable !== true;
-    // Tax rate and has stay behind the beta until their backend fixes are live.
-    const canUseBetaConditions = isBetaEnabled(CONST.BETAS.EXPENSE_DEFAULT_CONDITIONS);
     const areCardsEnabled = !!policy?.areExpensifyCardsEnabled || !!policy?.areCompanyCardsEnabled;
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
@@ -337,9 +341,10 @@ function ExpenseDefaultRulePageBase({
     const currenciesToMatch = form?.currenciesToMatch ?? [];
     const currenciesToMatchDisplayName = currenciesToMatch.length > 0 ? currenciesToMatch.join(', ') : undefined;
     const submittersToMatch = form?.submittersToMatch ?? [];
-    // An account this user holds no details for, such as one a copied rule names, reads as hidden rather than as the stored ID.
     const submittersToMatchDisplayName =
-        submittersToMatch.length > 0 ? submittersToMatch.map((submitterAccountID) => submitterNamesByAccountID?.[submitterAccountID] ?? translate('common.hidden')).join(', ') : undefined;
+        submittersToMatch.length > 0
+            ? submittersToMatch.map((submitterAccountID) => getSubmitterConditionName(submitterAccountID, submitterNamesByAccountID, translate)).join(', ')
+            : undefined;
     const merchantTypesToMatch = form?.merchantTypesToMatch ?? [];
     const merchantTypesToMatchDisplayName =
         merchantTypesToMatch.length > 0 ? merchantTypesToMatch.map((merchantType) => getMerchantTypeLabel(merchantType, translate)).join(', ') : undefined;
@@ -350,11 +355,7 @@ function ExpenseDefaultRulePageBase({
     const amountMatchType = form?.amountMatchType ?? getDefaultMatchType('amountMatchType');
     const getAmountToMatchDisplayName = () => (amountToMatch ? getAmountComparisonText(amountToMatch, amountMatchType, translate, convertToDisplayStringWithoutCurrency) : undefined);
     const cardsToMatch = form?.cardsToMatch ?? [];
-    // A card that has been deactivated or closed drops out of the card lists, so the row names it as deleted once every card has arrived.
-    const cardsToMatchDisplayName =
-        cardsToMatch.length > 0
-            ? cardsToMatch.map((cardID) => cardDescriptionsByID?.[cardID] ?? (areCardsLoaded ? translate('workspace.companyCards.deletedCard') : cardID)).join(', ')
-            : undefined;
+    const cardsToMatchDisplayName = cardsToMatch.length > 0 ? cardsToMatch.map((cardID) => getCardConditionName(cardID, cardDescriptionsByID, translate)).join(', ') : undefined;
     const hasToMatch = form?.hasToMatch ?? [];
     const hasMatchType = form?.hasMatchType ?? CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO;
     const getHasToMatchDisplayName = () => {
@@ -370,7 +371,14 @@ function ExpenseDefaultRulePageBase({
     const amountDisplayName = form?.amount ? convertToDisplayString(Number(form.amount), policy?.outputCurrency) : undefined;
     const categoryDisplayName = form?.category ? getDecodedCategoryName(form.category) : undefined;
     // Blank rather than the raw ID once the rate is gone from the workspace.
-    const taxDisplayName = (form?.tax && getTaxByID(policy, form.tax) ? getTaxRateDisplayName(policy, form.tax) : '') || undefined;
+    // The row shows nothing rather than a raw code for a rate the workspace no longer has, and a renamed rate is
+    // still a rate the workspace has, so the check resolves the code the way the label does.
+    const taxDisplayName = (form?.tax && getTaxByID(policy, resolveCurrentTaxCode(policy, form.tax)) ? getTaxRateDisplayName(policy, form.tax) : '') || undefined;
+
+    // Two rules match on the same rate even when they were saved under different codes for it, so both sides of a
+    // comparison are read on the code the rate answers to now.
+    const withResolvedTaxRates = (formValues: Partial<ExpenseDefaultFormValues>) =>
+        formValues.taxRatesToMatch?.length ? {...formValues, taxRatesToMatch: [...new Set(formValues.taxRatesToMatch.map((taxCode) => resolveCurrentTaxCode(policy, taxCode)))]} : formValues;
 
     /**
      * Checks if another rule already matches on the same conditions.
@@ -381,6 +389,8 @@ function ExpenseDefaultRulePageBase({
             return false;
         }
 
+        const resolvedFormValues = withResolvedTaxRates(formValues);
+
         // A rule deleted offline no longer applies to anything, so recreating it is not a duplicate.
         return getPolicyExpenseDefaultRules(rules, policyID, true).some(({ruleID: existingRuleID, rule}) => {
             // Skip the rule being edited
@@ -389,12 +399,12 @@ function ExpenseDefaultRulePageBase({
             }
 
             // A rule this form can't represent can't be a duplicate of what this form is about to save.
-            const existingFormValues = getExpenseDefaultFormValues(rule);
+            const existingFormValues = getExpenseDefaultFormValues(rule, policy);
             if (!existingFormValues) {
                 return false;
             }
 
-            if (!haveSameConditions(existingFormValues, formValues)) {
+            if (!haveSameConditions(withResolvedTaxRates(existingFormValues), resolvedFormValues)) {
                 return false;
             }
 
@@ -418,12 +428,8 @@ function ExpenseDefaultRulePageBase({
     /**
      * Saves the rule to the backend and navigates back.
      */
-    const saveRule = () => {
-        if (!form) {
-            return;
-        }
-
-        setRule(policyID, buildExpenseDefaultRule(form, policy, existingRule?.triggers), CONST.RULES.EXPENSE_DEFAULT.PRIORITY, ruleID, existingRule, shouldUpdateMatchingTransactions);
+    const saveRule = (formValues: Partial<ExpenseDefaultFormValues>) => {
+        setRule(policyID, buildExpenseDefaultRule(formValues, policy, existingRule?.triggers), CONST.RULES.EXPENSE_DEFAULT.PRIORITY, ruleID, existingRule, shouldUpdateMatchingTransactions);
         completeReviewWorkspaceSettingsTask(reviewWorkspaceSettingsTaskInformation, accountID);
         if (categorySettingsBackPath) {
             // Category settings enters through its own dynamic route, so the way back is the category the rule was
@@ -440,6 +446,46 @@ function ExpenseDefaultRulePageBase({
         }
     };
 
+    const submitRule = (formValues: Partial<ExpenseDefaultFormValues>) => {
+        // Check for duplicate rules
+        const hasDuplicate = checkForDuplicateRule(formValues);
+        if (hasDuplicate) {
+            // A duplicate does not have to match on a merchant, so the prompt names the first condition the two share.
+            // Every condition is listed, or two rules sharing only one the list skips would name nothing at all.
+            // The booleans are named by their field, since "Yes" on its own says nothing about what was matched.
+            const duplicateCondition =
+                [
+                    formValues.merchantToMatch,
+                    categoriesToMatchDisplayName,
+                    tagsToMatchDisplayName,
+                    currenciesToMatchDisplayName,
+                    taxRatesToMatchDisplayName,
+                    getDateToMatchDisplayName(),
+                    getAmountToMatchDisplayName(),
+                    hasToMatch.length > 0 ? getHasConditionValueText(hasToMatch, translate) : undefined,
+                    cardsToMatchDisplayName,
+                    submittersToMatchDisplayName,
+                    merchantTypesToMatchDisplayName,
+                    formValues.reimbursableToMatch === undefined ? undefined : translate('common.reimbursable'),
+                    formValues.billableToMatch === undefined ? undefined : translate('common.billable'),
+                ].find(Boolean) ?? '';
+            showConfirmModal({
+                title: translate('workspace.rules.merchantRules.duplicateRuleTitle'),
+                prompt: translate('workspace.rules.merchantRules.duplicateRulePrompt', duplicateCondition),
+                confirmText: translate('workspace.rules.merchantRules.saveAnyway'),
+                cancelText: translate('common.cancel'),
+            }).then((result) => {
+                if (result.action !== ModalActions.CONFIRM) {
+                    return;
+                }
+                saveRule(formValues);
+            });
+            return;
+        }
+
+        startWithLoading(() => saveRule(formValues));
+    };
+
     const handleSubmit = () => {
         if (!canWriteRules) {
             return;
@@ -452,43 +498,28 @@ function ExpenseDefaultRulePageBase({
             return;
         }
 
-        // Check for duplicate rules
-        const hasDuplicate = checkForDuplicateRule(form);
-        if (hasDuplicate) {
-            // A duplicate does not have to match on a merchant, so the prompt names the first condition the two share.
-            // Every condition is listed, or two rules sharing only one the list skips would name nothing at all.
-            // The booleans are named by their field, since "Yes" on its own says nothing about what was matched.
-            const duplicateCondition =
-                [
-                    form.merchantToMatch,
-                    categoriesToMatchDisplayName,
-                    tagsToMatchDisplayName,
-                    currenciesToMatchDisplayName,
-                    taxRatesToMatchDisplayName,
-                    getDateToMatchDisplayName(),
-                    getAmountToMatchDisplayName(),
-                    hasToMatch.length > 0 ? getHasConditionValueText(hasToMatch, translate) : undefined,
-                    cardsToMatchDisplayName,
-                    submittersToMatchDisplayName,
-                    merchantTypesToMatchDisplayName,
-                    form.reimbursableToMatch === undefined ? undefined : translate('common.reimbursable'),
-                    form.billableToMatch === undefined ? undefined : translate('common.billable'),
-                ].find(Boolean) ?? '';
-            showConfirmModal({
-                title: translate('workspace.rules.merchantRules.duplicateRuleTitle'),
-                prompt: translate('workspace.rules.merchantRules.duplicateRulePrompt', duplicateCondition),
-                confirmText: translate('workspace.rules.merchantRules.saveAnyway'),
-                cancelText: translate('common.cancel'),
-            }).then((result) => {
-                if (result.action !== ModalActions.CONFIRM) {
-                    return;
-                }
-                saveRule();
-            });
+        // A rule saved before both rows were shown can hold a card and an amount at once, and saving it keeps the card.
+        if (!hasCardAndAmountConflict(form.cardsToMatch, form.amount)) {
+            submitRule(form);
             return;
         }
 
-        startWithLoading(() => saveRule());
+        // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
+        confirmSaveClearsAmount().then((isConfirmed) => {
+            if (!isConfirmed) {
+                return;
+            }
+            // Removing the amount can leave the rule with nothing to set, which the form has an error for and the
+            // API rejects. The Amount row is emptied in that case so the error names a field the admin can see, and
+            // left alone otherwise so backing out of the save leaves the rule as it was.
+            const clearedValues = {...form, amount: ''};
+            if (getErrorMessage(translate, clearedValues)) {
+                updateDraftMerchantRule({amount: ''});
+                setShouldShowError(true);
+                return;
+            }
+            submitRule(clearedValues);
+        });
     };
 
     const handleDeleteRule = () => {
@@ -610,7 +641,7 @@ function ExpenseDefaultRulePageBase({
                           icon: icons.CreditCard,
                       }
                     : undefined,
-                canUseBetaConditions && (hasUsableTaxRates(policy) || taxRatesToMatch.length > 0)
+                hasUsableTaxRates(policy) || taxRatesToMatch.length > 0
                     ? {
                           key: 'taxRatesToMatch',
                           description: translate('workspace.taxes.taxRate'),
@@ -620,15 +651,13 @@ function ExpenseDefaultRulePageBase({
                           icon: icons.InvoiceGeneric,
                       }
                     : undefined,
-                canUseBetaConditions
-                    ? {
-                          key: 'hasToMatch',
-                          description: translate('workspace.rules.merchantRules.hasOrDoesNotHave'),
-                          title: getHasToMatchDisplayName(),
-                          onPress: () => Navigation.navigate(getRuleRoute(DYNAMIC_ROUTES.RULES_HAS_TO_MATCH_FROM_EXPENSE.path, ROUTES.RULES_HAS_TO_MATCH.getRoute(policyID, ruleID))),
-                          icon: icons.Paperclip,
-                      }
-                    : undefined,
+                {
+                    key: 'hasToMatch',
+                    description: translate('workspace.rules.merchantRules.hasOrDoesNotHave'),
+                    title: getHasToMatchDisplayName(),
+                    onPress: () => Navigation.navigate(getRuleRoute(DYNAMIC_ROUTES.RULES_HAS_TO_MATCH_FROM_EXPENSE.path, ROUTES.RULES_HAS_TO_MATCH.getRoute(policyID, ruleID))),
+                    icon: icons.Paperclip,
+                },
             ],
         },
         {

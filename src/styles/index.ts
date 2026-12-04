@@ -875,6 +875,10 @@ const staticStyles = (theme: ThemeColors) =>
             paddingHorizontal: 4,
         },
 
+        leftNavigationTabBarItemCompact: {
+            height: variables.navigationTabBarCompactItemHeight,
+        },
+
         leftNavigationTabBarFAB: {
             display: 'flex',
             justifyContent: 'center',
@@ -985,16 +989,6 @@ const staticStyles = (theme: ThemeColors) =>
             width: variables.flatNavigationBarSubnavItemAccessoryWidth,
             alignItems: 'flex-end',
             justifyContent: 'center',
-        },
-
-        // Sits at the bottom of its row, which leaves the gap above the group.
-        flatNavigationBarSubnavHeader: {
-            height: variables.flatNavigationBarSubnavHeaderHeight,
-            justifyContent: 'flex-end',
-            paddingBottom: 4,
-            paddingLeft: flatNavigationBarSubnavIndent,
-            paddingRight: variables.flatNavigationBarRowPadding,
-            marginHorizontal: variables.flatNavigationBarRowInset,
         },
 
         // The active row's marker slides along this rule.
@@ -2179,6 +2173,19 @@ const staticStyles = (theme: ThemeColors) =>
             alignItems: 'center',
             justifyContent: 'center',
             boxShadow: theme.shadow,
+        },
+
+        // The view of a button in the vertical bar. UIKit pads it above and below, so it is shorter than the button by that
+        // padding: the button spills into it and two buttons keep the same gap they have when they float.
+        verticalBarItem: {
+            width: variables.iosVerticalBarItemSize,
+            height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
+        },
+
+        // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
+        verticalBarItemButton: {
+            width: variables.iosVerticalBarItemSize,
+            height: variables.iosVerticalBarItemSize,
         },
 
         floatingActionButtonSmall: {
@@ -3945,6 +3952,26 @@ const staticStyles = (theme: ThemeColors) =>
         // Roomier padding preserved for action-less growls (e.g. Onfido errors), matching the original p5.
         growlNotificationBoxWithoutAction: {
             ...spacing.p5,
+        },
+
+        // Square growl for finishing a whole list of work, parked with CONST.GROWL.CELEBRATION_OFFSCREEN_OFFSET.
+        growlNotificationCelebrationBox: {
+            width: variables.growlNotificationCelebrationSize,
+            minHeight: variables.growlNotificationCelebrationSize,
+            flexDirection: 'column',
+            justifyContent: 'center',
+            ...spacing.p5,
+            ...spacing.gap1,
+        },
+
+        growlNotificationCelebrationAnimation: {
+            width: variables.growlNotificationCelebrationAnimationSize,
+            height: variables.growlNotificationCelebrationAnimationSize,
+            marginBottom: 0,
+        },
+
+        growlNotificationSupportingText: {
+            color: theme.tooltipSupportingText,
         },
 
         growlNotificationText: {
@@ -6888,7 +6915,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         wideRHPMoneyRequestReceiptViewScrollViewContainer: {
-            ...spacing.pt3,
+            ...spacing.pt4,
             ...spacing.pb2,
             minHeight: '100%',
         },
@@ -6909,6 +6936,16 @@ const staticStyles = (theme: ThemeColors) =>
             height: 12,
             width: 12,
             zIndex: 10,
+        },
+        searchDisplayIndicator: {
+            right: -5,
+            top: -5,
+        },
+        searchDisplayIndicatorSmall: {
+            height: 10,
+            width: 10,
+            right: -4,
+            top: -4,
         },
         navigationTabBarStatusIndicator: {
             borderColor: theme.sidebar,

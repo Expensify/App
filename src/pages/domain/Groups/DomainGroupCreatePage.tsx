@@ -62,7 +62,7 @@ function DomainGroupCreatePage({route}: DomainGroupCreatePageProps) {
         selector: defaultSecurityGroupIDSelector,
     });
     const [adminPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createAdminPoliciesSelector()});
-    const {isDomainUsingCard, isLoading: isCardEligibilityLoading} = useIsDomainUsingCard(domainAccountID);
+    const {isDomainUsingCard} = useIsDomainUsingCard(domainAccountID);
 
     const firstAdminPolicy = Object.values(adminPolicies ?? {})
         .sort((a, b) => localeCompare(a?.created ?? '', b?.created ?? ''))
@@ -249,10 +249,6 @@ function DomainGroupCreatePage({route}: DomainGroupCreatePageProps) {
                         isActive={expensifyCardPreferredWorkspace}
                         disabled={!canEnableCardPreferredWorkspace && !expensifyCardPreferredWorkspace}
                         disabledAction={() => {
-                            // While card eligibility is still loading we keep the toggle disabled but skip the error, otherwise a domain that does have a feed would show the "no card feed" message on a cold load.
-                            if (isCardEligibilityLoading) {
-                                return;
-                            }
                             showConfirmModal({
                                 title: translate('workspace.distanceRates.oopsNotSoFast'),
                                 prompt: translate('domain.groups.expensifyCardPreferredWorkspaceDisabledMessage'),

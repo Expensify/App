@@ -21,10 +21,12 @@ import {shouldShowAttendees} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PolicyCategories, PolicyTagLists, ReportAttributesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
+import type {PolicyCategories, PolicyTagLists, ReportNameValuePairs} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
+
+import {selectNoReportAttributes} from '@selectors/ReportAttributes';
 
 import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
@@ -142,8 +144,7 @@ function getRowLimitEnd(rows: SearchListItem[], rowLimit: number, selectedTransa
     return end;
 }
 
-/** Selectors for subscriptions a search type doesn't read, so their writes never re-render the search. */
-const selectNoReportAttributes = (): ReportAttributesDerivedValue | undefined => undefined;
+/** Selector for a subscription a search type doesn't read, so its writes never re-render the search. */
 const selectNoReportNameValuePairs = (): OnyxCollection<ReportNameValuePairs> => undefined;
 
 const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? String(queryHash) : undefined);
@@ -165,7 +166,8 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const {accountID, email} = useCurrentUserPersonalDetails();
     const {convertToDisplayString} = useCurrencyListActions();
     const {currentSearchKey} = useSearchQueryContext();
-    const {shouldUseLiveData, approvalWorkflowRules: rules} = useSearchResultsContext();
+    const {shouldUseLiveData} = useSearchResultsContext();
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const isActionLoadingSet = useActionLoadingReportIDs();
     const {policyForMovingExpensesID, policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isAttendeesEnabledForMovingPolicy = shouldShowAttendees(CONST.IOU.TYPE.SUBMIT, policyForMovingExpenses);
@@ -250,7 +252,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   translate,
                   formatPhoneNumber,
                   bankAccountList,
-                  rules,
+                  approvalRulesByPolicyID,
                   groupBy: validGroupBy,
                   reportActions: exportReportActions,
                   currentSearch: currentSearchKey,
@@ -299,7 +301,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       currentAccountID: accountID,
                       currentUserEmail: email ?? '',
                       bankAccountList,
-                      rules,
+                      approvalRulesByPolicyID,
                       translate,
                       formatPhoneNumber,
                       isActionLoadingSet,

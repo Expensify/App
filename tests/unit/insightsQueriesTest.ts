@@ -103,7 +103,7 @@ describe('insightsQueries', () => {
             // When its request is built
             const request = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, filters, SPEND_SPEC.supportingCharts);
 
-            // Then it is addressed to the spend dashboard and names the snapshot each chart's data belongs in
+            // Then it names the snapshot each chart's data belongs in
             const payload = parsePayload(request);
             const queryJSON = payload?.inputQuery ? buildSearchQueryJSON(payload.inputQuery) : undefined;
             expect(payload).toEqual({
@@ -118,6 +118,24 @@ describe('insightsQueries', () => {
                 numberOfPeriods: 1,
                 includeExplanationContext: true,
             });
+        });
+
+        it('sends the exclusions and stores the dashboard and the affected chart under their own hashes', () => {
+            // Given the spend dashboard with and without a spender excluded from Top spenders
+            const exclusions = {[CONST.INSIGHTS.GRAPH.TOP_SPENDERS]: ['12345']};
+            const plain = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, SPEND_SPEC.supportingCharts);
+
+            // When the request with exclusions is built
+            const excluded = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, SPEND_SPEC.supportingCharts, {}, exclusions);
+
+            // Then the backend gets the exclusions, and since it leaves the excluded items out of the graph and the AI cards, the dashboard and Top spenders move to new entries while the other charts keep theirs
+            expect(parsePayload(excluded)).toMatchObject({exclusions});
+            expect(parsePayload(plain)).not.toHaveProperty('exclusions');
+            expect(excluded?.hash).not.toBe(plain?.hash);
+            const chartHash = (query: typeof plain, graphKey: string) =>
+                [query?.headlineChart, ...(query?.supportingCharts ?? [])].find((chart) => chart?.chart.graphKey === graphKey)?.queryJSON?.hash;
+            expect(chartHash(excluded, CONST.INSIGHTS.GRAPH.TOP_SPENDERS)).not.toBe(chartHash(plain, CONST.INSIGHTS.GRAPH.TOP_SPENDERS));
+            expect(chartHash(excluded, CONST.INSIGHTS.GRAPH.TOP_MERCHANTS)).toBe(chartHash(plain, CONST.INSIGHTS.GRAPH.TOP_MERCHANTS));
         });
 
         it('requests Compliance by submission or approval dates without sharing Spend snapshots', () => {
@@ -779,7 +797,7 @@ describe('scopeInsightsDrillDownQuery', () => {
         const query = buildSearchQueryJSON('type:expense from:123 date:this-month policyID:A1,B2');
 
         // When Auth returns the one eligible workspace for a drill-down
-        const scoped = scopeInsightsDrillDownQuery(query, CONST.INSIGHTS.GRAPH.TOP_SPENDERS, ['A1']);
+        const scoped = scopeInsightsDrillDownQuery(query, ['A1']);
 
         // Then Search only sees the eligible workspace and keeps the original spender and date filters
         expect(getFilterFromQuery(scoped, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID).value).toEqual(['A1']);
@@ -792,7 +810,7 @@ describe('scopeInsightsDrillDownQuery', () => {
         const query = buildSearchQueryJSON('type:expense group-by:from date:this-month');
 
         // When Auth has not returned eligible workspaces or returns an empty list
-        const scope = (ids: string[] | undefined) => scopeInsightsDrillDownQuery(query, CONST.INSIGHTS.GRAPH.TOP_SPENDERS, ids);
+        const scope = (ids: string[] | undefined) => scopeInsightsDrillDownQuery(query, ids);
 
         // Then neither case falls back to an unfiltered Search
         expect(scope(undefined)).toBeUndefined();

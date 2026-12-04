@@ -1,4 +1,5 @@
 import {EditableCell, useInlineEditState} from '@components/EditableCell';
+import {useEditingCellActions} from '@components/EditableCell/EditingCellContext';
 import type {EditableProps} from '@components/EditableCell/types';
 import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
@@ -10,7 +11,9 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
+import showInlineEditError from '@libs/showInlineEditError';
 import StringUtils from '@libs/StringUtils';
 
 import variables from '@styles/variables';
@@ -20,7 +23,7 @@ import CONST from '@src/CONST';
 import type {ComponentRef} from 'react';
 import type {TextInput as RNTextInput} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 
 type MerchantOrDescriptionCellProps = {
     merchantOrDescription: string;
@@ -35,6 +38,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
     const accountIDToName = useMentionedAccountIDToNameMap(isDescription ? merchantOrDescription : undefined);
     const hasInitializedSelectionRef = useRef(false);
+    const {setShouldPreserveEditorFocus} = useEditingCellActions();
 
     const text = !isDescription ? merchantOrDescription : StringUtils.lineBreaksToSpaces(Parser.htmlToText(merchantOrDescription, {accountIDToName}));
     const editableValue = isDescription ? Parser.htmlToMarkdown(merchantOrDescription, {accountIDToName}) : merchantOrDescription;
@@ -42,14 +46,32 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     // Match the save action's cleanup so whitespace-only edits do not send updates.
     const getNormalizedValue = (value: string) => (isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim());
 
-    const {isEditing, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
+    const {isEditing, isAwaitingConfirm, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
         canEdit,
         editableValue,
-        onSave ? (value) => onSave(getNormalizedValue(value)) : undefined,
+        onSave
+            ? (value) => {
+                  if (isDescription && !isValidMoneyRequestDescription(StringUtils.removeInvisibleCharacters(value))) {
+                      showInlineEditError(translate('iou.error.descriptionTooLong'));
+                      return false;
+                  }
+                  return onSave(getNormalizedValue(value));
+              }
+            : undefined,
         (value, originalValue) => getNormalizedValue(value) === getNormalizedValue(originalValue),
     );
 
     const isMultilineInput = isDescription;
+
+    // Description replaces its single-line preview with a taller editor, so blurring it early can move a sibling pencil before mouse-up.
+    // Release preservation when a save starts, so its eventual completion cannot clear the next editor's flag.
+    useEffect(() => {
+        if (!isDescription || !isEditing || isAwaitingConfirm) {
+            return;
+        }
+        setShouldPreserveEditorFocus(true);
+        return () => setShouldPreserveEditorFocus(false);
+    }, [isDescription, isEditing, isAwaitingConfirm, setShouldPreserveEditorFocus]);
 
     const handleChangeText = (value: string) => {
         // Sanitize line breaks on change for single line inputs.
