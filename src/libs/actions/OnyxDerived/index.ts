@@ -7,6 +7,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import type {OnyxKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxCollection, OnyxValue} from 'react-native-onyx';
@@ -182,6 +183,15 @@ function init() {
                 // next dependency change re-diffs the accumulated delta and self-heals.
                 let sourceValues: Record<string, unknown> | undefined;
                 const stagedBaselines: Array<[number, OnyxCollection<unknown>]> = [];
+                let unchangedCollectionCount = 0;
+
+                const commitFlush = () => {
+                    for (const [index, value] of stagedBaselines) {
+                        lastFlushedCollectionValues[index] = value;
+                    }
+                    hasFlushedOnce = true;
+                    pendingDependencyIndexes.clear();
+                };
 
                 // Every dependency that fired this flush, regardless of whether it produced a delta. Configs use
                 // this (not sourceValues) to detect which dependencies triggered — see hasKeyTriggeredCompute.
@@ -199,7 +209,9 @@ function init() {
                             const currentValue = readCollectionDependency(index);
                             const delta = getSharedCollectionDelta(dependencyOnyxKey, currentValue, lastFlushedCollectionValues.at(index));
                             stagedBaselines.push([index, currentValue]);
-                            if (delta !== undefined) {
+                            if (delta !== undefined && isEmptyObject(delta)) {
+                                unchangedCollectionCount++;
+                            } else if (delta !== undefined) {
                                 sourceValues ??= {};
                                 sourceValues[dependencyOnyxKey] = delta;
                             }
@@ -222,6 +234,14 @@ function init() {
                     }
                 }
 
+                // Configs read a dependency that fired without a delta as a reason to recompute everything. When every
+                // dependency that fired is a collection whose members are all deep-equal to their previous values, as
+                // after a full ReconnectApp that changed nothing, there is nothing to recompute, so the compute is skipped.
+                if (hasFlushedOnce && unchangedCollectionCount === pendingDependencyIndexes.size) {
+                    commitFlush();
+                    return;
+                }
+
                 try {
                     runCompute(sourceValues, triggeredKeys);
                 } catch (error) {
@@ -232,11 +252,7 @@ function init() {
                 }
 
                 // Commit only after a successful compute.
-                for (const [index, value] of stagedBaselines) {
-                    lastFlushedCollectionValues[index] = value;
-                }
-                hasFlushedOnce = true;
-                pendingDependencyIndexes.clear();
+                commitFlush();
             };
 
             const recomputeDerivedValue = (triggeredByIndex: number) => {

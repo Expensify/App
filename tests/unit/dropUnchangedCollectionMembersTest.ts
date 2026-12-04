@@ -29,14 +29,14 @@ describe('dropUnchangedCollectionMembers', () => {
         expect(dropUnchangedCollectionMembers(delta, previous)).toBe(delta);
     });
 
-    it('returns undefined when a full-dataset write changes no value', () => {
+    it('returns an empty delta when a full-dataset write changes no value', () => {
         // Given a full-dataset write that replaced every member with an equal new object
         const previous = buildMembers(MIN_DELTA_SIZE_FOR_VALUE_CHECK);
         const delta = buildMembers(MIN_DELTA_SIZE_FOR_VALUE_CHECK);
 
         // When the delta is filtered
-        // Then nothing is left to recompute
-        expect(dropUnchangedCollectionMembers(delta, previous)).toBeUndefined();
+        // Then it is empty rather than undefined, so the engine can tell "fired with nothing changed" from "no delta" and skip the recompute
+        expect(dropUnchangedCollectionMembers(delta, previous)).toEqual({});
     });
 
     it.each([
