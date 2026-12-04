@@ -108,7 +108,7 @@ const personalDetails: PersonalDetailsList = {
     [approverAccountID]: {accountID: approverAccountID, login: approverEmail, displayName: 'Approver'},
 };
 
-const buildTransactionPreviewContent = (violations: TransactionViolation[]) => (
+const buildTransactionPreviewContent = (violations: TransactionViolation[], previewPolicy: Policy = corporatePolicy) => (
     <ComposeProviders components={[OnyxListItemProvider]}>
         <TransactionPreviewContent
             action={moneyRequestAction}
@@ -116,7 +116,7 @@ const buildTransactionPreviewContent = (violations: TransactionViolation[]) => (
             isHovered={false}
             chatReport={undefined}
             report={expenseReport}
-            policy={corporatePolicy}
+            policy={previewPolicy}
             transaction={transaction}
             violations={violations}
             transactionRawAmount={5000}
@@ -135,7 +135,7 @@ const buildTransactionPreviewContent = (violations: TransactionViolation[]) => (
     </ComposeProviders>
 );
 
-const renderTransactionPreviewContent = () => render(buildTransactionPreviewContent([smartscanFailedViolation]));
+const renderTransactionPreviewContent = (previewPolicy?: Policy) => render(buildTransactionPreviewContent([smartscanFailedViolation], previewPolicy));
 
 describe('TransactionPreviewContent', () => {
     beforeAll(() => {
@@ -200,16 +200,35 @@ describe('TransactionPreviewContent', () => {
         });
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-04-22 10:00:00'});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {archivedDate: '2026-04-22 10:00:00'});
+        });
+
+        // When the preview renders with the archived policy
+        renderTransactionPreviewContent({...corporatePolicy, archivedDate: '2026-04-22 10:00:00'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the expense is not editable, because Auth rejects edits on an archived report in an archived policy
+        await waitFor(() => {
+            expect(screen.getByText('smartscan#false')).toBeOnTheScreen();
+        });
+    });
+
+    it('shows the editable smartscan-failed message when only the expense report is archived', async () => {
+        // Given an expense report with an archived name-value pair and a policy that is not archived, as after a workspace delete
+        await seedOnyx({
+            [moneyRequestAction.reportActionID]: moneyRequestAction,
+            submitted: {...LHNTestUtils.getFakeReportAction(), reportActionID: 'submitted', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'},
+        });
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-04-22 10:00:00'});
         });
 
         // When the preview renders
         renderTransactionPreviewContent();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the expense is not editable, because Auth rejects edits on an archived report
+        // Then the expense stays editable, because Auth accepts the edit when the policy is not archived
         await waitFor(() => {
-            expect(screen.getByText('smartscan#false')).toBeOnTheScreen();
+            expect(screen.getByText('smartscan#true')).toBeOnTheScreen();
         });
     });
 
