@@ -1,7 +1,6 @@
 /** Finds the workspace setting behind a violation type, for the Edit rule row of a Top violations item. */
 import CONST from '@src/CONST';
-import type {Route} from '@src/ROUTES';
-import ROUTES from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -11,10 +10,10 @@ type InsightsViolationRule =
           type: typeof CONST.VIOLATIONS.RECEIPT_REQUIRED | typeof CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED | typeof CONST.VIOLATIONS.OVER_LIMIT;
           amount: number;
           currency: string;
-          route: Route;
+          route: string;
       }
-    | {type: typeof CONST.VIOLATIONS.MAX_AGE; days: number; route: Route}
-    | {type: typeof CONST.VIOLATIONS.MISSING_CATEGORY; route: Route};
+    | {type: typeof CONST.VIOLATIONS.MAX_AGE; days: number; route: string}
+    | {type: typeof CONST.VIOLATIONS.MISSING_CATEGORY; route: string};
 
 /** Returns the amount a rule flags expenses above, or undefined when the rule is off. */
 function getEnabledLimit(limit: number | undefined): number | undefined {
@@ -30,22 +29,26 @@ function getInsightsViolationRule(violation: string, policy: OnyxEntry<Policy>):
     switch (violation) {
         case CONST.VIOLATIONS.RECEIPT_REQUIRED: {
             const amount = getEnabledLimit(policy.maxExpenseAmountNoReceipt);
-            return amount === undefined ? undefined : {type: violation, amount, currency: policy.outputCurrency, route: ROUTES.RULES_RECEIPT_REQUIRED_AMOUNT.getRoute(policy.id)};
+            return amount === undefined
+                ? undefined
+                : {type: violation, amount, currency: policy.outputCurrency, route: DYNAMIC_ROUTES.INSIGHTS_RULES_RECEIPT_REQUIRED_AMOUNT.getRoute(policy.id)};
         }
         case CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED: {
             const amount = getEnabledLimit(policy.maxExpenseAmountNoItemizedReceipt);
-            return amount === undefined ? undefined : {type: violation, amount, currency: policy.outputCurrency, route: ROUTES.RULES_ITEMIZED_RECEIPT_REQUIRED_AMOUNT.getRoute(policy.id)};
+            return amount === undefined
+                ? undefined
+                : {type: violation, amount, currency: policy.outputCurrency, route: DYNAMIC_ROUTES.INSIGHTS_RULES_ITEMIZED_RECEIPT_REQUIRED_AMOUNT.getRoute(policy.id)};
         }
         case CONST.VIOLATIONS.OVER_LIMIT: {
             const amount = getEnabledLimit(policy.maxExpenseAmount);
-            return amount === undefined ? undefined : {type: violation, amount, currency: policy.outputCurrency, route: ROUTES.RULES_MAX_EXPENSE_AMOUNT.getRoute(policy.id)};
+            return amount === undefined ? undefined : {type: violation, amount, currency: policy.outputCurrency, route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AMOUNT.getRoute(policy.id)};
         }
         case CONST.VIOLATIONS.MAX_AGE: {
             const days = getEnabledLimit(policy.maxExpenseAge);
-            return days === undefined ? undefined : {type: violation, days, route: ROUTES.RULES_MAX_EXPENSE_AGE.getRoute(policy.id)};
+            return days === undefined ? undefined : {type: violation, days, route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AGE.getRoute(policy.id)};
         }
         case CONST.VIOLATIONS.MISSING_CATEGORY:
-            return policy.requiresCategory ? {type: violation, route: ROUTES.RULES_REQUIRE_FIELDS.getRoute(policy.id)} : undefined;
+            return policy.requiresCategory ? {type: violation, route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute(policy.id)} : undefined;
         default:
             return undefined;
     }

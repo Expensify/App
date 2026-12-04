@@ -31,7 +31,10 @@ import INPUT_IDS from '@src/types/form/RulesRequiredItemizedReceiptAmountForm';
 import React from 'react';
 import {View} from 'react-native';
 
-type RulesItemizedReceiptRequiredAmountPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_ITEMIZED_RECEIPT_REQUIRED_AMOUNT>;
+type RulesItemizedReceiptRequiredAmountPageProps = PlatformStackScreenProps<
+    SettingsNavigatorParamList,
+    typeof SCREENS.WORKSPACE.RULES_ITEMIZED_RECEIPT_REQUIRED_AMOUNT | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_ITEMIZED_RECEIPT_REQUIRED_AMOUNT
+>;
 
 function RulesItemizedReceiptRequiredAmountPage({
     route: {

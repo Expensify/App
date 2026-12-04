@@ -1,7 +1,7 @@
 import getInsightsViolationRule from '@pages/Insights/details/getInsightsViolationRule';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -21,15 +21,23 @@ describe('getInsightsViolationRule', () => {
     it.each([
         [
             CONST.VIOLATIONS.RECEIPT_REQUIRED,
-            {type: CONST.VIOLATIONS.RECEIPT_REQUIRED, amount: 7500, currency: CONST.CURRENCY.USD, route: ROUTES.RULES_RECEIPT_REQUIRED_AMOUNT.getRoute('ABC123')},
+            {type: CONST.VIOLATIONS.RECEIPT_REQUIRED, amount: 7500, currency: CONST.CURRENCY.USD, route: DYNAMIC_ROUTES.INSIGHTS_RULES_RECEIPT_REQUIRED_AMOUNT.getRoute('ABC123')},
         ],
         [
             CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED,
-            {type: CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED, amount: 20000, currency: CONST.CURRENCY.USD, route: ROUTES.RULES_ITEMIZED_RECEIPT_REQUIRED_AMOUNT.getRoute('ABC123')},
+            {
+                type: CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED,
+                amount: 20000,
+                currency: CONST.CURRENCY.USD,
+                route: DYNAMIC_ROUTES.INSIGHTS_RULES_ITEMIZED_RECEIPT_REQUIRED_AMOUNT.getRoute('ABC123'),
+            },
         ],
-        [CONST.VIOLATIONS.OVER_LIMIT, {type: CONST.VIOLATIONS.OVER_LIMIT, amount: 100000, currency: CONST.CURRENCY.USD, route: ROUTES.RULES_MAX_EXPENSE_AMOUNT.getRoute('ABC123')}],
-        [CONST.VIOLATIONS.MAX_AGE, {type: CONST.VIOLATIONS.MAX_AGE, days: 90, route: ROUTES.RULES_MAX_EXPENSE_AGE.getRoute('ABC123')}],
-        [CONST.VIOLATIONS.MISSING_CATEGORY, {type: CONST.VIOLATIONS.MISSING_CATEGORY, route: ROUTES.RULES_REQUIRE_FIELDS.getRoute('ABC123')}],
+        [
+            CONST.VIOLATIONS.OVER_LIMIT,
+            {type: CONST.VIOLATIONS.OVER_LIMIT, amount: 100000, currency: CONST.CURRENCY.USD, route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AMOUNT.getRoute('ABC123')},
+        ],
+        [CONST.VIOLATIONS.MAX_AGE, {type: CONST.VIOLATIONS.MAX_AGE, days: 90, route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AGE.getRoute('ABC123')}],
+        [CONST.VIOLATIONS.MISSING_CATEGORY, {type: CONST.VIOLATIONS.MISSING_CATEGORY, route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')}],
     ])('names the workspace setting behind %s', (violation, expectedRule) => {
         // Given a workspace with every rule turned on
 

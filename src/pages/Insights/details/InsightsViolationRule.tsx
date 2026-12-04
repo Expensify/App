@@ -8,6 +8,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {isPolicyAdmin} from '@libs/PolicyUtils';
 
@@ -71,7 +72,7 @@ function InsightsViolationRule({policyIDs, violation}: InsightsViolationRuleProp
             </View>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
-                onPress={() => Navigation.navigate(rule.route)}
+                onPress={() => Navigation.navigate(createDynamicRoute(rule.route))}
                 accessibilityLabel={translate('insightsPage.violationRule.editRule')}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_EDIT_RULE}
             >
