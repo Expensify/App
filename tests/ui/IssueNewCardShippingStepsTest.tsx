@@ -244,7 +244,8 @@ describe('Issue card shipping steps', () => {
             await enterUSAddress();
 
             // When they change the country to Canada
-            fireEvent.press(screen.getByRole('button', {name: `${TestHelper.translateLocal('common.country')}, United States`}), PRESS_EVENT);
+            // The address is masked, so the country row has no label and is found by the country it shows
+            fireEvent.press(screen.getByText('United States'), PRESS_EVENT);
             await waitForBatchedUpdatesWithAct();
             fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.search')), 'Canada');
             fireEvent.press(await screen.findByText('Canada'));
