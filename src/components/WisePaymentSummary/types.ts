@@ -4,7 +4,7 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {ReactNode} from 'react';
 
 /** Amounts shown for a Wise payment. The reimbursement row stores them under the same names as the quote */
-type WisePaymentAmounts = Pick<WiseQuote, 'fee' | 'rate' | 'debitedAmount' | 'creditedAmount' | 'currency' | 'paymentCurrency' | 'tax'>;
+type WisePaymentAmounts = Pick<WiseQuote, 'fee' | 'rate' | 'debitedAmount' | 'creditedAmount' | 'currency' | 'paymentCurrency' | 'tax' | 'isFloatingRate'>;
 
 type WisePaymentSummaryRow = {
     label: string;
