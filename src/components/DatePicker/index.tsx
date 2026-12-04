@@ -1,3 +1,4 @@
+import FormFieldsContext from '@components/Form/FormFieldsContext';
 import TextInput from '@components/TextInput';
 import type {BaseTextInputProps, BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
@@ -21,7 +22,7 @@ import type {ComponentRef} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import debounce from 'lodash/debounce';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 
 import type {DateInputWithPickerProps} from './types';
@@ -65,6 +66,8 @@ function DatePicker({
     const icons = useMemoizedLazyExpensifyIcons(['Calendar']);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
+    // FormFields spaces its fields with a gap, so the picker's own vertical margin would make the gap around it larger than between other fields.
+    const isInsideFormFields = useContext(FormFieldsContext);
     // The clear button takes the calendar icon's place once a date is picked, so it gets the same horizontal padding as the icon's
     // container instead of its own margins. Otherwise the X sits in a different spot than the icon it replaces.
     const {paddingHorizontal: iconPaddingHorizontal} = StyleUtils.getTextInputIconContainerStyles(true);
@@ -235,7 +238,7 @@ function DatePicker({
         <>
             <View
                 ref={anchorRef}
-                style={[styles.mv2, wrapperStyle]}
+                style={[!isInsideFormFields && styles.mv2, wrapperStyle]}
             >
                 <TextInput
                     ref={combinedTextInputRef}

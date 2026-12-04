@@ -401,6 +401,27 @@ A new input built on it has to:
 - In `renderFullPageList`, call `onClose` after a pick or Apply. A list that keeps unapplied picks can reset them when `isVisible` changes.
 - Take its Sentry labels with `DropdownRowSentryLabelProps`.
 
+## Vertical Spacing in Forms
+
+Use `FormHeader` and `FormFields` for the vertical spacing in a form instead of margin helpers like `mb4` or `mb6` on each field. The gaps come from `src/styles/formSpacing.ts`, so every form that uses them keeps the same rhythm and a design change happens in one file.
+
+- `FormHeader` lays out a title and an optional description and leaves the gap before the first field.
+- `FormFields` puts the same gap between its children. Don't set vertical margins on the fields inside it, and don't render empty wrapper views there, because each one adds a gap. Use its `style` prop for spacing around the whole group.
+- Shared inputs with a built-in outer margin drop it inside `FormFields`. `DatePicker` does this today, and outside `FormFields` it keeps its margin.
+
+```tsx
+<FormProvider ...>
+    <FormHeader>
+        <FormHeader.Title>{translate('personalInfoStep.whatsYourLegalName')}</FormHeader.Title>
+        <FormHeader.Description>{translate('personalInfoStep.legalNameSubtitle')}</FormHeader.Description>
+    </FormHeader>
+    <FormFields>
+        <InputWrapper InputComponent={TextInput} inputID={INPUT_IDS.FIRST_NAME} ... />
+        <InputWrapper InputComponent={TextInput} inputID={INPUT_IDS.LAST_NAME} ... />
+    </FormFields>
+</FormProvider>
+```
+
 ## Dynamic Form Inputs
 
 For forms whose fields are described by data rather than JSX, use the schema-driven renderer in [DYNAMIC_FORMS.md](DYNAMIC_FORMS.md).
