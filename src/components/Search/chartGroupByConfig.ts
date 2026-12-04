@@ -7,13 +7,17 @@ import type {SearchTagGroup} from '@src/types/onyx/SearchResults';
 
 import type {GroupedItem, SearchDateFilterKeys, SearchGroupBy} from './types';
 
+/** Returns the value a tag group is filtered by. Grouped snapshots use an empty string or "(untagged)", but Search filters require "none" for missing tags. */
+function getTagFilterValue(tag: string): string {
+    return tag === '' || tag === CONST.SEARCH.TAG_UNTAGGED_GROUP_VALUE ? CONST.SEARCH.TAG_EMPTY_VALUE : tag;
+}
+
 /** Builds the query fragment narrowing a query to a tag group's expenses. */
 function buildTagFilterQuery({tag, tagLevel, parentTagPath}: Pick<SearchTagGroup, 'tag' | 'tagLevel' | 'parentTagPath'>): string {
     if (tagLevel !== undefined) {
         return `tag:${sanitizeFilterValue(tag)} tagLevel:${tagLevel} tagParent:${sanitizeTagParentValue(parentTagPath ?? '')}`;
     }
-    // Grouped snapshots use an empty string or "(untagged)", but Search filters require "none" for missing tags.
-    return `tag:${sanitizeFilterValue(tag === '' || tag === CONST.SEARCH.TAG_UNTAGGED_GROUP_VALUE ? CONST.SEARCH.TAG_EMPTY_VALUE : tag)}`;
+    return `tag:${sanitizeFilterValue(getTagFilterValue(tag))}`;
 }
 
 /** Builds the query fragment narrowing a query to a merchant's expenses, escaping quotes so the name can't end the filter early. */
@@ -177,5 +181,5 @@ const CHART_GROUP_BY_CONFIG: Record<SearchGroupBy, ChartGroupByConfig> = {
 };
 
 export default CHART_GROUP_BY_CONFIG;
-export {buildCategoryFilterQuery, buildMerchantFilterQuery, buildTagFilterQuery};
+export {buildCategoryFilterQuery, buildMerchantFilterQuery, buildTagFilterQuery, getTagFilterValue};
 export type {ChartBucketRange};

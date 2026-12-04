@@ -2,7 +2,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 
 import type {ReservationData} from '@libs/TripReservationUtils';
-import {getReservationsFromTripReport} from '@libs/TripReservationUtils';
+import {getReservationsFromSpotnanaPayload} from '@libs/TripReservationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -10,7 +10,7 @@ import type {ReportNameValuePairs} from '@src/types/onyx';
 
 import {emailSelector} from '@selectors/Session';
 
-import useTripRoomReports from './useTripRoomReports';
+import useTripRoomReportIDs from './useTripRoomReportIDs';
 
 type UpcomingReservation = ReservationData & {
     reportID: string;
@@ -21,7 +21,7 @@ function isCurrentUserTraveler(reportNameValuePairs: Pick<ReportNameValuePairs, 
 }
 
 function useUpcomingTravelReservations(): UpcomingReservation[] {
-    const tripRoomReports = useTripRoomReports();
+    const tripRoomReportIDs = useTripRoomReportIDs();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [currentUserEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const {isBetaEnabled} = usePermissions();
@@ -37,13 +37,14 @@ function useUpcomingTravelReservations(): UpcomingReservation[] {
 
     const upcoming: UpcomingReservation[] = [];
 
-    for (const report of tripRoomReports) {
-        const tripReportNameValuePairs = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
+    for (const reportID of tripRoomReportIDs) {
+        const tripReportNameValuePairs = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`];
         if (!isCurrentUserTraveler(tripReportNameValuePairs, currentUserEmail)) {
             continue;
         }
         // Built like the trip details page builds them, so the sequence index each item links with opens the same reservation there
-        const reservations = getReservationsFromTripReport(report, tripReportNameValuePairs, undefined, isTravelApprovalEnabled);
+        const approvalPnrIDs = isTravelApprovalEnabled ? Object.keys(tripReportNameValuePairs?.tripData?.bookingApprovalState ?? {}) : [];
+        const reservations = getReservationsFromSpotnanaPayload(reportID, tripReportNameValuePairs?.tripData?.payload, approvalPnrIDs);
         for (const resData of reservations) {
             if (resData.isCancelled) {
                 continue;
@@ -53,7 +54,7 @@ function useUpcomingTravelReservations(): UpcomingReservation[] {
                 continue;
             }
             if (startDate >= now && startDate <= windowEnd) {
-                upcoming.push({...resData, reportID: report.reportID});
+                upcoming.push({...resData, reportID});
             }
         }
     }
