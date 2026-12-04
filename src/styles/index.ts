@@ -2178,7 +2178,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
         },
 
-        // The bar of a modal in the vertical bar: the full height of the window along the edge the vertical bar is on, over the modal's content.
+        // A modal's bar: full height along the vertical bar's edge, over the content.
         modalVerticalBar: {
             position: 'absolute',
             top: 0,

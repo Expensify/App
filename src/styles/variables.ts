@@ -174,10 +174,7 @@ export default {
     iosVerticalBarItemViewPadding: 5,
     /** The size UIKit draws its own items at in the vertical bar. The floating buttons take it there so they match the items of other apps. */
     iosVerticalBarItemSize: 48,
-    /**
-     * The narrowest navigation bar that keeps an item of the vertical bar at its size. UIKit lays the items of a narrower
-     * bar out narrower and off center, and the vertical bar of the iPhone Duo is 84 wide.
-     */
+    /** Narrowest navigation bar that keeps vertical bar items full size and centered (Duo's bar is 84 wide). */
     iosVerticalBarNavigationBarMinWidth: 92,
     iconHeader: 48,
     iconSection: 68,

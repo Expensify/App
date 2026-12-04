@@ -21,6 +21,7 @@ let mockInsets: EdgeInsets = {top: 0, right: 84, bottom: 34, left: 0};
 const mockUseVerticalBarEdge = jest.fn(() => mockVerticalBarEdge);
 
 jest.mock('@hooks/useVerticalBarEdge', () => () => mockUseVerticalBarEdge());
+jest.mock('@hooks/useHasVerticalBar', () => () => mockVerticalBarEdge !== 'unspecified');
 jest.mock('@hooks/useSafeAreaInsets', () => () => mockInsets);
 jest.mock('@components/VerticalBarBackButton', () => {
     const {Pressable: MockPressable} = jest.requireActual<typeof ReactNative>('react-native');
@@ -195,14 +196,14 @@ describe('ModalVerticalBar', () => {
         expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
     });
 
-    it('does not read the vertical bar while no header in the modal has a back button', () => {
+    it("does not read the vertical bar's edge while no header in the modal has a back button", () => {
         // Given a modal whose content has no header with a back button, as most modals, and every modal off a foldable iPhone
         mockUseVerticalBarEdge.mockClear();
 
         // When the modal renders
         render(<ModalVerticalBar>{null}</ModalVerticalBar>);
 
-        // Then it neither watches the vertical bar nor draws a bar, so it costs nothing there
+        // Then it neither watches the edge of the vertical bar nor draws a bar
         expect(mockUseVerticalBarEdge).not.toHaveBeenCalled();
         expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
     });
@@ -224,6 +225,28 @@ describe('ModalVerticalBar', () => {
         );
 
         // Then the modal draws no bar over its content
+        expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
+    });
+
+    it('gives headers no bar on a device without a vertical bar, even when a rotation gives the window side insets', () => {
+        // Given an iPhone that doesn't fold, in landscape, whose notch gives the window side insets
+        mockVerticalBarEdge = 'unspecified';
+        mockInsets = {top: 0, right: 59, bottom: 21, left: 59};
+        const onRead = jest.fn<void, [React.ContextType<typeof ModalVerticalBarContext>]>();
+        function Reader() {
+            onRead(useContext(ModalVerticalBarContext));
+            return null;
+        }
+
+        // When a header in the modal reads what the modal gives it
+        render(
+            <ModalVerticalBar>
+                <Reader />
+            </ModalVerticalBar>,
+        );
+
+        // Then the modal gives it no bar, so the header keeps its own button and isn't rendered again by the rotation
+        expect(onRead).toHaveBeenLastCalledWith(undefined);
         expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
     });
 

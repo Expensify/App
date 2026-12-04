@@ -29,7 +29,7 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
     // The handler gets a new identity on most renders. Read through an effect event, a press runs the latest one
     // without the button being handed over again each time.
     const pressBackButton = useEffectEvent(goBack);
-    // Lets a modal keep this header under the headers that came after it each time the header adds its button again.
+    // Keeps this header's place in a modal across re-adds.
     const headerID = useId();
 
     // Not useLayoutEffect: a covered screen is frozen and loses its layout effects, so the button would blink on return.

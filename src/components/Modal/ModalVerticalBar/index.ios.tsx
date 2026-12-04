@@ -1,12 +1,8 @@
 /**
- * Gives a modal a bar of its own in the vertical bar of a foldable iPhone. A modal covers the screen it is shown over and
- * that screen's bar items, so a back button in the modal's header can only move into the vertical bar through a bar that
- * belongs to the modal.
- *
- * Every modal is wrapped, while most never have a header with a back button, and only a foldable iPhone has a vertical bar.
- * So the modal only keeps track of the headers here, and reads the vertical bar and draws the bar once one of them adds
- * its button, which a header only does when the window has a vertical bar.
+ * Gives a modal its own bar in the vertical bar of a foldable iPhone, since a modal covers the screen's bar items.
+ * Offered only while the window has a vertical bar; drawn only once a header adds its back button.
  */
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 
 import noop from 'lodash/noop';
@@ -19,7 +15,7 @@ import ModalVerticalBarStrip from './ModalVerticalBarStrip';
 
 /** A header in the modal that has a back button. */
 type BackButtonOwner = {
-    /** The order the header first added its button in. A header that adds it again keeps this place. */
+    /** Order of the header's first add, kept on re-adds */
     order: number;
 
     /** What a press on the button does */
@@ -27,10 +23,10 @@ type BackButtonOwner = {
 };
 
 function ModalVerticalBar({children, isClosing = false}: ModalVerticalBarProps) {
+    const hasVerticalBar = useHasVerticalBar();
     const insets = useSafeAreaInsets();
     const [backButtonOwners, setBackButtonOwners] = useState<BackButtonOwner[]>([]);
-    // A header adds its button again whenever what its effect depends on changes. It must not move above the headers
-    // that came after it then, or a press would go back from a page that is covered.
+    // Keeps a re-adding header under later ones, so a press never goes back from a covered page.
     const headerOrders = useRef<Map<string, number> | null>(null);
 
     const addBackButton = (headerID: string, onPress: () => void) => {
@@ -48,26 +44,22 @@ function ModalVerticalBar({children, isClosing = false}: ModalVerticalBarProps) 
     };
     const contextValue = {addBackButton};
 
-    // The header that came last is the one on top, e.g. a page of a modal that shows one page after another.
+    // Last header is the one on top.
     const currentOwner = backButtonOwners.at(-1);
-    // A closing modal drops its content, and with it the header, at once, but stays over the screen and its bar until the
-    // transition ends. The button stays until then, so the vertical bar is never left without one, and a press does
-    // nothing, as the header already went back. A modal whose headers had no button left before it closed keeps none.
+    // A closing modal drops its header at once but covers the screen until the transition ends, so the button stays until
+    // then, doing nothing on press.
     const [previousShownOwner, setPreviousShownOwner] = useState<BackButtonOwner | undefined>(currentOwner);
     const shownOwner = currentOwner ?? (isClosing ? previousShownOwner : undefined);
     if (shownOwner !== previousShownOwner) {
         setPreviousShownOwner(shownOwner);
     }
-    // In Split View the window leaves the vertical bar out of its safe area, so the modal lays its content over the bar,
-    // and its headers keep their own button. The side that meets the other app has no inset either, while the vertical
-    // bar's side always has one outside Split View, so no side inset at all means there is no room for the bar. The
-    // vertical bar itself is only read once a header adds a button, so a modal doesn't watch it for nothing.
-    const hasSideInset = insets.left > 0 || insets.right > 0;
+    // No side inset means Split View, where content lies over the vertical bar and headers keep their own button.
+    const hasRoomForBar = hasVerticalBar && (insets.left > 0 || insets.right > 0);
 
     return (
-        <ModalVerticalBarContext.Provider value={hasSideInset ? contextValue : undefined}>
+        <ModalVerticalBarContext.Provider value={hasRoomForBar ? contextValue : undefined}>
             {children}
-            {hasSideInset && !!shownOwner && <ModalVerticalBarStrip onBackButtonPress={currentOwner?.onPress ?? noop} />}
+            {hasRoomForBar && !!shownOwner && <ModalVerticalBarStrip onBackButtonPress={currentOwner?.onPress ?? noop} />}
         </ModalVerticalBarContext.Provider>
     );
 }
