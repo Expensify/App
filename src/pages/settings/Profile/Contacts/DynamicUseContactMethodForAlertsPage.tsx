@@ -8,6 +8,7 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 
 import {clearContactMethodErrors, requestValidateCodeAction, setAlertContactMethod} from '@libs/actions/User';
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -37,6 +38,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     const [savedAlertContactMethod] = useOnyx(ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN);
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path);
     const defaultContactMethod = getContactMethod(primaryLogin, defaultEmail);
+    const {isBetaEnabled} = usePermissions();
 
     const loginData = loginList?.[contactMethod];
     const alertLoginError = getLatestErrorField(loginData, 'alertLogin');
@@ -56,7 +58,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
         };
     }, [contactMethod]);
 
-    if (!loginData?.validatedDate) {
+    if (!isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS) || !loginData?.validatedDate) {
         return (
             <ScreenWrapper testID="DynamicUseContactMethodForAlertsPage">
                 <FullPageNotFoundView
