@@ -5,6 +5,7 @@ import {getAccountIDToNameMapForMentionsInMarkdown} from '@hooks/useAccountIDToN
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import {getExportLabelForConnection} from '@libs/AccountingUtils';
+import {shouldOptimisticallyUpdateSearch} from '@libs/actions/IOU/SearchUpdate';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
@@ -5135,7 +5136,7 @@ function buildNewReportOptimisticData({
     }
 
     const currentSearchQueryJSON = getCurrentSearchQueryJSON();
-    if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+    if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && shouldOptimisticallyUpdateSearch(currentSearchQueryJSON, optimisticReportData, false, accountID)) {
         // Initializing as an empty typed object to allow dynamic key assignment resolves TypeScript type inference issue
         const optimisticSnapshotData: SearchResultDataType = {};
         optimisticSnapshotData[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = optimisticReportData;

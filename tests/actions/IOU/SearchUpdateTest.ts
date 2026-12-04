@@ -123,6 +123,87 @@ describe('actions/IOU', () => {
     });
 
     describe('shouldOptimisticallyUpdateSearch', () => {
+        describe.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE])('%s repeated status filters', (type) => {
+            it.each<[string, boolean, boolean]>([
+                ['status:drafts,approved status!=drafts', false, true],
+                ['status!=drafts status:drafts,approved', false, true],
+                ['status:drafts,approved status:approved', false, true],
+                ['status:approved status:drafts,approved', false, true],
+                ['status!=paid status!=drafts', false, true],
+                ['status!=drafts status!=paid', false, true],
+                ['status:drafts status!=approved', true, false],
+                ['status!=approved status:drafts', true, false],
+                ['status:drafts status:approved', false, false],
+                ['status:invalid status:approved', false, true],
+                ['status:approved status:invalid', false, true],
+                ['status:invalid status!=approved', true, false],
+                ['status:invalid status:invalid', true, true],
+            ])('applies every clause in %s', (filters, matchesDraft, matchesApproved) => {
+                // Given separate status clauses, a match in the first clause must not bypass a later exclusion.
+                const query = buildSearchQueryJSON(`type:${type} from:${RORY_ACCOUNT_ID} ${filters}`);
+                if (!query) {
+                    throw new Error('Expected a valid status query');
+                }
+                const draft = {
+                    ...createRandomReport(2),
+                    type: type === CONST.SEARCH.DATA_TYPES.INVOICE ? CONST.REPORT.TYPE.INVOICE : CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                };
+                const approved = {...draft, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+                const transaction = createRandomTransaction(1);
+
+                // When both report states are checked through the shared optimistic Search helper
+                const draftMatches = shouldOptimisticallyUpdateSearch(query, draft, type === CONST.SEARCH.DATA_TYPES.INVOICE, RORY_ACCOUNT_ID, transaction);
+                const approvedMatches = shouldOptimisticallyUpdateSearch(query, approved, type === CONST.SEARCH.DATA_TYPES.INVOICE, RORY_ACCOUNT_ID, transaction);
+
+                // Then all clauses agree, regardless of their order, while invalid statuses retain their existing behavior.
+                expect(draftMatches).toBe(matchesDraft);
+                expect(approvedMatches).toBe(matchesApproved);
+            });
+        });
+
+        describe.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE])('%s workspace filters', (type) => {
+            it.each<[string, string | undefined, boolean]>([
+                ['policyID:5678', '5678', true],
+                ['policyID:9999', '5678', false],
+                ['policyID!=9999 policyID!=5678', '5678', false],
+                ['policyID!=5678 policyID!=9999', '5678', false],
+                ['policyID:5678 policyID!=5678', '5678', false],
+                ['policyID:5678 policyID!=9999', '5678', true],
+                ['policyID!=9999 policyID:5678', '5678', true],
+                ['policyID!=9999 policyID:8888', '5678', false],
+                ['policyID:5678,9999', '5678', true],
+                ['policyID!=5678,9999', '5678', false],
+                [`from:${RORY_ACCOUNT_ID} policyID:5678`, '5678', true],
+                [`from:${RORY_ACCOUNT_ID} policyID!=9999`, '5678', true],
+                [`from:${RORY_ACCOUNT_ID + 1} policyID:5678`, '5678', false],
+                [`from:${RORY_ACCOUNT_ID} policyID:5678 category:Travel`, '5678', false],
+                ['policyID!=9999', undefined, true],
+                ['policyID:5678', undefined, false],
+                ['policyID!=9999 policyID:5678', undefined, false],
+            ])('evaluates every clause in %s for policy %s', (filters, policyID, expected) => {
+                // Given a real parsed query, exclusions and inclusions must agree for every search type.
+                const query = buildSearchQueryJSON(`type:${type} ${filters}`);
+                if (!query) {
+                    throw new Error('Expected a valid workspace query');
+                }
+                const report = {
+                    ...createRandomReport(2),
+                    type: type === CONST.SEARCH.DATA_TYPES.INVOICE ? CONST.REPORT.TYPE.INVOICE : CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    policyID,
+                };
+
+                // When the shared helper decides whether Search can display the optimistic item
+                const shouldUpdate = shouldOptimisticallyUpdateSearch(query, report, type === CONST.SEARCH.DATA_TYPES.INVOICE, RORY_ACCOUNT_ID, createRandomTransaction(1));
+
+                // Then matching From filters stay eligible without bypassing any workspace or restrictive filter.
+                expect(shouldUpdate).toBe(expected);
+            });
+        });
+
         it.each([
             ['merchant:Unique', true],
             ['merchant:unique', true],
@@ -201,7 +282,8 @@ describe('actions/IOU', () => {
             expect(narrowedByCategory && shouldOptimisticallyUpdateSearch(narrowedByCategory, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
         });
 
-        it('leaves a "from" search with a status filter as main had it, with or without a Spend footer selection', () => {
+        it('includes matching drafts with a From filter, with or without a Spend footer selection', () => {
+            // Given an open expense owned by the current user, a matching status must not make its From filter restrictive.
             const transaction = {...createRandomTransaction(1)};
             const iouReport: Report = {
                 ...createRandomReport(2, undefined),
@@ -210,13 +292,13 @@ describe('actions/IOU', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
 
-            // Given the current user's drafts, which pairs the "from" filter with a status
+            // When filtering the current user's drafts with or without a footer display setting
             const myDrafts = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts`);
             const myDraftsWithFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts footer-currency:EUR`);
 
-            // Then neither gets a new expense inserted: the footer keys are ignored, and nothing else is widened
-            expect(myDrafts && shouldOptimisticallyUpdateSearch(myDrafts, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
-            expect(myDraftsWithFooterSelection && shouldOptimisticallyUpdateSearch(myDraftsWithFooterSelection, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
+            // Then both queries include the draft because its status has already been checked.
+            expect(myDrafts && shouldOptimisticallyUpdateSearch(myDrafts, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeTruthy();
+            expect(myDraftsWithFooterSelection && shouldOptimisticallyUpdateSearch(myDraftsWithFooterSelection, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeTruthy();
         });
 
         it('when the current hash is submit action query it should only return true if the iou report is in draft state', () => {

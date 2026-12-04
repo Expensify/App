@@ -1,7 +1,7 @@
 import type {SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
 
 import {getTransactionDisplayAmount, isExpenseReport, isOptimisticPersonalDetail} from '@libs/ReportUtils';
-import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import {getCurrency, getMerchant} from '@libs/TransactionUtils';
@@ -68,17 +68,16 @@ function shouldOptimisticallyUpdateSearch(
         return false;
     }
 
-    const currentSearchPolicyIDs = getFilterFromQuery(currentSearchQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
-    if (currentSearchPolicyIDs.value?.length) {
-        if (!iouReport?.policyID) {
-            if (!currentSearchPolicyIDs.isNegated) {
-                return false;
-            }
-        } else if (!currentSearchPolicyIDs.isNegated && !currentSearchPolicyIDs.value.includes(iouReport.policyID)) {
-            return false;
-        } else if (currentSearchPolicyIDs.isNegated && currentSearchPolicyIDs.value.includes(iouReport.policyID)) {
-            return false;
+    const policyFilters = currentSearchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    // Separate workspace clauses must all match; values within one positive clause are alternatives.
+    const matchesPolicyFilters = policyFilters.every(({filters}) => {
+        if (filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+            return filters.every((filter) => iouReport?.policyID !== String(filter.value));
         }
+        return filters.some((filter) => filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && iouReport?.policyID === String(filter.value));
+    });
+    if (!matchesPolicyFilters) {
+        return false;
     }
 
     const shouldOptimisticallyUpdateByStatus = isEligibleForStatus(currentSearchQueryJSON, iouReport, transaction?.reportID);
@@ -128,11 +127,16 @@ function shouldOptimisticallyUpdateSearch(
         CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
         CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
     ]);
-    const flatFilters = currentSearchQueryJSON.flatFilters.filter((filter) => !FOOTER_FILTER_KEYS.has(filter.key) && filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT);
-
     // `status` and `policyID` are regular filters now, but they used to be root keys. They are already accounted for by the
     // status/policyID checks above, so they don't count as restrictive flat filters when deciding whether to optimistically update.
-    const hasNoFlatFilters = flatFilters.every((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS || filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    const flatFilters = currentSearchQueryJSON.flatFilters.filter(
+        (filter) =>
+            !FOOTER_FILTER_KEYS.has(filter.key) &&
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT &&
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS &&
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID,
+    );
+    const hasNoFlatFilters = flatFilters.length === 0;
 
     const onlyFromFilter = flatFilters.length === 1 ? flatFilters.at(0) : undefined;
     const matchesFromQuery: boolean =

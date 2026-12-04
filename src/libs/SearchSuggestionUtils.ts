@@ -16,7 +16,7 @@ import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import type {SearchKey} from './SearchKeyUtils';
 
-import {buildCannedSearchQuery, buildQueryStringFromFilterFormValues, buildSearchQueryJSON, getFilterFromQuery} from './SearchQueryUtils';
+import {buildCannedSearchQuery, buildQueryStringFromFilterFormValues, buildSearchQueryJSON} from './SearchQueryUtils';
 
 type ExpenseStatusPredicate = (expenseReport?: OnyxTypes.Report, transactionReportID?: string) => boolean;
 
@@ -538,25 +538,28 @@ function getSuggestedSearches(
 }
 
 function isEligibleForStatus(currentQueryJSON: SearchQueryJSON | undefined, report: OnyxEntry<OnyxTypes.Report>, transactionItemReportID?: string) {
-    const status = getFilterFromQuery(currentQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS);
-    if (!status.value) {
+    const statusFilters = currentQueryJSON?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS);
+    if (!statusFilters?.length) {
         return true;
     }
 
-    if (status.isNegated) {
-        return Object.keys(expenseStatusActionMapping).some((expenseStatus) => {
-            const isExcluded = status.value?.includes(expenseStatus);
-            return !isExcluded && expenseStatusActionMapping[expenseStatus](report, transactionItemReportID);
-        });
-    }
+    // Search combines separate clauses with AND, so a later status exclusion must not be bypassed.
+    return statusFilters.every(({filters}) => {
+        const statuses = filters.map((filter) => String(filter.value));
+        if (filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+            return Object.keys(expenseStatusActionMapping).some(
+                (expenseStatus) => !statuses.includes(expenseStatus) && expenseStatusActionMapping[expenseStatus](report, transactionItemReportID),
+            );
+        }
 
-    // Invalid statuses should be treated as if there were no status filter, mirroring backend behaviour.
-    const validStatuses = status.value.filter(isValidExpenseStatus);
-    if (validStatuses.length === 0) {
-        return true;
-    }
+        // Invalid statuses should be treated as if there were no status filter, mirroring backend behaviour.
+        const validStatuses = statuses.filter(isValidExpenseStatus);
+        if (validStatuses.length === 0) {
+            return true;
+        }
 
-    return validStatuses.some((expenseStatus) => expenseStatusActionMapping[expenseStatus](report, transactionItemReportID));
+        return validStatuses.some((expenseStatus) => expenseStatusActionMapping[expenseStatus](report, transactionItemReportID));
+    });
 }
 
 export {SEARCH_TYPE_MENU_ICON_NAMES, expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus};
