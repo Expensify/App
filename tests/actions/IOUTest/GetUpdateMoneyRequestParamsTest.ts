@@ -440,9 +440,9 @@ describe('getUpdateMoneyRequestParams — distance rate change with pending wayp
         expect(params.reportActionID).toBeUndefined();
     });
 
-    it('should NOT build an optimistic MODIFIED_EXPENSE when the pending waypoint edit zeroed the amount, leaving a stale distance', async () => {
-        // Given a distance expense whose waypoints were just edited: the amount was zeroed while the server
-        // recomputes the route, so the leftover quantity/routes from the pre-edit route are stale
+    it('should NOT build an optimistic MODIFIED_EXPENSE when the pending waypoint edit zeroed the amount and cleared the distance', async () => {
+        // Given a distance expense whose waypoints were just edited: the amount was zeroed and the prior route's
+        // quantity/routes were cleared too, since the server hasn't recomputed the new route yet
         const transaction = buildDistanceTransaction({
             amount: 0,
             modifiedAmount: 0,
@@ -452,21 +452,10 @@ describe('getUpdateMoneyRequestParams — distance rate change with pending wayp
                     name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
                     customUnitRateID: 'rate1',
                     distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    quantity: 10,
+                    quantity: null,
                 },
             },
-            routes: {
-                route0: {
-                    distance: 16093,
-                    geometry: {
-                        coordinates: [
-                            [0, 0],
-                            [1, 1],
-                        ],
-                        type: 'LineString',
-                    },
-                },
-            },
+            routes: undefined,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
         await waitForBatchedUpdates();
@@ -474,7 +463,7 @@ describe('getUpdateMoneyRequestParams — distance rate change with pending wayp
         // When changing the distance rate
         const {params} = getParamsForRateChange(transaction);
 
-        // Then the stale distance is not used to build an optimistic report action
+        // Then there is no local distance left to build an optimistic report action from
         expect(params.reportActionID).toBeUndefined();
     });
 });
@@ -710,6 +699,7 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
 
     function getOptimisticReportName(iouReportNameValuePairs: OnyxEntry<ReportNameValuePairs>): string | undefined {
         const {onyxData} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,

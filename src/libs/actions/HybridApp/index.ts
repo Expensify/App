@@ -1,4 +1,5 @@
 import Navigation from '@libs/Navigation/Navigation';
+import {suspendFrameDropMonitor} from '@libs/telemetry/frameDrops/frameDropMonitor';
 import {isLockedToNewApp, isTryNewDotLoading, shouldBlockOldAppExit} from '@libs/TryNewDotUtils';
 
 import {setIsGPSInProgressModalOpen} from '@userActions/isGPSInProgressModalOpen';
@@ -107,6 +108,13 @@ function closeReactNativeApp({shouldSetNVP, isTrackingGPS, shouldIgnoreTryNewDot
     Navigation.clearPreloadedRoutes();
     if (CONFIG.IS_HYBRID_APP) {
         Onyx.merge(ONYXKEYS.HYBRID_APP, {closingReactNativeApp: true});
+    }
+
+    // OldDot is drawn by the same app, so frame drop measuring stops before its screens appear, and NewDot's runtime is torn down next.
+    try {
+        suspendFrameDropMonitor();
+    } catch {
+        // Telemetry must not block the handover to OldDot
     }
 
     // eslint-disable-next-line no-restricted-properties

@@ -132,6 +132,28 @@ describe('MultiSelect', () => {
         expect(onChange).toHaveBeenCalledWith([]);
     });
 
+    it('forwards distinct screen reader labels without changing the visible names', () => {
+        // Given two destinations with the same visible name and different spoken labels.
+        const integration = {text: 'NetSuite', value: 'NetSuite', accessibilityLabel: 'exported-to:NetSuite'};
+        const template = {text: 'NetSuite', value: 'template:NetSuite', accessibilityLabel: 'exported-to-template:NetSuite'};
+        const destinations = [integration, template];
+
+        // When the template is selected in the existing multi-select list.
+        render(
+            <MultiSelect
+                items={destinations}
+                value={[template]}
+                onChange={jest.fn()}
+            />,
+        );
+
+        // Then labels distinguish the choices and the list retains their selection states.
+        expect(mockedSelectionList.mock.lastCall?.[0].data).toEqual([
+            expect.objectContaining({text: 'NetSuite', accessibilityLabel: 'exported-to:NetSuite', isSelected: false}),
+            expect.objectContaining({text: 'NetSuite', accessibilityLabel: 'exported-to-template:NetSuite', isSelected: true}),
+        ]);
+    });
+
     it('floats pre-selected items to the top on first render', () => {
         const preselected = buildItem(10);
 
