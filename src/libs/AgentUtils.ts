@@ -24,6 +24,14 @@ function doesAgentHaveErrors(agent: OnyxEntry<Agent>): boolean {
     return Object.keys(agentErrors ?? {}).length > 0;
 }
 
+function isAgentOwnedByAccount(agent: OnyxEntry<Agent>, accountID: number | undefined): boolean {
+    return !!accountID && agent?.ownerAccountID === accountID;
+}
+
+function hasPersonalAgentErrors(agents: OnyxCollection<Agent>, accountID: number | undefined): boolean {
+    return Object.values(agents ?? {}).some((agent) => isAgentOwnedByAccount(agent, accountID) && doesAgentHaveErrors(agent));
+}
+
 function hasAgentErrorsSelector(agents: OnyxCollection<Agent>): boolean {
     return Object.values(agents ?? {}).some(doesAgentHaveErrors);
 }
@@ -32,4 +40,4 @@ function agentAccountIDsSelector(agents: OnyxCollection<Agent>): number[] {
     return Object.keys(agents ?? {}).map((key) => Number(key.slice(ONYXKEYS.COLLECTION.AGENT.length)));
 }
 
-export {getAgentErrors, hasAgentErrorsSelector, agentAccountIDsSelector};
+export {getAgentErrors, hasAgentErrorsSelector, agentAccountIDsSelector, hasPersonalAgentErrors, isAgentOwnedByAccount};

@@ -21,6 +21,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openAgentsPage} from '@libs/actions/Agent';
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
+import {isAgentOwnedByAccount} from '@libs/AgentUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -40,8 +41,8 @@ function AgentsPage() {
     const selectionModeHeader = isMobileSelectionModeEnabled && shouldUseNarrowLayout;
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Trashcan']);
     const currentUserAccountID = useSession()?.accountID;
-    const {agents, selectedAgentKeys, setSelectedAgents, clearSelectedAgents, askForConfirmationToDelete, tableRef} = useAgentsTable(
-        (agent) => !!currentUserAccountID && agent.ownerAccountID === currentUserAccountID,
+    const {agents, selectedAgentKeys, setSelectedAgents, clearSelectedAgents, askForConfirmationToDelete, tableRef} = useAgentsTable((agent) =>
+        isAgentOwnedByAccount(agent, currentUserAccountID),
     );
     const hasAgents = agents.length > 0;
     const canSelectMultiple = shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true;

@@ -73,7 +73,7 @@ The admins of the agent's owner manage it:
 
 These admins can chat with the agent, edit its instructions, Copilot into its account, and delete it. They automatically get full Copilot access to the agent's account, so you don't need to add them by hand.
 
-To manage a company agent, open **Workspaces > [workspace name] > Agents** in a workspace where the agent is listed. **Account > Agents** only lists agents you personally own.
+To manage a company agent, select **Workspaces > [workspace name] > Agents** in a workspace where the agent is listed. **Account > Agents** only lists agents you personally own.
 
 On a workspace's **Agents** page, agents you can't manage are shown dimmed, and their buttons are turned off.
 
