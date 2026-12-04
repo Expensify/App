@@ -2,6 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import type {WriteReadyBarrier} from '@libs/API';
 import cleanupAndNavigateAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate';
+import {getParticipantsChatKey} from '@libs/ReportUtils';
 
 import useDistanceSubmission from '@pages/iou/request/step/confirmation/submission/useDistanceSubmission';
 import {resolveChatTargetForSubmitCleanup} from '@pages/iou/request/step/resolveChatTarget';
@@ -11,7 +12,7 @@ import {commitDistanceRequest, planDistanceRequest} from '@userActions/IOU/Split
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, ReportAction, ReportActions} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -20,11 +21,13 @@ import {
     buildChatReport,
     buildOverriddenMapDistanceTransaction,
     buildTransaction,
+    CURRENT_USER_ACCOUNT_ID,
     CURRENT_USER_PERSONAL_DETAILS,
     DRAFT_ID,
     NO_TAX_VALUES,
     OTHER_USER_PARTICIPANT,
     renderAndSubmit,
+    REPORT_ID,
 } from '../../utils/expenseSubmissionTestUtils';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
@@ -202,6 +205,48 @@ describe('useDistanceSubmission', () => {
         // Then the plan that is written is the one cleanup reads, so the highlight and growl target the transaction that was written
         expect(mockCommitDistanceRequest).toHaveBeenCalledWith(mockPlanDistanceRequest.mock.results.at(0)?.value, undefined);
         expect(mockCleanupAndNavigateAfterExpenseCreate).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'distance-transaction-1'}));
+    });
+
+    it('reads the actions of the report chat and of the participant 1:1 chat for the plan', async () => {
+        // Given the confirmation page opened from a chat, and a participant who already has a 1:1 chat with the current user
+        const oneOnOneChatReportID = 'one-on-one-chat-1';
+        const reportChatActions: ReportActions = {reportChatAction: createMock<ReportAction>({reportActionID: 'reportChatAction'})};
+        const oneOnOneChatActions: ReportActions = {oneOnOneChatAction: createMock<ReportAction>({reportActionID: 'oneOnOneChatAction'})};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, reportChatActions);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneOnOneChatReportID}`, oneOnOneChatActions);
+        await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
+            reportIDs: {[getParticipantsChatKey([OTHER_USER_PARTICIPANT.accountID ?? CONST.DEFAULT_NUMBER_ID, CURRENT_USER_ACCOUNT_ID])]: oneOnOneChatReportID},
+            accountID: CURRENT_USER_ACCOUNT_ID,
+        });
+        const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+
+        // When the distance request is submitted
+        await submit(buildParams({transaction: distanceTransaction, transactions: [distanceTransaction], isManualDistanceRequest: true}));
+
+        // Then the plan gets the actions of both chats, because only the planner knows which one the expense is added to
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({parentChatReportActions: reportChatActions, participantChatReportActions: oneOnOneChatActions}));
+    });
+
+    it('reads the actions of the participant workspace chat for the plan', async () => {
+        // Given a distance request from global create to a workspace, so there is no report and the expense goes to the workspace chat
+        const workspaceChatReportID = 'workspace-chat-1';
+        const workspaceChatActions: ReportActions = {workspaceChatAction: createMock<ReportAction>({reportActionID: 'workspaceChatAction'})};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceChatReportID}`, workspaceChatActions);
+        const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+
+        // When the distance request is submitted
+        await submit(
+            buildParams({
+                transaction: distanceTransaction,
+                transactions: [distanceTransaction],
+                report: undefined,
+                selectedParticipants: [{reportID: workspaceChatReportID, isPolicyExpenseChat: true, selected: true}],
+                isManualDistanceRequest: true,
+            }),
+        );
+
+        // Then the workspace chat actions are given as the participant's chat actions, where the planner looks for the report preview
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({parentChatReportActions: undefined, participantChatReportActions: workspaceChatActions}));
     });
 
     it('passes the write barrier from the caller to the commit', async () => {
