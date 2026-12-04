@@ -206,7 +206,9 @@ function useReportActionsScroll({
 
     const shouldFocusToTopOnMount = shouldBeAlignedToTop && !initialScrollKey && !shouldScrollToLatestOnOpen;
     // While newer messages are still on the server, the bottom isn't the live tail, so keep the view in place and let each newer page load below it.
-    const shouldMaintainVisibleContentPosition = hasScrolledOverThreshold || shouldFocusToTopOnMount || hasNewerActions;
+    // The last page arrives in the same update that turns hasNewerActions off, so the previous value keeps the position for that page too.
+    const hadNewerActions = usePrevious(hasNewerActions);
+    const shouldMaintainVisibleContentPosition = hasScrolledOverThreshold || shouldFocusToTopOnMount || hasNewerActions || hadNewerActions;
     const [shouldAutoscrollToBottom, setShouldAutoscrollToBottom] = useState(shouldFocusToTopOnMount);
     const [shouldDisablePillTracking, setShouldDisablePillTracking] = useState(!!initialScrollKey);
 
