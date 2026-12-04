@@ -196,6 +196,7 @@ describe('useHoldRejectActions - report-level reject', () => {
         // Given a DM expense whose hold explanation was already dismissed, by a track-intent user
         jest.mocked(isDM).mockReturnValue(true);
         jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            isSingleExpenseTableView: false,
             iouTransactionID: undefined,
             // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal stub so HOLD onSelected can run
             requestParentReportAction: {reportActionID: 'parent-action-1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU} as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>,

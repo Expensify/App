@@ -45,6 +45,7 @@ jest.mock('@userActions/IOU/RejectMoneyRequest', () => ({dismissRejectUseExplana
 /** Renders the hook for an expense that has a parent IOU action, with a track-intent user stored in Onyx */
 async function renderForTrackIntentUser() {
     jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+        isSingleExpenseTableView: false,
         iouTransactionID: undefined,
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal stub so the hold branch can run
         requestParentReportAction: {reportActionID: 'parent-action-1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU} as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>,
