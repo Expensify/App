@@ -39,6 +39,7 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `έστειλε αυτό το τιμολόγιο στον ${receiver}`,
     },
     common: {
+        dateSegments: {year: 'Έτος', month: 'Μήνας', day: 'Ημέρα'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 ημέρα`,
             other: `${count} ημέρες`,
@@ -593,6 +594,7 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Ποσό',
         submitter: 'Υποβάλλων',
         clearField: (fieldName: string) => `Εκκαθαρίστε το πεδίο ${fieldName}`,
+        showCalendar: 'Εμφάνιση ημερολογίου',
         previousExpense: 'Προηγούμενη δαπάνη',
         nextExpense: 'Επόμενη δαπάνη',
         previousReport: 'Προηγούμενη αναφορά',

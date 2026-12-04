@@ -43,6 +43,7 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
     },
     common: {
+        dateSegments: {year: '年份', month: '月', day: '日'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -591,6 +592,7 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金额',
         submitter: '提交人',
         clearField: (fieldName: string) => `清除${fieldName}`,
+        showCalendar: '显示日历',
         previousExpense: '上一笔费用',
         nextExpense: '下一笔报销',
         previousReport: '上一份报表',

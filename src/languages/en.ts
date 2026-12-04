@@ -472,6 +472,8 @@ const translations = {
         clear: 'Clear',
         // @context Screen reader label of the button that clears a text field. fieldName is the field's label, such as "Date" or "Merchant".
         clearField: (fieldName: string) => `Clear ${fieldName}`,
+        // @context Screen reader label of the button inside a date field that opens and closes the calendar.
+        showCalendar: 'Show calendar',
         type: 'Type',
         reportName: 'Report name',
         action: 'Action',
@@ -640,6 +642,11 @@ const translations = {
         reimbursableTotal: 'Reimbursable total',
         nonReimbursableTotal: 'Non-reimbursable total',
         opensInNewTab: 'Opens in a new tab',
+        dateSegments: {
+            year: 'Year',
+            month: 'Month',
+            day: 'Day',
+        },
         locked: 'Locked',
         month: 'Month',
         week: 'Week',
