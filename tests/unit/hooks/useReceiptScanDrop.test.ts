@@ -57,26 +57,38 @@ describe('useReceiptScanDrop', () => {
         expect(result.current.isDragDisabled).toBe(false);
     });
     it('keeps one and multiple valid receipts ordered on their intended transactions', async () => {
+        // Given no active workspace, so a dropped receipt has no chat to go to yet
         const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:second');
         renderHook(() => useReceiptScanDrop());
         await waitForBatchedUpdatesWithAct();
         const [firstFile, secondFile] = [new File(['first'], 'first.png', {type: 'image/png'}), new File(['second'], 'second.png', {type: 'image/png'})];
         jest.mocked(initMoneyRequest).mockReturnValue(createMock<NonNullable<ReturnType<typeof initMoneyRequest>>>({}));
+
+        // When one receipt is dropped
         await act(async () => {
             await mockOnFilesValidated([firstFile], []);
         });
+
+        // Then the receipt is stored on the optimistic transaction and the user is sent to pick participants
         expect(jest.mocked(setMoneyRequestReceipt)).toHaveBeenLastCalledWith(CONST.IOU.OPTIMISTIC_TRANSACTION_ID, 'blob:first', 'first.png', true, 'image/png');
         expect(jest.mocked(navigateToParticipantPage)).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, CONST.IOU.OPTIMISTIC_TRANSACTION_ID, expect.any(String));
+
+        // Given an active group workspace, so the receipts can go straight to its chat
         jest.clearAllMocks();
         await act(() => Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, 'policy'));
         await act(() => Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}policy`, {id: 'policy', type: CONST.POLICY.TYPE.TEAM}));
         await waitForBatchedUpdatesWithAct();
         jest.mocked(initMoneyRequest).mockReturnValue(createMock<NonNullable<ReturnType<typeof initMoneyRequest>>>({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID}));
         jest.mocked(buildOptimisticTransactionAndCreateDraft).mockReturnValue(createMock<ReturnType<typeof buildOptimisticTransactionAndCreateDraft>>({transactionID: 'later'}));
+
+        // When two receipts are dropped at once
         await act(async () => {
             await mockOnFilesValidated([firstFile, secondFile], []);
         });
         await waitForBatchedUpdatesWithAct();
+
+        // Then each receipt lands on its own transaction in drop order, only the second one gets a new draft, both get the
+        // workspace's participants, and the confirmation page opens once instead of the participant page
         expect(createObjectURLSpy.mock.calls.slice(-2).map(([file]) => file)).toEqual([firstFile, secondFile]);
         expect(jest.mocked(setMoneyRequestReceipt).mock.calls.map(([transactionID]) => transactionID)).toEqual([CONST.IOU.OPTIMISTIC_TRANSACTION_ID, 'later']);
         expect(jest.mocked(buildOptimisticTransactionAndCreateDraft)).toHaveBeenCalledTimes(1);
@@ -84,7 +96,7 @@ describe('useReceiptScanDrop', () => {
         expect(jest.mocked(Navigation.navigate)).toHaveBeenCalledTimes(1);
         expect(jest.mocked(navigateToParticipantPage)).not.toHaveBeenCalled();
     });
-    it('reads the date, drafts and billing state from Onyx when a receipt is dropped', async () => {
+    it('uses the stored date, drafts and billing state when a receipt is dropped', async () => {
         // Given a current date, an existing draft, and a group workspace whose owner is past the billing grace period
         const ownerAccountID = 99;
         const pastGracePeriodEnd = Math.floor(Date.now() / 1000) - CONST.DATE.SECONDS_PER_DAY;
@@ -112,7 +124,7 @@ describe('useReceiptScanDrop', () => {
         expect(jest.mocked(navigateToParticipantPage)).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, CONST.IOU.OPTIMISTIC_TRANSACTION_ID, expect.any(String));
         expect(jest.mocked(Navigation.navigate)).not.toHaveBeenCalled();
     });
-    it('reads the billing state of a workspace owner from Onyx when a receipt is dropped', async () => {
+    it('uses the stored billing state of a workspace owner when a receipt is dropped', async () => {
         // Given a signed-in owner of a group workspace who is past the billing grace period and still owes money
         const ownerAccountID = 99;
         await act(async () => {
