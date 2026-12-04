@@ -203,6 +203,8 @@ function useMarkAsRead({
 
         const subscription = DeviceEventEmitter.addListener(`unreadAction_${reportID}`, () => {
             userActiveSince.current = DateUtils.getDBTime();
+            // A read skipped before the user marked a message unread must not undo that choice
+            readActionSkippedRef.current = false;
         });
         return () => subscription.remove();
     }, [reportID, isAnonymousUser]);

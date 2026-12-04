@@ -634,6 +634,32 @@ describe('useMarkAsRead', () => {
         expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
     });
 
+    it('does not complete a skipped read when the user marked a message unread before the last newer page loads', () => {
+        // Given a read skipped while newer pages were on the server, with the user at the loaded bottom
+        const {result, rerender} = renderHook(
+            (props: {hasNewerActions: boolean}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: REPORT as OnyxEntry<OnyxTypes.Report>,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [],
+                    isScrolledToEnd: true,
+                    hasNewerActions: props.hasNewerActions,
+                }),
+            {initialProps: {hasNewerActions: true}},
+        );
+
+        // When the user marks a message as unread, and only then the last newer page loads and the list shows the divider
+        act(() => {
+            DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`, '2023-01-01 10:30:00.000');
+        });
+        rerender({hasNewerActions: false});
+        act(() => result.current.completeSkippedMarkAsRead());
+
+        // Then the chat stays unread, because the skipped read would overwrite the user's own unread choice
+        expect(readNewestAction).not.toHaveBeenCalled();
+    });
+
     it('does not complete a skipped read when the last newer page loads while the user reads above the bottom', () => {
         // Given a read skipped while newer pages were on the server, and the user has scrolled up away from the bottom
         const {rerender} = renderHook(
