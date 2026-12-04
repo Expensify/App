@@ -168,9 +168,8 @@ function ScreenWrapperContainer({
 
     const testToolsTapResponder = useTestToolsTapResponder();
 
-    // A screen that is not focused cannot be seen in most cases (a hidden bottom tab, a screen under another page), and following the keyboard there
-    // would lay it out again on every frame of the keyboard's movement. One that loses focus while the keyboard is open or moving keeps following
-    // it until it has closed, so it does not keep the padding it had at that moment and show it when it is focused again.
+    // Only the focused screen follows the keyboard, so hidden screens are not laid out again on every frame while the keyboard moves.
+    // A screen that loses focus while the keyboard is open keeps following it until the keyboard closes.
     const isFollowingKeyboardAfterBlur = useFollowKeyboardAfterBlur(isFocused);
 
     const [keyboardDismissPanResponder] = useState(
