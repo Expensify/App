@@ -177,7 +177,10 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         const serverRejection = 'New expenses cannot be added to this report.';
 
         // Given: A scanned expense rejected by the server, carrying both the server string error and a ReceiptError with that message
-        await renderTransactionItem(buildTransactionWithReceiptAndServerError(serverRejection, serverRejection));
+        const transaction = buildTransactionWithReceiptAndServerError(serverRejection, serverRejection);
+
+        // When: The report transaction row renders the failed expense
+        await renderTransactionItem(transaction);
 
         // Then: Only the dismissible error row shows the message, and TransactionItemRowRBR does not duplicate it
         expect(screen.getAllByText(serverRejection)).toHaveLength(1);
@@ -189,7 +192,10 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         const laterError = 'Unable to find that request';
 
         // Given: A failed scanned expense followed by a failed edit that added a newer string error
-        await renderTransactionItem(buildTransactionWithReceiptAndServerError(serverRejection, serverRejection, laterError));
+        const transaction = buildTransactionWithReceiptAndServerError(serverRejection, serverRejection, laterError);
+
+        // When: The report transaction row renders the transaction errors
+        await renderTransactionItem(transaction);
 
         // Then: Only the latest message error shows in ErrorMessageRow, and ReceiptError does not re-surface the older rejection in TransactionItemRowRBR
         expect(screen.getByText(laterError)).toBeOnTheScreen();
@@ -201,7 +207,10 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         const serverRejection = 'New expenses cannot be added to this report.';
 
         // Given: A transaction with a string error and an ordinary ReceiptError without a server message
-        await renderTransactionItem(buildTransactionWithReceiptAndServerError(serverRejection));
+        const transaction = buildTransactionWithReceiptAndServerError(serverRejection);
+
+        // When: The report transaction row renders both the message error and the receipt error
+        await renderTransactionItem(transaction);
 
         // Then: Both the message error row and the row's receipt failure indicator are shown
         expect(screen.getAllByText(serverRejection)).toHaveLength(1);
