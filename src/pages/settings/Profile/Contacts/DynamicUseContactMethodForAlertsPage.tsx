@@ -2,7 +2,9 @@
  * Asks for the magic code sent to the default contact method before another contact method starts getting action-required alerts.
  */
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
+import {useLockedAccountState} from '@components/LockedAccountModalProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
@@ -41,6 +43,8 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path);
     const defaultContactMethod = getContactMethod(primaryLogin, defaultEmail);
     const {isBetaEnabled} = usePermissions();
+    const {isActingAsDelegate} = useDelegateNoAccessState();
+    const {isAccountLocked} = useLockedAccountState();
 
     const loginData = loginList?.[contactMethod];
     const alertLoginError = getLatestErrorField(loginData, 'alertLogin');
@@ -64,7 +68,9 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
         return <FullscreenLoadingIndicator onGoBack={() => Navigation.goBack(listPath)} />;
     }
 
-    if (!isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS) || !loginData?.validatedDate) {
+    // Opening the form sends a magic code to the owner's default contact method, which a copilot or a locked account can't use
+    const canUseForAlerts = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS) && !isActingAsDelegate && !isAccountLocked && !!loginData?.validatedDate;
+    if (!canUseForAlerts) {
         return (
             <ScreenWrapper testID="DynamicUseContactMethodForAlertsPage">
                 <FullPageNotFoundView
