@@ -69,6 +69,23 @@ function buildTransactionWithRejectError(): Transaction {
     return buildTransaction({errorFields: {reject: {[ERROR_TIMESTAMP]: SERVER_REJECT_MESSAGE}}});
 }
 
+function buildTransactionWithReceiptAndServerError(serverRejection: string, receiptMessage?: string): Transaction {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx.merge combines server string errors and client ReceiptError entries on the same errors map at runtime.
+    const mixedErrors = {
+        [ERROR_TIMESTAMP]: serverRejection,
+        [RECEIPT_ERROR_TIMESTAMP]: {
+            error: CONST.IOU.RECEIPT_ERROR,
+            source: 'https://expensify.com/receipt.jpg',
+            filename: 'receipt.jpg',
+            action: CONST.IOU.ACTION_PARAMS.MONEY_REQUEST,
+            retryParams: '{}',
+            ...(receiptMessage !== undefined ? {message: receiptMessage} : {}),
+        },
+    } as unknown as Transaction['errors'];
+
+    return buildTransaction({errors: mixedErrors});
+}
+
 describe('MoneyRequestReportTransactionItem - reject errors', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -158,21 +175,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         const serverRejection = 'New expenses cannot be added to this report.';
 
         // Given: A scanned expense rejected by the server, carrying both the server string error and a ReceiptError with that message
-        await renderTransactionItem(
-            buildTransaction({
-                errors: {
-                    [ERROR_TIMESTAMP]: serverRejection,
-                    [RECEIPT_ERROR_TIMESTAMP]: {
-                        error: CONST.IOU.RECEIPT_ERROR,
-                        source: 'https://expensify.com/receipt.jpg',
-                        filename: 'receipt.jpg',
-                        action: CONST.IOU.ACTION_PARAMS.MONEY_REQUEST,
-                        retryParams: '{}',
-                        message: serverRejection,
-                    },
-                },
-            }),
-        );
+        await renderTransactionItem(buildTransactionWithReceiptAndServerError(serverRejection, serverRejection));
 
         // Then: Only the dismissible error row shows the message, and TransactionItemRowRBR does not duplicate it
         expect(screen.getAllByText(serverRejection)).toHaveLength(1);
@@ -183,20 +186,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         const serverRejection = 'New expenses cannot be added to this report.';
 
         // Given: A transaction with a string error and an ordinary ReceiptError without a server message
-        await renderTransactionItem(
-            buildTransaction({
-                errors: {
-                    [ERROR_TIMESTAMP]: serverRejection,
-                    [RECEIPT_ERROR_TIMESTAMP]: {
-                        error: CONST.IOU.RECEIPT_ERROR,
-                        source: 'https://expensify.com/receipt.jpg',
-                        filename: 'receipt.jpg',
-                        action: CONST.IOU.ACTION_PARAMS.MONEY_REQUEST,
-                        retryParams: '{}',
-                    },
-                },
-            }),
-        );
+        await renderTransactionItem(buildTransactionWithReceiptAndServerError(serverRejection));
 
         // Then: Both the message error row and the row's receipt failure indicator are shown
         expect(screen.getAllByText(serverRejection)).toHaveLength(1);
