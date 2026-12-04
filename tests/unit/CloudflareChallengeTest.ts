@@ -1,87 +1,54 @@
-import {
-    getRequestCredentials,
-    rejectCloudflareChallenge,
-    requestCloudflareChallengeResolution,
-    resolveCloudflareChallenge,
-    setIsChallengeModalMounted,
-} from '@libs/actions/CloudflareChallenge';
+import {cloudflareChallengeModalRef, getRequestCredentials, requestCloudflareChallengeResolution} from '@libs/actions/CloudflareChallenge';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {runSessionCleanupCallbacks} from '@libs/SessionCleanup';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 
-import Onyx from 'react-native-onyx';
-
-import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
-
-const mockGetPlatform = jest.fn<string, []>(() => CONST.PLATFORM.WEB);
-
-jest.mock('@libs/getPlatform', () => ({
-    __esModule: true,
-    default: () => mockGetPlatform(),
-}));
-
-beforeAll(() => {
-    Onyx.init({
-        keys: ONYXKEYS,
-    });
+let completeChallenge: (isSolved: boolean) => void;
+const show = jest.fn(() => {
+    const {promise, resolve} = Promise.withResolvers<boolean>();
+    completeChallenge = resolve;
+    return promise;
 });
 
-beforeEach(async () => {
-    mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
-    setIsChallengeModalMounted(true);
+beforeEach(() => {
     runSessionCleanupCallbacks();
-    await waitForBatchedUpdates();
+    show.mockClear();
+    cloudflareChallengeModalRef.current = {show, dismiss: () => completeChallenge(false)};
 });
 
-afterEach(async () => {
+afterEach(() => {
+    cloudflareChallengeModalRef.current = null;
     runSessionCleanupCallbacks();
-    setIsChallengeModalMounted(false);
-    await waitForBatchedUpdates();
 });
 
 describe('CloudflareChallenge', () => {
-    it('opens the modal, shares one promise across waiting requests, and enables include credentials only for BeginSignIn', async () => {
-        // Given a web session with the challenge modal mounted and no prior clearance
+    it('opens one modal for concurrent requests and enables credentials only for BeginSignIn', async () => {
+        // Given no prior clearance
         expect(getRequestCredentials(READ_COMMANDS.BEGIN_SIGNIN)).toBe('omit');
-        expect(getRequestCredentials(WRITE_COMMANDS.ADD_COMMENT)).toBe('omit');
 
-        // When two requests wait on the Cloudflare challenge concurrently and the user completes it
+        // When two requests are challenged and the user completes the modal
         const firstRequest = requestCloudflareChallengeResolution();
         const secondRequest = requestCloudflareChallengeResolution();
-        await waitForBatchedUpdates();
-
-        const isModalOpen = await Onyx.get(ONYXKEYS.RAM_ONLY_IS_CLOUDFLARE_CHALLENGE_MODAL_OPEN);
-        expect(isModalOpen).toBe(true);
-
-        resolveCloudflareChallenge();
+        completeChallenge(true);
         await Promise.all([firstRequest, secondRequest]);
 
-        // Then only BeginSignIn uses include credentials so other commands do not send cookies
+        // Then both requests share one modal, and only BeginSignIn can send the clearance cookie
+        expect(show).toHaveBeenCalledTimes(1);
+        expect(secondRequest).toBe(firstRequest);
         expect(getRequestCredentials(READ_COMMANDS.BEGIN_SIGNIN)).toBe('include');
         expect(getRequestCredentials(WRITE_COMMANDS.ADD_COMMENT)).toBe('omit');
     });
 
-    it('rejects immediately on native platforms', async () => {
-        // Given a native platform where the Turnstile browser widget cannot run
-        mockGetPlatform.mockReturnValue(CONST.PLATFORM.IOS);
+    it('rejects immediately when the modal is unavailable', async () => {
+        // Given that there is no modal to show, as on native or before the browser modal mounts
+        cloudflareChallengeModalRef.current = null;
 
         // When a request asks for challenge resolution
-        // Then it rejects with the standard service interrupted error
-        await expect(requestCloudflareChallengeResolution()).rejects.toMatchObject({
-            message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED,
-            status: CONST.HTTP_STATUS.FORBIDDEN.toString(),
-        });
-    });
+        const request = requestCloudflareChallengeResolution();
 
-    it('rejects immediately when the modal is not mounted', async () => {
-        // Given the challenge modal has not mounted yet
-        setIsChallengeModalMounted(false);
-
-        // When a request asks for challenge resolution
-        // Then it rejects instead of waiting forever
-        await expect(requestCloudflareChallengeResolution()).rejects.toMatchObject({
+        // Then it fails rather than waiting for the modal
+        await expect(request).rejects.toMatchObject({
             message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED,
             status: CONST.HTTP_STATUS.FORBIDDEN.toString(),
         });
@@ -89,36 +56,42 @@ describe('CloudflareChallenge', () => {
 
     it('rejects pending requests when the challenge is dismissed', async () => {
         // Given a pending Cloudflare challenge
-        const pendingChallenge = requestCloudflareChallengeResolution();
+        const request = requestCloudflareChallengeResolution();
 
         // When the user closes the modal
-        rejectCloudflareChallenge();
+        completeChallenge(false);
 
-        // Then the waiting request rejects and credentials stay omitted
-        await expect(pendingChallenge).rejects.toMatchObject({
-            message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED,
-            status: CONST.HTTP_STATUS.FORBIDDEN.toString(),
-        });
+        // Then the waiting request fails and credentials stay omitted
+        await expect(request).rejects.toMatchObject({message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED});
         expect(getRequestCredentials(READ_COMMANDS.BEGIN_SIGNIN)).toBe('omit');
     });
 
-    it('resets clearance state and rejects pending challenges on sign-out', async () => {
-        // Given a session that previously cleared a challenge and has a new pending challenge
-        const firstChallenge = requestCloudflareChallengeResolution();
-        resolveCloudflareChallenge();
-        await firstChallenge;
+    it('resets clearance and dismisses any pending challenge on sign-out', async () => {
+        // Given a session that previously cleared a challenge and has a new one pending
+        const firstRequest = requestCloudflareChallengeResolution();
+        completeChallenge(true);
+        await firstRequest;
         expect(getRequestCredentials(READ_COMMANDS.BEGIN_SIGNIN)).toBe('include');
+        const request = requestCloudflareChallengeResolution();
 
-        const pendingChallenge = requestCloudflareChallengeResolution();
-
-        // When session cleanup runs on sign-out
+        // When the user signs out
         runSessionCleanupCallbacks();
 
-        // Then the pending challenge rejects and BeginSignIn returns to omit credentials
-        await expect(pendingChallenge).rejects.toMatchObject({
-            message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED,
-            status: CONST.HTTP_STATUS.FORBIDDEN.toString(),
-        });
+        // Then the pending request fails and the next session starts without clearance
+        await expect(request).rejects.toMatchObject({message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED});
+        expect(getRequestCredentials(READ_COMMANDS.BEGIN_SIGNIN)).toBe('omit');
+    });
+
+    it('ignores a success result that has not been handled when the user signs out', async () => {
+        // Given a challenge that has just been solved
+        const request = requestCloudflareChallengeResolution();
+        completeChallenge(true);
+
+        // When the user signs out before the request observes the modal result
+        runSessionCleanupCallbacks();
+
+        // Then the previous session's success cannot restore clearance
+        await expect(request).rejects.toMatchObject({message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED});
         expect(getRequestCredentials(READ_COMMANDS.BEGIN_SIGNIN)).toBe('omit');
     });
 });
