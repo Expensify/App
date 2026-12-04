@@ -16,8 +16,8 @@ import type NativeTabBarOptionsParams from './types';
 /** Material's bar sits above the system gesture inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.androidNativeTabBarFloatingButtonsBottom + bottomInset;
 
-/** Material's bar always runs along the bottom, so it ends where the floating buttons start. */
-const getTabBarTop = (bottomInset: number) => getFloatingButtonsBottom(bottomInset);
+/** Material's bar always runs along the bottom, as a row of its own height above the system gesture inset. */
+const getTabBarTop = (bottomInset: number) => variables.androidNativeTabBarHeight + bottomInset;
 
 /**
  * Material draws each icon in its icon slot, with a label of its own. The status dot is drawn into the icon rather than

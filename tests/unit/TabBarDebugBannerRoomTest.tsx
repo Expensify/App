@@ -1,6 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
 import useTabBarCoveredHeight from '@components/Navigation/TabBarBottomContent/useTabBarCoveredHeight/index.ios';
+import useAndroidTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps/index.android';
 import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/useTabRootScrollProps/index.ios';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
@@ -9,7 +10,8 @@ import TabBarDebugBannerHeightContext from '@libs/Navigation/AppNavigator/Naviga
 
 import variables from '@styles/variables';
 
-import type {ReactNode} from 'react';
+import type {ReactElement, ReactNode} from 'react';
+import type {ViewStyle} from 'react-native';
 
 import React from 'react';
 
@@ -76,5 +78,26 @@ describe('room for the iOS debug mode banner', () => {
 
         // Then the list relies on UIKit's inset alone, as before the banner was laid over the screen
         expect(jest.mocked(useBottomSafeSafeAreaPaddingStyle)).toHaveBeenLastCalledWith(expect.objectContaining({additionalPaddingBottom: 0}));
+    });
+});
+
+describe('room for the Android debug mode banner', () => {
+    function getSpacerHeight(debugBannerHeight: number) {
+        const {result} = renderHook(() => useAndroidTabRootScreenWrapperProps(), {wrapper: wrapWithDebugBanner(debugBannerHeight)});
+        return (result.current.bottomContent as ReactElement<{style: ViewStyle}>).props.style.height;
+    }
+
+    it('reserves the banner laid over a tab root screen along with the row of the bar', () => {
+        // Given the debug mode banner laid over the screen above Material's bar
+        // When a tab root screen asks for the room it keeps under its content
+        // Then the room covers the banner too, so the banner hides none of the content and the tab host keeps its size
+        expect(getSpacerHeight(DEBUG_BANNER_HEIGHT)).toBe(variables.androidNativeTabBarHeight + DEBUG_BANNER_HEIGHT);
+    });
+
+    it('reserves only the row of the bar while there is no banner', () => {
+        // Given debug mode off, so the banner reports no height
+        // When a tab root screen asks for the room it keeps under its content
+        // Then it keeps only the row of the bar
+        expect(getSpacerHeight(0)).toBe(variables.androidNativeTabBarHeight);
     });
 });
