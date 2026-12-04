@@ -1,6 +1,7 @@
 import {waitFor} from '@testing-library/react-native';
 
 import {initReconnect} from '@libs/actions/Reconnect';
+import {signOut} from '@libs/actions/Session';
 import {READ_COMMANDS, WRITE_COMMANDS, AUTHENTICATION_COMMAND} from '@libs/API/types';
 import type {ApiRequestCommandParameters} from '@libs/API/types';
 
@@ -965,6 +966,18 @@ describe('APITests', () => {
                 });
                 expect(supportalModalSet).toBe(true);
             });
+    });
+
+    test('signOut sends LogOut to the server it is given instead of the active one', async () => {
+        // Given production is the active server
+        await Onyx.set(ONYXKEYS.ACTIVE_SERVER, CONST.SERVER.PRODUCTION);
+        await waitForBatchedUpdates();
+
+        // When signing out of staging
+        await signOut({authToken: 'token'}, CONST.SERVER.STAGING);
+
+        // Then LogOut goes to staging
+        expect(global.fetch).toHaveBeenCalledWith('https://staging.expensify.com/api/LogOut?', expect.anything());
     });
 });
 

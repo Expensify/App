@@ -1,3 +1,5 @@
+import type {Server} from '@libs/ApiUtils';
+
 import type {OnyxCollectionKey} from '@src/ONYXKEYS';
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -85,6 +87,9 @@ type RequestDataBase<TKey extends OnyxKey> = {
 
     /** Command name for logging purposes */
     commandName?: string;
+
+    /** Server to send the request to. Without it, the request goes to the server that is active when it is sent, not when it is created */
+    server?: Server;
 
     /** Additional parameters that can be sent with the request */
     data?: Record<string, unknown>;

@@ -18,9 +18,11 @@ import Navigation from '@libs/Navigation/Navigation';
 import {setActiveServer} from '@userActions/User';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 type ServerListItem = ListItem & {keyForList: Server};
 
@@ -53,8 +55,10 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
 
     const goBack = () => Navigation.goBack(backToRoute, {compareParams: false});
 
-    const saveAndGoBack = () => {
-        setActiveServer(selectedServer);
+    const saveAndGoBack = async () => {
+        // The session is only needed on Save, so read it once here instead of subscribing to every session update
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        setActiveServer(selectedServer, activeServer, session);
         goBack();
     };
 

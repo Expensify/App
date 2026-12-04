@@ -25,6 +25,8 @@ import type {
 } from '@libs/API/parameters';
 import type LockAccountParams from '@libs/API/parameters/LockAccountParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {doServersShareDatabase} from '@libs/ApiUtils';
+import type {Server} from '@libs/ApiUtils';
 import {openClassicSignOutAfter} from '@libs/ClassicSignIn';
 import DateUtils from '@libs/DateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
@@ -75,7 +77,7 @@ import applyOnyxUpdatesReliably from './applyOnyxUpdatesReliably';
 import {getDeviceInfoWithID} from './Device';
 import {openOldDotLink} from './Link';
 import {showReportActionNotification} from './Report';
-import {isAnonymousUser, resendValidateCode as sessionResendValidateCode} from './Session';
+import {isAnonymousUser, resendValidateCode as sessionResendValidateCode, signOutForServerSwitch} from './Session';
 import redirectToSignIn from './SignInRedirect';
 
 function getExpensifyLoginKey(contactMethod: string) {
@@ -1035,11 +1037,27 @@ function updateChatPriorityMode(mode: ValueOf<typeof CONST.PRIORITY_MODE>, autom
     }
 }
 
-function setActiveServer(server: ValueOf<typeof CONST.SERVER>) {
+function storeActiveServer(server: Server) {
     if (CONFIG.IS_HYBRID_APP) {
         HybridAppModule.shouldUseStaging(server === CONST.SERVER.STAGING);
     }
     Onyx.set(ONYXKEYS.ACTIVE_SERVER, server);
+}
+
+/**
+ * Switches the server the app sends requests to, and signs the user out when the new server doesn't share the current
+ * one's database.
+ */
+function setActiveServer(server: Server, currentServer: Server, session: OnyxEntry<Session>) {
+    if (doServersShareDatabase(currentServer, server)) {
+        storeActiveServer(server);
+        return;
+    }
+
+    // The server is stored after LogOut answers, so a cancelled SAML sign-out keeps the old one
+    signOutForServerSwitch(session, currentServer, () => storeActiveServer(server)).catch((error: unknown) => {
+        Log.warn('[setActiveServer] The server switch did not finish', {error});
+    });
 }
 
 function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<Platform, true>>) {
