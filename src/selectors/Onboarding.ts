@@ -85,6 +85,22 @@ function guidedSetupAndTourStatusSelector(onboarding: OnyxValue<typeof ONYXKEYS.
 }
 
 /**
+ * Same as guidedSetupAndTourStatusSelector, plus the stored hasCompletedGuidedSetupFlow as-is (`undefined` when the NVP
+ * has no flag). Pass the stored flag to openReport, so its own fallback still applies when the flag is missing instead of
+ * the `true` that hasCompletedGuidedSetupFlowSelector answers for a missing flag, which would skip the guided setup.
+ */
+function guidedSetupAndTourStatusWithStoredFlagSelector(onboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>): {
+    isSelfTourViewed: boolean;
+    hasCompletedGuidedSetupFlow: boolean;
+    storedHasCompletedGuidedSetupFlow: boolean | undefined;
+} {
+    return {
+        ...guidedSetupAndTourStatusSelector(onboarding),
+        storedHasCompletedGuidedSetupFlow: onboarding?.hasCompletedGuidedSetupFlow,
+    };
+}
+
+/**
  * Selector to check if the user selected a track-intent onboarding choice
  */
 function isTrackIntentUserSelector(introSelected: OnyxValue<typeof ONYXKEYS.NVP_INTRO_SELECTED>): boolean {
@@ -104,6 +120,7 @@ export {
     hasSeenTourSelector,
     wasInvitedToNewDotSelector,
     guidedSetupAndTourStatusSelector,
+    guidedSetupAndTourStatusWithStoredFlagSelector,
     isTrackIntentUserSelector,
     isLookingAroundUserSelector,
 };

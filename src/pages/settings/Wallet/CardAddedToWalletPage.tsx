@@ -1,6 +1,6 @@
 import ConfirmationPage from '@components/ConfirmationPage';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
@@ -46,7 +46,7 @@ function CardAddedToWalletPage({
             enableEdgeToEdgeBottomSafeAreaPadding
             testID={'CardAddedToWalletPage'}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('cardPage.cardAddedToWalletPage.title')}
                 onBackButtonPress={goToCardDetails}
             />
