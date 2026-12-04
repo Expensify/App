@@ -33,16 +33,13 @@ const DECLARED_NAME_KEYS = new Map([
     ['RestElement', 'argument'],
 ]);
 
-function getLineStart(source: string, line: number): number {
-    let lineStart = 0;
-    for (let currentLine = 1; currentLine < line; currentLine++) {
-        const nextNewline = source.indexOf('\n', lineStart);
-        if (nextNewline < 0) {
-            return -1;
-        }
-        lineStart = nextNewline + 1;
+/** Offset where each line starts, so each finding doesn't scan the file again from the top. */
+function getLineStarts(source: string): number[] {
+    const lineStarts = [0];
+    for (let newline = source.indexOf('\n'); newline >= 0; newline = source.indexOf('\n', newline + 1)) {
+        lineStarts.push(newline + 1);
     }
-    return lineStart;
+    return lineStarts;
 }
 
 function findASTPathAtOffset(root: ASTNode, offset: number): ASTNode[] | null {
@@ -160,6 +157,7 @@ function stratifyMessages(messages: LintMessage[], source: string | null): LintM
     const text = source ?? '';
     const hasNoDeprecatedMessages = messages.some((message) => message.ruleID === NO_DEPRECATED_RULE_ID);
     const ast = text && hasNoDeprecatedMessages ? parseSourceOrNull(text) : null;
+    const lineStarts = ast ? getLineStarts(text) : [];
     let possiblyDeprecatedNames: Set<string> | undefined;
     const loadPossiblyDeprecatedNames = () => {
         possiblyDeprecatedNames ??= ast ? getPossiblyDeprecatedNames(ast, text) : new Set<string>();
@@ -170,7 +168,7 @@ function stratifyMessages(messages: LintMessage[], source: string | null): LintM
         if (message.ruleID !== NO_DEPRECATED_RULE_ID) {
             return [message];
         }
-        const lineStart = getLineStart(text, message.line);
+        const lineStart = message.line > 1 ? (lineStarts.at(message.line - 1) ?? -1) : 0;
         const offset = lineStart < 0 ? -1 : lineStart + message.column - 1;
         const path = ast ? findASTPathAtOffset(ast, offset) : null;
         // CLI columns count UTF-8 bytes and editor columns count UTF-16 units, so after non-ASCII text the offset can
