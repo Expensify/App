@@ -2,6 +2,8 @@ import {renderHook} from '@testing-library/react-native';
 
 import useOnboardingFlowRouter from '@hooks/useOnboardingFlow';
 
+import {resetAppDataSync, trustCachedAppData} from '@userActions/Welcome/AppDataSync';
+
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -109,6 +111,9 @@ describe('useOnboardingFlowRouter', () => {
         mockActiveRoute = '';
         mockFocusedRootRouteName = NAVIGATORS.REPORTS_SPLIT_NAVIGATOR;
         mockWasCompletedByThisClient = false;
+        // These tests are about fresh app data, so the separate wait for an invite-revealing OpenApp is already settled
+        resetAppDataSync();
+        trustCachedAppData();
     });
 
     it('does not start onboarding from cached data before this page load has received app data', async () => {

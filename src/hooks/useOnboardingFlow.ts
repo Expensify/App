@@ -12,6 +12,7 @@ import {hasSecureLinkKey} from '@libs/Url';
 
 import {setDisableDismissOnEscape} from '@userActions/Modal';
 import {completeHybridAppOnboarding} from '@userActions/Welcome';
+import {canDecideOnboarding, subscribeToAppData} from '@userActions/Welcome/AppDataSync';
 import {buildOnboardingFlowParams, startOnboardingFlow, wasOnboardingCompletedByThisClient} from '@userActions/Welcome/OnboardingFlow';
 
 import CONFIG from '@src/CONFIG';
@@ -20,9 +21,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import {isSingleNewDotEntrySelector} from '@selectors/HybridApp';
-import {hasCompletedGuidedSetupFlowSelector, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
+import {hasCompletedGuidedSetupFlowSelector, isExemptFromOnboarding, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
 import {emailSelector} from '@selectors/Session';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useSyncExternalStore} from 'react';
 
 import {useIsAppLoadPending} from './useInFlightRequests';
 import useOnyx from './useOnyx';
@@ -71,6 +72,9 @@ function useOnboardingFlowRouter() {
     const [isSingleNewDotEntry] = useOnyx(ONYXKEYS.HYBRID_APP, {selector: isSingleNewDotEntrySelector});
 
     const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboardingValues);
+
+    // A reopened app has isLoadingApp cached as false, so wait until onboarding can be decided
+    const isReadyToDecide = useSyncExternalStore(subscribeToAppData, canDecideOnboarding, canDecideOnboarding);
 
     useEffect(() => {
         if (isAppLoadPending) {
@@ -144,9 +148,7 @@ function useOnboardingFlowRouter() {
                     }
                 }
 
-                const isMigratedUser = hasBeenAddedToNudgeMigration ?? false;
-                const isInvitedOrGroupMember = (hasNonPersonalPolicy || wasInvitedToNewDot) ?? false;
-                if (isMigratedUser || isInvitedOrGroupMember || shouldSuppressPromotionalUI) {
+                if (isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDot, hasBeenAddedToNudgeMigration) || shouldSuppressPromotionalUI) {
                     openPendingNativeShareOnceLoaded();
                     return;
                 }
@@ -155,6 +157,11 @@ function useOnboardingFlowRouter() {
                 // Gate only the auto-entry into onboarding here so unrelated behaviour (e.g. hybrid-app transitions above) is unaffected.
                 if (CONFIG.SKIP_ONBOARDING) {
                     openPendingNativeShareOnceLoaded();
+                    return;
+                }
+
+                // Until the server confirms whether this user was invited, onboarding may or may not come, so a pending native share waits too
+                if (isOnboardingCompleted === false && !isReadyToDecide) {
                     return;
                 }
 
@@ -194,6 +201,7 @@ function useOnboardingFlowRouter() {
         };
     }, [
         isLoadingApp,
+        isReadyToDecide,
         hasFreshAppData,
         isOnboardingNavigatorFocused,
         hasLoadedApp,
