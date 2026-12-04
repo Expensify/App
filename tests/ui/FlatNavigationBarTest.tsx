@@ -5,6 +5,7 @@ import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersona
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import FlatNavigationBar from '@components/Navigation/FlatNavigationBar';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
+import type {PeekSurfaceContextValue} from '@components/Navigation/PeekSurfaceContext';
 import {FLAT_NAVIGATION_BAR_COLLAPSED_WIDTH} from '@components/Navigation/SearchSidebarCollapseStore';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -33,14 +34,12 @@ const NO_INDICATOR: IndicatorStatusMock = {status: undefined, indicatorColor: un
 const REVIEW_REQUIRED: IndicatorStatusMock = {status: 'review-required', indicatorColor: 'red'};
 
 const mockNavigateToInbox = jest.fn();
-const mockNavigateToSearch = jest.fn();
 const mockNavigateToInsights = jest.fn();
 const mockNavigateToWorkspaces = jest.fn();
 let mockInboxIndicator = NO_INDICATOR;
 let mockWorkspacesIndicator = NO_INDICATOR;
 
 jest.mock('@components/Navigation/NavigationTabBar/useWideInboxNavigation', () => () => mockNavigateToInbox);
-jest.mock('@components/Navigation/NavigationTabBar/useSearchTabNavigation', () => () => mockNavigateToSearch);
 jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => () => mockNavigateToInsights);
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateToWorkspaces);
 jest.mock('@hooks/useInboxTabIndicatorStatus', () => () => mockInboxIndicator);
@@ -63,6 +62,23 @@ jest.mock('@components/Navigation/FlatNavigationBar/FlatNavCreateButton', () => 
     mockCreateButtonProps = props;
     return null;
 });
+let mockPeekSurface: PeekSurfaceContextValue | undefined;
+type MockSpendSectionsProps = {
+    isSearchSelected: boolean;
+    isVisuallyCollapsed: boolean;
+};
+let mockSpendSectionsProps: MockSpendSectionsProps | undefined;
+// The section rows are tested in FlatNavSpendSectionsTest. The mock keeps their props and the peek hold a saved search menu uses.
+jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSpendSections', () => (props: MockSpendSectionsProps) => {
+    // The factory is hoisted above the imports, so it loads what it needs itself.
+    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+    const {useContext} = require('react');
+    const PeekSurfaceContext = require('@components/Navigation/PeekSurfaceContext').default;
+    mockPeekSurface = useContext(PeekSurfaceContext);
+    /* eslint-enable */
+    mockSpendSectionsProps = props;
+    return null;
+});
 let mockIsElementHovered = false;
 let mockIsFocusMovingInside = false;
 let mockHasKeyboardFocusInside = false;
@@ -83,6 +99,7 @@ jest.mock('@libs/isHTMLElement', () => ({
 type MockSupportalItemProps = {
     isCollapsed?: boolean;
     isSupportAgent?: boolean;
+    isRowVisible?: boolean;
     isSwitcherVisible?: boolean;
     showSwitcher?: () => void;
     hideSwitcher?: () => void;
@@ -100,19 +117,28 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 let mockOuterHoverOut: (() => void) | undefined;
 let mockInnerHoverIn: (() => void) | undefined;
-jest.mock(
-    '@components/Hoverable',
-    () =>
-        ({children, onHoverIn, onHoverOut}: {children: React.ReactNode | ((isHovered: boolean) => React.ReactNode); onHoverIn?: () => void; onHoverOut?: () => void}) => {
-            if (onHoverOut) {
-                mockOuterHoverOut = onHoverOut;
-            }
-            if (onHoverIn) {
-                mockInnerHoverIn = onHoverIn;
-            }
-            return typeof children === 'function' ? children(false) : children;
-        },
-);
+// Only the Account area reads its hover through a render function, so this flag drives just that area.
+let mockIsAccountAreaHovered = false;
+let mockIsAccountAreaHoverNative: boolean | undefined;
+type MockHoverableProps = {
+    children: React.ReactNode | ((isHovered: boolean) => React.ReactNode);
+    onHoverIn?: () => void;
+    onHoverOut?: () => void;
+    shouldUseNativeHoverEvents?: boolean;
+};
+jest.mock('@components/Hoverable', () => ({children, onHoverIn, onHoverOut, shouldUseNativeHoverEvents}: MockHoverableProps) => {
+    if (onHoverOut) {
+        mockOuterHoverOut = onHoverOut;
+    }
+    if (onHoverIn) {
+        mockInnerHoverIn = onHoverIn;
+    }
+    if (typeof children !== 'function') {
+        return children;
+    }
+    mockIsAccountAreaHoverNative = shouldUseNativeHoverEvents;
+    return children(mockIsAccountAreaHovered);
+});
 jest.mock('@libs/actions/Session', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Session'),
     signOutAndRedirectToSignIn: jest.fn(),
@@ -141,6 +167,11 @@ function getRow(name: string | RegExp) {
     return screen.getByRole(CONST.ROLE.TAB, {name});
 }
 
+function getBarWidth() {
+    const style: unknown = screen.getByTestId('FlatNavigationBar').props.style;
+    return isStyleProp(style) ? StyleSheet.flatten(style)?.width : undefined;
+}
+
 describe('FlatNavigationBar', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -150,11 +181,15 @@ describe('FlatNavigationBar', () => {
         jest.clearAllMocks();
         mockCreateButtonProps = undefined;
         mockSupportalItemProps = undefined;
+        mockPeekSurface = undefined;
+        mockSpendSectionsProps = undefined;
         mockIsElementHovered = false;
         mockIsFocusMovingInside = false;
         mockHasKeyboardFocusInside = false;
         mockOuterHoverOut = undefined;
         mockInnerHoverIn = undefined;
+        mockIsAccountAreaHovered = false;
+        mockIsAccountAreaHoverNative = undefined;
         mockInboxIndicator = NO_INDICATOR;
         mockWorkspacesIndicator = NO_INDICATOR;
         setIsSearchTabHovered(false);
@@ -172,15 +207,13 @@ describe('FlatNavigationBar', () => {
         renderBar(NAVIGATION_TABS.HOME);
         await waitForBatchedUpdatesWithAct();
 
-        // When every row other than Home is pressed
+        // When every row other than Home and the Spend sections is pressed
         fireEvent.press(getRow('Inbox'));
-        fireEvent.press(getRow('Spend'));
         fireEvent.press(getRow('Insights'));
         fireEvent.press(getRow('Workspaces'));
 
         // Then each row reuses its tab's navigation, so the bar navigates exactly as the icon bar does today
         expect(mockNavigateToInbox).toHaveBeenCalledTimes(1);
-        expect(mockNavigateToSearch).toHaveBeenCalledTimes(1);
         expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
         expect(mockNavigateToWorkspaces).toHaveBeenCalledTimes(1);
     });
@@ -188,7 +221,6 @@ describe('FlatNavigationBar', () => {
     it.each([
         [NAVIGATION_TABS.HOME, 'Home'],
         [NAVIGATION_TABS.INBOX, 'Inbox'],
-        [NAVIGATION_TABS.SEARCH, 'Spend'],
         [NAVIGATION_TABS.INSIGHTS, 'Insights'],
         [NAVIGATION_TABS.WORKSPACES, 'Workspaces'],
         [NAVIGATION_TABS.SETTINGS, 'Account, My settings'],
@@ -205,27 +237,11 @@ describe('FlatNavigationBar', () => {
         expect(getRow(rowName)).toBeSelected();
     });
 
-    it('reports the pointer resting on the Spend row', async () => {
-        // Given the bar on the Home tab
-        renderBar(NAVIGATION_TABS.HOME);
-        await waitForBatchedUpdatesWithAct();
-
-        // When the pointer moves onto the Spend row
-        fireEvent(getRow('Spend'), 'hoverIn');
-
-        // Then the preloaded Spend tab hears about it, so it can catch up on skipped updates before the click, as with the icon bar
-        expect(getIsSearchTabHovered()).toBe(true);
-
-        // And when the pointer leaves, it can freeze again
-        fireEvent(getRow('Spend'), 'hoverOut');
-        expect(getIsSearchTabHovered()).toBe(false);
-    });
-
     it('drops the Spend hover when the bar goes away while hovered', async () => {
-        // Given the pointer rests on the Spend row
+        // Given the pointer rests on a section row, which the preloaded Spend tab heard about
         const {unmount} = renderBar(NAVIGATION_TABS.HOME);
         await waitForBatchedUpdatesWithAct();
-        fireEvent(getRow('Spend'), 'hoverIn');
+        setIsSearchTabHovered(true);
 
         // When the bar unmounts with no hover out, e.g. on a switch to the narrow layout
         unmount();
@@ -337,11 +353,6 @@ describe('FlatNavigationBar', () => {
     });
 
     describe('collapsing', () => {
-        function getBarWidth() {
-            const style: unknown = screen.getByTestId('FlatNavigationBar').props.style;
-            return isStyleProp(style) ? StyleSheet.flatten(style)?.width : undefined;
-        }
-
         it('collapses into a rail when the toggle is pressed and saves the state', async () => {
             // Given the expanded bar
             renderBar(NAVIGATION_TABS.HOME);
@@ -371,19 +382,17 @@ describe('FlatNavigationBar', () => {
         });
 
         it('keeps every row reachable by its name while collapsed', async () => {
-            // Given a collapsed bar with the Inbox flagged for review
+            // Given the Inbox flagged for review
             mockInboxIndicator = REVIEW_REQUIRED;
+
+            // When the bar renders collapsed
             await Onyx.set(ONYXKEYS.NVP_SEARCH_SIDEBAR, {isCollapsed: true});
             renderBar(NAVIGATION_TABS.HOME);
             await waitForBatchedUpdatesWithAct();
 
-            // When the rows are read and one is pressed
-            fireEvent.press(getRow('Spend'));
-
-            // Then the labels are still the rows' accessible names, since only their drawing fades, and a press still navigates
+            // Then the labels are still the rows' accessible names, since only their drawing fades
             expect(getRow(`Inbox. ${REVIEW_REQUIRED_SUFFIX}`)).toBeOnTheScreen();
             expect(getRow('Workspaces')).toBeOnTheScreen();
-            expect(mockNavigateToSearch).toHaveBeenCalledTimes(1);
             expect(screen.getAllByTestId('FlatNavItemStatusIndicator')).toHaveLength(1);
         });
 
@@ -442,6 +451,89 @@ describe('FlatNavigationBar', () => {
 
             // Then the peek ends and the bar collapses back to a rail
             expect(getBarWidth()).toBe(FLAT_NAVIGATION_BAR_COLLAPSED_WIDTH);
+        });
+
+        it('hides the supportal row until the Account area is hovered', async () => {
+            // Given a support agent whose pointer is away from the Account row
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {canSupportLogin: true});
+
+            // When the bar renders
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the supportal row stays hidden, because the design only reveals it from the Account row
+            expect(mockSupportalItemProps?.isRowVisible).toBe(false);
+        });
+
+        it('shows the supportal row while the Account area is hovered', async () => {
+            // Given a support agent whose pointer is over the Account row
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {canSupportLogin: true});
+            mockIsAccountAreaHovered = true;
+
+            // When the bar renders
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the supportal row shows, so the agent can move up from Account onto it
+            expect(mockSupportalItemProps?.isRowVisible).toBe(true);
+        });
+
+        it('tracks the Account area hover with native events', async () => {
+            // Given a support agent
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {canSupportLogin: true});
+
+            // When the bar renders
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the area listens on its own element, because the switcher's portal sits inside it in the React tree
+            // and synthetic events would leave the hover on, and Supportal showing, after the switcher closes
+            expect(mockIsAccountAreaHoverNative).toBe(true);
+        });
+
+        it('shows the supportal row while keyboard focus is on the Account area', async () => {
+            // Given a support agent using the keyboard
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {canSupportLogin: true});
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            // When keyboard focus lands on the Account row
+            mockHasKeyboardFocusInside = true;
+            fireEvent(screen.getByTestId('FlatNavAccountArea'), 'focus');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the supportal row shows, so it stays reachable without a pointer
+            expect(mockSupportalItemProps?.isRowVisible).toBe(true);
+
+            // When focus leaves the Account area
+            mockHasKeyboardFocusInside = false;
+            fireEvent(screen.getByTestId('FlatNavAccountArea'), 'blur', {nativeEvent: {relatedTarget: null}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the supportal row hides again
+            expect(mockSupportalItemProps?.isRowVisible).toBe(false);
+        });
+
+        it('keeps the supportal row while keyboard focus moves between Account and Supportal', async () => {
+            // Given a support agent whose keyboard focus is on the Account row, so the supportal row shows
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {canSupportLogin: true});
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+            mockHasKeyboardFocusInside = true;
+            fireEvent(screen.getByTestId('FlatNavAccountArea'), 'focus');
+            await waitForBatchedUpdatesWithAct();
+            expect(mockSupportalItemProps?.isRowVisible).toBe(true);
+
+            // When Shift+Tab moves focus from Account up onto Supportal, which stays inside the area
+            mockIsFocusMovingInside = true;
+            fireEvent(screen.getByTestId('FlatNavAccountArea'), 'blur', {
+                currentTarget: {},
+                nativeEvent: {relatedTarget: {}},
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the supportal row stays, so the row the focus is moving onto does not disappear under it
+            expect(mockSupportalItemProps?.isRowVisible).toBe(true);
         });
 
         it('keeps the bar peeking when hovering out while the supportal switcher is open', async () => {
@@ -754,6 +846,137 @@ describe('FlatNavigationBar', () => {
 
             // Then the bar stays collapsed, because only keyboard focus may start a peek
             expect(getBarWidth()).toBe(FLAT_NAVIGATION_BAR_COLLAPSED_WIDTH);
+        });
+    });
+
+    describe('menus inside the bar', () => {
+        async function renderPeekingBarOnSpend() {
+            await Onyx.set(ONYXKEYS.NVP_SEARCH_SIDEBAR, {isCollapsed: true});
+            renderBar(NAVIGATION_TABS.SEARCH);
+            await waitForBatchedUpdatesWithAct();
+            act(() => {
+                mockInnerHoverIn?.();
+            });
+            await waitForBatchedUpdatesWithAct();
+            expect(getBarWidth()).toBe(variables.flatNavigationBarWidth);
+        }
+
+        it('keeps the bar peeking when the pointer leaves it while a menu holds the peek', async () => {
+            // Given a peeking bar with a menu holding the peek through PeekSurfaceContext, as a saved search's menu does while it opens partly outside the bar
+            await renderPeekingBarOnSpend();
+            act(() => {
+                mockPeekSurface?.holdPeekUntilMenuCloses();
+            });
+
+            // When the pointer leaves the bar, for example by moving onto the menu or just past its edge
+            act(() => {
+                mockOuterHoverOut?.();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bar stays peeking, so the menu is not collapsed out from under the pointer
+            expect(getBarWidth()).toBe(variables.flatNavigationBarWidth);
+        });
+
+        it('collapses the bar once the menu is gone if the pointer is outside, as after Share closes the menu by itself', async () => {
+            // Given a peeking bar with a menu open and the pointer already off the bar
+            await renderPeekingBarOnSpend();
+            act(() => {
+                mockPeekSurface?.holdPeekUntilMenuCloses();
+            });
+            act(() => {
+                mockOuterHoverOut?.();
+            });
+
+            // When the menu's modal is gone without the pointer moving
+            act(() => {
+                mockPeekSurface?.endPeekIfPointerLeft();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bar collapses without waiting for the pointer to enter and leave it again
+            expect(getBarWidth()).toBe(FLAT_NAVIGATION_BAR_COLLAPSED_WIDTH);
+        });
+
+        it('keeps the bar peeking once the menu is gone if the pointer is still over the bar', async () => {
+            // Given a peeking bar with a menu open
+            await renderPeekingBarOnSpend();
+            act(() => {
+                mockPeekSurface?.holdPeekUntilMenuCloses();
+            });
+
+            // When the menu's modal is gone with the pointer still over the bar
+            mockIsElementHovered = true;
+            act(() => {
+                mockPeekSurface?.endPeekIfPointerLeft();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bar stays peeking, because the pointer is genuinely inside it
+            expect(getBarWidth()).toBe(variables.flatNavigationBarWidth);
+        });
+
+        it('keeps the bar peeking when focus moves from the bar into an open menu', async () => {
+            // Given a peeking bar whose menu holds the peek before its button gives up focus
+            await renderPeekingBarOnSpend();
+            act(() => {
+                mockPeekSurface?.holdPeekUntilMenuCloses();
+            });
+
+            // When focus leaves the bar's items for the menu, which sits outside the bar
+            fireEvent(screen.getByTestId('FlatNavPeekBody'), 'blur', {nativeEvent: {relatedTarget: null}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bar stays peeking, since the focus went to the menu it opened
+            expect(getBarWidth()).toBe(variables.flatNavigationBarWidth);
+        });
+    });
+
+    describe('Spend sections', () => {
+        it.each([NAVIGATION_TABS.HOME, NAVIGATION_TABS.INBOX, NAVIGATION_TABS.INSIGHTS])('tells the sections that Search is not on screen on the %s tab', async (selectedTab) => {
+            // Given the bar on a tab other than Spend
+            // When the bar renders
+            renderBar(selectedTab);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the sections know, so none of them is selected and none reads the data behind its subnav
+            expect(mockSpendSectionsProps?.isSearchSelected).toBe(false);
+        });
+
+        it('replaces the Spend row with the sections on the Spend tab', async () => {
+            // Given the bar on the Spend tab
+            // When the bar renders
+            renderBar(NAVIGATION_TABS.SEARCH);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the sections own the selection, so the bar has no Spend row and selects none of its own rows
+            expect(mockSpendSectionsProps?.isSearchSelected).toBe(true);
+            expect(screen.queryByRole(CONST.ROLE.TAB, {name: 'Spend'})).toBeNull();
+            expect(screen.queryAllByRole(CONST.ROLE.TAB, {selected: true})).toHaveLength(0);
+        });
+
+        it('tells the sections when the bar is a rail, when it peeks and when the peek ends', async () => {
+            // Given a collapsed bar on the Spend tab, whose rail has no room for a subnav
+            await Onyx.set(ONYXKEYS.NVP_SEARCH_SIDEBAR, {isCollapsed: true});
+            renderBar(NAVIGATION_TABS.SEARCH);
+            await waitForBatchedUpdatesWithAct();
+            expect(mockSpendSectionsProps?.isVisuallyCollapsed).toBe(true);
+
+            // When the pointer moves onto the rows
+            act(() => {
+                mockInnerHoverIn?.();
+            });
+
+            // Then the bar widens over the page and the sections get their room back, so every search is one click away
+            expect(mockSpendSectionsProps?.isVisuallyCollapsed).toBe(false);
+
+            // When the pointer leaves the bar
+            act(() => {
+                mockOuterHoverOut?.();
+            });
+
+            // Then the sections close with the rest of the labels
+            expect(mockSpendSectionsProps?.isVisuallyCollapsed).toBe(true);
         });
     });
 

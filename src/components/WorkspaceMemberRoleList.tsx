@@ -160,7 +160,7 @@ function getAssignableWorkspaceMemberRoleItems(
     ];
     const roleItems = workspaceRoles.map((item) => (NEW_ROLES.has(item.value) ? {...item, titleRightElement: newRoleBadge} : item));
 
-    const selectableRoles = getSelectableRoles(policy, currentUserLogin, isTravelMemberAccessBetaEnabled, allowedRoles);
+    const selectableRoles = getSelectableRoles(policy, currentUserLogin, allowedRoles, isTravelMemberAccessBetaEnabled);
     const isCurrentTravelAdmin = currentRole === CONST.POLICY.ROLE.TRAVEL_ADMIN && canMemberAssignRole(policy, currentUserLogin, CONST.POLICY.ROLE.TRAVEL_ADMIN);
 
     return roleItems.filter((item) => selectableRoles.includes(item.value) || (isCurrentTravelAdmin && item.value === CONST.POLICY.ROLE.TRAVEL_ADMIN));

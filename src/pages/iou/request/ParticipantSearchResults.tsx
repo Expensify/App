@@ -2,11 +2,9 @@ import EmptySelectionListContent from '@components/EmptySelectionListContent';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
-import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
-import useContactImport from '@hooks/useContactImport';
 import useContactPermissionModal from '@hooks/useContactPermissionModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -58,6 +56,7 @@ import Onyx from 'react-native-onyx';
 import {RESULTS} from 'react-native-permissions';
 
 import ImportContactButton from './ImportContactButton';
+import ParticipantPickerListItem from './ParticipantPickerListItem';
 import ParticipantSelectorFooter from './ParticipantSelectorFooter';
 
 const sanitizedSelectedParticipant = (option: Option | OptionData, iouType: IOUType) => ({
@@ -165,7 +164,6 @@ function ParticipantSearchResults({
     const icons = useMemoizedLazyExpensifyIcons(['UserPlus']);
     const {translate, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const {contactPermissionState, contacts, setContactPermissionState} = useContactImport();
     const {isOffline} = useNetwork();
     const personalDetails = usePersonalDetails();
     const {didScreenTransitionEnd} = useScreenWrapperTransitionStatus();
@@ -270,7 +268,6 @@ function ParticipantSearchResults({
             getValidOptionsConfig,
             shouldInitialize: didScreenTransitionEnd,
             enablePhoneContacts: isNative,
-            contactOptions: contacts,
             initialSelected: participants,
             onSelectionChange: handleSelectionChange,
             onSingleSelect: (option: Participant | OptionData) => {
@@ -305,7 +302,7 @@ function ParticipantSearchResults({
     const showImportContacts =
         isNative &&
         !isCategorizeOrShareAction &&
-        !(contactPermissionState === RESULTS.GRANTED || contactPermissionState === RESULTS.LIMITED) &&
+        !(contactState?.permissionStatus === RESULTS.GRANTED || contactState?.permissionStatus === RESULTS.LIMITED) &&
         inputHelperText === translate('common.noResultsFound');
 
     /**
@@ -564,7 +561,7 @@ function ParticipantSearchResults({
 
     useContactPermissionModal({
         onGrant: contactState?.importContacts ?? (() => {}),
-        onDeny: contactState?.setContactPermissionState ?? setContactPermissionState,
+        onDeny: contactState?.setContactPermissionState ?? (() => {}),
         onFocusTextInput: () => {
             setTextInputAutoFocus(true);
         },
@@ -582,7 +579,7 @@ function ParticipantSearchResults({
                 isDisabled: shouldShowSplitBillErrorMessage,
             }}
             sections={sections}
-            ListItem={InviteMemberListItem}
+            ListItem={ParticipantPickerListItem}
             textInputOptions={textInputOptions}
             shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
             onSelectRow={addParticipant}

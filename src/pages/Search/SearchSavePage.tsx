@@ -27,14 +27,13 @@ import {saveSearch} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
-import {getSearchQueryError} from '@libs/SearchQueryUtils';
+import {getSearchQueryError, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {
     getCustomColumnDefault,
     getFiltersFormWithTripRoomStatuses,
     getFooterCountItems,
     getFooterTotalItems,
     getSearchColumnTranslationKey,
-    getValidGroupBy,
     mapFiltersFormToLabelValueList,
 } from '@libs/SearchUIUtils';
 import type {SearchFilter} from '@libs/SearchUIUtils';
