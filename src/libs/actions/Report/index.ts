@@ -5823,7 +5823,7 @@ function shouldShowReportActionNotification(
     }
 
     // If this is a whisper targeted to someone else, don't show it
-    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action)) {
+    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action, currentUserAccountID)) {
         Log.info(`${tag} No notification because the action is whispered to someone else`, false);
         return false;
     }

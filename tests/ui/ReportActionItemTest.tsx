@@ -4107,6 +4107,22 @@ describe('ReportActionItem', () => {
             expect(screen.queryByText(actorEmail)).not.toBeOnTheScreen();
         });
 
+        it('renders a whisper sent to the current user', async () => {
+            // Given the current user is the account a comment is whispered to
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID});
+            });
+            await waitForBatchedUpdatesWithAct();
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {whisperedTo: [ACTOR_ACCOUNT_ID]});
+
+            // When the whisper is rendered
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it is shown, because the current user is its target
+            expect(screen.getByText(actorEmail)).toBeOnTheScreen();
+        });
+
         it('isTripPreview + isThreadReportParentAction takes early return', async () => {
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}tripReport1`, {

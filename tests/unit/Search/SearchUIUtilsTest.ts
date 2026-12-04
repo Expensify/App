@@ -3170,6 +3170,55 @@ describe('SearchUIUtils', () => {
             isReportActionVisibleSpy.mockRestore();
         });
 
+        it('should list a whisper only for the account it is whispered to', () => {
+            const whisperReportID = 'whisperReportID';
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisperAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                reportActionID: 'whisperActionID',
+                reportID: whisperReportID,
+                created: '2025-01-01 00:00:00',
+                message: [{type: 'COMMENT', html: 'whisper', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+                originalMessage: {},
+            } as OnyxTypes.ReportAction;
+
+            // Given a chat in the search results whose only action is a comment whispered to one account
+            const data: OnyxTypes.SearchResults['data'] = {
+                ...searchResults.data,
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${whisperReportID}`]: {
+                    [whisperAction.reportActionID]: whisperAction,
+                },
+            };
+
+            // When the CHAT sections are built for a given account
+            const getListedWhisperIDsFor = (currentAccountID: number) => {
+                const [sections] = SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.CHAT,
+                    data,
+                    currentAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: {},
+                });
+                return sections
+                    .filter(SearchUIUtils.isReportActionListItemType)
+                    .filter((item) => item.reportID === whisperReportID)
+                    .map((item) => item.reportActionID);
+            };
+
+            // Then the whisper's target sees the whisper
+            expect(getListedWhisperIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toStrictEqual([whisperAction.reportActionID]);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(getListedWhisperIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toStrictEqual([]);
+        });
+
         it('should hide a MARKED_REIMBURSED action that has a sibling PAY action in the Search snapshot when the report is not loaded into Onyx', () => {
             // Given a CHAT search result whose report only exists in the snapshot, with a stale MARKED_REIMBURSED action and its sibling PAY action
             const snapshotReportID = 'snapshotOnlyReportID';
