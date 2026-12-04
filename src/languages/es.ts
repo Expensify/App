@@ -2056,6 +2056,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Descargar recibo',
             paymentServicesProvidedByWise: 'Servicios de pago proporcionados por Wise',
             companyPaid: 'Pagado por la empresa',
+            vet: 'VET (tipo de cambio efectivo)',
             floatingRateNote: ({currency}: {currency: string}) =>
                 `El tipo de cambio de ${currency} no está garantizado, por lo que el importe que recibe la persona empleada es una estimación.`,
         },

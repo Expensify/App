@@ -2063,6 +2063,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Bon downloaden',
             paymentServicesProvidedByWise: 'Betaaldiensten geleverd door Wise',
             companyPaid: 'Door bedrijf betaald',
+            vet: 'VET (effectieve koers)',
             floatingRateNote: ({currency}: {currency: string}) => `De wisselkoers voor ${currency} is niet gegarandeerd, dus het bedrag dat de medewerker ontvangt is een schatting.`,
         },
         confirmPayAmount: 'Betaal wat niet in de wacht staat, of betaal het volledige rapport.',

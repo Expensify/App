@@ -1993,6 +1993,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: '下载收据',
             paymentServicesProvidedByWise: '支付服务由 Wise 提供',
             companyPaid: '公司支付',
+            vet: 'VET（实际汇率）',
             floatingRateNote: ({currency}: {currency: string}) => `${currency} 的汇率无法保证，因此员工实际收到的金额只是预估值。`,
         },
         confirmPayAmount: '支付未冻结的部分，或支付整份报告。',
