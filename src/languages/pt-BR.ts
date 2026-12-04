@@ -806,6 +806,16 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationPromptThisDevice: 'Tem certeza? Você vai precisar de um código de segurança para a próxima verificação neste dispositivo.',
             confirmationPromptMultiple: 'Tem certeza? Você vai precisar de um código de segurança na próxima verificação nesses dispositivos.',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: 'Você reconhece esta transação?',
+            weDeclinedSuspiciousTransaction: 'Recusamos uma transação suspeita no seu Cartão Expensify. Confira os detalhes e nos informe se você a reconhece.',
+            unrecognizedButton: 'Não, não fui eu',
+            recognizedButton: 'Sim, reconheço',
+            tryAgain: 'Tentar novamente',
+            giveItAnotherTry: 'Tente mais uma vez',
+            thankYouForConfirming: 'Agradecemos por confirmar que você realizou a transação. Tente novamente no estabelecimento.',
+            ifYouCloseWeWillFreezeCard: 'Se você fechar esta tela, teremos que bloquear seu cartão. Você precisará desbloqueá-lo para usá-lo novamente.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo não compatível',
             pleaseDownloadMobileApp: `Esta ação não é compatível com seu dispositivo. Baixe o app do Expensify na <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> ou na <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> e tente novamente.`,
@@ -2069,6 +2079,8 @@ const translations: TranslationDeepObject<typeof en> = {
             companyPaid: 'Pago pela empresa',
             vet: 'VET (taxa efetiva)',
             floatingRateNote: ({currency}: {currency: string}) => `A taxa de câmbio de ${currency} não é garantida, portanto o valor que o funcionário recebe é uma estimativa.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `O máximo que você pode enviar para este destinatário é ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `O limite de reembolso para um único relatório é ${limit}. Divida o relatório em relatórios menores para pagá-lo.`,
         },
         confirmPayAmount: 'Pague o que não está retido ou pague o relatório inteiro.',
         confirmPayAllHoldAmount: () => ({

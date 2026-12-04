@@ -799,6 +799,16 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationPromptThisDevice: '本当によろしいですか？このデバイスで次回の認証を行うには、セキュリティコードが必要になります。',
             confirmationPromptMultiple: 'よろしいですか？その端末で次回の認証を行うには、セキュリティコードが必要になります。',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: 'この取引に心当たりはありますか？',
+            weDeclinedSuspiciousTransaction: 'お客様のExpensify カードで不審な取引があったため、承認を拒否しました。詳細を確認し、心当たりがあるかどうかをお知らせください。',
+            unrecognizedButton: 'いいえ、心当たりはありません',
+            recognizedButton: 'はい、心当たりがあります',
+            tryAgain: '再試行',
+            giveItAnotherTry: 'もう一度お試しください',
+            thankYouForConfirming: 'ご自身の取引であることをご確認いただきありがとうございます。加盟店でもう一度お試しください。',
+            ifYouCloseWeWillFreezeCard: 'この画面を閉じると、カードを一時停止する必要があります。再び使用するには、一時停止を解除する必要があります。',
+        },
         unsupportedDevice: {
             unsupportedDevice: '未対応のデバイス',
             pleaseDownloadMobileApp: `この操作はお使いのデバイスではサポートされていません。<a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> または <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Playストア</a> からExpensifyアプリをダウンロードして、もう一度お試しください。`,
@@ -2052,6 +2062,8 @@ const translations: TranslationDeepObject<typeof en> = {
             companyPaid: '会社負担',
             vet: 'VET（実効為替レート）',
             floatingRateNote: ({currency}: {currency: string}) => `${currency}の為替レートは保証されていないため、従業員が受け取る金額は概算となります。`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `この宛先に送金できる上限金額は ${limit} です。`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `1 つのレポートあたりの精算上限は ${limit} です。支払うには、レポートを分割して複数のレポートにしてください。`,
         },
         confirmPayAmount: '保留されていない金額のみ支払うか、レポート全額を支払ってください。',
         confirmPayAllHoldAmount: () => ({

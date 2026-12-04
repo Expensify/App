@@ -1,21 +1,18 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import Text from '@components/Text';
 import getWisePaymentSummaryRows, {getAmountsWithoutQuote, WISE_PAYMENT_SUMMARY_ROW_COUNT} from '@components/WisePaymentSummary/utils/getWisePaymentSummaryRows';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getWiseQuoteErrorMessage from '@libs/getWiseQuoteErrorMessage';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
-import type {WiseQuoteError} from '@src/types/onyx/WiseQuote';
 
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -37,26 +34,6 @@ type WiseQuotePaymentSummaryProps = {
     /** False when a parent shows one loader for several summaries */
     shouldShowLoadingIndicator?: boolean;
 };
-
-/** Returns why Wise refused the quote, or undefined for a code this version of the app doesn't know */
-function getWiseQuoteErrorMessage(
-    {code, limit, limitCurrency, paymentCurrency}: WiseQuoteError,
-    translate: LocaleContextProps['translate'],
-    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
-): string | undefined {
-    switch (code) {
-        case CONST.WISE.QUOTE_ERROR_CODE.MAX_AMOUNT:
-            return translate('iou.wisePaymentSummary.amountAboveWiseMaximum', {limit: convertToDisplayString(limit, limitCurrency)});
-        case CONST.WISE.QUOTE_ERROR_CODE.MIN_AMOUNT:
-            return limit === undefined
-                ? translate('iou.wisePaymentSummary.amountTooSmallForWise')
-                : translate('iou.wisePaymentSummary.amountBelowWiseMinimum', {limit: convertToDisplayString(limit, limitCurrency)});
-        case CONST.WISE.QUOTE_ERROR_CODE.UNAVAILABLE:
-            return translate('iou.wisePaymentSummary.paymentUnavailable', {currency: paymentCurrency});
-        default:
-            return undefined;
-    }
-}
 
 /** The payment summary filled from the report's Wise quote. While the quote loads, a loader covers an empty card as tall as a loaded card without tax */
 function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, isQuoteRequired = true, shouldShowLoadingIndicator = true}: WiseQuotePaymentSummaryProps) {

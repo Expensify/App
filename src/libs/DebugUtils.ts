@@ -611,6 +611,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 amount: 'number',
                 bankAccountID: 'number',
                 isFXCostPaidByCompany: 'boolean',
+                hasResponse: 'boolean',
             });
         case 'wiseQuoteError':
             return validateObject<ObjectElement<Report, 'wiseQuoteError'>>(value, {
