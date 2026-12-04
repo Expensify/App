@@ -1,7 +1,7 @@
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {ReportFieldListValueRowData} from '@components/Tables/WorkspaceReportFieldListValuesTable';
@@ -154,6 +154,15 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
         return acc;
     }, {});
 
+    // listValueRowsKeyed keeps the last row of a duplicated value, but the bulk actions need the first index, like listValues.indexOf
+    const listValueIndexByValue = new Map<string, number>();
+    for (const [index, value] of listValues.entries()) {
+        if (!listValueIndexByValue.has(value)) {
+            listValueIndexByValue.set(value, index);
+        }
+    }
+    const getListValueIndex = (value: string) => listValueIndexByValue.get(value) ?? -1;
+
     const filterListValueRow = (row?: ReportFieldListValueRowData) => !!row;
     const [selectedKeys, setSelectedKeys] = useFilteredSelection(listValueRowsKeyed, filterListValueRow);
 
@@ -171,7 +180,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Close', 'Plus', 'Trashcan']);
 
     const handleDeleteValues = () => {
-        const valuesToDelete = selectedKeys.map((value) => listValues.indexOf(value)).filter((index) => index !== -1);
+        const valuesToDelete = selectedKeys.map((value) => getListValueIndex(value)).filter((index) => index !== -1);
 
         if (reportFieldID) {
             removeReportFieldListValue({
@@ -225,13 +234,13 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
             }
 
             const enabledValues = selectedKeys.filter((value) => {
-                const index = listValues.indexOf(value);
+                const index = getListValueIndex(value);
                 return index !== -1 && !disabledListValues.at(index);
             });
 
             if (enabledValues.length > 0) {
                 const valuesToDisable = selectedKeys.reduce<number[]>((acc, value) => {
-                    const index = listValues.indexOf(value);
+                    const index = getListValueIndex(value);
                     if (index !== -1 && !disabledListValues.at(index)) {
                         acc.push(index);
                     }
@@ -267,13 +276,13 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
             }
 
             const disabledValues = selectedKeys.filter((value) => {
-                const index = listValues.indexOf(value);
+                const index = getListValueIndex(value);
                 return index !== -1 && disabledListValues.at(index);
             });
 
             if (disabledValues.length > 0) {
                 const valuesToEnable = selectedKeys.reduce<number[]>((acc, value) => {
-                    const index = listValues.indexOf(value);
+                    const index = getListValueIndex(value);
                     if (index !== -1 && disabledListValues.at(index)) {
                         acc.push(index);
                     }
@@ -318,7 +327,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                     customText={translate('workspace.common.selected', {count: selectedKeys.length})}
                     options={options}
                     isSplitButton={false}
-                    style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
+                    style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow1, styles.mb3] : styles.pr2}
                     isDisabled={!selectedKeys.length}
                 />
             );
@@ -328,7 +337,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
             return (
                 <Button
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.LIST_VALUES_ADD_VALUE}
-                    style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
+                    style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow1, styles.mb3] : styles.pr2}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={() => Navigation.navigate(getAddValueRoute(isInvoicePage, policyID, reportFieldID))}
                 >
@@ -362,7 +371,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                 testID={testID}
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate(selectionModeHeader ? 'common.selectMultiple' : 'workspace.reportFields.listValues')}
                     onBackButtonPress={() => {
                         if (isMobileSelectionModeEnabled) {
@@ -374,7 +383,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                     }}
                 >
                     {!shouldDisplayButtonsInSeparateLine && headerButtons}
-                </HeaderWithBackButton>
+                </HeaderWithBackButtonAndTitle>
                 {isInvoicePage && tableHeaderComponent}
                 <WorkspaceReportFieldListValuesTable
                     listValues={listValueRows}
