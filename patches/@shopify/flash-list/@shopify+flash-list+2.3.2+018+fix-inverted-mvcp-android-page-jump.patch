@@ -71,7 +71,20 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecycle
      const lastDataLengthRef = useRef(recyclerViewManager.getDataLength());
      const { setTimeout } = useUnmountAwareTimeout();
      // Track the first visible item for maintaining scroll position
-@@ -193,9 +196,14 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+@@ -91,7 +94,11 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+             // be far below the fold) and "maintain" its position through header resizes or data prepends, yanking
+             // the viewport away from what the user is looking at. The header's own top never moves, so the correct
+             // correction while it is the anchor is none — drop the tracked item instead.
+-            if (recyclerViewManager.getAbsoluteLastScrollOffset() <
++            // On Android, a fling that overshoots the start of an inverted list briefly reports a negative offset. The viewport
++            // is still at the start then, not over the header, so it counts as 0.
++            const scrollOffset = recyclerViewManager.getAbsoluteLastScrollOffset();
++            const isAndroidInverted = recyclerViewManager.props.inverted && Platform.OS === 'android';
++            if ((isAndroidInverted ? Math.max(0, scrollOffset) : scrollOffset) <
+                 recyclerViewManager.firstItemOffset) {
+                 firstVisibleItemKey.current = undefined;
+                 return;
+@@ -193,9 +200,14 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
                                  if (pendingAndroidInvertedRafId.current !== null) {
                                      cancelAnimationFrame(pendingAndroidInvertedRafId.current);
                                  }
@@ -86,7 +99,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecycle
                                      (_c = scrollViewRef.current) === null || _c === void 0 ? void 0 : _c.scrollTo(scrollToParams);
                                  });
                              }
-@@ -274,6 +282,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+@@ -274,6 +286,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
                      cancelAnimationFrame(pendingAndroidInvertedRafId.current);
                      pendingAndroidInvertedRafId.current = null;
                  }
@@ -94,7 +107,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecycle
                  if (recyclerViewManager.props.inverted && Platform.OS === 'android') {
                      skipNextAndroidInvertedCorrection.current = true;
                  }
-@@ -324,6 +333,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+@@ -324,6 +337,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
                      cancelAnimationFrame(pendingAndroidInvertedRafId.current);
                      pendingAndroidInvertedRafId.current = null;
                  }
@@ -102,7 +115,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecycle
                  if (recyclerViewManager.props.inverted && Platform.OS === 'android') {
                      skipNextAndroidInvertedCorrection.current = true;
                  }
-@@ -369,6 +379,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+@@ -369,6 +383,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
                      cancelAnimationFrame(pendingAndroidInvertedRafId.current);
                      pendingAndroidInvertedRafId.current = null;
                  }
@@ -110,7 +123,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecycle
                  return new Promise((resolve) => {
                      const { horizontal } = recyclerViewManager.props;
                      if (scrollViewRef.current &&
-@@ -588,6 +599,38 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+@@ -588,6 +603,38 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
          updateScrollOffsetWithCallback,
          announceProgrammaticScroll,
      ]);
@@ -149,7 +162,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecycle
      const applyInitialScrollIndex = useCallback(() => {
          var _a, _b, _c;
          const { horizontal, data, initialScrollIndexParams } = recyclerViewManager.props;
-@@ -643,19 +686,33 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+@@ -643,19 +690,33 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
                      }
                  }
              }
@@ -192,7 +205,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useRecycle
              }, 0);
          }
      }, [handlerMethods, recyclerViewManager, setTimeout]);
-@@ -677,6 +734,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+@@ -677,6 +738,7 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
          applyOffsetCorrection,
          computeFirstVisibleIndexForOffsetCorrection,
          applyInitialScrollIndex,
