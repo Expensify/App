@@ -78,7 +78,6 @@ function ExpenseReportSearchView({
         userBillingGracePeriodEnds,
         ownerBillingGracePeriodEnd,
         onLongPressRow,
-        modal,
         handleSelectRow,
         scrollToListIndex,
     } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
@@ -143,6 +142,7 @@ function ExpenseReportSearchView({
 
     return (
         <SearchListViewLayout
+            shouldListScrollBothAxes
             columns={columns}
             type={type}
             isActionColumnWide={isActionColumnWide}
@@ -174,7 +174,6 @@ function ExpenseReportSearchView({
                 contentContainerStyle={contentContainerStyle}
                 newTransactions={newTransactions}
             />
-            {modal}
         </SearchListViewLayout>
     );
 }

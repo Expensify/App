@@ -7,11 +7,12 @@ import MenuItemIcon from '@components/MenuItem/leaves/leading/MenuItemIcon';
 
 import useOnyx from '@hooks/useOnyx';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import type WithTestID from '@src/types/utils/TestID';
 
 import type {GestureResponderEvent} from 'react-native';
@@ -19,7 +20,7 @@ import type {GestureResponderEvent} from 'react-native';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
 
-type MenuItemActionProps = WithSentryLabel &
+type MenuItemActionProps = WithRequiredSentryLabel &
     WithTestID & {
         /** The title text of the row */
         title: string;
@@ -30,6 +31,9 @@ type MenuItemActionProps = WithSentryLabel &
         /** Function to fire when the row is pressed */
         onPress: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
 
+        /** Renders the row as a link to this route on web, so it can be opened in a new tab */
+        linkRoute?: Route;
+
         /** Whether the menu item is disabled */
         isDisabled?: boolean;
     };
@@ -38,11 +42,12 @@ type MenuItemActionProps = WithSentryLabel &
  * The action MenuItem preset — a tappable row with a leading icon and a title that performs an
  * action in place (delete, select, add, etc.)
  */
-function MenuItemAction({title, icon, onPress, isDisabled = false, sentryLabel, testID}: MenuItemActionProps) {
+function MenuItemAction({title, icon, onPress, linkRoute, isDisabled = false, sentryLabel, testID}: MenuItemActionProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     return (
         <MenuItemRoot
-            onPress={callFunctionIfActionIsAllowed(onPress, false, session)}
+            onPress={callIfAuthenticated(onPress, session)}
+            linkRoute={getLinkRouteIfAuthenticated(linkRoute, session)}
             isDisabled={isDisabled}
             sentryLabel={sentryLabel}
             testID={testID}

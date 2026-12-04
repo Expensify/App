@@ -2107,6 +2107,7 @@ var require_dispatcher = __commonJS({
 var require_dispatcher_base = __commonJS({
   "node_modules/undici/lib/dispatcher/dispatcher-base.js"(exports, module) {
     "use strict";
+    var buffer = __require("node:buffer");
     var Dispatcher = require_dispatcher();
     var {
       ClientDestroyedError,
@@ -2118,6 +2119,7 @@ var require_dispatcher_base = __commonJS({
     var kOnClosed = /* @__PURE__ */ Symbol("onClosed");
     var kInterceptedDispatch = /* @__PURE__ */ Symbol("Intercepted Dispatch");
     var kWebSocketOptions = /* @__PURE__ */ Symbol("webSocketOptions");
+    var kEventSourceOptions = /* @__PURE__ */ Symbol("eventSourceOptions");
     var DispatcherBase = class extends Dispatcher {
       constructor(opts) {
         super();
@@ -2126,11 +2128,17 @@ var require_dispatcher_base = __commonJS({
         this[kClosed] = false;
         this[kOnClosed] = [];
         this[kWebSocketOptions] = opts?.webSocket ?? {};
+        this[kEventSourceOptions] = opts?.eventSource ?? {};
       }
       get webSocketOptions() {
         return {
           maxFragments: this[kWebSocketOptions].maxFragments ?? 131072,
           maxPayloadSize: this[kWebSocketOptions].maxPayloadSize ?? 128 * 1024 * 1024
+        };
+      }
+      get eventSourceOptions() {
+        return {
+          maxEventSize: this[kEventSourceOptions].maxEventSize ?? buffer.kStringMaxLength
         };
       }
       get destroyed() {
@@ -6280,7 +6288,6 @@ var require_client_h1 = __commonJS({
       socket[kSocketUsed] = false;
       socket[kParser] = new Parser(client, socket, llhttpInstance);
       addListener(socket, "error", function(err) {
-        assert(err.code !== "ERR_TLS_CERT_ALTNAME_INVALID");
         const parser = this[kParser];
         if (err.code === "ECONNRESET" && parser.statusCode && !parser.shouldKeepAlive) {
           const parserErr = parser.finish();
@@ -6964,7 +6971,6 @@ var require_client_h2 = __commonJS({
       client[kHTTP2Session] = session;
       socket[kHTTP2Session] = session;
       util.addListener(socket, "error", function(err) {
-        assert(err.code !== "ERR_TLS_CERT_ALTNAME_INVALID");
         this[kError] = err;
         this[kClient][kOnError](err);
       });
@@ -7023,7 +7029,6 @@ var require_client_h2 = __commonJS({
       }
     }
     function onHttp2SessionError(err) {
-      assert(err.code !== "ERR_TLS_CERT_ALTNAME_INVALID");
       this[kSocket][kError] = err;
       this[kClient][kOnError](err);
     }
@@ -7717,9 +7722,10 @@ var require_client = __commonJS({
         // h2
         maxConcurrentStreams,
         allowH2,
-        webSocket
+        webSocket,
+        eventSource
       } = {}) {
-        super({ webSocket });
+        super({ webSocket, eventSource });
         if (keepAlive !== void 0) {
           throw new InvalidArgumentError("unsupported keepAlive, use pipelining=0 instead");
         }
@@ -8616,7 +8622,7 @@ var require_agent = __commonJS({
       return opts && opts.connections === 1 ? new Client(origin, opts) : new Pool(origin, opts);
     }
     var Agent = class extends DispatcherBase {
-      constructor({ factory = defaultFactory, maxRedirections = 0, connect, ...options } = {}) {
+      constructor({ factory = defaultFactory, maxRedirections = 0, connect, tls, ...options } = {}) {
         if (typeof factory !== "function") {
           throw new InvalidArgumentError("factory must be a function.");
         }
@@ -8630,8 +8636,11 @@ var require_agent = __commonJS({
         if (connect && typeof connect !== "function") {
           connect = { ...connect };
         }
+        if (tls && typeof tls !== "function") {
+          tls = { ...tls };
+        }
         this[kInterceptors] = options.interceptors?.Agent && Array.isArray(options.interceptors.Agent) ? options.interceptors.Agent : [createRedirectInterceptor({ maxRedirections })];
-        this[kOptions] = { ...util.deepClone(options), connect };
+        this[kOptions] = { ...util.deepClone(options), connect, tls };
         this[kOptions].interceptors = options.interceptors ? { ...options.interceptors } : void 0;
         this[kMaxRedirections] = maxRedirections;
         this[kFactory] = factory;
@@ -14359,8 +14368,9 @@ var require_fetch = __commonJS({
         }
       );
       response.body = { stream, source: null, length: null };
-      fetchParams.controller.onAborted = onAborted;
-      fetchParams.controller.on("terminated", onAborted);
+      if (!fetchParams.controller.resume) {
+        fetchParams.controller.on("terminated", onAborted);
+      }
       fetchParams.controller.resume = async () => {
         while (true) {
           let bytes;
@@ -14460,7 +14470,6 @@ var require_fetch = __commonJS({
                 headersList.append(bufferToLowerCasedHeaderName(rawHeaders[i]), rawHeaders[i + 1].toString("latin1"), true);
               }
               location = headersList.get("location", true);
-              this.body = new Readable({ read: resume });
               const decoders = [];
               const willFollow = location && request2.redirect === "follow" && redirectStatusSet.has(status);
               if (request2.method !== "HEAD" && request2.method !== "CONNECT" && !nullBodyStatus.includes(status) && !willFollow) {
@@ -14468,7 +14477,7 @@ var require_fetch = __commonJS({
                 const codings = contentEncoding ? contentEncoding.toLowerCase().split(",") : [];
                 const maxContentEncodings = 5;
                 if (codings.length > maxContentEncodings) {
-                  reject(new Error(`too many content-encodings in response: ${codings.length}, maximum allowed is ${maxContentEncodings}`));
+                  this.abort(new Error(`too many content-encodings in response: ${codings.length}, maximum allowed is ${maxContentEncodings}`));
                   return true;
                 }
                 for (let i = codings.length - 1; i >= 0; --i) {
@@ -14498,6 +14507,7 @@ var require_fetch = __commonJS({
                   }
                 }
               }
+              this.body = new Readable({ read: resume });
               const onError = this.onError.bind(this);
               resolve({
                 status,
@@ -14522,9 +14532,6 @@ var require_fetch = __commonJS({
             onComplete() {
               if (this.abort) {
                 fetchParams.controller.off("terminated", this.abort);
-              }
-              if (fetchParams.controller.onAborted) {
-                fetchParams.controller.off("terminated", fetchParams.controller.onAborted);
               }
               fetchParams.controller.ended = true;
               this.body.push(null);
@@ -17599,6 +17606,16 @@ var require_receiver = __commonJS({
             if (isControlFrame(this.#info.opcode)) {
               this.#loop = this.parseControlFrame(body);
               this.#state = parserStates.INFO;
+              const socket = this.ws[kResponse].socket;
+              if (this.#loop && socket.writableNeedDrain) {
+                this.#loop = false;
+                socket.once("drain", () => {
+                  if (this.destroyed) return;
+                  this.#loop = true;
+                  this.run(callback);
+                });
+                return;
+              }
             } else {
               if (!this.#info.compressed) {
                 if (!this.writeFragments(body)) {
@@ -18292,6 +18309,7 @@ var require_util8 = __commonJS({
 var require_eventsource_stream = __commonJS({
   "node_modules/undici/lib/web/eventsource/eventsource-stream.js"(exports, module) {
     "use strict";
+    var buffer = __require("node:buffer");
     var { Transform } = __require("node:stream");
     var { isASCIINumber, isValidLastEventId } = require_util8();
     var BOM = [239, 187, 191];
@@ -18299,24 +18317,28 @@ var require_eventsource_stream = __commonJS({
     var CR = 13;
     var COLON = 58;
     var SPACE = 32;
+    var defaultMaxEventSize = buffer.kStringMaxLength;
     var DATA = Buffer.from("data");
     var EVENT = Buffer.from("event");
     var ID = Buffer.from("id");
     var RETRY = Buffer.from("retry");
-    function isASCIINumberBytes(buffer, start) {
-      if (start >= buffer.length) {
+    var minParserItems = 1024;
+    var maxParserItems = 131072;
+    var bytesPerParserItem = 128;
+    function isASCIINumberBytes(buffer2, start) {
+      if (start >= buffer2.length) {
         return false;
       }
-      for (let i = start; i < buffer.length; i++) {
-        if (buffer[i] < 48 || buffer[i] > 57) {
+      for (let i = start; i < buffer2.length; i++) {
+        if (buffer2[i] < 48 || buffer2[i] > 57) {
           return false;
         }
       }
       return true;
     }
-    function isValidLastEventIdBytes(buffer, start) {
-      for (let i = start; i < buffer.length; i++) {
-        if (buffer[i] === 0) {
+    function isValidLastEventIdBytes(buffer2, start) {
+      for (let i = start; i < buffer2.length; i++) {
+        if (buffer2[i] === 0) {
           return false;
         }
       }
@@ -18332,6 +18354,11 @@ var require_eventsource_stream = __commonJS({
         }
       }
       return true;
+    }
+    function createMaxEventSizeExceededError() {
+      const error2 = new Error("EventSource message size exceeded");
+      error2.aborted = false;
+      return error2;
     }
     var EventSourceStream = class extends Transform {
       /**
@@ -18359,6 +18386,13 @@ var require_eventsource_stream = __commonJS({
       pos = 0;
       lineChunkIndex = 0;
       linePos = 0;
+      lineLength = 0;
+      eventSize = 0;
+      eventFieldSizes = { data: 0, event: 0, id: 0, retry: 0 };
+      dataLineCount = 0;
+      maxEventSize;
+      maxDataLines;
+      maxBufferedChunks;
       event = {
         data: void 0,
         event: void 0,
@@ -18367,6 +18401,7 @@ var require_eventsource_stream = __commonJS({
       };
       /**
        * @param {object} options
+       * @param {number} [options.maxEventSize]
        * @param {eventSourceSettings} options.eventSourceSettings
        * @param {Function} [options.push]
        */
@@ -18374,6 +18409,10 @@ var require_eventsource_stream = __commonJS({
         options.readableObjectMode = true;
         super(options);
         this.state = options.eventSourceSettings || {};
+        this.maxEventSize = options.maxEventSize ?? defaultMaxEventSize;
+        const parserItemLimit = this.maxEventSize > 0 ? Math.min(maxParserItems, Math.max(minParserItems, Math.floor(this.maxEventSize / bytesPerParserItem))) : 0;
+        this.maxDataLines = parserItemLimit;
+        this.maxBufferedChunks = parserItemLimit;
         if (options.push) {
           this.push = options.push;
         }
@@ -18387,6 +18426,10 @@ var require_eventsource_stream = __commonJS({
       _transform(chunk, _encoding, callback) {
         if (chunk.length === 0) {
           callback();
+          return;
+        }
+        if (this.maxEventSize > 0 && this.chunks.length >= this.maxBufferedChunks && chunk[0] !== LF && chunk[0] !== CR) {
+          callback(createMaxEventSizeExceededError());
           return;
         }
         this.chunks.push(chunk);
@@ -18425,18 +18468,32 @@ var require_eventsource_stream = __commonJS({
             if (byte === CR) {
               this.crlfCheck = true;
             }
-            this.parseLine(this.readLine(), this.event);
+            try {
+              this.parseLine(this.readLine(), this.event);
+            } catch (error2) {
+              callback(error2);
+              return;
+            }
             this.consumeCurrentByte();
             this.eventEndCheck = true;
             continue;
+          }
+          if (this.maxEventSize > 0 && ++this.lineLength > this.maxEventSize + 7) {
+            callback(createMaxEventSizeExceededError());
+            return;
           }
           this.advanceCursor();
         }
         callback();
       }
+      _destroy(error2, callback) {
+        this.chunks.length = 0;
+        this.clearEvent();
+        super._destroy(error2, callback);
+      }
       /**
        * @param {Buffer} line
-       * @param {EventStreamEvent} event
+       * @param {EventSourceStreamEvent} event
        */
       parseLine(line, event) {
         if (line.length === 0) {
@@ -18456,6 +18513,12 @@ var require_eventsource_stream = __commonJS({
           }
         }
         if (isFieldName(line, fieldLength, DATA)) {
+          if (this.maxEventSize > 0 && this.dataLineCount >= this.maxDataLines) {
+            throw createMaxEventSizeExceededError();
+          }
+          const valueBytes = line.length - valueStart;
+          const dataSize = this.eventFieldSizes.data + (event.data === void 0 ? 0 : 1) + valueBytes;
+          this.setEventFieldSize("data", dataSize);
           const value = line.toString("utf8", valueStart);
           if (event.data === void 0) {
             event.data = value;
@@ -18463,26 +18526,37 @@ var require_eventsource_stream = __commonJS({
             event.data += `
 ${value}`;
           }
+          this.dataLineCount++;
           return;
         }
         if (isFieldName(line, fieldLength, RETRY)) {
           if (isASCIINumberBytes(line, valueStart)) {
+            this.setEventFieldSize("retry", line.length - valueStart);
             event.retry = line.toString("utf8", valueStart);
           }
           return;
         }
         if (isFieldName(line, fieldLength, ID)) {
           if (isValidLastEventIdBytes(line, valueStart)) {
+            this.setEventFieldSize("id", line.length - valueStart);
             event.id = line.toString("utf8", valueStart);
           }
           return;
         }
         if (isFieldName(line, fieldLength, EVENT)) {
-          const value = line.toString("utf8", valueStart);
-          if (value.length > 0) {
-            event.event = value;
+          if (valueStart < line.length) {
+            this.setEventFieldSize("event", line.length - valueStart);
+            event.event = line.toString("utf8", valueStart);
           }
         }
+      }
+      setEventFieldSize(field, size) {
+        const eventSize = this.eventSize - this.eventFieldSizes[field] + size;
+        if (this.maxEventSize > 0 && eventSize > this.maxEventSize) {
+          throw createMaxEventSizeExceededError();
+        }
+        this.eventSize = eventSize;
+        this.eventFieldSizes[field] = size;
       }
       /**
        * @param {EventSourceStreamEvent} event
@@ -18510,6 +18584,12 @@ ${value}`;
         this.event.event = void 0;
         this.event.id = void 0;
         this.event.retry = void 0;
+        this.eventSize = 0;
+        this.dataLineCount = 0;
+        this.eventFieldSizes.data = 0;
+        this.eventFieldSizes.event = 0;
+        this.eventFieldSizes.id = 0;
+        this.eventFieldSizes.retry = 0;
       }
       hasPendingEvent() {
         return this.event.data !== void 0 || this.event.event !== void 0 || this.event.id !== void 0 || this.event.retry !== void 0;
@@ -18534,13 +18614,15 @@ ${value}`;
       syncLineStartToCursor() {
         this.lineChunkIndex = this.chunkIndex;
         this.linePos = this.pos;
+        this.lineLength = 0;
         this.dropConsumedChunks();
       }
       dropConsumedChunks() {
-        while (this.lineChunkIndex > 0) {
-          this.chunks.shift();
-          this.lineChunkIndex--;
-          this.chunkIndex--;
+        if (this.lineChunkIndex > 0) {
+          const consumed = this.lineChunkIndex;
+          this.chunks.splice(0, consumed);
+          this.lineChunkIndex = 0;
+          this.chunkIndex -= consumed;
         }
         if (this.chunkIndex === this.chunks.length) {
           this.chunks.length = 0;
@@ -18643,6 +18725,7 @@ var require_eventsource = __commonJS({
     var { delay } = require_util8();
     var { kEnumerableProperty } = require_util();
     var { environmentSettingsObject } = require_util2();
+    var { getGlobalDispatcher } = require_global2();
     var experimentalWarned = false;
     var defaultReconnectionTime = 3e3;
     var CONNECTING = 0;
@@ -18783,6 +18866,7 @@ var require_eventsource = __commonJS({
           this.#state.origin = response.urlList[response.urlList.length - 1].origin;
           const eventSourceStream = new EventSourceStream({
             eventSourceSettings: this.#state,
+            maxEventSize: this.#dispatcher.eventSourceOptions?.maxEventSize,
             push: (event) => {
               this.dispatchEvent(createFastMessageEvent(
                 event.type,
@@ -18915,7 +18999,8 @@ var require_eventsource = __commonJS({
       {
         key: "dispatcher",
         // undici only
-        converter: webidl.converters.any
+        converter: webidl.converters.any,
+        defaultValue: () => getGlobalDispatcher()
       }
     ]);
     module.exports = {
@@ -23146,16 +23231,6 @@ var require_API = __commonJS({
           return performPOSTRequest(commandName, newParameters);
         },
         /**
-         * @param  {Object} parameters
-         * @param  {String} parameters.email
-         * @returns {ExpensifyAPIDeferred}
-         */
-        Domain_RequestAccess(parameters) {
-          const commandName = "Domain_RequestAccess";
-          requireParameters(["email"], parameters, commandName);
-          return performPOSTRequest(commandName, parameters);
-        },
-        /**
          * @param {Object} parameters
          * @param {String[]} parameters.emailList
          *
@@ -23273,32 +23348,6 @@ var require_API = __commonJS({
         reopenAccount(parameters) {
           const commandName = "User_ReopenAccount";
           requireParameters(["email"], parameters, commandName);
-          return performPOSTRequest(commandName, parameters);
-        },
-        /**
-         * Resets the password for an account
-         * @param {Object} parameters
-         * @param {String} parameters.email
-         * @returns {ExpensifyAPIDeferred}
-         */
-        resetPassword(parameters) {
-          const commandName = "ResetPassword";
-          requireParameters(["email"], parameters, commandName);
-          const newParameters = Object.assign(Object.assign({}, parameters), { api_setCookie: false });
-          return performPOSTRequest(commandName, newParameters);
-        },
-        /**
-         * Sets the password for an account
-         *
-         * @param {Object} parameters
-         * @param {String} parameters.email
-         * @param {String} parameters.password
-         * @param {String} parameters.validateCode
-         * @returns {ExpensifyAPIDeferred}
-         */
-        setPassword(parameters) {
-          const commandName = "SetPassword";
-          requireParameters(["email", "password", "validateCode"], parameters, commandName);
           return performPOSTRequest(commandName, parameters);
         },
         /**
@@ -23850,8 +23899,12 @@ var require_CONST = __commonJS({
   "node_modules/expensify-common/dist/CONST.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.PUBLIC_DOMAINS_SET = exports.UI = exports.CONST = exports.g_cloudFrontImg = exports.g_cloudFront = void 0;
+    exports.MAX_URL_HOSTNAME_LENGTH = exports.MAX_URL_HOSTNAME_LABEL_LENGTH = exports.PUBLIC_DOMAINS_SET = exports.UI = exports.CONST = exports.g_cloudFrontImg = exports.g_cloudFront = void 0;
     var EMAIL_BASE_REGEX = "(?=((?=[\\w'#%+-]+(?:\\.[\\w'#%+-]+)*@)[\\w\\.'#%+-]{1,64}@(?:(?=[a-z\\d]+(?:-+[a-z\\d]+)*\\.)(?:[a-z\\d-]{1,63}\\.)+[a-z]{2,63})(?= |_|\\b))(?<end>.*))\\S{3,254}(?=\\k<end>$)";
+    var MAX_URL_HOSTNAME_LABEL_LENGTH = 63;
+    exports.MAX_URL_HOSTNAME_LABEL_LENGTH = MAX_URL_HOSTNAME_LABEL_LENGTH;
+    var MAX_URL_HOSTNAME_LENGTH = 253;
+    exports.MAX_URL_HOSTNAME_LENGTH = MAX_URL_HOSTNAME_LENGTH;
     var MOMENT_FORMAT_STRING = "YYYY-MM-DD";
     var g_cloudFront = "https://d2k5nsl2zxldvw.cloudfront.net";
     exports.g_cloudFront = g_cloudFront;
@@ -42855,12 +42908,22 @@ var require_Url = __commonJS({
       return mod && mod.__esModule ? mod : { "default": mod };
     };
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.MARKDOWN_URL_REGEX = exports.LOOSE_URL_WEBSITE_REGEX = exports.LOOSE_URL_REGEX = exports.URL_PROTOCOL_REGEX = exports.URL_REGEX_WITH_REQUIRED_PROTOCOL = exports.URL_REGEX = exports.URL_FRAGMENT_REGEX = exports.URL_PARAM_REGEX = exports.URL_PATH_REGEX = exports.URL_WEBSITE_REGEX = void 0;
+    exports.MARKDOWN_URL_REGEX = exports.LOOSE_URL_WEBSITE_REGEX = exports.LOOSE_URL_REGEX = exports.URL_PORT_REGEX = exports.URL_PROTOCOL_REGEX = exports.URL_REGEX_WITH_REQUIRED_PROTOCOL = exports.URL_REGEX = exports.URL_FRAGMENT_REGEX = exports.URL_PARAM_REGEX = exports.URL_PATH_REGEX = exports.URL_WEBSITE_REGEX = exports.URL_HOSTNAME_LABEL_REGEX = exports.URL_HOSTNAME_BOUNDARY_REGEX = void 0;
     var tlds_1 = __importDefault(require_tlds());
-    var ALLOWED_PORTS = "([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])";
+    var CONST_1 = require_CONST();
+    var URL_PORT_REGEX = "([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])";
+    exports.URL_PORT_REGEX = URL_PORT_REGEX;
     var URL_PROTOCOL_REGEX = "((ht|f)tps?:\\/\\/)";
     exports.URL_PROTOCOL_REGEX = URL_PROTOCOL_REGEX;
-    var URL_WEBSITE_REGEX = `${URL_PROTOCOL_REGEX}?((?:www\\.)?[a-z0-9](?=(?<label>[-a-z0-9]*[a-z0-9])?)\\k<label>\\.)+(?:${tlds_1.default})(?:\\:${ALLOWED_PORTS}|\\b|(?=_))(?!@(?:[a-z\\d-]+\\.)+[a-z]{2,})`;
+    var MAX_URL_HOSTNAME_LABEL_BODY_LENGTH = CONST_1.MAX_URL_HOSTNAME_LABEL_LENGTH - 2;
+    var URL_HOSTNAME_LABEL_REGEX = `[a-z0-9](?=(?<label>[-a-z0-9]{0,${MAX_URL_HOSTNAME_LABEL_BODY_LENGTH}}[a-z0-9])?)\\k<label>`;
+    exports.URL_HOSTNAME_LABEL_REGEX = URL_HOSTNAME_LABEL_REGEX;
+    var LOOSE_URL_HOSTNAME_LABEL_REGEX = `(?!-)[-a-z0-9]{1,${CONST_1.MAX_URL_HOSTNAME_LABEL_LENGTH}}(?<!-)`;
+    var URL_HOSTNAME_BOUNDARY_REGEX = "(?=[a-z0-9])(?<![a-z0-9]-*)(?<![a-z0-9]\\.)";
+    exports.URL_HOSTNAME_BOUNDARY_REGEX = URL_HOSTNAME_BOUNDARY_REGEX;
+    var URL_HOSTNAME_LENGTH_CHARACTER_REGEX = "(?:(?!\\.[.-]|-\\.)[-a-z0-9.])";
+    var URL_HOSTNAME_MAX_LENGTH_ASSERTION = `(?!${URL_HOSTNAME_LENGTH_CHARACTER_REGEX}{${CONST_1.MAX_URL_HOSTNAME_LENGTH}}${URL_HOSTNAME_LENGTH_CHARACTER_REGEX}*[a-z0-9](?:\\b|(?=_)))`;
+    var URL_WEBSITE_REGEX = `${URL_PROTOCOL_REGEX}?${URL_HOSTNAME_BOUNDARY_REGEX}${URL_HOSTNAME_MAX_LENGTH_ASSERTION}((?:www\\.)?${URL_HOSTNAME_LABEL_REGEX}\\.)+(?:${tlds_1.default})(?:\\:${URL_PORT_REGEX}|\\b|(?=_))(?!@(?:[a-z\\d-]+\\.)+[a-z]{2,})`;
     exports.URL_WEBSITE_REGEX = URL_WEBSITE_REGEX;
     var addEscapedChar = (reg) => `(?:${reg}|&(?:amp|#x27);)`;
     var URL_PATH_REGEX = `(?:${addEscapedChar("[.,=(+$!*]")}?\\/${addEscapedChar("[-\\w$@.+!*:(),=%~]")}*${addEscapedChar("[-\\w~@:%)]")}|\\/)*`;
@@ -42873,7 +42936,7 @@ var require_Url = __commonJS({
     exports.URL_REGEX = URL_REGEX;
     var URL_REGEX_WITH_REQUIRED_PROTOCOL = URL_REGEX.replace(`${URL_PROTOCOL_REGEX}?`, URL_PROTOCOL_REGEX);
     exports.URL_REGEX_WITH_REQUIRED_PROTOCOL = URL_REGEX_WITH_REQUIRED_PROTOCOL;
-    var LOOSE_URL_WEBSITE_REGEX = `${URL_PROTOCOL_REGEX}((?!-)[-a-z0-9]+(?<!-)(?:\\.(?!-)[-a-z0-9]+(?<!-))*)(?:\\:${ALLOWED_PORTS}|\\b|(?=_))`;
+    var LOOSE_URL_WEBSITE_REGEX = `${URL_PROTOCOL_REGEX}${URL_HOSTNAME_MAX_LENGTH_ASSERTION}(${LOOSE_URL_HOSTNAME_LABEL_REGEX}(?:\\.${LOOSE_URL_HOSTNAME_LABEL_REGEX})*)(?:\\:${URL_PORT_REGEX}|\\b|(?=_))`;
     exports.LOOSE_URL_WEBSITE_REGEX = LOOSE_URL_WEBSITE_REGEX;
     var LOOSE_URL_REGEX = `((${LOOSE_URL_WEBSITE_REGEX})${URL_PATH_REGEX}(?:${URL_PARAM_REGEX}|${URL_FRAGMENT_REGEX})*)`;
     exports.LOOSE_URL_REGEX = LOOSE_URL_REGEX;
@@ -42930,26 +42993,21 @@ var require_Network = __commonJS({
     exports.default = Network;
     var jquery_1 = __importDefault(require_jquery());
     var Utils = __importStar(require_utils2());
-    function addCommandToUrl(command, url) {
-      let newUrl = url;
-      if (command) {
-        if (newUrl.indexOf("?") === -1) {
-          newUrl = `${newUrl}?`;
-        }
-        newUrl = `${newUrl}&command=${command}`;
-      }
-      return newUrl;
-    }
     function Network(endpoint2) {
       let isNavigatingAway = false;
-      const isNewURLFormat = endpoint2[endpoint2.length - 1] === "/";
       if (!endpoint2) {
         throw new Error("Cannot instantiate Network without an url endpoint");
       }
+      const baseURL = endpoint2.endsWith("/") ? endpoint2 : `${endpoint2}/`;
       if (Utils.isWindowAvailable()) {
         window.onbeforeunload = () => {
           isNavigatingAway = true;
         };
+      }
+      function getRequestURL(parameters) {
+        const command = parameters.command;
+        delete parameters.command;
+        return command ? `${baseURL}${command}` : baseURL;
       }
       return {
         /**
@@ -42965,20 +43023,13 @@ var require_Network = __commonJS({
          * @returns {$.Deferred}
          */
         post(parameters) {
-          let newURL = endpoint2;
-          if (isNewURLFormat) {
-            const command = parameters.command;
-            delete parameters.command;
-            newURL = `${endpoint2}${command}`;
-          }
           const settings = {
-            url: newURL,
+            url: getRequestURL(parameters),
             type: "POST",
             data: parameters
           };
           const formData = new FormData();
           let shouldUseFormData = false;
-          settings.url = addCommandToUrl(parameters.command, settings.url);
           for (const [key, value] of Object.entries(parameters)) {
             if (value === void 0) {
               continue;
@@ -43012,8 +43063,7 @@ var require_Network = __commonJS({
             keepalive: true,
             credentials: "same-origin"
           };
-          let url = endpoint2;
-          url = addCommandToUrl(parameters.command, url);
+          const url = getRequestURL(parameters);
           const formData = new FormData();
           for (const [key, value] of Object.entries(parameters)) {
             if (value === void 0) {
@@ -43587,8 +43637,10 @@ var require_str = __commonJS({
        * @returns The decoded string.
        */
       htmlDecodeWithJQueryOrNative(s) {
-        if (typeof jquery_1.default !== "undefined") {
-          return (0, jquery_1.default)("<textarea/>").html(s).text();
+        if (typeof globalThis.document !== "undefined") {
+          const textarea = globalThis.document.createElement("textarea");
+          textarea.innerHTML = s;
+          return textarea.value;
         }
         return HtmlEntities.decode(s);
       },
@@ -44477,6 +44529,9 @@ var require_ExpensiMark = __commonJS({
     var URL_TLD_LIST = tlds_1.default.toLowerCase().split("|");
     var URL_TLDS = new Set(URL_TLD_LIST);
     var MAX_URL_TLD_LENGTH = Math.max(...URL_TLD_LIST.map((tld) => tld.length));
+    var URL_HOSTNAME_LABEL_AT_POSITION_REGEX = new RegExp(UrlPatterns.URL_HOSTNAME_LABEL_REGEX, "iy");
+    var URL_HOSTNAME_BOUNDARY_AT_POSITION_REGEX = new RegExp(UrlPatterns.URL_HOSTNAME_BOUNDARY_REGEX, "iy");
+    var URL_SUFFIX_AT_POSITION_REGEX = new RegExp(`(?:\\:${UrlPatterns.URL_PORT_REGEX}(?![0-9]))?${UrlPatterns.URL_PATH_REGEX}(?:${UrlPatterns.URL_PARAM_REGEX}|${UrlPatterns.URL_FRAGMENT_REGEX})*`, "iy");
     var PROTECTED_TAG_NAMES = /* @__PURE__ */ new Set(["a", "code", "pre", "video"]);
     var MARKDOWN_LINK_REGEX = new RegExp(`\\[((?:[^\\[\\]\\r\\n]*(?:\\[[^\\[\\]\\r\\n]*][^\\[\\]\\r\\n]*)*))]\\(${UrlPatterns.MARKDOWN_URL_REGEX}\\)(?![^<]*(<\\/pre>|<\\/code>))`, "gi");
     var MARKDOWN_IMAGE_REGEX = new RegExp(`\\!(?:\\[([^\\][]*(?:\\[[^\\][]*][^\\][]*)*)])?\\(${UrlPatterns.MARKDOWN_URL_REGEX}\\)(?![^<]*(<\\/pre>|<\\/code>))`, "gi");
@@ -44521,6 +44576,127 @@ var require_ExpensiMark = __commonJS({
         return text.replace(regexp, (...args) => replacement(extras, ...args));
       }
       return text.replace(regexp, replacement);
+    }
+    function scanHtmlTagEnd(html, start) {
+      let quote = "";
+      let index = start;
+      for (; index < html.length; index++) {
+        const character = html[index];
+        if (quote) {
+          if (character === quote) {
+            quote = "";
+          }
+        } else if (character === '"' || character === "'") {
+          quote = character;
+        } else if (character === ">" || character === "<") {
+          break;
+        }
+      }
+      return index;
+    }
+    function findHtmlAttribute(attributes, name) {
+      var _a3;
+      const attribute = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'<>]+))?/g;
+      for (const match2 of attributes.matchAll(attribute)) {
+        const value = (_a3 = match2[2]) !== null && _a3 !== void 0 ? _a3 : match2[3];
+        if (match2[1].toLowerCase() === name && value !== void 0) {
+          return { start: match2.index, end: match2.index + match2[0].length, value };
+        }
+      }
+      return void 0;
+    }
+    function replaceHtmlElements(html, tag, replacement, allowNestedContent = false) {
+      const tagStart = /<(\/?)([a-z][\w:-]*)(?=[\s/>])|<!--/gi;
+      const output = [];
+      let outputStart = 0;
+      let codeDepth = 0;
+      let preDepth = 0;
+      let openingTag;
+      const appendReplacement = (range, attributes, content) => {
+        const result = replacement(attributes, content, range.start);
+        if (result === void 0) {
+          return;
+        }
+        output.push(html.slice(outputStart, range.start), result);
+        outputStart = range.end;
+      };
+      for (let match2 = tagStart.exec(html); match2; match2 = tagStart.exec(html)) {
+        const start = match2.index;
+        if (match2[0] === "<!--") {
+          const end2 = html.indexOf("-->", tagStart.lastIndex);
+          if (end2 === -1) {
+            break;
+          }
+          tagStart.lastIndex = end2 + 3;
+          continue;
+        }
+        const attributesStart = tagStart.lastIndex;
+        const end = scanHtmlTagEnd(html, attributesStart);
+        if (html[end] !== ">") {
+          tagStart.lastIndex = end;
+          continue;
+        }
+        tagStart.lastIndex = end + 1;
+        const name = match2[2].toLowerCase();
+        const isClosing = match2[1] === "/";
+        const isSelfClosing = html[end - 1] === "/";
+        const depthChange = isClosing ? -1 : Number(!isSelfClosing);
+        if (name === "code") {
+          codeDepth = Math.max(0, codeDepth + depthChange);
+        } else if (name === "pre") {
+          preDepth = Math.max(0, preDepth + depthChange);
+        }
+        if (name !== tag || codeDepth > 0 || preDepth > 0) {
+          continue;
+        }
+        if (isClosing) {
+          if (openingTag) {
+            const { range, attributes } = openingTag;
+            const content = html.slice(range.end, start);
+            if (allowNestedContent || !/[<>]/.test(content)) {
+              appendReplacement({ start: range.start, end: end + 1 }, attributes, content);
+            }
+            openingTag = void 0;
+          }
+        } else {
+          const range = { start, end: end + 1 };
+          const attributes = html.slice(attributesStart, end);
+          if (tag === "img") {
+            appendReplacement(range, attributes, "");
+          } else {
+            openingTag = isSelfClosing ? void 0 : { range, attributes };
+          }
+        }
+      }
+      return output.length ? output.concat(html.slice(outputStart)).join("") : html;
+    }
+    function replaceMediaWithMarkdown(html, tag, extras) {
+      const { attrCachingFn } = resolveAttributeCache(extras);
+      return replaceHtmlElements(html, tag, (attributes, content) => {
+        const source = findHtmlAttribute(attributes, tag === "img" ? "src" : "data-expensify-source");
+        if (!source || tag === "video" && /\s/.test(source.value)) {
+          return void 0;
+        }
+        const extraAttributes = attributes.slice(source.end);
+        if (tag === "video") {
+          if (extraAttributes && typeof attrCachingFn === "function") {
+            attrCachingFn(source.value, extraAttributes);
+          }
+          return content ? `![${content}](${source.value})` : `!(${source.value})`;
+        }
+        const alt = findHtmlAttribute(extraAttributes, "alt");
+        if (extraAttributes && typeof attrCachingFn === "function") {
+          const cachedAttributes = (alt ? extraAttributes.slice(0, alt.start) + extraAttributes.slice(alt.end) : extraAttributes).trim();
+          attrCachingFn(source.value, cachedAttributes.endsWith("/") ? cachedAttributes.slice(0, -1).trimEnd() : cachedAttributes);
+        }
+        return (alt === null || alt === void 0 ? void 0 : alt.value) ? `![${alt.value}](${source.value})` : `!(${source.value})`;
+      });
+    }
+    function replaceAttachmentsWithText(html, tag) {
+      return replaceHtmlElements(html, tag, (attributes) => {
+        const source = findHtmlAttribute(attributes, tag === "img" ? "src" : "data-expensify-source");
+        return source && (tag === "img" || !/\s/.test(source.value)) ? "[Attachment]" : void 0;
+      });
     }
     function canUseCandidateScanning(text, shouldEscapeText) {
       return shouldEscapeText || !text.includes("<") && !text.includes(">");
@@ -44596,44 +44772,29 @@ var require_ExpensiMark = __commonJS({
       }
       return URL_PROTOCOLS.find((protocol) => text.slice(position, position + protocol.length).toLowerCase() === protocol);
     }
-    function isValidHostnameLabel(text, start, end) {
-      if (start >= end || !isAsciiAlphaNumeric(text[start]) || !isAsciiAlphaNumeric(text[end - 1])) {
-        return false;
-      }
-      for (let index = start + 1; index < end - 1; index++) {
-        if (!isAsciiAlphaNumeric(text[index]) && text[index] !== "-") {
-          return false;
-        }
-      }
-      return true;
+    function findValidHostnameLabelEnd(text, start) {
+      URL_HOSTNAME_LABEL_AT_POSITION_REGEX.lastIndex = start;
+      const match2 = URL_HOSTNAME_LABEL_AT_POSITION_REGEX.exec(text);
+      return match2 === null ? void 0 : URL_HOSTNAME_LABEL_AT_POSITION_REGEX.lastIndex;
     }
-    function findHostnameStart(text, dotPosition) {
-      let hostnameStart = dotPosition;
-      let labelEnd = dotPosition;
-      while (labelEnd > 0) {
-        let rawLabelStart = labelEnd - 1;
-        while (rawLabelStart >= 0 && text[rawLabelStart] !== "." && isHostnameCharacter(text[rawLabelStart])) {
-          rawLabelStart--;
-        }
-        rawLabelStart++;
-        let labelStart = rawLabelStart;
-        while (labelStart < labelEnd && text[labelStart] === "-") {
-          labelStart++;
-        }
-        if (!isValidHostnameLabel(text, labelStart, labelEnd)) {
-          break;
-        }
-        hostnameStart = labelStart;
-        if (labelStart !== rawLabelStart) {
-          break;
-        }
-        const separatorPosition = labelStart - 1;
-        if (separatorPosition < 0 || text[separatorPosition] !== ".") {
-          break;
-        }
-        labelEnd = separatorPosition;
+    function findHostnameEnd(text, hostnameStart) {
+      let hostnameEnd = hostnameStart;
+      while (hostnameEnd < text.length && isHostnameCharacter(text[hostnameEnd])) {
+        hostnameEnd++;
       }
-      return hostnameStart === dotPosition ? void 0 : hostnameStart;
+      return hostnameEnd;
+    }
+    function findNextHostnameStart(text, start, end) {
+      for (let index = start; index < end; index++) {
+        if (text[index - 1] !== "." && text[index - 1] !== "-") {
+          continue;
+        }
+        URL_HOSTNAME_BOUNDARY_AT_POSITION_REGEX.lastIndex = index;
+        if (URL_HOSTNAME_BOUNDARY_AT_POSITION_REGEX.test(text)) {
+          return index;
+        }
+      }
+      return end;
     }
     function findKnownTldEnd(text, dotPosition) {
       const maximumEnd = Math.min(text.length, dotPosition + 1 + MAX_URL_TLD_LENGTH);
@@ -44650,19 +44811,170 @@ var require_ExpensiMark = __commonJS({
       }
       return void 0;
     }
-    function extendUrlCandidateBoundaries(text, start, end) {
+    function analyzeHostname(text, hostnameStart, hostnameEnd, hasProtocol) {
+      let hostnameContentEnd = hostnameEnd;
+      while (hostnameContentEnd > hostnameStart && (text[hostnameContentEnd - 1] === "." || text[hostnameContentEnd - 1] === "-")) {
+        hostnameContentEnd--;
+      }
+      if (hostnameContentEnd === hostnameStart) {
+        return { isValid: false };
+      }
+      let labelStart = hostnameStart;
+      let validHostnamePrefixEnd;
+      for (let index = hostnameStart; index <= hostnameContentEnd; index++) {
+        if (index !== hostnameContentEnd && text[index] !== ".") {
+          continue;
+        }
+        const validLabelEnd = findValidHostnameLabelEnd(text, labelStart);
+        if (validLabelEnd === void 0) {
+          return { isValid: false, validHostnamePrefixEnd };
+        }
+        let labelContentEnd = index;
+        while (labelContentEnd > labelStart && text[labelContentEnd - 1] === "-") {
+          labelContentEnd--;
+        }
+        if (labelContentEnd - labelStart > Constants.MAX_URL_HOSTNAME_LABEL_LENGTH || labelContentEnd - hostnameStart > Constants.MAX_URL_HOSTNAME_LENGTH) {
+          return { isValid: false };
+        }
+        if (hasProtocol) {
+          validHostnamePrefixEnd = validLabelEnd;
+        }
+        if (validLabelEnd !== index) {
+          return { isValid: false, validHostnamePrefixEnd };
+        }
+        if (!hasProtocol && index !== hostnameContentEnd) {
+          const tldEnd = findKnownTldEnd(text, index);
+          if (tldEnd !== void 0 && tldEnd <= hostnameContentEnd && tldEnd - hostnameStart <= Constants.MAX_URL_HOSTNAME_LENGTH) {
+            validHostnamePrefixEnd = tldEnd;
+          }
+        }
+        labelStart = index + 1;
+      }
+      return { isValid: true, validHostnamePrefixEnd };
+    }
+    function findUrlCandidateStart(text, start) {
       let candidateStart = start;
       while (candidateStart > 0 && URL_CANDIDATE_PREFIX_CHARACTERS.includes(text[candidateStart - 1])) {
         candidateStart--;
       }
+      return candidateStart;
+    }
+    function extendUrlCandidateBoundaries(text, start, end) {
       let candidateEnd = end;
       while (candidateEnd < text.length && !isUrlBoundarySpace(text[candidateEnd]) && text[candidateEnd] !== "<") {
         candidateEnd++;
       }
-      return { start: candidateStart, end: candidateEnd };
+      return { start: findUrlCandidateStart(text, start), end: candidateEnd };
     }
     function startsWithIgnoreCase(text, expected, position) {
       return text.slice(position, position + expected.length).toLowerCase() === expected;
+    }
+    function findUrlEndBeforeUnmatchedParenthesis(text, start, end) {
+      let unmatchedOpenParentheses = 0;
+      for (let index = start; index < end; index++) {
+        if (text[index] === "(") {
+          unmatchedOpenParentheses++;
+        } else if (text[index] === ")") {
+          if (unmatchedOpenParentheses === 0) {
+            return index;
+          }
+          unmatchedOpenParentheses--;
+        }
+      }
+      return end;
+    }
+    function findUrlEnd(text, hostnameEnd) {
+      var _a3;
+      URL_SUFFIX_AT_POSITION_REGEX.lastIndex = hostnameEnd;
+      const match2 = URL_SUFFIX_AT_POSITION_REGEX.exec(text);
+      return findUrlEndBeforeUnmatchedParenthesis(text, hostnameEnd, hostnameEnd + ((_a3 = match2 === null || match2 === void 0 ? void 0 : match2[0].length) !== null && _a3 !== void 0 ? _a3 : 0));
+    }
+    function analyzeUrlRange(text, urlStart, hostnameStart) {
+      var _a3;
+      const hostnameEnd = findHostnameEnd(text, hostnameStart);
+      const hostnameAnalysis = analyzeHostname(text, hostnameStart, hostnameEnd, hostnameStart !== urlStart);
+      if (hostnameAnalysis.isValid) {
+        return { hostnameEnd };
+      }
+      let invalidRangeEnd = findUrlEnd(text, hostnameEnd);
+      if (text[hostnameEnd] === ":") {
+        for (const protocol of URL_PROTOCOLS) {
+          const protocolStart = hostnameEnd - protocol.indexOf(":");
+          if (protocolStart >= hostnameStart && startsWithIgnoreCase(text, protocol, protocolStart)) {
+            invalidRangeEnd = protocolStart;
+            break;
+          }
+        }
+      }
+      const invalidRanges = [];
+      let invalidRangeStart = (_a3 = hostnameAnalysis.validHostnamePrefixEnd) !== null && _a3 !== void 0 ? _a3 : urlStart;
+      let index = findNextHostnameStart(text, hostnameStart + 1, hostnameEnd);
+      while (index < hostnameEnd) {
+        const followingHostnameStart = index;
+        index = findNextHostnameStart(text, index + 1, hostnameEnd);
+        const followingHostnameAnalysis = analyzeHostname(text, followingHostnameStart, index, false);
+        if (followingHostnameAnalysis.validHostnamePrefixEnd === void 0) {
+          continue;
+        }
+        invalidRanges.push({ start: invalidRangeStart, end: followingHostnameStart });
+        invalidRangeStart = followingHostnameAnalysis.validHostnamePrefixEnd;
+        if (followingHostnameAnalysis.isValid && index === hostnameEnd) {
+          invalidRangeStart = invalidRangeEnd;
+        }
+      }
+      if (invalidRangeStart < invalidRangeEnd) {
+        invalidRanges.push({ start: invalidRangeStart, end: invalidRangeEnd });
+      }
+      return { hostnameEnd, invalidRanges, urlEnd: invalidRangeEnd };
+    }
+    function findRawHostnameStart(text, dotPosition) {
+      let hostnameStart = dotPosition;
+      while (hostnameStart > 0 && isHostnameCharacter(text[hostnameStart - 1])) {
+        hostnameStart--;
+      }
+      return hostnameStart;
+    }
+    function findInvalidUrlRanges(text) {
+      const ranges = [];
+      let index = 0;
+      while (index < text.length) {
+        const matchedProtocol = getProtocolAt(text, index);
+        let analysis;
+        if (matchedProtocol) {
+          analysis = analyzeUrlRange(text, index, index + matchedProtocol.length);
+        } else {
+          if (text[index] !== ".") {
+            index++;
+            continue;
+          }
+          const tldEnd = findKnownTldEnd(text, index);
+          if (tldEnd === void 0) {
+            index++;
+            continue;
+          }
+          const hostnameStart = findRawHostnameStart(text, index);
+          analysis = analyzeUrlRange(text, hostnameStart, hostnameStart);
+        }
+        if (analysis.invalidRanges) {
+          for (const range of analysis.invalidRanges) {
+            ranges.push(range);
+          }
+          index = analysis.urlEnd;
+        } else {
+          index = findUrlEnd(text, analysis.hostnameEnd);
+        }
+      }
+      return ranges;
+    }
+    function maskInvalidUrlRanges(text, invalidRanges) {
+      const parts = [];
+      let start = 0;
+      for (const range of invalidRanges) {
+        parts.push(text.slice(start, range.start), " ".repeat(range.end - range.start));
+        start = range.end;
+      }
+      parts.push(text.slice(start));
+      return parts.join("");
     }
     function filterUrlCandidatesBlockedByFollowingHtml(text, candidates) {
       var _a3;
@@ -44723,25 +45035,41 @@ var require_ExpensiMark = __commonJS({
           continue;
         }
         const matchedProtocol = getProtocolAt(text, index);
+        let urlStart = index;
+        let candidateEnd;
         if (matchedProtocol) {
-          const candidate2 = extendUrlCandidateBoundaries(text, index, index + matchedProtocol.length);
-          candidates.push(candidate2);
-          index = candidate2.end;
+          candidateEnd = index + matchedProtocol.length;
+        } else {
+          if (text[index] !== ".") {
+            index++;
+            continue;
+          }
+          const tldEnd = findKnownTldEnd(text, index);
+          if (tldEnd === void 0) {
+            index++;
+            continue;
+          }
+          urlStart = findRawHostnameStart(text, index);
+          candidateEnd = tldEnd;
+        }
+        const analysis = analyzeUrlRange(text, urlStart, matchedProtocol ? candidateEnd : urlStart);
+        if (analysis.invalidRanges) {
+          let candidateStart = urlStart;
+          for (const range of analysis.invalidRanges) {
+            if (candidateStart < range.start) {
+              candidates.push({ start: findUrlCandidateStart(text, candidateStart), end: range.start });
+            }
+            candidateStart = range.end;
+          }
+          if (candidateStart < analysis.urlEnd) {
+            candidates.push({ start: findUrlCandidateStart(text, candidateStart), end: analysis.urlEnd });
+          }
+          index = analysis.urlEnd;
           continue;
         }
-        if (text[index] !== ".") {
-          index++;
-          continue;
-        }
-        const tldEnd = findKnownTldEnd(text, index);
-        const hostnameStart = tldEnd === void 0 ? void 0 : findHostnameStart(text, index);
-        if (tldEnd === void 0 || hostnameStart === void 0) {
-          index++;
-          continue;
-        }
-        const candidate = extendUrlCandidateBoundaries(text, hostnameStart, tldEnd);
-        candidates.push(candidate);
-        index = candidate.end;
+        const broadCandidate = extendUrlCandidateBoundaries(text, urlStart, candidateEnd);
+        candidates.push(broadCandidate);
+        index = broadCandidate.end;
       }
       return filterUrlCandidatesBlockedByFollowingHtml(text, candidates);
     }
@@ -45244,7 +45572,7 @@ var require_ExpensiMark = __commonJS({
             name: "autolink",
             process: (textToProcess, replacement, _shouldKeepRawInput, shouldEscapeText) => {
               const regex2 = new RegExp(`(?![^<]*>|[^<>]*<\\/(?!h1>))([_*~]*?)${UrlPatterns.MARKDOWN_URL_REGEX}\\1(?!((?:(?!<a).)+)?<\\/a>|[^<]*(<\\/pre>|<\\/code>))`, "gi");
-              return this.modifyTextForUrlLinks(regex2, textToProcess, replacement, canUseCandidateScanning(textToProcess, shouldEscapeText));
+              return this.modifyTextForUrlLinks(regex2, textToProcess, replacement, canUseCandidateScanning(textToProcess, shouldEscapeText), true);
             },
             replacement: (_extras, _match, g1, g2) => {
               const href = str_1.default.sanitizeURL(g2);
@@ -45476,6 +45804,33 @@ ${"<blockquote>".repeat(i)}`, "\n");
               return `<blockquote>${resultString}</blockquote>`;
             }
           },
+          // Convert links and media while the code tags still mark their boundaries.
+          {
+            name: "anchor",
+            process: (html) => replaceHtmlElements(html, "a", (attributes, label, start) => {
+              var _a3;
+              const href = (_a3 = findHtmlAttribute(attributes, "href")) === null || _a3 === void 0 ? void 0 : _a3.value;
+              if (href === void 0) {
+                return void 0;
+              }
+              const email = href.startsWith("mailto:") ? href.slice(7) : "";
+              if (email === label) {
+                return email;
+              }
+              if (html.endsWith("](", start) && (href === label || href === `https://${label}`)) {
+                return label;
+              }
+              return `[${label}](${email || href})`;
+            }, true)
+          },
+          {
+            name: "image",
+            process: (html, extras) => replaceMediaWithMarkdown(html, "img", extras)
+          },
+          {
+            name: "video",
+            process: (html, extras) => replaceMediaWithMarkdown(html, "video", extras)
+          },
           {
             name: "inlineCodeBlock",
             regex: /<(code)(?:"[^"]*"|'[^']*'|[^'">])*>(.*?)<\/\1>(?![^<]*(<\/pre>|<\/code>))/gi,
@@ -45487,75 +45842,6 @@ ${"<blockquote>".repeat(i)}`, "\n");
             replacement: (_extras, _match, _g1, g2) => `\`\`\`
 ${g2}
 \`\`\``
-          },
-          {
-            name: "anchor",
-            regex: /(\]\()?<(a)[^><]*href\s*=\s*(['"])(.*?)\3(?:".*?"|'.*?'|[^'"><])*>([\s\S]*?)<\/\2>(?![^<]*(<\/pre>|<\/code>))/gi,
-            replacement: (_extras, _match, g1, _g2, _g3, g4, g5) => {
-              const incompleteLinkStart = g1 !== null && g1 !== void 0 ? g1 : "";
-              const email = g4.startsWith("mailto:") ? g4.slice(7) : "";
-              if (email === g5) {
-                return `${incompleteLinkStart}${email}`;
-              }
-              if (incompleteLinkStart && (g4 === g5 || g4 === `https://${g5}`)) {
-                return `${incompleteLinkStart}${g5}`;
-              }
-              return `${incompleteLinkStart}[${g5}](${email || g4})`;
-            }
-          },
-          {
-            name: "image",
-            regex: /<img[^><]*src\s*=\s*(['"])(.*?)\1(.*?)>(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            /**
-             * @param extras - The extras object
-             * @param _match - The full match
-             * @param _g1 - The first capture group (the quote)
-             * @param imgSource - The second capture group - src attribute value
-             * @param imgAttrs - The third capture group - any attributes after src
-             * @returns The markdown image tag
-             */
-            replacement: (extras, _match, _g1, imgSource, imgAttrs) => {
-              let altText = "";
-              const altRegex = /alt\s*=\s*(['"])(.*?)\1/i;
-              const altMatch = imgAttrs.match(altRegex);
-              const attrCachingFn = resolveAttributeCache(extras).attrCachingFn;
-              let attributes = imgAttrs;
-              if (altMatch) {
-                altText = altMatch[2];
-                attributes = attributes.replace(altRegex, "");
-              }
-              attributes = attributes.replace(/\s*\/\s*$/, "").trim();
-              if (imgAttrs && attrCachingFn && typeof attrCachingFn === "function") {
-                attrCachingFn(imgSource, attributes);
-              }
-              if (altText) {
-                return `![${altText}](${imgSource})`;
-              }
-              return `!(${imgSource})`;
-            }
-          },
-          {
-            name: "video",
-            regex: /<video[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/video>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            /**
-             * @param extras - The extras object
-             * @param match The full match
-             * @param _g1 The first capture group
-             * @param videoSource - the second capture group - video source (video URL)
-             * @param videoAttrs - the third capture group - video attributes (data-expensify-width, data-expensify-height, etc...)
-             * @param videoName - the fourth capture group will be the video file name (the text between opening and closing video tags)
-             * @returns The markdown video tag
-             */
-            replacement: (extras, _match, _g1, videoSource, videoAttrs, videoName) => {
-              const attrCachingFn = resolveAttributeCache(extras).attrCachingFn;
-              if (videoAttrs && attrCachingFn && typeof attrCachingFn === "function") {
-                attrCachingFn(videoSource, videoAttrs);
-              }
-              if (videoName) {
-                return `![${videoName}](${videoSource})`;
-              }
-              return `!(${videoSource})`;
-            }
           },
           {
             name: "reportMentions",
@@ -45597,6 +45883,24 @@ ${g2}
             replacement: "\n"
           },
           {
+            name: "removeStyle",
+            regex: /<style>.*?<\/style>/gi,
+            replacement: ""
+          },
+          // Convert attachments before the whitespace rules remove the <pre> boundaries.
+          {
+            name: "image",
+            process: (html) => replaceAttachmentsWithText(html, "img")
+          },
+          {
+            name: "video",
+            process: (html) => replaceAttachmentsWithText(html, "video")
+          },
+          {
+            name: "otherAttachments",
+            process: (html) => replaceAttachmentsWithText(html, "a")
+          },
+          {
             name: "blockquoteWrapHeadingOpen",
             regex: /<blockquote><h1>/gi,
             replacement: "<blockquote>"
@@ -45617,29 +45921,9 @@ ${g2}
             replacement: "\n$2"
           },
           {
-            name: "removeStyle",
-            regex: /<style>.*?<\/style>/gi,
-            replacement: ""
-          },
-          {
-            name: "image",
-            regex: /<img[^><]*src\s*=\s*(['"])(.*?)\1(?:[^><]*alt\s*=\s*(['"])(.*?)\3)?[^><]*>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            replacement: "[Attachment]"
-          },
-          {
-            name: "video",
-            regex: /<video[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/video>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            replacement: "[Attachment]"
-          },
-          {
             name: "victoryChart",
             regex: /<VictoryChart\b[^>]*\/>|<VictoryChart\b[^>]*>[\s\S]*?<\/VictoryChart>/gi,
             replacement: "[chart]"
-          },
-          {
-            name: "otherAttachments",
-            regex: /<a[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/a>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            replacement: "[Attachment]"
           },
           {
             name: "reportMentions",
@@ -45752,9 +46036,16 @@ ${g2}
         return restoreVictoryChartTags(replacedText, victoryChartTags);
       }
       /**
-       * Checks matched URLs for validity and replace valid links with html elements
+       * Replaces valid URL matches and optionally narrows parsing to URL candidates.
+       *
+       * @param regex - The URL pattern used for the final match.
+       * @param textToCheck - The text containing possible URLs.
+       * @param replacement - The replacement applied to each accepted URL.
+       * @param shouldScanForUrls - Whether to scan URL candidates before running the regex.
+       * @param shouldRejectPartialHostnameMatches - Whether to mask invalid URL ranges before matching.
+       * @param followingText - Text after the candidate that the regex needs to distinguish URLs from emails.
        */
-      modifyTextForUrlLinks(regex2, textToCheck, replacement, shouldScanForUrls = false) {
+      modifyTextForUrlLinks(regex2, textToCheck, replacement, shouldScanForUrls = false, shouldRejectPartialHostnameMatches = false, followingText = "") {
         if (shouldScanForUrls) {
           const candidates = findUrlCandidates(textToCheck);
           if (candidates.length === 0) {
@@ -45765,32 +46056,39 @@ ${g2}
           let outputStart = 0;
           for (const { start, end } of candidates) {
             const candidate = textToCheck.slice(start, end);
+            const contextEnd = textToCheck[end] === "@" ? findHostnameEnd(textToCheck, end + 1) : end;
             candidateRegex.lastIndex = 0;
             output.push(textToCheck.slice(outputStart, start));
-            output.push(this.modifyTextForUrlLinks(candidateRegex, candidate, replacement));
+            output.push(this.modifyTextForUrlLinks(candidateRegex, candidate, replacement, false, shouldRejectPartialHostnameMatches, textToCheck.slice(end, contextEnd)));
             outputStart = end;
           }
           output.push(textToCheck.slice(outputStart));
           return output.join("");
         }
-        let match2 = regex2.exec(textToCheck);
+        const matchingRegex = regex2;
+        const textWithContext = textToCheck + followingText;
+        const invalidUrlRanges = shouldRejectPartialHostnameMatches ? findInvalidUrlRanges(textWithContext) : [];
+        const maskedText = invalidUrlRanges.length > 0 ? maskInvalidUrlRanges(textWithContext, invalidUrlRanges) : textWithContext;
+        const textToMatch = maskedText.slice(0, textToCheck.length);
+        const contextRegex = followingText || invalidUrlRanges.length > 0 ? new RegExp(regex2.source, regex2.flags.replace("g", "y")) : void 0;
+        let match2 = matchingRegex.exec(textToMatch);
         let replacedText = "";
         let startIndex = 0;
         while (match2 !== null) {
-          let unmatchedOpenParentheses = 0;
-          let url = match2[2];
-          for (let i = 0; i < url.length; i++) {
-            if (url[i] === "(") {
-              unmatchedOpenParentheses++;
-            } else if (url[i] === ")") {
-              if (unmatchedOpenParentheses <= 0) {
-                const numberOfCharsToRemove = url.length - i;
-                match2[0] = match2[0].substr(0, match2[0].length - numberOfCharsToRemove);
-                url = url.substr(0, url.length - numberOfCharsToRemove);
-                break;
-              }
-              unmatchedOpenParentheses--;
+          const matchEnd = match2.index + match2[0].length;
+          if (contextRegex && (textWithContext[matchEnd] === "@" || followingText.length > 0 && matchEnd === textToCheck.length)) {
+            contextRegex.lastIndex = match2.index;
+            const contextMatch = contextRegex.exec(textWithContext);
+            if (contextMatch === null || contextMatch[0].length < match2[0].length) {
+              match2 = matchingRegex.exec(textToMatch);
+              continue;
             }
+          }
+          let url = match2[2];
+          const urlEnd = findUrlEndBeforeUnmatchedParenthesis(url, 0, url.length);
+          if (urlEnd < url.length) {
+            match2[0] = match2[0].slice(0, match2[0].length - (url.length - urlEnd));
+            url = url.slice(0, urlEnd);
           }
           if (!url.includes("?") && !url.includes("#")) {
             let numberOfCharsToRemove = 0;
@@ -45830,7 +46128,7 @@ ${g2}
             replacedText = replacedText.concat(replacement(EXTRAS_DEFAULT, match2[0], linkText, url));
           }
           startIndex = match2.index + match2[0].length;
-          match2 = regex2.exec(textToCheck);
+          match2 = matchingRegex.exec(textToMatch);
         }
         if (startIndex < textToCheck.length) {
           replacedText = replacedText.concat(textToCheck.substr(startIndex));
@@ -45929,14 +46227,15 @@ ${g2}
         generatedMarkdown = _ExpensiMark.unpackNestedQuotes(generatedMarkdown);
         const { text: textWithPlaceholders, tags: victoryChartTags } = extractVictoryChartTags(generatedMarkdown);
         generatedMarkdown = textWithPlaceholders;
-        const processRule = (rule) => {
+        for (const rule of this.htmlToMarkdownRules) {
+          if ("process" in rule) {
+            generatedMarkdown = rule.process(generatedMarkdown, extras);
+            continue;
+          }
           if (rule.pre) {
             generatedMarkdown = rule.pre(generatedMarkdown);
           }
           generatedMarkdown = replaceTextWithExtras(generatedMarkdown, rule.regex, extras, rule.replacement);
-        };
-        for (const rule of this.htmlToMarkdownRules) {
-          processRule(rule);
         }
         const decoded = str_1.default.htmlDecode(replaceBlockElementWithNewLine(generatedMarkdown));
         return restoreVictoryChartTags(decoded, victoryChartTags);
@@ -45946,11 +46245,8 @@ ${g2}
        */
       htmlToText(htmlString, extras = EXTRAS_DEFAULT) {
         let replacedText = htmlString;
-        const processRule = (rule) => {
-          replacedText = replaceTextWithExtras(replacedText, rule.regex, extras, rule.replacement);
-        };
         for (const rule of this.htmlToTextRules) {
-          processRule(rule);
+          replacedText = "process" in rule ? rule.process(replacedText, extras) : replaceTextWithExtras(replacedText, rule.regex, extras, rule.replacement);
         }
         replacedText = str_1.default.htmlDecode(replacedText);
         return replacedText;
@@ -47573,6 +47869,9 @@ var require_fastMerge = __commonJS({
       const nonNullObject = value != null ? typeof value === "object" : false;
       return nonNullObject && Object.prototype.toString.call(value) !== "[object RegExp]" && Object.prototype.toString.call(value) !== "[object Date]" && !Array.isArray(value);
     }
+    function isUnsafeKey(key) {
+      return key === "__proto__";
+    }
     function fastMerge(target, source, shouldRemoveNullObjectValues = true) {
       if (Array.isArray(source) || source === null || source === void 0) {
         return source;
@@ -47586,7 +47885,7 @@ var require_fastMerge = __commonJS({
           const targetValue = target === null || target === void 0 ? void 0 : target[key];
           const isSourceOrTargetNull = targetValue === null || sourceValue === null;
           const shouldOmitSourceKey = shouldRemoveNullObjectValues && isSourceOrTargetNull;
-          if (!shouldOmitSourceKey) {
+          if (!shouldOmitSourceKey && !isUnsafeKey(key)) {
             destination[key] = targetValue;
           }
         }
@@ -47598,7 +47897,7 @@ var require_fastMerge = __commonJS({
         const targetValue = target === null || target === void 0 ? void 0 : target[key];
         const shouldOmitSourceKey = shouldRemoveNullObjectValues && sourceValue === null;
         const isSourceKeyUndefined = sourceValue === void 0;
-        if (!isSourceKeyUndefined && !shouldOmitSourceKey) {
+        if (!isSourceKeyUndefined && !shouldOmitSourceKey && !isUnsafeKey(key)) {
           const isSourceKeyMergable = isMergeableObject(sourceValue);
           if (isSourceKeyMergable && targetValue) {
             if (!shouldRemoveNullObjectValues || isSourceKeyMergable) {
@@ -53103,14 +53402,12 @@ var GithubUtils = class {
       info(`\u{1F389} Successfully fetched ${allCommits.length} total commits`);
       endGroup();
       console.log("");
-      return allCommits.map(
-        (commit) => ({
-          commit: commit.sha,
-          subject: commit.commit.message,
-          authorName: commit.commit.author?.name ?? "Unknown",
-          date: commit.commit.committer?.date ?? ""
-        })
-      );
+      return allCommits.map((commit) => ({
+        commit: commit.sha,
+        subject: commit.commit.message,
+        authorName: commit.commit.author?.name ?? "Unknown",
+        date: commit.commit.committer?.date ?? ""
+      }));
     } catch (error2) {
       if (error2 instanceof RequestError && error2.status === 404) {
         error(
@@ -53161,6 +53458,25 @@ function isProposal(body) {
   return lowerCaseBody.includes(CONST_default.PROPOSAL_KEYWORD.toLowerCase()) && lowerCaseBody.includes(CONST_default.PROPOSAL_HEADER_A) && lowerCaseBody.includes(CONST_default.PROPOSAL_HEADER_B);
 }
 var isProposal_default = isProposal;
+
+// .github/libs/isTeamMember.ts
+async function getTeamMembership(octokit, org, teamSlug, username) {
+  try {
+    await octokit.teams.getMembershipForUserInOrg({
+      org,
+      team_slug: teamSlug,
+      username
+    });
+    return true;
+  } catch (error2) {
+    if (error2 instanceof RequestError && error2.status === 404) {
+      return false;
+    }
+    const message2 = error2 instanceof Error ? error2.message : String(error2);
+    warning(`Could not verify ${teamSlug} membership for ${username}: ${message2}`);
+    return void 0;
+  }
+}
 
 // prompts/proposalPolice/input.ts
 function escapeForXMLWrapper(text) {
@@ -64759,6 +65075,10 @@ function chunkArray(items, size) {
 
 // node_modules/@actions/github/lib/github.js
 var context2 = new Context();
+function getOctokit(token, options, ...additionalPlugins) {
+  const GitHubWithPlugins = GitHub.plugin(...additionalPlugins);
+  return new GitHubWithPlugins(getOctokitOptions(token, options));
+}
 
 // node_modules/date-fns/constants.js
 var daysInYear = 365.2425;
@@ -66833,6 +67153,73 @@ function toZonedTime(date, timeZone, options) {
 // .github/actions/javascript/proposalPoliceComment/proposalPoliceComment.ts
 var PROPOSAL_POLICE_MODEL = "gpt-5.6-luna";
 var DUPLICATE_SIMILARITY_THRESHOLD = 90;
+var TRUSTED_AUTHOR_ASSOCIATIONS = /* @__PURE__ */ new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+var TRUSTED_TEAM_SLUGS = ["expensify-expensify", "contributor-plus", "backend-contributors", "external-expert-contributors", "applause"];
+var PARTNER_AGENCY_PATTERN = /(^|\s)from\s+(Callstack|Margelo|Software\s?Mansion)([^A-Za-z0-9_]|$)/i;
+async function getTrustedTeamMembership(login) {
+  const orgToken = getInput("OS_BOTIFY_TOKEN");
+  if (!orgToken) {
+    return void 0;
+  }
+  const orgOctokit = getOctokit(orgToken);
+  let hasFailedCheck = false;
+  for (const teamSlug of TRUSTED_TEAM_SLUGS) {
+    const isMember = await getTeamMembership(orgOctokit.rest, CONST_default.GITHUB_OWNER, teamSlug, login);
+    if (isMember) {
+      return true;
+    }
+    hasFailedCheck ||= isMember === void 0;
+  }
+  return hasFailedCheck ? void 0 : false;
+}
+function hasHelpWantedLabel(labels) {
+  return labels.some((label) => (typeof label === "string" ? label : label.name) === CONST_default.LABELS.HELP_WANTED);
+}
+async function hasMergedAppPullRequest(login) {
+  const { data } = await GithubUtils_default.octokit.search.issuesAndPullRequests({
+    q: `repo:${CONST_default.GITHUB_OWNER}/${CONST_default.APP_REPO} is:pr is:merged author:${login}`,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub's REST API parameter name
+    per_page: 1
+  });
+  if (data.incomplete_results && data.total_count === 0) {
+    throw new Error(`The merged PR search for ${login} returned incomplete results`);
+  }
+  return data.total_count > 0;
+}
+async function hideCommentFromNewContributor(payload) {
+  const { comment, issue: issue2 } = payload;
+  const author = comment.user.login;
+  if (isBotUser_default(author, comment.user.type) || author === issue2.user.login || TRUSTED_AUTHOR_ASSOCIATIONS.has(comment.author_association)) {
+    console.log("Comment is from a bot, the issue author, or an org member, leaving it visible.", author);
+    return;
+  }
+  const isTrustedTeamMember = await getTrustedTeamMembership(author);
+  if (isTrustedTeamMember) {
+    console.log("Commenter is on a trusted team, leaving the comment visible.", author);
+    return;
+  }
+  if (isTrustedTeamMember === void 0) {
+    warning(`Could not verify ${author}'s team membership, leaving comment ${comment.id} visible.`);
+    return;
+  }
+  try {
+    const { data: currentIssue } = await GithubUtils_default.octokit.issues.get({ ...context2.repo, issue_number: issue2.number });
+    if (hasHelpWantedLabel(currentIssue.labels) || currentIssue.assignees?.some((assignee) => assignee.login === author)) {
+      console.log('Issue now has "Help Wanted" or the commenter is assigned, leaving the comment visible.', author);
+      return;
+    }
+    if (await hasMergedAppPullRequest(author)) {
+      console.log("Commenter has a merged App PR, leaving the comment visible.", author);
+      return;
+    }
+  } catch (error2) {
+    const message2 = error2 instanceof Error ? error2.message : String(error2);
+    warning(`Could not check whether ${author} can comment before "Help Wanted", leaving comment ${comment.id} visible: ${message2}`);
+    return;
+  }
+  notice(`ProposalPolice hid comment ${comment.id} by ${author}, who has no merged App PR, on an issue without "Help Wanted"`);
+  await GithubUtils_default.minimizeCommentAsSpam(comment.node_id);
+}
 function isCommentCreatedEvent(payload) {
   return payload.action === CONST_default.ACTIONS.CREATED;
 }
@@ -66864,6 +67251,10 @@ async function run() {
     throw new Error("ProposalPolice\u2122 only supports the issue_comment webhook event");
   }
   const payload = context2.payload;
+  if (isCommentCreatedEvent(payload) && payload.issue.state === CONST_default.STATE.OPEN && !payload.issue.pull_request && !hasHelpWantedLabel(payload.issue.labels)) {
+    await hideCommentFromNewContributor(payload);
+    return;
+  }
   if (payload.issue?.state !== CONST_default.STATE.OPEN || !payload.issue?.labels.some((issueLabel) => issueLabel.name === CONST_default.LABELS.HELP_WANTED)) {
     console.log('Issue is not open or does not have the "Help Wanted" label, skipping checks.');
     return;
@@ -66892,7 +67283,6 @@ async function run() {
     return;
   }
   const apiKey = getInput("PROPOSAL_POLICE_API_KEY", { required: true });
-  const isTrustedCommenter = getInput("IS_TRUSTED_COMMENTER") === "true";
   const openAI = new OpenAIUtils_default(apiKey);
   const issueNumber = payload.issue?.number ?? -1;
   const commentID = payload.comment?.id ?? -1;
@@ -66902,6 +67292,7 @@ async function run() {
     const newProposalAuthor = payload.comment.user.login;
     if (!isProposal_default(newProposalBody)) {
       console.log("Comment does not follow the proposal template. Classifying what it is trying to do...");
+      const isTrustedCommenter = PARTNER_AGENCY_PATTERN.test(newProposalBody) || !!await getTrustedTeamMembership(newProposalAuthor);
       const intentResponse = await openAI.promptResponses({
         instructions: buildCommentIntentInstructions(),
         input: buildCommentIntentInput(newProposalBody, isTrustedCommenter),

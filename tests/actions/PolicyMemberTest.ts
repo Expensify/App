@@ -1,5 +1,9 @@
+import type {ApiCommand} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import {getPersonalDetailsOnyxDataForOptimisticUsers} from '@libs/PersonalDetailsUtils';
+import {toIndexMap} from '@libs/RuleUtils';
+import {buildApprovalWorkflowRules} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
@@ -27,6 +31,14 @@ import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 OnyxUpdateManager();
+
+/** Reads a JSON-encoded parameter of the first request sent for `command` */
+function getJSONRequestParameter(command: ApiCommand, parameter: string): unknown {
+    const body = TestHelper.getFetchMockCalls(command).at(0)?.[1]?.body;
+    const value = body instanceof FormData ? body.get(parameter) : null;
+    return typeof value === 'string' ? JSON.parse(value) : undefined;
+}
+
 describe('actions/PolicyMember', () => {
     beforeAll(() => {
         Onyx.init({
@@ -63,7 +75,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${fakeReport.reportID}`,
                     callback: (reportActions) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
 
                         const reportAction = reportActions?.[fakeReportAction.reportActionID];
 
@@ -88,7 +100,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${fakeReport.reportID}`,
                     callback: (reportActions) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
 
                         const reportAction = reportActions?.[fakeReportAction.reportActionID];
 
@@ -152,7 +164,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         const employee = policy?.employeeList?.[fakeUser2?.login ?? ''];
                         // Then the policy employee role of the user should be set to admin.
                         expect(employee?.role).toBe(CONST.POLICY.ROLE.ADMIN);
@@ -165,7 +177,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${adminRoom.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                         // Then the user's notification preference on the admin room should be set to always.
                         expect(report?.participants?.[fakeUser2.accountID].notificationPreference).toBe(CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS);
@@ -178,7 +190,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         const employee = policy?.employeeList?.[fakeUser2?.login ?? ''];
                         expect(employee?.pendingAction).toBeFalsy();
                         resolve();
@@ -193,7 +205,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                         const employee = policy?.employeeList?.[fakeUser2?.login ?? ''];
                         // Then the policy employee role of the user should be set to user.
@@ -205,7 +217,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${adminRoom.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                         // Then the user should be removed from the admin room participants list of the policy.
                         expect(report?.participants?.[fakeUser2.accountID]).toBeUndefined();
@@ -286,7 +298,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(policy?.errorFields).toBeFalsy();
                         expect(policy?.isLoading).toBeTruthy();
                         expect(policy?.isChangeOwnerSuccessful).toBeFalsy();
@@ -301,7 +313,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(policy?.isLoading).toBeFalsy();
                         expect(policy?.isChangeOwnerSuccessful).toBeTruthy();
                         expect(policy?.isChangeOwnerFailed)?.toBeFalsy();
@@ -355,6 +367,91 @@ describe('actions/PolicyMember', () => {
             expect(policy?.reimburser).toBe('owner@gmail.com');
         });
     });
+
+    describe('checkBulkTransferPolicyBillingOwner', () => {
+        it('saves the workspaces the server says can be taken over together', async () => {
+            // Given the server can take over billing for two of the three listed workspaces
+            mockFetch?.mockAPICommand?.(READ_COMMANDS.CHECK_BULK_TRANSFER_POLICY_BILLING_OWNER, () => ({
+                onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.BILLING_TAKEOVER_POLICIES, value: {policyIDs: ['1', '2'], subscriptionTransfers: {}}}],
+            }));
+            mockFetch?.pause?.();
+
+            // When the transfer flow checks all three
+            Member.checkBulkTransferPolicyBillingOwner(['1', '2', '3'], 'check1');
+            await waitForBatchedUpdates();
+
+            // Then the check shows as loading until the server answers
+            expect(await getOnyxValue(ONYXKEYS.BILLING_TAKEOVER_POLICIES)).toEqual({checkID: 'check1', isLoading: true});
+
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // And it sends them as one list and saves the two the server returned
+            const body = TestHelper.getFetchMockCalls(READ_COMMANDS.CHECK_BULK_TRANSFER_POLICY_BILLING_OWNER).at(0)?.[1]?.body;
+            expect(body instanceof FormData ? body.get('policyIDList') : undefined).toBe('1,2,3');
+            expect(await getOnyxValue(ONYXKEYS.BILLING_TAKEOVER_POLICIES)).toEqual({checkID: 'check1', isLoading: false, policyIDs: ['1', '2'], subscriptionTransfers: {}});
+        });
+
+        it('saves no workspaces when the check fails', async () => {
+            // Given the server refuses the check, for example because the user owes money
+            mockFetch?.fail?.();
+
+            // When the transfer flow checks the workspaces
+            Member.checkBulkTransferPolicyBillingOwner(['1', '2'], 'check1');
+            await waitForBatchedUpdates();
+
+            // Then nothing is offered, so the flow continues with the single workspace and shows that step's error
+            expect(await getOnyxValue(ONYXKEYS.BILLING_TAKEOVER_POLICIES)).toEqual({checkID: 'check1', policyIDs: [], isLoading: false});
+        });
+    });
+
+    describe('queueBulkTransferPolicyBillingOwner', () => {
+        it('takes over billing for every listed workspace from the transfer flow', async () => {
+            // Given the workspace whose transfer flow is open
+            const fakePolicy: PolicyType = createRandomPolicy(0);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            mockFetch?.pause?.();
+
+            // When the user takes over all three of the owner's workspaces, the last one with its annual subscription
+            Member.queueBulkTransferPolicyBillingOwner(fakePolicy.id, [fakePolicy.id, '2', '3'], true);
+            await waitForBatchedUpdates();
+
+            // Then the page shows it's loading until the server queues the transfer
+            let policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            expect(policy?.isLoading).toBe(true);
+            expect(policy?.isChangeOwnerSuccessful).toBe(false);
+
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // And once it does, the success page can say how many workspaces are moving
+            const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.QUEUE_BULK_TRANSFER_POLICY_BILLING_OWNER).at(0)?.[1]?.body;
+            expect(body instanceof FormData ? body.get('policyIDList') : undefined).toBe(`${fakePolicy.id},2,3`);
+            expect(body instanceof FormData ? body.get('shouldTransferSubscription') : undefined).toBe('true');
+            policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            expect(policy?.isLoading).toBe(false);
+            expect(policy?.isChangeOwnerSuccessful).toBe(true);
+            expect(policy?.changeOwnerPolicyCount).toBe(3);
+        });
+
+        it('shows the error page when the server refuses the transfer', async () => {
+            // Given the server refuses to queue the transfer
+            const fakePolicy: PolicyType = createRandomPolicy(0);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            mockFetch?.fail?.();
+
+            // When the user takes over all of the owner's workspaces
+            Member.queueBulkTransferPolicyBillingOwner(fakePolicy.id, [fakePolicy.id, '2'], false);
+            await waitForBatchedUpdates();
+
+            // Then the flow is marked failed, which sends the user to the error page
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            expect(policy?.isLoading).toBe(false);
+            expect(policy?.isChangeOwnerSuccessful).toBe(false);
+            expect(policy?.isChangeOwnerFailed).toBe(true);
+            expect(policy?.changeOwnerPolicyCount).toBeUndefined();
+        });
+    });
     describe('addBillingCardAndRequestPolicyOwnerChange', () => {
         it('Add billing card and change the workspace`s owner', async () => {
             const fakePolicy: PolicyType = createRandomPolicy(0);
@@ -379,7 +476,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(policy?.errorFields).toBeFalsy();
                         expect(policy?.isLoading).toBeTruthy();
                         expect(policy?.isChangeOwnerSuccessful).toBeFalsy();
@@ -394,7 +491,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(policy?.isLoading).toBeFalsy();
                         expect(policy?.isChangeOwnerSuccessful).toBeTruthy();
                         expect(policy?.isChangeOwnerFailed)?.toBeFalsy();
@@ -456,7 +553,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(policy?.isLoading).toBeFalsy();
                         expect(policy?.isChangeOwnerSuccessful).toBeTruthy();
                         expect(policy?.owner).toBe(fakeEmail);
@@ -513,7 +610,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(policy?.errorFields).toBeFalsy();
                         expect(policy?.isLoading).toBeTruthy();
                         expect(policy?.isChangeOwnerSuccessful).toBeFalsy();
@@ -537,7 +634,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                     callback: (policy) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(policy?.isLoading).toBeFalsy();
                         expect(policy?.isChangeOwnerSuccessful).toBeTruthy();
                         expect(policy?.isChangeOwnerFailed).toBeFalsy();
@@ -595,7 +692,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                     callback: (policyResult) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         const newEmployee = policyResult?.employeeList?.[newUserEmail];
                         expect(newEmployee).not.toBeUndefined();
                         expect(newEmployee?.email).toBe(newUserEmail);
@@ -607,6 +704,242 @@ describe('actions/PolicyMember', () => {
                 });
             });
             await mockFetch?.resume?.();
+        });
+
+        it('lets an invited member use every category while some categories are limited to other members', async () => {
+            // Given a workspace where Fuel is limited to one member, Meals to a member being invited back with a stale entry, and Travel is open to everyone
+            const policyID = '1';
+            const existingAccountID = 1111;
+            const newAccountID = 1234;
+            const returningAccountID = 5678;
+            const newEmail = 'new@gmail.com';
+            const returningEmail = 'returning@gmail.com';
+            const policy = createRandomPolicy(Number(policyID));
+            const policyCategories = {
+                Fuel: {name: 'Fuel', enabled: true, visibleTo: {[existingAccountID]: true}},
+                Meals: {name: 'Meals', enabled: true, visibleTo: {[existingAccountID]: true, [returningAccountID]: true}},
+                Travel: {name: 'Travel', enabled: true, visibleTo: null},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When a new member and a previously restricted member are invited, before the backend responds
+            mockFetch?.pause?.();
+            Member.addMembersToWorkspace(
+                {[newEmail]: newAccountID, [returningEmail]: returningAccountID},
+                {},
+                'Welcome',
+                policy,
+                [existingAccountID],
+                CONST.POLICY.ROLE.USER,
+                currentUser,
+                {},
+                {
+                    policyCategories,
+                },
+            );
+            await waitForBatchedUpdates();
+
+            // Then both are added to every limited category, since a new member has no restriction, and Travel stays open to everyone
+            const categories = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(categories?.Fuel?.visibleTo).toEqual({[existingAccountID]: true, [newAccountID]: true, [returningAccountID]: true});
+            expect(categories?.Meals?.visibleTo).toEqual({[existingAccountID]: true, [newAccountID]: true, [returningAccountID]: true});
+            expect(categories?.Travel?.visibleTo).toBeFalsy();
+            await mockFetch?.resume?.();
+        });
+
+        it('removes invited members from limited categories when the invite fails', async () => {
+            // Given a workspace where Fuel is limited to one member
+            const policyID = '1';
+            const existingAccountID = 1111;
+            const newAccountID = 1234;
+            const newEmail = 'new@gmail.com';
+            const policy = createRandomPolicy(Number(policyID));
+            const policyCategories = {Fuel: {name: 'Fuel', enabled: true, visibleTo: {[existingAccountID]: true}}};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When inviting a new member fails
+            mockFetch?.fail?.();
+            Member.addMembersToWorkspace({[newEmail]: newAccountID}, {}, 'Welcome', policy, [existingAccountID], CONST.POLICY.ROLE.USER, currentUser, {}, {policyCategories});
+            await waitForBatchedUpdates();
+
+            // Then Fuel is limited to the existing member again, since the new member never joined, and no longer shows as pending
+            const categories = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(categories?.Fuel?.visibleTo).toEqual({[existingAccountID]: true});
+            expect(categories?.Fuel?.pendingFields?.visibleTo).toBeFalsy();
+        });
+
+        it('removes the temporary accountID of an invitee without personal details from limited categories once the invite succeeds', async () => {
+            // Given a workspace where Fuel is limited to one member, and two invitees: one with personal details and one without, who gets a temporary accountID
+            const policyID = '1';
+            const existingAccountID = 1111;
+            const knownAccountID = 1234;
+            const temporaryAccountID = 9999;
+            const knownEmail = 'known@gmail.com';
+            const unknownEmail = 'unknown@gmail.com';
+            const policy = createRandomPolicy(Number(policyID));
+            const policyCategories = {Fuel: {name: 'Fuel', enabled: true, visibleTo: {[existingAccountID]: true}}};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When both are invited and the request succeeds
+            Member.addMembersToWorkspace(
+                {[knownEmail]: knownAccountID, [unknownEmail]: temporaryAccountID},
+                getPersonalDetailsOnyxDataForOptimisticUsers([unknownEmail], [temporaryAccountID], TestHelper.formatPhoneNumber),
+                'Welcome',
+                policy,
+                [existingAccountID],
+                CONST.POLICY.ROLE.USER,
+                currentUser,
+                {},
+                {policyCategories},
+            );
+            await waitForBatchedUpdates();
+
+            // Then the temporary accountID is gone, since the backend sends the real one, while the known invitee keeps access,
+            // and Fuel no longer shows as pending
+            const categories = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(categories?.Fuel?.visibleTo).toEqual({[existingAccountID]: true, [knownAccountID]: true});
+            expect(categories?.Fuel?.pendingFields?.visibleTo).toBeFalsy();
+        });
+
+        it('limits invited members to the chosen categories and sends them to the backend', async () => {
+            // Given Fuel limited to an existing member, and Meals and Travel open to everyone
+            const policyID = '1';
+            const existingAccountID = 1111;
+            const newAccountID = 1234;
+            const newEmail = 'new@gmail.com';
+            const policy = createRandomPolicy(Number(policyID));
+            const policyCategories = {
+                Fuel: {name: 'Fuel', enabled: true, visibleTo: {[existingAccountID]: true}},
+                Meals: {name: 'Meals', enabled: true, visibleTo: null},
+                Travel: {name: 'Travel', enabled: true, visibleTo: null},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When a new member is invited with only Fuel and Meals, before the backend responds
+            mockFetch?.pause?.();
+            Member.addMembersToWorkspace(
+                {[newEmail]: newAccountID},
+                {},
+                'Welcome',
+                policy,
+                [existingAccountID],
+                CONST.POLICY.ROLE.USER,
+                currentUser,
+                {},
+                {
+                    policyCategories,
+                    categoryNames: ['Fuel', 'Meals'],
+                },
+            );
+            await waitForBatchedUpdates();
+
+            // Then the new member is added to Fuel, Meals stays open, and Travel is limited to everyone else, the same way restricting an existing member works
+            const categories = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(categories?.Fuel?.visibleTo).toEqual({[existingAccountID]: true, [newAccountID]: true});
+            expect(categories?.Meals?.visibleTo).toBeFalsy();
+            expect(categories?.Travel?.visibleTo).toEqual({[existingAccountID]: true});
+
+            // And the changed categories show the change as pending while offline, but Meals, which didn't change, doesn't
+            expect(categories?.Fuel?.pendingFields?.visibleTo).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(categories?.Travel?.pendingFields?.visibleTo).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(categories?.Meals?.pendingFields?.visibleTo).toBeUndefined();
+
+            // And the chosen categories go to the backend, which saves the restriction
+            expect(getJSONRequestParameter(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE, 'categoryNames')).toEqual(['Fuel', 'Meals']);
+            await mockFetch?.resume?.();
+        });
+
+        it('limits a category open to everyone to every current member, including ones left out of the announce room', async () => {
+            // Given Travel open to everyone, and an existing member whose last change failed, so the announce room leaves them out
+            const policyID = '1';
+            const existingAccountID = 1111;
+            const erroredAccountID = 2222;
+            const newAccountID = 1234;
+            const newEmail = 'new@gmail.com';
+            const policy = createRandomPolicy(Number(policyID));
+            const policyCategories = {
+                Fuel: {name: 'Fuel', enabled: true, visibleTo: null},
+                Travel: {name: 'Travel', enabled: true, visibleTo: null},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When a new member is invited with only Fuel, before the backend responds
+            mockFetch?.pause?.();
+            Member.addMembersToWorkspace(
+                {[newEmail]: newAccountID},
+                {},
+                'Welcome',
+                policy,
+                [existingAccountID],
+                CONST.POLICY.ROLE.USER,
+                currentUser,
+                {},
+                {
+                    policyCategories,
+                    categoryNames: ['Fuel'],
+                    categoryVisibilityMemberAccountIDs: [existingAccountID, erroredAccountID],
+                },
+            );
+            await waitForBatchedUpdates();
+
+            // Then Travel stays visible to the member with errors too, since only the new member was limited
+            const categories = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(categories?.Travel?.visibleTo).toEqual({[existingAccountID]: true, [erroredAccountID]: true});
+            await mockFetch?.resume?.();
+        });
+
+        it('opens categories back up when an invite with chosen categories fails', async () => {
+            // Given Fuel limited to an existing member and Travel open to everyone
+            const policyID = '1';
+            const existingAccountID = 1111;
+            const newAccountID = 1234;
+            const newEmail = 'new@gmail.com';
+            const policy = createRandomPolicy(Number(policyID));
+            const policyCategories = {
+                Fuel: {name: 'Fuel', enabled: true, visibleTo: {[existingAccountID]: true}},
+                Travel: {name: 'Travel', enabled: true, visibleTo: null},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When inviting a new member with only Fuel fails
+            mockFetch?.fail?.();
+            Member.addMembersToWorkspace(
+                {[newEmail]: newAccountID},
+                {},
+                'Welcome',
+                policy,
+                [existingAccountID],
+                CONST.POLICY.ROLE.USER,
+                currentUser,
+                {},
+                {
+                    policyCategories,
+                    categoryNames: ['Fuel'],
+                },
+            );
+            await waitForBatchedUpdates();
+
+            // Then both categories are back to how they were, since the new member never joined
+            const categories = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(categories?.Fuel?.visibleTo).toEqual({[existingAccountID]: true});
+            expect(categories?.Travel?.visibleTo).toBeFalsy();
+        });
+
+        it('sends no categories when the invited members can use every category', async () => {
+            // Given a workspace with categories
+            const policyID = '1';
+            const existingAccountID = 1111;
+            const newAccountID = 1234;
+            const newEmail = 'new@gmail.com';
+            const policy = createRandomPolicy(Number(policyID));
+            const policyCategories = {Fuel: {name: 'Fuel', enabled: true, visibleTo: null}};
+
+            // When a member is invited without choosing categories
+            Member.addMembersToWorkspace({[newEmail]: newAccountID}, {}, 'Welcome', policy, [existingAccountID], CONST.POLICY.ROLE.USER, currentUser, {}, {policyCategories});
+            await waitForBatchedUpdates();
+
+            // Then no categoryNames are sent, so the backend leaves the new member unrestricted
+            expect(getJSONRequestParameter(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE, 'categoryNames')).toBeUndefined();
         });
 
         it('uses new personal details onyx data to decide new-member success-data participants instead of the deprecated copy', () => {
@@ -682,7 +1015,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${adminRoomID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(report);
                     },
                 });
@@ -697,7 +1030,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${adminRoomID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(report);
                     },
                 });
@@ -728,7 +1061,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                     callback: (policyResult) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         const newEmployee = policyResult?.employeeList?.[newUserEmail];
                         expect(newEmployee?.role).toBe(CONST.POLICY.ROLE.EDITOR);
                         resolve();
@@ -760,7 +1093,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                     callback: (policyResult) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         const newEmployee = policyResult?.employeeList?.[newUserEmail];
                         expect(newEmployee?.role).toBe(CONST.POLICY.ROLE.USER);
                         resolve();
@@ -802,7 +1135,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${adminRoomID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(report);
                     },
                 });
@@ -851,7 +1184,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${workspaceReportID}`,
                     callback: (nvp) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(!!nvp?.private_isArchived);
                     },
                 });
@@ -860,7 +1193,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`,
                     callback: (nvp) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(!!nvp?.private_isArchived);
                     },
                 });
@@ -910,7 +1243,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`,
                     callback: (nvp) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(!!nvp?.private_isArchived);
                     },
                 });
@@ -1034,7 +1367,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_METADATA}${adminRoomID}`,
                     callback: (reportMetadata) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(reportMetadata);
                     },
                 });
@@ -1050,7 +1383,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_METADATA}${adminRoomID}`,
                     callback: (reportMetadata) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(reportMetadata);
                     },
                 });
@@ -1126,7 +1459,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                     callback: (policyResult) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(policyResult?.connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]?.options?.config?.exporter);
                     },
                 });
@@ -1179,7 +1512,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${workspaceReportID}`,
                     callback: (nvp) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(!!nvp?.private_isArchived);
                     },
                 });
@@ -1188,7 +1521,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`,
                     callback: (nvp) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(!!nvp?.private_isArchived);
                     },
                 });
@@ -1229,7 +1562,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                     callback: (policyData) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         if (policyData) {
                             resolve(policyData);
                         } else {
@@ -1281,7 +1614,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connectWithoutView({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                     callback: (policyResult) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(policyResult?.employeeList);
                     },
                 });
@@ -1329,7 +1662,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connectWithoutView({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                     callback: (policyResult) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(policyResult?.employeeList);
                     },
                 });
@@ -1338,6 +1671,50 @@ describe('actions/PolicyMember', () => {
             expect(employeeList?.[primaryEmail]).toBeUndefined();
             expect(employeeList?.[secondaryEmail]).toBeUndefined();
             expect(employeeList?.[ownerEmail]).toBeDefined();
+        });
+
+        it('should skip removed members and their paired logins when picking the new default approver and drop their approval rules', async () => {
+            // Given a default approver who forwards to the secondary login of a member being removed, who forwards to a member who stays
+            const policyID = '34567';
+            const ownerEmail = 'owner@gmail.com';
+            const approverEmail = 'approver@gmail.com';
+            const primaryEmail = 'primary@gmail.com';
+            const secondaryEmail = 'secondary@gmail.com';
+            const nextApproverEmail = 'next@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                owner: ownerEmail,
+                approver: approverEmail,
+                primaryLoginsInvited: {[secondaryEmail]: primaryEmail},
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [approverEmail]: {email: approverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: secondaryEmail},
+                    [primaryEmail]: {email: primaryEmail, role: CONST.POLICY.ROLE.USER},
+                    [secondaryEmail]: {email: secondaryEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: nextApproverEmail},
+                    [nextApproverEmail]: {email: nextApproverEmail, role: CONST.POLICY.ROLE.USER},
+                },
+                rules: {
+                    approvalRules: [
+                        {approver: approverEmail, applyWhen: [{condition: CONST.POLICY.RULE_CONDITIONS.MATCHES, field: CONST.POLICY.FIELDS.CATEGORY, value: 'Travel'}]},
+                        {approver: nextApproverEmail, applyWhen: [{condition: CONST.POLICY.RULE_CONDITIONS.MATCHES, field: CONST.POLICY.FIELDS.CATEGORY, value: 'Meals'}]},
+                    ],
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When the default approver and the primary login are removed while the request is still pending
+            mockFetch?.pause?.();
+            Member.removeMembers(policy, [approverEmail, primaryEmail], {[approverEmail]: 2, [primaryEmail]: 3});
+            await waitForBatchedUpdates();
+
+            // Then the paired secondary login is skipped too, so the default approver moves to the next member who stays,
+            // and only the rule of the removed approver is dropped
+            const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policyResult?.approver).toBe(nextApproverEmail);
+            expect(policyResult?.rules?.approvalRules?.map((rule) => rule.approver)).toEqual([nextApproverEmail]);
+            expect(policyResult?.employeeList?.[secondaryEmail]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect(policyResult?.employeeList?.[nextApproverEmail]?.pendingAction).toBeUndefined();
+            await mockFetch?.resume?.();
         });
     });
 
@@ -1510,6 +1887,148 @@ describe('actions/PolicyMember', () => {
             expect(importFinalModal.promptKey).toBe('spreadsheet.importMembersAddedAndUpdated');
             expect(importFinalModal.promptKeyParams).toStrictEqual({added: 2, updated: 2});
         });
+
+        it('should keep DYNAMIC_EXTERNAL approval mode when importing members with approval fields into a Dynamic External Workflow policy', async () => {
+            // Given a Control workspace that uses a Dynamic External Workflow
+            const policyID = '1';
+            const approverEmail = 'approver@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL,
+                employeeList: {
+                    [approverEmail]: {
+                        email: approverEmail,
+                        role: CONST.POLICY.ROLE.USER,
+                    },
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            await waitForBatchedUpdates();
+
+            // When importing a member who submits to another member, which would switch a non-DEW Control policy to ADVANCED
+            await Member.importPolicyMembers(policy, [{email: 'user@gmail.com', role: CONST.POLICY.ROLE.USER, submitsTo: approverEmail}]);
+            await waitForBatchedUpdates();
+
+            // Then approvalMode stays DYNAMIC_EXTERNAL because the backend keeps the policy on DEW
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.approvalMode).toBe(CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL);
+        });
+
+        it('should switch a non-DEW Control policy to ADVANCED approval mode when importing members with approval fields', async () => {
+            // Given a Control workspace on BASIC approvals
+            const policyID = '1';
+            const approverEmail = 'approver@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                employeeList: {
+                    [approverEmail]: {
+                        email: approverEmail,
+                        role: CONST.POLICY.ROLE.USER,
+                    },
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            await waitForBatchedUpdates();
+
+            // When importing a member who submits to another member
+            await Member.importPolicyMembers(policy, [{email: 'user@gmail.com', role: CONST.POLICY.ROLE.USER, submitsTo: approverEmail}]);
+            await waitForBatchedUpdates();
+
+            // Then approvalMode becomes ADVANCED because custom submitsTo values need advanced approvals
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.approvalMode).toBe(CONST.POLICY.APPROVAL_MODE.ADVANCED);
+        });
+
+        it('moves members into the workflows of their imported approvers once they are imported', async () => {
+            // Given a member who submits to the owner
+            const ownerEmail = 'owner@gmail.com';
+            const userEmail = 'user@gmail.com';
+            const managerEmail = 'manager@gmail.com';
+            const policy = {
+                ...createRandomPolicy(1),
+                owner: ownerEmail,
+                approver: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ownerEmail},
+                    [userEmail]: {email: userEmail, role: CONST.POLICY.ROLE.USER, submitsTo: ownerEmail},
+                },
+            };
+
+            // When the spreadsheet lists a manager as their only approver
+            const importFinalModal = await Member.importPolicyMembers(policy, [{email: userEmail, role: CONST.POLICY.ROLE.USER, approvers: [{email: managerEmail}]}], false, {});
+            await waitForBatchedUpdates();
+
+            // Then the import leaves their employeeList approval fields alone
+            expect(getJSONRequestParameter(SIDE_EFFECT_REQUEST_COMMANDS.IMPORT_MEMBERS_SPREADSHEET, 'employees')).toEqual([{email: userEmail, role: CONST.POLICY.ROLE.USER}]);
+
+            // And the approval workflow rules route their reports to the manager
+            const rules = getJSONRequestParameter(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW, 'rules');
+            expect(Object.values(rules ?? {})).toContainEqual(
+                expect.objectContaining({
+                    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: [userEmail]},
+                    actions: toIndexMap([{name: CONST.RULES.ACTIONS.FORWARD_TO, approver: managerEmail}]),
+                }),
+            );
+
+            // And the new approvers count as an update
+            expect(importFinalModal.promptKey).toBe('spreadsheet.importMembersUpdated');
+        });
+
+        it('leaves the approval workflow rules alone when the exported approvers are imported back unchanged', async () => {
+            // Given a rule-based default workflow where everyone submits to the owner, and a custom workflow for one member
+            const ownerEmail = 'owner@gmail.com';
+            const userEmail = 'user@gmail.com';
+            const customMemberEmail = 'custom@gmail.com';
+            const managerEmail = 'manager@gmail.com';
+            const policy = {
+                ...createRandomPolicy(1),
+                owner: ownerEmail,
+                approver: ownerEmail,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ownerEmail},
+                    [userEmail]: {email: userEmail, role: CONST.POLICY.ROLE.USER, submitsTo: ownerEmail},
+                    [customMemberEmail]: {email: customMemberEmail, role: CONST.POLICY.ROLE.USER, submitsTo: ownerEmail},
+                    [managerEmail]: {email: managerEmail, role: CONST.POLICY.ROLE.USER, submitsTo: ownerEmail},
+                },
+            };
+            const defaultWorkflowRules = buildApprovalWorkflowRules({
+                members: [ownerEmail, userEmail, managerEmail].map((email) => ({email, displayName: email})),
+                approvers: [{email: ownerEmail, displayName: ownerEmail}],
+                isDefault: true,
+            });
+            const customWorkflowRules = buildApprovalWorkflowRules({
+                members: [{email: customMemberEmail, displayName: customMemberEmail}],
+                approvers: [{email: managerEmail, displayName: managerEmail}],
+                isDefault: false,
+            });
+            const rules = Object.fromEntries(
+                [...defaultWorkflowRules, ...customWorkflowRules].map((rule, index) => [
+                    `${ONYXKEYS.COLLECTION.RULE}${index + 1}`,
+                    {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: policy.id},
+                ]),
+            );
+
+            // When the spreadsheet exported from them is imported back without changes
+            await Member.importPolicyMembers(
+                policy,
+                [
+                    {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, approvers: [{email: ownerEmail}]},
+                    {email: userEmail, role: CONST.POLICY.ROLE.USER, approvers: [{email: ownerEmail}]},
+                    {email: managerEmail, role: CONST.POLICY.ROLE.USER, approvers: [{email: ownerEmail}]},
+                    {email: customMemberEmail, role: CONST.POLICY.ROLE.USER, approvers: [{email: managerEmail}]},
+                ],
+                false,
+                rules,
+            );
+            await waitForBatchedUpdates();
+
+            // Then no rule is rewritten, because rewriting would take everyone out of the default workflow's rules and delete them
+            expect(TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW)).toHaveLength(0);
+        });
     });
 
     describe('setWorkspaceInviteMembersDraft', () => {
@@ -1534,7 +2053,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -1592,7 +2111,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -1628,7 +2147,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -1660,7 +2179,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID1}`,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -1670,7 +2189,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID2}`,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -1702,7 +2221,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -1733,7 +2252,7 @@ describe('actions/PolicyMember', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });

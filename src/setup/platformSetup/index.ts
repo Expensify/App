@@ -1,9 +1,17 @@
+import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
 import CacheAPI from '@libs/CacheAPI';
 import checkForUpdates from '@libs/checkForUpdates';
 import DateUtils from '@libs/DateUtils';
+import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
+import {blockAndClearUserMedia, unblockUserMedia} from '@libs/UserMediaCache';
 import Visibility from '@libs/Visibility';
 
+import {INSIGHTS_ROOT_REDIRECTS} from '@navigation/linkingConfig/OldRoutes';
+
 import Config from '@src/CONFIG';
+import CONST from '@src/CONST';
+
+import type {AppRegistry as WebAppRegistry} from 'react-native-web';
 
 import {AppRegistry} from 'react-native';
 
@@ -58,11 +66,62 @@ const webUpdater = (): PlatformSpecificUpdater => ({
     update: () => webUpdate(),
 });
 
+/** On the host that serves both products, only New Expensify users get the worker, so Expensify Classic users never have one */
+function canUseServiceWorker(): boolean {
+    return !isSharedProductHost() || readExperienceCookie() === CONST.EXPERIENCE_COOKIE.VALUES.NEW;
+}
+
+/**
+ * Only the host that serves both products blocks saved media, when the user signs out of Classic or switches to it,
+ * so New Expensify's own hosts register the worker without touching Cache Storage.
+ */
+async function registerServiceWorker(): Promise<void> {
+    if (isSharedProductHost()) {
+        // Another tab can switch to Classic before this page loads, so the cookie is read again before each step
+        if (!canUseServiceWorker()) {
+            return;
+        }
+
+        // The block holds until the app starts again for a New Expensify user
+        try {
+            await unblockUserMedia();
+        } catch (error) {
+            // Soft-fail: a block that stays only stops media from being saved, so we only log the error to the console
+            // eslint-disable-next-line no-console
+            console.warn('[SW] failed to unblock saved media', error);
+        }
+
+        // A switch to Classic while the block was being removed needs the block back and no worker
+        if (!canUseServiceWorker()) {
+            await blockAndClearUserMedia();
+            return;
+        }
+    }
+    await navigator.serviceWorker.register('/service-worker.js', {updateViaCache: 'none'});
+}
+
 export default function () {
+    const initialURL = window.location.href;
+    const url = new URL(initialURL);
+    const insightsRedirect = INSIGHTS_ROOT_REDIRECTS[url.pathname];
+    if (insightsRedirect) {
+        // Start navigation on the Spend URL so startup doesn't depend on a history update after mount.
+        url.pathname = insightsRedirect;
+    }
+
+    if (url.searchParams.has(APP_UPDATE_QUERY_PARAM)) {
+        // The worker already handled the update. Later navigations should use the saved app if offline.
+        url.searchParams.delete(APP_UPDATE_QUERY_PARAM);
+    }
+    if (url.href !== initialURL) {
+        window.history.replaceState(window.history.state, '', url.href);
+    }
+
     // Initialize Cache API
     CacheAPI.init();
 
-    AppRegistry.runApplication(Config.APP_NAME, {
+    // react-native-web renders into a DOM node, which React Native's types describe as a native root tag.
+    (AppRegistry.runApplication as WebAppRegistry['runApplication'])(Config.APP_NAME, {
         rootTag: document.getElementById('root'),
     });
 
@@ -74,10 +133,10 @@ export default function () {
     // Start current date updater
     DateUtils.startCurrentDateUpdater();
 
-    // Service worker is only emitted in production builds (GenerateSW is skipped in dev).
+    // Service worker is only emitted in production builds (InjectManifest is skipped in dev).
     if (Config.IS_IN_PRODUCTION && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/service-worker.js').catch((error) => {
+            registerServiceWorker().catch((error: unknown) => {
                 // Soft-fail: app must continue working even if SW registration fails (Safari Private mode, etc.).
                 // eslint-disable-next-line no-console
                 console.warn('[SW] registration failed', error);

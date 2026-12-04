@@ -53,14 +53,15 @@ Purpose: Admins report not knowing where the Vendor field lives on an expense, a
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [Workspace Name]**.
 2. Select **Vendors**.
 3. Use **Find vendor** to search the list by name.
+4. Select a vendor to view its read-only **Name** and **External ID**.
 
 Vendors are managed in Rillet, and the list refreshes when the connection syncs. To stop a vendor from appearing in the **Vendor** field on expenses, disable it in the **Enabled** column.
 
 ## How to set a default company card vendor for Rillet
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [Workspace Name]**.
-2. Select **Accounting**.
-3. On the Rillet connection, select **Export**.
+2. Select **Connections**, then select **Configure** next to Rillet.
+3. Select **Export**.
 4. Select **Default company card vendor**.
 5. Select a vendor from your imported Rillet vendor list.
 

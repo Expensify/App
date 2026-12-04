@@ -88,6 +88,9 @@ function CloudflareChallengeModal() {
                 widgetId = window.turnstile.render(widgetContainer, turnstileOptions);
             })
             .catch((error: unknown) => {
+                if (isEffectCleanedUp) {
+                    return;
+                }
                 Log.hmmm('Turnstile script failed to load', {error});
                 rejectCloudflareChallenge();
             });

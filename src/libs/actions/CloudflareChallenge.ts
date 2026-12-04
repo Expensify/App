@@ -2,8 +2,10 @@
  * Coordinates the Cloudflare challenge: shows the Turnstile modal and settles every request that was challenged
  * while the check was pending.
  */
+import {READ_COMMANDS} from '@libs/API/types';
 import HttpsError from '@libs/Errors/HttpsError';
 import getPlatform from '@libs/getPlatform';
+import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -12,12 +14,12 @@ import Onyx from 'react-native-onyx';
 
 let challengeResolution: ReturnType<typeof Promise.withResolvers<void>> | undefined;
 
-// Cloudflare keeps challenging requests until the cf_clearance cookie rides along, so once the check passes every
-// later request must send cookies. The flag lives for the session, because the cookie itself expires.
+// Cloudflare keeps challenging BeginSignIn until the cf_clearance cookie is sent.
+// This flag lasts until sign-out so later BeginSignIn requests reuse the clearance cookie.
 let hasClearedChallenge = false;
 
-// The modal lives in GlobalModals, which mounts once navigation is ready. Requests challenged before that cannot show
-// the widget, so they fail instead of waiting for a promise nothing would ever resolve.
+// The modal lives in GlobalModals, which mounts once navigation is ready.
+// Requests challenged before that must fail instead of waiting on a promise that never resolves.
 let isChallengeModalMounted = false;
 
 function setIsChallengeModalMounted(isMounted: boolean) {
@@ -28,11 +30,11 @@ function setIsCloudflareChallengeModalOpen(isOpen: boolean) {
     Onyx.merge(ONYXKEYS.RAM_ONLY_IS_CLOUDFLARE_CHALLENGE_MODAL_OPEN, isOpen);
 }
 
-/** The error every request takes when its challenge cannot be solved, so it fails the same way as before this handling existed. */
-function createUnsolvedChallengeError() {
+/** The error returned when a challenge cannot be solved so callers handle it like a normal failure. */
+function createUnsolvedChallengeError(status: number = CONST.HTTP_STATUS.FORBIDDEN) {
     return new HttpsError({
         message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED,
-        status: CONST.HTTP_STATUS.FORBIDDEN.toString(),
+        status: status.toString(),
         title: 'Cloudflare challenge not solved',
     });
 }
@@ -44,9 +46,17 @@ function rejectCloudflareChallenge() {
     challengeResolution = undefined;
 }
 
-/** The credentials mode new requests should use, based on whether a challenge was cleared this session. */
-function getRequestCredentials(): RequestCredentials {
-    return hasClearedChallenge ? 'same-origin' : 'omit';
+/** Clears challenge state on sign-out so a new session starts without stale clearance state. */
+function resetCloudflareChallengeState() {
+    hasClearedChallenge = false;
+    rejectCloudflareChallenge();
+}
+
+registerSessionCleanupCallback(resetCloudflareChallengeState);
+
+/** Returns 'include' only for BeginSignIn after clearance so other requests never send the expensifyWeb cookie. */
+function getRequestCredentials(command?: string): RequestCredentials {
+    return command === READ_COMMANDS.BEGIN_SIGNIN && hasClearedChallenge ? 'include' : 'omit';
 }
 
 /** Resolves the challenge every waiting request shares, because one passed check clears the rule for all of them. */
@@ -59,19 +69,11 @@ function resolveCloudflareChallenge() {
 
 /**
  * Waits for the user to pass the Cloudflare challenge. Shows the Turnstile modal, and every request challenged
- * while the check is pending waits on the same promise. Rejects when the challenge cannot be solved, so the
- * caller fails the request the same way as before this handling existed.
+ * while the check is pending waits on the same promise.
  */
-function requestCloudflareChallengeResolution(challengedRequestURL: string): Promise<void> {
-    // The widget needs a browser, and the native cookie jar cannot hold the cf_clearance cookie
-    if (getPlatform() !== CONST.PLATFORM.WEB) {
-        return Promise.reject(createUnsolvedChallengeError());
-    }
-    // A cross-origin request cannot be solved either. Cloudflare serves the challenge page without our CORS headers,
-    // so such a request can never even read the header, and a third-party clearance cookie would not ride along on
-    // later requests anyway.
-    const isSameOriginRequest = new URL(challengedRequestURL, window.location.href).origin === window.location.origin;
-    if (!isSameOriginRequest || !isChallengeModalMounted) {
+function requestCloudflareChallengeResolution(): Promise<void> {
+    // The widget needs a browser, and the native cookie jar cannot hold the cf_clearance cookie.
+    if (getPlatform() !== CONST.PLATFORM.WEB || !isChallengeModalMounted) {
         return Promise.reject(createUnsolvedChallengeError());
     }
     if (challengeResolution) {
@@ -82,4 +84,4 @@ function requestCloudflareChallengeResolution(challengedRequestURL: string): Pro
     return challengeResolution.promise;
 }
 
-export {getRequestCredentials, rejectCloudflareChallenge, requestCloudflareChallengeResolution, resolveCloudflareChallenge, setIsChallengeModalMounted};
+export {createUnsolvedChallengeError, getRequestCredentials, rejectCloudflareChallenge, requestCloudflareChallengeResolution, resolveCloudflareChallenge, setIsChallengeModalMounted};

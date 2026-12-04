@@ -2,7 +2,7 @@ import MultiAccountAvatar from '@components/Avatar/connected/MultiAccountAvatar'
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -27,6 +27,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import {canMemberAssignElevatedRole, canMemberAssignRole, isPolicyMemberWithoutPendingDelete} from '@libs/PolicyUtils';
+import {filterRulesForPolicy} from '@libs/RuleUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
@@ -34,10 +35,12 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {Rule} from '@src/types/onyx';
 
-import type {GestureResponderEvent} from 'react-native/Libraries/Types/CoreEventTypes';
+import type {GestureResponderEvent} from 'react-native';
+import type {OnyxCollection} from 'react-native-onyx';
 
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type ImportedMembersConfirmationPageProps = PlatformStackScreenProps<
@@ -53,6 +56,8 @@ function ImportedMembersConfirmationPage({route}: ImportedMembersConfirmationPag
 
     const policyID = route.params.policyID;
     const policy = usePolicy(policyID);
+    const policyRulesSelector = useCallback((rulesCollection: OnyxCollection<Rule>) => filterRulesForPolicy(rulesCollection, policyID), [policyID]);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: policyRulesSelector});
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const canAssignElevatedRoles = canMemberAssignElevatedRole(policy, currentUserLogin);
     const role = canMemberAssignRole(policy, currentUserLogin, roleFromOnyx) ? roleFromOnyx : CONST.POLICY.ROLE.USER;
@@ -110,7 +115,7 @@ function ImportedMembersConfirmationPage({route}: ImportedMembersConfirmationPag
         }
         setIsImporting(true);
         const membersWithRole = (importedSpreadsheetMemberData ?? []).map((member) => ({...member, role: member.role || role}));
-        const importFinalModal = await importPolicyMembers(policy, membersWithRole, spreadsheet?.shouldShowMemberRolePermissionWarning);
+        const importFinalModal = await importPolicyMembers(policy, membersWithRole, spreadsheet?.shouldShowMemberRolePermissionWarning, rules, currentUserLogin);
         const didShowImportFinalModal = await showImportSpreadsheetConfirmModal(importFinalModal, {shouldHandleNavigationBack: false});
         if (!didShowImportFinalModal) {
             setIsImporting(false);
@@ -131,13 +136,9 @@ function ImportedMembersConfirmationPage({route}: ImportedMembersConfirmationPag
             enableEdgeToEdgeBottomSafeAreaPadding
             shouldShowOfflineIndicatorInWideScreen
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={isWorkflowsImport ? translate('workspace.invite.members') : translate('workspace.inviteMessage.confirmDetails')}
                 subtitle={policy?.name}
-                shouldShowBackButton
-                onBackButtonPress={() => {
-                    Navigation.goBack();
-                }}
             />
             <View style={styles.ph5}>
                 <View style={[styles.mv4, styles.justifyContentCenter, styles.alignItemsCenter]}>
@@ -155,6 +156,7 @@ function ImportedMembersConfirmationPage({route}: ImportedMembersConfirmationPag
                 <View style={[styles.mb3]}>
                     <View style={[styles.mhn5, styles.mb3]}>
                         <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.IMPORTED_MEMBERS_ROLE}
                             name={translate('common.role')}
                             onPress={canAssignElevatedRoles ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.IMPORTED_MEMBERS_ROLE.path)) : undefined}
                             value={translate(`workspace.common.roleName`, role)}
@@ -164,6 +166,7 @@ function ImportedMembersConfirmationPage({route}: ImportedMembersConfirmationPag
             </View>
             <FixedFooter style={[styles.flex1, styles.justifyContentEnd]}>
                 <ButtonDisabledWhenOffline
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.IMPORTED_MEMBERS_SUBMIT}
                     onPress={importMembers}
                     isLoading={isImporting}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}

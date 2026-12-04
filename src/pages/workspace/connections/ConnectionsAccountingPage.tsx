@@ -9,7 +9,6 @@ import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
-import useIsUnifiedConnectionsBetaEnabled from '@hooks/useIsUnifiedConnectionsBetaEnabled';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -19,7 +18,7 @@ import Navigation from '@navigation/Navigation';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {AccountingContextProvider} from '@pages/workspace/accounting/AccountingContext';
-import type {PolicyAccountingPageProps} from '@pages/workspace/accounting/types';
+import type {ConnectionsAccountingPageProps} from '@pages/workspace/accounting/types';
 import useConnectedAccountingIntegration from '@pages/workspace/accounting/useConnectedAccountingIntegration';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
@@ -32,12 +31,11 @@ import React from 'react';
 import {View} from 'react-native';
 
 /** Settings for the workspace's connected accounting integration, opened from the Connections page. */
-function ConnectionsAccountingPage({policy}: PolicyAccountingPageProps) {
+function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.accounting');
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
-    const isUnifiedConnectionsBetaEnabled = useIsUnifiedConnectionsBetaEnabled();
     const policyID = policy?.id;
     const {
         connectedIntegration,
@@ -50,12 +48,14 @@ function ConnectionsAccountingPage({policy}: PolicyAccountingPageProps) {
         overflowMenu,
         connectionDetails,
         qboTokenExpiryHint,
+        netSuiteOAuthMigrationHint,
         oldDotPolicyConnectionsURL,
     } = useConnectedAccountingIntegration(policy, {
         // These settings have nothing to show once the integration is gone
         onDisconnectConfirmed: (disconnect) => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID), {afterTransition: disconnect}),
     });
     const connectionsMenuItems = connectionDetails?.settingsMenuItems ?? [];
+    const connectionHint = qboTokenExpiryHint ?? netSuiteOAuthMigrationHint;
 
     return (
         <AccessOrNotFoundWrapper
@@ -63,7 +63,7 @@ function ConnectionsAccountingPage({policy}: PolicyAccountingPageProps) {
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
-            shouldBeBlocked={!isUnifiedConnectionsBetaEnabled || (!connectedIntegration && !hasUnsupportedNDIntegration)}
+            shouldBeBlocked={!connectedIntegration && !hasUnsupportedNDIntegration}
             fullPageNotFoundViewProps={{onBackButtonPress: () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID))}}
         >
             <ScreenWrapper
@@ -85,10 +85,8 @@ function ConnectionsAccountingPage({policy}: PolicyAccountingPageProps) {
                         subtitle={connectionDetails?.connectionMessage}
                         titleStyles={[styles.textNormal, styles.lineHeightLarge]}
                     />
-                    <Header.Right>
-                        {!!connectionDetails && isSyncInProgress && <ActivityIndicator style={styles.popoverMenuIcon} />}
-                        {!!connectionDetails && canWriteAccounting && !isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
-                    </Header.Right>
+                    {!!connectionDetails && isSyncInProgress && <ActivityIndicator style={styles.popoverMenuIcon} />}
+                    {!!connectionDetails && canWriteAccounting && !isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
                 </Header>
                 <ScrollView
                     contentContainerStyle={styles.pt3}
@@ -102,11 +100,11 @@ function ConnectionsAccountingPage({policy}: PolicyAccountingPageProps) {
                                 style={[styles.ph5, styles.mb3]}
                             />
                         )}
-                        {!!qboTokenExpiryHint && (
+                        {!!connectionHint && (
                             <FormHelpMessage
                                 isError={false}
                                 shouldShowRedDotIndicator={false}
-                                message={qboTokenExpiryHint}
+                                message={connectionHint}
                                 style={[styles.ph5, styles.mb3]}
                             />
                         )}
@@ -139,6 +137,7 @@ function ConnectionsAccountingPage({policy}: PolicyAccountingPageProps) {
                             >
                                 <Text>
                                     <TextLink
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.GO_TO_CLASSIC_SETTINGS_LINK}
                                         onPress={() => {
                                             // Go to Expensify Classic.
                                             openOldDotLink(CONST.OLDDOT_URLS.POLICY_CONNECTIONS_URL(policyID));
@@ -156,7 +155,7 @@ function ConnectionsAccountingPage({policy}: PolicyAccountingPageProps) {
     );
 }
 
-function ConnectionsAccountingPageWrapper(props: PolicyAccountingPageProps) {
+function ConnectionsAccountingPageWrapper(props: ConnectionsAccountingPageProps) {
     return (
         <AccountingContextProvider policy={props.policy}>
             <ConnectionsAccountingPage {...props} />

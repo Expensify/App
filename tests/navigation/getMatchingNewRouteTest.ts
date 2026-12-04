@@ -1,6 +1,29 @@
 import getMatchingNewRoute from '@navigation/helpers/getMatchingNewRoute';
 
 describe('getBestMatchingPath', () => {
+    it.each([
+        ['/insights', '/insights/spend'],
+        ['/insights/', '/insights/spend'],
+        ['/insights?backTo=/home', '/insights/spend?backTo=/home'],
+        ['/insights/?backTo=/home', '/insights/spend?backTo=/home'],
+    ])('redirects %s to the Spend dashboard', (path, expectedPath) => {
+        // Given an Insights link without a dashboard, which would otherwise show Not Found
+        // When resolving the link through the existing redirects
+        const redirectedPath = getMatchingNewRoute(path);
+
+        // Then Spend is selected without losing the link's query parameters
+        expect(redirectedPath).toBe(expectedPath);
+    });
+
+    it.each(['/insights/spend', '/insights/compliance', '/insights/spend/details/topSpenders', '/insights-other'])('does not redirect %s to the default dashboard', (path) => {
+        // Given an explicit dashboard, a detail link, or a different route sharing the Insights prefix
+        // When checking for a default-dashboard redirect
+        const redirectedPath = getMatchingNewRoute(path);
+
+        // Then the original destination remains responsible for handling the link
+        expect(redirectedPath).toBeUndefined();
+    });
+
     it('returns mapped base path when input matches the exact pattern', () => {
         expect(getMatchingNewRoute('/settings/workspaces/')).toBe('/workspaces/');
     });
@@ -112,6 +135,16 @@ describe('getBestMatchingPath', () => {
 
     it('preserves query params when redirecting the old split expense edit path', () => {
         expect(getMatchingNewRoute('/edit/split-expense/overview/123/456/789?backTo=/r/123')).toBe('/create/split-expense/overview/123/456/0/split-expense/edit/123/789?backTo=/r/123');
+    });
+
+    it('does not rewrite the split expense edit route opened from the Date tab of the Search split overview', () => {
+        // Given a split edit URL built on top of the Search split overview while the Date tab is active
+        const splitEditPath = '/search/split-expense-overview-search/date/split-expense/edit/123/456';
+
+        // When it is matched against the legacy routes
+        // Then it comes back unchanged, so the legacy `/*/*/date/*/*/*` pattern can't turn it into a broken expense-date route
+        expect(getMatchingNewRoute(splitEditPath)).toBe(splitEditPath);
+        expect(getMatchingNewRoute(`${splitEditPath}?backTo=/search`)).toBe(`${splitEditPath}?backTo=/search`);
     });
 
     it('redirects old card reconciliation account path with two wildcards', () => {
@@ -523,12 +556,18 @@ describe('getBestMatchingPath', () => {
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/choose-bank-account')).toBe('/workspaces/p123/expensify-card/choose-bank-account');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/select-feed')).toBe('/workspaces/p123/expensify-card/select-feed');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/issue-new')).toBe('/workspaces/p123/expensify-card/issue-new');
+        expect(getMatchingNewRoute('/workspaces/p123/expensify-card/workspace-currency?shouldStartExpensifyCardEnrollment=true')).toBe(
+            '/workspaces/p123/expensify-card/workspace-currency?shouldStartExpensifyCardEnrollment=true',
+        );
     });
 
     it('does not rewrite Expensify Card sibling subtrees', () => {
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/settings/frequency')).toBe('/workspaces/p123/expensify-card/settings/frequency');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/settings/account')).toBe('/workspaces/p123/expensify-card/settings/account');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/issue-new/rules/max-amount')).toBe('/workspaces/p123/expensify-card/issue-new/rules/max-amount');
+        expect(getMatchingNewRoute('/workspaces/p123/expensify-card/workspace-currency/government-rate-country/EUR')).toBe(
+            '/workspaces/p123/expensify-card/workspace-currency/government-rate-country/EUR',
+        );
     });
 
     it('does not rewrite Expensify Card numeric fundID work-email paths', () => {
@@ -536,21 +575,47 @@ describe('getBestMatchingPath', () => {
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/789/verify-work-email')).toBe('/workspaces/p123/expensify-card/789/verify-work-email');
     });
 
+    it('does not rewrite pages opened on top of the work-email page', () => {
+        expect(getMatchingNewRoute('/workspaces/p123/company-cards/feed123/work-email/contact-methods')).toBe('/workspaces/p123/company-cards/feed123/work-email/contact-methods');
+        expect(getMatchingNewRoute('/workspaces/p123/expensify-card/789/work-email/contact-methods')).toBe('/workspaces/p123/expensify-card/789/work-email/contact-methods');
+    });
+
     it('does not rewrite the already-migrated Expensify Card details paths', () => {
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/card-details/456')).toBe('/workspaces/p123/expensify-card/card-details/456');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/card-details/456/edit/limit')).toBe('/workspaces/p123/expensify-card/card-details/456/edit/limit');
     });
 
-    it('redirects legacy per diem destination step to the new start-based dynamic route (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/destination/123/456')).toBe('/create/submit/start/123/456/per-diem-destination');
+    it('redirects legacy per diem destination step to the per diem tab, where the destination is now a field of the form', () => {
+        // Given the legacy URL of the destination step, which the per diem flow no longer opens on its own
+        // When it is matched against the old routes
+        // Then it lands on the per diem tab of the create page, which holds the destination field
+        expect(getMatchingNewRoute('/create/submit/destination/123/456')).toBe('/create/submit/start/123/456/per-diem');
+    });
+
+    it.each([
+        ['per-diem-destination', 'per-diem'],
+        ['per-diem-time', 'per-diem'],
+        ['per-diem-time/per-diem-subrate/0', 'per-diem'],
+        ['per-diem-destination/per-diem-time', 'per-diem'],
+        ['per-diem-destination/per-diem-time/per-diem-subrate/1', 'per-diem'],
+        ['per-diem/per-diem-time/per-diem-subrate/2', 'per-diem'],
+        ['789/per-diem/per-diem-time/per-diem-subrate/3?backTo=home', '789/per-diem?backTo=home'],
+    ])('redirects the removed per diem path %s to %s', (oldPath, newPath) => {
+        // Given a URL for a retired creation step under the start route
+        const startPath = '/create/submit/start/123/456';
+
+        // When the URL is opened after the steps moved into the form
+        const redirectedPath = getMatchingNewRoute(`${startPath}/${oldPath}`);
+
+        // Then it opens the per diem tab with any return parameters intact
+        expect(redirectedPath).toBe(`${startPath}/${newPath}`);
     });
 
     it('redirects legacy per diem destination edit step to the new confirmation-based dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/destination/123/456/edit')).toBe('/create/submit/confirmation/123/456/per-diem-destination-edit');
     });
 
-    it('does not redirect the already-migrated per diem destination dynamic routes (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/start/123/456/per-diem-destination')).toBe(undefined);
+    it('does not redirect the already-migrated per diem destination edit dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/confirmation/123/456/per-diem-destination-edit')).toBe(undefined);
     });
 
@@ -580,33 +645,40 @@ describe('getBestMatchingPath', () => {
         expect(getMatchingNewRoute('/r/456/category/add-category?action=create&iouType=expense&transactionID=123&reportID=456')).toBe(undefined);
     });
 
-    it('redirects legacy per diem time step to the new destination-based dynamic route (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/time/123/456')).toBe('/create/submit/destination/123/456/per-diem-time');
+    it('redirects legacy per diem time step to the per diem tab, where the time is now a field of the form', () => {
+        // Given the legacy URL of the time step, which the per diem flow no longer opens on its own
+        // When it is matched against the old routes
+        // Then it lands on the per diem tab of the create page, which holds the time field
+        expect(getMatchingNewRoute('/create/submit/time/123/456')).toBe('/create/submit/start/123/456/per-diem');
     });
 
     it('redirects legacy per diem time edit step to the new confirmation-based dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/time/123/456/edit')).toBe('/create/submit/confirmation/123/456/per-diem-time-edit');
     });
 
-    it('does not redirect the already-migrated per diem time dynamic routes (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/start/123/456/per-diem-destination/per-diem-time')).toBe(undefined);
+    it('does not redirect the already-migrated per diem time edit dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/confirmation/123/456/per-diem-time-edit')).toBe(undefined);
     });
 
-    it('redirects legacy per diem subrate step to the new time-based dynamic route keeping the pageIndex (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/subrate/123/456/0')).toBe('/create/submit/start/123/456/per-diem-time/per-diem-subrate/0');
+    it('redirects legacy per diem subrate step to the per diem tab, where the subrates are now fields of the form', () => {
+        // Given the legacy URL of the subrate step, which the per diem flow no longer opens on its own
+        // When it is matched against the old routes
+        // Then it lands on the per diem tab of the create page, which holds the subrate fields
+        expect(getMatchingNewRoute('/create/submit/subrate/123/456/0')).toBe('/create/submit/start/123/456/per-diem');
     });
 
-    it('redirects legacy per diem subrate step with a backToReport segment (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/subrate/123/456/789/2')).toBe('/create/submit/start/123/456/789/per-diem-time/per-diem-subrate/2');
+    it('redirects legacy per diem subrate step with a backToReport segment to the per diem tab', () => {
+        // Given the legacy subrate URL carrying a backToReport segment
+        // When it is matched against the old routes
+        // Then the backToReport segment is kept on the per diem tab route
+        expect(getMatchingNewRoute('/create/submit/subrate/123/456/789/2')).toBe('/create/submit/start/123/456/789/per-diem');
     });
 
     it('redirects legacy per diem subrate edit step to the new confirmation-based dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/subrate/123/456/edit/2')).toBe('/create/submit/confirmation/123/456/per-diem-subrate-edit/2');
     });
 
-    it('does not redirect the already-migrated per diem subrate dynamic routes (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/start/123/456/per-diem-time/per-diem-subrate/0')).toBe(undefined);
+    it('does not redirect the already-migrated per diem subrate edit dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/confirmation/123/456/per-diem-subrate-edit/2')).toBe(undefined);
     });
 

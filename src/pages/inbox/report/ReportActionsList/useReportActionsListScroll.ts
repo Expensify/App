@@ -1,3 +1,5 @@
+import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
+
 import useReportActionsScroll from '@hooks/useReportActionsScroll';
 import useReportScrollManager from '@hooks/useReportScrollManager';
 import useWindowDimensions from '@hooks/useWindowDimensions';
@@ -13,7 +15,7 @@ import useScrollToEditingReportAction from '@pages/inbox/report/useScrollToEditi
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ViewToken} from 'react-native';
+import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
 import {useEffect, useRef} from 'react';
 
@@ -36,7 +38,6 @@ function keyExtractor(item: OnyxTypes.ReportAction): string {
 /** Owns initial positioning, pagination, unread tracking, and scroll events for the report-actions list. */
 function useReportActionsListScroll({
     reportID,
-    conciergeChat,
     sortedVisibleReportActions,
     renderedVisibleReportActions: listData,
     reportActionIDToDisplayIndex,
@@ -113,6 +114,7 @@ function useReportActionsListScroll({
         onViewableItemsChanged,
         isFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
+        isActionBadgeBelowViewport,
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
         flushPendingScrollToBottom,
@@ -124,7 +126,6 @@ function useReportActionsListScroll({
         onLoad,
     } = useReportActionsScroll({
         reportID,
-        conciergeChat,
         report,
         transactionThreadReport,
         parentReportAction,
@@ -150,8 +151,8 @@ function useReportActionsListScroll({
         onScrolledOverThresholdChange(event.nativeEvent.contentOffset.y >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
     };
 
-    const trackViewableRowIndexes = (info: {viewableItems: ViewToken[]; changed: ViewToken[]}) => {
-        viewableRowIndexesRef.current = new Set(info.viewableItems.map((token) => token.index).filter((index) => index !== null));
+    const trackViewableRowIndexes = (info: Parameters<ViewableItemsChangedHandler>[0]) => {
+        viewableRowIndexesRef.current = new Set(info.viewableItems.map((token) => token.index).filter((index) => typeof index === 'number'));
         onViewableItemsChanged(info);
     };
 
@@ -189,6 +190,7 @@ function useReportActionsListScroll({
         shouldBeAlignedToTop,
         isFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
+        isActionBadgeBelowViewport,
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
         listProps: {

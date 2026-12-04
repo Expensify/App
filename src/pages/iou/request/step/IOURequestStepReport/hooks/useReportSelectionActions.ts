@@ -3,29 +3,28 @@ import type {ListItem} from '@components/SelectionList/types';
 
 import useChangeTransactionsReportReports from '@hooks/useChangeTransactionsReportReports';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
-import {setCustomUnitID, setCustomUnitRateID} from '@libs/actions/IOU/MoneyRequest';
+import {setCustomUnitID, setCustomUnitRateID, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {clearSubrates} from '@libs/actions/IOU/PerDiem';
 import {changeTransactionsReport, setTransactionReport} from '@libs/actions/Transaction';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
-import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getPerDiemCustomUnit} from '@libs/PolicyUtils';
 import {getReportOrDraftReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
-import type {IOUAction, IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy, Report, Session, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
+import Onyx from 'react-native-onyx';
 
 type TransactionGroupListItem = ListItem & {
     /** reportID of the report */
@@ -57,18 +56,6 @@ type UseReportSelectionActionsParams = {
     /** Current user session — provides accountID and email for the changeTransactionsReport call. */
     session: OnyxEntry<Session>;
 
-    /** Route param: the transactionID being acted upon. */
-    transactionID: string;
-
-    /** Type of IOU flow (request, split, track, etc.). */
-    iouType: IOUType;
-
-    /** Route param: the IOU action (create / edit). */
-    action: IOUAction;
-
-    /** Route param: the originating reportID — fallback for the destination route on policy change. */
-    reportIDFromRoute: string;
-
     /** ID of the user's personal policy — used by `removeFromReport` to look up the personal-policy tag list. */
     personalPolicyID: string | undefined;
 
@@ -83,14 +70,14 @@ type UseReportSelectionActionsParams = {
 };
 
 type UseReportSelectionActionsResult = {
-    /** Handler invoked when the user picks a report from the global-create flow (changes report + may navigate to destination step on policy change). */
+    /** Handler invoked when the user picks a report from the global-create flow (changes report, and clears the per diem rate and subrates on a policy change). */
     handleGlobalCreateReport: (item: TransactionGroupListItem) => void;
 
     /** Handler invoked for ordinary report selection — schedules the change after the back animation. */
-    handleRegularReportSelection: (item: TransactionGroupListItem, report: OnyxEntry<Report>) => void;
+    handleRegularReportSelection: (item: TransactionGroupListItem, report: OnyxEntry<Report>) => Promise<void>;
 
     /** Handler invoked when the user opts to remove the expense from its current report (moves it to the personal policy). */
-    removeFromReport: () => void;
+    removeFromReport: () => Promise<void>;
 };
 
 function useReportSelectionActions({
@@ -102,29 +89,22 @@ function useReportSelectionActions({
     isEditing,
     isASAPSubmitBetaEnabled,
     session,
-    transactionID,
-    iouType,
-    action,
-    reportIDFromRoute,
     personalPolicyID,
     handleGoBack,
     shouldWriteAfterTransition = true,
 }: UseReportSelectionActionsParams): UseReportSelectionActionsResult {
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
-    const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const {removeTransaction} = useSearchSelectionActions();
     const reports = useChangeTransactionsReportReports(transaction ? [transaction] : [], undefined);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const delegateAccountID = useDelegateAccountID();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
+    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
 
     const targetTransactionIDs = transaction?.transactionID ? [transaction.transactionID] : [];
     const targetTransactions = transaction ? [transaction] : [];
@@ -143,7 +123,7 @@ function useReportSelectionActions({
         if (!transaction) {
             return;
         }
-        const reportOrDraftReportFromValue = getReportOrDraftReport(item.value, undefined, undefined, undefined, allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`]);
+        const reportOrDraftReportFromValue = getReportOrDraftReport({reportID: item.value, report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`]});
         const participants = buildParticipants(reportOrDraftReportFromValue);
 
         const currentPolicyID = perDiemOriginalPolicy?.id;
@@ -164,6 +144,7 @@ function useReportSelectionActions({
                 true,
             );
         }
+        setDraftHasUserEdits(transaction.transactionID);
 
         // Clear subrates, and update customUnitID if policy changed for per diem transactions
         if (policyChanged && isPerDiemTransaction) {
@@ -171,23 +152,23 @@ function useReportSelectionActions({
             // personalPolicyOutputCurrency is intentionally omitted: no customUnitRateID is passed, so setCustomUnitRateID never resolves a rate and the currency is never read.
             setCustomUnitRateID(transaction.transactionID, undefined, transaction, newPolicy, false, undefined);
             clearSubrates(transaction.transactionID);
-
-            const newChatReportID = reportOrDraftReportFromValue?.chatReportID ?? reportIDFromRoute;
-            const destinationRoute = createDynamicRoute(
-                DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION.path,
-                ROUTES.MONEY_REQUEST_CREATE.getRoute(action, iouType, transactionID, newChatReportID),
-            );
-            Navigation.goBack(destinationRoute, {compareParams: false});
-            return;
         }
 
         handleGoBack();
     };
 
-    const handleRegularReportSelection = (item: TransactionGroupListItem, report: OnyxEntry<Report>) => {
+    const handleRegularReportSelection = async (item: TransactionGroupListItem, report: OnyxEntry<Report>) => {
         if (!transaction) {
             return;
         }
+
+        const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.CARD_LIST,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+        ]);
 
         handleGoBack();
         TransitionTracker.runAfterTransitions({
@@ -214,8 +195,10 @@ function useReportSelectionActions({
                         isASAPSubmitBetaEnabled,
                         accountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                         email: session?.email ?? '',
+                        currentUserPersonalDetails,
                         newReport: report,
                         policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`],
+                        policies: allPolicies,
                         policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${item.policyID}`],
                         policyTagList,
                         transactions: targetTransactions,
@@ -223,25 +206,37 @@ function useReportSelectionActions({
                         reports: reportsForCall,
                         rules,
                         cardList,
-                        isTrackIntentUser,
+                        isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                         personalPolicyOutputCurrency: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${personalPolicyID}`]?.outputCurrency,
                         selfDMReportActions,
                         delegateAccountID,
                         getCurrencyDecimals,
                         getCurrencySymbol,
+                        personalDetailsByLogins: getPersonalDetailsByLogin(),
                     });
-                    removeTransaction(transaction.transactionID);
+                    removeTransaction(transaction.transactionID, {isDeleted: false});
+                } else {
+                    setDraftHasUserEdits(transaction.transactionID);
                 }
             },
         });
     };
 
-    const removeFromReport = () => {
+    const removeFromReport = async () => {
         if (!transaction) {
             return;
         }
-        Navigation.dismissToSuperWideRHP({
-            afterTransition: () => {
+        const [allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.CARD_LIST,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+        ]);
+        handleGoBack();
+        TransitionTracker.runAfterTransitions({
+            runImmediately: !shouldWriteAfterTransition,
+            waitForUpcomingTransition: true,
+            callback: () => {
                 const policyTagList = personalPolicyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${personalPolicyID}`] : {};
                 changeTransactionsReport({
                     isVendorMatchingBetaEnabled,
@@ -249,21 +244,24 @@ function useReportSelectionActions({
                     isASAPSubmitBetaEnabled,
                     accountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                     email: session?.email ?? '',
+                    currentUserPersonalDetails,
                     policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${personalPolicyID}`],
+                    policies: allPolicies,
                     policyTagList,
                     transactions: targetTransactions,
                     allTransactionViolation: transactionViolations,
                     reports,
                     rules,
                     cardList,
-                    isTrackIntentUser,
+                    isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                     personalPolicyOutputCurrency: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${personalPolicyID}`]?.outputCurrency,
                     selfDMReportActions,
                     delegateAccountID,
                     getCurrencyDecimals,
                     getCurrencySymbol,
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
                 });
-                removeTransaction(transaction.transactionID);
+                removeTransaction(transaction.transactionID, {isDeleted: false});
             },
         });
     };
