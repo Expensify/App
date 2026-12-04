@@ -40,6 +40,7 @@ const REPORT_ID = '12345';
 const TRANSACTION_ID = '67890';
 const ERROR_TIMESTAMP = '1770000000000000';
 const RECEIPT_ERROR_TIMESTAMP = '1770000000000001';
+const LATER_ERROR_TIMESTAMP = '1770000000000002';
 
 // The exact copy Web-Expensify returns for this case (Web-Expensify/lib/ReportAPI.php). It is English-only,
 // so it must never reach the screen.
@@ -69,7 +70,7 @@ function buildTransactionWithRejectError(): Transaction {
     return buildTransaction({errorFields: {reject: {[ERROR_TIMESTAMP]: SERVER_REJECT_MESSAGE}}});
 }
 
-function buildTransactionWithReceiptAndServerError(serverRejection: string, receiptMessage?: string): Transaction {
+function buildTransactionWithReceiptAndServerError(serverRejection: string, receiptMessage?: string, laterError?: string): Transaction {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx.merge combines server string errors and client ReceiptError entries on the same errors map at runtime.
     const mixedErrors = {
         [ERROR_TIMESTAMP]: serverRejection,
@@ -81,6 +82,7 @@ function buildTransactionWithReceiptAndServerError(serverRejection: string, rece
             retryParams: '{}',
             ...(receiptMessage !== undefined ? {message: receiptMessage} : {}),
         },
+        ...(laterError !== undefined ? {[LATER_ERROR_TIMESTAMP]: laterError} : {}),
     } as unknown as Transaction['errors'];
 
     return buildTransaction({errors: mixedErrors});
@@ -179,6 +181,19 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
 
         // Then: Only the dismissible error row shows the message, and TransactionItemRowRBR does not duplicate it
         expect(screen.getAllByText(serverRejection)).toHaveLength(1);
+        expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+    });
+
+    it('should not show an older ReceiptError message in the row when a newer message error supersedes it', async () => {
+        const serverRejection = 'New expenses cannot be added to this report.';
+        const laterError = 'Unable to find that request';
+
+        // Given: A failed scanned expense followed by a failed edit that added a newer string error
+        await renderTransactionItem(buildTransactionWithReceiptAndServerError(serverRejection, serverRejection, laterError));
+
+        // Then: Only the latest message error shows in ErrorMessageRow, and ReceiptError does not re-surface the older rejection in TransactionItemRowRBR
+        expect(screen.getByText(laterError)).toBeOnTheScreen();
+        expect(screen.queryByText(serverRejection)).not.toBeOnTheScreen();
         expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
     });
 
