@@ -501,43 +501,49 @@ describe('actions/User', () => {
         const phone = '+15555551234@expensify.sms';
         const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
         const defaultEmail = 'user@example.com';
+        const defaultLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${defaultEmail}`;
+        const workEmail = 'work@example.com';
+        const workLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${workEmail}`;
 
-        it('sends the magic code and saves the alert contact method only once the server accepts it', () => {
-            // When the user enters the magic code to get alerts on their phone
-            UserActions.setAlertContactMethod(phone, '123456', defaultEmail);
+        it('sends the magic code and flags the new alert login only once the server accepts it', () => {
+            // When the user enters the magic code to move alerts from their work email to their phone
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, workEmail);
 
-            // Then the phone and the code are sent, the phone shows as pending, and it's saved as the alert contact method only on success
+            // Then the phone and the code are sent, the phone shows as pending, and the flag moves from the work email to the phone only on success
             const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
             expect(command).toBe(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD);
             expect(parameters).toEqual({partnerUserID: phone, validateCode: '123456'});
-            expect(onyxData?.optimisticData?.some((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)).toBe(false);
             expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
                 [phoneLoginKey]: {pendingFields: {alertLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {alertLogin: null}},
             });
-            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)?.value).toBe(phone);
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [workLoginKey]: {additionalData: {isAlertLogin: null}},
+                [phoneLoginKey]: {additionalData: {isAlertLogin: true}, pendingFields: {alertLogin: null}},
+            });
         });
 
-        it('clears the saved alert contact method when alerts go back to the default', () => {
-            // When the user moves alerts back to their default email
-            UserActions.setAlertContactMethod(defaultEmail, '123456', defaultEmail);
+        it('clears the flag when alerts go back to the default', () => {
+            // When the user moves alerts from their phone back to their default email
+            UserActions.setAlertContactMethod(defaultEmail, '123456', defaultEmail, phone);
 
-            // Then the setting is cleared like the server does, so alerts keep following the default if it changes later
+            // Then no login is flagged, like the server does, so alerts keep following the default if it changes later
             const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
-            const successUpdate = onyxData?.successData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN);
-            expect(successUpdate).toBeDefined();
-            expect(successUpdate?.value).toBeNull();
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {additionalData: {isAlertLogin: null}},
+                [defaultLoginKey]: {additionalData: {isAlertLogin: null}, pendingFields: {alertLogin: null}},
+            });
         });
 
         it('shows an error on the contact method when the request fails', () => {
             // When the server rejects the request
-            UserActions.setAlertContactMethod(phone, '123456', defaultEmail);
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, defaultEmail);
 
             // Then the pending state is cleared and the phone gets a generic error under the lowest key, so a specific error from the server wins
             const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
             const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
             expect(failedLogins).toContain(`"${phoneLoginKey}":{"pendingFields":{"alertLogin":null},"errorFields":{"alertLogin":{`);
             expect(failedLogins).toContain('"alertLogin":{"0":"contacts.genericFailureMessages.setAlertContactMethod"}');
-            expect(onyxData?.failureData?.some((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)).toBe(false);
+            expect(failedLogins).not.toContain('isAlertLogin');
         });
     });
 

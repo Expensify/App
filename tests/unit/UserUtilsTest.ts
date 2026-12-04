@@ -95,31 +95,71 @@ describe('UserUtils', () => {
         const defaultEmail = 'user@example.com';
         const phone = '+15555551234@expensify.sms';
 
-        it('uses the saved contact method while it is validated', () => {
-            // Given a validated phone saved as the alert contact method
+        it('uses the login flagged for alerts while it is validated', () => {
+            // Given a validated phone flagged for alerts
             const loginList: LoginList = {
                 [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
-                [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
+                [phone]: {partnerUserID: phone, validatedDate: '2024-01-01', isAlertLogin: true},
             };
 
             // Then alerts go to the phone
-            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, phone)).toBe(phone);
+            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail)).toBe(phone);
         });
 
-        it('falls back to the default contact method when nothing usable is saved', () => {
-            // Given an unvalidated phone, a contact method being removed, and a contact method that is no longer on the account
+        it('falls back to the default contact method when no usable login is flagged', () => {
+            // Given no flagged login, then a flagged unvalidated phone, then a flagged contact method being removed
             const removingEmail = 'removing@example.com';
-            const loginList: LoginList = {
+            const unflagged: LoginList = {
                 [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
-                [phone]: {partnerUserID: phone},
-                [removingEmail]: {partnerUserID: removingEmail, validatedDate: '2024-01-01', pendingFields: {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
+            };
+            const flaggedUnvalidated: LoginList = {
+                [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+                [phone]: {partnerUserID: phone, isAlertLogin: true},
+            };
+            const flaggedRemoving: LoginList = {
+                [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+                [removingEmail]: {
+                    partnerUserID: removingEmail,
+                    validatedDate: '2024-01-01',
+                    isAlertLogin: true,
+                    pendingFields: {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                },
             };
 
             // Then alerts go to the default contact method, which is where the server sends them in those cases
-            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, undefined)).toBe(defaultEmail);
-            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, phone)).toBe(defaultEmail);
-            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, removingEmail)).toBe(defaultEmail);
-            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, 'gone@example.com')).toBe(defaultEmail);
+            expect(UserUtils.getAlertContactMethod(unflagged, defaultEmail)).toBe(defaultEmail);
+            expect(UserUtils.getAlertContactMethod(flaggedUnvalidated, defaultEmail)).toBe(defaultEmail);
+            expect(UserUtils.getAlertContactMethod(flaggedRemoving, defaultEmail)).toBe(defaultEmail);
+        });
+    });
+
+    describe('expensifyLoginsSelector', () => {
+        it("keeps the alert flag from the login's additional data", () => {
+            // Given the phone login flagged for alerts in its additional data
+            const phone = '+15555551234@expensify.sms';
+            const logins: Logins = {
+                [`${CONST.PARTNER_ID.EXPENSIFY}_${phone}`]: {
+                    created: '2024-01-01',
+                    accountID: 1,
+                    partnerID: CONST.PARTNER_ID.EXPENSIFY,
+                    partnerUserID: phone,
+                    lastLogin: '2024-01-02',
+                    validatedDate: '2024-01-01',
+                    additionalData: {
+                        // eslint-disable-next-line @typescript-eslint/naming-convention -- Device metadata uses the server's field name.
+                        app_version: '',
+                        deviceName: '',
+                        os: '',
+                        osVersion: '',
+                        timestamp: '',
+                        isAlertLogin: true,
+                    },
+                },
+            };
+
+            // Then the contact methods list sees it as the alert login
+            expect(UserUtils.expensifyLoginsSelector(logins)?.[phone]?.isAlertLogin).toBe(true);
         });
     });
 
@@ -134,10 +174,11 @@ describe('UserUtils', () => {
             [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
             [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
         };
+        const loginListWithPhoneAlerts: LoginList = {...loginList, [phone]: {partnerUserID: phone, validatedDate: '2024-01-01', isAlertLogin: true}};
 
-        it('describes the default as getting both notifications and alerts when no other contact method is saved', () => {
-            // When nothing is saved as the alert contact method
-            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginList, defaultEmail, undefined);
+        it('describes the default as getting both notifications and alerts when no other login is flagged for alerts', () => {
+            // When no login is flagged for alerts
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginList, defaultEmail);
 
             // Then the default comes first and gets both badges, and the others have no description unless they still need verifying
             const [defaultOption, ...otherOptions] = options;
@@ -153,8 +194,8 @@ describe('UserUtils', () => {
         });
 
         it('puts the alert contact method right after the default when they are different', () => {
-            // When the phone is saved as the alert contact method
-            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginList, defaultEmail, phone);
+            // When the phone is flagged for alerts
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithPhoneAlerts, defaultEmail);
 
             // Then the default gets the other notifications, and the phone comes next described as getting alerts
             expect(options.at(0)?.partnerUserID).toBe(defaultEmail);

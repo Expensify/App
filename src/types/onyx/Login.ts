@@ -14,6 +14,9 @@ type Login = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether the user validation code was sent */
         validateCodeSent?: boolean;
 
+        /** Whether this login gets the account's time-sensitive alerts instead of the default contact method */
+        isAlertLogin?: boolean;
+
         /** Field-specific server side errors keyed by microtime */
         errorFields?: OnyxCommon.ErrorFields;
     },

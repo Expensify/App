@@ -35,14 +35,13 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
     const [defaultEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
-    const [savedAlertContactMethod] = useOnyx(ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN);
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path);
     const defaultContactMethod = getContactMethod(primaryLogin, defaultEmail);
     const {isBetaEnabled} = usePermissions();
 
     const loginData = loginList?.[contactMethod];
     const alertLoginError = getLatestErrorField(loginData, 'alertLogin');
-    const alertContactMethod = getAlertContactMethod(loginList, defaultEmail, savedAlertContactMethod);
+    const alertContactMethod = getAlertContactMethod(loginList, defaultEmail);
 
     // The alert contact method is only saved once the server accepts the magic code
     useEffect(() => {
@@ -79,7 +78,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
             descriptionPrimary={translate('contacts.enterSecurityCode', defaultContactMethod)}
             validateCodeActionErrorField="alertLogin"
             validateError={alertLoginError}
-            handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode, defaultEmail)}
+            handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode, defaultEmail, alertContactMethod)}
             isLoading={!!loginData.pendingFields?.alertLogin}
             clearError={() => clearContactMethodErrors(contactMethod, 'alertLogin')}
             onClose={() => Navigation.goBack(listPath)}

@@ -83,6 +83,7 @@ function expensifyLoginsSelector(logins: OnyxEntry<Logins>): LoginList | undefin
             partnerUserID: login.partnerUserID,
             validatedDate: login.validatedDate ?? undefined,
             validateCodeSent: login.validateCodeSent,
+            isAlertLogin: login.additionalData?.isAlertLogin,
             errorFields: login.errorFields,
             pendingFields: login.pendingFields,
             pendingAction: login.pendingAction,
@@ -320,15 +321,12 @@ function getContactMethodsOptions(translate: LocalizedTranslate, formatPhoneNumb
 }
 
 /**
- * Returns the contact method that gets action-required notifications. That's the saved one while it's still a validated
- * contact method on the account, and the default contact method otherwise, which is also where the server sends them.
+ * Returns the contact method that gets action-required notifications. That's the validated login flagged for alerts while it's
+ * not being removed, and the default contact method otherwise, which is also where the server sends them.
  */
-function getAlertContactMethod(loginList: LoginList | undefined, defaultEmail: string | undefined, savedAlertContactMethod: string | undefined) {
-    const savedLogin = savedAlertContactMethod ? loginList?.[savedAlertContactMethod] : undefined;
-    if (savedLogin?.validatedDate && !savedLogin.pendingFields?.deletedLogin) {
-        return savedAlertContactMethod;
-    }
-    return defaultEmail;
+function getAlertContactMethod(loginList: LoginList | undefined, defaultEmail: string | undefined) {
+    const alertLogin = Object.values(loginList ?? {}).find((login) => login.isAlertLogin && !!login.validatedDate && !login.pendingFields?.deletedLogin);
+    return alertLogin?.partnerUserID ?? defaultEmail;
 }
 
 type ContactMethodOption = NonNullable<ReturnType<typeof getContactMethodsOptions>[number]>;
@@ -347,9 +345,8 @@ function getContactMethodListOptions(
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     loginList: LoginList | undefined,
     defaultEmail: string | undefined,
-    savedAlertContactMethod: string | undefined,
 ): ContactMethodListOption[] {
-    const alertContactMethod = getAlertContactMethod(loginList, defaultEmail, savedAlertContactMethod);
+    const alertContactMethod = getAlertContactMethod(loginList, defaultEmail);
     const options: ContactMethodListOption[] = getContactMethodsOptions(translate, formatPhoneNumber, loginList, defaultEmail)
         .filter((option): option is ContactMethodOption => !!option)
         .map((option) => {

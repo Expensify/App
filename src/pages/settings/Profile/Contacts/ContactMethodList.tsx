@@ -20,10 +20,9 @@ function ContactMethodList() {
     const {translate, formatPhoneNumber} = useLocalize();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [defaultEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
-    const [savedAlertContactMethod] = useOnyx(ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN);
     const backTo = useDynamicBackPath(DYNAMIC_ROUTES.CONTACT_METHODS.path);
 
-    const options = getContactMethodListOptions(translate, formatPhoneNumber, loginList, defaultEmail, savedAlertContactMethod);
+    const options = getContactMethodListOptions(translate, formatPhoneNumber, loginList, defaultEmail);
     if (options.length === 0) {
         return null;
     }

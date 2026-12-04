@@ -1077,8 +1077,9 @@ function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<P
  * @param contactMethod - partnerUserID of a validated contact method on the account
  * @param validateCode - the magic code sent to the default contact method
  * @param defaultContactMethod - the account's default contact method
+ * @param previousAlertContactMethod - the contact method that gets alerts now
  */
-function setAlertContactMethod(contactMethod: string, validateCode: string, defaultContactMethod: string | undefined) {
+function setAlertContactMethod(contactMethod: string, validateCode: string, defaultContactMethod: string | undefined, previousAlertContactMethod: string | undefined) {
     const loginKey = getExpensifyLoginKey(contactMethod);
     // Pattern C: only set a pending indicator optimistically, because the server can reject the magic code
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
@@ -1098,18 +1099,19 @@ function setAlertContactMethod(contactMethod: string, validateCode: string, defa
         },
     ];
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN | typeof ONYXKEYS.LOGINS>> = [
-        {
-            onyxMethod: Onyx.METHOD.SET,
-            key: ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN,
-            // The server clears the setting when alerts go back to the default, so alerts keep following the default if it changes
-            value: contactMethod === defaultContactMethod ? null : contactMethod,
-        },
+    // The default contact method is never flagged, so alerts keep following the default if it changes later
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.LOGINS,
             value: {
+                ...(previousAlertContactMethod && previousAlertContactMethod !== contactMethod
+                    ? {[getExpensifyLoginKey(previousAlertContactMethod)]: {additionalData: {isAlertLogin: null}}}
+                    : {}),
                 [loginKey]: {
+                    additionalData: {
+                        isAlertLogin: contactMethod === defaultContactMethod ? null : true,
+                    },
                     pendingFields: {
                         alertLogin: null,
                     },

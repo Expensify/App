@@ -50,6 +50,9 @@ type Login = OnyxValueWithOfflineFeedback<
 
             /** Timestamp of when this device info was collected */
             timestamp: string;
+
+            /** Whether this login gets the account's time-sensitive alerts instead of the default contact method */
+            isAlertLogin?: boolean;
         };
 
         errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'alertLogin' | 'deletedLogin'>;
