@@ -287,7 +287,6 @@ function advancedSearchPoliciesSelector(policies: OnyxCollection<Policy>): OnyxC
             taxRates: policy.taxRates,
             tax: policy.tax,
             areTagsEnabled: policy.areTagsEnabled,
-            areRulesEnabled: policy.areRulesEnabled,
             areInvoicesEnabled: policy.areInvoicesEnabled,
             isAttendeeTrackingEnabled: policy.isAttendeeTrackingEnabled,
             fieldList: policy.fieldList,
@@ -331,7 +330,7 @@ function useAdvancedSearchFilters(type: SearchDataTypes | undefined) {
     const isVendorFilterAvailableSelector = (allPolicies: OnyxCollection<Policy>) => hasVendorFeatureOnAnyPolicy(allPolicies, isVendorMatchingBetaEnabled);
     const [isVendorFilterAvailable = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: isVendorFilterAvailableSelector});
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const shouldDisplayViolationFilter = getHasOptionAvailability(policies).shouldShowSubmittedViolation;
+    const shouldDisplayViolationFilter = getHasOptionAvailability(policies).shouldShowViolations;
 
     const {workspaces} = useAdvancedSearchFiltersWorkspaces(policies);
 

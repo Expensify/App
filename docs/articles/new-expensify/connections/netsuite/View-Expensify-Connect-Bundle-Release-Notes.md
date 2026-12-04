@@ -15,6 +15,14 @@ Bundle versions are separate from NetSuite's own release numbers. Updating the b
 
 Each entry lists documented changes and any version-specific precautions. Release dates are included where confirmed. **Added** identifies new capabilities, components, or permissions; **Changed** and **Removed** describe updates to existing ones.
 
+## What changed in Expensify Connect 1.14
+
+**Released: November 6, 2026**
+
+**Added**
+
+- **Company Feature Setup (View)** on the **Expensify Integration** role. This read-only permission lets the integration check whether **Multiple Currencies** is enabled in your NetSuite account.
+
 ## What changed in Expensify Connect 1.13
 
 **Released: October 26, 2026**

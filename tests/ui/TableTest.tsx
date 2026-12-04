@@ -3,6 +3,7 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 import ComposeProviders from '@components/ComposeProviders';
 import HorizontalSafeAreaContext, {HORIZONTAL_SAFE_AREA_PLACEMENT} from '@components/HorizontalSafeArea/HorizontalSafeAreaContext';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MessagesRow from '@components/MessagesRow';
 import {ModalActions, ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
@@ -207,6 +208,7 @@ jest.mock('@components/withNavigationFallback', () => (Component: React.Componen
 
 jest.mock('@userActions/Session', () => ({
     callIfAuthenticated: <TCallback extends ((...args: never[]) => unknown) | undefined>(callback: TCallback) => callback,
+    getLinkRouteIfAuthenticated: (route: unknown) => route,
 }));
 
 jest.mock('@shopify/flash-list', () => {
@@ -679,6 +681,48 @@ describe('Table', () => {
         mockShouldUseNarrowLayout = false;
         jest.mocked(useMobileSelectionMenuModal).mockReturnValue({showMobileSelectionMenuModal: jest.fn().mockResolvedValue({action: ModalActions.CLOSE})});
         jest.mocked(useMobileSelectionMode).mockReturnValue(false);
+    });
+
+    it.each([undefined, -8])('preserves row error spacing overrides without changing defaults (marginTop=%s)', (marginTop) => {
+        // Given a row error with either the default spacing or a consumer-specific spacing override.
+        const props = createDefaultProps();
+        const onClose = jest.fn();
+        render(
+            <Table
+                {...props}
+                data={mockData.slice(0, 1)}
+                renderItem={({item, index}) => (
+                    <Table.Row
+                        interactive={false}
+                        accessibilityLabel={item.name}
+                        rowIndex={index}
+                        sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                        offlineWithFeedback={{errors: {error: 'Row error'}, onClose, errorRowStyles: marginTop === undefined ? undefined : {marginTop}}}
+                    >
+                        <Text>{item.name}</Text>
+                    </Table.Row>
+                )}
+            >
+                <Table.Body />
+            </Table>,
+        );
+
+        // When the inline error is rendered, its container receives the override without duplicating the message.
+        const errorContainer = screen
+            .UNSAFE_getByType(MessagesRow)
+            .findAll((node) => node.type === View)
+            .at(0);
+        const containerStyle: unknown = StyleSheet.flatten(errorContainer?.props.style);
+        if (marginTop === undefined) {
+            expect(containerStyle).not.toHaveProperty('marginTop');
+        } else {
+            expect(containerStyle).toEqual(expect.objectContaining({marginTop}));
+        }
+        expect(screen.getAllByText('Row error')).toHaveLength(1);
+        fireEvent.press(screen.getByRole('button', {name: 'common.dismiss'}));
+
+        // Then the smaller gap leaves the existing dismiss action working.
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     describe('mobile long-press selection', () => {

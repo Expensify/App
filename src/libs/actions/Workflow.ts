@@ -17,10 +17,12 @@ import {
     getApproverChainKey,
     getApproversFromImportedApprovers,
     getDefaultFlaggedSubmittersOutsideWorkflow,
+    getMembersApprovalWorkflowRuleEntries,
     getNonMemberApproverError,
     getWorkflowMemberEmails,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
+    isOverLimitAmountBelowPreviousApprover,
     mergeApprovalWorkflowRulesDiffs,
     mergeWorkflowMembersWithAvailableMembers,
     reconcileApprovalWorkflowRulesForCreate,
@@ -448,6 +450,8 @@ function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow,
     const defaultApprover = getDefaultApprover(policy);
     const previousMemberEmails = getWorkflowMemberEmails(initialApprovalWorkflow.members);
     const newMemberEmails = getWorkflowMemberEmails(approvalWorkflow.members);
+    const previousMemberEmailSet = new Set(previousMemberEmails);
+    const newMemberEmailSet = new Set(newMemberEmails);
 
     // A policy has a single default approval workflow, and the backend refuses a save that leaves a second default
     // `ReportSubmit` rule. The default workflow's rules can list submitters the page doesn't show in it, and they would keep
@@ -459,7 +463,7 @@ function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow,
 
     // 1. A submitter can only belong to one workflow, so drop joining members (those not previously in
     // this workflow) from any OTHER workflow's rules first.
-    const joiningMemberEmails = newMemberEmails.filter((email) => !previousMemberEmails.includes(email));
+    const joiningMemberEmails = newMemberEmails.filter((email) => !previousMemberEmailSet.has(email));
     const removeFromOthersDiff = reconcileApprovalWorkflowRulesForRemove(joiningMemberEmails, {existingRules});
     const rulesAfterRemoval = applyApprovalWorkflowRulesDiff(existingRules, removeFromOthersDiff);
 
@@ -479,7 +483,7 @@ function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow,
 
     // 5. Members taken out of this workflow go back to the default workflow.
     const returnToDefaultDiff = buildReturnToDefaultWorkflowDiff({
-        approvalWorkflow: {...initialApprovalWorkflow, members: initialApprovalWorkflow.members.filter((member) => !newMemberEmails.includes(member.email))},
+        approvalWorkflow: {...initialApprovalWorkflow, members: initialApprovalWorkflow.members.filter((member) => !newMemberEmailSet.has(member.email))},
         defaultApprovalWorkflow,
         existingRules: applyApprovalWorkflowRulesDiff(rulesAfterUnflag, chainDiff),
         employees,
@@ -490,10 +494,48 @@ function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow,
 
     // Members taken out of this workflow are dropped from its rules, so nothing left in the rules records that their
     // approver is changing. They are marked here instead.
-    const leavingMemberEmails = previousMemberEmails.filter((email) => !newMemberEmails.includes(email));
+    const leavingMemberEmails = previousMemberEmails.filter((email) => !newMemberEmailSet.has(email));
 
     setApprovalWorkflowRules({policyID: policy.id, rulesDiff, previousRules: rules, membersWithPendingApprover: leavingMemberEmails});
     updatePolicyDefaultApprover(approvalWorkflow, policy);
+}
+
+type RemoveApprovalWorkflowForksParams = {
+    /** Workflow whose employee settings fork some reports away from it, as shown, with its forks */
+    approvalWorkflow: ApprovalWorkflow;
+    policy: OnyxEntry<Policy>;
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Remove every fork of a workflow by saving it as approval workflow rules, which send each report along the approvers
+ * shown. The employee settings that forked the reports stay as they are, since other workflows can still go through them.
+ */
+function removeApprovalWorkflowForks({approvalWorkflow, policy, rules}: RemoveApprovalWorkflowForksParams) {
+    updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow: approvalWorkflow, policy, rules});
+}
+
+type ClearApprovalWorkflowRulesErrorsParams = {
+    /** Members of the workflow whose failed rules save is dismissed */
+    members: Member[];
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Dismiss the error of a failed save of the rules that route a workflow's members. A rule that failed to be added never
+ * reached the server, so it's removed, and the members go back to the routing they had.
+ */
+function clearApprovalWorkflowRulesErrors({members, rules}: ClearApprovalWorkflowRulesErrorsParams) {
+    for (const [ruleKey, rule] of getMembersApprovalWorkflowRuleEntries(members, rules)) {
+        if (isEmptyObject(rule.errors)) {
+            continue;
+        }
+        if (rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
+            Onyx.set(ruleKey, null);
+            continue;
+        }
+        Onyx.merge(ruleKey, {errors: null});
+    }
 }
 
 type BuildReturnToDefaultWorkflowDiffParams = {
@@ -660,7 +702,12 @@ function importApprovalWorkflowRules({policy, rules, members, addedMemberEmails,
 
 /** Set the members of the approval workflow that is currently edited */
 function setApprovalWorkflowMembers(members: Member[]) {
-    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {members, errors: null});
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {members, pendingInviteMembers: null, errors: null});
+}
+
+/** Stage a selection for invitation confirmation without changing the parent editor's accepted members. */
+function setApprovalWorkflowPendingInviteMembers(members: Member[] | null) {
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {pendingInviteMembers: members});
 }
 
 /**
@@ -835,7 +882,8 @@ function saveFastEditApprovalWorkflow({approvalWorkflow, policy, rules, shouldUs
             currentUserLogin,
         });
     } else {
-        const membersToRemove = originalMembers.filter((originalMember) => !workflow.members.some((member) => member.email === originalMember.email));
+        const memberEmails = new Set(workflow.members.map((member) => member.email));
+        const membersToRemove = originalMembers.filter((originalMember) => !memberEmails.has(originalMember.email));
         updateApprovalWorkflow(workflow, membersToRemove, [], policy);
     }
 
@@ -866,12 +914,8 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
             errors[`approver-${approverIndex}`] = nonMemberApproverError;
         }
 
-        // Without approval workflow rules, an approver sends reports on to a single over-limit approver, over a single amount,
-        // so optional over-limit approvers in a row only work with amounts that go up. Rules keep to it too, so a workflow saves
-        // the same way either way.
-        const overLimitAmount = approver?.overLimitAmount;
         const previousOverLimitAmount = approverIndex > 0 ? approvalWorkflow.approvers.at(approverIndex - 1)?.overLimitAmount : undefined;
-        if (overLimitAmount !== undefined && previousOverLimitAmount !== undefined && overLimitAmount < previousOverLimitAmount) {
+        if (isOverLimitAmountBelowPreviousApprover(approver?.overLimitAmount, previousOverLimitAmount)) {
             errors[`approver-${approverIndex}`] = 'workflowsPage.overLimitAmountBelowPreviousApprover';
         }
     }
@@ -893,10 +937,13 @@ export {
     createApprovalWorkflowRules,
     importApprovalWorkflowRules,
     removeApprovalWorkflowRules,
+    removeApprovalWorkflowForks,
+    clearApprovalWorkflowRulesErrors,
     updateApprovalWorkflow,
     updateApprovalWorkflowRules,
     removeApprovalWorkflow,
     setApprovalWorkflowMembers,
+    setApprovalWorkflowPendingInviteMembers,
     setApprovalWorkflowApprover,
     setApprovalWorkflow,
     selectApprovalWorkflowForEdit,
