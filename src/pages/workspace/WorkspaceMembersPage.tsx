@@ -801,7 +801,8 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
 
     const getHeaderButtons = () => {
         // The wide layout offers bulk actions in the floating bar over the table instead, so its header keeps the
-        // page's own buttons no matter what is selected. Members who only manage travel have no buttons of their own.
+        // page's own buttons no matter what is selected. Members who only manage travel get a header for their bulk actions
+        // or for leaving the workspace.
         const shouldShowBulkActions = shouldUseNarrowLayout && canSelectMultiple;
         if (!shouldShowBulkActions && !canWriteMembers && !canLeave) {
             return null;
