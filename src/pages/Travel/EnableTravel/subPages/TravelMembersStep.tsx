@@ -15,7 +15,7 @@ import useWorkspaceMembers from '@hooks/useWorkspaceMembers';
 import {setTravelProvisioningMembers} from '@libs/actions/Travel';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
-import {getSavedTravelMembersSelection, getTravelMemberAccountIDsToSave, isTravelMemberChoiceLocked} from '@libs/TravelMembersSelectionUtils';
+import {getSavedTravelMembersSelection, getTravelMemberAccountIDsToSave, isAlwaysTravelMember, isTravelMemberChoiceLocked} from '@libs/TravelMembersSelectionUtils';
 import type {TravelMemberCandidate} from '@libs/TravelMembersSelectionUtils';
 
 import type {EnableTravelSubPageProps} from '@pages/Travel/EnableTravel/types';
@@ -71,7 +71,6 @@ function TravelMembersStep({onNext, policy, policyID}: EnableTravelSubPageProps)
 
     const selectedAccountIDSet = new Set(selectedAccountIDs);
     const listItems: ListItem[] = filteredMembers.map((member) => {
-        const isCurrentUser = member.email === currentUserLogin;
         return {
             text: member.name,
             alternateText: formatPhoneNumber(member.email),
@@ -79,8 +78,8 @@ function TravelMembersStep({onNext, policy, policyID}: EnableTravelSubPageProps)
             accountID: member.accountID,
             login: member.email,
             icons: member.avatar,
-            isSelected: shouldEnableAllTravelMembers || isCurrentUser || selectedAccountIDSet.has(member.accountID),
-            isDisabled: isTravelMemberChoiceLocked(member, shouldEnableAllTravelMembers, currentUserLogin),
+            isSelected: shouldEnableAllTravelMembers || isAlwaysTravelMember(member, currentUserLogin, policy?.owner) || selectedAccountIDSet.has(member.accountID),
+            isDisabled: isTravelMemberChoiceLocked(member, shouldEnableAllTravelMembers, currentUserLogin, policy?.owner),
         };
     });
 
