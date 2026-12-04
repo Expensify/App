@@ -1,4 +1,4 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -173,13 +173,11 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
                     {isPartial && (
                         <View style={[styles.mt3, styles.mh5]}>
                             <InputWrapper
-                                InputComponent={AmountForm}
+                                InputComponent={AmountFormInline}
                                 inputID={INPUT_IDS.AMOUNT}
                                 label={translate('workspace.expensifyCard.settlePartialBalanceAmount')}
                                 defaultValue={draftForm?.[INPUT_IDS.AMOUNT]}
                                 currency={currency}
-                                isCurrencyPressable={false}
-                                displayAsTextInput
                                 shouldSaveDraft
                             />
                             {!!previewErrorMessage && (

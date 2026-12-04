@@ -12,10 +12,11 @@ import WidgetHeaderMenu from '@components/WidgetHeaderMenu';
 import localFileDownload from '@libs/localFileDownload';
 import Navigation from '@libs/Navigation/Navigation';
 import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
+import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 
@@ -71,6 +72,9 @@ function renderWidget({
     supportsDrillIn,
     queryJSON = QUERY,
     asOfDate,
+    isWorkspaceControlShown = true,
+    isAwaitingData,
+    eligiblePolicyIDs,
     controls,
     children,
 }: React.PropsWithChildren<{
@@ -79,6 +83,9 @@ function renderWidget({
     supportsDrillIn?: boolean;
     queryJSON?: typeof QUERY;
     asOfDate?: string;
+    isWorkspaceControlShown?: boolean;
+    isAwaitingData?: boolean;
+    eligiblePolicyIDs?: string[];
     controls?: React.ReactNode;
 }> = {}) {
     return render(
@@ -91,12 +98,15 @@ function renderWidget({
                 previousPeriodQueryJSON={undefined}
                 previousPeriodSnapshot={undefined}
                 average={undefined}
-                isDashboardLoaded={undefined}
+                isAverageLoaded={undefined}
+                isAwaitingData={isAwaitingData}
+                eligiblePolicyIDs={eligiblePolicyIDs}
                 filters={FILTERS}
                 insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: FILTERS.date, groupCurrency: FILTERS.groupCurrency}}
                 supportsDrillIn={supportsDrillIn}
                 onRetry={jest.fn()}
                 asOfDate={asOfDate}
+                isWorkspaceControlShown={isWorkspaceControlShown}
             >
                 {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
                 {children}
@@ -165,6 +175,47 @@ describe('Insights chart CSV action', () => {
     });
 });
 
+describe('Compliance chart Spend link', () => {
+    const dashboardID = CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+    const chart = INSIGHTS_DASHBOARD_SPECS[dashboardID].headlineChart;
+
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(useInsightsChartData).mockReturnValue({data: DATA, state: INSIGHTS_CHART_STATE.READY, comparison: undefined});
+    });
+
+    afterEach(() => Onyx.clear());
+
+    it('opens Spend with only the workspaces the chart counts', async () => {
+        // Given a Compliance chart counting two of the workspaces whose expenses Search can return
+        renderWidget({dashboardID, chart, eligiblePolicyIDs: ['A1', 'B2']});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user selects View on Spend
+        const viewOnSpend = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.find((item) => item.text === 'View on Spend');
+        viewOnSpend?.onSelected?.();
+
+        // Then Spend searches only those workspaces, so it lists the expenses the chart counted
+        const route = String(jest.mocked(Navigation.navigate).mock.lastCall?.[0]);
+        const query = new URLSearchParams(route.slice(route.indexOf('?') + 1)).get('q') ?? '';
+        expect(getFilterFromQuery(buildSearchQueryJSON(query), CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID).value).toEqual(['A1', 'B2']);
+    });
+
+    it('hides View on Spend when the chart counts no workspace', async () => {
+        // Given a Compliance chart with no workspace in scope it counts
+        // When the chart renders its menu
+        renderWidget({dashboardID, chart, eligiblePolicyIDs: []});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Spend can't be opened, since an empty workspace filter would search every workspace
+        expect(jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.map((item) => item.text)).not.toContain('View on Spend');
+    });
+});
+
 describe('Insights chart view and press', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 
@@ -192,6 +243,44 @@ describe('Insights chart view and press', () => {
         expect(content.queryByText('Tag selector')).toBeNull();
         expect(header.queryByText('Future expenses')).toBeNull();
         expect(content.queryByText('Future expenses') !== null).toBe(state !== INSIGHTS_CHART_STATE.LOADING);
+    });
+
+    it('tells the chart data whether new data is on its way, so an empty chart can wait instead', async () => {
+        // Given a Top tags chart whose level is about to fall back
+        // When the widget renders while new data is on its way
+        renderWidget({isAwaitingData: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the chart data reads the flag, which turns its empty state into the loading state
+        expect(useInsightsChartData).toHaveBeenLastCalledWith(expect.objectContaining({isAwaitingData: true}), FILTERS);
+    });
+
+    it.each([
+        {graphKey: CONST.INSIGHTS.GRAPH.TOP_TAGS, isWorkspaceControlShown: true, title: 'No tagged expenses', description: 'Try a different date or workspace.'},
+        {graphKey: CONST.INSIGHTS.GRAPH.TOP_MERCHANTS, isWorkspaceControlShown: false, title: 'No expenses', description: 'Try a different date.'},
+        {
+            graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_APPROVER,
+            isWorkspaceControlShown: true,
+            title: 'No approved violations',
+            description: 'No one approved expenses that broke a rule.',
+        },
+    ])('names what $graphKey is missing when it has nothing to plot', async ({graphKey, isWorkspaceControlShown, title, description}) => {
+        // Given an empty chart, with or without a workspace control the user can change
+        const chart = Object.values(INSIGHTS_DASHBOARD_SPECS)
+            .flatMap(({headlineChart, supportingCharts}) => [headlineChart, ...supportingCharts])
+            .find((spec) => spec.graphKey === graphKey);
+        if (!chart) {
+            throw new Error(`Missing ${graphKey} chart`);
+        }
+        jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.EMPTY, comparison: undefined});
+
+        // When the widget renders
+        renderWidget({chart, isWorkspaceControlShown});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the empty state names what's missing and only suggests controls the user can see, while Compliance states the result instead
+        expect(screen.getByText(title)).toBeOnTheScreen();
+        expect(screen.getByText(description)).toBeOnTheScreen();
     });
 
     it.each([
@@ -222,9 +311,9 @@ describe('Insights chart view and press', () => {
         expect(jest.mocked(SearchChartView).mock.lastCall?.[0]).toMatchObject({view: expectedView, shouldShowSinglePointAsBar: true});
     });
 
-    it('opens the Details panel for the pressed period on the Spend dashboard', async () => {
-        // Given a Spend chart plotting February, for a user on the beta the panel ships behind
-        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.INSIGHTS_AI]);
+    it('opens the Details panel for the pressed period on the Spend dashboard without betas', async () => {
+        // Given a Spend chart plotting February for a user without betas
+        await Onyx.set(ONYXKEYS.BETAS, []);
         renderWidget();
         await waitForBatchedUpdatesWithAct();
 
@@ -239,7 +328,6 @@ describe('Insights chart view and press', () => {
 
     it('keeps the tag level, parent and as-of date when opening Details', async () => {
         // Given a dependent tag chart whose data stops before today
-        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.INSIGHTS_AI]);
         const chart = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS);
         if (!chart) {
             throw new Error('Missing Top tags chart');
@@ -266,23 +354,117 @@ describe('Insights chart view and press', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith('insights/spend/details/topTags?item=Marketing&level=2&parent=North%20America&asOf=2026-10-08');
     });
 
-    it('keeps the default press without the Insights AI beta', async () => {
-        // Given a Spend chart for a user without the beta the panel ships behind
-        await Onyx.set(ONYXKEYS.BETAS, []);
-        renderWidget();
+    it('keeps the default press on dashboards without a Details panel', async () => {
+        // Given a chart on the Efficiency dashboard, which has no Details panel
+
+        // When the widget chooses a point-press action for Efficiency
+        renderWidget({dashboardID: CONST.INSIGHTS.DASHBOARD.EFFICIENCY});
         await waitForBatchedUpdatesWithAct();
 
         // Then the chart gets no press override, so a press still opens Search filtered to the point
         expect(jest.mocked(SearchChartView).mock.lastCall?.[0].onGroupPress).toBeUndefined();
     });
+});
 
-    it('keeps the default press on dashboards without a Details panel', async () => {
-        // Given a chart on the Compliance dashboard, which has no Details panel
-        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.INSIGHTS_AI]);
-        renderWidget({dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE});
+describe('Insights chart exclusions', () => {
+    const TOP_SPENDERS = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS);
+    const SPENDERS_QUERY = buildSearchQueryJSON('type:expense groupBy:from date>=2026-01-01 date<=2026-03-31 groupCurrency:USD');
+    const SPENDER: GroupedItem = {
+        groupedBy: CONST.SEARCH.GROUP_BY.FROM,
+        accountID: 2,
+        keyForList: '2',
+        count: 1,
+        total: 5000,
+        currency: CONST.CURRENCY.USD,
+        transactions: [],
+    };
+
+    function renderSpenders() {
+        if (!TOP_SPENDERS) {
+            throw new Error('Missing Top spenders chart');
+        }
+        return renderWidget({chart: TOP_SPENDERS, queryJSON: SPENDERS_QUERY, eligiblePolicyIDs: ['POLICY']});
+    }
+
+    async function saveExclusions(itemKeys: string[]) {
+        await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[getExclusionsSearchKey(CONST.INSIGHTS.GRAPH.TOP_SPENDERS)]: {query: JSON.stringify(itemKeys), timestamp: ''}});
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(useInsightsChartData).mockReturnValue({data: [SPENDER], state: INSIGHTS_CHART_STATE.READY, comparison: undefined});
+    });
+
+    afterEach(() => Onyx.clear());
+
+    it('offers Exclude last on a ranking chart and opens its panel', async () => {
+        // Given a ready Top spenders chart
+        renderSpenders();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the chart gets no press override, so a press still opens Search filtered to the point
-        expect(jest.mocked(SearchChartView).mock.lastCall?.[0].onGroupPress).toBeUndefined();
+        // When the user picks the last option of its menu
+        const menuItems = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems;
+        menuItems?.at(-1)?.onSelected?.();
+
+        // Then Exclude follows View on Spend and Download CSV, and opens the panel for this chart
+        expect(menuItems?.map((item) => item.text)).toEqual(['View on Spend', 'Download CSV', 'Exclude']);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, graphKey: CONST.INSIGHTS.GRAPH.TOP_SPENDERS}));
+    });
+
+    it('leaves Exclude off charts that show a whole', async () => {
+        // Given the Spend over time chart, which plots every expense
+        // When it renders ready
+        jest.mocked(useInsightsChartData).mockReturnValue({data: DATA, state: INSIGHTS_CHART_STATE.READY, comparison: undefined});
+        renderWidget();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then its menu has no Exclude, since leaving items out would change its totals
+        expect(jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.map((item) => item.text)).not.toContain('Exclude');
+    });
+
+    it('leaves the saved exclusions out of View on Spend', async () => {
+        // Given a spender the user excluded from Top spenders
+        await saveExclusions(['1']);
+        renderSpenders();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user opens the chart on Spend
+        jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.at(0)?.onSelected?.();
+
+        // Then Spend is narrowed with "is not", so it matches the chart GetInsights left them out of
+        expect(jest.mocked(Navigation.navigate).mock.lastCall?.[0]).toContain(encodeURIComponent('-from:1'));
+    });
+
+    it('keeps Exclude reachable on an empty chart that has exclusions', async () => {
+        // Given saved exclusions on a chart with no data for the current filters
+        await saveExclusions(['1']);
+        jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.EMPTY, comparison: undefined});
+
+        // When it renders
+        renderSpenders();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only Exclude is offered, with its count showing something is excluded, so a saved exclusion can still be removed
+        expect(jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.map((item) => item.text)).toEqual(['Exclude (1)']);
+    });
+
+    it('says every item is excluded instead of showing the empty state', async () => {
+        // Given a chart with data whose every item the user excluded
+        await saveExclusions(['1', '2']);
+        jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.EMPTY, comparison: undefined, isEveryItemExcluded: true});
+
+        // When it renders
+        renderSpenders();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it explains why nothing is plotted and offers a way back to the panel
+        expect(screen.getByText('All spenders are excluded')).toBeOnTheScreen();
+        expect(screen.queryByTestId(`insightsChartEmptyState-${CONST.INSIGHTS.GRAPH.TOP_SPENDERS}`)).toBeNull();
+        expect(screen.getByText('Edit exclusions')).toBeOnTheScreen();
     });
 });
