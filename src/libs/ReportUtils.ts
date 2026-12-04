@@ -3402,6 +3402,7 @@ function isMoneyRequestReportEligibleForMerge(
     isAdmin: boolean,
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
+    reportManagerLogin: string | undefined,
     currentUserAccountID?: number,
     allowReportApprovedForAdmin?: boolean,
 ): boolean {
@@ -3420,7 +3421,7 @@ function isMoneyRequestReportEligibleForMerge(
     }
 
     if (isSubmitter) {
-        return isOpenReport(report) || isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin);
+        return isOpenReport(report) || isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin);
     }
 
     return isManager && isExpenseReport(report) && isProcessingReport(report);
@@ -16605,6 +16606,8 @@ function canMergeReports(
     rules: OnyxCollection<Rule>,
     // Every selected report shares an owner, because cross-account merges are rejected below.
     reportOwnerLogin: string | undefined,
+    // Every selected processing report shares a manager, because merges across managers are rejected below.
+    reportManagerLogin: string | undefined,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     policy: OnyxEntry<Policy>,
 ): boolean {
@@ -16651,7 +16654,7 @@ function canMergeReports(
         const isReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]);
         const hasWriteAccess = canUserPerformWriteAction(report, isReportArchived);
         const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
-        const isReportEligibleForMerge = isMoneyRequestReportEligibleForMerge(report, isAdmin, rules, reportOwnerLogin, currentUserAccountID, true);
+        const isReportEligibleForMerge = isMoneyRequestReportEligibleForMerge(report, isAdmin, rules, reportOwnerLogin, reportManagerLogin, currentUserAccountID, true);
 
         if (!hasWriteAccess || !isReportEligibleForMerge) {
             return false;

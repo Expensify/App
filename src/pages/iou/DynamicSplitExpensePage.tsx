@@ -170,6 +170,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             currentUserPersonalDetails.accountID,
             rules,
             getLoginByAccountID(currentReport?.ownerAccountID, personalDetails),
+            getLoginByAccountID(currentReport?.managerID, personalDetails),
             effectivePolicy,
             parentReport,
         );
