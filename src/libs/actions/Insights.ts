@@ -9,7 +9,7 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {InsightsDashboardID, InsightsSearchKey} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey} from '@src/types/onyx';
 import type {InsightsTagLevel} from '@src/types/onyx/InsightsDashboard';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -19,6 +19,7 @@ import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import {saveSearchFilters} from './Search';
 import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
 
 // The last GetInsights request sent for each dashboard key, so a slower, older response can't replace the tag levels a newer one stored
@@ -206,4 +207,9 @@ function preloadInsightsExplanation(jsonQuery: string, hash: number): Promise<vo
     return request;
 }
 
-export {getInsights, getInsightsDetails, preloadInsightsExplanation, setInsightsFilters};
+/** Saves the items the user excluded from one chart, replacing its previous list. An empty list clears them, since the server needs a query to save. */
+function saveInsightsExclusions(searchKey: InsightsExclusionsSearchKey, excludedItemKeys: string[]) {
+    saveSearchFilters(searchKey, JSON.stringify(excludedItemKeys));
+}
+
+export {getInsights, getInsightsDetails, preloadInsightsExplanation, saveInsightsExclusions, setInsightsFilters};
