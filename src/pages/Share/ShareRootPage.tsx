@@ -16,6 +16,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import OnyxTabNavigator, {TopTab} from '@libs/Navigation/OnyxTabNavigator';
 import {shouldValidateFile} from '@libs/ReceiptUtils';
 import ShareActionHandler from '@libs/ShareActionHandlerModule';
+import forwardShareExtensionLogs from '@libs/ShareExtensionLogs';
 
 import {close as closeModal} from '@userActions/Modal';
 import Tab from '@userActions/Tab';
@@ -34,6 +35,7 @@ import ShareTab from './ShareTab';
 import SubmitTab from './SubmitTab';
 
 function showErrorAlert(title: string, message: string) {
+    Log.info('[ShareRootPage] Showing an error alert and navigating home', false, {title, message});
     Alert.alert(title, message, [
         {
             onPress: () => {
@@ -58,6 +60,11 @@ function ShareRootPage() {
                 return undefined;
             })
             .then((size) => {
+                Log.info('[ShareRootPage] Validating the shared file', false, {
+                    size,
+                    mimeType: file.mimeType,
+                    isOutdatedRead: isOutdatedRead(),
+                });
                 if (isOutdatedRead()) {
                     return;
                 }
@@ -99,6 +106,7 @@ function ShareRootPage() {
     const checkFileSize = async (tempFile: ShareTempFile, isOutdatedRead: () => boolean) => {
         try {
             const size = await getFileSize(tempFile.content);
+            Log.info('[ShareRootPage] Read the shared file size', false, {size, mimeType: tempFile.mimeType});
             if (isOutdatedRead()) {
                 return;
             }
@@ -117,7 +125,8 @@ function ShareRootPage() {
         const fileObject: FileObject = {name: tempFile.id, uri: tempFile.content, type: tempFile.mimeType};
         try {
             await validateImageForCorruption(fileObject);
-        } catch {
+        } catch (error: unknown) {
+            Log.warn('[ShareRootPage] The shared image failed the corruption check', {error: getErrorMessage(error), mimeType: tempFile.mimeType});
             if (isOutdatedRead()) {
                 return;
             }
@@ -131,10 +140,22 @@ function ShareRootPage() {
         const shareReadID = latestShareReadIDRef.current;
         const isOutdatedRead = () => shareReadID !== latestShareReadIDRef.current;
 
+        // The extension's lines go first so that the server logs read in the order things happened.
         // This read stays a promise chain because the mount effect calls this function, and the React Compiler lint treats state set after an await as state set during the effect.
-        ShareActionHandler.processFiles()
+        forwardShareExtensionLogs()
+            .then(() => ShareActionHandler.processFiles())
             .then((sharedFiles) => {
                 const tempFile = sharedFiles.at(0);
+                Log.info('[ShareRootPage] Processed the shared files', false, {
+                    shareReadID,
+                    isOutdatedRead: isOutdatedRead(),
+                    count: sharedFiles.length,
+                    files: sharedFiles.map((sharedFile) => ({
+                        mimeType: sharedFile.mimeType,
+                        aspectRatio: sharedFile.aspectRatio,
+                        fileExtension: sharedFile.mimeType === CONST.SHARE_FILE_MIMETYPE.TXT ? undefined : splitExtensionFromFileName(sharedFile.content).fileExtension,
+                    })),
+                });
                 if (errorTitle || isOutdatedRead()) {
                     return;
                 }
@@ -171,6 +192,12 @@ function ShareRootPage() {
                 } else {
                     setIsFileScannable(false);
                 }
+                Log.info('[ShareRootPage] The shared file is ready', false, {
+                    mimeType: tempFile.mimeType,
+                    fileExtension,
+                    isScannable: receiptFileFormats.includes(tempFile.mimeType) && !!fileExtension,
+                    shouldValidateFile: shouldValidateFile(tempFile),
+                });
                 validateFileIfNecessary(tempFile, isOutdatedRead);
                 setIsFileReady(true);
                 addTempShareFile(tempFile);
