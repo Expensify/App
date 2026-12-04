@@ -7,6 +7,8 @@ import InteractiveTooltip, {useInteractiveTooltipActions} from '@components/Tool
 
 import type * as UseWindowDimensionsModule from '@hooks/useWindowDimensions';
 
+import CONST from '@src/CONST';
+
 import type {LayoutRectangle, StyleProp, ViewStyle} from 'react-native';
 
 import {PortalProvider} from '@gorhom/portal';
@@ -38,14 +40,18 @@ function TriggerButton() {
         <View>
             <PressableWithoutFeedback
                 testID="open-tooltip-trigger"
-                accessible={false}
+                accessibilityLabel="Open tooltip"
+                role={CONST.ROLE.BUTTON}
+                sentryLabel={CONST.SENTRY_LABEL.TOOLTIP.OVERLAY}
                 onPress={openTooltip}
             >
                 <Text>Trigger</Text>
             </PressableWithoutFeedback>
             <PressableWithoutFeedback
                 testID="close-tooltip-button"
-                accessible={false}
+                accessibilityLabel="Close tooltip"
+                role={CONST.ROLE.BUTTON}
+                sentryLabel={CONST.SENTRY_LABEL.TOOLTIP.OVERLAY}
                 onPress={closeTooltip}
             >
                 <Text>Close</Text>
