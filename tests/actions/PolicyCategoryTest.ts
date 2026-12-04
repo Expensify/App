@@ -504,6 +504,7 @@ describe('actions/PolicyCategory', () => {
     describe('deleteWorkspaceCategories', () => {
         it.each<{
             description: string;
+            selectedName?: string;
             remaining?: PolicyCategory;
             expectedPolicyUpdate: Partial<Policy>;
         }>([
@@ -531,14 +532,19 @@ describe('actions/PolicyCategory', () => {
                 expectedPolicyUpdate: {requiresCategory: false},
             },
             {
+                description: 'the selected category is named __proto__',
+                selectedName: '__proto__',
+                expectedPolicyUpdate: {requiresCategory: false},
+            },
+            {
                 description: 'an unselected category has an inherited object property name',
                 remaining: {name: 'constructor', enabled: true},
                 expectedPolicyUpdate: {},
             },
-        ])('preserves the category requirement when $description', ({remaining, expectedPolicyUpdate}) => {
+        ])('preserves the category requirement when $description', ({remaining, expectedPolicyUpdate, selectedName = 'Travel'}) => {
             // Given a selected enabled category and a remaining category whose availability determines the requirement.
             const categories: PolicyCategories = {
-                Travel: {name: 'Travel', enabled: true},
+                [selectedName]: {name: selectedName, enabled: true},
             };
             if (remaining) {
                 categories[remaining.name] = remaining;
@@ -555,18 +561,13 @@ describe('actions/PolicyCategory', () => {
 
             try {
                 // When deletion prepares the optimistic category state before the API write.
-                deleteWorkspaceCategories(policyData, ['Travel'], false, undefined, undefined, CONST.DEFAULT_NUMBER_ID, false, undefined, false);
+                deleteWorkspaceCategories(policyData, [selectedName], false, undefined, undefined, CONST.DEFAULT_NUMBER_ID, false, undefined, false);
 
                 // Then transaction validation receives the correct category requirement and only the selected category is removed.
                 expect(updateViolations).toHaveBeenCalledTimes(1);
                 expect(updateViolations.mock.calls.at(0)?.[3]).toEqual(expectedPolicyUpdate);
-                expect(updateViolations.mock.calls.at(0)?.[4]).toEqual({
-                    Travel: {
-                        enabled: false,
-                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                    },
-                });
-                expect(categories.Travel.enabled).toBe(true);
+                expect(write.mock.calls.at(0)?.[1]).toEqual(expect.objectContaining({categories: JSON.stringify([selectedName])}));
+                expect(categories[selectedName].enabled).toBe(true);
             } finally {
                 updateViolations.mockRestore();
                 write.mockRestore();

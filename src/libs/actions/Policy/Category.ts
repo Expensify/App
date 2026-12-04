@@ -1396,9 +1396,10 @@ function deleteWorkspaceCategories(
         return acc;
     }, {});
 
-    // Reuse the optimistic update to avoid scanning every selected name for each category.
+    // A Set avoids repeated scans and treats names such as __proto__ as ordinary strings.
+    const categoryNamesToDeleteSet = new Set(categoryNamesToDelete);
     const shouldDisableRequiresCategory = !Object.values(policyData.categories).some(
-        (category) => !Object.hasOwn(optimisticPolicyCategoriesData, category.name) && isOptionEnabled(category),
+        (category) => !categoryNamesToDeleteSet.has(category.name) && isOptionEnabled(category),
     );
     const optimisticPolicyData: Partial<Policy> = shouldDisableRequiresCategory
         ? {
