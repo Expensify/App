@@ -183,6 +183,14 @@ test('[WorkspaceMembersPage] should not re-render the members page when a user o
         // And the list has finished its follow-up commits, so they don't count as caused by the writes
         await waitForBatchedUpdatesWithAct();
 
+        // And ScreenWrapper has marked its transition as ended. No transitionEnd event fires under Jest, so that happens on its
+        // fallback timer, which would otherwise land in the middle of the writes whenever rendering is slow
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, CONST.SCREEN_TRANSITION_END_TIMEOUT);
+            });
+        });
+
         // When a user who is not in the workspace is renamed 10 times
         const pageCommitCountBeforeWrites = pageCommitCount;
         await renameUnrelatedUser();
