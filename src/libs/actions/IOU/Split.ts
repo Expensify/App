@@ -221,6 +221,9 @@ type CreateSplitsAndOnyxDataParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
+
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction */
+    existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 };
 
 type StartSplitBilActionParams = {
@@ -319,6 +322,11 @@ type SplitBillActionsParams = {
     isVendorMatchingBetaEnabled: boolean | undefined;
 };
 
+type SplitBillWithDraftParams = SplitBillActionsParams & {
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction */
+    existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
+};
+
 /**
  * @param amount - always in smallest currency unit
  * @param existingSplitChatReportID - Either a group DM or a expense chat
@@ -359,7 +367,8 @@ function splitBill({
     rules,
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
-}: SplitBillActionsParams) {
+    existingTransactionDraft,
+}: SplitBillWithDraftParams) {
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
         participants,
@@ -398,6 +407,7 @@ function splitBill({
         rules,
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
+        existingTransactionDraft,
     });
 
     const parameters: SplitBillParams = {
@@ -474,6 +484,8 @@ function splitBillAndOpenReport({
 }: SplitBillActionsParams) {
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
+        // The draft still comes from the deprecated Onyx.connect subscription until this flow is refactored, tracked in https://github.com/Expensify/App/issues/108339
+        existingTransactionDraft: getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
         participants,
         currentUserLogin,
         currentUserAccountID,
@@ -1594,6 +1606,7 @@ function createSplitsAndOnyxData({
     getCurrencyDecimals,
     rules,
     personalDetailsByLogins,
+    existingTransactionDraft: existingTransaction,
 }: CreateSplitsAndOnyxDataParams): SplitsAndOnyxData {
     const currentUserEmailForIOUSplit = addSMSDomainIfPhoneNumber(currentUserLogin);
     const participantAccountIDs = participants.map((participant) => Number(participant.accountID));
@@ -1612,8 +1625,6 @@ function createSplitsAndOnyxData({
     // Pass an open receipt so the distance expense will show a map with the route optimistically
     const receipt: Receipt | undefined = iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE ? {source: ReceiptGeneric as ReceiptSource, state: CONST.IOU.RECEIPT_STATE.OPEN} : undefined;
 
-    const allTransactionDrafts = getAllTransactionDrafts();
-    const existingTransaction = allTransactionDrafts[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`];
     const isDistanceRequest = existingTransaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE;
     let splitTransaction = buildOptimisticTransaction({
         existingTransaction,
@@ -2219,6 +2230,8 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             splits,
             onyxData: splitOnyxData,
         } = createSplitsAndOnyxData({
+            // The draft still comes from the deprecated Onyx.connect subscription until this flow is refactored, tracked in https://github.com/Expensify/App/issues/108339
+            existingTransactionDraft: getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
             participants,
             currentUserLogin: currentUserLogin ?? '',
             currentUserAccountID,
