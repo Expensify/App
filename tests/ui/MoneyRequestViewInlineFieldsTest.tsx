@@ -271,6 +271,69 @@ describe('saved expense inline fields', () => {
             </Providers>
         );
         const renderDescription = (hint?: string) => render(descriptionField(hint));
+        const editDescription = () => {
+            fireEvent.press(screen.getByRole('button', {name: /^Description/}), {nativeEvent: {}});
+            return screen.getByLabelText('Description');
+        };
+
+        it.each([
+            ['google.com', '<a href="https://google.com">google.com</a>', '[google.com](https://google.com)'],
+            ['https://google.com', '<a href="https://google.com">https://google.com</a>', '[https://google.com](https://google.com)'],
+            ['Search', '<strong>Find</strong> <a href="https://google.com">Search</a><br />', '*Find* [Search](https://google.com)\n'],
+        ])('renders %s as HTML and exposes Markdown only while editing', async (label, html, markdown) => {
+            // Given a saved description with a link and possibly other formatting
+            render(descriptionField(undefined, html));
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(label)).toBeOnTheScreen();
+            expect(screen.queryByLabelText('Description')).not.toBeOnTheScreen();
+            expect(screen.queryByText(markdown)).not.toBeOnTheScreen();
+
+            // When the user opens the editor and leaves it without changing the Markdown
+            const input = editDescription();
+            expect(input.props.value).toBe(markdown);
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the formatted description returns without rewriting its HTML or link destination
+            expect(screen.getByText(label)).toBeOnTheScreen();
+            expect(screen.queryByLabelText('Description')).not.toBeOnTheScreen();
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        it('lets an empty description be opened and saved', async () => {
+            // Given an expense without a description
+            render(descriptionField(undefined, ''));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the placeholder is activated and a description is entered
+            const input = editDescription();
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Client dinner');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the new description is saved and the editor closes
+            expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: 'Client dinner'}));
+            expect(screen.UNSAFE_queryByType(TextInput)).toBeNull();
+        });
+
+        it('shows a remotely updated description after an untouched edit without writing the old value back', async () => {
+            // Given an editor opened without typing
+            const {rerender} = renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            fireEvent(input, 'focus');
+
+            // When another device updates the description before the editor loses focus
+            rerender(descriptionField(undefined, '<a href="https://google.com">Search</a>'));
+            fireEvent(screen.getByLabelText('Description'), 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the new saved HTML is shown and no stale edit is sent
+            expect(screen.getByText('Search')).toBeOnTheScreen();
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
 
         it('leaves the input on Enter with a hardware keyboard, so Enter saves and Shift+Enter adds a line', async () => {
             // Given a saved expense's description on a device without a touch screen
@@ -280,7 +343,7 @@ describe('saved expense inline fields', () => {
 
             // When the input shows
             // Then Enter blurs it, which saves on blur, the way the description page saves on Enter
-            const {submitBehavior} = screen.getByLabelText('Description').props;
+            const {submitBehavior} = editDescription().props;
             mockCanUseTouchScreen = true;
             expect(submitBehavior).toBe('blurAndSubmit');
         });
@@ -289,7 +352,7 @@ describe('saved expense inline fields', () => {
             // Given a description input left with a description over the length limit, so it shows an error
             const {rerender} = renderDescription();
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
             fireEvent(input, 'focus');
             fireEvent.changeText(input, 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             fireEvent(input, 'blur');
@@ -320,7 +383,7 @@ describe('saved expense inline fields', () => {
             // Given a saved expense whose description is shown in the input
             renderDescription();
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
             expect(input.props.value).toBe('Team lunch');
 
             // When a new description is typed with spaces around it and the input is left
@@ -340,7 +403,7 @@ describe('saved expense inline fields', () => {
             // Given a saved expense whose description is shown in the input
             renderDescription();
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
 
             // When the input is focused and left as it was
             fireEvent(input, 'focus');
@@ -354,15 +417,9 @@ describe('saved expense inline fields', () => {
         it('does not save a description whose saved HTML ends in a line break when the input is only focused', async () => {
             // Given a saved description stored as HTML with a trailing line break, which reads back as markdown with a
             // trailing newline that trimming would turn into a change
-            renderField(
-                <DescriptionInputField
-                    transaction={{...transaction, comment: {comment: 'Team lunch<br />'}}}
-                    updateParams={updateParams}
-                    isReportInGroupPolicy
-                />,
-            );
+            render(descriptionField(undefined, 'Team lunch<br />'));
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
 
             // When the input is focused and left without typing
             fireEvent(input, 'focus');
@@ -377,7 +434,7 @@ describe('saved expense inline fields', () => {
             // Given a saved expense whose description is shown in the input
             renderDescription();
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
 
             // When a description longer than the limit is typed and the input is left
             fireEvent(input, 'focus');
@@ -386,6 +443,7 @@ describe('saved expense inline fields', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the field reports it under the input and the expense keeps its description
+            expect(screen.getByLabelText('Description').props.value).toBe('a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
