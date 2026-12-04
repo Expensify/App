@@ -148,6 +148,7 @@ function ReportActionItemParentAction({
                         shouldUseThreadDividerLine={shouldUseThreadDividerLine}
                         linkedTransactionRouteError={linkedTransactionRouteError}
                         reportsParentHierarchy={reportsParentHierarchy}
+                        isAtTopOfList={isConciergeConversationThread && index === 0}
                     >
                         {!(isConciergeConversationThread && index === 0) && (
                             <AncestorThreadDivider

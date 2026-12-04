@@ -62,6 +62,9 @@ type AncestorReportActionItemProps = {
 
     /** Shown above the message, such as the divider between the message and the thread */
     children?: React.ReactNode;
+
+    /** Whether this is the first message at the top of the list, so the hover menu sits lower to stay below the header */
+    isAtTopOfList?: boolean;
 };
 
 function AncestorReportActionItem({
@@ -83,6 +86,7 @@ function AncestorReportActionItem({
     transactionThreadReport,
     reportsParentHierarchy,
     children,
+    isAtTopOfList = false,
 }: AncestorReportActionItemProps) {
     const styles = useThemeStyles();
     const currentUserPersonalDetail = useCurrentUserPersonalDetails();
@@ -141,6 +145,7 @@ function AncestorReportActionItem({
                 isFirstVisibleReportAction={isFirstVisibleReportAction}
                 shouldUseThreadDividerLine={shouldUseThreadDividerLine}
                 isThreadReportParentAction
+                isAtTopOfList={isAtTopOfList}
                 isLatestConciergeFeedbackAction={!!latestConciergeFeedbackActionID && latestConciergeFeedbackActionID === reportAction.reportActionID}
                 linkedTransactionRouteError={linkedTransactionRouteError}
                 reportsParentHierarchy={reportsParentHierarchy}

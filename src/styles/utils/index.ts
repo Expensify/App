@@ -2179,8 +2179,9 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     /**
      * Generate the wrapper styles for the mini ReportActionContextMenu.
      */
-    getMiniReportActionContextMenuWrapperStyle: (isReportActionItemGrouped: boolean): ViewStyle => ({
+    getMiniReportActionContextMenuWrapperStyle: (isReportActionItemGrouped: boolean, isAtTopOfList = false): ViewStyle => ({
         ...(isReportActionItemGrouped ? positioning.tn8 : positioning.tn4),
+        ...(isAtTopOfList && positioning.tn2),
         ...positioning.r4,
         ...styles.cursorDefault,
         ...styles.userSelectNone,
