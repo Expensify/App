@@ -48,7 +48,6 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
 
     const quoteErrors = isQuoteRequired ? (report.errorFields?.wiseQuote ?? undefined) : undefined;
     const amounts = isQuoteRequired ? report.wiseQuote : getAmountsWithoutQuote({report, isPayingUnheldOnly});
-    // The note is about the quoted amounts, so it only shows when the rows show a quote
     const floatingRateCurrency = isQuoteRequired && !quoteErrors && report.wiseQuote?.isFloatingRate ? report.wiseQuote.paymentCurrency : undefined;
 
     if (amounts || quoteErrors) {
