@@ -2,6 +2,7 @@
  * Asks for the magic code sent to the default contact method before another contact method starts getting action-required alerts.
  */
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
@@ -23,6 +24,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {emailSelector} from '@src/selectors/Session';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {primaryLoginSelector} from '@selectors/Account';
 import React, {useEffect} from 'react';
@@ -35,6 +37,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
     const [defaultEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
+    const [isLoadingReportData = true] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path);
     const defaultContactMethod = getContactMethod(primaryLogin, defaultEmail);
     const {isBetaEnabled} = usePermissions();
@@ -56,6 +59,10 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
             clearContactMethodErrors(contactMethod, 'alertLogin');
         };
     }, [contactMethod]);
+
+    if (isLoadingReportData && isEmptyObject(loginList)) {
+        return <FullscreenLoadingIndicator onGoBack={() => Navigation.goBack(listPath)} />;
+    }
 
     if (!isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS) || !loginData?.validatedDate) {
         return (
