@@ -39,6 +39,7 @@ const mockedCanUseTouchScreen = jest.mocked(canUseTouchScreen);
 const REPORT_ID = '12345';
 const TRANSACTION_ID = '67890';
 const ERROR_TIMESTAMP = '1770000000000000';
+const RECEIPT_ERROR_TIMESTAMP = '1770000000000001';
 
 // The exact copy Web-Expensify returns for this case (Web-Expensify/lib/ReportAPI.php). It is English-only,
 // so it must never reach the screen.
@@ -151,6 +152,56 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         // Then: Only the dismissible message is shown, so the row's own red line does not repeat it
         expect(screen.getAllByText(translateLocal('iou.error.genericEditFailureMessage'))).toHaveLength(1);
         expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+    });
+
+    it('should show a scanned expense server rejection error once when ReceiptError carries the same message', async () => {
+        const serverRejection = 'New expenses cannot be added to this report.';
+
+        // Given: A scanned expense rejected by the server, carrying both the server string error and a ReceiptError with that message
+        await renderTransactionItem(
+            buildTransaction({
+                errors: {
+                    [ERROR_TIMESTAMP]: serverRejection,
+                    [RECEIPT_ERROR_TIMESTAMP]: {
+                        error: CONST.IOU.RECEIPT_ERROR,
+                        source: 'https://expensify.com/receipt.jpg',
+                        filename: 'receipt.jpg',
+                        action: CONST.IOU.ACTION_PARAMS.MONEY_REQUEST,
+                        retryParams: '{}',
+                        message: serverRejection,
+                    },
+                },
+            }),
+        );
+
+        // Then: Only the dismissible error row shows the message, and TransactionItemRowRBR does not duplicate it
+        expect(screen.getAllByText(serverRejection)).toHaveLength(1);
+        expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+    });
+
+    it('should still show the receipt failure message in the row when ReceiptError has no message', async () => {
+        const serverRejection = 'New expenses cannot be added to this report.';
+
+        // Given: A transaction with a string error and an ordinary ReceiptError without a server message
+        await renderTransactionItem(
+            buildTransaction({
+                errors: {
+                    [ERROR_TIMESTAMP]: serverRejection,
+                    [RECEIPT_ERROR_TIMESTAMP]: {
+                        error: CONST.IOU.RECEIPT_ERROR,
+                        source: 'https://expensify.com/receipt.jpg',
+                        filename: 'receipt.jpg',
+                        action: CONST.IOU.ACTION_PARAMS.MONEY_REQUEST,
+                        retryParams: '{}',
+                    },
+                },
+            }),
+        );
+
+        // Then: Both the message error row and the row's receipt failure indicator are shown
+        expect(screen.getAllByText(serverRejection)).toHaveLength(1);
+        expect(screen.getByTestId('TransactionItemRowRBR')).toBeOnTheScreen();
+        expect(screen.getByText(translateLocal('iou.error.receiptFailureMessageShort'))).toBeOnTheScreen();
     });
 
     it('should not let the expense be opened while it carries a reject error', async () => {

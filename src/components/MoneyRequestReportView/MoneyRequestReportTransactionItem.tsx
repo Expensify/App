@@ -19,7 +19,7 @@ import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 import {getCardDescription} from '@libs/CardUtils';
 import ControlSelection from '@libs/ControlSelection';
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
-import {getLatestErrorMessageField} from '@libs/ErrorUtils';
+import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
 import {
     EMPTY_CARDS,
     getReportRowCards,
@@ -193,10 +193,24 @@ function MoneyRequestReportTransactionItemBody({
     // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
     const transactionErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : getLatestErrorMessageField({errors: messageErrors});
     const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
+    const displayedErrorMessages = new Set(
+        Object.values(transactionErrors)
+            .filter((error): error is string => typeof error === 'string')
+            .map((error) => error.trim())
+            .filter(Boolean),
+    );
 
-    // The error row below already shows the message errors, so the row's own red line keeps only the receipt errors
+    // The error row below already shows the message errors, so the row's own red line keeps only receipt errors
+    // whose message isn't already displayed there.
     const receiptErrors: ReceiptErrors = Object.fromEntries(
-        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => typeof entry[1] === 'object' && entry[1] !== null),
+        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => {
+            const errorValue: unknown = entry[1];
+            if (!isReceiptError(errorValue)) {
+                return false;
+            }
+            const receiptMessage = errorValue.message?.trim();
+            return !receiptMessage || !displayedErrorMessages.has(receiptMessage);
+        }),
     );
     const rowTransaction = hasTransactionErrors && !rejectErrorKey ? {...transaction, errors: receiptErrors} : transaction;
 
