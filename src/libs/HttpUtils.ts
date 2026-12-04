@@ -217,7 +217,7 @@ function attemptRequest<TKey extends OnyxKey>(
             }
             return response;
         })
-        .then((response) => {
+        .then<AttemptResult<TKey>>((response) => {
             // Test mode where all requests will succeed in the server, but fail to return a response
             if (shouldFailAllRequests || shouldForceOffline) {
                 throw new HttpsError({
