@@ -311,6 +311,33 @@ describe('BookTravelButton', () => {
             expect(openTravelDotLink).not.toHaveBeenCalled();
         });
 
+        it('tells a member their admin turned travel off instead of opening Expensify Travel', async () => {
+            // Given a member whose default workspace is ready for travel, but whose admin turned their travel access off
+            const turnedOffPolicy: Policy = {
+                ...travelEnabledPolicy,
+                employeeList: {
+                    ...travelEnabledPolicy.employeeList,
+                    [USER_LOGIN]: {role: CONST.POLICY.ROLE.USER, canUseTravel: false},
+                },
+            };
+            await seedWorkspaces(turnedOffPolicy, POLICY_ID);
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {email: USER_LOGIN});
+                await waitForBatchedUpdatesWithAct();
+            });
+            renderBookTravelButton();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Book a trip
+            fireEvent.press(screen.getByText('Book a trip'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the shared travel guard explains that travel isn't turned on for them, and no travel session opens
+            expect(mockShowConfirmModal).toHaveBeenCalled();
+            expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain("hasn't turned on Expensify Travel for you");
+            expect(openTravelDotLink).not.toHaveBeenCalled();
+        });
+
         it('opens Expensify Travel when the travel-enabled workspace is the default one', async () => {
             await seedWorkspaces(travelEnabledPolicy, POLICY_ID);
             renderBookTravelButton();
