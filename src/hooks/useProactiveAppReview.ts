@@ -9,6 +9,7 @@ import useShouldShowRequire2FAPage from './useShouldShowRequire2FAPage';
 import useShouldSuppressPromotionalUI from './useShouldSuppressPromotionalUI';
 
 const THIRTY_DAYS_IN_MS = 30 * 24 * 60 * 60 * 1000;
+const SIXTY_DAYS_IN_MS = 60 * 24 * 60 * 60 * 1000;
 
 type UseProactiveAppReviewReturn = {
     /** Whether the modal should be shown */
@@ -41,7 +42,7 @@ function useProactiveAppReview(): UseProactiveAppReviewReturn {
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const shouldShowRequire2FAPage = useShouldShowRequire2FAPage();
 
-    // Capture once so render stays pure (Date.now is impure). Fine for a 30-day cool-down gate.
+    // Capture once so render stays pure (Date.now is impure).
     const [timeAtMount] = useState(Date.now);
 
     let shouldShowModal = true;
@@ -52,17 +53,17 @@ function useProactiveAppReview(): UseProactiveAppReviewReturn {
     } else if (!proactiveAppReview?.trigger) {
         // Don't show if the trigger is not set
         shouldShowModal = false;
-    } else if (proactiveAppReview?.response === 'positive') {
-        // Don't show again after user gave a positive response
+    } else if (proactiveAppReview?.response === 'positive' || proactiveAppReview?.response === 'negative') {
+        // A positive or negative answer completes the review request.
         shouldShowModal = false;
     } else {
         const lastPromptTime = getMostRecentPromptTime(proactiveAppReview?.lastPrompt, localLastPrompt);
+        const promptInterval = proactiveAppReview?.response === 'skip' ? SIXTY_DAYS_IN_MS : THIRTY_DAYS_IN_MS;
         if (proactiveAppReview?.response && lastPromptTime === undefined) {
             // The prompt was answered but we have no timestamp to schedule the next one from.
             // Never fall through to "show" here, or the answer re-shows the modal forever.
             shouldShowModal = false;
-        } else if (lastPromptTime !== undefined && timeAtMount - lastPromptTime < THIRTY_DAYS_IN_MS) {
-            // Don't show again within 30 days of the last prompt
+        } else if (lastPromptTime !== undefined && timeAtMount - lastPromptTime < promptInterval) {
             shouldShowModal = false;
         }
     }

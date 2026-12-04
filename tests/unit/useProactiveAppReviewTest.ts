@@ -80,7 +80,7 @@ describe('useProactiveAppReview', () => {
 
     it('returns shouldShowModal false when the server lastPrompt is stale but this client prompted recently (deploy blocker #94824 shape)', async () => {
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
-        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'negative', lastPrompt: '2026-01-29 17:16:19.172'});
+        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'skip', lastPrompt: '2026-01-29 17:16:19.172'});
         await Onyx.set(ONYXKEYS.APP_REVIEW_LAST_PROMPT, {accountID: 1, lastPrompt: DateUtils.getDBTime()});
         await waitForBatchedUpdates();
 
@@ -94,7 +94,7 @@ describe('useProactiveAppReview', () => {
     it('returns shouldShowModal false when 2FA is required, even if a trigger is set', async () => {
         // Given a user who has 2FA required, but not yet set up, and a proactive app review trigger is set
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
-        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'negative', lastPrompt: '2026-01-29 17:16:19.172'});
+        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'skip', lastPrompt: '2026-01-29 17:16:19.172'});
         await Onyx.merge(ONYXKEYS.ACCOUNT, {
             needsTwoFactorAuthSetup: true,
             requiresTwoFactorAuth: false,
@@ -110,18 +110,97 @@ describe('useProactiveAppReview', () => {
         });
     });
 
-    it('re-prompts a negative responder once 30 days have passed since the local prompt record', async () => {
-        const thirtyOneDaysAgo = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    it.each(['positive', 'negative'] as const)('never re-prompts after a %s response, even with an old prompt record', async (response) => {
+        // Given an answer recorded more than a year ago on the server and this device
+        const lastPrompt = DateUtils.getDBTime(Date.now() - 366 * 24 * 60 * 60 * 1000);
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
-        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'negative'});
-        await Onyx.set(ONYXKEYS.APP_REVIEW_LAST_PROMPT, {accountID: 1, lastPrompt: DateUtils.getDBTime(thirtyOneDaysAgo.valueOf())});
+        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response, lastPrompt});
+        await Onyx.set(ONYXKEYS.APP_REVIEW_LAST_PROMPT, {accountID: 1, lastPrompt});
         await waitForBatchedUpdates();
 
+        // When the account loads again
         const {result} = renderHook(() => useProactiveAppReview());
 
-        await waitFor(() => {
-            expect(result.current.shouldShowModal).toBe(true);
-        });
+        // Then completed reviews remain suppressed regardless of elapsed time
+        await waitFor(() => expect(result.current.shouldShowModal).toBe(false));
+    });
+
+    it.each([
+        {elapsed: 31 * 24 * 60 * 60 * 1000, shouldShowModal: false},
+        {elapsed: 60 * 24 * 60 * 60 * 1000 - 1, shouldShowModal: false},
+        {elapsed: 60 * 24 * 60 * 60 * 1000, shouldShowModal: true},
+        {elapsed: 60 * 24 * 60 * 60 * 1000 + 1, shouldShowModal: true},
+    ])('sets shouldShowModal to $shouldShowModal $elapsed ms after a skip', async ({elapsed, shouldShowModal}) => {
+        // Given a skipped prompt at a known time, with the clock fixed at the eligibility boundary
+        const now = Date.now();
+        const dateNow = jest.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'skip', lastPrompt: DateUtils.getDBTime(now - elapsed)});
+            await waitForBatchedUpdates();
+
+            // When eligibility is evaluated
+            const {result} = renderHook(() => useProactiveAppReview());
+
+            // Then retries begin at exactly 60 days
+            await waitFor(() => expect(result.current.shouldShowModal).toBe(shouldShowModal));
+        } finally {
+            dateNow.mockRestore();
+        }
+    });
+
+    it.each(['server', 'device'] as const)('uses the newer %s timestamp for the skip interval', async (newerTimestamp) => {
+        // Given one prompt record older than 60 days and one only 40 days old
+        const oldPrompt = DateUtils.getDBTime(Date.now() - 61 * 24 * 60 * 60 * 1000);
+        const recentPrompt = DateUtils.getDBTime(Date.now() - 40 * 24 * 60 * 60 * 1000);
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'skip', lastPrompt: newerTimestamp === 'server' ? recentPrompt : oldPrompt});
+        await Onyx.set(ONYXKEYS.APP_REVIEW_LAST_PROMPT, {accountID: 1, lastPrompt: newerTimestamp === 'device' ? recentPrompt : oldPrompt});
+        await waitForBatchedUpdates();
+
+        // When eligibility is evaluated with both records
+        const {result} = renderHook(() => useProactiveAppReview());
+
+        // Then the newer record prevents an early retry
+        await waitFor(() => expect(result.current.shouldShowModal).toBe(false));
+    });
+
+    it('re-prompts after a skip using only the local timestamp', async () => {
+        // Given a legacy skip with no server timestamp and a local prompt older than 60 days
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'skip'});
+        await Onyx.set(ONYXKEYS.APP_REVIEW_LAST_PROMPT, {accountID: 1, lastPrompt: DateUtils.getDBTime(Date.now() - 61 * 24 * 60 * 60 * 1000)});
+        await waitForBatchedUpdates();
+
+        // When the account loads on the same device
+        const {result} = renderHook(() => useProactiveAppReview());
+
+        // Then the local record is enough to establish eligibility
+        await waitFor(() => expect(result.current.shouldShowModal).toBe(true));
+    });
+
+    it('keeps a skip suppressed when neither timestamp is valid', async () => {
+        // Given an answered prompt whose time cannot be determined
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'skip', lastPrompt: 'invalid'});
+        await Onyx.set(ONYXKEYS.APP_REVIEW_LAST_PROMPT, {accountID: 1, lastPrompt: 'invalid'});
+        await waitForBatchedUpdates();
+
+        // When eligibility is evaluated
+        const {result} = renderHook(() => useProactiveAppReview());
+
+        // Then a missing prompt time cannot cause repeated prompts
+        await waitFor(() => expect(result.current.shouldShowModal).toBe(false));
+    });
+
+    it('does not prompt without an eligibility trigger', async () => {
+        // Given an account that has not qualified for its first review prompt
+        await waitForBatchedUpdates();
+
+        // When the account loads
+        const {result} = renderHook(() => useProactiveAppReview());
+
+        // Then the first-prompt requirement still applies
+        await waitFor(() => expect(result.current.shouldShowModal).toBe(false));
     });
 
     it('ignores a prompt record left behind by a different account on this device', async () => {
@@ -144,7 +223,7 @@ describe('useProactiveAppReview', () => {
         // answered again since, and the server copy never moved.
         const fortyDaysAgo = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
-        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'negative', lastPrompt: DateUtils.getDBTime(fortyDaysAgo.valueOf())});
+        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit', response: 'skip', lastPrompt: DateUtils.getDBTime(fortyDaysAgo.valueOf())});
         await Onyx.set(ONYXKEYS.APP_REVIEW_LAST_PROMPT, {accountID: 1, lastPrompt: DateUtils.getDBTime()});
         await waitForBatchedUpdates();
 
