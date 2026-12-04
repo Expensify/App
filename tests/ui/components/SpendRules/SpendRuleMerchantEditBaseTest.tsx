@@ -47,7 +47,6 @@ jest.mock('@components/Form/InputWrapper', () => ({
     },
 }));
 
-jest.mock('@components/HeaderWithBackButton', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/ScreenWrapper', () => ({__esModule: true, default: ({children}: ChildrenOnly) => children}));
 jest.mock('@components/SelectionList', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/SelectionList/ListItem/SingleSelectListItem', () => ({__esModule: true, default: () => null}));
