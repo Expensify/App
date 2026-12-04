@@ -1,7 +1,7 @@
 import {write} from '@libs/API';
 import type {CreateWorkspaceApprovalParams, RemoveWorkspaceApprovalParams, SetApprovalWorkflowParams, UpdateWorkspaceApprovalParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {getDefaultApprover, hasDynamicExternalWorkflow, isPolicyApprover, shouldFilterExpensifyTeam} from '@libs/PolicyUtils';
+import {getDefaultApprover, getPolicyApproverLogins, hasDynamicExternalWorkflow, shouldFilterExpensifyTeam} from '@libs/PolicyUtils';
 import type {ApprovalWorkflowRulesDiff} from '@libs/RuleUtils';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {
@@ -716,9 +716,10 @@ function saveApprovalWorkflowsOnApproversRemoval({
     const shouldSaveAsRules = shouldUseApprovalWorkflowRules && !isEmptyObject(getApprovalWorkflowRulesForPolicy(rules, policy.id));
     let currentWorkflows = approvalWorkflows;
     let currentRules = rules;
+    const policyApproverLogins = getPolicyApproverLogins(policy);
     for (const removedMemberEmail of removedMemberEmails) {
         // Rules route reports to an approver without listing them in `employeeList`, so the workflows also say who approves
-        const isApprover = isPolicyApprover(policy, removedMemberEmail) || currentWorkflows.some((workflow) => workflow.approvers.some((approver) => approver.email === removedMemberEmail));
+        const isApprover = policyApproverLogins.has(removedMemberEmail) || currentWorkflows.some((workflow) => workflow.approvers.some((approver) => approver.email === removedMemberEmail));
         if (!isApprover) {
             continue;
         }
