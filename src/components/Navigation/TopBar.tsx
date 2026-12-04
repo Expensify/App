@@ -34,6 +34,10 @@ import useShouldUseFlatNavigationBar from './FlatNavigationBar/useShouldUseFlatN
 
 type TopBarProps = {
     breadcrumbLabel: string;
+
+    /** Drawn instead of the label, for a title that opens a menu */
+    breadcrumb?: React.ReactNode;
+
     shouldDisplaySearch?: boolean;
     shouldDisplayHelpButton?: boolean;
     shouldShowLoadingBar?: boolean;
@@ -44,7 +48,16 @@ type TopBarProps = {
 
 const authTokenTypeSelector = (session: OnyxEntry<Session>) => session && {authTokenType: session.authTokenType};
 
-function TopBar({breadcrumbLabel, shouldDisplaySearch = true, shouldDisplayHelpButton = false, cancelSearch, shouldShowLoadingBar, children, breadcrumbAnimatedStyle}: TopBarProps) {
+function TopBar({
+    breadcrumbLabel,
+    breadcrumb,
+    shouldDisplaySearch = true,
+    shouldDisplayHelpButton = false,
+    cancelSearch,
+    shouldShowLoadingBar,
+    children,
+    breadcrumbAnimatedStyle,
+}: TopBarProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -70,13 +83,15 @@ function TopBar({breadcrumbLabel, shouldDisplaySearch = true, shouldDisplayHelpB
             >
                 <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.pr2]}>
                     <Animated.View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, breadcrumbAnimatedStyle]}>
-                        <Text
-                            numberOfLines={1}
-                            style={[styles.flexShrink1, styles.topBarLabel]}
-                            accessibilityRole={CONST.ROLE.HEADER}
-                        >
-                            {breadcrumbLabel}
-                        </Text>
+                        {breadcrumb ?? (
+                            <Text
+                                numberOfLines={1}
+                                style={[styles.flexShrink1, styles.topBarLabel]}
+                                accessibilityRole={CONST.ROLE.HEADER}
+                            >
+                                {breadcrumbLabel}
+                            </Text>
+                        )}
                         {!shouldUseFlatNavigationBar && <EnvironmentBadge />}
                     </Animated.View>
                 </View>
