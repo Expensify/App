@@ -102,7 +102,7 @@ function StepScreenWrapper({
                             ) : (
                                 !!threeDotsMenuItems?.length && <Header.ThreeDotsMenu items={threeDotsMenuItems} />
                             )}
-                        </HeaderWithBackButtonAndTitle>{' '}
+                        </HeaderWithBackButtonAndTitle>
                         {
                             // If props.children is a function, call it to provide the insets to the children
                             callOrReturn(children, {insets, safeAreaPaddingBottomStyle, didScreenTransitionEnd, isHeaderInTopInset})
