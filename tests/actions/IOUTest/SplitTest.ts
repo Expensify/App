@@ -416,6 +416,7 @@ describe('split expense', () => {
                 splitBill(
                     // TODO: Migrate after the backend accepts accountIDs
                     {
+                        existingTransactionDraft: undefined,
                         personalDetailsByLogins: mockPersonalDetailsByLogins,
                         isVendorMatchingBetaEnabled: false,
                         getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -756,6 +757,7 @@ describe('split expense', () => {
 
         // When the user split bill on the workspace
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -812,6 +814,7 @@ describe('split expense', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${workspaceReportID}`, {reportID: workspaceReportID, isOwnPolicyExpenseChat: true});
 
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -842,6 +845,7 @@ describe('split expense', () => {
         expect(await getOnyxValue(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE)).toHaveProperty('isFirstQuickAction', true);
 
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -879,6 +883,7 @@ describe('split expense', () => {
         await Onyx.set(ONYXKEYS.RECENTLY_USED_CURRENCIES, initialCurrencies);
 
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -921,6 +926,7 @@ describe('split expense', () => {
 
         // When the user split bill twice on the DM
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -949,6 +955,7 @@ describe('split expense', () => {
         await waitForBatchedUpdates();
 
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1020,10 +1027,15 @@ describe('split expense', () => {
         };
 
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${workspaceReportID}`, {reportID: workspaceReportID, isOwnPolicyExpenseChat: true});
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, draftTransaction);
 
         // When doing a distance split expense
         splitBill({
+            existingTransactionDraft: {
+                ...draftTransaction,
+                transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                reportID: workspaceReportID,
+                comment: {},
+            },
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1062,6 +1074,61 @@ describe('split expense', () => {
         expect(optimisticTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
     });
 
+    it('optimistic transaction should not be a distance request if there is no draft transaction', async () => {
+        // Given a workspace expense chat and no draft transaction
+        const workspaceReportID = '1';
+        const transactionAmount = 100;
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${workspaceReportID}`, {reportID: workspaceReportID, isOwnPolicyExpenseChat: true});
+
+        // When doing a manual split expense
+        splitBill({
+            existingTransactionDraft: undefined,
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            participants: [{reportID: workspaceReportID}],
+            currentUserLogin: RORY_EMAIL,
+            currentUserAccountID: RORY_ACCOUNT_ID,
+            existingSplitChatReportID: workspaceReportID,
+            amount: transactionAmount,
+            currency: CONST.CURRENCY.USD,
+            merchant: 'test',
+            created: '',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+            splitShares: {
+                [workspaceReportID]: {amount: transactionAmount},
+            },
+            comment: '',
+            isASAPSubmitBetaEnabled: false,
+            transactionViolations: {},
+            quickAction: undefined,
+            policyRecentlyUsedCurrencies: [],
+            policyRecentlyUsedTags: undefined,
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            formatPhoneNumber,
+            participantsPolicyTags: {},
+            rules: undefined,
+        });
+
+        await waitForBatchedUpdates();
+
+        const optimisticTransaction = await new Promise<OnyxEntry<Transaction>>((resolve) => {
+            const connection = Onyx.connect({
+                key: ONYXKEYS.COLLECTION.TRANSACTION,
+                callback: (transactions) => {
+                    connection.unsubscribe();
+                    resolve(Object.values(transactions ?? {}).find((transaction) => transaction?.amount === -(transactionAmount / 2)));
+                },
+            });
+        });
+
+        // Then the optimistic transaction is created as a non-distance request
+        expect(optimisticTransaction).toBeDefined();
+        expect(optimisticTransaction?.iouRequestType).not.toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
+    });
+
     it("should update the notification preference of the report to ALWAYS if it's previously hidden", async () => {
         // Given a group chat with hidden notification preference
         const reportID = '1';
@@ -1077,6 +1144,7 @@ describe('split expense', () => {
 
         // When the user split bill on the group chat
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1141,6 +1209,7 @@ describe('split expense', () => {
 
         // When doing a split bill
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1562,6 +1631,7 @@ describe('split expense', () => {
 
         // When splitting a bill with explicit personalDetails
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: testPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1627,6 +1697,7 @@ describe('split expense', () => {
 
         // When splitting a bill among multiple participants with explicit personalDetails
         splitBill({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: participantPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
