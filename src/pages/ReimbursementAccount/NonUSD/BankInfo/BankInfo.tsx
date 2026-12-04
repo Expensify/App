@@ -1,3 +1,4 @@
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 
@@ -23,7 +24,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {ReimbursementAccountForm} from '@src/types/form/ReimbursementAccountForm';
 
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useEffectEvent, useRef} from 'react';
 
 import type BankInfoSubStepProps from './types';
 
@@ -60,7 +61,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         createCorpayBankAccount({...values, ...corpayData} as ReimbursementAccountForm, policyID);
     };
 
-    useNetwork({
+    const {isOffline} = useNetwork({
         onReconnect: () => {
             getCorpayBankAccountFields(country, currency);
         },
@@ -79,9 +80,9 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         }
     }, [corpayFields?.bankCurrency, country, currency, onSubmit, reimbursementAccount?.errors, reimbursementAccount?.isLoading, reimbursementAccount?.isSuccess]);
 
-    useEffect(() => {
-        // No fetching when there is no country
-        if (country === '') {
+    const fetchBankAccountFields = useEffectEvent(() => {
+        // Form fields cannot be fetched offline; the reconnect handler will retry once online.
+        if (isOffline || country === '') {
             return;
         }
 
@@ -97,6 +98,10 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         }
 
         getCorpayBankAccountFields(country, currency);
+    });
+
+    useEffect(() => {
+        fetchBankAccountFields();
     }, [corpayFields?.bankCurrency, corpayFields?.bankCountry, country, currency]);
 
     const buildRoute = (pageName: string, action?: 'edit') => ROUTES.BANK_ACCOUNT_NON_USD_SETUP.getRoute({policyID, page: PAGE_NAME.BANK_INFO, subPage: pageName, action, backTo});
@@ -122,11 +127,14 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         }
     };
 
-    if (corpayFields !== undefined && corpayFields?.isLoading === false && corpayFields?.isSuccess !== undefined && corpayFields?.isSuccess === false) {
+    const hasMatchingFormFields = !!corpayFields?.formFields && corpayFields.bankCurrency === currency && (currency !== CONST.CURRENCY.EUR || corpayFields.bankCountry === country);
+    const shouldShowOfflineView = isOffline && (!hasMatchingFormFields || corpayFields?.isSuccess === false);
+
+    if (!shouldShowOfflineView && corpayFields !== undefined && corpayFields?.isLoading === false && corpayFields?.isSuccess !== undefined && corpayFields?.isSuccess === false) {
         return <NotFoundPage />;
     }
 
-    if (isRedirecting) {
+    if (!shouldShowOfflineView && isRedirecting) {
         return <FullScreenLoadingIndicator />;
     }
 
@@ -138,13 +146,17 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
             stepNames={stepNames}
             startStepIndex={1}
         >
-            <CurrentPage
-                isEditing={isEditing}
-                onNext={nextPage}
-                onMove={moveTo}
-                currentPageName={currentPageName}
-                corpayFields={corpayFields}
-            />
+            {shouldShowOfflineView ? (
+                <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>
+            ) : (
+                <CurrentPage
+                    isEditing={isEditing}
+                    onNext={nextPage}
+                    onMove={moveTo}
+                    currentPageName={currentPageName}
+                    corpayFields={corpayFields}
+                />
+            )}
         </InteractiveStepWrapper>
     );
 }
