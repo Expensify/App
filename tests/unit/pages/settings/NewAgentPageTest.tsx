@@ -99,13 +99,6 @@ jest.mock('@components/ScrollView', () => {
     }
     return MockScrollView;
 });
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeader({title}: {title: string}) {
-        return title;
-    }
-    return MockHeader;
-});
-
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({})));
 
 jest.mock('@hooks/useOnyx', () => {
