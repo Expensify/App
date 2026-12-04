@@ -71,9 +71,9 @@ Billing owners, workspace admins, and auditors always see the **Workspace status
 When you select **More (⋮)** next to an archived workspace, the options depend on your role:
 
 - **workspace owner:** **Go to workspace** and **Unarchive**
-- **workspace admin:** **Go to workspace** and **Transfer owner**
-- **auditor:** **Go to workspace**
-
+- Workspace owner: **Go to workspace** and **Unarchive**
+- Workspace admin: **Go to workspace** and **Transfer owner**
+- Auditor: **Go to workspace**
 Selecting an archived workspace opens it in read-only mode. You can view every workspace setting, but you can't change anything.
 
 ---
