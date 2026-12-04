@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import Modal from '@components/Modal';
 import type {AnimationOut} from '@components/Modal/ReanimatedModal/types';
 import RenderHTML from '@components/RenderHTML';
@@ -66,6 +66,10 @@ function ComparePlansModal({isModalVisible, setIsModalVisible}: ComparePlansModa
 
     const maxHeight = isSmallScreenWidth ? undefined : windowHeight - 40;
 
+    // The legacy header put 16px of padding before the back button. The back button of the composed header pulls itself 12px
+    // into the padding (mln3), so the narrow layout needs 28px (pl7 = 16px + 12px) to keep the arrow where it was.
+    const headerStyle = isSmallScreenWidth ? styles.pl7 : [styles.pr3, styles.pl8];
+
     return (
         <SafeAreaConsumer>
             {({safeAreaPaddingBottomStyle}) => (
@@ -76,15 +80,11 @@ function ComparePlansModal({isModalVisible, setIsModalVisible}: ComparePlansModa
                     animationOut={isSmallScreenWidth ? animationOut : undefined}
                     innerContainerStyle={isSmallScreenWidth ? {...safeAreaPaddingBottomStyle, maxHeight} : {...styles.workspaceSection, ...safeAreaPaddingBottomStyle, maxHeight}}
                 >
-                    <HeaderWithBackButton
-                        title={translate('subscription.compareModal.comparePlans')}
-                        shouldShowCloseButton={!isSmallScreenWidth}
-                        onCloseButtonPress={onClose}
-                        shouldShowBackButton={isSmallScreenWidth}
-                        onBackButtonPress={onClose}
-                        style={isSmallScreenWidth ? styles.pl4 : [styles.pr3, styles.pl8]}
-                        shouldDisplayHelpButton={false}
-                    />
+                    <Header style={headerStyle}>
+                        {isSmallScreenWidth && <Header.BackButton onPress={onClose} />}
+                        <Header.Title title={translate('subscription.compareModal.comparePlans')} />
+                        {!isSmallScreenWidth && <Header.CloseButton onPress={onClose} />}
+                    </Header>
                     <ScrollView>{renderPlans()}</ScrollView>
                 </Modal>
             )}
