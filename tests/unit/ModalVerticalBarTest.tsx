@@ -18,7 +18,9 @@ import {StyleSheet} from 'react-native';
 let mockVerticalBarEdge: VerticalBarEdge = 'trailing';
 let mockInsets: EdgeInsets = {top: 0, right: 84, bottom: 34, left: 0};
 
-jest.mock('@hooks/useVerticalBarEdge', () => () => mockVerticalBarEdge);
+const mockUseVerticalBarEdge = jest.fn(() => mockVerticalBarEdge);
+
+jest.mock('@hooks/useVerticalBarEdge', () => () => mockUseVerticalBarEdge());
 jest.mock('@hooks/useSafeAreaInsets', () => () => mockInsets);
 jest.mock('@components/VerticalBarBackButton', () => {
     const {Pressable: MockPressable} = jest.requireActual<typeof ReactNative>('react-native');
@@ -193,24 +195,35 @@ describe('ModalVerticalBar', () => {
         expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
     });
 
-    it('gives headers no bar without a vertical bar, so they keep their own back button', () => {
-        // Given a window without a vertical bar
-        mockVerticalBarEdge = 'unspecified';
-        const onRead = jest.fn<void, [React.ContextType<typeof ModalVerticalBarContext>]>();
-        function Reader() {
-            onRead(useContext(ModalVerticalBarContext));
-            return null;
-        }
+    it('does not read the vertical bar while no header in the modal has a back button', () => {
+        // Given a modal whose content has no header with a back button, as most modals, and every modal off a foldable iPhone
+        mockUseVerticalBarEdge.mockClear();
 
-        // When a header in the modal reads what the modal gives it
-        render(
+        // When the modal renders
+        render(<ModalVerticalBar>{null}</ModalVerticalBar>);
+
+        // Then it neither watches the vertical bar nor draws a bar, so it costs nothing there
+        expect(mockUseVerticalBarEdge).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
+    });
+
+    it('draws no bar once the window has no vertical bar, before the header takes its button back', () => {
+        // Given a modal with a header that has a back button
+        const {rerender} = render(
             <ModalVerticalBar>
-                <Reader />
+                <Header goBack={jest.fn()} />
             </ModalVerticalBar>,
         );
 
-        // Then the modal gives it no bar, and draws none
-        expect(onRead).toHaveBeenLastCalledWith(undefined);
+        // When the window loses its vertical bar, as when the phone unfolds in portrait, and the modal renders again
+        mockVerticalBarEdge = 'unspecified';
+        rerender(
+            <ModalVerticalBar>
+                <Header goBack={jest.fn()} />
+            </ModalVerticalBar>,
+        );
+
+        // Then the modal draws no bar over its content
         expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
     });
 
