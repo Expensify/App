@@ -7,7 +7,7 @@ import type {Report} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
-import {selfDMReportIDSelector} from './useSelfDMReportID';
+import useSelfDMReportID from './useSelfDMReportID';
 
 type ResolvedSelfDMReport = {
     /** The real self DM report, `undefined` while it is still loading or when the account has none yet. */
@@ -15,9 +15,8 @@ type ResolvedSelfDMReport = {
 };
 
 function useResolvedSelfDMReport(): ResolvedSelfDMReport {
-    const [cachedSelfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
-    const [selfDMReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: (reports) => selfDMReportIDSelector(reports, cachedSelfDMReportID)});
-    const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${cachedSelfDMReportID ?? selfDMReportID}`);
+    const selfDMReportID = useSelfDMReportID();
+    const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`);
     return {selfDMReport};
 }
 

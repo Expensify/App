@@ -36,5 +36,4 @@ function useSelfDMReportID(): string | undefined {
     return foundSelfDMReportID;
 }
 
-export {selfDMReportIDSelector};
 export default useSelfDMReportID;
