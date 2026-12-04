@@ -15,6 +15,9 @@ import {fileURLToPath} from 'url';
 
 import type Environment from './types.ts';
 
+// Relative on purpose: module aliases are not resolved when this config is evaluated.
+// @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
+import getSharedProductHostForEnvironment from '../../src/libs/getSharedProductHostForEnvironment.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import SENTRY_APPLICATION_KEY from '../../src/libs/telemetry/sentryApplicationKey.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // Relative on purpose: module aliases are not resolved when this config is evaluated.
@@ -165,6 +168,9 @@ function getDefineValues(file: string): DefinePluginOptions {
         // Where `SkiaWebChart` tells CanvasKit to fetch its wasm binary from. Versioned so the glue in this
         // bundle can never be paired with another release's binary (see `CANVASKIT_WASM_FILENAME`).
         __CANVASKIT_WASM_URL__: JSON.stringify(`/${CANVASKIT_WASM_FILENAME}`),
+        // The host that serves both New Expensify and Expensify Classic in this build's environment. The service worker can't read the app
+        // config, so both bundles get it from here. An empty string matches no host.
+        __SHARED_PRODUCT_HOST__: JSON.stringify(getSharedProductHostForEnvironment(parsedConfig?.ENVIRONMENT ?? 'development') ?? ''),
     };
     /* eslint-enable @typescript-eslint/naming-convention */
 }
@@ -194,6 +200,13 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 'victory-native': path.resolve(dirname, '../../node_modules/victory-native/src/index.ts'),
                 // Required for react-native-skia web support
                 'react-native/Libraries/Image/AssetRegistry': false,
+                // RN 0.87+ moved the asset registry into core (react-native/asset-registry, a Flow file) and no longer
+                // depends on @react-native/assets-registry. expo-asset/expo-image import the new path, react-native-svg
+                // still imports the old package. On web both should resolve to react-native-web's registry.
+                // Drop the @react-native/assets-registry alias (and the package in package.json and knip.json) once
+                // react-native-svg stops importing it on web: https://github.com/software-mansion/react-native-svg/issues/3087
+                'react-native/asset-registry': 'react-native-web/dist/modules/AssetRegistry',
+                '@react-native/assets-registry/registry': 'react-native-web/dist/modules/AssetRegistry',
                 // @sentry/react-native references the optional expo-updates module. We do not install it,
                 // so web/Storybook bundles should treat it as unavailable instead of failing resolution.
                 'expo-updates': false,
@@ -546,7 +559,9 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                                   // Workbox's defaults, plus the `.br` twins BrotliCompressionPlugin emits: the service
                                   // worker requests the original URLs and the CDN transparently serves the Brotli copy,
                                   // so adding the twins to the precache as well would download every chunk twice.
-                                  exclude: [/\.map$/, /^manifest.*\.js$/, /\.br$/],
+                                  // Files Expensify Classic also serves at the root of expensify.com aren't needed offline and
+                                  // are left out, because installing the worker there could save Classic's copy or fail on it.
+                                  exclude: [/\.map$/, /^manifest.*\.js$/, /\.br$/, /^\.well-known\//, /^robots\.txt$/, /^favicon.*\.png$/],
                               }),
                           ]),
                     // Inject <link rel="prefetch/preload" /> into HTML.

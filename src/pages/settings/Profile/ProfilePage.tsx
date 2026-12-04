@@ -5,7 +5,7 @@ import AvatarSkeleton from '@components/AvatarSkeleton';
 import Button from '@components/Button';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
@@ -47,7 +47,7 @@ import {formatVacationDelegateClearDateTime, getActiveVacationDelegate, getVacat
 import useTimeSensitiveHomeAddress from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress';
 
 import {clearAgentAvatarUpdateError} from '@userActions/Agent';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -67,8 +67,9 @@ import type {ValueOf} from 'type-fest';
 
 import {useRoute} from '@react-navigation/native';
 import {homeAndOfficeCommuterExclusionPolicyNameSelector} from '@selectors/Policy';
-import React, {useRef} from 'react';
+import React from 'react';
 import {View} from 'react-native';
+import {useAnimatedRef} from 'react-native-reanimated';
 
 import AgentAIPromptSection from './AgentAIPromptSection';
 
@@ -80,7 +81,7 @@ function ProfilePage() {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {safeAreaPaddingBottomStyle} = useSafeAreaPaddings();
     const scrollEnabled = useScrollEnabled();
-    const scrollViewRef = useRef<ComponentRef<typeof RNScrollView>>(null);
+    const scrollViewRef = useAnimatedRef<ComponentRef<typeof RNScrollView>>();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [hasIntegrationServerError] = useOnyx(ONYXKEYS.LOGINS, {selector: hasIntegrationServerLoginError});
     const [session] = useOnyx(ONYXKEYS.SESSION);
@@ -228,6 +229,7 @@ function ProfilePage() {
         testID: string;
         sentryLabel: SentryLabel;
         action: () => void;
+        linkRoute: Route | undefined;
         brickRoadIndicator?: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>;
         furtherDetails?: string;
     }> = [
@@ -237,6 +239,7 @@ function ProfilePage() {
             testID: 'legal-name-menu-item',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.LEGAL_NAME,
             action: () => navigateToPrivateDetails(INPUT_IDS.LEGAL_FIRST_NAME),
+            linkRoute: getLinkRouteIfAuthenticated(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.LEGAL_FIRST_NAME), session),
         },
         {
             description: translate('common.dob'),
@@ -244,6 +247,7 @@ function ProfilePage() {
             testID: 'dob-menu-item',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.DATE_OF_BIRTH,
             action: () => navigateToPrivateDetails(INPUT_IDS.DATE_OF_BIRTH),
+            linkRoute: getLinkRouteIfAuthenticated(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.DATE_OF_BIRTH), session),
         },
         {
             description: translate('common.phoneNumber'),
@@ -251,6 +255,7 @@ function ProfilePage() {
             testID: 'phone-number-menu-item',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.PHONE_NUMBER,
             action: () => navigateToPrivateDetails(INPUT_IDS.PHONE_NUMBER),
+            linkRoute: getLinkRouteIfAuthenticated(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.PHONE_NUMBER), session),
             brickRoadIndicator: privatePersonalDetails?.errorFields?.phoneNumber ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
         },
         {
@@ -259,6 +264,7 @@ function ProfilePage() {
             testID: 'address-menu-item',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.ADDRESS,
             action: () => navigateToPrivateDetails(INPUT_IDS.ADDRESS_LINE_1),
+            linkRoute: getLinkRouteIfAuthenticated(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.ADDRESS_LINE_1), session),
             brickRoadIndicator: shouldShowAddHomeAddressGBR ? CONST.BRICK_ROAD_INDICATOR_STATUS.INFO : undefined,
             furtherDetails: commuterExclusionsWorkspaceName ? translate('privatePersonalDetails.commuterExclusionsHint', {workspaceName: commuterExclusionsWorkspaceName}) : undefined,
         },
@@ -271,7 +277,7 @@ function ProfilePage() {
             shouldShowOfflineIndicatorInWideScreen
         >
             <CollapsibleHeaderOnKeyboard alwaysCollapseHeaderOnKeyboard>
-                <HeaderWithBackButton
+                <HeaderCentralPane
                     title={translate('common.profile')}
                     onBackButtonPress={() => {
                         if (route.params?.backTo) {
@@ -280,10 +286,7 @@ function ProfilePage() {
                         }
                         Navigation.goBack();
                     }}
-                    shouldShowBackButton={shouldUseNarrowLayout}
                     shouldDisplaySearchRouter
-                    shouldDisplayHelpButton
-                    shouldUseHeadlineHeader
                 />
             </CollapsibleHeaderOnKeyboard>
             <ScrollView
@@ -340,6 +343,7 @@ function ProfilePage() {
                                 >
                                     <MenuItemSectionRoot
                                         onPress={detail.onPress ?? (pageRoute ? () => Navigation.navigate(pageRoute) : undefined)}
+                                        linkRoute={detail.onPress ? undefined : pageRoute}
                                         testID={detail?.testID}
                                         sentryLabel={detail.sentryLabel}
                                         accessibilityLabel={detail.accessibilityLabel}
@@ -388,6 +392,7 @@ function ProfilePage() {
                                 <MenuItemSectionRoot
                                     key={detail.testID}
                                     onPress={() => callIfAuthenticated(detail.action, session)()}
+                                    linkRoute={isActingAsDelegate ? undefined : detail.linkRoute}
                                     testID={detail.testID}
                                     sentryLabel={detail.sentryLabel}
                                 >
@@ -396,7 +401,7 @@ function ProfilePage() {
                                             {detail.title ? (
                                                 <>
                                                     <MenuItem.FieldName>{detail.description}</MenuItem.FieldName>
-                                                    <MenuItem.FieldValue>{detail.title}</MenuItem.FieldValue>
+                                                    <MenuItem.FieldValue forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{detail.title}</MenuItem.FieldValue>
                                                 </>
                                             ) : (
                                                 <MenuItem.FieldNamePlaceholder>{detail.description}</MenuItem.FieldNamePlaceholder>

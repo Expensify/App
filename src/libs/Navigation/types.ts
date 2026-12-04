@@ -719,6 +719,12 @@ type ReimbursementAccountNavigatorParamList = {
         // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
         backTo?: Routes;
     };
+    [SCREENS.REIMBURSEMENT_ACCOUNT_ABA_WITHDRAWAL]: {
+        subPage?: string;
+        policyID?: string;
+        // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
+        backTo?: Routes;
+    };
     [SCREENS.DYNAMIC_REIMBURSEMENT_ACCOUNT_VERIFY_ACCOUNT]: {
         policyID?: string;
         // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
@@ -1048,6 +1054,7 @@ type SettingsSplitNavigatorParamList = {
     };
     [SCREENS.SETTINGS.WALLET.ROOT]: undefined;
     [SCREENS.SETTINGS.AGENTS.ROOT]: undefined;
+    [SCREENS.SETTINGS.CONNECTIONS.ROOT]: undefined;
     [SCREENS.SETTINGS.RULES.ROOT]: undefined;
     [SCREENS.SETTINGS.ABOUT]: undefined;
     [SCREENS.SETTINGS.HELP]: undefined;
@@ -1089,6 +1096,7 @@ type WorkspaceSplitNavigatorParamList = {
         shouldDisconnectIntegrationBeforeConnecting?: boolean;
         isIntuitEnterpriseSuite?: string;
         tab?: ValueOf<typeof CONST.TAB.CONNECTIONS>;
+        isSandbox?: string;
     };
     [SCREENS.WORKSPACE.DYNAMIC_RECEIPT_PARTNERS_INVITE]: {
         policyID: string;
@@ -1152,6 +1160,10 @@ type WorkspaceSplitNavigatorParamList = {
 
         /** Whether the page was reached by picking a new approver, rather than by opening an approver already in the workflow */
         isAddingApprover?: string;
+    };
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
+        policyID: string;
+        firstApproverEmail: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_AUTO_REPORTING_FREQUENCY]: {
         policyID: string;
@@ -1615,7 +1627,7 @@ type InsightsDetailsParamList = {
         /** Chart the clicked point was plotted on */
         graphKey: string;
 
-        /** The clicked member's account ID, merchant, category, tag, or the first day of the clicked period */
+        /** The clicked member's account ID, merchant, category, tag, violation, or the first day of the clicked period */
         item: string;
 
         /** Last day of the clicked period, trimmed to the date range like the chart's label */
@@ -1629,6 +1641,15 @@ type InsightsDetailsParamList = {
 
         /** Last day the dashboard counted expenses through, so Top expenses stops on the same day as the chart. Missing when the panel is opened from a link. */
         asOf?: string;
+
+        /** Whether the clicked chart counted the submitters' or the approvers' violations, absent for charts without a violation stage control */
+        stage?: string;
+    };
+    [SCREENS.INSIGHTS_EXCLUDE]: {
+        dashboardID: string;
+
+        /** Ranking chart whose excluded items the panel edits */
+        graphKey: string;
     };
 };
 

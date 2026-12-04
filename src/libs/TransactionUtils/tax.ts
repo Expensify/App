@@ -11,6 +11,7 @@ import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getCategoryOnlyExpenseDefaultTaxID, hasCategoryExpenseDefaultTaxRule} from '@libs/ExpenseDefaultRuleUtils';
 import {getDistanceRateCustomUnit, getDistanceRateCustomUnitRate} from '@libs/PolicyUtils/customUnits';
+import {isPolicyFeatureEnabled} from '@libs/PolicyUtils/features';
 import {formatTaxRateName, isSelectableTaxCode, isTaxCodeCustomized, resolveCurrentTaxCode} from '@libs/PolicyUtils/tax';
 
 import CONST from '@src/CONST';
@@ -61,10 +62,16 @@ function hasSelectableRateTaxCode(policy: OnyxEntry<Policy>, customUnitRateID: s
 /**
  * The tax rate a category's expense default asks for, or undefined when the category has no rule.
  *
+ * Category tax rules only apply while Rules is on. The server treats an undefined flag as off, so match it with a
+ * strict check rather than arePolicyRulesEnabled, which reads undefined as on for migrated workspaces.
+ *
  * Disabling a tax rate leaves the rule pointing at it, so a rule the user can no longer pick falls back to the given
  * default rather than putting a rate on the expense that it cannot carry.
  */
 function getSelectableCategoryTaxCode(policy: OnyxEntry<Policy>, rules: OnyxCollection<Rule>, category: string, defaultTaxCode: string | undefined): string | undefined {
+    if (policy?.areRulesEnabled !== true) {
+        return undefined;
+    }
     const categoryTaxCode = getCategoryOnlyExpenseDefaultTaxID(rules, policy?.id, category);
     if (!categoryTaxCode) {
         return undefined;
@@ -84,7 +91,11 @@ function getDistanceCategoryTaxCode(
 ): string | undefined {
     // Tax tracking being off for distance rates hides the Tax field, so a value written there would be invisible, and a
     // rate carrying its own tax rate outranks the rule.
-    if (!getDistanceRateCustomUnit(policy)?.attributes?.taxEnabled || hasSelectableRateTaxCode(policy, customUnitRateID)) {
+    if (
+        !isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.ARE_TAXES_ENABLED) ||
+        !getDistanceRateCustomUnit(policy)?.attributes?.taxEnabled ||
+        hasSelectableRateTaxCode(policy, customUnitRateID)
+    ) {
         return undefined;
     }
     return getSelectableCategoryTaxCode(policy, rules, category, defaultTaxCode);
@@ -276,6 +287,10 @@ function getTaxRateTitle(
  * rule can apply.
  */
 function getCategoryTaxCode(category: string, transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>, rules: OnyxCollection<Rule>, currency?: string): string | undefined {
+    if (!isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.ARE_TAXES_ENABLED)) {
+        return undefined;
+    }
+
     if (isDistanceRequest(transaction)) {
         const customUnitRateID = getRateID(transaction);
         return getDistanceCategoryTaxCode(policy, rules, customUnitRateID, category, getDefaultTaxCode(policy, transaction, undefined, customUnitRateID));
@@ -299,6 +314,9 @@ function getCategoryTaxDetails(
     currency?: string,
 ) {
     const unresolvedTaxDetails = {categoryTaxCode: undefined, categoryTaxAmount: undefined, categoryTaxValue: undefined};
+    if (!isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.ARE_TAXES_ENABLED)) {
+        return unresolvedTaxDetails;
+    }
 
     // Both branches fall back to the workspace default, which keeps a category with no rule from carrying the rate
     // its predecessor set, the way the confirmation page does for every other expense. A policy with no tax rule at
@@ -315,7 +333,7 @@ function getCategoryTaxDetails(
         } = getDistanceRateTaxUpdates(policy, transaction, getRateID(transaction), rules, getCurrencyDecimals, undefined, category);
         // `taxCode` is the rate's own default, which is the fallback the manual branch below applies, and the
         // amount has already been charged at it.
-        const resolvedTaxCode = distanceCategoryTaxCode ?? (hasCategoryExpenseDefaultTaxRule(rules, policy?.id) ? taxCode : undefined);
+        const resolvedTaxCode = distanceCategoryTaxCode ?? (policy?.areRulesEnabled === true && hasCategoryExpenseDefaultTaxRule(rules, policy?.id) ? taxCode : undefined);
         if (!resolvedTaxCode) {
             return unresolvedTaxDetails;
         }
@@ -324,7 +342,7 @@ function getCategoryTaxDetails(
 
     const categoryTaxCode =
         getCategoryTaxCode(category, transaction, policy, rules, currency) ??
-        (hasCategoryExpenseDefaultTaxRule(rules, policy?.id) ? getDefaultTaxCode(policy, transaction, currency ?? getCurrency(transaction)) : undefined);
+        (policy?.areRulesEnabled === true && hasCategoryExpenseDefaultTaxRule(rules, policy?.id) ? getDefaultTaxCode(policy, transaction, currency ?? getCurrency(transaction)) : undefined);
     if (!categoryTaxCode) {
         return unresolvedTaxDetails;
     }

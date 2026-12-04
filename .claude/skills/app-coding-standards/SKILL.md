@@ -21,6 +21,7 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 | Consistency | `CONSISTENCY-*` | Platform checks, magic values, unused props, lint discipline, localization, file naming, JSDoc |
 | Clean React Patterns | `CLEAN-REACT-PATTERNS-*` | Composition, component ownership, state structure, prop typing, function components |
 | UI | `UI-*` | Loading indicators, scrollable pages, styling conventions |
+| Privacy | `PRIVACY-*` | FullStory masking of sensitive data |
 
 ## Quick Reference
 
@@ -46,6 +47,8 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 - [PERF-20](rules/perf-20-no-ad-hoc-deferral.md) — Defer heavy work to happen after visual transitions
 - [PERF-21](rules/perf-21-rows-read-own-data.md) — List rows read their own Onyx data
 - [PERF-22](rules/perf-22-row-single-member-subscriptions.md) — List rows subscribe to single collection members
+- [PERF-23](rules/perf-23-map-set-lookups-in-loops.md) — Build a Map/Set for lookups inside loops
+- [PERF-24](rules/perf-24-settle-self-measured-position.md) — A node positioned from its own measured size must settle
 
 ### Consistency
 - [CONSISTENCY-1](rules/consistency-1-no-platform-checks.md) — No platform-specific checks in components
@@ -87,6 +90,9 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 - [UI-3](rules/ui-3-no-inline-styles.md) — Do not use inline style objects
 - [UI-4](rules/ui-4-layout-spacing-tokens.md) — Type and responsive insets come from tokens
 - [UI-5](rules/ui-5-reuse-existing-styles.md) — Reuse an existing style or StyleUtils helper instead of adding a new one
+
+### Privacy
+- [PRIVACY-1](rules/privacy-1-mask-sensitive-data.md) — Mask sensitive data in FullStory
 
 ### Onyx
 - [ONYX-1](rules/onyx-1-no-render-reachable-onyx-read.md) — Keep Onyx reads off the render path and out of a written tick

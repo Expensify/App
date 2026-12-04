@@ -21,6 +21,12 @@ type ModalCardStyleInterpolatorProps = {
     props: StackCardInterpolationProps;
     enter: EnterAnimation;
     applySidePanelOffset?: boolean;
+
+    /**
+     * Whether the card is pinned to the viewport with position: fixed and the measured screen width, which works around Safari not updating heights (see getNavigationModalCardStyles).
+     * Pass false for cards whose container eases its width, such as the panes next to the flat navigation bar, because the measured width lags the transition and the content jumps.
+     */
+    shouldPinCardToViewport?: boolean;
 };
 
 type ModalCardStyleInterpolator = (props: ModalCardStyleInterpolatorProps) => StackCardInterpolatedStyle;
@@ -29,7 +35,7 @@ const useModalCardStyleInterpolator = (): ModalCardStyleInterpolator => {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const StyleUtils = useStyleUtils();
     const styles = useThemeStyles();
-    const {sidePanelOffset, sidePanelNVP, isSidePanelTransitionEnded, sidePanelWidth, isSidePanelResizable} = useSidePanelState();
+    const {sidePanelNVP, isSidePanelTransitionEnded, sidePanelWidth} = useSidePanelState();
     const {width: singleRHPWidth} = useSingleRHPWidth();
 
     // Narrow mobile browsers compositing the stacked, transparent modal cards can flicker mid-slide on low-end devices.
@@ -44,12 +50,13 @@ const useModalCardStyleInterpolator = (): ModalCardStyleInterpolator => {
         },
         enter,
         applySidePanelOffset = false,
+        shouldPinCardToViewport = true,
     }) => {
-        const cardStyle: Writable<Animated.WithAnimatedValue<ViewStyle>> = StyleUtils.getCardStyles(screen.width);
+        const cardStyle: Writable<Animated.WithAnimatedValue<ViewStyle>> = shouldPinCardToViewport ? StyleUtils.getCardStyles(screen.width) : {};
 
         if (applySidePanelOffset) {
-            // A resizable panel's inset is left to CSS, so dragging its edge moves the page without rendering the cards.
-            cardStyle.paddingRight = isSidePanelResizable ? getSidePanelInsetStyleValue(sidePanelWidth) : sidePanelOffset.current;
+            // The inset is left to CSS, so dragging the panel's edge moves the page without rendering the cards.
+            cardStyle.paddingRight = getSidePanelInsetStyleValue(sidePanelWidth);
         }
 
         // Suppress card entry animation while the side panel is mid-transition on narrow layout — keeps the
