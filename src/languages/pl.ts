@@ -1317,7 +1317,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `Średnio ${amount}`,
+            averageExpense: (amount: string) => `${amount} za wydatek`,
             flaggedExpenses: ({formattedCount}) => ({
                 one: `W ${formattedCount} wydatku`,
                 few: `W ${formattedCount} wydatkach`,
@@ -1369,6 +1369,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Średnia wszystkich zatwierdzających',
             allPayerAverage: 'Średnia dla wszystkich płatników',
             allStageAverage: 'Średnia dla wszystkich etapów',
+            dailyAverageValue: (amount: string) => `${amount} średnio dziennie`,
+            weeklyAverageValue: (amount: string) => `średnio ${amount} tygodniowo`,
+            monthlyAverageValue: (amount: string) => `${amount} średnio miesięcznie`,
+            quarterlyAverageValue: (amount: string) => `Średnio kwartalnie: ${amount}`,
+            yearlyAverageValue: (amount: string) => `średnio ${amount} rocznie`,
         },
         compliance: 'Zgodność',
         runningTotal: 'Suma narastająco',
