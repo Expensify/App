@@ -12,7 +12,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type Locale from '@src/types/onyx/Locale';
 
-import {GoogleSignin, statusCodes} from '@react-native-google-signin/google-signin';
+import {GoogleSignin, isCancelledResponse} from '@react-native-google-signin/google-signin';
 import React from 'react';
 
 import type {GoogleSignInProps} from '.';
@@ -45,8 +45,14 @@ function googleSignInRequest(preferredLocale?: Locale) {
     GoogleSignin.signOut();
 
     GoogleSignin.signIn()
-        .then((response) => response.idToken)
-        .then((token) => beginGoogleSignIn(token, preferredLocale))
+        .then((response) => {
+            // A cancelled sign-in resolves with a `cancelled` response, it does not reject
+            if (isCancelledResponse(response)) {
+                Log.info('[Google Sign In] Google Sign In cancelled');
+                return;
+            }
+            beginGoogleSignIn(response.data.idToken, preferredLocale);
+        })
         .catch((error: GoogleError | undefined) => {
             // Handle unexpected error shape
             if (error?.code === undefined) {
@@ -57,11 +63,7 @@ function googleSignInRequest(preferredLocale?: Locale) {
               - The common status codes documentation: https://developers.google.com/android/reference/com/google/android/gms/common/api/CommonStatusCodes
               - The Google Sign In codes documentation: https://developers.google.com/android/reference/com/google/android/gms/auth/api/signin/GoogleSignInStatusCodes
             */
-            if (error.code === statusCodes.SIGN_IN_CANCELLED) {
-                Log.info('[Google Sign In] Google Sign In cancelled');
-            } else {
-                Log.alert(`[Google Sign In] Error Code: ${error.code}. ${error.message}`, {}, false);
-            }
+            Log.alert(`[Google Sign In] Error Code: ${error.code}. ${error.message}`, {}, false);
         });
 }
 
