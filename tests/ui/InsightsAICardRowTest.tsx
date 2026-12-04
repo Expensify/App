@@ -366,6 +366,27 @@ describe('InsightsAICardRow', () => {
         expect(withTimingSpy).toHaveBeenCalledWith(1, ROW_HEIGHT_TIMING);
     });
 
+    it('animates the row back to the cards after it collapsed for a dashboard with no cards', async () => {
+        // Given the row collapsed because another dashboard has no cards
+        const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
+        const {rerender} = await renderRow([SPIKE, TREND]);
+        layOutRowContent(176);
+        rerender(renderRowElement([]));
+        layOutRowContent(0);
+        withTimingSpy.mockClear();
+
+        // When the user switches back to a dashboard with cards
+        rerender(renderRowElement([SPIKE, TREND]));
+        layOutRowContent(176);
+
+        // Then the row grows back to the cards' height
+        expect(withTimingSpy).toHaveBeenCalledWith(176, ROW_HEIGHT_TIMING);
+
+        // And the content sits out of the row's flow, because native lays in-flow content out at the collapsed row's height and never reports it growing
+        const [content] = screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && typeof node.props.onLayout === 'function');
+        expect(StyleSheet.flatten(content.props.style)).toMatchObject({position: 'absolute'});
+    });
+
     it('keeps cached insights visible while offline', async () => {
         // Given the device is offline but previously generated insights are cached
         jest.mocked(useNetwork).mockReturnValue({isOffline: true});

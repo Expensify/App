@@ -1,5 +1,6 @@
 /** Animates the AI insight row's height when its content changes, so the charts below slide instead of jumping. */
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
+import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
 
@@ -25,6 +26,7 @@ type InsightsAICardRowHeightTransitionProps = {
 };
 
 function InsightsAICardRowHeightTransition({contentKey, children}: InsightsAICardRowHeightTransitionProps) {
+    const styles = useThemeStyles();
     const {values} = useLayoutSpacing();
     const isReducedMotionEnabled = Accessibility.useReducedMotion();
     const isInitiallyEmpty = contentKey === undefined;
@@ -53,7 +55,13 @@ function InsightsAICardRowHeightTransition({contentKey, children}: InsightsAICar
 
     return (
         <Animated.View style={animatedStyle}>
-            <View onLayout={updateHeight}>{children}</View>
+            {/* Out of flow, so the content keeps its own height while the row is shorter. In flow, native lays it out at the row's height and never reports it growing. */}
+            <View
+                style={[styles.pAbsolute, styles.l0, styles.r0, styles.t0]}
+                onLayout={updateHeight}
+            >
+                {children}
+            </View>
         </Animated.View>
     );
 }
