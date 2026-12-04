@@ -2230,18 +2230,24 @@ function getVisibleReportActionsForDisplay(
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     reportID?: string,
 ): ReportAction[] {
-    return Object.entries(reportActions)
-        .filter(([collectionKey, reportAction]) => {
-            if (isReportActionDeprecated(reportAction, collectionKey)) {
-                return false;
-            }
-            const actionReportID = reportAction?.reportID ?? reportID;
-            if (!actionReportID) {
-                return false;
-            }
-            return isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData);
-        })
-        .map(([, reportAction]) => reportAction);
+    const visibleReportActions: ReportAction[] = [];
+
+    for (const [collectionKey, reportAction] of Object.entries(reportActions)) {
+        if (isReportActionDeprecated(reportAction, collectionKey)) {
+            continue;
+        }
+
+        const actionReportID = reportAction?.reportID ?? reportID;
+        if (!actionReportID) {
+            continue;
+        }
+
+        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData)) {
+            visibleReportActions.push(reportAction);
+        }
+    }
+
+    return visibleReportActions;
 }
 
 /**
