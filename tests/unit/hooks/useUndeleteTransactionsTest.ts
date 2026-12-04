@@ -15,7 +15,7 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/Transaction', () => ({undeleteTransactions: jest.fn()}));
 
-// Peripheral data the write is handed. None of it is read from Onyx by the handler.
+// The handler passes these hooks' values straight through, so they are stubbed. The test checks the values the handler reads from Onyx.
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: jest.fn(() => ({getCurrencyDecimals: jest.fn(() => 2), getCurrencySymbol: jest.fn(() => '$')}))}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({accountID: 1, email: 'me@example.com'})));
 jest.mock('@hooks/useDelegateAccountID', () => jest.fn(() => undefined));
@@ -53,7 +53,7 @@ describe('useUndeleteTransactions', () => {
             await result.current([transaction]);
         });
 
-        // Then the stored values still reach the undelete, so the restored expense's violations are computed from them
+        // Then the stored values still reach the undelete instead of empty ones
         expect(undeleteTransactions).toHaveBeenCalledWith(
             expect.objectContaining({transactionIDs: ['txn1'], policyTagList, cardList, isTrackIntentUser: true, rules: {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: rule}}),
         );

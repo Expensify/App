@@ -8,12 +8,13 @@ import {updateReportField} from '@libs/actions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyReportField, Report} from '@src/types/onyx';
+import type {Policy, PolicyReportField, Report, Rule} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
 import {createRandomReport} from '../../utils/collections/reports';
+import createMock from '../../utils/createMock';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/Report', () => ({
@@ -135,12 +136,14 @@ describe('useSaveReportField', () => {
         expect(getSavedReportField()).toMatchObject({value: 'New text', externalID: 'text-id'});
     });
 
-    it('passes the recently used fields and the track intent stored in Onyx', async () => {
-        // Given recently used values for the field and a user who picked a track intent during onboarding
+    it('passes the recently used fields, the rules and the track intent stored in Onyx', async () => {
+        // Given recently used values for the field, a stored rule, and a user who picked a track intent during onboarding
         const recentlyUsedReportFields = {[FIELD_KEY]: ['Old text']};
+        const rule = createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: 'policy1'});
         await Onyx.multiSet({
             [ONYXKEYS.RECENTLY_USED_REPORT_FIELDS]: recentlyUsedReportFields,
             [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL},
+            [`${ONYXKEYS.COLLECTION.RULE}rule1` as const]: rule,
         });
         const report = buildReport();
         const textField = buildLocationField({type: CONST.REPORT_FIELD_TYPES.TEXT});
@@ -151,7 +154,7 @@ describe('useSaveReportField', () => {
             await result.current(textField, 'New text');
         });
 
-        // Then the stored values still reach the write, so the recently used list and the track intent are not lost
-        expect(mockUpdateReportField).toHaveBeenCalledWith(expect.objectContaining({recentlyUsedReportFields, isTrackIntentUser: true}));
+        // Then the stored values still reach the write, so the recently used list, the rules and the track intent are not lost
+        expect(mockUpdateReportField).toHaveBeenCalledWith(expect.objectContaining({recentlyUsedReportFields, rules: {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: rule}, isTrackIntentUser: true}));
     });
 });
