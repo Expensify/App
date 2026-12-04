@@ -5,7 +5,6 @@ import ComposeProviders from '@components/ComposeProviders';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
-import {buildPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import SEARCH_ROUTER_OPTIONS_CONFIG from '@components/Search/SearchRouter/searchRouterOptionsConfig';
 
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
@@ -845,7 +844,6 @@ describe('OptionsListUtils', () => {
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             allPolicies,
             {
-                personalDetailsByLogin: buildPersonalDetailsByLogin(PERSONAL_DETAILS),
                 lastActions: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 dateFnsLocale: undefined,
@@ -863,7 +861,6 @@ describe('OptionsListUtils', () => {
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
-                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 dateFnsLocale: undefined,
@@ -881,7 +878,6 @@ describe('OptionsListUtils', () => {
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
-                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 dateFnsLocale: undefined,
@@ -899,7 +895,6 @@ describe('OptionsListUtils', () => {
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
-                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 dateFnsLocale: undefined,
@@ -917,7 +912,6 @@ describe('OptionsListUtils', () => {
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
-                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 dateFnsLocale: undefined,
@@ -1012,7 +1006,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -1589,7 +1582,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -1681,7 +1673,6 @@ describe('OptionsListUtils', () => {
                     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                     policies,
                     {
-                        personalDetailsByLogin: undefined,
                         lastActions: undefined,
                         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                         dateFnsLocale: undefined,
@@ -1769,7 +1760,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -2372,7 +2362,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -2431,7 +2420,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -2739,7 +2727,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -2870,7 +2857,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -2887,7 +2873,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -2987,7 +2972,7 @@ describe('OptionsListUtils', () => {
                 MOCK_REPORT_ATTRIBUTES_DERIVED,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
-                {personalDetailsByLogin: undefined, lastActions: undefined, ...options, formatPhoneNumber},
+                {lastActions: undefined, ...options, formatPhoneNumber},
                 undefined,
             );
             const opened = createFilteredOptionList(
@@ -2996,7 +2981,7 @@ describe('OptionsListUtils', () => {
                 MOCK_REPORT_ATTRIBUTES_DERIVED,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
-                {personalDetailsByLogin: undefined, lastActions: undefined, ...options, formatPhoneNumber},
+                {lastActions: undefined, ...options, formatPhoneNumber},
                 undefined,
             );
 
@@ -3012,7 +2997,7 @@ describe('OptionsListUtils', () => {
                     MOCK_REPORT_ATTRIBUTES_DERIVED,
                     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                     allPolicies,
-                    {personalDetailsByLogin: undefined, lastActions: undefined, ...options, isSearching: true, formatPhoneNumber},
+                    {lastActions: undefined, ...options, isSearching: true, formatPhoneNumber},
                     undefined,
                 ).personalDetails.length,
             ).toBeGreaterThan(0);
@@ -3037,7 +3022,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -3231,7 +3215,6 @@ describe('OptionsListUtils', () => {
                 PARITY_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -3321,7 +3304,6 @@ describe('OptionsListUtils', () => {
                 PARITY_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -3381,7 +3363,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -3398,7 +3379,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -3469,7 +3449,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -3520,7 +3499,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -4362,7 +4340,6 @@ describe('OptionsListUtils', () => {
                 archivedMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -4431,7 +4408,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -4598,7 +4574,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -5251,7 +5226,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -5323,7 +5297,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -5395,7 +5368,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -5467,7 +5439,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -5534,7 +5505,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -6304,7 +6274,6 @@ describe('OptionsListUtils', () => {
                         EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                         undefined,
                         {
-                            personalDetailsByLogin: undefined,
                             lastActions: undefined,
                             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                             dateFnsLocale: undefined,
@@ -6420,7 +6389,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -6485,7 +6453,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -6646,10 +6613,8 @@ describe('OptionsListUtils', () => {
 
         it('createFilteredOptionList() localization', async () => {
             renderLocaleContextProvider();
-            // Given a set of reports and personal details, and the same personal details keyed by login,
-            // which useFilteredOptions passes so the option builders can find the approver the user's own workspace chat submits to
+            // Given a set of reports and personal details
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
-            const personalDetailsByLogin = buildPersonalDetailsByLogin(PERSONAL_DETAILS);
             // When we call createFilteredOptionList and extract the reports
             const reports = createFilteredOptionList(
                 PERSONAL_DETAILS,
@@ -6658,7 +6623,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -6685,7 +6649,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -6786,7 +6749,6 @@ describe('OptionsListUtils', () => {
                 archivedMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -7386,7 +7348,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -7721,7 +7682,6 @@ describe('OptionsListUtils', () => {
                     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                     undefined,
                     {
-                        personalDetailsByLogin: undefined,
                         lastActions: undefined,
                         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                         dateFnsLocale: undefined,
@@ -7779,7 +7739,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -7810,7 +7769,6 @@ describe('OptionsListUtils', () => {
                 emptyMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -7843,7 +7801,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -7881,7 +7838,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -7916,7 +7872,6 @@ describe('OptionsListUtils', () => {
                 emptyMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -7953,7 +7908,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -7996,7 +7950,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -12724,7 +12677,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -12750,7 +12702,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -12783,7 +12734,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -12818,7 +12768,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -12855,7 +12804,6 @@ describe('OptionsListUtils', () => {
                 {},
                 policies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -12911,7 +12859,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -12937,7 +12884,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -12964,7 +12910,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -12987,7 +12932,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13056,7 +13000,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13080,7 +13023,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13105,7 +13047,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13129,7 +13070,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13152,7 +13092,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13198,7 +13137,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13221,7 +13159,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13245,7 +13182,6 @@ describe('OptionsListUtils', () => {
                 {},
                 {},
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13270,7 +13206,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13296,7 +13231,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13320,7 +13254,6 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13344,7 +13277,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13367,7 +13299,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13397,7 +13328,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13414,7 +13344,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13442,7 +13371,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13469,7 +13397,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -13569,7 +13496,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -14550,7 +14476,6 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,

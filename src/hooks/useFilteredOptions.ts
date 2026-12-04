@@ -1,3 +1,4 @@
+import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -17,7 +18,6 @@ import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
-import {useAllPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePrivateIsArchivedMap from './usePrivateIsArchivedMap';
 import useReportAttributes from './useReportAttributes';
@@ -65,7 +65,6 @@ type UseFilteredOptionsResult = {
      * read a module-level `Onyx.connect()` cache, and without opening a second reports-collection subscription.
      */
     getReportByID: (reportID: string | undefined) => OnyxEntry<Report>;
-    personalDetailsByLogin: PersonalDetailsByLogin;
 };
 
 /**
@@ -102,7 +101,6 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
 
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allPersonalDetails] = useAllPersonalDetails();
-    const personalDetailsByLogin = useAllPersonalDetailsByLogin();
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [pendingDeleteMemberAccountIDsByReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA, {selector: pendingDeleteMemberAccountIDsByReportIDSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -154,7 +152,6 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
                       pendingDeleteMemberAccountIDsByReportID,
                       formatPhoneNumber,
                       activePolicyID,
-                      personalDetailsByLogin,
                   },
                   rules,
                   undefined,
@@ -190,7 +187,6 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
         // intermediate "loading" state between calling loadMore and the recomputed options.
         isLoadingMore: false,
         getReportByID,
-        personalDetailsByLogin,
     };
 }
 

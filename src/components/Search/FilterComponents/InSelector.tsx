@@ -1,5 +1,6 @@
 import {useActivePolicyContext} from '@components/ActivePolicyProvider';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
+import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {SearchFilterCommonProps} from '@components/Search/types';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -59,8 +60,11 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const personalDetails = usePersonalDetails();
+    // Derived from the personalDetails above instead of read from the provider's store, which publishes a render later,
+    // so the options built here always get a login map that matches the list they're built from.
+    const personalDetailsByLogin = getPersonalDetailsByLogin(personalDetails);
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
-    const {options, isLoading, getReportByID, personalDetailsByLogin} = useFilteredOptions({
+    const {options, isLoading, getReportByID} = useFilteredOptions({
         enabled: ready,
         isSearching: !!debouncedSearchTerm.trim(),
         // The sections below read recentReports and never personalDetails, so contacts would never reach the list.

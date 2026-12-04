@@ -189,7 +189,6 @@ const mockedOptions = createFilteredOptionList(
     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
     undefined,
     {
-        personalDetailsByLogin: undefined,
         lastActions: undefined,
         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         dateFnsLocale: undefined,
@@ -532,7 +531,6 @@ describe('SearchAutocompleteList', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
@@ -630,7 +628,6 @@ describe('SearchAutocompleteList', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
-                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,

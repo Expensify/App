@@ -1,6 +1,7 @@
 import FallbackAvatar from '@assets/images/avatars/fallback-avatar.svg';
 
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
+import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
@@ -1291,7 +1292,6 @@ function createFilteredOptionList(
         formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
         /** The user's default workspace. Its expense chat is always kept by the recent-reports cap */
         activePolicyID?: string;
-        personalDetailsByLogin: PersonalDetailsByLogin | undefined;
     },
     rules: OnyxCollection<Rule>,
     policyTags?: OnyxCollection<PolicyTagLists>,
@@ -1314,7 +1314,6 @@ function createFilteredOptionList(
         pendingDeleteMemberAccountIDsByReportID,
         formatPhoneNumber,
         activePolicyID,
-        personalDetailsByLogin,
     } = options;
 
     // Use the cache-key locale for translated contact fields.
@@ -1358,7 +1357,6 @@ function createFilteredOptionList(
         pendingDeleteMemberAccountIDsByReportID,
         currentUserLogin,
         activePolicyID,
-        personalDetailsByLogin,
     ];
     const cachedEntry = shouldUseCache ? filteredOptionListCache.get(cacheEntryKey) : undefined;
     if (cachedEntry && cacheInputs.every((value, index) => value === cachedEntry.inputs.at(index))) {
@@ -1367,6 +1365,10 @@ function createFilteredOptionList(
         filteredOptionListCache.set(cacheEntryKey, cachedEntry);
         return cloneOptionList(cachedEntry.result);
     }
+
+    // Derived from personalDetails, which is already a cache input, so the map always matches the list the options are built
+    // from. A login map handed in separately could arrive a render later and rebuild the whole option list a second time.
+    const personalDetailsByLogin = getPersonalDetailsByLogin(personalDetails);
 
     const reportMapForAccountIDs: Record<number, Report> = {};
 
