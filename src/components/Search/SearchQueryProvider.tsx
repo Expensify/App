@@ -6,7 +6,7 @@ import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
-import rememberFlatNavLastItem from '@libs/actions/FlatNavLastItem';
+import useRememberFlatNavSectionSearch from '@libs/Navigation/FlatNav/useRememberFlatNavSectionSearch';
 import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
 
@@ -17,7 +17,7 @@ import {defaultExpensifyCardSelector} from '@src/selectors/Card';
 import type {NavigationState} from '@react-navigation/routers';
 
 import {useNavigation} from '@react-navigation/native';
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 
 import type {SearchQueryActionsValue, SearchQueryContextValue} from './types';
 
@@ -79,15 +79,12 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     const currentSearchHash = currentSearchQueryJSON?.hash ?? -1;
     const currentSimilarSearchHash = currentSearchQueryJSON?.similarSearchHash ?? -1;
 
-    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches);
+    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery, isSearchKeyConfirmed} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches);
     const currentDefaultSearchQueryFilterKeys = new Set(currentDefaultSearchQueryJSON?.flatFilters.map((filter) => filter.key));
 
     const [shouldResetSearchQuery, setShouldResetSearchQuery] = useState(false);
 
-    // The key outlives the Search page, so a section left for another tab keeps its search
-    useEffect(() => {
-        rememberFlatNavLastItem(currentSearchKey);
-    }, [currentSearchKey]);
+    useRememberFlatNavSectionSearch(currentSearchKey, isSearchKeyConfirmed);
 
     const queryValue: SearchQueryContextValue = {
         currentSearchHash,

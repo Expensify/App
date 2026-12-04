@@ -118,7 +118,7 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
         Navigation.setParams({searchKey: currentSearchKey});
     }, [isSearchScreenFocused, isSearchKeyFromParamValid, currentSearchKey]);
 
-    return {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery};
+    return {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery, isSearchKeyConfirmed: isSearchScreenFocused && isSearchKeyFromParamValid};
 }
 
 export default useSearchKeyParam;

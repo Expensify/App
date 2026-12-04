@@ -195,6 +195,7 @@ function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey |
     return {sectionID: section.id, itemKey: section.items.some((item) => item.key === searchKey) ? searchKey : undefined};
 }
 
+/** Whether a row can open the item: a saved search pending delete cannot be opened. */
 function canOpenFlatNavItem(item: FlatNavItem): boolean {
     return item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled;
 }
@@ -302,6 +303,7 @@ export {
     applyFlatNavTodoCounts,
     buildFlatNavSavedSearchItems,
     buildFlatNavSections,
+    canOpenFlatNavItem,
     doesRouteOpenPreloadedSearch,
     FLAT_NAV_SECTION_DEFINITIONS,
     getActiveFlatNavItem,

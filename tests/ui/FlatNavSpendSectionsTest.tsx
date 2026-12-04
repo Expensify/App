@@ -190,7 +190,7 @@ describe('FlatNavSpendSections', () => {
         });
         jest.mocked(useFlatNavSavedSearchItems).mockReturnValue([SAVED_ITEM]);
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
-        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_ITEM_KEYS, null);
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, null);
         await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {
             [SAVED_ITEM.savedSearchID]: {
                 name: SAVED_ITEM.name,
@@ -400,7 +400,7 @@ describe('FlatNavSpendSections', () => {
         it('should reopen the search the user last had open in the section', async () => {
             // Given the user left Accounting on Statements for another tab
             mockCurrentSearchKey = SEARCH_KEYS.STATEMENTS;
-            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_ITEM_KEYS, {[FLAT_NAV.SECTION.ACCOUNTING]: SEARCH_KEYS.STATEMENTS});
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.ACCOUNTING]: SEARCH_KEYS.STATEMENTS});
             await renderSections({isSearchSelected: false});
 
             // When the Accounting row is pressed
@@ -416,7 +416,7 @@ describe('FlatNavSpendSections', () => {
         it('should do nothing when the search the section last had open is on screen', async () => {
             // Given the user is on Needs approval, which Reports remembers
             mockCurrentSearchKey = SEARCH_KEYS.APPROVE;
-            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_ITEM_KEYS, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.APPROVE});
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.APPROVE});
             await renderSections();
 
             // When the Reports row is pressed

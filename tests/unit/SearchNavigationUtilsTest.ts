@@ -6,6 +6,7 @@ import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
 import navigateToCannedSpendSearch, {
     getFlatNavItemRoute,
+    getSpendTabSearch,
     navigateToFlatNavItem,
     navigateToSearch,
     navigateToSpendTab,
@@ -106,7 +107,7 @@ describe('SearchNavigationUtils', () => {
             const searchKey: SpendTabSearchKey = SEARCH_KEYS.EXPENSES;
 
             // When we navigate to it
-            navigateToSpendTab(searchKey, undefined, clearSelectedTransactions);
+            navigateToSpendTab(getSpendTabSearch(searchKey), undefined, clearSelectedTransactions);
 
             // Then the default expenses query opens under the expenses key
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: EXPENSES_QUERY, searchKey: SEARCH_KEYS.EXPENSES}));
@@ -115,7 +116,7 @@ describe('SearchNavigationUtils', () => {
         it('should open the expense report query for the Reports tab', () => {
             // Given the Reports tab and no last query
             // When we navigate to it
-            navigateToSpendTab(SEARCH_KEYS.REPORTS, undefined, clearSelectedTransactions);
+            navigateToSpendTab(getSpendTabSearch(SEARCH_KEYS.REPORTS), undefined, clearSelectedTransactions);
 
             // Then the default query is the one for expense reports, not for expenses
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: REPORTS_QUERY, searchKey: SEARCH_KEYS.REPORTS}));
@@ -126,7 +127,7 @@ describe('SearchNavigationUtils', () => {
             const lastQuery = `${EXPENSES_QUERY} merchant:Starbucks`;
 
             // When we navigate to the tab
-            navigateToSpendTab(SEARCH_KEYS.EXPENSES, lastQuery, clearSelectedTransactions);
+            navigateToSpendTab(getSpendTabSearch(SEARCH_KEYS.EXPENSES), lastQuery, clearSelectedTransactions);
 
             // Then the user lands where they left off
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: lastQuery, searchKey: SEARCH_KEYS.EXPENSES}));
@@ -135,7 +136,7 @@ describe('SearchNavigationUtils', () => {
         it('should fall back to the default query when the last query is for another type', () => {
             // Given a last query for expense reports left on the Expenses tab
             // When we navigate to the tab
-            navigateToSpendTab(SEARCH_KEYS.EXPENSES, REPORTS_QUERY, clearSelectedTransactions);
+            navigateToSpendTab(getSpendTabSearch(SEARCH_KEYS.EXPENSES), REPORTS_QUERY, clearSelectedTransactions);
 
             // Then the default expenses query opens, since the last one no longer is an expenses search
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: EXPENSES_QUERY, searchKey: SEARCH_KEYS.EXPENSES}));
@@ -282,7 +283,7 @@ describe('SearchNavigationUtils', () => {
             const clearSelection = jest.fn();
 
             // When the Reports search is shown on the mounted page
-            showSpendTabSearchOnMountedSearchPage(SEARCH_KEYS.REPORTS, LAST_REPORTS_QUERY, clearSelection, searchNavigatorState, undefined);
+            showSpendTabSearchOnMountedSearchPage(getSpendTabSearch(SEARCH_KEYS.REPORTS), LAST_REPORTS_QUERY, clearSelection, searchNavigatorState, undefined);
 
             // Then the Search navigator alone gets the new params, the way the type tabs of the page change its search,
             // so the page stays mounted. The name of a saved search and a raw query do not carry over to the new search.
@@ -304,7 +305,7 @@ describe('SearchNavigationUtils', () => {
         it('focuses the Search tab after changing its search when the press came from another tab', () => {
             // Given a mounted Search navigator while another tab is focused, and no query left for Expenses
             // When the Expenses search is shown on the mounted page with the tab navigator to focus Search in
-            showSpendTabSearchOnMountedSearchPage(SEARCH_KEYS.EXPENSES, undefined, jest.fn(), searchNavigatorState, 'tab-state-key');
+            showSpendTabSearchOnMountedSearchPage(getSpendTabSearch(SEARCH_KEYS.EXPENSES), undefined, jest.fn(), searchNavigatorState, 'tab-state-key');
 
             // Then the page first takes the default Expenses search in place of the search it had, with no step added
             // to its params history, so Android Back from Search returns to the tab the press came from. The route
