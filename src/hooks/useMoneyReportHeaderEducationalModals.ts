@@ -28,7 +28,6 @@ import useOnyx from './useOnyx';
 /** Opens the hold/reject educational modals for the money report header and runs the follow-up action once the user dismisses them */
 function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
     const {isOffline} = useNetwork();
-    const [shouldFailAllRequests] = useOnyx(ONYXKEYS.NETWORK, {selector: shouldFailAllRequestsSelector});
 
     const {login: currentUserLogin, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -43,9 +42,9 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
     const [transactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(iouTransactionID)}`);
 
     const dismissModalAndUpdateUseHold = async () => {
-        setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
+        const [network, introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NETWORK, ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
+        setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequestsSelector(network));
         if (requestParentReportAction) {
-            const [introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
             changeMoneyRequestHoldStatus({
                 reportAction: requestParentReportAction,
                 iouTransaction: transaction,

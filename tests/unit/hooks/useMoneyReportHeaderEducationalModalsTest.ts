@@ -5,6 +5,7 @@ import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactio
 import useMoneyReportHeaderEducationalModals from '@hooks/useMoneyReportHeaderEducationalModals';
 
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
+import {setNameValuePair} from '@libs/actions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -95,5 +96,20 @@ describe('useMoneyReportHeaderEducationalModals', () => {
 
         // Then the hold is applied, and the stored onboarding intent still reaches the hold action
         expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true}));
+    });
+
+    it('keeps the hold explanation dismissed when its request fails while all requests are set to fail', async () => {
+        // Given a submitter about to see the hold explanation, with every request set to fail in the network settings
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: true});
+        const {result} = await renderForTrackIntentUser();
+
+        // When they dismiss the explanation
+        await act(async () => {
+            result.current.openHoldEducational();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the dismissal is told not to revert on failure, because the stored network setting still reaches the call
+        expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, false);
     });
 });
