@@ -439,7 +439,9 @@ describe('useBulkDuplicateReportAction', () => {
         });
 
         // When the duplicate action runs
-        result.current();
+        await act(async () => {
+            await result.current();
+        });
 
         // Then the getter resolves to the session account at the time it is called
         const {getActiveSessionAccountID} = jest.mocked(bulkDuplicateReports).mock.calls.at(0)?.[0] ?? {};
