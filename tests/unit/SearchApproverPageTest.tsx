@@ -35,7 +35,7 @@ let mockSelectedReports = [{reportID: SELECTED_REPORT_ID, policyID: POLICY_ID}];
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: mockTranslate, formatPhoneNumber: mockFormatPhoneNumber}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: MANAGER_ACCOUNT_ID, email: 'manager@test.com'}));
-jest.mock('@hooks/useStrictPolicyRules', () => jest.fn(() => ({areStrictPolicyRulesEnabled: false, isLoadingSecurityGroup: false})));
+jest.mock('@hooks/useStrictPolicyRules', () => jest.fn(() => ({areStrictPolicyRulesEnabled: false})));
 
 jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyExpensifyIcons: () => new Proxy({}, {get: (_, name) => String(name)}),
@@ -85,7 +85,7 @@ describe('SearchApproverPage', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         await Onyx.clear();
-        jest.mocked(useStrictPolicyRules).mockReturnValue({areStrictPolicyRulesEnabled: false, isLoadingSecurityGroup: false});
+        jest.mocked(useStrictPolicyRules).mockReturnValue({areStrictPolicyRulesEnabled: false});
         mockSelectedReports = [{reportID: SELECTED_REPORT_ID, policyID: POLICY_ID}];
         const policy = createMock<Policy>({
             id: POLICY_ID,
@@ -206,6 +206,20 @@ describe('SearchApproverPage', () => {
             expect.objectContaining({allApprovers: [expect.objectContaining({login: APPROVER_EMAIL, value: APPROVER_ACCOUNT_ID})]}),
             undefined,
         );
+        // Given a selected approver who still needs to take over the second report.
+        const props = mockApproverSelectionList.mock.calls.at(-1)?.[0];
+        act(() => props?.onSelectApprover?.(props.allApprovers ?? []));
+        await waitForBatchedUpdates();
+        const footer = () => mockApproverSelectionList.mock.calls.at(-1)?.[0].footerContent;
+        expect(footer()).toHaveProperty('props.isDisabled', false);
+        // When another admin assigns the remaining report to that person while the picker is open.
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`, {managerID: APPROVER_ACCOUNT_ID});
+            await waitForBatchedUpdates();
+        });
+        // Then the unavailable selection cannot leave an enabled, ineffective Save action.
+        expect(footer()).toHaveProperty('props.isDisabled', true);
+        expect(mockApproverSelectionList.mock.calls.at(-1)?.[0].allApprovers).toEqual([]);
     });
 
     it('excludes a member who is pending deletion in any selected workspace', async () => {
@@ -233,22 +247,20 @@ describe('SearchApproverPage', () => {
     });
 
     it.each([
-        {secondRole: CONST.POLICY.ROLE.USER, strictRules: false, isCurrentApprover: true, isLoadingSecurityGroup: true, isAllowed: false},
-        {firstRole: CONST.POLICY.ROLE.ADMIN, secondRole: CONST.POLICY.ROLE.ADMIN, strictRules: false, isCurrentApprover: true, isLoadingSecurityGroup: true, isAllowed: true},
         {secondRole: CONST.POLICY.ROLE.USER, strictRules: false, isCurrentApprover: true, isAllowed: true},
         {secondRole: CONST.POLICY.ROLE.ADMIN, strictRules: false, isCurrentApprover: true, isAllowed: true},
         {secondRole: CONST.POLICY.ROLE.USER, strictRules: true, isCurrentApprover: true, isAllowed: false},
         {secondRole: CONST.POLICY.ROLE.USER, strictRules: false, isCurrentApprover: false, isAllowed: false},
     ])(
         'checks member reassignment with second role=$secondRole, strict rules=$strictRules, current approver=$isCurrentApprover',
-        async ({firstRole = CONST.POLICY.ROLE.USER, secondRole, strictRules, isCurrentApprover, isLoadingSecurityGroup = false, isAllowed}) => {
+        async ({secondRole, strictRules, isCurrentApprover, isAllowed}) => {
             // Given a member selecting reports across two workspaces
             mockSelectedReports = [
                 {reportID: SELECTED_REPORT_ID, policyID: POLICY_ID},
                 {reportID: SECOND_REPORT_ID, policyID: SECOND_POLICY_ID},
             ];
-            jest.mocked(useStrictPolicyRules).mockReturnValue({areStrictPolicyRulesEnabled: strictRules, isLoadingSecurityGroup});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {role: firstRole});
+            jest.mocked(useStrictPolicyRules).mockReturnValue({areStrictPolicyRulesEnabled: strictRules});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {role: CONST.POLICY.ROLE.USER});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${SECOND_POLICY_ID}`, {role: secondRole});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`, {managerID: isCurrentApprover ? MANAGER_ACCOUNT_ID : APPROVER_ACCOUNT_ID});
             await waitForBatchedUpdates();

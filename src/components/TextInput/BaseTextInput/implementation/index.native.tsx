@@ -27,6 +27,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getSecretInputFSClass from '@libs/Fullstory/getSecretInputFSClass';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
+import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import variables from '@styles/variables';
 
@@ -99,6 +100,7 @@ function BaseTextInput({
     sentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.FIELD,
     rightHandSideComponent,
     shouldAllowFocusInLandscapeMode = false,
+    shouldIgnorePasswordManager: _shouldIgnorePasswordManager,
     ...props
 }: BaseTextInputProps) {
     const InputComponent = InputComponentMap.get(type) ?? RNTextInput;
@@ -268,6 +270,11 @@ function BaseTextInput({
         } else {
             hasValueRef.current = false;
         }
+    };
+
+    const onChangeText = (newValue: string) => {
+        recordTyping();
+        setValue(newValue);
     };
 
     const togglePasswordVisibility = useCallback(() => {
@@ -447,7 +454,7 @@ function BaseTextInput({
                                 maxLength={maxLength}
                                 onFocus={onFocus}
                                 onBlur={onBlur}
-                                onChangeText={setValue}
+                                onChangeText={onChangeText}
                                 secureTextEntry={passwordHidden}
                                 forwardedFSClass={getSecretInputFSClass(inputProps.forwardedFSClass, inputProps.secureTextEntry)}
                                 onPressOut={inputProps.onPress}
@@ -478,6 +485,7 @@ function BaseTextInput({
                                         onClearInput?.();
                                     }}
                                     iconSize={clearButtonIconSize}
+                                    fieldLabel={label}
                                     style={[StyleUtils.getTextInputIconContainerStyles(hasLabel, false, verticalPaddingDiff), clearButtonStyle]}
                                     sentryLabel={clearButtonSentryLabel}
                                 />

@@ -199,6 +199,7 @@ function renderPage(options: RenderOptions) {
     const report = 'report' in options ? options.report : mockReport;
     mockUseTransactionsAndViolationsForReport.mockReturnValue({transactions: allReportTransactions, violations: {}, isLoaded: true});
     mockUseTransactionThreadReportID.mockReturnValue({
+        isSingleExpenseTableView: false,
         transactionThreadReportID,
         effectiveTransactionThreadReportID: transactionThreadReportID,
         reportActions,
@@ -429,7 +430,7 @@ describe('SearchMoneyRequestReportPage bill access', () => {
             // When the page renders the bill
             renderPage({
                 allReportTransactions: {[transaction.transactionID]: transaction},
-                report: {...mockReport, type: CONST.REPORT.UNSUPPORTED_TYPE.BILL},
+                report: {...mockReport, type: CONST.REPORT.TYPE.BILL},
             });
             await waitForBatchedUpdatesWithAct();
 

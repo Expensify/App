@@ -13,7 +13,7 @@ import type {ThemeStyles} from '@styles/index';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-import type {AccountData, BillingGraceEndPeriod, Policy, Report, Rule, TransactionViolations} from '@src/types/onyx';
+import type {AccountData, BillingGraceEndPeriod, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
 import type BankAccount from '@src/types/onyx/BankAccount';
 import type Fund from '@src/types/onyx/Fund';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
@@ -50,6 +50,7 @@ type SelectPaymentTypeParams = {
     isASAPSubmitBetaEnabled: boolean;
     confirmApproval?: () => void;
     iouReport?: OnyxEntry<Report>;
+    iouReportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
@@ -61,6 +62,7 @@ type SelectPaymentTypeParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     allTransactionViolations: OnyxCollection<TransactionViolations>;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    isChatReportArchived: boolean;
 };
 
 type BusinessBankAccountOption = {
@@ -259,6 +261,7 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
         isASAPSubmitBetaEnabled,
         confirmApproval,
         iouReport,
+        iouReportTransactions,
         rules,
         userBillingGracePeriodEnds,
         amountOwed,
@@ -270,6 +273,7 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
         getCurrencyDecimals,
         allTransactionViolations,
         personalDetailsByLogins,
+        isChatReportArchived,
     } = params;
     if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentAccountID)) {
         Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
@@ -292,6 +296,7 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
         } else {
             approveMoneyRequest({
                 expenseReport: iouReport,
+                expenseReportTransactions: iouReportTransactions,
                 expenseReportPolicy,
                 rules,
                 currentUserAccountIDParam: currentAccountID,
@@ -309,6 +314,7 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
                 getCurrencyDecimals,
                 allTransactionViolations,
                 personalDetailsByLogins,
+                isChatReportArchived,
             });
         }
         return;
@@ -340,7 +346,7 @@ const isSecondaryActionAWorkspacePolicyOption = (item: PopoverMenuItem): item is
  */
 function getActivePaymentType(
     paymentMethod: string | undefined,
-    activeAdminPolicies: Policy[],
+    activeAdminPolicies: readonly Policy[],
     businessBankAccountOptions: BankAccountMenuItem[] | undefined,
     policyID?: string | undefined,
 ) {
