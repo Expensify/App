@@ -79,17 +79,9 @@ The agent follows the instructions you provide and operates from its own Expensi
 
 ---
 
-## How to see who owns an agent
+## Where to find your personal agents
 
-Your **Agents** list under **Account > Agents** shows your personal agents and any company agents you can manage. The **Owner** column shows who owns each agent:
-
-- A person's name for a personal agent.
-- The workspace name for an agent owned by a workspace.
-- The domain name for an agent owned by a domain.
-
-On mobile, the owner appears under the agent's name. You can select the **Owner** column header to sort the list by owner.
-
-[Learn about company agents](/articles/new-expensify/ai-agents/Create-and-Manage-Company-Agents).
+**Account > Agents** lists only the agents you personally own. To manage a company agent, open **Workspaces > [workspace name] > Agents** in a workspace where the agent is listed. [Learn about company agents](/articles/new-expensify/ai-agents/Create-and-Manage-Company-Agents).
 
 ---
 
