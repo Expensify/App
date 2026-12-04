@@ -45,12 +45,22 @@ function getTravelMembersSelectionToSend(travelProvisioning: OnyxEntry<TravelPro
     };
 }
 
+/** Whether the member always keeps travel: the admin enabling it and the workspace owner, which the server also keeps on. */
+function isAlwaysTravelMember(member: TravelMemberCandidate, currentUserLogin: string | undefined, policyOwnerLogin: string | undefined): boolean {
+    return member.email === currentUserLogin || member.email === policyOwnerLogin;
+}
+
 /**
- * Whether a member's choice can't be changed: everyone is chosen, they are the admin enabling travel, or their accountID
- * hasn't loaded and the server would not match it.
+ * Whether a member's choice can't be changed: everyone is chosen, they always keep travel, or their accountID hasn't
+ * loaded and the server would not match it.
  */
-function isTravelMemberChoiceLocked(member: TravelMemberCandidate, shouldEnableAllTravelMembers: boolean, currentUserLogin: string | undefined): boolean {
-    return shouldEnableAllTravelMembers || member.email === currentUserLogin || !member.hasKnownAccountID;
+function isTravelMemberChoiceLocked(
+    member: TravelMemberCandidate,
+    shouldEnableAllTravelMembers: boolean,
+    currentUserLogin: string | undefined,
+    policyOwnerLogin: string | undefined,
+): boolean {
+    return shouldEnableAllTravelMembers || isAlwaysTravelMember(member, currentUserLogin, policyOwnerLogin) || !member.hasKnownAccountID;
 }
 
 /** The chosen accountIDs to save, leaving out members whose accountID is a placeholder. Choosing everyone sends none. */
@@ -62,5 +72,5 @@ function getTravelMemberAccountIDsToSave(members: TravelMemberCandidate[], selec
     return selectedAccountIDs.filter((accountID) => realAccountIDs.has(accountID));
 }
 
-export {getSavedTravelMembersSelection, getTravelMembersSelectionToSend, isTravelMemberChoiceLocked, getTravelMemberAccountIDsToSave};
+export {getSavedTravelMembersSelection, getTravelMembersSelectionToSend, isAlwaysTravelMember, isTravelMemberChoiceLocked, getTravelMemberAccountIDsToSave};
 export type {TravelMemberCandidate};
