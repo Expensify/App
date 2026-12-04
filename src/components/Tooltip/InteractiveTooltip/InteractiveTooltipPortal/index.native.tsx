@@ -4,6 +4,8 @@ import {InteractiveTooltipActionsContext} from '@components/Tooltip/InteractiveT
 import useStyleUtils from '@hooks/useStyleUtils';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
 
 import type {LayoutChangeEvent} from 'react-native';
@@ -30,6 +32,7 @@ function InteractiveTooltipPortal({
     const StyleUtils = useStyleUtils();
     const [contentMeasuredWidth, setContentMeasuredWidth] = useState<number>();
     const [wrapperMeasuredHeight, setWrapperMeasuredHeight] = useState<number>();
+    const effectiveMaxWidth = Math.max(0, Math.min(maxWidth ?? 0, windowWidth - 2 * variables.gutterWidth));
 
     const {rootWrapperStyle, pointerWrapperStyle, pointerStyle, overlayStyle} = StyleUtils.getTooltipStyles({
         tooltip: null,
@@ -38,7 +41,7 @@ function InteractiveTooltipPortal({
         yOffset: anchorBounds.y,
         tooltipTargetWidth: anchorBounds.width,
         tooltipTargetHeight: anchorBounds.height,
-        maxWidth: maxWidth ?? 0,
+        maxWidth: effectiveMaxWidth,
         tooltipContentWidth: contentMeasuredWidth,
         tooltipWrapperHeight: wrapperMeasuredHeight,
         manualShiftHorizontal: shiftHorizontal,
@@ -48,6 +51,7 @@ function InteractiveTooltipPortal({
         wrapperStyle: {},
         shouldAddHorizontalPadding: false,
         isInteractive: true,
+        computeHorizontalShiftForNative: true,
     });
 
     const measureWrapperLayout = (event: LayoutChangeEvent) => {

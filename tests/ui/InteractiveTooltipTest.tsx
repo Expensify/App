@@ -7,7 +7,10 @@ import InteractiveTooltip, {useInteractiveTooltipActions} from '@components/Tool
 
 import type * as UseWindowDimensionsModule from '@hooks/useWindowDimensions';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
+import type {TooltipAnchorAlignment} from '@src/types/utils/AnchorAlignment';
 
 import type {LayoutRectangle, StyleProp, ViewStyle} from 'react-native';
 
@@ -60,11 +63,11 @@ function TriggerButton() {
     );
 }
 
-function InteractiveTooltipTree() {
+function InteractiveTooltipTree({anchorAlignment}: {anchorAlignment?: TooltipAnchorAlignment}) {
     return (
         <SafeAreaProvider initialMetrics={INITIAL_METRICS}>
             <PortalProvider>
-                <InteractiveTooltip.Root>
+                <InteractiveTooltip.Root anchorAlignment={anchorAlignment}>
                     <InteractiveTooltip.Trigger>
                         <TriggerButton />
                     </InteractiveTooltip.Trigger>
@@ -190,5 +193,31 @@ describe('InteractiveTooltip', () => {
 
         // Then the stale measurement does not reopen the tooltip
         expect(screen.queryByTestId('tooltip-content')).toBeNull();
+    });
+
+    it('shifts a right-aligned tooltip inside the horizontal gutter on narrow screens', () => {
+        // Given a narrow viewport and a right-aligned trigger near the right edge
+        mockWindowDimensions = {windowWidth: 320, windowHeight: 568};
+        mockGetTooltipCoordinates.mockImplementation((_target, callback) => {
+            callback({x: 250, y: 200, width: 50, height: 28});
+        });
+
+        render(
+            <InteractiveTooltipTree
+                anchorAlignment={{
+                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
+                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+                }}
+            />,
+        );
+
+        // When the tooltip opens and measures a wide content width
+        fireEvent.press(screen.getByTestId('open-tooltip-trigger'));
+        fireEvent(getTooltipWrapper(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 310, height: 40}}});
+
+        // Then the tooltip is shifted into the viewport instead of overflowing the left edge, and maxWidth is capped
+        const flattenedStyle = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style);
+        expect(Number(flattenedStyle.left)).toBeGreaterThanOrEqual(variables.gutterWidth);
+        expect(flattenedStyle.maxWidth).toBe(320 - 2 * variables.gutterWidth);
     });
 });
