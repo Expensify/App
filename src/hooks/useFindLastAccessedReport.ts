@@ -22,12 +22,12 @@ function useFindLastAccessedReport({openOnAdminRoom, enabled = true}: UseFindLas
     const shouldPreferAdminRoom = openOnAdminRoom ?? shouldOpenOnAdminRoom();
     const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
     const isAnonymousUser = useIsAnonymousUser();
-    const [reportNameValuePairs, reportNameValuePairsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [lastAccessedReportID, reportsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+    const [lastAccessedReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
         selector: (reports) =>
             enabled ? findLastAccessedReport(ignoreDomainRooms, guideAccountIDs, isAnonymousUser, shouldPreferAdminRoom, undefined, reportNameValuePairs, reports)?.reportID : undefined,
     });
-    return {lastAccessedReportID, reportsMetadata, reportNameValuePairsMetadata};
+    return {lastAccessedReportID};
 }
 
 export default useFindLastAccessedReport;

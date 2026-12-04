@@ -2,8 +2,6 @@ import type {ReportActionsListActions, ReportActionsListState, ReportActionsRead
 
 import {isUnread} from '@libs/ReportUtils';
 
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
-
 import {createContext, useContext} from 'react';
 
 /**
@@ -45,7 +43,6 @@ function useReportActionsListActions(): ReportActionsListActions {
 function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadinessSignals, hasDisplayedReportActions = false) {
     const {
         report,
-        reportResult,
         isOffline,
         reportActionIDFromRoute,
         transactionThreadReport,
@@ -112,7 +109,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
 
     const hasDerivedValueTimingIssue = reportActionsLength > 0 && isMissingReportActions;
 
-    const shouldShowLoadingSkeleton = isLoadingOnyxValue(reportResult) || !report || !isReportReady || shouldShowInitialSkeleton;
+    const shouldShowLoadingSkeleton = !report || !isReportReady || shouldShowInitialSkeleton;
     const shouldShowDerivedTimingSkeleton = (hasDerivedValueTimingIssue || (!isReportTransactionThread && isMissingReportActions)) && !showConciergeSidePanelWelcome;
 
     return {

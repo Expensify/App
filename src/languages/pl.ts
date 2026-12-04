@@ -263,7 +263,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Aby kontynuować, wypełnij formularz powyżej',
             pleaseSelectOne: 'Wybierz jedną z powyższych opcji',
             invalidRateError: 'Wprowadź prawidłową stawkę',
-            lowRateError: 'Stawka musi być większa niż 0',
+            lowRateError: 'Stawka nie może być ujemna',
             email: 'Wpisz prawidłowy adres e‑mail',
             login: 'Wystąpił błąd podczas logowania. Spróbuj ponownie.',
         },
@@ -1203,6 +1203,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 many: `Przejrzyj ${count} próśb administratora domeny`,
                 other: `Przejrzyj ${count} prośby administratora domeny`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Zatwierdź 1 prośbę o scalenie kont',
+                other: `Zatwierdź ${count} prośby o połączenie konta`,
+            }),
             reportSubmitted: 'Raport wysłany',
             reportApproved: 'Raport zatwierdzony',
             reportPaid: 'Raport opłacony',
@@ -1293,7 +1297,6 @@ const translations: TranslationDeepObject<typeof en> = {
             emptyStateTitle: 'Brak ostatnich wydatków',
             emptyStateMessage: 'Utwórz jeden lub przeciągnij tu paragon',
         },
-        insightsSection: {chartUnavailable: 'Wykres niedostępny', notEnoughData: 'Nie mamy jeszcze wystarczającej ilości danych, żeby wypełnić ten wykres'},
         conciergePrompt: {
             goodMorning: ({name}: {name?: string}) => (name ? `Dzień dobry, ${name}.` : 'Dzień dobry.'),
             goodAfternoon: ({name}: {name?: string}) => (name ? `Dzień dobry, ${name}.` : 'Dzień dobry.'),
@@ -1323,8 +1326,6 @@ const translations: TranslationDeepObject<typeof en> = {
             vsPreviousPeriod: (change) => `${change} względem poprzedniego okresu`,
         },
         tagLevel: (level: string) => `Poziom tagu ${level}`,
-        noTaggedExpenses: 'Brak wydatków z tagami',
-        noExpensesForTagLevel: (tagLevelName: string) => `Brak wydatków dla ${tagLevelName} w tym zakresie dat.`,
         tagLevelLabel: 'Poziom tagu',
         parent: 'Rodzic',
         shareOfTotal: 'Udział w całości (%)',
@@ -1429,6 +1430,87 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Oznaczone wydatki',
         noFlaggedExpensesInRange: 'Brak oznaczonych wydatków w tym zakresie',
+        chartEmptyState: {
+            noExpenses: 'Brak wydatków',
+            noTaggedExpenses: 'Brak oznaczonych wydatków',
+            noSubmittedReports: 'Brak wysłanych raportów',
+            noApprovedReports: 'Brak zatwierdzonych raportów',
+            noPaidReports: 'Brak opłaconych raportów',
+            noViolations: 'Brak naruszeń',
+            noApprovedViolations: 'Brak zatwierdzonych naruszeń',
+            tryDifferentDateOrWorkspace: 'Spróbuj innej daty lub innego workspace’a.',
+            tryDifferentDate: 'Spróbuj innej daty.',
+            noExpensesBrokeRule: 'Żaden wydatek nie złamał zasad.',
+            noApprovedExpensesBrokeRule: 'Nikt nie zatwierdził wydatków, które złamały zasadę.',
+        },
+        exclude: {
+            title: 'Wyklucz',
+            titleWithCount: (count: number) => `Wyklucz (${count})`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Wybierz użytkowników do wykluczenia. Suma na innych wykresach się nie zmieni.',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Wybierz sprzedawców do wykluczenia. Sumy na innych wykresach się nie zmienią.',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Wybierz kategorie do wykluczenia. Suma na innych wykresach się nie zmienia.',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Wybierz tagi do wykluczenia. Suma na innych wykresach się nie zmieni.',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wybierz zgłaszających do wykluczenia. Suma na innych wykresach się nie zmieni.',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wybierz zatwierdzających do wykluczenia. Sumy na innych wykresach się nie zmienią.',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wybierz płatników do wykluczenia. Suma na innych wykresach się nie zmieni.',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({
+                    one: 'Wykluczono 1 wydającego',
+                    few: `Wykluczono ${count} wydających`,
+                    many: `Wykluczono ${count} wydających`,
+                    other: `Wykluczono ${count} wydających`,
+                }),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({
+                    one: 'Wykluczono 1 sprzedawcę',
+                    few: `Wykluczono ${count} sprzedawców`,
+                    many: `Wykluczono ${count} sprzedawców`,
+                    other: `Wykluczono ${count} sprzedawców`,
+                }),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({
+                    one: 'Wykluczono 1 kategorię',
+                    few: `Wykluczono ${count} kategorie`,
+                    many: `Wykluczono ${count} kategorii`,
+                    other: `Wykluczono ${count} kategorie`,
+                }),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({
+                    one: 'Wykluczono 1 tag',
+                    few: `Wykluczono ${count} tagi`,
+                    many: `Wykluczono ${count} tagów`,
+                    other: `Wykluczono ${count} tagi`,
+                }),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({
+                    one: 'Wykluczono 1 zgłaszającego',
+                    few: `Wykluczono ${count} zgłaszających`,
+                    many: `Wykluczono ${count} zgłaszających`,
+                    other: `Wykluczono ${count} zgłaszających`,
+                }),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({
+                    one: 'Wykluczono 1 zatwierdzającego',
+                    few: `Wykluczono ${count} zatwierdzających`,
+                    many: `Wykluczono ${count} zatwierdzających`,
+                    other: `Wykluczono ${count} zatwierdzających`,
+                }),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({
+                    one: 'Wykluczono 1 płatnika',
+                    few: `Wykluczono ${count} płatników`,
+                    many: `Wykluczono ${count} płatników`,
+                    other: `Wykluczono ${count} płatników`,
+                }),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Wszyscy wydający są wykluczeni',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Wszyscy sprzedawcy są wykluczeni',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Wszystkie kategorie są wykluczone',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Wszystkie tagi są wykluczone',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wszyscy zgłaszający są wykluczeni',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wszyscy zatwierdzający są wykluczeni',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wszyscy płatnicy są wykluczeni',
+            },
+            removeAnExclusion: 'Usuń wykluczenie, żeby zobaczyć je tutaj.',
+            editExclusions: 'Edytuj wykluczenia',
+        },
     },
     allSettingsScreen: {
         subscription: 'Subskrypcja',
@@ -1673,6 +1755,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Kwota łączna jest o ${amount} wyższa niż pierwotny wydatek.`,
         totalAmountLessThanOriginal: (amount: string) => `Kwota całkowita jest o ${amount} mniejsza niż pierwotny wydatek.`,
         splitExpenseZeroAmount: 'Wprowadź prawidłową kwotę przed kontynuowaniem.',
+        splitExpenseZeroDistance: 'Wprowadź prawidłową odległość przed kontynuowaniem.',
         splitExpenseOneMoreSplit: 'Nie dodano podziałów. Dodaj co najmniej jeden, aby zapisać.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Edytuj ${amount} dla ${merchant}`,
         removeSplit: 'Usuń podział',
@@ -2880,6 +2963,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Zablokuj konto',
         lockMyAccount: 'Zablokuj moje konto',
         unlockAccount: 'Odblokuj konto',
+        pendingUnlockRequest: 'Oczekujące żądanie odblokowania',
         findYourSituation: 'Większość problemów nie wymaga blokowania konta! Znajdź swoją sytuację poniżej:',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">Zgubiona karta lub nieznane obciążenia</a>: Anuluj swoją kartę i skontaktuj się z Concierge, żeby zakwestionować nieznane transakcje.',
@@ -3868,6 +3952,7 @@ ${amount} dla ${merchant} - ${date}`,
         error: {
             thatDidNotMatch: 'To nie zgadza się z ostatnimi 4 cyframi Twojej karty. Spróbuj ponownie.',
         },
+        fillInAllDetails: 'Uzupełnij wszystkie poniższe dane',
     },
     getPhysicalCard: {
         header: 'Zamów kartę fizyczną',
@@ -8265,6 +8350,15 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 createNew: 'Utwórz nowy',
                 spendRulesEmptyStateTitle: 'Brak reguł do wyboru',
                 spendRulesEmptyStateSubtitle: 'Brak jeszcze żadnych reguł. Możesz utworzyć jedną na poprzednim ekranie.',
+                enterShippingAddress: 'Wpisz adres dostawy',
+                shippingAddressDescription: 'Powiedz nam, dokąd mamy wysłać nową kartę.',
+                promptCardholder: 'Poproś posiadacza karty',
+                promptCardholderDescription: 'Posiadacz karty zostanie poproszony o podanie lub potwierdzenie adresu wysyłki.',
+                enterAddress: 'Wpisz adres',
+                enterAddressDescription: 'Wprowadź adres do wysyłki karty (np. adres domowy posiadacza karty lub adres biura).',
+                shippingAddress: 'Adres dostawy',
+                enterPhoneNumber: 'Wpisz numer telefonu',
+                phoneNumberDescription: 'Posiadacz karty nie ma jeszcze numeru telefonu, a potrzebujemy go, żeby wysłać kartę.',
             },
             deactivateCardModal: {
                 deactivate: 'Dezaktywuj',
@@ -8311,6 +8405,8 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8557,6 +8653,14 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                             return 'Synchronizowanie dostawców';
                         case 'odooSyncConnection':
                             return 'Inicjowanie połączenia z Odoo';
+                        case 'countSyncTitle':
+                            return 'Synchronizowanie danych COUNT';
+                        case 'countSyncConnection':
+                            return 'Inicjowanie połączenia z COUNT';
+                        case 'countSyncImportData':
+                            return 'Wczytywanie danych';
+                        case 'countSyncPayments':
+                            return 'Synchronizowanie płatności dla dostawców';
                         case 'campfireSyncImportData':
                             return 'Wczytywanie danych';
                         case 'campfireSyncPayments':
@@ -8630,6 +8734,7 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 '<muted-text-label>Ciągłe uzgadnianie jest konfigurowane dla każdego źródła kart osobno. Wybierz źródło, aby zmienić, które konfigurujesz.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygaśnie ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygasło ${date}.`,
             netSuiteOAuthMigrationRequired: 'Zaktualizuj swoje połączenie z NetSuite do OAuth 2.0 do lutego 2027.',
@@ -11496,6 +11601,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         },
         filtersHeader: 'Filtry',
         filters: {
+            requiredWithViolationFilter: 'Wymagane przy filtrze naruszeń',
+            notAvailableWithViolationFilter: 'Niedostępne przy filtrze naruszeń',
             date: {
                 before: (date?: string) => `Przed ${date ?? ''}`,
                 after: (date?: string) => `Po ${date ?? ''}`,
@@ -11706,6 +11813,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             description: 'Wow, ale dużo pozycji! Spakujemy je, a Concierge wkrótce wyśle Ci plik.',
         },
         exportedTo: 'Wyeksportowano do',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integracja`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, szablon eksportu`,
         exportAll: {
             selectAllMatchingItems: 'Zaznacz wszystkie pasujące elementy',
             allMatchingItemsSelected: 'Zaznaczono wszystkie pasujące elementy',
@@ -11799,6 +11908,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
     },
     paidStatus: {markedAsPaid: 'Oznaczone jako opłacone', withdrawing: 'Wypłata', confirmed: 'Potwierdzone'},
     reportLayout: {
+        switchToTableView: 'Przełącz na widok tabeli',
+        switchToExpenseView: 'Przełącz na widok wydatku',
         reportLayout: 'Układ raportu',
         groupByLabel: 'Grupuj według:',
         selectGroupByOption: 'Wybierz sposób grupowania wydatków raportu',

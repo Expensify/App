@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import type {ColumnRole} from '@components/ImportColumn';
 import ImportSpreadsheetColumns from '@components/ImportSpreadsheetColumns';
 import RenderHTML from '@components/RenderHTML';
@@ -327,21 +327,24 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
         });
 
         const allMembers = [...(members ?? [])];
+        // A spreadsheet can list thousands of members, so we keep their emails in a Set, updated with every push to allMembers.
+        const allMemberEmails = new Set(allMembers.map((member) => member.email));
 
         // Add approvers who are not in the workspace
         const approverEmails = (members ?? []).flatMap((member) => (member.approvers ?? []).map((approver) => approver.email));
         for (const approverEmail of approverEmails) {
-            if (allMembers.some((member) => member.email === approverEmail) || isPolicyMemberWithoutPendingDelete(approverEmail, policy)) {
+            if (allMemberEmails.has(approverEmail) || isPolicyMemberWithoutPendingDelete(approverEmail, policy)) {
                 continue;
             }
             isRoleMissing = true;
             allMembers.push({email: approverEmail, role: ''});
+            allMemberEmails.add(approverEmail);
         }
 
         // Add submitsTo, forwardsTo, and overLimitForwardsTo members if they are not in the workspace
         if (members) {
             for (const member of members) {
-                if (member.submitsTo && !allMembers.some((m) => m.email === member.submitsTo) && !isPolicyMemberWithoutPendingDelete(member.submitsTo, policy)) {
+                if (member.submitsTo && !allMemberEmails.has(member.submitsTo) && !isPolicyMemberWithoutPendingDelete(member.submitsTo, policy)) {
                     isRoleMissing = true;
                     allMembers.push({
                         email: member.submitsTo,
@@ -353,9 +356,10 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
                         approvalLimit: undefined,
                         overLimitForwardsTo: undefined,
                     });
+                    allMemberEmails.add(member.submitsTo);
                 }
 
-                if (member.forwardsTo && !allMembers.some((m) => m.email === member.forwardsTo) && !isPolicyMemberWithoutPendingDelete(member.forwardsTo, policy)) {
+                if (member.forwardsTo && !allMemberEmails.has(member.forwardsTo) && !isPolicyMemberWithoutPendingDelete(member.forwardsTo, policy)) {
                     isRoleMissing = true;
                     allMembers.push({
                         email: member.forwardsTo,
@@ -367,13 +371,10 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
                         approvalLimit: undefined,
                         overLimitForwardsTo: undefined,
                     });
+                    allMemberEmails.add(member.forwardsTo);
                 }
 
-                if (
-                    member.overLimitForwardsTo &&
-                    !allMembers.some((m) => m.email === member.overLimitForwardsTo) &&
-                    !isPolicyMemberWithoutPendingDelete(member.overLimitForwardsTo, policy)
-                ) {
+                if (member.overLimitForwardsTo && !allMemberEmails.has(member.overLimitForwardsTo) && !isPolicyMemberWithoutPendingDelete(member.overLimitForwardsTo, policy)) {
                     isRoleMissing = true;
                     allMembers.push({
                         email: member.overLimitForwardsTo,
@@ -385,6 +386,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
                         approvalLimit: undefined,
                         overLimitForwardsTo: undefined,
                     });
+                    allMemberEmails.add(member.overLimitForwardsTo);
                 }
             }
         }
@@ -415,7 +417,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             enableEdgeToEdgeBottomSafeAreaPadding
             shouldShowOfflineIndicatorInWideScreen
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={isWorkflowsImport ? translate('spreadsheet.importWorkflows') : translate('workspace.people.importMembers')}
                 onBackButtonPress={() => Navigation.goBack(isWorkflowsImport ? ROUTES.WORKSPACE_WORKFLOWS_IMPORT.getRoute(policyID) : ROUTES.WORKSPACE_MEMBERS_IMPORT.getRoute(policyID))}
             />
