@@ -1,7 +1,9 @@
+import type CONST from '@src/CONST';
+
 /** A partial settlement an admin queued for the next billing run */
 type QueuedPartialExpensifyCardSettlement = {
     /** Marks the queued settlement as partial, a full settlement is the string "true" instead */
-    type: 'partial';
+    type: typeof CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL;
 
     /** The amount that will be billed, in cents, rounded up from what the admin entered to whole transactions */
     amount: number;

@@ -1,3 +1,7 @@
+/**
+ * Second page of the Expensify Card Settle balance flow. It shows what the first page previewed and queues it for the next
+ * billing run, or goes back to the first page when there is no preview, such as after a reload.
+ */
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';

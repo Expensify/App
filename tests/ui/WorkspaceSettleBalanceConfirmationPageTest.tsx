@@ -19,6 +19,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
+import type * as NativeNavigation from '@react-navigation/native';
+
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -35,16 +37,15 @@ const WORKSPACE_ACCOUNT_ID = 424242;
 let mockIsFocused = true;
 
 jest.mock('@react-navigation/native', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const actualNav = jest.requireActual('@react-navigation/native');
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+    const actualNav = jest.requireActual<typeof NativeNavigation>('@react-navigation/native');
     return {
         ...actualNav,
         useIsFocused: () => mockIsFocused,
         useRoute: () => ({
             key: 'test-route',
             name: 'Workspace_ExpensifyCard_Settle_Balance_Confirmation',
-            params: {policyID: 'policy123'}, // Must match POLICY_ID
+            // Must match POLICY_ID
+            params: {policyID: 'policy123'},
         }),
         usePreventRemove: jest.fn(),
     };
@@ -55,7 +56,8 @@ jest.mock('@src/hooks/useResponsiveLayout');
 // The default fund ID falls back to the workspace account ID when there is no last-selected feed.
 jest.mock('@hooks/useWorkspaceAccountID', () => ({
     __esModule: true,
-    default: () => 424242, // Must match WORKSPACE_ACCOUNT_ID
+    // Must match WORKSPACE_ACCOUNT_ID
+    default: () => 424242,
 }));
 
 jest.mock('@hooks/useScreenWrapperTransitionStatus', () => ({

@@ -1,3 +1,7 @@
+/**
+ * First page of the Expensify Card Settle balance flow. The admin chooses the current balance or a partial amount, and a
+ * partial amount is sent to the backend, which rounds it up to whole transactions before the confirmation page opens.
+ */
 import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';

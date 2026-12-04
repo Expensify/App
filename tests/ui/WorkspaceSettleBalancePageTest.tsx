@@ -19,6 +19,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
+import type * as NativeNavigation from '@react-navigation/native';
+
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -33,16 +35,15 @@ const WORKSPACE_ACCOUNT_ID = 424242;
 const NOT_FOUND_TEXT = 'Mocked not found page';
 
 jest.mock('@react-navigation/native', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const actualNav = jest.requireActual('@react-navigation/native');
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+    const actualNav = jest.requireActual<typeof NativeNavigation>('@react-navigation/native');
     return {
         ...actualNav,
         useIsFocused: () => true,
         useRoute: () => ({
             key: 'test-route',
             name: 'Workspace_ExpensifyCard_Settle_Balance',
-            params: {policyID: 'policy123'}, // Must match POLICY_ID
+            // Must match POLICY_ID
+            params: {policyID: 'policy123'},
         }),
         usePreventRemove: jest.fn(),
     };
@@ -53,7 +54,8 @@ jest.mock('@src/hooks/useResponsiveLayout');
 // The default fund ID falls back to the workspace account ID when there is no last-selected feed.
 jest.mock('@hooks/useWorkspaceAccountID', () => ({
     __esModule: true,
-    default: () => 424242, // Must match WORKSPACE_ACCOUNT_ID
+    // Must match WORKSPACE_ACCOUNT_ID
+    default: () => 424242,
 }));
 
 jest.mock('@hooks/useScreenWrapperTransitionStatus', () => ({
@@ -75,13 +77,15 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 
 // Stand in for the real access gate so the test can see whether the page blocks itself
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => {
+    // A jest.mock factory can't use the imported React or Text, and require() returns an untyped module, so both are cast to their types
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const ReactMock = require('react') as typeof React;
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const {Text} = require('react-native') as {Text: React.ComponentType<{children?: React.ReactNode}>};
 
+    // The text must match NOT_FOUND_TEXT
     return ({children, shouldBeBlocked}: {children: React.ReactNode; shouldBeBlocked?: boolean}) =>
-        shouldBeBlocked ? ReactMock.createElement(Text, null, 'Mocked not found page') : children; // Must match NOT_FOUND_TEXT
+        shouldBeBlocked ? ReactMock.createElement(Text, null, 'Mocked not found page') : children;
 });
 
 const cardSettingsKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${WORKSPACE_ACCOUNT_ID}` as const;
