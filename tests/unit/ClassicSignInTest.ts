@@ -3,6 +3,8 @@ import type * as WebClassicSignIn from '@libs/ClassicSignIn/index.ts';
 
 import CONST from '@src/CONST';
 
+import interceptWindowNavigation from '../utils/interceptWindowNavigation';
+
 let mockIsSharedProductHost = true;
 jest.mock('@libs/ExperienceCookie', () => ({
     isSharedProductHost: () => mockIsSharedProductHost,
@@ -45,7 +47,8 @@ function openSignInPageFromNewPage() {
 }
 
 const mockReplace = jest.fn<void, [string]>();
-let realLocation: Location;
+let realURL: string;
+let restoreNavigation: () => void;
 let addEventListenerSpy: jest.SpyInstance<void, Parameters<typeof window.addEventListener>>;
 
 /** Loads a fresh copy of the web implementation, since the React Native preset resolves index.native.ts first and the module remembers that it's leaving the page */
@@ -70,15 +73,17 @@ beforeEach(() => {
 
     // Every copy of the module listens to the window, so the listeners are tracked and removed after each test
     addEventListenerSpy = jest.spyOn(window, 'addEventListener');
-    realLocation = window.location;
-    Object.defineProperty(window, 'location', {value: {origin: 'https://expensify.com.dev', replace: mockReplace}, writable: true, configurable: true});
+    realURL = window.location.href;
+    setDocumentURL('https://expensify.com.dev/');
+    restoreNavigation = interceptWindowNavigation({replace: mockReplace});
 });
 
 afterEach(() => {
     for (const [type, listener] of addEventListenerSpy.mock.calls) {
         window.removeEventListener(type, listener);
     }
-    Object.defineProperty(window, 'location', {value: realLocation, writable: true, configurable: true});
+    restoreNavigation();
+    setDocumentURL(realURL);
     jest.restoreAllMocks();
 });
 
