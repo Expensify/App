@@ -3,7 +3,6 @@ import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useEffect} from 'react';
 
@@ -23,17 +22,13 @@ function SilentCommentUpdater({
     isTransitioningToPreExistingReport,
     onTransitionToPreExistingReportComplete,
 }: SilentCommentUpdaterProps) {
-    const [comment = '', commentResult] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`);
+    const [comment = ''] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`);
     const prevCommentProp = usePrevious(comment);
     const prevReportId = usePrevious(reportID);
     const {preferredLocale} = useLocalize();
     const prevPreferredLocale = usePrevious(preferredLocale);
 
     useEffect(() => {
-        if (isLoadingOnyxValue(commentResult)) {
-            return;
-        }
-
         // Skip sync when transitioning to a preexisting report
         // This prevents overwriting the just-saved draft with an empty string
         if (isTransitioningToPreExistingReport.current && reportID !== prevReportId) {
@@ -65,7 +60,6 @@ function SilentCommentUpdater({
         isCommentPendingSaved,
         isTransitioningToPreExistingReport,
         onTransitionToPreExistingReportComplete,
-        commentResult,
     ]);
 
     return null;

@@ -21,6 +21,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     getIOURequestPolicyID,
+    setDraftHasUserEdits,
     setLastSelectedDistanceRate,
     setMoneyRequestDistanceRate,
     setMoneyRequestTaxAmount,
@@ -80,6 +81,7 @@ function DynamicIOURequestStepDistanceRate({
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
 
     const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
+    const [transactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const personalPolicy = usePersonalPolicy();
     const [currentTransactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(transaction?.transactionID)}`);
@@ -275,7 +277,10 @@ function DynamicIOURequestStepDistanceRate({
                     rules,
                 });
             } else {
-                setMoneyRequestDistanceRate(transaction, customUnitRateID, policy, shouldUseTransactionDraft(action));
+                setMoneyRequestDistanceRate(transaction, customUnitRateID, policy, shouldUseTransactionDraft(action), transactionDraft);
+                if (shouldUseTransactionDraft(action)) {
+                    setDraftHasUserEdits(transactionID);
+                }
             }
         }
 

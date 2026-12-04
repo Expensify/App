@@ -11,7 +11,7 @@ import type {LayoutChangeEvent, View as RNView} from 'react-native';
 
 import {Portal} from '@gorhom/portal';
 import React, {useMemo, useRef, useState} from 'react';
-import {View} from 'react-native';
+import {PixelRatio, View} from 'react-native';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 
 import type {BaseGenericTooltipProps} from './types';
@@ -79,6 +79,8 @@ function BaseGenericTooltip({
                 shouldAddHorizontalPadding: false,
                 isEducationTooltip,
                 computeHorizontalShiftForNative,
+                // Setting the measured width would keep the tooltip at its old width when maxWidth grows (e.g. rotating back to portrait)
+                shouldSetWidth: false,
             }),
         [
             StyleUtils,
@@ -125,7 +127,10 @@ function BaseGenericTooltip({
 
     const onWrapperLayout = (e: LayoutChangeEvent) => {
         const {height, width} = e.nativeEvent.layout;
-        if (height === wrapperMeasuredHeightAnimated.get()) {
+        // The wrapper's left edge is computed from its last measured width, and rounding that edge to the pixel grid can make the
+        // natural width flip by one pixel on every layout. Treat a change of one pixel or less as no change, so measuring settles.
+        const widthChangeInPixels = Math.abs(PixelRatio.getPixelSizeForLayoutSize(width) - PixelRatio.getPixelSizeForLayoutSize(contentMeasuredWidthAnimated.get()));
+        if (widthChangeInPixels <= 1 && height === wrapperMeasuredHeightAnimated.get()) {
             return;
         }
         // To avoid unnecessary re-renders of the content container when passing state values to useAnimatedStyle,

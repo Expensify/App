@@ -1,16 +1,13 @@
 import {act, render, screen} from '@testing-library/react-native';
 
 import AddressSearch from '@components/AddressSearch';
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import DatePicker from '@components/DatePicker';
-import CurrencyDropdownAdapter from '@components/DynamicForm/adapters/CurrencyDropdownAdapter';
 import CurrencyInlineListAdapter from '@components/DynamicForm/adapters/CurrencyInlineListAdapter';
-import DropdownChoiceAdapter from '@components/DynamicForm/adapters/DropdownChoiceAdapter';
 import FileUploadAdapter from '@components/DynamicForm/adapters/FileUploadAdapter';
 import InlineSelectionListAdapter from '@components/DynamicForm/adapters/InlineSelectionListAdapter';
 import ListFieldAdapter from '@components/DynamicForm/adapters/ListFieldAdapter';
-import MultiChoiceDropdownAdapter from '@components/DynamicForm/adapters/MultiChoiceDropdownAdapter';
 import TabsAdapter from '@components/DynamicForm/adapters/TabsAdapter';
 import ToggleLinkAdapter from '@components/DynamicForm/adapters/ToggleLinkAdapter';
 import YesNoAdapter from '@components/DynamicForm/adapters/YesNoAdapter';
@@ -19,6 +16,9 @@ import type {DynamicFormValues} from '@components/DynamicForm/types';
 import getAddressInputKeys from '@components/DynamicForm/utils/getAddressInputKeys';
 import {getAllFields, getPages} from '@components/DynamicForm/utils/paginate';
 import type {FormValue} from '@components/Form/types';
+import CurrencyDropdownAdapter from '@components/FormDropdownField/CurrencyDropdownAdapter';
+import DropdownChoiceAdapter from '@components/FormDropdownField/DropdownChoiceAdapter';
+import MultiChoiceDropdownAdapter from '@components/FormDropdownField/MultiChoiceDropdownAdapter';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import PercentageForm from '@components/PercentageForm';
 import RadioButtons from '@components/RadioButtons';
@@ -64,6 +64,9 @@ type CapturedInputProps = {
     disabled?: boolean;
     shouldAllowChange?: boolean;
     stateInputIDToReset?: string;
+    sentryLabel?: string;
+    backButtonSentryLabel?: string;
+    applyButtonSentryLabel?: string;
 };
 
 const mockNetwork = {isOffline: false};
@@ -156,7 +159,7 @@ const EXPECTED_INPUT_BY_TYPE: Record<DynamicFormFieldType, ComponentType<never>>
     multiselect: MultiChoiceDropdownAdapter,
     countryMultiselect: MultiChoiceDropdownAdapter,
     file: FileUploadAdapter,
-    amount: AmountForm,
+    amount: AmountFormInline,
     percent: PercentageForm,
     list: ListFieldAdapter,
 };
@@ -257,6 +260,55 @@ describe('DynamicFormFields', () => {
 
         // Then the input gets no default of its own, so the draft stays the one source of its answer
         expect(rendered.get('nationality')?.defaultValue).toBeUndefined();
+    });
+
+    it.each<{name: string; field: DynamicFormField; inputID: string}>([
+        {name: 'select', field: {key: 'answer', type: 'select', required: false, values: [{key: 'A', label: 'A'}]}, inputID: 'answer'},
+        {name: 'country', field: {key: 'answer', type: 'country', required: false}, inputID: 'answer'},
+        {name: 'currency', field: {key: 'answer', type: 'currency', required: false}, inputID: 'answer'},
+        {name: 'amount currency', field: {key: 'answer', type: 'amount', required: false, currencyKey: 'answerCurrency'}, inputID: 'answerCurrency'},
+        {name: 'address country', field: {key: 'answer', type: 'address', required: false}, inputID: getAddressInputKeys('answer').country},
+    ])('labels the $name dropdown row with the shared DynamicForm Sentry labels', ({field, inputID}) => {
+        // Given a field drawn as a single choice dropdown row, whose adapter takes its Sentry labels from the form
+
+        // When it renders
+        const rendered = renderFields([field, otherQuestion]);
+
+        // Then it keeps the labels it had before the adapters moved out of DynamicForm, so its Sentry history carries on
+        expect(rendered.get(inputID)).toMatchObject({
+            sentryLabel: CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD,
+            backButtonSentryLabel: CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_BACK,
+        });
+    });
+
+    it('labels the address state dropdown row with the shared DynamicForm Sentry labels', () => {
+        // Given a US address, which asks for its state in a dropdown row
+        const homeAddress: DynamicFormField = {key: 'homeAddress', type: 'address', required: false};
+        const keys = getAddressInputKeys('homeAddress');
+
+        // When it renders
+        const rendered = renderFields([homeAddress], {[keys.country]: CONST.COUNTRY.US});
+
+        // Then the state row keeps the labels it had before the adapters moved out of DynamicForm
+        expect(rendered.get(keys.state)).toMatchObject({
+            sentryLabel: CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD,
+            backButtonSentryLabel: CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_BACK,
+        });
+    });
+
+    it.each(['multiselect', 'countryMultiselect'] as const)('labels the %s dropdown row and its Apply button with the shared DynamicForm Sentry labels', (type) => {
+        // Given a field drawn as a multi choice dropdown row, which also has an Apply button
+        const field: DynamicFormField = {key: 'answer', type, required: false, values: [{key: 'A', label: 'A'}]};
+
+        // When it renders
+        const rendered = renderFields([field, otherQuestion]);
+
+        // Then the row, its back button and its Apply button keep the labels they had before the adapters moved out of DynamicForm
+        expect(rendered.get('answer')).toMatchObject({
+            sentryLabel: CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD,
+            backButtonSentryLabel: CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_BACK,
+            applyButtonSentryLabel: CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_APPLY,
+        });
     });
 
     it('refills every part of a sensitive address from memory', () => {
@@ -591,12 +643,12 @@ describe('DynamicFormFields', () => {
 
         // Then the currency picker starts on the screen currency, so the form submits a currency even if the user never opens it, and the amount follows the pick
         expect(beforePick.get('expectedVolumeCurrency')).toMatchObject({InputComponent: CurrencyDropdownAdapter, defaultValue: CONST.CURRENCY.GBP});
-        expect(beforePick.get('expectedVolume')).toMatchObject({InputComponent: AmountForm, currency: CONST.CURRENCY.GBP});
+        expect(beforePick.get('expectedVolume')).toMatchObject({InputComponent: AmountFormInline, currency: CONST.CURRENCY.GBP});
         expect(afterPick.get('expectedVolume')?.currency).toBe(CONST.CURRENCY.EUR);
     });
 
     it('masks an amount in session recordings', () => {
-        // Given an amount, whose AmountForm input takes no FullStory class
+        // Given an amount, whose AmountFormInline input takes no FullStory class
         const expectedVolume: DynamicFormField = {key: 'expectedVolume', type: 'amount', required: true};
 
         // When it renders
@@ -642,6 +694,37 @@ describe('DynamicFormFields', () => {
 
         // Then its country list searches by code as well as name, the way the country field next to it does
         expect(rendered.get(addressKeys.country)?.items?.find((item) => item.value === 'GB')?.searchValue).toMatch(/^gb/);
+    });
+
+    it('searches a select of countries by code even when it holds a code we do not list', () => {
+        // Given a country select, like Wise's account holder country, with one code we don't list
+        const country: DynamicFormField = {
+            key: 'country',
+            type: 'select',
+            required: true,
+            values: [
+                {key: 'XX', label: 'Unlisted'},
+                {key: 'GB', label: 'United Kingdom'},
+                {key: 'FR', label: 'France'},
+            ],
+        };
+
+        // When it renders
+        const rendered = renderFields([country]);
+
+        // Then typing `GB` still finds the United Kingdom, since one unknown code must not turn off code search for the rest
+        expect(rendered.get('country')?.items?.find((item) => item.value === 'GB')?.searchValue).toMatch(/^gb/);
+    });
+
+    it('searches a select by label only when its keys are not country codes', () => {
+        // Given a select whose keys are plain words, like Wise's source of wealth
+        const sourceOfWealth: DynamicFormField = {key: 'sourceOfWealth', type: 'select', required: true, values: [{key: 'SAVINGS'}, {key: 'OTHER'}]};
+
+        // When it renders
+        const rendered = renderFields([sourceOfWealth]);
+
+        // Then no option gets a code to search by, so the list keeps searching by label alone
+        expect(rendered.get('sourceOfWealth')?.items?.every((item) => item.searchValue === undefined)).toBe(true);
     });
 
     it('opens the numeric keyboard for a text field whose regex takes digits only', () => {

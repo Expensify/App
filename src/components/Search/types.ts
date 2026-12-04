@@ -6,7 +6,7 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 
 import type CONST from '@src/CONST';
-import type {Report, ReportAction, Rule, SearchResults, Transaction, TransactionViolation} from '@src/types/onyx';
+import type {Report, ReportAction, SearchResults, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -56,9 +56,6 @@ type SelectedTransactionInfo = {
 
     /** If the transaction has been splitted */
     hasBeenSplit: boolean;
-
-    /** If the transaction can be moved to other report */
-    canChangeReport: boolean;
 
     /** Whether the transaction is currently held */
     isHeld: boolean;
@@ -118,6 +115,10 @@ type SelectedTransactionInfo = {
     /** The group-by count at the header check, lowered if that count falls. A rise past it means a new expense joined. */
     claimedGroupCount?: number;
 
+    /** Set on a group selected under its own key: the totals the server returned for it, keyed by the breakdown each
+     * one belongs to. The client cannot derive them, since the group stands for rows it never loaded. */
+    groupTotalsByBreakdown?: Partial<Record<SearchFooterTotal, number>>;
+
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
 
@@ -137,6 +138,7 @@ type SelectedReports = {
     canApprove: boolean;
     canSubmit: boolean;
     canChangeApprover: boolean;
+    canReject: boolean;
     total: number;
     currency?: string;
     chatReportID: string | undefined;
@@ -235,8 +237,6 @@ type SearchResultsContextValue = {
     currentSearchResults: SearchResults | undefined;
     currentSearchTransactionsByReportID: Map<string, Transaction[]>;
     currentSearchViolations: OnyxCollection<TransactionViolation[]>;
-    /** The policy approval workflow rules, read once for the screen so rows don't each subscribe to every rule */
-    approvalWorkflowRules: OnyxCollection<Rule>;
     /** Whether we're on a main to-do search and should use live Onyx data instead of snapshots */
     shouldUseLiveData: boolean;
     sortedReportIDs: ReadonlyArray<string | undefined>;
@@ -402,14 +402,13 @@ type SearchDateKey = `${SearchDateFilterKeys}${ValueOf<typeof CONST.SEARCH.DATE_
 type SearchAmountFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TOTAL
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.CONVERTED_AMOUNT
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_DEBITED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_REIMBURSED;
 type SearchAmountValues = Partial<Record<ValueOf<typeof CONST.SEARCH.AMOUNT_MODIFIERS>, string>>;
 
 type UserFriendlyKey = ValueOf<typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS>;
-type UserFriendlyValue = ValueOf<typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP>;
-
 type QueryFilterKey = SyntaxFilterKey | ReportFieldTextKey;
 type QueryFilters = Array<{
     key: QueryFilterKey;
@@ -474,6 +473,15 @@ type SearchQueryJSON = {
     flatFilters: QueryFilters;
     isViewExplicitlySet?: boolean;
 } & SearchQueryAST;
+
+/** The query whose results are on screen and the query of the search the user is on, named so the two can't be swapped. */
+type ShownAndCurrentSearchQueries = {
+    /** The query whose results are on screen */
+    shownQueryJSON: SearchQueryJSON;
+
+    /** The query of the search the user is on */
+    currentSearchQueryJSON: SearchQueryJSON;
+};
 
 type SearchAutocompleteResult = {
     autocomplete: SearchAutocompleteQueryRange | null;
@@ -554,6 +562,7 @@ export type {
     SearchAmountValues,
     SearchQueryJSON,
     SearchQueryString,
+    ShownAndCurrentSearchQueries,
     ReportFieldKey,
     ReportFieldTextKey,
     ReportFieldDateKey,
@@ -596,7 +605,6 @@ export type {
     SearchWithdrawalType,
     SearchWithdrawalStatus,
     SearchPaidStatus,
-    UserFriendlyValue,
     SelectedReports,
     SearchTextFilterKeys,
     BankAccountMenuItem,
