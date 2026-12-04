@@ -5,9 +5,16 @@ import type {AnyDeferredUpdatesDictionary, AnyDetectGapAndSplitResult} from '@us
 import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
 
 import CONST from '@src/CONST';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {applyUpdates} from './applyUpdates';
 import {clear, enqueue, getUpdates} from './DeferredOnyxUpdates';
+
+/** An HTTPS response still owes its request's success, failure, and finally data when its onyxData is outdated, so its caller learns that it settled. */
+function hasRequestData(update: AnyDeferredUpdatesDictionary[number]) {
+    const {request} = update;
+    return !!request && (!isEmptyObject(request.successData) || !isEmptyObject(request.failureData) || !isEmptyObject(request.finallyData));
+}
 
 /**
  * In order for the deferred updates to be applied correctly in order,
@@ -25,14 +32,21 @@ function detectGapsAndSplit(lastUpdateIDFromClient: number): AnyDetectGapAndSpli
     // so we can safely filter out any outdated deferred updates.
     const pendingDeferredUpdates = getUpdates({minUpdateID: lastUpdateIDFromClient});
 
+    // OnyxUpdates.apply() applies only the request data of an outdated response.
+    const applicableUpdates: AnyDeferredUpdatesDictionary = {};
+    for (const [lastUpdateID, update] of Object.entries(getUpdates())) {
+        if (Number(lastUpdateID) <= lastUpdateIDFromClient && hasRequestData(update)) {
+            applicableUpdates[Number(lastUpdateID)] = update;
+        }
+    }
+
     // If there are no remaining deferred updates after filtering out outdated updates,
     // we don't need to iterate over the deferred updates and check for gaps.
     if (Object.values(pendingDeferredUpdates).length === 0) {
-        return {applicableUpdates: {}, updatesAfterGaps: {}, latestMissingUpdateID: undefined};
+        return {applicableUpdates, updatesAfterGaps: {}, latestMissingUpdateID: undefined};
     }
 
     const updateValues = Object.values(pendingDeferredUpdates);
-    const applicableUpdates: AnyDeferredUpdatesDictionary = {};
 
     let gapExists = false;
     let firstUpdateIDAfterGaps: number | undefined;
@@ -92,8 +106,9 @@ function detectGapsAndSplit(lastUpdateIDFromClient: number): AnyDetectGapAndSpli
 
         // Add all deferred updates after the gap(s) to "updatesAfterGaps".
         // If "firstUpdateToBeAppliedAfterGap" is set to the last deferred update, the array will be empty.
+        // The fetch covers the onyxData of the payloads before that update, but not their request data, so keep those for the next validation.
         for (const [lastUpdateID, update] of Object.entries(pendingDeferredUpdates)) {
-            if (Number(lastUpdateID) < firstUpdateToBeAppliedAfterGap) {
+            if (Number(lastUpdateID) < firstUpdateToBeAppliedAfterGap && (!hasRequestData(update) || applicableUpdates[Number(lastUpdateID)])) {
                 continue;
             }
 
