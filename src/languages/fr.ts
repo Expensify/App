@@ -13460,6 +13460,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
     },
     domain: {
         notVerified: 'Non vérifié',
+        accountMergeRequests: 'Demandes de fusion de comptes',
         retry: 'Réessayer',
         requestSent: 'Demande envoyée',
         requestAccessError: "Nous n'avons pas pu envoyer votre demande. Veuillez réessayer.",

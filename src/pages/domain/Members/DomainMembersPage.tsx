@@ -46,7 +46,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {domainNameSelector, domainValidatedSelector, memberAccountIDsSelector, memberPendingActionSelector, selectSecurityGroupForAccount} from '@selectors/Domain';
-import React, {useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -81,9 +81,20 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const [memberIDs] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
         selector: memberAccountIDsSelector,
     });
-    const [personalDetails] = usePersonalDetailsByIDs(memberIDs);
 
     const [mergeRequestsToReview] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
+
+    // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
+    const personalDetailsAccountIDs = useMemo(
+        () => [
+            ...(memberIDs ?? []),
+            ...Object.values(mergeRequestsToReview ?? {})
+                .filter((request): request is NonNullable<typeof request> => !!request)
+                .flatMap((request) => [request.sourceAccountID, request.targetAccountID]),
+        ],
+        [memberIDs, mergeRequestsToReview],
+    );
+    const [personalDetails] = usePersonalDetailsByIDs(personalDetailsAccountIDs);
 
     const {filterConfig, isItemInFilter, shouldShowGroupFilter, shouldShowGroupColumn, groups} = useDomainGroupFilter(domainAccountID);
 

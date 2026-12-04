@@ -13437,6 +13437,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
     },
     domain: {
         notVerified: 'Niezweryfikowane',
+        accountMergeRequests: 'Prośby o scalenie kont',
         retry: 'Ponów próbę',
         requestSent: 'Wysłano prośbę',
         requestAccessError: 'Nie udało się wysłać Twojej prośby. Spróbuj ponownie.',

@@ -13341,6 +13341,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
     },
     domain: {
         notVerified: 'Não verificado',
+        accountMergeRequests: 'Solicitações de mesclagem de contas',
         retry: 'Tentar novamente',
         requestSent: 'Solicitação enviada',
         requestAccessError: 'Não foi possível enviar sua solicitação. Tente novamente.',

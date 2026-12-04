@@ -13165,6 +13165,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: '未確認',
+        accountMergeRequests: 'アカウント統合リクエスト',
         retry: '再試行',
         requestSent: 'リクエストを送信しました',
         requestAccessError: 'リクエストを送信できませんでした。もう一度お試しください。',

@@ -13616,6 +13616,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: 'Μη επαληθευμένο',
+        accountMergeRequests: 'Αιτήματα συγχώνευσης λογαριασμών',
         retry: 'Προσπαθήστε ξανά',
         requestSent: 'Το αίτημα εστάλη',
         requestAccessError: 'Δεν μπορέσαμε να στείλουμε το αίτημά σου. Παρακαλώ δοκίμασε ξανά.',

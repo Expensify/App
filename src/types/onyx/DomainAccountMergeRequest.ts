@@ -17,8 +17,4 @@ type DomainAccountMergeRequest = {
     createdAt: string;
 };
 
-/** A map of pending merge requests an authorized domain admin may review, keyed by requestID. */
-type DomainAccountMergeRequestsToReview = Record<string, DomainAccountMergeRequest>;
-
 export default DomainAccountMergeRequest;
-export type {DomainAccountMergeRequestsToReview};

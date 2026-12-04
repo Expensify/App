@@ -12836,6 +12836,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: '未验证',
+        accountMergeRequests: '账户合并请求',
         retry: '重试',
         requestSent: '请求已发送',
         requestAccessError: '我们无法发送你的请求。请重试。',
