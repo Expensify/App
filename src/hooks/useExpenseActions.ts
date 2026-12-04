@@ -24,6 +24,7 @@ import {
     canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
     generateReportID,
     isDM,
+    isExpenseReport,
     isSelfDM,
     navigateOnDeleteExpense,
 } from '@libs/ReportUtils';
@@ -593,7 +594,10 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     return;
                 }
 
-                if (transactionCount === 1 && isDeletingOwnExpense && !isSingleExpenseTableView) {
+                // A single-expense table on an expense report is a report view, so Delete removes the report and its expense becomes
+                // unreported, as it does for a multi-expense report. An IOU report can't be deleted as a whole, so it keeps deleting the expense.
+                const shouldDeleteReport = isSingleExpenseTableView && isExpenseReport(moneyRequestReport);
+                if (transactionCount === 1 && isDeletingOwnExpense && !shouldDeleteReport) {
                     const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                         title: getDeleteExpenseTitle(translate, transaction),
                         prompt: getDeleteConfirmationPrompt(translate, transaction),

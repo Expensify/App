@@ -7,7 +7,8 @@ import {convertToDisplayStringEnLocale} from '@libs/CurrencyUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {updateIOUOwnerAndTotal} from '@libs/IOUUtils';
-import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import getCentralPaneReportID from '@libs/Navigation/helpers/getCentralPaneReportID';
+import Navigation from '@libs/Navigation/Navigation';
 import {getLastVisibleAction, getLastVisibleMessage, getReportActionMessage, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {
     canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
@@ -408,12 +409,12 @@ function navigateAwayFromDeletedLastExpenseReport(iouReport: OnyxEntry<OnyxTypes
         return false;
     }
 
-    const state = navigationRef.getRootState();
-    if (Navigation.getTopmostSuperWideRHPReportID(state) === reportID) {
+    if (Navigation.getTopmostSuperWideRHPReportID() === reportID) {
         Navigation.dismissModal();
         return true;
     }
-    if (Navigation.getTopmostReportId(state) === reportID) {
+    // A report left open on an inactive Inbox tab is not the screen under the expense, so only the active tab counts
+    if (getCentralPaneReportID() === reportID) {
         const chatRoute = ROUTES.REPORT_WITH_ID.getRoute(chatReportID);
         setDeleteTransactionNavigateBackUrl(chatRoute);
         navigateBackOnDeleteTransaction(chatRoute);
