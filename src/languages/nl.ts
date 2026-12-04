@@ -41,6 +41,8 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `heeft deze factuur verzonden naar ${receiver}`,
         invoiceCreated: ({sender}) => `heeft deze factuur aangemaakt namens ${sender}`,
         invoiceSubmitted: ({receiver}) => `heeft deze factuur verzonden naar ${receiver}`,
+        markAsPaid: 'Markeren als betaald',
+        paymentFailed: 'We konden deze factuur niet betalen. Probeer het opnieuw.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1857,6 +1859,7 @@ const translations: TranslationDeepObject<typeof en> = {
         rejectedThisReport: 'afgekeurd',
         waitingOnBankAccount: (submitterDisplayName: string) => `is met de betaling begonnen, maar wacht tot ${submitterDisplayName} een persoonlijke bankrekening toevoegt.`,
         waitingOnVendorBankAccount: (vendorDisplayName: string) => `is met de betaling begonnen, maar wacht tot ${vendorDisplayName} een bankrekening toevoegt.`,
+        waitingOnUnknownVendorBankAccount: 'is met de betaling begonnen, maar wacht tot de leverancier een bankrekening toevoegt.',
         adminCanceledRequest: 'heeft de betaling geannuleerd',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `heeft de betaling van ${amount} geannuleerd, omdat ${submitterDisplayName} hun Expensify Wallet niet binnen 30 dagen heeft geactiveerd`,

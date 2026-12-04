@@ -41,6 +41,8 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `wysłano ten rachunek do ${receiver}`,
         invoiceCreated: ({sender}) => `utworzono tę fakturę w imieniu ${sender}`,
         invoiceSubmitted: ({receiver}) => `wysłano tę fakturę do ${receiver}`,
+        markAsPaid: 'Oznacz jako opłacone',
+        paymentFailed: 'Nie udało się opłacić tego rachunku. Spróbuj ponownie.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1946,6 +1948,7 @@ const translations: TranslationDeepObject<typeof en> = {
         rejectedThisReport: 'odrzucono',
         waitingOnBankAccount: (submitterDisplayName: string) => `rozpoczął(-ęła) płatność, ale czeka, aż ${submitterDisplayName} doda osobiste konto bankowe.`,
         waitingOnVendorBankAccount: (vendorDisplayName: string) => `rozpoczął(-ęła) płatność, ale czeka, aż ${vendorDisplayName} doda konto bankowe.`,
+        waitingOnUnknownVendorBankAccount: 'rozpoczął(-ęła) płatność, ale czeka, aż dostawca doda konto bankowe.',
         adminCanceledRequest: 'anulowano płatność',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `anulowano płatność ${amount}, ponieważ ${submitterDisplayName} nie aktywował(-a) swojego portfela Expensify w ciągu 30 dni`,

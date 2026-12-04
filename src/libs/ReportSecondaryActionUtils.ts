@@ -81,6 +81,7 @@ import {
     isAllowedToApproveExpenseReport,
     isArchivedReport,
     isAwaitingFirstLevelApproval,
+    isBillPayer,
     isClosedReport as isClosedReportUtils,
     isCurrentUserSubmitter,
     isExpenseOrBillReport as isExpenseOrBillReportUtils,
@@ -472,18 +473,21 @@ function isCancelPaymentAction(
     bankAccountList: OnyxEntry<BankAccountList>,
     policy?: Policy,
 ): boolean {
-    const isExpenseReport = isExpenseReportUtils(report);
+    const isExpenseOrBillReport = isExpenseOrBillReportUtils(report);
     const isIOUReport = isIOUReportUtils(report);
 
-    if (!isExpenseReport && !isIOUReport) {
+    if (!isExpenseOrBillReport && !isIOUReport) {
         return false;
     }
 
-    if (isExpenseReport && isArchivedOrPendingDeletePolicy(policy)) {
+    if (isExpenseOrBillReport && isArchivedOrPendingDeletePolicy(policy)) {
         return false;
     }
 
-    const isPayer = isPayerUtils(currentAccountID, currentUserEmail, report, bankAccountList, policy, false);
+    // Bills have their own payers, who aren't always payers of the policy's expense reports.
+    const isPayer = isBillReport(report)
+        ? isBillPayer(report, policy, currentAccountID, currentUserEmail)
+        : isPayerUtils(currentAccountID, currentUserEmail, report, bankAccountList, policy, false);
 
     // A P2P "send money" payment made with the Expensify wallet that is waiting for the receiver to set up their
     // wallet is held until they onboard. The sender (payer) can cancel it while it is waiting, which returns the
@@ -1096,8 +1100,10 @@ function getSecondaryReportActions({
     const hasExportError = hasExportErrorUtils(reportActions, report);
     const didExportFail = !isExported && hasExportError;
 
-    // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check
+    // Only BillPaymentButton can pay a bill, so Pay stays the primary action on a bill.
+    // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check.
     if (
+        !isBillReport(report) &&
         (didExportFail || hasOnlyHeldExpenses(reportTransactions)) &&
         isPrimaryPayAction({
             report,

@@ -52,6 +52,13 @@ const SENTRY_LABEL = {
             PAY_ELSEWHERE: 'SettlementButton-InvoicePaymentMenu-PayElsewhere',
         },
     },
+    BILL_PAYMENT_BUTTON: {
+        PAYMENT_MENU: {
+            BANK_ACCOUNT: 'BillPaymentButton-PaymentMenu-BankAccount',
+            ADD_BANK_ACCOUNT: 'BillPaymentButton-PaymentMenu-AddBankAccount',
+            MARK_AS_PAID: 'BillPaymentButton-PaymentMenu-MarkAsPaid',
+        },
+    },
     PAY_MENU: {
         OPTION: {
             PERSONAL: 'PayMenu-Option-Personal',
@@ -1051,6 +1058,7 @@ const SENTRY_LABEL = {
         PARTICIPANTS_ROW: 'Report-ParticipantsRow',
         ROOM_MEMBERS_ROW: 'Report-RoomMembersRow',
         SELECTION_MODE_MENU_ITEM: 'Report-SelectionModeMenuItem',
+        PAY_BILL_BUTTON: 'Report-PayBillButton',
         EMPTY_STATE: {
             ADD_EXPENSE: 'Report-EmptyStateAddExpense',
             CREATE_EXPENSE: 'Report-EmptyStateAddExpenseMenu-CreateExpense',
