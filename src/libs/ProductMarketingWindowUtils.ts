@@ -78,9 +78,9 @@ function getActiveProductMarketingAnnouncement(isAdmin: boolean): ProductMarketi
  * Returns:
  * - a number: eligibility starts at that instant (the later of seven days after first sign-in and the release time).
  * - null: the announcement can never show for this user, because it was released before their first sign-in.
- * - undefined: there is no usable first-sign-in marker yet, so callers should fall back to the existing behavior and
- *   not gate on account age. New accounts get the marker at first sign-in, so this only affects existing accounts whose
- *   marker has not been backfilled, which must not be regressed into hiding.
+ * - undefined: there is no usable first-sign-in marker yet, so callers hide the announcement. New accounts get the
+ *   marker when signup runs FixAccount, and existing accounts get it from the bulkCQ backfill, so a durably missing
+ *   marker means the account age is unknown and the announcement must stay hidden rather than show to a brand-new user.
  */
 function getProductMarketingAnnouncementEligibleAt(announcement: ProductMarketingAnnouncement | null, firstSignInDate: OnyxEntry<string>): number | null | undefined {
     if (!announcement || !firstSignInDate) {
@@ -101,13 +101,14 @@ function getProductMarketingAnnouncementEligibleAt(announcement: ProductMarketin
 }
 
 /**
- * Whether the announcement currently passes the account-age gate. A missing or invalid first-sign-in marker falls back
- * to eligible so existing accounts are not regressed. An announcement released before first sign-in is never eligible.
+ * Whether the announcement currently passes the account-age gate. A missing or invalid first-sign-in marker is treated
+ * as not eligible so the announcement stays hidden until the marker arrives. An announcement released before first
+ * sign-in is never eligible.
  */
 function isProductMarketingAnnouncementEligibleByAccountAge(announcement: ProductMarketingAnnouncement | null, firstSignInDate: OnyxEntry<string>): boolean {
     const eligibleAt = getProductMarketingAnnouncementEligibleAt(announcement, firstSignInDate);
     if (eligibleAt === undefined) {
-        return true;
+        return false;
     }
 
     return eligibleAt !== null && Date.now() >= eligibleAt;

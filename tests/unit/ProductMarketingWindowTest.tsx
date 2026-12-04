@@ -131,8 +131,9 @@ async function setupOnyxBaseline() {
     await Onyx.clear();
     await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
     await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-    // Leave the first-sign-in marker unset: with no usable marker the age gate falls back to the existing
-    // behavior, so these baseline cases exercise the other guards without depending on the announcement release date.
+    // An old first sign-in so the account-age gate is satisfied by default, letting these baseline cases exercise the
+    // other guards. Cases that specifically test the age gate override this marker.
+    await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, '2026-01-01 00:00:00');
     await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
         [USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'User'),
     });
@@ -1067,7 +1068,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.getByText(windowHeading)).toBeTruthy();
     });
 
-    it('falls back to showing the window when the first sign-in date is unavailable', async () => {
+    it('hides the window while the first sign-in date is unavailable', async () => {
         await act(async () => {
             await setupOnyxBaseline();
             await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, null);
@@ -1077,7 +1078,8 @@ describe('ProductMarketingWindowManager', () => {
         renderManager();
         await waitForBatchedUpdatesWithAct();
 
-        expect(screen.getByText(windowHeading)).toBeTruthy();
+        expect(screen.queryByText(windowHeading)).toBeNull();
+        expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
     });
 
     it('hides the window for accounts that signed in less than seven days ago', async () => {
@@ -1115,15 +1117,15 @@ describe('getProductMarketingAnnouncementEligibleAt', () => {
     const announcement = getActiveProductMarketingAnnouncement(false);
     const releasedMs = Date.parse('2026-10-01T00:00:00Z');
 
-    it('returns undefined (fall back) when there is no announcement', () => {
+    it('returns undefined when there is no announcement', () => {
         expect(getProductMarketingAnnouncementEligibleAt(null, '2020-01-01 00:00:00')).toBeUndefined();
     });
 
-    it('returns undefined (fall back) when the first sign-in date is missing', () => {
+    it('returns undefined when the first sign-in date is missing', () => {
         expect(getProductMarketingAnnouncementEligibleAt(announcement, undefined)).toBeUndefined();
     });
 
-    it('returns undefined (fall back) when the first sign-in date is invalid', () => {
+    it('returns undefined when the first sign-in date is invalid', () => {
         expect(getProductMarketingAnnouncementEligibleAt(announcement, 'not-a-date')).toBeUndefined();
     });
 

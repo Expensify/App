@@ -93,6 +93,8 @@ describe('ProductMarketingWindow across navigation', () => {
     it('stays visible when the user navigates to another route, and hides under a screen-based centered modal', async () => {
         await act(async () => {
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            // An old first sign-in so the account-age gate is satisfied and the window can show.
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, '2026-01-01 00:00:00');
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
                 [USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'User'),
             });
