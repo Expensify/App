@@ -1,6 +1,7 @@
 import CONST from '@src/CONST';
 import type {OnboardingInvite} from '@src/CONST';
 import type {IntroSelected, OnboardingPurpose, Policy} from '@src/types/onyx';
+import type {JoinablePolicy} from '@src/types/onyx/JoinablePolicies';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -68,4 +69,16 @@ function getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onb
     return joinWorkspaceMessages.empty;
 }
 
-export {getJoinWorkspaceMessage, isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding, isTrackOnboardingChoice};
+/** Onboarding posts no Concierge message of its own when the server sends the Submit welcome instead. */
+const EMPTY_ONBOARDING_MESSAGE: OnboardingMessage = {message: '', tasks: []};
+
+/**
+ * Returns true when joining this workspace from onboarding adds the user to a Submit workspace right away.
+ * The server posts the Submit welcome in the member's Concierge DM, so onboarding sends no message of its own and lands on Concierge.
+ * Asking to join adds nobody until an admin approves, so it keeps the generic onboarding.
+ */
+function isAutoJoinSubmitPolicy(policy: OnyxEntry<JoinablePolicy>): boolean {
+    return !!policy?.automaticJoiningEnabled && policy.policyType === CONST.POLICY.TYPE.SUBMIT;
+}
+
+export {EMPTY_ONBOARDING_MESSAGE, getJoinWorkspaceMessage, isAutoJoinSubmitPolicy, isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding, isTrackOnboardingChoice};

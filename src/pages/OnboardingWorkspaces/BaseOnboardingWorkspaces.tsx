@@ -28,6 +28,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getEmailDomain} from '@libs/LoginUtils';
 import {navigateAfterOnboardingWithMicrotaskQueue, navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
+import {EMPTY_ONBOARDING_MESSAGE, isAutoJoinSubmitPolicy} from '@libs/OnboardingUtils';
 import {expensifyLoginsSelector, isCurrentUserValidated} from '@libs/UserUtils';
 
 import {askToJoinPolicy, joinAccessiblePolicy} from '@userActions/Policy/Member';
@@ -154,8 +155,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         }
         isFinishingOnboarding.current = true;
 
-        const isJoiningSubmitPolicy = policy.policyType === CONST.POLICY.TYPE.SUBMIT;
-        const shouldUseSubmitFlow = !isJoiningCompanyWorkspace && policy.automaticJoiningEnabled && isJoiningSubmitPolicy;
+        const shouldUseSubmitFlow = isAutoJoinSubmitPolicy(policy);
 
         // Auto-joining finishes the join-workspace task immediately, so the welcome message drops its task list.
         const joinWorkspaceOnboardingMessage = policy.automaticJoiningEnabled ? {...joinWorkspaceMessages.joinWorkspace, tasks: []} : joinWorkspaceMessages.joinWorkspace;
@@ -163,7 +163,10 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
             onboardingIntent === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE || onboardingIntent === CONST.ONBOARDING_CHOICES.EMPLOYER
                 ? onboardingIntent
                 : CONST.ONBOARDING_CHOICES.LOOKING_AROUND;
-        const onboardingMessage = isJoiningCompanyWorkspace ? joinWorkspaceOnboardingMessage : onboardingMessages[completionIntent];
+        let onboardingMessage = isJoiningCompanyWorkspace ? joinWorkspaceOnboardingMessage : onboardingMessages[completionIntent];
+        if (shouldUseSubmitFlow) {
+            onboardingMessage = EMPTY_ONBOARDING_MESSAGE;
+        }
 
         setOnboardingAdminsChatReportID();
         setOnboardingPolicyID(policy.policyID);
@@ -186,11 +189,11 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
             workEmail: session?.email ?? '',
             currentUserAccountID,
             delegateAccountID,
-            shouldSkipConciergeOnboarding: completionIntent === CONST.ONBOARDING_CHOICES.EMPLOYER,
+            shouldSkipConciergeOnboarding: completionIntent === CONST.ONBOARDING_CHOICES.EMPLOYER || shouldUseSubmitFlow,
         });
 
         if (shouldUseSubmitFlow) {
-            navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policy.policyID);
+            navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policy.policyID, conciergeReportID);
             return;
         }
 
