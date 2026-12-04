@@ -1,11 +1,13 @@
 import {useCurrentReportIDState} from '@hooks/useCurrentReportID';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useIsOwnWorkspaceChatRef from '@hooks/useIsOwnWorkspaceChatRef';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
@@ -68,6 +70,8 @@ function ReportNavigateAwayHandler() {
 
     const isFocused = useIsFocused();
     const {isInNarrowPaneModal} = useResponsiveLayout();
+    const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {currentReportID: currentReportIDValue} = useCurrentReportIDState();
     const isTopMostReportId = currentReportIDValue === reportIDFromRoute;
@@ -101,8 +105,17 @@ function ReportNavigateAwayHandler() {
 
     const firstRender = useRef(true);
 
+    // Help renders its report outside the main navigator, so Help moves instead of the main pane.
+    const openSidePanelAwayFromReport = useEffectEvent((parentReportID: string | undefined) => {
+        openSidePanel(parentReportID ? {reportID: parentReportID} : {forceConcierge: true});
+    });
+
     // Navigation action that reads non-reactive context (concierge params, modal state, etc.)
     const navigateAwayFromReport = useEffectEvent((prevOnyxReportID: string | undefined, prevParentReportID: string | undefined) => {
+        if (isInSidePanel) {
+            openSidePanelAwayFromReport(prevParentReportID);
+            return;
+        }
         const currentRoute = navigationRef.getCurrentRoute();
         const topmostReportIDInSearchRHP = Navigation.getTopmostSearchReportID();
         const isTopmostSearchReportID = reportIDFromRoute === topmostReportIDInSearchRHP;
@@ -236,6 +249,11 @@ function ReportNavigateAwayHandler() {
             return;
         }
 
+        if (isInSidePanel) {
+            openSidePanelAwayFromReport(deletedReportParentID);
+            return;
+        }
+
         Navigation.isNavigationReady().then(() => {
             // Drop the deleted report from the split navigator stack before navigating away. Otherwise, it stays
             // mounted underneath the destination, and tapping back refocuses it and re-triggers this effect,
@@ -258,6 +276,7 @@ function ReportNavigateAwayHandler() {
         previousReportWasDeleted,
         isFocused,
         isPendingCreationFromRoute,
+        isInSidePanel,
         deletedReportParentID,
         conciergeReportID,
         introSelected,

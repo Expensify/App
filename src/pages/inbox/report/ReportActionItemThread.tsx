@@ -3,9 +3,11 @@ import PressableWithSecondaryInteraction from '@components/PressableWithSecondar
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {navigateToAndOpenChildReport, navigateToSupportTicket} from '@libs/actions/Report';
@@ -47,6 +49,8 @@ type ReportActionItemThreadProps = {
 
 function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInteraction, isEditingInline, isActive, processingAgentIDs}: ReportActionItemThreadProps) {
     const styles = useThemeStyles();
+    const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {translate, datetimeToCalendarTime} = useLocalize();
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, {selector: getStableReportSelector});
@@ -86,7 +90,18 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
                             return;
                         }
                         const participantsPersonalDetails = getParticipantsPersonalDetails(participantAccountIDs, personalDetails);
-                        navigateToAndOpenChildReport(childReport, reportAction, report, currentUserAccountID, introSelected, participantsPersonalDetails, isSelfTourViewed, conciergeChat);
+                        navigateToAndOpenChildReport(
+                            childReport,
+                            reportAction,
+                            report,
+                            currentUserAccountID,
+                            introSelected,
+                            participantsPersonalDetails,
+                            isSelfTourViewed,
+                            conciergeChat,
+                            undefined,
+                            isInSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
+                        );
                     }}
                     role={CONST.ROLE.BUTTON}
                     accessibilityLabel={`${numberOfReplies} ${replyText}`}

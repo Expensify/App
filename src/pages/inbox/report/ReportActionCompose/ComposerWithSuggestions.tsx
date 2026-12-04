@@ -14,6 +14,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 import useSidePanelState from '@hooks/useSidePanelState';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -222,6 +223,7 @@ function ComposerWithSuggestions({
     const isFocused = useIsFocused();
     const navigation = useNavigation();
     const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const shouldEditInComposer = useShouldEditInComposer();
 
@@ -406,22 +408,33 @@ function ComposerWithSuggestions({
     };
 
     useEffect(() => {
-        const switchToCurrentReport = DeviceEventEmitter.addListener(`switchToPreExistingReport_${reportID}`, ({reportToCopyDraftTo, callback}: SwitchToCurrentReportProps) => {
-            if (!commentRef.current) {
-                callback();
-                return;
-            }
+        const switchToCurrentReport = DeviceEventEmitter.addListener(
+            `switchToPreExistingReport_${reportID}`,
+            ({preexistingReportID, reportToCopyDraftTo, callback}: SwitchToCurrentReportProps) => {
+                // Help shows its report outside the main pane, so it moves itself before the optimistic report is removed
+                const switchToPreexistingReport = () => {
+                    if (isInSidePanel) {
+                        openSidePanel({reportID: preexistingReportID});
+                    }
+                    callback();
+                };
 
-            // Mark that we're transitioning to a preexisting report
-            // This prevents SilentCommentUpdater from overwriting the draft
-            isTransitioningToPreExistingReport.current = true;
-            saveReportDraftComment(reportToCopyDraftTo, commentRef.current, callback);
-        });
+                if (!commentRef.current) {
+                    switchToPreexistingReport();
+                    return;
+                }
+
+                // Mark that we're transitioning to a preexisting report
+                // This prevents SilentCommentUpdater from overwriting the draft
+                isTransitioningToPreExistingReport.current = true;
+                saveReportDraftComment(reportToCopyDraftTo, commentRef.current, switchToPreexistingReport);
+            },
+        );
 
         return () => {
             switchToCurrentReport.remove();
         };
-    }, [reportID]);
+    }, [reportID, isInSidePanel, openSidePanel]);
 
     /**
      * Find the newly added characters between the previous text and the new text based on the selection.

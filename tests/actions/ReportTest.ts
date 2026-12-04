@@ -428,7 +428,7 @@ describe('actions/Report', () => {
                 delegateAccountID: undefined,
                 conciergeReportID: '300',
                 conciergeThreadReportID,
-                shouldNavigateToConciergeThread: false,
+                openInSidePanel: () => {},
             });
 
             // Then only Concierge conversations start immediately, on the predicted reply destination.
@@ -2629,6 +2629,63 @@ describe('actions/Report', () => {
         expect(relevant.slice(1).every((r) => r.command === WRITE_COMMANDS.ADD_ATTACHMENT)).toBe(true);
     });
 
+    it('opens the new Concierge thread in the side panel instead of navigating the main pane', async () => {
+        // Given a question sent to Concierge from the side panel, which opens the thread itself
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const mockNavigation: {navigate: jest.Mock} = jest.requireMock('@libs/Navigation/Navigation');
+        mockNavigation.navigate.mockClear();
+        const report = {...createRandomReport(1, undefined), reportID: '100'};
+        const openInSidePanel = jest.fn();
+
+        // When the question is posted in a new thread
+        Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Where is my expense?',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: '9005',
+            openInSidePanel,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the side panel opens the thread and the main pane stays where it is
+        expect(openInSidePanel).toHaveBeenCalledWith('9005', undefined);
+        expect(mockNavigation.navigate).not.toHaveBeenCalled();
+        AgentZeroOptimisticStore.clear('9005', CONST.ACCOUNT_ID.CONCIERGE);
+    });
+
+    it('navigates the main pane to the new Concierge thread when it is not in the side panel', async () => {
+        // Given a question sent to Concierge from the main pane
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const mockNavigation: {navigate: jest.Mock} = jest.requireMock('@libs/Navigation/Navigation');
+        mockNavigation.navigate.mockClear();
+        const report = {...createRandomReport(1, undefined), reportID: '100'};
+
+        // When the question is posted in a new thread
+        Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Where is my expense?',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: '9004',
+        });
+        await waitForBatchedUpdates();
+
+        // Then the main pane opens the thread
+        expect(mockNavigation.navigate).toHaveBeenCalledWith(expect.stringContaining('9004'));
+        AgentZeroOptimisticStore.clear('9004', CONST.ACCOUNT_ID.CONCIERGE);
+    });
+
     it('shows a preloaded Concierge answer in the new thread and rolls it back if the question fails', async () => {
         // Given a Concierge chat while offline so the optimistic question and answer remain in the queue.
         setHasRadio(false);
@@ -2649,7 +2706,7 @@ describe('actions/Report', () => {
             delegateAccountID: undefined,
             conciergeReportID: report.reportID,
             conciergeThreadReportID: replyReportID,
-            shouldNavigateToConciergeThread: false,
+            openInSidePanel: () => {},
         });
         await waitForBatchedUpdates();
         const request = PersistedRequests.getAll().find((item) => item.command === WRITE_COMMANDS.ADD_COMMENT);
@@ -2692,7 +2749,7 @@ describe('actions/Report', () => {
             delegateAccountID: undefined,
             conciergeReportID: report.reportID,
             conciergeThreadReportID: replyReportID,
-            shouldNavigateToConciergeThread: false,
+            openInSidePanel: () => {},
         });
 
         // Then thinking starts immediately in the new thread, not the parent chat.
@@ -2724,7 +2781,7 @@ describe('actions/Report', () => {
             delegateAccountID: undefined,
             conciergeReportID: undefined,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread: false,
+            openInSidePanel: () => {},
         });
         await waitForBatchedUpdates();
 
@@ -9844,6 +9901,41 @@ describe('actions/Report', () => {
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(MOCK_NEW_THREAD_REPORT_ID));
         });
 
+        it('opens a new thread in the side panel instead of navigating the main pane', async () => {
+            // Given a parent action with no thread yet, pressed from the side panel
+            const PARENT_REPORT = createRandomReport(1, undefined);
+            const PARENT_REPORT_ACTION: OnyxTypes.ReportAction = {
+                ...createRandomReportAction(REPORT_ACTION_ID),
+                reportActionID: '1',
+                actorAccountID: TEST_USER_ACCOUNT_ID,
+            };
+            const openInSidePanel = jest.fn();
+
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
+            await TestHelper.setPersonalDetails(TEST_USER_LOGIN, TEST_USER_ACCOUNT_ID);
+            Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
+            await waitForBatchedUpdates();
+
+            // When the thread is opened with a side panel opener
+            Report.navigateToAndOpenChildReport(
+                undefined,
+                PARENT_REPORT_ACTION,
+                PARENT_REPORT,
+                TEST_USER_ACCOUNT_ID,
+                INTRO_SELECTED,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                openInSidePanel,
+            );
+            await waitForBatchedUpdates();
+
+            // Then the created thread opens in the side panel and the main pane stays where it was
+            expect(openInSidePanel).toHaveBeenCalledWith(MOCK_NEW_THREAD_REPORT_ID);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+
         it('threads the conciergeChat report into the guided setup data sent with OpenReport', async () => {
             // Given a signed-in user with onboarding still pending and an existing Concierge chat
             const PARENT_REPORT = createRandomReport(1, undefined);
@@ -10143,6 +10235,41 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(EXISTING_CHILD_REPORT.reportID));
+        });
+
+        it('should leave navigation to the caller and return the thread reportID when shouldNavigateToThread is false', async () => {
+            // Given an action that already has an explanation thread, explained from the side panel
+            const PARENT_REPORT = createRandomReport(1, undefined);
+            const EXISTING_CHILD_REPORT = createRandomReport(2, undefined);
+            const REPORT_ACTION: OnyxTypes.ReportAction = {
+                ...createRandomReportAction(REPORT_ACTION_ID),
+                reportActionID: '1',
+                actorAccountID: TEST_USER_ACCOUNT_ID,
+                childReportID: CHILD_REPORT_ID,
+            };
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
+            jest.mocked(Navigation.navigate).mockClear();
+
+            // When the explanation is requested without navigating
+            const threadReportID = Report.explain({
+                childReport: EXISTING_CHILD_REPORT,
+                originalReport: PARENT_REPORT,
+                reportAction: REPORT_ACTION,
+                translate: TestHelper.translateLocal,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                introSelected: INTRO_SELECTED,
+                conciergeChat: undefined,
+                isSelfTourViewed: undefined,
+                delegateAccountID: undefined,
+                participantsPersonalDetails: undefined,
+                timezone: CONST.DEFAULT_TIME_ZONE,
+                shouldNavigateToThread: false,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the main pane stays put, and the caller gets the thread to open in the side panel
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            expect(threadReportID).toBe(EXISTING_CHILD_REPORT.reportID);
         });
 
         it('should bump the explained action reply count so the parent shows the Replies link', async () => {

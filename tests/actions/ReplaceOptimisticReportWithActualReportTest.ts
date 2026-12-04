@@ -578,6 +578,39 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(parentChatReportActions?.['1']?.childReportID).toBe(preexistingReportID);
     });
 
+    it('should let a composer outside the main pane save its live draft before the optimistic report is removed', async () => {
+        // Given an optimistic thread open in Help while the main pane shows another report
+        const optimisticReportID = '1234';
+        const preexistingReportID = '5555';
+        mockIsReady.mockReturnValue(true);
+        mockGetActiveRoute.mockReturnValue('/r/7777');
+        mockGetCurrentRoute.mockReturnValue({name: SCREENS.REPORT, params: {}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {reportID: optimisticReportID, type: CONST.REPORT.TYPE.CHAT});
+
+        // And the Help composer listening, as it does while it shows the report
+        let capturedEventData: SwitchReportEventData | undefined;
+        const subscription = DeviceEventEmitter.addListener(`switchToPreExistingReport_${optimisticReportID}`, (data: SwitchReportEventData) => {
+            capturedEventData = data;
+        });
+
+        // When OpenReport says the thread already exists under another ID
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {preexistingReportID});
+        await waitForBatchedUpdates();
+
+        // Then the composer is asked for its live text before anything is removed, because the saved draft can lag behind the typing
+        expect(capturedEventData).toMatchObject({preexistingReportID, reportToCopyDraftTo: preexistingReportID});
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeTruthy();
+
+        // When the composer has saved its draft and runs the callback
+        capturedEventData?.callback();
+        await waitForBatchedUpdates();
+
+        // Then the optimistic report is removed and the main pane stays where it was
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeFalsy();
+        expect(mockSetParams).not.toHaveBeenCalled();
+        subscription.remove();
+    });
+
     it('should transfer draft comment to preexisting report when the user is not on the report', async () => {
         // Given an optimistic DM report with a draft comment and user on a different report
         const reportID = '1';
@@ -1154,23 +1187,21 @@ describe('replaceOptimisticReportWithActualReport', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, existingReport);
         await waitForBatchedUpdates();
 
-        let capturedEventData: SwitchReportEventData | undefined;
-        const subscription = DeviceEventEmitter.addListener(`switchToPreExistingReport_${reportID}`, (data: SwitchReportEventData) => {
-            capturedEventData = data;
-        });
+        // And no composer showing the optimistic report
+        const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
 
         // When replaceOptimisticReportWithActualReport is called
         replaceOptimisticReportWithActualReport(optimisticReport, undefined, 1);
         await waitForBatchedUpdates();
 
         // Then the switchToPreExistingReport event should NOT be emitted
-        expect(capturedEventData).toBeUndefined();
+        expect(emitSpy).not.toHaveBeenCalledWith(`switchToPreExistingReport_${reportID}`, expect.anything());
 
         // But the optimistic report should still be cleared
         const deletedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
         expect(deletedReport).toBeFalsy();
 
-        subscription.remove();
+        emitSpy.mockRestore();
     });
 
     it('should call openReport when user is already on parent one expense report', async () => {

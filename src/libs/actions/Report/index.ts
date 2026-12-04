@@ -469,7 +469,9 @@ type AddCommentParams = {
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
-    shouldNavigateToConciergeThread?: boolean;
+
+    /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
+    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
 };
 
 type AddActionsParams = {
@@ -490,7 +492,9 @@ type AddActionsParams = {
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
-    shouldNavigateToConciergeThread?: boolean;
+
+    /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
+    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -507,7 +511,9 @@ type AddAttachmentWithCommentParams = {
     sidePanelContext?: SidePanelContext;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
-    shouldNavigateToConciergeThread?: boolean;
+
+    /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
+    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
 };
 
 type MergeReportsProps = {
@@ -947,7 +953,7 @@ function addActions({
     delegateAccountID,
     conciergeReportID,
     conciergeThreadReportID,
-    shouldNavigateToConciergeThread = true,
+    openInSidePanel,
 }: AddActionsParams) {
     if (!report?.reportID) {
         return;
@@ -1414,10 +1420,12 @@ function addActions({
 
     if (conciergeThreadReportID && resolvedReportActionID) {
         Onyx.update(conciergeThreadOnyxData).then(() => {
-            if (!shouldNavigateToConciergeThread) {
+            const conciergeReportActionID = preloadedConciergeAction?.reportAction.reportActionID;
+            if (openInSidePanel) {
+                openInSidePanel(conciergeThreadReportID, conciergeReportActionID);
                 return;
             }
-            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: preloadedConciergeAction?.reportAction.reportActionID}));
+            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: conciergeReportActionID}));
         });
     }
     notifyNewAction(resolvedNotifyReportID, lastAction, lastAction?.actorAccountID === currentUserAccountID);
@@ -1439,7 +1447,7 @@ function addAttachmentWithComment({
     sidePanelContext,
     conciergeReportID,
     conciergeThreadReportID,
-    shouldNavigateToConciergeThread,
+    openInSidePanel,
 }: AddAttachmentWithCommentParams) {
     if (!report?.reportID) {
         return;
@@ -1468,7 +1476,7 @@ function addAttachmentWithComment({
             sidePanelContext,
             conciergeReportID,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread,
+            openInSidePanel,
         });
         handlePlaySound();
         return;
@@ -1526,7 +1534,7 @@ function addComment({
     delegateAccountID,
     conciergeReportID,
     conciergeThreadReportID,
-    shouldNavigateToConciergeThread,
+    openInSidePanel,
 }: AddCommentParams) {
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
@@ -1546,7 +1554,7 @@ function addComment({
         sidePanelContext,
         conciergeReportID,
         conciergeThreadReportID,
-        shouldNavigateToConciergeThread,
+        openInSidePanel,
     });
 }
 
@@ -3153,6 +3161,8 @@ function navigateToAndOpenChildReport(
     conciergeChat: OnyxEntry<Report>,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
+    // Passed from the side panel, so the thread opens there instead of in the main pane.
+    openInSidePanel?: (reportID: string) => void,
 ) {
     const report =
         childReport ??
@@ -3167,6 +3177,10 @@ function navigateToAndOpenChildReport(
             conciergeChat,
             delegateAccountID,
         );
+    if (openInSidePanel) {
+        openInSidePanel(report.reportID);
+        return;
+    }
     const backTo = Navigation.getActiveRoute();
 
     // A money-request/expense/invoice child report must open in the wide/super-wide RHP (SEARCH_MONEY_REQUEST_REPORT in
@@ -3287,8 +3301,12 @@ type ExplainParams = {
     /** The personal details of the explanation thread participants (the current user and the report action's actor). */
     participantsPersonalDetails: OnyxEntry<PersonalDetailsList>;
     timezone?: Timezone;
+
+    /** False when the caller opens the thread itself, as the side panel does */
+    shouldNavigateToThread?: boolean;
 };
 
+/** Opens the explanation thread for a report action and asks Concierge to explain it. Returns the thread's reportID. */
 function explain({
     childReport,
     originalReport,
@@ -3301,7 +3319,8 @@ function explain({
     delegateAccountID,
     participantsPersonalDetails,
     timezone = CONST.DEFAULT_TIME_ZONE,
-}: ExplainParams) {
+    shouldNavigateToThread = true,
+}: ExplainParams): string | undefined {
     if (!originalReport?.reportID || !reportAction) {
         return;
     }
@@ -3311,9 +3330,9 @@ function explain({
         childReport ??
         createChildReport(childReport, reportAction, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, participantsPersonalDetails, conciergeChat, delegateAccountID);
 
-    if (isSearchTopmostFullScreenRoute()) {
+    if (shouldNavigateToThread && isSearchTopmostFullScreenRoute()) {
         Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID: report.reportID, backTo: Navigation.getActiveRoute()}));
-    } else {
+    } else if (shouldNavigateToThread) {
         Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(report.reportID, undefined, undefined, Navigation.getActiveRoute()));
     }
     // The explanation thread is a direct child of the explained action, so that action is its only ancestor.
@@ -3336,6 +3355,8 @@ function explain({
             conciergeReportID: undefined,
         });
     });
+
+    return report.reportID;
 }
 
 /**

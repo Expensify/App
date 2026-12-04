@@ -256,6 +256,13 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                 return;
             }
 
+            // A composer can still show the report outside the main pane, as Help does. It saves its live text and moves its own view.
+            const switchEventName = `switchToPreExistingReport_${reportID}`;
+            if (DeviceEventEmitter.listenerCount(switchEventName) > 0) {
+                DeviceEventEmitter.emit(switchEventName, {preexistingReportID, reportToCopyDraftTo, callback});
+                return;
+            }
+
             // In case the user is not on the report screen, we will transfer the report draft comment directly to the existing report
             // after that clear the optimistically created report
             if (!draftReportComment) {
