@@ -5710,13 +5710,23 @@ ${amount} για ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Αυτόματη έγκριση σε ${time}. Δυνατή η δωρεάν ακύρωση μέχρι τότε.`,
                 hardApproval: (time: string) => `Ακυρώνεται αυτόματα σε ${time} αν δεν εγκριθεί.`,
+                passed: 'Η προθεσμία έγκρισης έχει παρέλθει.',
             },
             genericError: 'Δεν ήταν δυνατή η ενημέρωση αυτής της κράτησης. Δοκιμάστε ξανά.',
+            noLongerNeedsApproval: 'Αυτή η κράτηση δεν χρειάζεται πλέον την έγκρισή σας.',
+            approveAll: 'Έγκριση όλων',
+            rejectBookingTitle: 'Απόρριψη κράτησης',
+            rejectBookingDescription: 'Εξηγήστε γιατί δεν θα εγκρίνετε αυτήν την κράτηση. Αυτό είναι προαιρετικό.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 κράτηση',
             other: `${count} κρατήσεις`,
         }),
+        flightBooking: {
+            roundTrip: 'Μετ’ επιστροφής',
+            oneWay: 'Μονής διαδρομής',
+            multiCity: 'Πολλαπλές πόλεις',
+        },
     },
     proactiveAppReview: {
         title: 'Σας αρέσει το νέο Expensify;',

@@ -3,6 +3,7 @@ import DateUtils from '@libs/DateUtils';
 import {
     formatTransitLocationLabel,
     getAirReservations,
+    getBookingDescription,
     getPNRReservationDataFromTripReport,
     getReservationDetailsFromSequence,
     getReservationsFromTripReport,
@@ -11,6 +12,7 @@ import {
 import type {ReservationData} from '@libs/TripReservationUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import type {ReportNameValuePairs} from '@src/types/onyx';
 import type {Reservation} from '@src/types/onyx/Transaction';
 import type {HotelPnr, Pnr, RailPnr, TripData} from '@src/types/onyx/TripData';
@@ -20,6 +22,7 @@ import unset from 'lodash/unset';
 
 import {airReservationPnrData, airReservationTravelers} from '../data/TripAirReservationData';
 import {createRandomReport} from '../utils/collections/reports';
+import {translateLocal} from '../utils/TestHelper';
 
 const basicTripData: TripData = {
     pnrs: [],
@@ -2318,6 +2321,36 @@ describe('TripReservationUtils', () => {
             expect(result.at(1)?.reservation.legId).toBe(1);
         });
 
+        it('should build the flights from the booked legs when the booking is not ticketed yet', () => {
+            // Given a flight waiting for approval, which Spotnana books without tickets
+            const pnr = cloneDeep(airReservationPnrData);
+            for (const traveler of asDefined(pnr.data.airPnr).travelerInfos) {
+                Reflect.deleteProperty(traveler, 'tickets');
+                Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
+            }
+
+            // When the reservations are extracted for a booking that waits for approval
+            const result = getAirReservations(pnr, airReservationTravelers, true);
+
+            // Then each leg still gets its flight, the same as once the booking is ticketed
+            expect(result).toEqual(getAirReservations(airReservationPnrData, airReservationTravelers));
+        });
+
+        it('should not build flights from the legs when the booking without tickets is not waiting for approval', () => {
+            // Given a flight with no tickets that isn't waiting for approval, like one whose payment was declined
+            const pnr = cloneDeep(airReservationPnrData);
+            for (const traveler of asDefined(pnr.data.airPnr).travelerInfos) {
+                Reflect.deleteProperty(traveler, 'tickets');
+                Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
+            }
+
+            // When the reservations are extracted
+            const result = getAirReservations(pnr, airReservationTravelers);
+
+            // Then it gets no flight card, since it will never be ticketed
+            expect(result).toHaveLength(0);
+        });
+
         it('should correctly extract the seat number from the seats array', () => {
             const result = getAirReservations(airReservationPnrData, airReservationTravelers);
 
@@ -2485,6 +2518,38 @@ describe('TripReservationUtils', () => {
             const reportNameValuePairs: ReportNameValuePairs = {};
             const result = getReservationsFromTripReport(report, reportNameValuePairs, []);
             expect(result).toEqual([]);
+        });
+
+        it.each([
+            {case: 'travel approval is on and the flight waits for approval', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, flightCount: 1},
+            {case: 'travel approval is on and the flight was just approved', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, flightCount: 1},
+            {case: 'travel approval is on and the flight was rejected', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.REJECTED, flightCount: 1},
+            {case: 'travel approval is on and the flight never went through approval', isTravelApprovalEnabled: true, status: undefined, flightCount: 0},
+            {case: 'travel approval is off', isTravelApprovalEnabled: false, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, flightCount: 0},
+        ])('should list a flight without tickets when $case', ({isTravelApprovalEnabled, status, flightCount}) => {
+            // Given a direct flight that has no tickets yet
+            const flightPnr = cloneDeep(airPnrDirect);
+            for (const traveler of asDefined(flightPnr.data.airPnr).travelerInfos) {
+                Reflect.deleteProperty(traveler, 'tickets');
+                Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
+            }
+            const report = createRandomReport(1, undefined);
+            const reportNameValuePairs: ReportNameValuePairs = {
+                tripData: {
+                    tripID: 'trip123',
+                    payload: {...basicTripData, pnrs: [flightPnr]},
+                    bookingApprovalState: status
+                        ? {[flightPnr.pnrId]: {status, approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.SOFT, approvalID: 'approval', approverAccountIDs: [1]}}
+                        : undefined,
+                },
+            };
+
+            // When the trip's reservations are read
+            const result = getReservationsFromTripReport(report, reportNameValuePairs, [], isTravelApprovalEnabled);
+
+            // Then with the beta on, a flight that went through approval is built from its legs, so its card stays while the decision is pending and until it's ticketed,
+            // while a flight with no approval, like one whose payment was declined, stays hidden
+            expect(result).toHaveLength(flightCount);
         });
 
         it('should return reservations from tripPayload', () => {
@@ -2841,6 +2906,29 @@ describe('TripReservationUtils', () => {
 
             // Then the last known flight remains available without changing its details
             expect(result).toEqual(getReservationsFromTripReport(report, {tripData: {tripID: 'trip123', payload: {...basicTripData, pnrs: [airPnrDirect]}}}));
+        });
+    });
+
+    describe('getBookingDescription', () => {
+        beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+
+        const toReservationData = (reservations: ReturnType<typeof getAirReservations>): ReservationData[] =>
+            reservations.map(({reservation, reservationIndex}, sequenceIndex) => ({reservation, transactionID: '0', reportID: undefined, reservationIndex, sequenceIndex}));
+
+        it('labels a flight that flies back to where it started as a round trip, counting the booking once', () => {
+            // Given a booking flying DEN → SFO and back
+            const reservations = toReservationData(getAirReservations(airReservationPnrData, airReservationTravelers));
+
+            // When the card describes it, Then it's one round trip rather than two trips
+            expect(getBookingDescription(translateLocal, reservations)).toBe('Round trip');
+        });
+
+        it('labels a single-leg flight as one way', () => {
+            // Given a booking with only the outbound leg
+            const reservations = toReservationData(getAirReservations(airReservationPnrData, airReservationTravelers)).filter(({reservation}) => reservation.legId === 0);
+
+            // When the card describes it, Then it's one way
+            expect(getBookingDescription(translateLocal, reservations)).toBe('One way');
         });
     });
 

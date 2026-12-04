@@ -5713,8 +5713,13 @@ const translations = {
             deadline: {
                 softApproval: (time: string) => `Auto-approves in ${time}. Free cancellation until then.`,
                 hardApproval: (time: string) => `Auto-cancels in ${time} if not approved.`,
+                passed: 'The approval deadline has passed.',
             },
             genericError: "Couldn't update this booking. Please try again.",
+            noLongerNeedsApproval: 'This booking no longer needs your approval.',
+            approveAll: 'Approve all',
+            rejectBookingTitle: 'Reject booking',
+            rejectBookingDescription: 'Explain why you will not approve this booking. This is optional.',
         },
         termsAndConditions: {
             header: 'Before we continue...',
@@ -5793,6 +5798,11 @@ const translations = {
             other: `${count} bookings`,
         }),
         tripSummary: 'Trip summary',
+        flightBooking: {
+            roundTrip: 'Round trip',
+            oneWay: 'One way',
+            multiCity: 'Multi-city',
+        },
         departs: 'Departs',
         errorMessage: 'Something went wrong. Please try again later.',
         phoneError: (phoneErrorMethodsRoute: string) => `<rbr>Please <a href="${phoneErrorMethodsRoute}">add a work email as your primary login</a> to book travel.</rbr>`,

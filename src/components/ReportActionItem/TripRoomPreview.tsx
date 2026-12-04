@@ -220,7 +220,9 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
     // With travel approval, the preview lists bookings (the unit approvers decide on) instead of flight legs
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
     const reservationsData: ReservationData[] = isTravelApprovalEnabled ? [] : getReservationsFromTripReport(chatReport, reportNameValuePairs, tripTransactions);
-    const bookingsData: ReservationPNRData[] = isTravelApprovalEnabled ? getPNRReservationDataFromTripReport(chatReport, reportNameValuePairs, tripTransactions) : [];
+    const bookingsData: ReservationPNRData[] = isTravelApprovalEnabled
+        ? getPNRReservationDataFromTripReport(chatReport, reportNameValuePairs, tripTransactions, isTravelApprovalEnabled)
+        : [];
     const shouldShowReview = isTravelApprovalEnabled && canApproveAnyBooking(reportNameValuePairs?.tripData, currentUserAccountID);
     const dateInfo =
         reportNameValuePairs?.tripData?.startDate && reportNameValuePairs?.tripData?.endDate

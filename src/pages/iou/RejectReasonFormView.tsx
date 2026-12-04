@@ -29,10 +29,17 @@ type RejectReasonFormViewProps = {
 
     /** Whether the form can be submitted while offline (defaults to true) */
     enabledWhenOffline?: boolean;
+
+    /** The page title and submit button text, when rejecting something other than an expense */
+    title?: string;
+
+    /** The text above the reason, when rejecting something other than an expense */
+    description?: string;
 };
 
-function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = true}: RejectReasonFormViewProps) {
+function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = true, title, description}: RejectReasonFormViewProps) {
     const {translate} = useLocalize();
+    const pageTitle = title ?? translate('iou.reject.reasonPageTitle');
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
 
@@ -43,12 +50,12 @@ function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = 
             testID="RejectReasonFormView"
         >
             <HeaderWithBackButton
-                title={translate('iou.reject.reasonPageTitle')}
+                title={pageTitle}
                 onBackButtonPress={() => Navigation.goBack(backTo)}
             />
             <FormProvider
                 formID="moneyRejectReasonForm"
-                submitButtonText={translate('iou.reject.reasonPageTitle')}
+                submitButtonText={pageTitle}
                 style={[styles.flexGrow1, styles.ph5]}
                 onSubmit={onSubmit}
                 validate={validate}
@@ -57,7 +64,7 @@ function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = 
                 buttonVariant={CONST.BUTTON_VARIANT.DANGER}
             >
                 <View style={styles.mb6}>
-                    <Text>{translate('iou.reject.reasonPageDescription')}</Text>
+                    <Text>{description ?? translate('iou.reject.reasonPageDescription')}</Text>
                 </View>
                 <View>
                     <InputWrapper
