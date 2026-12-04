@@ -230,15 +230,13 @@ function buildStackedSeries({
         .map(({row}) => row);
 
     const buildStackSeries = (stackIndex: number, stackLabel?: string) =>
-        stages.map(
-            (stage): ChartSeries => ({
-                key: getStackSeriesKey(stackIndex, stage.key),
-                label: stage.label,
-                color: stackIndex === STACK_INDEX.PRIMARY ? stage.color : stage.comparisonColor,
-                stackIndex,
-                stackLabel,
-            }),
-        );
+        stages.map((stage): ChartSeries => ({
+            key: getStackSeriesKey(stackIndex, stage.key),
+            label: stage.label,
+            color: stackIndex === STACK_INDEX.PRIMARY ? stage.color : stage.comparisonColor,
+            stackIndex,
+            stackLabel,
+        }));
     const [firstSeries, ...otherPrimarySeries] = buildStackSeries(STACK_INDEX.PRIMARY);
     const comparisonSeries = periods ? buildStackSeries(STACK_INDEX.COMPARISON, translate('insightsPage.compare.previousPeriod')) : [];
     const averageSeries: ChartSeries[] =
