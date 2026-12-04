@@ -115,7 +115,7 @@ function ComposerProvider({children, reportID}: ComposerProviderProps) {
 
     const isDraftCommentEmpty = !text || !!text.match(CONST.REGEX.EMPTY_COMMENT);
     const isSubmittingDraftCommentDisabled = isBlockedFromConcierge || isExceedingMaxLength || isDraftCommentEmpty;
-    const isSendDisabled = !isEditingInComposer && isSubmittingDraftCommentDisabled;
+    const isSendDisabled = isEditingInComposer ? !editingReportAction : isSubmittingDraftCommentDisabled;
 
     const {isFocused, onBlur, onFocus, onAddActionPressed, onItemSelected, onTriggerAttachmentPicker, isNextModalWillOpenRef} = useComposerFocus({
         composerRef,
