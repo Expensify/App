@@ -121,6 +121,7 @@ import {convertToDisplayStringEnLocale} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getEnvironmentURL} from './Environment/Environment';
 import {getMicroSecondOnyxErrorWithTranslationKey, isReceiptError} from './ErrorUtils';
+import {isSharedProductHost} from './ExperienceCookie';
 import getAttachmentDetails from './fileDownload/getAttachmentDetails';
 import getBankAccountLastFourDigits from './getBankAccountLastFourDigits';
 import getBase62ReportID from './getBase62ReportID';
@@ -200,6 +201,7 @@ import {
     getCrossBorderReimbursedMessage,
     getElsewherePaymentReportActionMessage,
     getIOUActionForTransactionID,
+    getIOUActionsByTransactionID,
     getIOUReportIDFromReportActionPreview,
     getLastVisibleAction,
     getLastVisibleAction as getLastVisibleActionReportActionsUtils,
@@ -304,6 +306,7 @@ import {
     getAmount as getTransactionAmount,
     getCreated as getTransactionCreated,
     getTransactionID,
+    getTransactionsByID,
     getWaypoints,
     hasAnyTransactionWithoutRTERViolation,
     hasMissingSmartscanFields as hasMissingSmartscanFieldsTransactionUtils,
@@ -341,6 +344,7 @@ import {
     isUnreportedTransactionOwnedByCurrentUser,
 } from './TransactionUtils';
 import hasCreateFailed from './TransactionUtils/hasCreateFailed';
+import {getPathFromURL, isURLOnOrigin} from './Url';
 import addTrailingForwardSlash from './UrlUtils';
 import {getDefaultAvatarURL} from './UserAvatarUtils';
 import {generateAccountID} from './UserUtils';
@@ -2992,6 +2996,17 @@ function isThreadMemberProtectedByParentReport(parentReport: OnyxInputOrEntry<Re
 }
 
 /**
+ * Checks if a member of a trip room is its traveler. Trip rooms have no owner, so the traveler is the owner of the
+ * workspace chat the trip room sits in. Removing them from the trip room doesn't stick.
+ */
+function isTripRoomTraveler(report: OnyxEntry<Report>, parentReport: OnyxInputOrEntry<Report>, accountID: number | undefined): boolean {
+    if (!isTripRoom(report) || !isPolicyExpenseChat(parentReport) || accountID === undefined) {
+        return false;
+    }
+    return accountID === parentReport?.ownerAccountID;
+}
+
+/**
  * Checks if a report aligns its action list to the top (transaction threads, money request / invoice reports).
  */
 function shouldReportAlignToTop(report: OnyxEntry<Report>, parentReportAction: OnyxEntry<ReportAction>): boolean {
@@ -4025,23 +4040,38 @@ function canDeleteCardTransaction(transaction: OnyxEntry<Transaction>, policy: O
     return isTransactionOwner(transaction, cardList) && transaction?.comment?.liabilityType === CONST.TRANSACTION.LIABILITY_TYPE.ALLOW;
 }
 
+type CanDeleteMoneyRequestReportParams = {
+    report: OnyxEntry<Report>;
+    reportTransactions: Transaction[];
+    reportActions: ReportAction[];
+    currentUserAccountID: number;
+    rules: OnyxCollection<Rule>;
+    reportOwnerLogin: string | undefined;
+    reportManagerLogin: string | undefined;
+    policy: OnyxEntry<Policy>;
+    cardList: OnyxEntry<CardList>;
+    isReportLevelDelete?: boolean;
+    isReportArchived?: boolean;
+};
+
 /**
  * Both the report-level and the transaction-level delete flows pass the money request report here, so they are
  * indistinguishable from the arguments alone. `isReportLevelDelete` tells them apart, and defaults to the
  * restrictive case so a caller that omits it never widens who can delete.
  */
-function canDeleteMoneyRequestReport(
-    report: OnyxEntry<Report>,
-    reportTransactions: Transaction[],
-    reportActions: ReportAction[],
-    currentUserAccountID: number,
-    rules: OnyxCollection<Rule>,
-    reportOwnerLogin: string | undefined,
-    policy: OnyxEntry<Policy>,
-    cardList: OnyxEntry<CardList>,
+function canDeleteMoneyRequestReport({
+    report,
+    reportTransactions,
+    reportActions,
+    currentUserAccountID,
+    rules,
+    reportOwnerLogin,
+    reportManagerLogin,
+    policy,
+    cardList,
     isReportLevelDelete = false,
     isReportArchived = false,
-): boolean {
+}: CanDeleteMoneyRequestReportParams): boolean {
     if (isReportArchived) {
         return false;
     }
@@ -4101,7 +4131,7 @@ function canDeleteMoneyRequestReport(
     }
 
     if (isExpenseReport(report)) {
-        if (!isOpenReport(report) && !(isProcessingReport(report) && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, undefined, reportActions))) {
+        if (!isOpenReport(report) && !(isProcessingReport(report) && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin, reportActions))) {
             return false;
         }
 
@@ -4164,18 +4194,19 @@ function canDeleteReportAction(
     }
 
     if (report && isReportPreviewAction(reportAction)) {
-        return canDeleteMoneyRequestReport(
+        return canDeleteMoneyRequestReport({
             report,
-            Object.values(transactions ?? {}).filter((t): t is Transaction => !!t),
-            Object.values(childReportActions ?? {}).filter((action): action is ReportAction => !!action),
+            reportTransactions: Object.values(transactions ?? {}).filter((t): t is Transaction => !!t),
+            reportActions: Object.values(childReportActions ?? {}).filter((action): action is ReportAction => !!action),
             currentUserAccountID,
             rules,
-            getLoginByAccountID(report.ownerAccountID, personalDetails),
+            reportOwnerLogin: getLoginByAccountID(report.ownerAccountID, personalDetails),
+            reportManagerLogin: getLoginByAccountID(report.managerID, personalDetails),
             policy,
             cardList,
-            true,
+            isReportLevelDelete: true,
             isReportArchived,
-        );
+        });
     }
 
     if (
@@ -5938,12 +5969,13 @@ function isHoldCreator(transaction: OnyxEntry<Transaction>, reportID: string | u
  * all-held report in that user's to-do queue, since only the person who placed a hold can remove it.
  */
 function didCurrentUserPlaceHoldOnReportExpense(reportActions: OnyxEntry<ReportActions>, reportTransactions: Transaction[], currentUserAccountID?: number): boolean {
+    const reportTransactionsByID = getTransactionsByID(reportTransactions);
     return Object.values(reportActions ?? {}).some((action) => {
         if (!isMoneyRequestAction(action)) {
             return false;
         }
         const transactionID = getOriginalMessage(action)?.IOUTransactionID;
-        const transaction = reportTransactions.find((reportTransaction) => reportTransaction.transactionID === transactionID);
+        const transaction = transactionID ? reportTransactionsByID.get(transactionID) : undefined;
         return !!transaction && isOnHoldTransactionUtils(transaction) && isHoldCreator(transaction, action.childReportID, currentUserAccountID);
     });
 }
@@ -6539,15 +6571,23 @@ function canEditMultipleTransactions(
         return false;
     }
 
+    // Selected expenses often share a report, so merge and index each report's actions once instead of scanning them per expense.
+    const actionsByReportID = new Map<string | undefined, {actionsForReport: ReportActions; iouActionsByTransactionID: Map<string, ReportAction>}>();
     for (const transaction of selectedTransactions) {
         const isUnreportedExpense = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
         if (isUnreportedExpense) {
             continue;
         }
 
-        const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction.reportID}` as const;
-        const actionsForReport = {...(searchSnapshotData?.[reportActionsKey] ?? {}), ...(reportActions?.[reportActionsKey] ?? {})};
-        const reportAction = getIOUActionForTransactionID(Object.values(actionsForReport), transaction.transactionID);
+        let cachedActions = actionsByReportID.get(transaction.reportID);
+        if (!cachedActions) {
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction.reportID}` as const;
+            const mergedActions: ReportActions = {...(searchSnapshotData?.[reportActionsKey] ?? {}), ...(reportActions?.[reportActionsKey] ?? {})};
+            cachedActions = {actionsForReport: mergedActions, iouActionsByTransactionID: getIOUActionsByTransactionID(Object.values(mergedActions))};
+            actionsByReportID.set(transaction.reportID, cachedActions);
+        }
+        const {actionsForReport, iouActionsByTransactionID} = cachedActions;
+        const reportAction = iouActionsByTransactionID.get(transaction.transactionID);
         const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}` as const;
         const report = reports?.[reportKey] ?? (searchSnapshotData?.[reportKey] as OnyxEntry<Report>);
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
@@ -6967,6 +7007,7 @@ function canModifyHoldStatus(
     isAdmin: boolean,
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
+    reportManagerLogin: string | undefined,
 ): boolean {
     if (!isMoneyRequestReport(report) || isTrackExpenseReport(report)) {
         return false;
@@ -6984,7 +7025,7 @@ function canModifyHoldStatus(
     }
 
     if (isActionOwner && !isAdmin) {
-        return isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin);
+        return isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin);
     }
 
     return (isAdmin || isManager) && isProcessingReport(report);
@@ -6999,6 +7040,7 @@ function canHoldUnholdReportAction(
     currentUserAccountID: number | undefined,
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
+    reportManagerLogin: string | undefined,
 ): {canHoldRequest: boolean; canUnholdRequest: boolean} {
     // Some reported expenses have no IOU action. HoldRequest creates the missing action and transaction thread, so they can still be held.
     // Unlike canEditFieldOfMoneyRequest, this check never looks up the expense's report and judges everything on the report passed in.
@@ -7021,7 +7063,7 @@ function canHoldUnholdReportAction(
     const isOnHold = isOnHoldTransactionUtils(transaction);
     const isClosed = isClosedReport(report);
 
-    const canModifyStatus = canModifyHoldStatus(report, reportAction, currentUserAccountID, isAdmin, rules, reportOwnerLogin);
+    const canModifyStatus = canModifyHoldStatus(report, reportAction, currentUserAccountID, isAdmin, rules, reportOwnerLogin, reportManagerLogin);
     const canModifyUnholdStatus = !isTrackExpenseMoneyReport && (isAdmin || (isActionOwner && isHoldActionCreator) || isApprover);
 
     const canHoldOrUnholdRequest = !isRequestSettled && !isApproved && !isClosed && !isDeletedParentAction(reportAction);
@@ -7722,7 +7764,12 @@ function getModifiedExpenseOriginalMessage(
 /**
  * Get the payee name given a report.
  */
-function getPayeeName(report: OnyxEntry<Report>, translate: LocalizedTranslate, currentUserAccountID: number | undefined): string | undefined {
+function getPayeeName(
+    report: OnyxEntry<Report>,
+    translate: LocalizedTranslate,
+    currentUserAccountID: number | undefined,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+): string | undefined {
     if (isEmptyObject(report)) {
         return undefined;
     }
@@ -7737,7 +7784,7 @@ function getPayeeName(report: OnyxEntry<Report>, translate: LocalizedTranslate, 
     return getDisplayNameForParticipant({
         accountID: participantsWithoutCurrentUser.at(0),
         shouldUseShortForm: true,
-        formatPhoneNumber: formatPhoneNumberPhoneUtils,
+        formatPhoneNumber,
         hiddenTranslation: translate('common.hidden'),
     });
 }
@@ -7899,7 +7946,7 @@ function getParentNavigationSubtitle({
             getDisplayNameForParticipant({
                 accountID: ownerAccountID,
                 shouldRemoveDomain: true,
-                formatPhoneNumber: formatPhoneNumberPhoneUtils,
+                formatPhoneNumber,
                 hiddenTranslation: translate('common.hidden'),
             }) || login;
 
@@ -12281,6 +12328,65 @@ function getPolicyExpenseChat(ownerAccountID: number | undefined, policyID: stri
 }
 
 /**
+ * Indexes the chats getChatByParticipants can return by their participants key (see getParticipantsChatKey), for callers that look up
+ * many participant lists against the same reports. The first report in collection order wins a key, like getChatByParticipants.
+ */
+function getChatsByParticipantsKey(reports: OnyxCollection<Report> = deprecatedAllReports, shouldIncludeGroupChats = false): Map<string, Report> {
+    const chatsByParticipantsKey = new Map<string, Report>();
+    for (const report of Object.values(reports ?? {})) {
+        if (!report) {
+            continue;
+        }
+        if (!shouldIncludeGroupChats && !isOneOnOneChat(report) && !isSystemChat(report)) {
+            continue;
+        }
+        if (shouldIncludeGroupChats && !isGroupChat(report)) {
+            continue;
+        }
+        const participantsKey = getParticipantsChatKey(Object.keys(report.participants ?? {}).map(Number));
+        if (!chatsByParticipantsKey.has(participantsKey)) {
+            chatsByParticipantsKey.set(participantsKey, report);
+        }
+    }
+    return chatsByParticipantsKey;
+}
+
+/**
+ * Indexes the policy expense chats of a policy by their owner, for callers that look up many owners against the same reports.
+ * Each entry is what getPolicyExpenseChat returns for that owner: the first matching report in collection order.
+ */
+function getPolicyExpenseChatsByOwnerAccountID(policyID: string | undefined, reports: OnyxCollection<Report> = deprecatedAllReports): Map<number, Report> {
+    const chatsByOwnerAccountID = new Map<number, Report>();
+    if (!policyID) {
+        return chatsByOwnerAccountID;
+    }
+    for (const report of Object.values(reports ?? {})) {
+        if (!report?.ownerAccountID || report.policyID !== policyID || !isPolicyExpenseChat(report) || isThread(report)) {
+            continue;
+        }
+        if (!chatsByOwnerAccountID.has(report.ownerAccountID)) {
+            chatsByOwnerAccountID.set(report.ownerAccountID, report);
+        }
+    }
+    return chatsByOwnerAccountID;
+}
+
+/**
+ * Account IDs of the members who approve at least one of the policy's reports that are waiting for their approval.
+ * Each ID gives the same answer as isApproverOfOutstandingPolicyReports, for callers that check many members.
+ */
+function getApproverAccountIDsOfOutstandingPolicyReports(outstandingReportsForPolicy: OnyxCollection<Report>, privateIsArchivedMap: Readonly<Record<string, boolean>>): Set<number> {
+    const approverAccountIDs = new Set<number>();
+    for (const report of Object.values(outstandingReportsForPolicy ?? {})) {
+        if (!report?.managerID || !isProcessingReport(report) || privateIsArchivedMap[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]) {
+            continue;
+        }
+        approverAccountIDs.add(report.managerID);
+    }
+    return approverAccountIDs;
+}
+
+/**
  * Returns the chat an expense created from the given report should go to. For IOU and expense reports that is their linked chat,
  * for any other report it is the report itself.
  * An expense report received from another session can arrive without chatReportID, so we recover its workspace chat from its own policy and owner.
@@ -12395,6 +12501,12 @@ function getCommentLength(textComment: string, parsingDetails?: ParsingDetails):
 function getRouteFromLink(url: string | null): string {
     if (!url) {
         return '';
+    }
+
+    // The app on the shared product host also reads the route from links to its own origin.
+    // The parsed origin is compared because other hosts can start with the same characters.
+    if (isSharedProductHost() && isURLOnOrigin(url, window.location.origin)) {
+        return getPathFromURL(url);
     }
 
     // Get the reportID from URL
@@ -12960,8 +13072,9 @@ function canCreateRequest(
 }
 
 function getWorkspaceChats(policyID: string | undefined, accountIDs: number[], reports: OnyxCollection<Report> = deprecatedAllReports): Array<OnyxEntry<Report>> {
+    const accountIDsSet = new Set(accountIDs);
     return Object.values(reports ?? {}).filter(
-        (report) => isPolicyExpenseChat(report) && !!policyID && report?.policyID === policyID && report?.ownerAccountID && accountIDs.includes(report?.ownerAccountID),
+        (report) => isPolicyExpenseChat(report) && !!policyID && report?.policyID === policyID && report?.ownerAccountID && accountIDsSet.has(report?.ownerAccountID),
     );
 }
 
@@ -13769,15 +13882,13 @@ function isAllowedToApproveExpenseReport(report: OnyxEntry<Report>, approverAcco
 function canReassignAsApprover({
     report,
     currentUserAccountID,
-    isLoadingSecurityGroup,
     areStrictPolicyRulesEnabled,
 }: {
     report: OnyxEntry<Report>;
     currentUserAccountID: number;
-    isLoadingSecurityGroup: boolean;
     areStrictPolicyRulesEnabled: boolean;
 }): boolean {
-    return !isLoadingSecurityGroup && report?.managerID === currentUserAccountID && !areStrictPolicyRulesEnabled;
+    return report?.managerID === currentUserAccountID && !areStrictPolicyRulesEnabled;
 }
 
 /**
@@ -14009,6 +14120,11 @@ function canJoinChat(
     }
 
     if (isReportArchived) {
+        return false;
+    }
+
+    // Workspace admins are hidden members of trip rooms like they are of workspace chats, and post without joining
+    if (isTripRoom(report) && (isPolicyAdminPolicyUtils(policy) || isPolicyOwner(policy, deprecatedCurrentUserAccountID))) {
         return false;
     }
 
@@ -15232,6 +15348,7 @@ const INTEGRATION_ICON_NAMES = [
     'ZohoBooksSquare',
     'BusinessCentralSquare',
     'OdooSquare',
+    'CountSquare',
     'GustoSquare',
     'IntuitSquare',
 ] as const;
@@ -15282,6 +15399,9 @@ function getIntegrationIcon(
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
         return expensifyIcons?.OdooSquare;
+    }
+    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+        return expensifyIcons?.CountSquare;
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.GUSTO) {
         return expensifyIcons?.GustoSquare;
@@ -16693,6 +16813,9 @@ export {
     getParticipantIcon,
     getParticipantsAccountIDsForDisplay,
     getParticipantsChatKey,
+    getChatsByParticipantsKey,
+    getPolicyExpenseChatsByOwnerAccountID,
+    getApproverAccountIDsOfOutstandingPolicyReports,
     getParticipantsList,
     getPendingChatMembers,
     getPendingDeleteMemberAccountIDs,
@@ -16842,6 +16965,7 @@ export {
     isTaskReport,
     isThread,
     isThreadMemberProtectedByParentReport,
+    isTripRoomTraveler,
     isTrackExpenseReport,
     isUnread,
     isUnreadWithMention,
@@ -17017,6 +17141,7 @@ export {
 };
 
 export type {
+    CanDeleteMoneyRequestReportParams,
     RuleDependent,
     SortableColumnName,
     Ancestor,

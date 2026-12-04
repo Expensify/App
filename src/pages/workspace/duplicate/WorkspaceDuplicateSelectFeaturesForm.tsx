@@ -1,7 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import Checkbox from '@components/Checkbox';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import PolicyCopyTravelTerms from '@components/PolicyCopyTravelTerms';
 import {PressableWithFeedback} from '@components/Pressable';
@@ -148,7 +148,7 @@ function WorkspaceDuplicateSelectFeaturesForm({policyID}: WorkspaceDuplicateForm
     };
 
     const header = (
-        <HeaderWithBackButton
+        <HeaderWithBackButtonAndTitle
             onBackButtonPress={policyID ? () => Navigation.goBack(ROUTES.WORKSPACE_DUPLICATE.getRoute(policyID)) : undefined}
             title={translate('workspace.common.duplicateWorkspace')}
         />
