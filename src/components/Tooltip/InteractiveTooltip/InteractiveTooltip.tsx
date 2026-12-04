@@ -6,6 +6,8 @@ import Hoverable from '@components/Hoverable';
 import {getTooltipCoordinates} from '@components/Tooltip/EducationalTooltip/measureTooltipCoordinate';
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
+import usePrevious from '@hooks/usePrevious';
+import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import variables from '@styles/variables';
 
@@ -26,6 +28,10 @@ import InteractiveTooltipPortal from './InteractiveTooltipPortal';
 const TOOLTIP_INTERACTION_CLOSE_DELAY_MS = 150;
 const DEFAULT_TOOLTIP_MAX_WIDTH = variables.sideBarWidth - 2 * variables.uploadViewMargin;
 const INITIAL_BOUNDS: LayoutRectangle = {x: 0, y: 0, width: 0, height: 0};
+
+function areBoundsEqual(a: LayoutRectangle, b: LayoutRectangle): boolean {
+    return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
 
 type InteractiveTooltipRootProps = {
     children: ReactNode;
@@ -70,7 +76,12 @@ function InteractiveTooltipRoot({
     const [isVisible, setIsVisible] = useState(false);
     const [isPinned, setIsPinned] = useState(false);
     const [anchorBounds, setAnchorBounds] = useState<LayoutRectangle>(INITIAL_BOUNDS);
+    const {windowWidth, windowHeight} = useWindowDimensions();
+    const prevWindowWidth = usePrevious(windowWidth);
+    const prevWindowHeight = usePrevious(windowHeight);
     const triggerElementRef = useRef<ComponentRef<typeof RNView> | null>(null);
+    const isVisibleRef = useRef(false);
+    const measurementRequestIdRef = useRef(0);
     const isPinnedRef = useRef(false);
     const isHoveringTriggerRef = useRef(false);
     const isHoveringTooltipRef = useRef(false);
@@ -90,6 +101,8 @@ function InteractiveTooltipRoot({
 
     const closeTooltip = () => {
         clearCloseTimer();
+        measurementRequestIdRef.current += 1;
+        isVisibleRef.current = false;
         isPinnedRef.current = false;
         isHoveringTriggerRef.current = false;
         isHoveringTooltipRef.current = false;
@@ -104,16 +117,46 @@ function InteractiveTooltipRoot({
         shouldBubble: false,
     });
 
+    const updateAnchorBounds = (bounds: LayoutRectangle) => {
+        setAnchorBounds((prev) => (areBoundsEqual(prev, bounds) ? prev : bounds));
+    };
+
     const measureAndShow = () => {
         const triggerElement = triggerElementRef.current;
         if (!triggerElement) {
             return;
         }
+        const requestId = ++measurementRequestIdRef.current;
         getTooltipCoordinates(triggerElement, (bounds) => {
-            setAnchorBounds(bounds);
+            if (requestId !== measurementRequestIdRef.current) {
+                return;
+            }
+            isVisibleRef.current = true;
+            updateAnchorBounds(bounds);
             setIsVisible(true);
         });
     };
+
+    const remeasureTrigger = () => {
+        const triggerElement = triggerElementRef.current;
+        if (!isVisibleRef.current || !triggerElement) {
+            return;
+        }
+        const requestId = ++measurementRequestIdRef.current;
+        getTooltipCoordinates(triggerElement, (bounds) => {
+            if (requestId !== measurementRequestIdRef.current || !isVisibleRef.current) {
+                return;
+            }
+            updateAnchorBounds(bounds);
+        });
+    };
+
+    useEffect(() => {
+        if (!isVisible || (windowWidth === prevWindowWidth && windowHeight === prevWindowHeight)) {
+            return;
+        }
+        remeasureTrigger();
+    }, [isVisible, windowWidth, windowHeight, prevWindowWidth, prevWindowHeight, remeasureTrigger]);
 
     const scheduleCloseIfInactive = () => {
         clearCloseTimer();
@@ -122,6 +165,8 @@ function InteractiveTooltipRoot({
             if (isHoveringTriggerRef.current || isHoveringTooltipRef.current || isFocusWithinTriggerRef.current || isFocusWithinTooltipRef.current || isPinnedRef.current) {
                 return;
             }
+            measurementRequestIdRef.current += 1;
+            isVisibleRef.current = false;
             setIsVisible(false);
         }, TOOLTIP_INTERACTION_CLOSE_DELAY_MS);
     };
@@ -194,6 +239,7 @@ function InteractiveTooltipRoot({
     const actionsValue = {
         onTooltipElementChange,
         registerTrigger,
+        remeasureTrigger,
         openTooltip,
         closeTooltip,
         enterTriggerHover,
@@ -214,7 +260,7 @@ function InteractiveTooltipRoot({
 }
 
 function InteractiveTooltipTrigger({children}: InteractiveTooltipTriggerProps) {
-    const {registerTrigger, enterTriggerHover, leaveTriggerHover, enterTriggerFocus, leaveTriggerFocus} = useInteractiveTooltipActions();
+    const {registerTrigger, remeasureTrigger, enterTriggerHover, leaveTriggerHover, enterTriggerFocus, leaveTriggerFocus} = useInteractiveTooltipActions();
 
     return (
         <Hoverable
@@ -225,6 +271,7 @@ function InteractiveTooltipTrigger({children}: InteractiveTooltipTriggerProps) {
             <View
                 ref={registerTrigger}
                 collapsable={false}
+                onLayout={remeasureTrigger}
                 onFocus={enterTriggerFocus}
                 onBlur={leaveTriggerFocus}
             >
