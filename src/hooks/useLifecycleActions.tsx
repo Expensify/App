@@ -75,7 +75,7 @@ type UseLifecycleActionsParams = {
 type UseLifecycleActionsResult = {
     actions: Record<string, SecondaryActionEntry>;
     confirmApproval: (skipAnimation?: boolean) => void;
-    handleSubmitReport: (skipAnimation?: boolean) => void | Promise<void>;
+    handleSubmitReport: (skipAnimation?: boolean) => Promise<void>;
     shouldBlockSubmit: boolean;
     isBlockSubmitDueToPreventSelfApproval: boolean;
     /** Approve submenu options (partial/full) for selection-mode dropdowns when the report has held expenses; undefined otherwise */

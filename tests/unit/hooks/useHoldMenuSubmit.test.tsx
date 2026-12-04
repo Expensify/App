@@ -13,7 +13,7 @@ import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, Rule, Transaction} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -59,6 +59,14 @@ const STORED_USER_BILLING_GRACE_PERIOD_END = {value: 1700000001};
 const STORED_INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL};
 const STORED_CONCIERGE_REPORT_ID = 'concierge1';
 const STORED_CONCIERGE_CHAT = {reportID: STORED_CONCIERGE_REPORT_ID, reportName: 'Concierge'};
+const STORED_RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}storedRule` as const;
+const STORED_RULE: Rule = {
+    scope: CONST.RULES.SCOPE.POLICY,
+    scopeID: 'policy1',
+    triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: ['submitter@test.com']},
+    actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'approver@test.com'}]]),
+};
 
 function Wrapper({children}: {children: React.ReactNode}) {
     return <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>{children}</ComposeProviders>;
@@ -117,8 +125,8 @@ describe('useHoldMenuSubmit', () => {
         expect(onConfirm).toHaveBeenCalledWith(full);
     });
 
-    it('passes the stored bank accounts, billing data, onboarding state, intent and Concierge chat to the payment', async () => {
-        // Given a report marked as paid elsewhere, and stored bank accounts, billing data, onboarding state, intent and Concierge chat with non-default values, which the payment's optimistic data is built from
+    it('passes the stored bank accounts, billing data, rules, onboarding state, intent and Concierge chat to the payment', async () => {
+        // Given a report marked as paid elsewhere, and stored bank accounts, billing data, rules, onboarding state, intent and Concierge chat with non-default values, which the payment's optimistic data is built from
         await act(async () => {
             await Onyx.multiSet({
                 [ONYXKEYS.BANK_ACCOUNT_LIST]: STORED_BANK_ACCOUNT_LIST,
@@ -126,6 +134,7 @@ describe('useHoldMenuSubmit', () => {
                 [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: STORED_AMOUNT_OWED,
                 [STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END,
                 [ONYXKEYS.NVP_INTRO_SELECTED]: STORED_INTRO_SELECTED,
+                [STORED_RULE_KEY]: STORED_RULE,
                 [ONYXKEYS.NVP_ONBOARDING]: {hasCompletedGuidedSetupFlow: true, selfTourViewed: true},
                 [ONYXKEYS.CONCIERGE_REPORT_ID]: STORED_CONCIERGE_REPORT_ID,
                 [`${ONYXKEYS.COLLECTION.REPORT}${STORED_CONCIERGE_REPORT_ID}` as const]: STORED_CONCIERGE_CHAT,
@@ -149,13 +158,14 @@ describe('useHoldMenuSubmit', () => {
             await result.current.onSubmit(false);
         });
 
-        // Then the stored bank accounts, billing data, onboarding state, intent and Concierge chat still reach the payment
+        // Then the stored bank accounts, billing data, rules, onboarding state, intent and Concierge chat still reach the payment
         expect(payMoneyRequest).toHaveBeenCalledWith(
             expect.objectContaining({
                 bankAccountList: STORED_BANK_ACCOUNT_LIST,
                 ownerBillingGracePeriodEnd: STORED_OWNER_BILLING_GRACE_PERIOD_END,
                 amountOwed: STORED_AMOUNT_OWED,
                 userBillingGracePeriodEnds: {[STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END},
+                rules: {[STORED_RULE_KEY]: STORED_RULE},
                 introSelected: STORED_INTRO_SELECTED,
                 isSelfTourViewed: true,
                 isTrackIntentUser: true,

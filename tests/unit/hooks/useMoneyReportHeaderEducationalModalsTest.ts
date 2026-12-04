@@ -9,13 +9,26 @@ import {setNameValuePair} from '@libs/actions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction} from '@src/types/onyx';
+import type {ReportAction, Rule} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const TEST_REPORT_ID = '1';
+const PARENT_IOU_ACTION: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+    reportActionID: 'parent-action-1',
+    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+    created: '2024-01-01 00:00:00',
+};
+const STORED_RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}storedRule` as const;
+const STORED_RULE: Rule = {
+    scope: CONST.RULES.SCOPE.POLICY,
+    scopeID: 'policy1',
+    triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: ['submitter@test.com']},
+    actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'approver@test.com'}]]),
+};
 
 jest.mock('@components/MoneyReportTransactionThreadContext', () => ({
     __esModule: true,
@@ -43,18 +56,17 @@ jest.mock('@libs/actions/User', () => ({
 
 jest.mock('@userActions/IOU/RejectMoneyRequest', () => ({dismissRejectUseExplanation: jest.fn()}));
 
-/** Renders the hook for an expense that has a parent IOU action, with a track-intent user stored in Onyx */
+/** Renders the hook for an expense that has a parent IOU action, with a track-intent user and a rule stored in Onyx */
 async function renderForTrackIntentUser() {
     jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
         isSingleExpenseTableView: false,
         iouTransactionID: undefined,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal stub so the hold branch can run
-        requestParentReportAction: {reportActionID: 'parent-action-1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU} as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>,
+        requestParentReportAction: PARENT_IOU_ACTION,
         transactionThreadReportID: undefined,
         transactionThreadReport: undefined,
         reportActions: [],
     });
-    await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL});
+    await Onyx.multiSet({[ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL}, [STORED_RULE_KEY]: STORED_RULE});
     await waitForBatchedUpdates();
     return renderHook(() => useMoneyReportHeaderEducationalModals(TEST_REPORT_ID));
 }
@@ -70,7 +82,7 @@ describe('useMoneyReportHeaderEducationalModals', () => {
         jest.clearAllMocks();
     });
 
-    it('holds the expense with the onboarding intent once the submitter dismisses the hold explanation', async () => {
+    it('holds the expense with the onboarding intent and rules once the submitter dismisses the hold explanation', async () => {
         // Given a track-intent submitter about to see the hold explanation for the first time
         const {result} = await renderForTrackIntentUser();
 
@@ -80,11 +92,11 @@ describe('useMoneyReportHeaderEducationalModals', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the hold is applied, and the stored onboarding intent still reaches the hold action
-        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true}));
+        // Then the hold is applied, and the stored onboarding intent and rules still reach the hold action
+        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
     });
 
-    it('holds the expense with the onboarding intent once the approver dismisses the hold and reject explanation', async () => {
+    it('holds the expense with the onboarding intent and rules once the approver dismisses the hold and reject explanation', async () => {
         // Given a track-intent approver about to see the hold and reject explanation for the first time
         const {result} = await renderForTrackIntentUser();
 
@@ -94,8 +106,8 @@ describe('useMoneyReportHeaderEducationalModals', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the hold is applied, and the stored onboarding intent still reaches the hold action
-        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true}));
+        // Then the hold is applied, and the stored onboarding intent and rules still reach the hold action
+        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
     });
 
     it('keeps the hold explanation dismissed when its request fails while all requests are set to fail', async () => {

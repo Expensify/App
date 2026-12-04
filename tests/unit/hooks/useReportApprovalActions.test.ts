@@ -11,7 +11,7 @@ import {approveMoneyRequest, submitReport} from '@userActions/IOU/ReportWorkflow
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Report, Rule, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -74,6 +74,15 @@ const STORED_AMOUNT_OWED = 1500;
 const STORED_USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}42` as const;
 const STORED_USER_BILLING_GRACE_PERIOD_END = {value: 1700000001};
 const STORED_DELEGATE_EMAIL = 'copilot@test.com';
+const STORED_INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL};
+const STORED_RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}storedRule` as const;
+const STORED_RULE: Rule = {
+    scope: CONST.RULES.SCOPE.POLICY,
+    scopeID: 'policy1',
+    triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: ['submitter@test.com']},
+    actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'approver@test.com'}]]),
+};
 
 beforeAll(() => {
     Onyx.init({keys: ONYXKEYS});
@@ -177,7 +186,7 @@ describe('useLifecycleActions', () => {
 
         // When the user approves or submits the report
         await act(async () => {
-            await result.current[handler]();
+            result.current[handler]();
             await waitForBatchedUpdates();
         });
 
@@ -192,7 +201,7 @@ describe('useLifecycleActions', () => {
     });
 });
 
-describe('useHoldMenuSubmit approval confirmation', () => {
+describe('useHoldMenuSubmit', () => {
     describe.each([false, true])('full=%s', (full) => {
         it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('gates approval and its completion callback on %s', async (action) => {
             // Given a hold menu with an unheld expense warning, so both partial and full approval require confirmation
@@ -248,11 +257,13 @@ describe('useHoldMenuSubmit approval confirmation', () => {
         });
     });
 
-    it('passes the stored delegate email and billing data to the approval', async () => {
-        // Given a report with no warnings, approved by a copilot whose stored account holds the delegate email the approval records, and stored billing data with non-default values, which the approval's billing check uses
+    it('passes the stored delegate email, billing data, intent and rules to the approval', async () => {
+        // Given a report with no warnings, approved by a copilot whose stored account holds the delegate email the approval records, and stored billing data, intent and rules with non-default values
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`, []);
         await Onyx.multiSet({
             [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
+            [ONYXKEYS.NVP_INTRO_SELECTED]: STORED_INTRO_SELECTED,
+            [STORED_RULE_KEY]: STORED_RULE,
             [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: STORED_OWNER_BILLING_GRACE_PERIOD_END,
             [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: STORED_AMOUNT_OWED,
             [STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END,
@@ -265,10 +276,12 @@ describe('useHoldMenuSubmit approval confirmation', () => {
             await result.current.onSubmit(false);
         });
 
-        // Then the stored delegate email and billing data still reach the approval
+        // Then the stored delegate email, billing data, intent and rules still reach the approval
         expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(
             expect.objectContaining({
                 delegateEmail: STORED_DELEGATE_EMAIL,
+                isTrackIntentUser: true,
+                rules: {[STORED_RULE_KEY]: STORED_RULE},
                 ownerBillingGracePeriodEnd: STORED_OWNER_BILLING_GRACE_PERIOD_END,
                 amountOwed: STORED_AMOUNT_OWED,
                 userBillingGracePeriodEnds: {[STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END},
