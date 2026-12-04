@@ -41,6 +41,24 @@ describe('formatBiggestChangePercentage', () => {
         expect(percentage).toBe('-99.9%');
     });
 
+    it('shows -101% when a small refund makes the drop round to -100%', () => {
+        // Given -0.02 of spend against an average of 100, a drop of 100.02%
+        // When the change is formatted
+        const percentage = formatBiggestChangePercentage(-2, 10000, LOCALE);
+
+        // Then it moves past -100%, which means no spend
+        expect(percentage).toBe('-101%');
+    });
+
+    it('shows -100% for a drop that rounds to it from a negative average', () => {
+        // Given -200.02 of spend against an average of -100, where -100% doesn't mean no spend
+        // When the change is formatted
+        const percentage = formatBiggestChangePercentage(-20002, -10000, LOCALE);
+
+        // Then it's rounded as usual
+        expect(percentage).toBe('-100%');
+    });
+
     it('shows a drop below -100% when refunds make the spend negative', () => {
         // Given -10 of spend against an average of 100
         // When the change is formatted
