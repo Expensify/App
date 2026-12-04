@@ -1,6 +1,6 @@
 /**
- * Puts a green Use suggestion button beside the submit button of a rule form when Concierge refused the rule with a
- * suggestion. The submit button turns neutral, so that the suggestion is the suggested action.
+ * Puts a green button beside the submit button of a rule form when Concierge suggests something other than the rule as
+ * written. The submit button turns neutral, so that the suggestion is the suggested action.
  */
 import Button from '@components/Button';
 
@@ -9,6 +9,7 @@ import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -19,22 +20,33 @@ type SuggestionButtonRow = {
     /** Whether the form's submit button has the neutral color */
     isSubmitButtonNeutral: boolean;
 
-    /** The style of the view around the submit button and the Use suggestion button */
+    /** The style of the view around the submit button and the suggestion button */
     containerStyles?: StyleProp<ViewStyle>;
 
     /** The style of the submit button */
     submitButtonStyles?: StyleProp<ViewStyle>;
 
-    /** The Use suggestion button, for the form's footer */
+    /** The suggestion button, for the form's footer */
     footerContent: ReactNode;
 };
 
-function useSuggestionButtonRow(suggestedPrompt: string | undefined, onUseSuggestion: (suggestedPrompt: string) => void): SuggestionButtonRow {
-    const {translate} = useLocalize();
+type SuggestionButton = {
+    text: string;
+
+    /** Whether the button needs a connection */
+    shouldDisableOffline: boolean;
+
+    sentryLabel: SentryLabel;
+
+    onPress: () => void;
+};
+
+/** Returns the row for the suggestion button, or the plain submit button when there is no suggestion */
+function useSuggestionButton(button: SuggestionButton | undefined): SuggestionButtonRow {
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
 
-    if (!suggestedPrompt) {
+    if (!button) {
         return {isSubmitButtonNeutral: false, footerContent: null};
     }
 
@@ -50,16 +62,32 @@ function useSuggestionButtonRow(suggestedPrompt: string | undefined, onUseSugges
             <Button
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 size={CONST.BUTTON_SIZE.LARGE}
-                onPress={() => onUseSuggestion(suggestedPrompt)}
-                // This button sends GenerateRule, which needs a connection
-                isDisabled={isOffline}
+                onPress={button.onPress}
+                isDisabled={button.shouldDisableOffline && isOffline}
                 style={[styles.flexGrow1, styles.flexBasisAuto]}
-                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.DESCRIBE_RULE_TRY_SUGGESTION}
+                sentryLabel={button.sentryLabel}
             >
-                <Button.Text>{translate('workspace.rules.newRule.impossible.useSuggestion')}</Button.Text>
+                <Button.Text>{button.text}</Button.Text>
             </Button>
         ),
     };
 }
 
+/** Returns the row for the Use suggestion button of a refusal that suggests a prompt */
+function useSuggestionButtonRow(suggestedPrompt: string | undefined, onUseSuggestion: (suggestedPrompt: string) => void): SuggestionButtonRow {
+    const {translate} = useLocalize();
+    return useSuggestionButton(
+        suggestedPrompt
+            ? {
+                  text: translate('workspace.rules.newRule.impossible.useSuggestion'),
+                  // This button sends GenerateRule, which needs a connection
+                  shouldDisableOffline: true,
+                  sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.DESCRIBE_RULE_TRY_SUGGESTION,
+                  onPress: () => onUseSuggestion(suggestedPrompt),
+              }
+            : undefined,
+    );
+}
+
 export default useSuggestionButtonRow;
+export {useSuggestionButton};
