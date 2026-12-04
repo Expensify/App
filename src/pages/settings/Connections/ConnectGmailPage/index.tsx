@@ -1,0 +1,81 @@
+/**
+ * Connects a Gmail account for receipt sync on web. Set up now opens Google's sign-in in a popup, and the page shows its success state when the new connection arrives.
+ */
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import ScreenWrapper from '@components/ScreenWrapper';
+
+import useLocalize from '@hooks/useLocalize';
+import usePermissions from '@hooks/usePermissions';
+
+import Navigation from '@libs/Navigation/Navigation';
+
+import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
+
+import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
+
+import React, {useEffect, useRef} from 'react';
+
+import ConnectGmailContent from './ConnectGmailContent';
+import useGmailOAuthSetup from './useGmailOAuthSetup';
+
+const POPUP_WIDTH = 700;
+const POPUP_HEIGHT = 600;
+
+function ConnectGmailPage() {
+    const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
+    const popupRef = useRef<Window | null>(null);
+
+    const {hasNewConnection, isLoading, requestErrors, setUpNow} = useGmailOAuthSetup({
+        // The popup opens empty before the URL request so the browser still counts it as a response to the tap and doesn't block it
+        prepare: () => {
+            const left = (window.screen.width - POPUP_WIDTH) / 2;
+            const top = (window.screen.height - POPUP_HEIGHT) / 2;
+            popupRef.current = window.open('', 'gmailOAuthWindow', `width=${POPUP_WIDTH},height=${POPUP_HEIGHT},left=${left},top=${top},scrollbars=yes,resizable=yes`);
+        },
+        open: (url) => {
+            if (!popupRef.current) {
+                return false;
+            }
+            popupRef.current.location.href = url;
+            return true;
+        },
+        cancel: () => popupRef.current?.close(),
+    });
+
+    useEffect(() => {
+        if (!hasNewConnection) {
+            return;
+        }
+        popupRef.current?.close();
+    }, [hasNewConnection]);
+
+    useEffect(() => () => popupRef.current?.close(), []);
+
+    if (!isBetaEnabled(CONST.BETAS.RECEIPT_SYNC)) {
+        return <NotFoundPage />;
+    }
+
+    const goBack = () => Navigation.goBack(ROUTES.SETTINGS_CONNECTIONS);
+
+    return (
+        <ScreenWrapper testID="ConnectGmailPage">
+            <HeaderWithBackButtonAndTitle
+                title={translate('connectGmailPage.title')}
+                onBackButtonPress={goBack}
+            />
+            <FullPageOfflineBlockingView>
+                <ConnectGmailContent
+                    hasNewConnection={hasNewConnection}
+                    isLoading={isLoading}
+                    requestErrors={requestErrors}
+                    onSetUpNow={setUpNow}
+                />
+            </FullPageOfflineBlockingView>
+        </ScreenWrapper>
+    );
+}
+
+export default ConnectGmailPage;

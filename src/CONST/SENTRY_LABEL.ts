@@ -3577,6 +3577,12 @@ const SENTRY_LABEL = {
     SETTINGS_CONNECTIONS: {
         GMAIL_MENU: 'SettingsConnections-GmailMenu',
         GMAIL_MENU_REMOVE: 'SettingsConnections-GmailMenuRemove',
+        GMAIL_CONNECT: 'SettingsConnections-GmailConnect',
+        ADD_CONNECTION: 'SettingsConnections-AddConnection',
+    },
+    CONNECT_GMAIL: {
+        SET_UP_NOW: 'ConnectGmail-SetUpNow',
+        LETS_GO: 'ConnectGmail-LetsGo',
     },
     SETTINGS_TEACHERS_UNITE: {
         I_KNOW_A_TEACHER: 'SettingsTeachersUnite-IKnowATeacher',
