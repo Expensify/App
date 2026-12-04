@@ -6,6 +6,7 @@ import useFilesValidation from '@hooks/useFilesValidation';
 import {precacheReceiptImage} from '@hooks/useLocalReceiptThumbnail';
 import useOnyx from '@hooks/useOnyx';
 import useOptimisticDraftTransactions from '@hooks/useOptimisticDraftTransactions';
+import usePermissions from '@hooks/usePermissions';
 
 import type {ReceiptCaptureSource} from '@libs/telemetry/ReceiptObservability';
 import {getPickerCaptureSource} from '@libs/telemetry/ReceiptObservability';
@@ -15,6 +16,7 @@ import buildReceiptFiles from '@pages/iou/request/step/IOURequestStepScan/utils/
 import getFileSource from '@pages/iou/request/step/IOURequestStepScan/utils/getFileSource';
 import useScanFileReadabilityCheck from '@pages/iou/request/step/IOURequestStepScan/utils/useScanFileReadabilityCheck';
 
+import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
@@ -68,6 +70,8 @@ function ScanGlobalCreateInner({reportID, transactionID, transaction}: ScanGloba
     const {disableMultiScan} = useMultiScanActions();
     const {setIsLoaderVisible} = useFullScreenLoaderActions();
     const [transactions] = useOptimisticDraftTransactions(transaction);
+    const {isBetaEnabled} = usePermissions();
+    const isMultiPageReceiptsEnabled = isBetaEnabled(CONST.BETAS.MULTI_PAGE_RECEIPTS);
 
     useScanFileReadabilityCheck(transactions, draftTransactionIDs ?? [], disableMultiScan);
 
@@ -83,7 +87,8 @@ function ScanGlobalCreateInner({reportID, transactionID, transaction}: ScanGloba
             transactions,
             draftTransactionIDsToCleanUp: draftTransactionIDs,
             captureSource,
-            cameraMode,
+            // Only receipts that can take more pages keep the camera mode, so without the beta they edit as plain receipts
+            cameraMode: isMultiPageReceiptsEnabled ? cameraMode : undefined,
         });
 
         if (receiptFiles.length === 0) {

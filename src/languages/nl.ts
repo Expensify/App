@@ -1560,7 +1560,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Pagina ${page} van ${pageCount}`,
         addPage: 'Pagina toevoegen',
-        addPageHint: 'Begin waar de vorige foto eindigde, met een beetje overlap.',
+        addPageHint: 'Maak één foto per pagina, op volgorde. Laat bij een lange bon elk deel een beetje overlappen.',
         deletePage: 'Pagina verwijderen',
         deletePageConfirmation: 'Weet je zeker dat je deze pagina wilt verwijderen?',
         translate: 'Vertalen',

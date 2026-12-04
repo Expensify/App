@@ -1713,7 +1713,7 @@ const translations = {
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Page ${page} of ${pageCount}`,
         addPage: 'Add page',
-        addPageHint: 'Start where the last photo ended, with a little overlap.',
+        addPageHint: 'Take one photo per page, in order. For a long receipt, overlap each part a little.',
         deletePage: 'Delete page',
         deletePageConfirmation: 'Are you sure you want to delete this page?',
         addAReceipt: {

@@ -1506,7 +1506,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `第 ${page} 页，共 ${pageCount} 页`,
         addPage: '添加页面',
-        addPageHint: '从上一张照片结束的地方开始拍，稍微重叠一点。',
+        addPageHint: '每页拍一张照片，按顺序拍摄。如果收据很长，请让每部分稍微重叠。',
         deletePage: '删除页面',
         deletePageConfirmation: '确定要删除此页面吗？',
         translate: '翻译',

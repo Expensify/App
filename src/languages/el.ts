@@ -1609,7 +1609,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Σελίδα ${page} από ${pageCount}`,
         addPage: 'Προσθήκη σελίδας',
-        addPageHint: 'Ξεκινήστε από εκεί που τελείωσε η τελευταία φωτογραφία, με λίγη επικάλυψη.',
+        addPageHint: 'Τραβήξτε μία φωτογραφία ανά σελίδα, με τη σειρά. Για μια μεγάλη απόδειξη, επικαλύψτε λίγο κάθε τμήμα.',
         deletePage: 'Διαγραφή σελίδας',
         deletePageConfirmation: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτήν τη σελίδα;',
         translate: 'Μετάφραση',

@@ -4416,12 +4416,6 @@ const staticStyles = (theme: ThemeColors) =>
             marginLeft: 0,
         },
 
-        // Holds the absolutely placed page navigator in its own row above the receipt viewer's buttons.
-        receiptPageNavigatorFooter: {
-            height: variables.componentSizeSmall + RECEIPT_PAGE_BADGE_POSITION.bottom,
-            marginHorizontal: 8,
-        },
-
         // Sits in the opposite corner from the page badge, at the same inset.
         receiptAddPageButton: {
             position: 'absolute',

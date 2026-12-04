@@ -1562,7 +1562,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Página ${page} de ${pageCount}`,
         addPage: 'Adicionar página',
-        addPageHint: 'Comece onde a última foto terminou, com uma pequena sobreposição.',
+        addPageHint: 'Tire uma foto por página, em ordem. Para um recibo longo, sobreponha um pouco cada parte.',
         deletePage: 'Excluir página',
         deletePageConfirmation: 'Tem certeza de que deseja excluir esta página?',
         translate: 'Traduzir',

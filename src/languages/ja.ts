@@ -1545,7 +1545,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `${pageCount} ページ中 ${page} ページ目`,
         addPage: 'ページを追加',
-        addPageHint: '前の写真の終わりから、少し重ねて撮影してください。',
+        addPageHint: '1ページにつき1枚、順番に撮影してください。長いレシートは、各部分を少し重ねて撮影してください。',
         deletePage: 'ページを削除',
         deletePageConfirmation: 'このページを削除してもよろしいですか？',
         translate: '翻訳',

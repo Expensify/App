@@ -1552,7 +1552,7 @@ const translations: TranslationDeepObject<typeof en> = {
         crop: 'Recortar',
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Página ${page} de ${pageCount}`,
         addPage: 'Añadir página',
-        addPageHint: 'Empieza donde terminó la última foto, solapando un poco.',
+        addPageHint: 'Haz una foto por página, en orden. Si el recibo es largo, solapa un poco cada parte.',
         deletePage: 'Eliminar página',
         deletePageConfirmation: '¿Estás seguro de que quieres borrar esta página?',
         addAReceipt: {

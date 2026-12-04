@@ -1615,7 +1615,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Strona ${page} z ${pageCount}`,
         addPage: 'Dodaj stronę',
-        addPageHint: 'Zacznij tam, gdzie skończyło się ostatnie zdjęcie, z niewielkim zakładem.',
+        addPageHint: 'Zrób jedno zdjęcie na stronę, po kolei. Przy długim paragonie każda część powinna lekko nachodzić na poprzednią.',
         deletePage: 'Usuń stronę',
         deletePageConfirmation: 'Czy na pewno chcesz usunąć tę stronę?',
         translate: 'Przetłumacz',

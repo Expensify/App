@@ -50,8 +50,9 @@ type ScanEditReceiptProps = {
  */
 function ScanEditReceipt({report, transactionID, backTo, isEditing}: ScanEditReceiptProps) {
     const {translate} = useLocalize();
-    const {isBetaEnabledOrUnknown} = usePermissions();
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
+    const isMultiPageReceiptsEnabled = isBetaEnabled(CONST.BETAS.MULTI_PAGE_RECEIPTS);
     const policy = usePolicy(report?.policyID);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`);
     const [policyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`);
@@ -102,7 +103,8 @@ function ScanEditReceipt({report, transactionID, backTo, isEditing}: ScanEditRec
             });
         } else {
             setMoneyRequestReceipt(transactionID, source, file.name ?? '', true, file.type);
-            if (cameraMode) {
+            // Only receipts that can take more pages keep the camera mode, so without the beta they edit as plain receipts
+            if (cameraMode && isMultiPageReceiptsEnabled) {
                 setDraftReceiptCameraMode(transactionID, cameraMode);
             }
         }
