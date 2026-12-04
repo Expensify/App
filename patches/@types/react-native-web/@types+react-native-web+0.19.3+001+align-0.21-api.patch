@@ -1,0 +1,115 @@
+diff --git a/node_modules/@types/react-native-web/index.d.ts b/node_modules/@types/react-native-web/index.d.ts
+index f905ef9..e6af2f7 100644
+--- a/node_modules/@types/react-native-web/index.d.ts
++++ b/node_modules/@types/react-native-web/index.d.ts
+@@ -9,12 +9,14 @@ import type {
+     KeyboardEventHandler,
+     MouseEventHandler,
+     PointerEventHandler,
++    ReactElement,
+     ReactNode,
+     RefAttributes,
+     TouchEventHandler,
+     UIEventHandler,
+     WheelEventHandler,
+ } from "react";
++import type { Container, Root } from "react-dom/client";
+ import type {
+     Animated as AnimatedRN,
+     BackHandler as BackHandlerRN,
+@@ -384,9 +386,19 @@ export interface Appearance {
+     addChangeListener(listener: (preferences: { colorScheme: "light" | "dark" }) => void): NativeEventSubscription;
+ }
+ 
++type AppParameters = {
++    rootTag: Container;
++    callback?: () => void;
++    hydrate?: boolean;
++    initialProps?: object;
++};
++
+ export interface AppRegistry {
+     getAppKeys(): string[];
+-    getApplication(appKey: string, appParameters: any): { element: Node; getStyleElement: (...args: any[]) => Node };
++    getApplication(appKey: string, appParameters?: any): {
++        element: ReactElement;
++        getStyleElement: (props?: object) => ReactElement;
++    };
+     registerComponent(
+         appKey: string,
+         getComponentFunc: () => ComponentType<any>,
+@@ -395,26 +407,22 @@ export interface AppRegistry {
+         config: Array<{
+             appKey: string;
+             component?: () => ComponentType<any>;
+-            run?: (...args: any[]) => void;
++            run?: (appParameters: AppParameters) => unknown;
+             section?: boolean;
+         }>,
+     ): void;
+-    registerRunnable(appKey: string, func: {
+-        getApplication?: (AppParams: any) => {
+-            element: Element;
+-            getStyleElement: (any: any) => Element;
+-        };
+-        run: (AppParams: any) => any;
+-    }): string;
+-    runApplication(appKey: string, appParameters: any): void;
++    registerRunnable(appKey: string, run: (appParameters: AppParameters) => unknown): string;
++    // A custom runnable can return a value other than a React root.
++    runApplication(appKey: string, appParameters: AppParameters): unknown;
+     setComponentProviderInstrumentationHook(
+         hook: (component: () => ComponentType<any>) => ComponentType<any>,
+     ): void;
+     setWrapperComponentProvider(
+         provider: (...args: any[]) => ComponentType<any>,
+     ): void;
+-    unmountApplicationComponentAtRootTag(rootTag: number): void;
++    unmountApplicationComponentAtRootTag(root: Pick<Root, "unmount">): void;
+ }
++export const AppRegistry: AppRegistry;
+ 
+ export interface AppState {
+     currentState:
+@@ -798,6 +806,23 @@ export interface Share {
+     readonly dismissedAction: string;
+ }
+ 
++export interface PackagerAsset {
++    __packager_asset: boolean;
++    fileSystemLocation: string;
++    httpServerLocation: string;
++    width?: number | null;
++    height?: number | null;
++    scales: number[];
++    hash: string;
++    name: string;
++    type: string;
++}
++
++export const AssetRegistry: {
++    registerAsset(asset: PackagerAsset): number;
++    getAssetByID(assetId: number): PackagerAsset | undefined;
++};
++
+ export type StyleSheet = typeof StyleSheetRN;
+ 
+ export interface UIManager {
+@@ -946,6 +971,8 @@ export interface ImageBackgroundProps extends ViewProps {
+ }
+ export const ImageBackground: FunctionComponent<ImageBackgroundProps & RefAttributes<typeof View>>;
+ 
++export const InputAccessoryView: FunctionComponent<ViewProps>;
++
+ export interface KeyboardAvoidingViewProps extends ViewProps {
+     behavior?: "height" | "padding" | "position";
+     contentContainerStyle?: StyleProp<ViewStyleRN>;
+@@ -1287,6 +1314,8 @@ export function useWindowDimensions(): {
+ // unstable APIs
+ 
+ export const unstable_createElement: typeof createElement;
++export function render(element: ReactNode, root: Container): Root;
++export function unmountComponentAtNode(root: Pick<Root, "unmount">): true;
+ 
+ // Web-specific versions of react-native's prop/style types. These were
+ // previously applied to "react-native" via module augmentation, which is no

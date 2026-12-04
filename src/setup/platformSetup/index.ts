@@ -101,6 +101,11 @@ async function registerServiceWorker(): Promise<void> {
 }
 
 export default function () {
+    const rootTag = document.getElementById('root');
+    if (!rootTag) {
+        throw new Error('Unable to start the web app: missing root element.');
+    }
+
     const initialURL = window.location.href;
     const url = new URL(initialURL);
     const insightsRedirect = INSIGHTS_ROOT_REDIRECTS[url.pathname];
@@ -122,7 +127,7 @@ export default function () {
 
     // react-native-web renders into a DOM node, which React Native's types describe as a native root tag.
     (AppRegistry.runApplication as WebAppRegistry['runApplication'])(Config.APP_NAME, {
-        rootTag: document.getElementById('root'),
+        rootTag,
     });
 
     // When app loads, get current version (production only)
