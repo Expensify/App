@@ -163,6 +163,24 @@ describe('actions/IOU', () => {
             });
         });
 
+        it('keeps status exclusions distinct from negated value matching for incomplete reports', () => {
+            // Given a cached report whose status has not loaded, no recognized expense status matches yet.
+            const report = {...createRandomReport(2), type: CONST.REPORT.TYPE.EXPENSE, stateNum: undefined, statusNum: undefined};
+            const excludedPaid = buildSearchQueryJSON('type:expense-report status!=paid');
+            const ignoredInvalidStatus = buildSearchQueryJSON('type:expense-report status:invalid');
+            if (!excludedPaid || !ignoredInvalidStatus) {
+                throw new Error('Expected valid status queries');
+            }
+
+            // When checking a valid exclusion and an unknown positive status
+            const matchesExclusion = shouldOptimisticallyUpdateSearch(excludedPaid, report, false, RORY_ACCOUNT_ID);
+            const matchesUnknownStatus = shouldOptimisticallyUpdateSearch(ignoredInvalidStatus, report, false, RORY_ACCOUNT_ID);
+
+            // Then the exclusion still requires a recognized remaining status, while unknown positive values are ignored.
+            expect(matchesExclusion).toBe(false);
+            expect(matchesUnknownStatus).toBe(true);
+        });
+
         describe.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE])('%s workspace filters', (type) => {
             it.each<[string, string | undefined, boolean]>([
                 ['policyID:5678', '5678', true],
@@ -179,6 +197,20 @@ describe('actions/IOU', () => {
                 [`from:${RORY_ACCOUNT_ID} policyID!=9999`, '5678', true],
                 [`from:${RORY_ACCOUNT_ID + 1} policyID:5678`, '5678', false],
                 [`from:${RORY_ACCOUNT_ID} policyID:5678 category:Travel`, '5678', false],
+                [`-from:${RORY_ACCOUNT_ID + 1}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID}`, '5678', false],
+                [`from!=${RORY_ACCOUNT_ID + 1},${RORY_ACCOUNT_ID + 2}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1},${RORY_ACCOUNT_ID}`, '5678', false],
+                [`from!=${RORY_ACCOUNT_ID + 1} from!=${RORY_ACCOUNT_ID + 2}`, '5678', true],
+                [`from:${RORY_ACCOUNT_ID} from!=${RORY_ACCOUNT_ID + 1}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1} from:${RORY_ACCOUNT_ID}`, '5678', true],
+                [`from:${RORY_ACCOUNT_ID} from!=${RORY_ACCOUNT_ID}`, '5678', false],
+                [`from:${RORY_ACCOUNT_ID},${RORY_ACCOUNT_ID + 1}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1} policyID:5678 status:drafts`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1} policyID:9999`, '5678', false],
+                [`from!=${RORY_ACCOUNT_ID + 1} status:approved`, '5678', false],
+                [`from!=${RORY_ACCOUNT_ID + 1} category:Travel`, '5678', false],
                 ['policyID!=9999', undefined, true],
                 ['policyID:5678', undefined, false],
                 ['policyID!=9999 policyID:5678', undefined, false],

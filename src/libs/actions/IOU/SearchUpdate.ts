@@ -1,7 +1,7 @@
 import type {SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
 
 import {getTransactionDisplayAmount, isExpenseReport, isOptimisticPersonalDetail} from '@libs/ReportUtils';
-import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import {getCurrency, getMerchant} from '@libs/TransactionUtils';
@@ -69,13 +69,7 @@ function shouldOptimisticallyUpdateSearch(
     }
 
     const policyFilters = currentSearchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
-    // Separate workspace clauses must all match; values within one positive clause are alternatives.
-    const matchesPolicyFilters = policyFilters.every(({filters}) => {
-        if (filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
-            return filters.every((filter) => iouReport?.policyID !== String(filter.value));
-        }
-        return filters.some((filter) => filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && iouReport?.policyID === String(filter.value));
-    });
+    const matchesPolicyFilters = matchesSearchFilterClauses(policyFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && iouReport?.policyID === String(value));
     if (!matchesPolicyFilters) {
         return false;
     }
@@ -92,18 +86,12 @@ function shouldOptimisticallyUpdateSearch(
             return false;
         }
         const merchant = getMerchant(transaction).toLowerCase();
-        const matchesMerchantFilters = merchantFilters.every(({filters}) => {
-            // Values in a positive clause are alternatives; a negated clause must exclude every listed value.
-            if (filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
-                return filters.every((filter) => merchant !== String(filter.value).toLowerCase());
+        const matchesMerchantFilters = matchesSearchFilterClauses(merchantFilters, (value, operator) => {
+            const merchantFilter = String(value).toLowerCase();
+            if (operator === CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS) {
+                return merchant.includes(merchantFilter);
             }
-            return filters.some((filter) => {
-                const value = String(filter.value).toLowerCase();
-                if (filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS) {
-                    return merchant.includes(value);
-                }
-                return filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && merchant === value;
-            });
+            return operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && merchant === merchantFilter;
         });
         if (!matchesMerchantFilters) {
             return false;
@@ -138,10 +126,11 @@ function shouldOptimisticallyUpdateSearch(
     );
     const hasNoFlatFilters = flatFilters.length === 0;
 
-    const onlyFromFilter = flatFilters.length === 1 ? flatFilters.at(0) : undefined;
+    const currentUserAccountIDString = String(currentUserAccountID);
     const matchesFromQuery: boolean =
-        onlyFromFilter?.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM &&
-        onlyFromFilter.filters.some((f) => f.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(f.value) === String(currentUserAccountID));
+        flatFilters.length > 0 &&
+        flatFilters.every(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM) &&
+        matchesSearchFilterClauses(flatFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === currentUserAccountIDString);
 
     const matchesSubmitQuery =
         submitQueryJSON?.similarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseReportStatusFilterMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport);

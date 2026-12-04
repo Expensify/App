@@ -543,7 +543,8 @@ function isEligibleForStatus(currentQueryJSON: SearchQueryJSON | undefined, repo
         return true;
     }
 
-    // Search combines separate clauses with AND, so a later status exclusion must not be bypassed.
+    // Status exclusions match the remaining recognized statuses, rather than invert a value comparison.
+    // Keep that behavior separate from workspace, merchant and From clause matching.
     return statusFilters.every(({filters}) => {
         const statuses = filters.map((filter) => String(filter.value));
         if (filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
