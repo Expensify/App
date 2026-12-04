@@ -173,6 +173,7 @@ import {
     hasReadOnlyAllReportsAccess,
     hasDynamicExternalWorkflow,
     isArchivedOrPendingDeletePolicy,
+    isArchivedPolicy,
     isExpensifyTeam,
     isGroupPolicy as isGroupPolicyPolicyUtils,
     isGroupPolicyByType,
@@ -6409,7 +6410,9 @@ function resolveCanEditMoneyRequest(
 
     const moneyRequestReport = report ?? getReportOrDraftReport({reportID: String(moneyRequestReportID), reportDraft: {}});
     const moneyRequestReportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport?.reportID}` as const;
-    if (isArchivedReport(reportNameValuePairs?.[moneyRequestReportNVPKey])) {
+    // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
+    const reportPolicy = policy ?? getPolicy(moneyRequestReport?.policyID);
+    if (isArchivedReport(reportNameValuePairs?.[moneyRequestReportNVPKey]) && isArchivedPolicy(reportPolicy)) {
         return false;
     }
     // Without an IOU action, the submitter of an expense report stands in for the requester, because only they can add expenses to it.
@@ -6422,8 +6425,6 @@ function resolveCanEditMoneyRequest(
     if (isIOUReport(moneyRequestReport)) {
         return isSubmitted && isRequestor;
     }
-    // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
-    const reportPolicy = policy ?? getPolicy(moneyRequestReport?.policyID);
     const isManagerOfReport = deprecatedCurrentUserAccountID === moneyRequestReport?.managerID;
 
     if (isInvoiceReport(moneyRequestReport) && (isManagerOfReport || isChatReportArchived)) {

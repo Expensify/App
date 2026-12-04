@@ -192,14 +192,15 @@ describe('TransactionPreviewContent', () => {
         });
     });
 
-    it('shows the read-only smartscan-failed message when the expense report is archived', async () => {
-        // Given an expense report that is otherwise editable by the submitter but has an archived name-value pair
+    it('shows the read-only smartscan-failed message when the expense report and its policy are archived', async () => {
+        // Given an expense report that is otherwise editable by the submitter but has an archived name-value pair and an archived policy
         await seedOnyx({
             [moneyRequestAction.reportActionID]: moneyRequestAction,
             submitted: {...LHNTestUtils.getFakeReportAction(), reportActionID: 'submitted', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'},
         });
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-04-22 10:00:00'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {archivedDate: '2026-04-22 10:00:00'});
         });
 
         // When the preview renders
