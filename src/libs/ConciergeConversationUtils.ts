@@ -156,6 +156,7 @@ export {
     getConciergeThreadConversations,
     getLatestUnreadConciergeMessage,
     getLatestUnreadConciergeThread,
+    isConciergeMessageWithoutThread,
     isUnreadConciergeMessage,
     isUnreadConciergeThread,
     sortConciergeConversations,

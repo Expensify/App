@@ -2,6 +2,7 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
 import useAncestors from '@hooks/useAncestors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInConciergePage from '@hooks/useIsInConciergePage';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
@@ -95,6 +96,8 @@ function ReportActionItemParentAction({
     // background or divider setting it apart from the replies
     const {isBetaEnabled} = usePermissions();
     const isConciergeConversationThread = isBetaEnabled(CONST.BETAS.FLAT_NAV) && isConciergePageThread(report, conciergeReportID);
+    // The Concierge page shows only the welcome screen for the Concierge DM, so its message at the top of a thread opens the Concierge thread instead
+    const isInConciergePage = useIsInConciergePage();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const isSelfTourViewed = guidedSetupAndTourStatus?.isSelfTourViewed;
@@ -127,7 +130,7 @@ function ReportActionItemParentAction({
                 errorRowStyles={styles.ml10}
                 onClose={onCloseParentReportActionItem}
             >
-                {ancestors.map(({report: ancestorReport, reportAction: ancestorReportAction, shouldDisplayNewMarker}, index) => (
+                {ancestors.map(({report: ancestorReport, reportAction: ancestorReportAction, shouldDisplayNewMarker}) => (
                     <AncestorReportActionItem
                         key={ancestorReportAction.reportActionID}
                         report={ancestorReport}
@@ -148,9 +151,10 @@ function ReportActionItemParentAction({
                         shouldUseThreadDividerLine={shouldUseThreadDividerLine}
                         linkedTransactionRouteError={linkedTransactionRouteError}
                         reportsParentHierarchy={reportsParentHierarchy}
-                        isAtTopOfList={isConciergeConversationThread && index === 0}
+                        isConciergeThreadOpeningMessage={isInConciergePage && ancestorReport.reportID === conciergeReportID}
+                        isConciergeThreadOnScreen={ancestorReportAction.childReportID === report?.reportID}
                     >
-                        {!(isConciergeConversationThread && index === 0) && (
+                        {!(isInConciergePage && ancestorReport.reportID === conciergeReportID) && (
                             <AncestorThreadDivider
                                 report={ancestorReport}
                                 reportAction={ancestorReportAction}

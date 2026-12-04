@@ -49,6 +49,9 @@ type CreateConciergeMessageThreadParams = {
     introSelected: OnyxEntry<IntroSelected>;
     isSelfTourViewed: boolean | undefined;
 
+    /** The stored onboarding flag, so the thread only carries guided setup data while the user hasn't finished it */
+    hasCompletedGuidedSetupFlow: boolean | undefined;
+
     /** The personal details of the user and Concierge, who take part in the thread */
     participantsPersonalDetails: OnyxEntry<PersonalDetailsList>;
     delegateAccountID: number | undefined;
@@ -61,6 +64,7 @@ function createConciergeMessageThread({
     currentUserAccountID,
     introSelected,
     isSelfTourViewed,
+    hasCompletedGuidedSetupFlow,
     participantsPersonalDetails,
     delegateAccountID,
 }: CreateConciergeMessageThreadParams): string {
@@ -73,6 +77,7 @@ function createConciergeMessageThread({
         isSelfTourViewed,
         participantsPersonalDetails,
         conciergeReport,
+        hasCompletedGuidedSetupFlow,
         delegateAccountID,
     );
     return thread.reportID;

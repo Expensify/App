@@ -7,6 +7,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import Navigation from '@libs/Navigation/Navigation';
 import {isArchivedReport} from '@libs/ReportUtils';
 
 import type {ReportHierarchyInfo} from '@userActions/ClearReportActionErrors';
@@ -14,6 +15,7 @@ import {navigateToConciergeChatAndDeleteReport} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import {getStableReportSelector} from '@src/selectors/Report';
 import {getLatestFeedbackActionIDByAuthorSelector} from '@src/selectors/ReportAction';
 import type {IntroSelected, PersonalDetails, Report, ReportAction, ReportNameValuePairs} from '@src/types/onyx';
@@ -63,8 +65,11 @@ type AncestorReportActionItemProps = {
     /** Shown above the message, such as the divider between the message and the thread */
     children?: React.ReactNode;
 
-    /** Whether this is the first message at the top of the list, so the hover menu sits lower to stay below the header */
-    isAtTopOfList?: boolean;
+    /** Whether this is the Concierge message a Concierge thread opens with, which opens that thread on the Concierge page when pressed */
+    isConciergeThreadOpeningMessage?: boolean;
+
+    /** Whether the Concierge thread this message opens with is the one on screen */
+    isConciergeThreadOnScreen?: boolean;
 };
 
 function AncestorReportActionItem({
@@ -86,7 +91,8 @@ function AncestorReportActionItem({
     transactionThreadReport,
     reportsParentHierarchy,
     children,
-    isAtTopOfList = false,
+    isConciergeThreadOpeningMessage = false,
+    isConciergeThreadOnScreen = false,
 }: AncestorReportActionItemProps) {
     const styles = useThemeStyles();
     const currentUserPersonalDetail = useCurrentUserPersonalDetails();
@@ -109,6 +115,20 @@ function AncestorReportActionItem({
     });
 
     const {canOpenAncestorReport, openAncestorReport} = useOpenAncestorReport(report, reportAction, shouldDisplayNewMarker, isArchivedReport(ancestorReportNameValuePairs));
+
+    const getOnPress = () => {
+        if (isConciergeThreadOpeningMessage) {
+            const conciergeThreadReportID = reportAction.childReportID;
+            if (!conciergeThreadReportID || isConciergeThreadOnScreen) {
+                return undefined;
+            }
+            return () => Navigation.navigate(ROUTES.CONCIERGE_CONVERSATION.getRoute(conciergeThreadReportID));
+        }
+        if (!canOpenAncestorReport) {
+            return undefined;
+        }
+        return () => openAncestorReport(isReportArchived);
+    };
 
     const deleteAncestorReportAndNavigateToConcierge = () => {
         navigateToConciergeChatAndDeleteReport(
@@ -136,7 +156,7 @@ function AncestorReportActionItem({
             <ReportActionItem
                 report={report}
                 action={reportAction}
-                onPress={canOpenAncestorReport ? () => openAncestorReport(isReportArchived) : undefined}
+                onPress={getOnPress()}
                 parentReportAction={parentReportAction}
                 transactionThreadReport={transactionThreadReport}
                 chatReport={chatReport}
@@ -145,7 +165,7 @@ function AncestorReportActionItem({
                 isFirstVisibleReportAction={isFirstVisibleReportAction}
                 shouldUseThreadDividerLine={shouldUseThreadDividerLine}
                 isThreadReportParentAction
-                isAtTopOfList={isAtTopOfList}
+                isAtTopOfList={isConciergeThreadOpeningMessage}
                 isLatestConciergeFeedbackAction={!!latestConciergeFeedbackActionID && latestConciergeFeedbackActionID === reportAction.reportActionID}
                 linkedTransactionRouteError={linkedTransactionRouteError}
                 reportsParentHierarchy={reportsParentHierarchy}
