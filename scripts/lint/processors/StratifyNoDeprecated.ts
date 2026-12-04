@@ -195,6 +195,7 @@ function stratifyMessages(messages: LintMessage[], source: string | null): LintM
         if (message.ruleID !== NO_DEPRECATED_RULE_ID) {
             return [message];
         }
+        // oxlint reports line 0 when a finding has no position, and `.at(-1)` would read the last line instead.
         const lineStart = message.line > 1 ? (lineStarts.at(message.line - 1) ?? -1) : 0;
         const offset = lineStart < 0 ? -1 : lineStart + message.column - 1;
         const path = ast ? findASTPathAtOffset(ast, offset) : null;
