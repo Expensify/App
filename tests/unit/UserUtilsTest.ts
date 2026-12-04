@@ -161,6 +161,45 @@ describe('UserUtils', () => {
             // Then the contact methods list sees it as the alert login
             expect(UserUtils.expensifyLoginsSelector(logins)?.[phone]?.isAlertLogin).toBe(true);
         });
+
+        it('ignores the alert flag on logins that are not Expensify logins', () => {
+            // Given a device login from another partner that carries the alert flag in its additional data
+            const defaultEmail = 'user@example.com';
+            const deviceLogin = 'expensify.cash-device';
+            const additionalData = {
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- Device metadata uses the server's field name.
+                app_version: '',
+                deviceName: '',
+                os: '',
+                osVersion: '',
+                timestamp: '',
+            };
+            const logins: Logins = {
+                [`${CONST.PARTNER_ID.EXPENSIFY}_${defaultEmail}`]: {
+                    created: '2024-01-01',
+                    accountID: 1,
+                    partnerID: CONST.PARTNER_ID.EXPENSIFY,
+                    partnerUserID: defaultEmail,
+                    lastLogin: '2024-01-02',
+                    validatedDate: '2024-01-01',
+                    additionalData,
+                },
+                [`83_${deviceLogin}`]: {
+                    created: '2024-01-01',
+                    accountID: 1,
+                    partnerID: 83,
+                    partnerUserID: deviceLogin,
+                    lastLogin: '2024-01-02',
+                    validatedDate: '2024-01-01',
+                    additionalData: {...additionalData, isAlertLogin: true},
+                },
+            };
+
+            // Then it never becomes the alert contact method, and alerts stay on the default
+            const loginList = UserUtils.expensifyLoginsSelector(logins);
+            expect(loginList?.[deviceLogin]).toBeUndefined();
+            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail)).toBe(defaultEmail);
+        });
     });
 
     describe('getContactMethodListOptions', () => {
