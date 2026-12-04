@@ -1,7 +1,6 @@
 /**
- * The App's `rulesdir` plugin: the package's rules plus eslint-plugin-local-rules/. no-inline-useOnyx-selector is quiet
- * in files React Compiler memoizes, and prefer-locale-compare-from-context is a copy that needs no type info (the
- * package leaves it out).
+ * The App's `rulesdir` plugin: the package's rules plus eslint-plugin-local-rules/. prefer-locale-compare-from-context
+ * is a copy that needs no type info (the package leaves it out).
  */
 import {rules as expensifyRules} from 'eslint-config-expensify/oxlint/plugins/rulesdir';
 import fs from 'node:fs';
@@ -10,7 +9,6 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {create as preferLocaleCompareCreate, meta as preferLocaleCompareMeta} from '../preferLocaleCompareFromContext.mjs';
-import {withFullGating} from '../reactCompilerGate.mjs';
 
 const require = createRequire(import.meta.url);
 const localRulesDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../eslint-plugin-local-rules');
@@ -31,7 +29,6 @@ const plugin = {
     },
     rules: {
         ...rules,
-        'no-inline-useOnyx-selector': withFullGating(rules['no-inline-useOnyx-selector']),
         // ESLint's copy calls getParserServices in create(), which throws in a jsPlugin.
         'prefer-locale-compare-from-context': {create: preferLocaleCompareCreate, meta: preferLocaleCompareMeta},
     },
