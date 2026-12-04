@@ -6,6 +6,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 
 import {getPositiveHasFilterValues, getViolationDisplayName, hasValuesIncludeViolationFilter} from '@libs/SearchQueryUtils';
 import {getSections, getSortedSections, getViolationNamesForTransaction, isSearchDataLoaded} from '@libs/SearchUIUtils';
@@ -34,8 +35,9 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
     const {isOffline} = useNetwork();
     const session = useSession();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`);
+    useShowSearchSnapshots([queryJSON.hash]);
 
     const isLoaded = isSearchDataLoaded(snapshot, queryJSON);
     const hasErrors = !isEmptyObject(snapshot?.errors);
@@ -55,7 +57,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
         translate,
         formatPhoneNumber,
         bankAccountList: undefined,
-        rules,
+        approvalRulesByPolicyID,
         conciergeReportID,
         convertToDisplayString,
         reportAttributesDerivedValue: undefined,

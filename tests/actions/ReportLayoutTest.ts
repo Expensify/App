@@ -1,6 +1,6 @@
 import type {SearchCustomColumnIds} from '@components/Search/types';
 
-import {getReportLayoutGroupBy, getReportLayoutSelection, isMatrixLayout, setReportDetailsColumns, setReportLayout} from '@libs/actions/ReportLayout';
+import {getReportLayoutGroupBy, getReportLayoutSelection, isMatrixLayout, setReportDetailsColumns, setReportLayout, setSingleExpenseReportView} from '@libs/actions/ReportLayout';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import * as NetworkStore from '@libs/Network/NetworkStore';
@@ -17,6 +17,42 @@ const mockWrite = jest.mocked(API.write);
 const LAYOUT_OPTION_NVP_NAME = 'expensify_layoutOption';
 const GROUP_BY_OPTION_NVP_NAME = 'expensify_groupByOption';
 const NAME_VALUE_PAIRS_KEY_PREFIX = 'nameValuePairs[';
+
+describe('setSingleExpenseReportView', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+        mockWrite.mockClear();
+    });
+
+    it('persists the choice with optimistic updates and restores the prior view on failure', () => {
+        // Given a customer currently using expense view
+        jest.spyOn(NetworkStore, 'isSupportAuthToken').mockReturnValue(false);
+
+        // When they switch to table view
+        setSingleExpenseReportView(CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE);
+
+        // Then the API saves the preference, and a failed write restores expense view
+        const parameters: Record<string, string> = {};
+        parameters['nameValuePairs[expensify_singleExpenseReportView]'] = 'table';
+        expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.SET_NAME_VALUE_PAIRS, parameters, {
+            optimisticData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, value: 'table'}],
+            failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, value: 'expense'}],
+        });
+    });
+
+    it('keeps a support agent view change local to their session', () => {
+        // Given a support agent troubleshooting a customer account
+        jest.spyOn(NetworkStore, 'isSupportAuthToken').mockReturnValue(true);
+        const update = jest.spyOn(Onyx, 'update');
+
+        // When they switch report views
+        setSingleExpenseReportView(CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
+
+        // Then the customer preference is not changed on the server
+        expect(mockWrite).not.toHaveBeenCalled();
+        expect(update).toHaveBeenCalledWith([{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, value: 'table'}]);
+    });
+});
 
 function isRecord(value: unknown): value is Record<PropertyKey, unknown> {
     return typeof value === 'object' && value !== null;

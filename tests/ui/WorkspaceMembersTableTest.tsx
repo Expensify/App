@@ -151,12 +151,14 @@ describe('WorkspaceMembersTable', () => {
 
     describe('bank account sorting', () => {
         it('sorts members by their bank account last four, with members without one last in both directions', async () => {
-            // Given members where only some have a bank account, since the ones without must sort last
+            // Given members where only some have a bank account, since the ones without must sort last, and one whose
+            // last four is not sent, since it must sort after the ones with digits but before the ones without an account
             const members: WorkspaceMemberRowData[] = [
-                buildMember({keyForList: 'nina', login: 'nina@example.com', email: 'nina@example.com', name: 'Nina', accountID: 1, bankAccountLastFour: '5382'}),
+                buildMember({keyForList: 'nina', login: 'nina@example.com', email: 'nina@example.com', name: 'Nina', accountID: 1, hasBankAccount: true, bankAccountLastFour: '5382'}),
                 buildMember({keyForList: 'carol', login: 'carol@example.com', email: 'carol@example.com', name: 'Carol', accountID: 2}),
-                buildMember({keyForList: 'adam', login: 'adam@example.com', email: 'adam@example.com', name: 'Adam', accountID: 3, bankAccountLastFour: '1809'}),
+                buildMember({keyForList: 'adam', login: 'adam@example.com', email: 'adam@example.com', name: 'Adam', accountID: 3, hasBankAccount: true, bankAccountLastFour: '1809'}),
                 buildMember({keyForList: 'brian', login: 'brian@example.com', email: 'brian@example.com', name: 'Brian', accountID: 4}),
+                buildMember({keyForList: 'dana', login: 'dana@example.com', email: 'dana@example.com', name: 'Dana', accountID: 5, hasBankAccount: true}),
             ];
 
             const tableRef = React.createRef<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>>();
@@ -167,16 +169,37 @@ describe('WorkspaceMembersTable', () => {
             const [bankAccountHeader] = screen.getAllByLabelText(TestHelper.translateLocal('common.bankAccount'));
             fireEvent.press(bankAccountHeader);
 
-            // Then the last fours go high to low and the members without one stay at the bottom
+            // Then the last fours go high to low, followed by the member without a last four, and the members without one stay at the bottom
             expect(tableRef.current?.getActiveSorting()).toEqual({columnKey: 'bankAccount', order: 'desc'});
-            expect(tableRef.current?.getProcessedData().map((item) => item.name)).toEqual(['Nina', 'Adam', 'Carol', 'Brian']);
+            expect(tableRef.current?.getProcessedData().map((item) => item.name)).toEqual(['Nina', 'Adam', 'Dana', 'Carol', 'Brian']);
 
             // When the header is pressed again to flip the order
             fireEvent.press(bankAccountHeader);
 
-            // Then the last fours go low to high and the members without one are still at the bottom
+            // Then the last fours go low to high, followed by the member without a last four, and the members without one are still at the bottom
             expect(tableRef.current?.getActiveSorting()).toEqual({columnKey: 'bankAccount', order: 'asc'});
-            expect(tableRef.current?.getProcessedData().map((item) => item.name)).toEqual(['Adam', 'Nina', 'Brian', 'Carol']);
+            expect(tableRef.current?.getProcessedData().map((item) => item.name)).toEqual(['Adam', 'Nina', 'Dana', 'Brian', 'Carol']);
+        });
+    });
+
+    describe('bank account column', () => {
+        it('shows the last four when sent, otherwise whether the member has a bank account', async () => {
+            // Given a member with the last four of their bank account, one with a bank account but no last four, and one without a bank account
+            const members: WorkspaceMemberRowData[] = [
+                buildMember({keyForList: 'nina', login: 'nina@example.com', email: 'nina@example.com', name: 'Nina', accountID: 1, hasBankAccount: true, bankAccountLastFour: '5382'}),
+                buildMember({keyForList: 'dana', login: 'dana@example.com', email: 'dana@example.com', name: 'Dana', accountID: 2, hasBankAccount: true}),
+                buildMember({keyForList: 'carol', login: 'carol@example.com', email: 'carol@example.com', name: 'Carol', accountID: 3, hasBankAccount: false}),
+            ];
+
+            // When the table is rendered
+            const tableRef = React.createRef<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>>();
+            renderTable(members, tableRef);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the column shows the last four for the first one, and Yes or No for the others
+            expect(screen.getByText(`${TestHelper.translateLocal('paymentMethodList.accountLastFour')} 5382`)).toBeOnTheScreen();
+            expect(screen.getByText(TestHelper.translateLocal('common.yes'))).toBeOnTheScreen();
+            expect(screen.getByText(TestHelper.translateLocal('common.no'))).toBeOnTheScreen();
         });
     });
 
