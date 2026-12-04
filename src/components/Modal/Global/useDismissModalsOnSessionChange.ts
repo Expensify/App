@@ -1,4 +1,3 @@
-/** Dismiss account-scoped dialogs without treating token refresh or session hydration as an account switch. */
 import useOnyx from '@hooks/useOnyx';
 
 import ONYXKEYS from '@src/ONYXKEYS';

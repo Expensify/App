@@ -29,7 +29,7 @@ type ModalContextType = {
         props?: Omit<P, 'closeModal' | 'resolveModal'>;
         id?: string;
         isCloseable?: boolean;
-        /** Resolves with DISMISS on session changes. Opt in only when all continuations safely handle it; defaults to false. */
+        /** If true, this modal's promise resolves with DISMISS on sign-out or account switch. If false, the promise neither resolves nor rejects in that case. */
         settleOnSessionChange?: boolean;
     }): Promise<ModalStateChangePayload>;
     closeModal(data?: ModalStateChangePayload): void;
@@ -92,7 +92,6 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         if (!closeModalPromise) {
             // Create a new promise with resolvers to be resolved when the modal is closed
             const promiseWithResolvers = Promise.withResolvers<ModalStateChangePayload>();
-            // Same-ID updates keep the original interaction's settlement policy along with its promise.
             closeModalPromise = {...promiseWithResolvers, settleOnSessionChange};
 
             // New modal => update modals stack

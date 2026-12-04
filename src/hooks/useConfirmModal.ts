@@ -4,7 +4,7 @@ import {useModal} from '@components/Modal/Global/ModalContext';
 
 type ConfirmModalOptions = Omit<React.ComponentProps<typeof ConfirmModalWrapper>, keyof ModalProps> & {
     id?: string;
-    /** Opt in only when DISMISS safely cancels the caller and releases its resources. Defaults to false. */
+    /** If true, this modal's promise resolves with DISMISS on sign-out or account switch. If false, the promise neither resolves nor rejects in that case. */
     settleOnSessionChange?: boolean;
 };
 
