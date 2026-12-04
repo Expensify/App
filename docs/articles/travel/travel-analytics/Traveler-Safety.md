@@ -4,7 +4,7 @@ description: Understand how Expensify Travel helps businesses meet their duty of
 keywords: [duty of care, employee safety, travel tracking, risk management, travel map]
 ---
 
-Expensify Travel supports your company’s duty of care obligations by giving admins real-time visibility into employee travel. This helps you respond quickly in emergencies, support travelers in crisis, and fulfill your legal and ethical responsibility to keep employees safe.
+Expensify Travel supports your company’s duty of care obligations by giving admins visibility into employee travel based on known travel segment locations. This helps you respond quickly in emergencies, support travelers in crisis, and fulfill your legal and ethical responsibility to keep employees safe.
 
 ## How to access Expensify Travel
 
@@ -28,37 +28,40 @@ Having a strong travel risk management program can:
 
 ---
 
-## Live traveler tracking for admins
+## Traveler tracking for admins
 
-Travel admins can monitor employee safety in real time using the **Duty of Care map**:
-1. Go to **Analytics > Safety > Travelers**.
-2. View an interactive map with **clickable traveler icons** that indicate employee locations.
+Travel admins can monitor employee travel locations using the duty of care tool:
+1. Select **Insights > Duty of care** to access the **Safety** page.
+2. View each traveler's last known travel segment location for up to 100 days after their last travel and their next known travel segment location up to 12 hours before it begins.
 3. Filter by:
-   - **Location**
+   - **Organization**
+   - **Location** (airport, city, hotel, or office)
    - **Travel date range**
 
-Beneath the map is a detailed table listing:
-- Traveler name
-- Current trip with link
-- Travel locations
-- Trip start and end dates
-- Contact card with email and phone number
+The **Traveler details** section displays:
+- Traveler Name
+- Booking type
+- Organization
+- Trip Name
+- Location
+- Travel dates
 
-This data helps admins proactively check in on travelers, coordinate assistance during emergencies, and maintain visibility across all active trips.
+To download the currently displayed list of travelers, select **CSV**.
+
+This data helps admins proactively check in on travelers, coordinate assistance during emergencies, and maintain visibility across recent and upcoming travel.
 
 ---
 
 # FAQ
 
 **Who can see the Duty of Care traveler map?**  
-Only users with Travel Admin permissions can access the live traveler tracking map and safety analytics.
+Only users with Travel Admin permissions can access the duty of care and safety tool.
 
 **What happens if a traveler updates their trip or cancels it?**  
 The map and traveler table automatically update to reflect the latest trip details, keeping your safety data accurate and up to date.
 
-**Can I use this data to contact travelers directly in an emergency?**  
-Yes. The contact card next to each traveler includes their phone number and email, so you can quickly reach out if needed.
+**Does the duty of care tool show a traveler's real-time location?**  
+No. Traveler locations are based on known travel segments. For example, if a traveler lands at an airport, they will continue to appear at that airport location for up to 100 days or until their next travel segment begins, whichever happens first.
 
 **Is the traveler map available on mobile?**  
 Yes. Admins can access the Duty of Care map and all traveler safety data from both web and mobile platforms.
-
