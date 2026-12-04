@@ -2,6 +2,7 @@ import {isConnectionInProgress} from '@libs/actions/connections';
 import {getDomainsWithErrors, hasPendingDomainAdminRequestsToReview} from '@libs/DomainUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
 import {
+    getPoliciesToCheckForErrors,
     getUberConnectionErrorDirectlyFromPolicy,
     isPolicyAdmin,
     shouldCheckPolicyForErrors,
@@ -12,6 +13,7 @@ import {
     shouldShowReimbursableExportDestinationAccountError,
     shouldShowSyncError,
 } from '@libs/PolicyUtils';
+import createPolicyCollectionMemo from '@libs/PolicyUtils/createPolicyCollectionMemo';
 import {getApprovalWorkflowRulesForPolicy, groupRulesByPolicyID} from '@libs/RuleUtils';
 import {hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
 
@@ -19,9 +21,11 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyConnectionSyncProgress} from '@src/types/onyx';
 import type {CardFeedErrors} from '@src/types/onyx/DerivedValues';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
 
 import type {OnyxCollection} from 'react-native-onyx';
+import type {TupleToUnion} from 'type-fest';
 
 import {accountIDSelector, emailSelector} from '@selectors/Session';
 
@@ -43,6 +47,67 @@ type PolicyIndicatorChecksResult = {
     /** The policy ID associated with the active policy error or info indicator. */
     indicatorPolicyID: string | undefined;
 };
+
+// These checks read nothing but the policy itself, so their result for a policy holds for as long as Onyx keeps that object
+const POLICY_ONLY_CHECKS = [
+    {name: 'policyError', check: shouldShowPolicyError},
+    {name: 'customUnitsError', check: shouldShowCustomUnitsError},
+    {name: 'ukFuelRateTaxError', check: shouldShowUKFuelRateTaxError},
+    {name: 'employeeListError', check: shouldShowEmployeeListError},
+    {name: 'reimbursementExportError', check: (policy: Policy) => shouldShowReimbursableExportDestinationAccountError(policy)},
+    {name: 'uberCredentialsError', check: getUberConnectionErrorDirectlyFromPolicy},
+    {name: 'mergeHRSetupNeeded', check: (policy: Policy) => isPolicyAdmin(policy) && isMergeHRCompleteSetupNeeded(policy)},
+] as const satisfies ReadonlyArray<{name: string; check: (policy: Policy) => boolean}>;
+
+type PolicyOnlyCheck = TupleToUnion<typeof POLICY_ONLY_CHECKS>['name'];
+
+type PolicyCheckResults = {
+    failedChecks: readonly PolicyOnlyCheck[];
+
+    /** Sync and HR connection errors also depend on sync progress, so they're checked each time the indicator selector runs, but only an admin's connected policy can have one */
+    canHaveConnectionError: boolean;
+};
+
+const NO_FAILED_CHECKS: readonly PolicyOnlyCheck[] = [];
+const checkResultsByPolicy = new WeakMap<Policy, PolicyCheckResults>();
+
+function getPolicyCheckResults(policy: Policy): PolicyCheckResults {
+    const cachedResults = checkResultsByPolicy.get(policy);
+    if (cachedResults) {
+        return cachedResults;
+    }
+    const failedChecks: PolicyOnlyCheck[] = POLICY_ONLY_CHECKS.filter(({check}) => check(policy)).map(({name}) => name);
+    const results = {
+        failedChecks: failedChecks.length > 0 ? failedChecks : NO_FAILED_CHECKS,
+        canHaveConnectionError: isPolicyAdmin(policy) && !isEmptyObject(policy.connections),
+    };
+    checkResultsByPolicy.set(policy, results);
+    return results;
+}
+
+type PolicyIndicatorScan = {
+    firstPolicyFailingCheck: Partial<Record<PolicyOnlyCheck, Policy>>;
+    policiesThatCanHaveConnectionErrors: Policy[];
+};
+
+const indicatorScanMemo = createPolicyCollectionMemo<PolicyIndicatorScan>();
+
+// A write re-runs the checks only for the policies it replaced, and every hook instance shares one scan per collection
+function scanPoliciesForIndicator(allPolicies: OnyxCollection<Policy>): PolicyIndicatorScan {
+    return indicatorScanMemo(allPolicies, '', () => {
+        const scan: PolicyIndicatorScan = {firstPolicyFailingCheck: {}, policiesThatCanHaveConnectionErrors: []};
+        for (const policy of getPoliciesToCheckForErrors(allPolicies)) {
+            const {failedChecks, canHaveConnectionError} = getPolicyCheckResults(policy);
+            for (const checkName of failedChecks) {
+                scan.firstPolicyFailingCheck[checkName] ??= policy;
+            }
+            if (canHaveConnectionError) {
+                scan.policiesThatCanHaveConnectionErrors.push(policy);
+            }
+        }
+        return scan;
+    });
+}
 
 type PolicyIndicator = Pick<PolicyIndicatorChecksResult, 'policyErrorStatus' | 'policyInfoStatus' | 'indicatorPolicyID'>;
 
@@ -72,23 +137,24 @@ function getPolicyIndicator(
     policies: OnyxCollection<Policy>,
     {allConnectionSyncProgresses, shouldShowRbrForWorkspaceAccountID, currentUserLogin, nonMemberApproverPolicyID}: PolicyIndicatorInputs,
 ): PolicyIndicator {
-    const cleanPolicies = Object.values(policies ?? {}).filter(shouldCheckPolicyForErrors);
+    const cleanPolicies = getPoliciesToCheckForErrors(policies);
+    const {firstPolicyFailingCheck, policiesThatCanHaveConnectionErrors} = scanPoliciesForIndicator(policies);
     const getConnectionSyncProgress = (policy: Policy) => allConnectionSyncProgresses?.[`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policy.id}`];
 
     const policyErrorChecks: Array<[IndicatorStatus, () => Policy | undefined]> = [
-        [CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS, () => cleanPolicies.find(shouldShowPolicyError)],
-        [CONST.INDICATOR_STATUS.HAS_CUSTOM_UNITS_ERROR, () => cleanPolicies.find(shouldShowCustomUnitsError)],
-        [CONST.INDICATOR_STATUS.HAS_UK_FUEL_RATE_TAX_ERROR, () => cleanPolicies.find(shouldShowUKFuelRateTaxError)],
-        [CONST.INDICATOR_STATUS.HAS_EMPLOYEE_LIST_ERROR, () => cleanPolicies.find(shouldShowEmployeeListError)],
+        [CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS, () => firstPolicyFailingCheck.policyError],
+        [CONST.INDICATOR_STATUS.HAS_CUSTOM_UNITS_ERROR, () => firstPolicyFailingCheck.customUnitsError],
+        [CONST.INDICATOR_STATUS.HAS_UK_FUEL_RATE_TAX_ERROR, () => firstPolicyFailingCheck.ukFuelRateTaxError],
+        [CONST.INDICATOR_STATUS.HAS_EMPLOYEE_LIST_ERROR, () => firstPolicyFailingCheck.employeeListError],
         [
             CONST.INDICATOR_STATUS.HAS_SYNC_ERRORS,
             () =>
-                cleanPolicies.find((cleanPolicy) =>
+                policiesThatCanHaveConnectionErrors.find((cleanPolicy) =>
                     shouldShowSyncError(cleanPolicy, isConnectionInProgress(getConnectionSyncProgress(cleanPolicy), cleanPolicy), CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES),
                 ),
         ],
-        [CONST.INDICATOR_STATUS.HAS_REIMBURSEMENT_EXPORT_ERROR, () => cleanPolicies.find((cleanPolicy) => shouldShowReimbursableExportDestinationAccountError(cleanPolicy))],
-        [CONST.INDICATOR_STATUS.HAS_UBER_CREDENTIALS_ERROR, () => cleanPolicies.find(getUberConnectionErrorDirectlyFromPolicy)],
+        [CONST.INDICATOR_STATUS.HAS_REIMBURSEMENT_EXPORT_ERROR, () => firstPolicyFailingCheck.reimbursementExportError],
+        [CONST.INDICATOR_STATUS.HAS_UBER_CREDENTIALS_ERROR, () => firstPolicyFailingCheck.uberCredentialsError],
         [
             CONST.INDICATOR_STATUS.HAS_POLICY_ADMIN_CARD_FEED_ERRORS,
             () => {
@@ -99,7 +165,7 @@ function getPolicyIndicator(
         [
             CONST.INDICATOR_STATUS.HAS_HR_CONNECTION_ERROR,
             () =>
-                cleanPolicies.find((cleanPolicy) =>
+                policiesThatCanHaveConnectionErrors.find((cleanPolicy) =>
                     shouldShowHRConnectionError(cleanPolicy, isConnectionInProgress(getConnectionSyncProgress(cleanPolicy), cleanPolicy), isPolicyAdmin(cleanPolicy)),
                 ),
         ],
@@ -108,9 +174,7 @@ function getPolicyIndicator(
             () => (nonMemberApproverPolicyID ? cleanPolicies.find((cleanPolicy) => cleanPolicy.id === nonMemberApproverPolicyID) : undefined),
         ],
     ];
-    const policyInfoChecks: Array<[IndicatorStatus, () => Policy | undefined]> = [
-        [CONST.INDICATOR_STATUS.HAS_MERGE_HR_SETUP_NEEDED, () => cleanPolicies.find((policy) => isPolicyAdmin(policy) && isMergeHRCompleteSetupNeeded(policy))],
-    ];
+    const policyInfoChecks: Array<[IndicatorStatus, () => Policy | undefined]> = [[CONST.INDICATOR_STATUS.HAS_MERGE_HR_SETUP_NEEDED, () => firstPolicyFailingCheck.mergeHRSetupNeeded]];
 
     const activePolicyErrorCheck = getFirstMatchingPolicyCheck(policyErrorChecks);
     const activePolicyInfoCheck = getFirstMatchingPolicyCheck(policyInfoChecks);

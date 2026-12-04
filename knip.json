@@ -24,7 +24,8 @@
                 "rspack.config.mjs",
                 "tests/perf-test/**/*.perf-test.{ts,tsx}",
                 "tests/perf-local/**/*.perf-local.ts",
-                "jest/TimezoneEnvironment.ts"
+                "jest/TimezoneEnvironment.ts",
+                "jest/dependencyExtractor.ts"
             ],
             "project": [
                 "src/**/*.{js,jsx,ts,tsx}",

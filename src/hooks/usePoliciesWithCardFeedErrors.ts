@@ -1,4 +1,4 @@
-import {isPolicyAdmin, shouldCheckPolicyForErrors} from '@libs/PolicyUtils';
+import {getPoliciesToCheckForErrors, isPolicyAdmin} from '@libs/PolicyUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
@@ -12,7 +12,7 @@ import useCardFeedErrors from './useCardFeedErrors';
 import useOnyx from './useOnyx';
 
 /** The policies checked for errors whose workspace card feeds show an RBR, in the order the card feed errors list the workspaces. */
-function getPoliciesWithCardFeedErrors(cleanPolicies: Policy[], shouldShowRbrForWorkspaceAccountID: CardFeedErrors['shouldShowRbrForWorkspaceAccountID']): Policy[] {
+function getPoliciesWithCardFeedErrors(cleanPolicies: readonly Policy[], shouldShowRbrForWorkspaceAccountID: CardFeedErrors['shouldShowRbrForWorkspaceAccountID']): Policy[] {
     const policiesWithCardFeedErrors: Policy[] = [];
     for (const [workspaceAccountID, hasErrors] of Object.entries(shouldShowRbrForWorkspaceAccountID)) {
         if (!hasErrors) {
@@ -41,9 +41,7 @@ function usePoliciesWithCardFeedErrors() {
             if (!Object.values(shouldShowRbrForWorkspaceAccountID).some(Boolean)) {
                 return false;
             }
-            return getPoliciesWithCardFeedErrors(Object.values(policies ?? {}).filter(shouldCheckPolicyForErrors), shouldShowRbrForWorkspaceAccountID).some((policy) =>
-                isPolicyAdmin(policy, currentUserLogin),
-            );
+            return getPoliciesWithCardFeedErrors(getPoliciesToCheckForErrors(policies), shouldShowRbrForWorkspaceAccountID).some((policy) => isPolicyAdmin(policy, currentUserLogin));
         },
     });
 
