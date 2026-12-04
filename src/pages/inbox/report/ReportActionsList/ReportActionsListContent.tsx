@@ -67,6 +67,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         report,
         hasOnceLoadedReportActions,
         isWaitingForOlderActions,
+        hasReportLoadFinished,
         hasNewerActions,
         oldestUnreadReportAction,
         transactionThreadReport,
@@ -151,6 +152,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
+        oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
+        hasReportLoadFinished,
         // On the Concierge page each Concierge message stays unread until the user opens it
         areMessagesHidden: shouldShowConciergeWelcome && isInConciergePage,
     });
