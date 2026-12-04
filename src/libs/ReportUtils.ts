@@ -8044,6 +8044,20 @@ function goBackToDetailsPage(report: OnyxEntry<Report>, backTo?: Route, shouldGo
     }
 }
 
+/** Locate a report that will disappear when its last expense is deleted, before optimistic deletion clears it. */
+function getLastExpenseReportLocation(iouReport: OnyxEntry<Report>, iouReportTransactions: Transaction[]) {
+    const reportID = iouReport?.reportID;
+    if (!reportID || !iouReport?.chatReportID || iouReportTransactions.length !== 1) {
+        return {isReportInSuperWideRHP: false, isReportInCentralPane: false};
+    }
+
+    const state = navigationRef.getRootState();
+    return {
+        isReportInSuperWideRHP: Navigation.getTopmostSuperWideRHPReportID(state) === reportID,
+        isReportInCentralPane: Navigation.getTopmostReportId(state) === reportID,
+    };
+}
+
 function navigateBackOnDeleteTransaction(backRoute: Route | undefined) {
     if (!backRoute) {
         return;
@@ -16984,6 +16998,7 @@ export {
     canWriteInReport,
     navigateToDetailsPage,
     navigateToPrivateNotes,
+    getLastExpenseReportLocation,
     navigateBackOnDeleteTransaction,
     parseReportRouteParams,
     requiresAttentionFromCurrentUser,

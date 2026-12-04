@@ -9,7 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {isTrackExpenseAction} from '@libs/ReportActionsUtils';
-import {navigateBackOnDeleteTransaction} from '@libs/ReportUtils';
+import {getLastExpenseReportLocation, navigateBackOnDeleteTransaction} from '@libs/ReportUtils';
 import {getDeleteConfirmationPrompt, getDeleteExpenseTitle} from '@libs/TransactionUtils';
 
 import type {CaseID, ReportDetailsRequestData} from '@pages/DynamicReportDetailsPage/types';
@@ -20,6 +20,7 @@ import {getNavigationUrlAfterTrackExpenseDelete} from '@userActions/IOU/TrackExp
 import {setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
 
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {ReportAction} from '@src/types/onyx';
@@ -60,6 +61,18 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
         let urlToNavigateBack: Route | undefined;
         // Only proceed with navigation logic if transaction was actually deleted
         if (!isEmptyObject(requestParentReportAction)) {
+            const {isReportInSuperWideRHP, isReportInCentralPane} = getLastExpenseReportLocation(iouReport, iouReportTransactions);
+            if (isReportInSuperWideRHP) {
+                Navigation.dismissModal();
+                return;
+            }
+            if (isReportInCentralPane && iouReport?.chatReportID) {
+                const chatRoute = ROUTES.REPORT_WITH_ID.getRoute(iouReport.chatReportID);
+                setDeleteTransactionNavigateBackUrl(chatRoute);
+                navigateBackOnDeleteTransaction(chatRoute);
+                return;
+            }
+
             const rootState = navigationRef.getRootState();
             const rhp = rootState.routes.at(-1);
             const rhpRoutes = rhp?.state?.routes ?? [];

@@ -49,6 +49,7 @@ import {getExistingTransactionID} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {ReportsSplitNavigatorParamList, RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {sortAndSectionPopoverMenuItems, TRANSACTION_MORE_MENU_SECTIONS} from '@libs/PopoverMenuSections';
@@ -58,11 +59,13 @@ import {getSecondaryTransactionThreadActions} from '@libs/ReportSecondaryActionU
 import {
     canDuplicateExpenseIntoSourceReport,
     generateReportID,
+    getLastExpenseReportLocation,
     isCurrentUserSubmitter,
     isDM,
     isExpenseReport,
     isOpenReport,
     isSelfDM,
+    navigateBackOnDeleteTransaction,
     navigateToDetailsPage,
     rejectMoneyRequestReason,
 } from '@libs/ReportUtils';
@@ -619,30 +622,37 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                     const backToRoute = route.params?.backTo ?? Navigation.getActiveRoute();
                     setDeleteTransactionNavigateBackUrl(backToRoute);
 
+                    const {isReportInSuperWideRHP, isReportInCentralPane} = getLastExpenseReportLocation(iouReport, iouReportTransactions);
                     let afterDelete: (() => void) | undefined;
                     if (isTrackExpenseAction(parentReportAction) && !isExpenseSplit) {
-                        deleteTrackExpense({
-                            chatReportID: report?.parentReportID,
-                            chatReport: parentReport,
-                            chatReportActions: parentReportActions,
-                            transactionThreadReportActions,
-                            transactionID: transaction.transactionID,
-                            reportAction: parentReportAction,
-                            iouReport,
-                            iouReportTransactions,
-                            chatIOUReport,
-                            transactions: duplicateTransactions,
-                            violations: duplicateTransactionViolations,
-                            isSingleTransactionView: true,
-                            isChatReportArchived: isParentReportArchived,
-                            isChatIOUReportArchived,
-                            isArchivedIOUReport,
-                            allTransactionViolationsParam: allTransactionViolations,
-                            currentUserAccountID: accountID,
-                            currentUserEmail: currentUserLogin ?? '',
-                            policy: iouPolicy,
-                            getCurrencyDecimals,
-                        });
+                        const deleteExpense = () =>
+                            deleteTrackExpense({
+                                chatReportID: report?.parentReportID,
+                                chatReport: parentReport,
+                                chatReportActions: parentReportActions,
+                                transactionThreadReportActions,
+                                transactionID: transaction.transactionID,
+                                reportAction: parentReportAction,
+                                iouReport,
+                                iouReportTransactions,
+                                chatIOUReport,
+                                transactions: duplicateTransactions,
+                                violations: duplicateTransactionViolations,
+                                isSingleTransactionView: true,
+                                isChatReportArchived: isParentReportArchived,
+                                isChatIOUReportArchived,
+                                isArchivedIOUReport,
+                                allTransactionViolationsParam: allTransactionViolations,
+                                currentUserAccountID: accountID,
+                                currentUserEmail: currentUserLogin ?? '',
+                                policy: iouPolicy,
+                                getCurrencyDecimals,
+                            });
+                        if (isReportInSuperWideRHP || isReportInCentralPane) {
+                            afterDelete = deleteExpense;
+                        } else {
+                            deleteExpense();
+                        }
                     } else {
                         if (shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID])) {
                             deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, true);
@@ -663,6 +673,17 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
 
                             removeTransaction(transaction.transactionID, {isDeleted: true});
                         };
+                    }
+                    if (isReportInSuperWideRHP || (isReportInCentralPane && iouReport?.chatReportID)) {
+                        if (isReportInSuperWideRHP) {
+                            Navigation.dismissModal();
+                        } else if (iouReport?.chatReportID) {
+                            const chatRoute = ROUTES.REPORT_WITH_ID.getRoute(iouReport.chatReportID);
+                            setDeleteTransactionNavigateBackUrl(chatRoute);
+                            navigateBackOnDeleteTransaction(chatRoute);
+                        }
+                        TransitionTracker.runAfterTransitions({callback: () => afterDelete?.(), waitForUpcomingTransition: true});
+                        return;
                     }
                     if (isInNarrowPaneModal) {
                         // The super wide RHP close animation was changed, and because of that the report was deleted right after

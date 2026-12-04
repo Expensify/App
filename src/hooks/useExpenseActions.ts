@@ -126,7 +126,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
 
-    const {iouTransactionID, requestParentReportAction, transactionThreadReportID, transactionThreadReport, reportActions} = useMoneyReportTransactionThread();
+    const {iouTransactionID, requestParentReportAction, transactionThreadReportID, transactionThreadReport, reportActions, isSingleExpenseTableView} = useMoneyReportTransactionThread();
 
     const {transactions: reportTransactions} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
 
@@ -588,12 +588,12 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
             onSelected: async () => {
                 const transactionCount = Object.keys(transactions).length;
 
-                if (transactionCount === 1 && isDeletingOwnExpense) {
-                    if (shouldShowEditSplitOnDeleteAction && transaction?.transactionID) {
-                        deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, false);
-                        return;
-                    }
+                if (transactionCount === 1 && isDeletingOwnExpense && shouldShowEditSplitOnDeleteAction && transaction?.transactionID) {
+                    deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, false);
+                    return;
+                }
 
+                if (transactionCount === 1 && isDeletingOwnExpense && !isSingleExpenseTableView) {
                     const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                         title: getDeleteExpenseTitle(translate, transaction),
                         prompt: getDeleteConfirmationPrompt(translate, transaction),
