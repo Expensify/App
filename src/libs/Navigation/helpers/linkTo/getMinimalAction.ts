@@ -17,6 +17,12 @@ type MinimalAction = {
      * domain). Callers decide: forward navigation pushes a sibling split, backward navigation looks for the match.
      */
     isFocusedRouteInDifferentScope: boolean;
+    /**
+     * True when the descent stopped on the focused navigator the action addresses only because that navigator
+     * has no state in the root state yet (it has not attached its nested state). Callers (linkTo) can wait for
+     * the state to attach and retry instead of dispatching at the parent.
+     */
+    isFocusedNavigatorStateMissing: boolean;
 };
 
 function isNamedActionPayload(payload: unknown): payload is ActionPayload & {name: string} {
@@ -47,7 +53,20 @@ function getNestedAction(action: NavigationAction, nestedState: State): Writable
  * @param state The root state
  * @returns minimalAction minimal action is the action that we should dispatch
  */
-function getMinimalAction(action: NavigationAction, state: NavigationState): MinimalAction {
+function getMinimalAction(action: NavigationAction, state: NavigationState, visited: Set<string> = new Set()): MinimalAction {
+    // Prevent infinite descent by tracking visited states
+    const stateKey = state.key;
+    if (visited.has(stateKey)) {
+        // Already visited this state, stop descent and return current action
+        return {
+            action,
+            targetState: state,
+            isFocusedRouteInDifferentScope: false,
+            isFocusedNavigatorStateMissing: false,
+        };
+    }
+    visited.add(stateKey);
+
     let currentAction: Writable<NavigationAction> = action;
     let currentState: State = state;
 
@@ -59,17 +78,25 @@ function getMinimalAction(action: NavigationAction, state: NavigationState): Min
 
         // Descending into a split of another scope would reuse its sidebar for a different workspace or domain.
         if (hasDifferentSplitScope(currentRoute, currentAction.payload)) {
-            return {action: currentAction, targetState: currentState, isFocusedRouteInDifferentScope: true};
+            return {action: currentAction, targetState: currentState, isFocusedRouteInDifferentScope: true, isFocusedNavigatorStateMissing: false};
         }
 
         if (!currentRoute.state) {
-            break;
+            const isFocusedNavigatorStateMissing = isRecord(currentAction.payload.params) && typeof currentAction.payload.params.screen === 'string';
+            return {action: currentAction, targetState: currentState, isFocusedRouteInDifferentScope: false, isFocusedNavigatorStateMissing};
         }
+
+        // Track visited states to prevent infinite descent loops
+        const nestedStateKey = currentRoute.state.key;
+        if (visited.has(nestedStateKey)) {
+            return {action: currentAction, targetState: currentState, isFocusedRouteInDifferentScope: false, isFocusedNavigatorStateMissing: false};
+        }
+        visited.add(nestedStateKey);
 
         currentAction = getNestedAction(currentAction, currentRoute.state);
         currentState = currentRoute.state;
     }
-    return {action: currentAction, targetState: currentState, isFocusedRouteInDifferentScope: false};
+    return {action: currentAction, targetState: currentState, isFocusedRouteInDifferentScope: false, isFocusedNavigatorStateMissing: false};
 }
 
 export default getMinimalAction;

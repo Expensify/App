@@ -21,6 +21,7 @@ import {CommonActions, findFocusedRoute} from '@react-navigation/native';
 
 import type {LinkToOptions} from './types';
 
+import setNavigationActionToMicrotaskQueue from '../setNavigationActionToMicrotaskQueue';
 import getMinimalAction, {isNamedActionPayload} from './getMinimalAction';
 
 type FullScreenRoute = Omit<NavigationPartialRoute, 'state'> & Pick<NavigationRoute, 'state'>;
@@ -300,12 +301,34 @@ export default function linkTo(navigation: NavigationContainerRef<RootNavigatorP
         }
     }
 
-    const {action: resolvedAction, isFocusedRouteInDifferentScope} = getMinimalAction(action, navigation.getRootState());
+    const {action: resolvedAction, isFocusedRouteInDifferentScope, isFocusedNavigatorStateMissing} = getMinimalAction(action, navigation.getRootState());
     const resolvedActionName = isNamedActionPayload(resolvedAction.payload) ? resolvedAction.payload.name : undefined;
 
     // A focused split in another workspace or domain needs a sibling in the same stack.
     const shouldPushSiblingSplit = isFocusedRouteInDifferentScope && resolvedAction.type === CONST.NAVIGATION.ACTION_TYPE.NAVIGATE;
     const shouldPushTabNavigator = action.type === CONST.NAVIGATION.ACTION_TYPE.NAVIGATE && action.payload.name === NAVIGATORS.TAB_NAVIGATOR && !isFullScreenName(resolvedActionName);
     const minimalAction: NavigationAction = shouldPushSiblingSplit || shouldPushTabNavigator ? {...resolvedAction, type: CONST.NAVIGATION.ACTION_TYPE.PUSH} : resolvedAction;
-    navigation.dispatch(shouldSkipInitialSplitNavigatorSidebar ? addSkipInitialSidebarParamToAction(minimalAction) : minimalAction);
+    const dispatchMinimalAction = (actionToDispatch: NavigationAction) => {
+        navigation.dispatch(shouldSkipInitialSplitNavigatorSidebar ? addSkipInitialSidebarParamToAction(actionToDispatch) : actionToDispatch);
+    };
+
+    // The focused navigator has not attached its nested state yet (e.g. a just-mounted
+    // RightModalNavigator). Dispatching now would build a second top-level modal on top
+    // of the one that already holds the screen, so wait one frame for the state to
+    // attach and retry once with the fresh state. If the state is still missing on the
+    // retry, dispatch exactly as today (no second deferral).
+    if (isFocusedNavigatorStateMissing) {
+        setNavigationActionToMicrotaskQueue(() => {
+            const retry = getMinimalAction(action, navigation.getRootState());
+            const retryActionName = isNamedActionPayload(retry.action.payload) ? retry.action.payload.name : undefined;
+            const retryShouldPushSiblingSplit = retry.isFocusedRouteInDifferentScope && retry.action.type === CONST.NAVIGATION.ACTION_TYPE.NAVIGATE;
+            const retryShouldPushTabNavigator =
+                action.type === CONST.NAVIGATION.ACTION_TYPE.NAVIGATE && action.payload.name === NAVIGATORS.TAB_NAVIGATOR && !isFullScreenName(retryActionName);
+            const retryMinimalAction: NavigationAction =
+                retryShouldPushSiblingSplit || retryShouldPushTabNavigator ? {...retry.action, type: CONST.NAVIGATION.ACTION_TYPE.PUSH} : retry.action;
+            dispatchMinimalAction(retryMinimalAction);
+        });
+        return;
+    }
+    dispatchMinimalAction(minimalAction);
 }
