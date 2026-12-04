@@ -1,3 +1,4 @@
+import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {canReuseWiseQuote, getWiseQuoteRequest, isWiseQuoteExpired, isPaidWithoutWiseQuote} from '@libs/WiseQuoteUtils';
 
 import CONST from '@src/CONST';
@@ -135,10 +136,14 @@ describe('WiseQuoteUtils', () => {
             ['the request is still loading', {wiseQuoteRequest: pendingRequest}],
             ['the server answered with a quote', {wiseQuote, wiseQuoteRequest: {...pendingRequest, hasResponse: true}}],
             ['no quote was asked for', {}],
+            [
+                'another quote request failed',
+                {wiseQuoteRequest: {...pendingRequest, hasResponse: true}, errorFields: {wiseQuote: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}},
+            ],
         ])('does not hold while %s', (_label, quoteFields) => {
             // Given the report's quote state
             // When deciding whether the payment needs a quote
-            // Then Pay waits for the quote or uses it
+            // Then Pay waits for the quote, uses it, or shows why it failed
             expect(isPaidWithoutWiseQuote(quoteFields)).toBe(false);
         });
     });
