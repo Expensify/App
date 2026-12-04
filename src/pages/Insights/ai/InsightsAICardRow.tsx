@@ -131,11 +131,14 @@ function InsightsAICardRow({insights, insightsScope, hasFailedToLoad}: InsightsA
 
     if (shouldUseNarrowLayout) {
         return (
-            <InsightsAICardRowHeightTransition contentKey={cardsContentKey}>
+            <InsightsAICardRowHeightTransition
+                contentKey={cardsContentKey}
+                style={pageGutterEdgeToEdge}
+            >
                 <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={hasHoverSupport()}
-                    style={[pageGutterEdgeToEdge, styles.pt5, styles.pb7]}
+                    style={[styles.pt5, styles.pb7]}
                     contentContainerStyle={pageGutter}
                 >
                     {cards.map((card, index) => renderSlot(card, index, styles.insightsAICard))}

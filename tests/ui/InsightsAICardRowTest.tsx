@@ -385,6 +385,13 @@ describe('InsightsAICardRow', () => {
         // And the content sits out of the row's flow, because native lays in-flow content out at the collapsed row's height and never reports it growing
         const [content] = screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && typeof node.props.onLayout === 'function');
         expect(StyleSheet.flatten(content.props.style)).toMatchObject({position: 'absolute'});
+
+        // And the row clips it, so cards taller than the row never draw over the charts below
+        let row = content.parent;
+        while (row && typeof row.type !== 'string') {
+            row = row.parent;
+        }
+        expect(StyleSheet.flatten(row?.props.style)).toMatchObject({overflow: 'hidden'});
     });
 
     it('keeps cached insights visible while offline', async () => {

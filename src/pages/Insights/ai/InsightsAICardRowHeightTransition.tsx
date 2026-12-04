@@ -7,7 +7,7 @@ import Accessibility from '@libs/Accessibility';
 import CONST from '@src/CONST';
 
 import type {ReactNode} from 'react';
-import type {LayoutChangeEvent} from 'react-native';
+import type {LayoutChangeEvent, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useRef} from 'react';
 import {View} from 'react-native';
@@ -22,10 +22,13 @@ type InsightsAICardRowHeightTransitionProps = {
     /** Identifies what the row shows. A new key animates to the new height, while the same key with a new height (a resize) snaps. Undefined when the row shows nothing. */
     contentKey: string | undefined;
 
+    /** Styles the row, which clips the content to its animated height */
+    style?: StyleProp<ViewStyle>;
+
     children?: ReactNode;
 };
 
-function InsightsAICardRowHeightTransition({contentKey, children}: InsightsAICardRowHeightTransitionProps) {
+function InsightsAICardRowHeightTransition({contentKey, style, children}: InsightsAICardRowHeightTransitionProps) {
     const styles = useThemeStyles();
     const {values} = useLayoutSpacing();
     const isReducedMotionEnabled = Accessibility.useReducedMotion();
@@ -54,7 +57,7 @@ function InsightsAICardRowHeightTransition({contentKey, children}: InsightsAICar
     };
 
     return (
-        <Animated.View style={animatedStyle}>
+        <Animated.View style={[style, styles.overflowHidden, animatedStyle]}>
             {/* Out of flow, so the content keeps its own height while the row is shorter. In flow, native lays it out at the row's height and never reports it growing. */}
             <View
                 style={[styles.pAbsolute, styles.l0, styles.r0, styles.t0]}
