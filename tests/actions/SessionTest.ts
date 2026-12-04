@@ -1038,6 +1038,54 @@ describe('Session', () => {
             makeRequestSpy.mockRestore();
         });
 
+        test('required setup clears the secret when the response arrives behind a missing update', async () => {
+            // Given a signed in user partway through required 2FA setup, whose app has applied server update 100
+            await TestHelper.signInWithTestUser();
+            await Onyx.multiSet({
+                [ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT]: 100,
+                [ONYXKEYS.ACCOUNT]: {needsTwoFactorAuthSetup: true, codesAreCopied: true, twoFactorAuthSecretKey: 'SOMESECRETKEY123', recoveryCodes: 'code1 code2'},
+            });
+            await waitForBatchedUpdates();
+
+            // And the server's response follows update 105, which the app never got, so the response waits until the missing
+            // updates are fetched. That fetch stays pending, like the real one that fails because validating signs out the old token.
+            let finishMissingUpdatesFetch: ((value: {jsonCode: number}) => void) | undefined;
+            jest.mocked(HttpUtils.xhr).mockImplementation((command: string) => {
+                if (command === SIDE_EFFECT_REQUEST_COMMANDS.TWO_FACTOR_AUTH_VALIDATE) {
+                    return Promise.resolve({
+                        jsonCode: CONST.JSON_CODE.SUCCESS,
+                        authToken: 'newAuthToken',
+                        encryptedAuthToken: 'newEncryptedAuthToken',
+                        previousUpdateID: 105,
+                        lastUpdateID: 110,
+                        onyxData: [],
+                    });
+                }
+                if (command === SIDE_EFFECT_REQUEST_COMMANDS.GET_MISSING_ONYX_MESSAGES) {
+                    return new Promise((resolve) => {
+                        finishMissingUpdatesFetch = resolve;
+                    });
+                }
+                return Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS});
+            });
+
+            // When the authenticator code is accepted
+            SessionUtil.validateTwoFactorAuth('123456', true);
+            await waitForBatchedUpdates();
+
+            // Then the secret and recovery codes are gone even though the waiting response was cleared with the rest of Onyx,
+            // because the verify page only moves to the success screen once the secret is gone
+            const account = await getOnyxValue(ONYXKEYS.ACCOUNT);
+            expect(account?.twoFactorAuthSecretKey).toBeFalsy();
+            expect(account?.recoveryCodes).toBeFalsy();
+            expect(account?.isLoading).toBe(false);
+
+            // Finish the pending fetch and drop the network mock so later tests start without a recovery in progress
+            finishMissingUpdatesFetch?.({jsonCode: CONST.JSON_CODE.SUCCESS});
+            await waitForBatchedUpdates();
+            jest.mocked(HttpUtils.xhr).mockReset();
+        });
+
         test('forced onboarding path updates auth token before clearing Onyx without openApp', async () => {
             // Given a user completing forced-onboarding 2FA while the success screen remains open.
             const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({

@@ -1568,19 +1568,21 @@ function validateTwoFactorAuth(twoFactorAuthCode: string, shouldClearData: boole
         },
     ];
 
+    const accountAfterValidation = {
+        isLoading: false,
+        // Clear the secret key once we know we no longer need to show it
+        // This is necessary in case the user needs to complete the replaceTwoFactorDevice flow on this device at some point in the future - that flow uses the presence of this key to know when to navigate from one step to the next
+        twoFactorAuthSecretKey: null,
+        // The success screen is the usual place that drops recovery codes. If the user already closed
+        // the panel, that screen never mounts, so clear them here once validation has succeeded.
+        recoveryCodes: null,
+    };
+
     const successData = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.ACCOUNT,
-            value: {
-                isLoading: false,
-                // Clear the secret key once we know we no longer need to show it
-                // This is necessary in case the user needs to complete the replaceTwoFactorDevice flow on this device at some point in the future - that flow uses the presence of this key to know when to navigate from one step to the next
-                twoFactorAuthSecretKey: null,
-                // The success screen is the usual place that drops recovery codes. If the user already closed
-                // the panel, that screen never mounts, so clear them here once validation has succeeded.
-                recoveryCodes: null,
-            },
+            value: accountAfterValidation,
         },
     ];
 
@@ -1647,7 +1649,14 @@ function validateTwoFactorAuth(twoFactorAuthCode: string, shouldClearData: boole
         // Clear onyx data if the user has just signed in and is forced to add 2FA
         if (shouldClearData) {
             const keysToPreserveWithPrivatePersonalDetails = [...KEYS_TO_PRESERVE, ONYXKEYS.PRIVATE_PERSONAL_DETAILS];
-            clearOnyxAndSeedFullReconnect(keysToPreserveWithPrivatePersonalDetails).then(() => updateAuthTokenAndOpenApp(response.authToken, response.encryptedAuthToken));
+
+            // The success data above doesn't always survive the clear. When this response follows a server update the app
+            // hasn't received yet, the app holds the response in ONYX_UPDATES_FROM_SERVER until it fetches the missing updates,
+            // and the clear erases it. The secret only exists on this device, so nothing from the server removes it later, and
+            // the verify page waits for it to go before showing the success screen. Apply the account changes before clearing.
+            Onyx.merge(ONYXKEYS.ACCOUNT, accountAfterValidation)
+                .then(() => clearOnyxAndSeedFullReconnect(keysToPreserveWithPrivatePersonalDetails))
+                .then(() => updateAuthTokenAndOpenApp(response.authToken, response.encryptedAuthToken));
             return;
         }
 
