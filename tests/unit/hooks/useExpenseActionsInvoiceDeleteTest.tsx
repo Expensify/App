@@ -226,6 +226,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
             requestParentReportAction: null,
             transactionThreadReportID: undefined,
             transactionThreadReport: undefined,
+            isSingleExpenseTableView: false,
             reportActions: [],
         });
         const report: Report = {

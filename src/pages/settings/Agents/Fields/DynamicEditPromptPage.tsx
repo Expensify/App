@@ -100,7 +100,8 @@ function DynamicEditPromptPage({route}: DynamicEditPromptPageProps) {
             testID={DynamicEditPromptPage.displayName}
             includeSafeAreaPaddingBottom
             offlineIndicatorStyle={styles.mtAuto}
-            shouldEnableMaxHeight={shouldAutoGrowPromptInput}
+            // The prompt shrinks with the page to keep Save above the keyboard, except the fixed height web prompt in landscape
+            shouldEnableMaxHeight={shouldAutoGrowPromptInput || !isInLandscapeMode}
         >
             <CollapsibleHeaderOnKeyboard>
                 <HeaderWithBackButton

@@ -107,11 +107,6 @@ jest.mock('@components/FixedFooter', () => ({
     default: ({children}: {children: React.ReactNode}) => children,
 }));
 
-jest.mock('@components/HeaderWithBackButton', () => ({
-    __esModule: true,
-    default: () => null,
-}));
-
 jest.mock('@components/MenuItemWithTopDescription', () => ({
     __esModule: true,
     default: () => null,

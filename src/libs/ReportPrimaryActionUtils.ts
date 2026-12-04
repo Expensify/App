@@ -57,6 +57,7 @@ import {
 } from './ReportUtils';
 import {
     allHavePendingRTERViolation,
+    getTransactionsByID,
     getTransactionViolations,
     hasPendingRTERViolation as hasPendingRTERViolationTransactionUtils,
     isDuplicate,
@@ -455,15 +456,18 @@ function getAllExpensesToHoldIfApplicable(
         return [];
     }
 
+    const reportTransactionsByID = getTransactionsByID(reportTransactions);
+
     return reportActions?.filter((action) => {
         if (!isMoneyRequestAction(action) || action.childType !== CONST.REPORT.TYPE.CHAT) {
             return false;
         }
 
         const transactionID = getOriginalMessage(action)?.IOUTransactionID;
-        const transaction = reportTransactions.find((reportTransaction) => reportTransaction.transactionID === transactionID);
+        const transaction = transactionID ? reportTransactionsByID.get(transactionID) : undefined;
         const holdReportAction = getReportAction(action?.childReportID, `${transaction?.comment?.hold ?? ''}`);
-        return canHoldUnholdReportAction(report, action, holdReportAction, transaction, policy, currentUserAccountID, rules, reportOwnerLogin).canUnholdRequest;
+        // Only canUnholdRequest is read here, and whether an expense can be unheld never depends on the report manager's login, so none is passed.
+        return canHoldUnholdReportAction(report, action, holdReportAction, transaction, policy, currentUserAccountID, rules, reportOwnerLogin, undefined).canUnholdRequest;
     });
 }
 
