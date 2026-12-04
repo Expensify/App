@@ -2240,6 +2240,7 @@ const SENTRY_LABEL = {
             JOIN_WAITLIST: {
                 EXACT_ONLINE: 'WorkspaceAccounting-JoinWaitlist-ExactOnline',
                 ODOO: 'WorkspaceAccounting-JoinWaitlist-Odoo',
+                GREENHOUSE: 'WorkspaceAccounting-JoinWaitlist-Greenhouse',
             },
             JOIN_WAITLIST_BUTTON: 'WorkspaceAccounting-JoinWaitlist',
             CARD_RECONCILIATION_ACCOUNT: 'WorkspaceAccounting-CardReconciliationAccount',

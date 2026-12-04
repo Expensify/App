@@ -29,14 +29,13 @@ function ConnectionsRecruitingPage({
     const policyEmployeePersonalDetails = usePersonalDetailsByLogins([...Object.keys(policy?.employeeList ?? {})]);
     const {isBetaEnabled} = usePermissions();
 
-    const cards = getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, icons, translate, formatPhoneNumber});
+    const cards = getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, icons, translate, formatPhoneNumber, isBetaEnabled});
 
     return (
         <ConnectionsMergePageBase
             policyID={policyID}
             category={CONST.POLICY.CONNECTIONS.CATEGORY.RECRUITING}
             cards={cards}
-            shouldBeBlocked={!isBetaEnabled(CONST.BETAS.MERGE_ATS)}
         />
     );
 }
