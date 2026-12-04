@@ -173,6 +173,13 @@ function reportTypeAndParentIDsSelector(report: OnyxEntry<Report>): Pick<Report,
     return {type: report.type, chatReportID: report.chatReportID, parentReportID: report.parentReportID};
 }
 
+function reportPolicyAndChatReportIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'policyID' | 'chatReportID'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {policyID: report.policyID, chatReportID: report.chatReportID};
+}
+
 const policyIDsWithEmptyReportsSelector =
     (accountID: number | undefined, transactionsByReportID: Record<string, Transaction[]>, hasDismissedEmptyReportsConfirmation: boolean) => (reports: OnyxCollection<Report>) => {
         if (hasDismissedEmptyReportsConfirmation || !accountID) {
@@ -346,6 +353,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         withdrawalIDs: report.withdrawalIDs,
         wiseQuote: report.wiseQuote,
         wiseQuoteRequest: report.wiseQuoteRequest,
+        wiseQuoteError: report.wiseQuoteError,
         chatType: report.chatType,
         hasOutstandingChildRequest: report.hasOutstandingChildRequest,
         hasOutstandingChildTask: report.hasOutstandingChildTask,
@@ -366,6 +374,8 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         type: report.type,
         visibility: report.visibility,
         invoiceReceiver: report.invoiceReceiver,
+        isHiddenForBillReceiver: report.isHiddenForBillReceiver,
+        isAwaitingActionFromCurrentUser: report.isAwaitingActionFromCurrentUser,
         transactionCount: report.transactionCount,
         parentReportID: report.parentReportID,
         parentReportActionID: report.parentReportActionID,
@@ -408,6 +418,10 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
 
 function isDraftReportSelector(draft: OnyxEntry<Report>): boolean {
     return !!draft;
+}
+
+function hasDraftCommentSelector(draftComment: OnyxEntry<string>): boolean {
+    return !!draftComment;
 }
 
 /**
@@ -464,6 +478,7 @@ export {
     policyChatRoomsSelector,
     reportAvatarFieldsSelector,
     reportAvatarKindSelector,
+    reportPolicyAndChatReportIDsSelector,
     reportPolicyFieldsSelector,
     reportTypeAndParentIDsSelector,
     roomAvatarFieldsSelector,
@@ -472,6 +487,7 @@ export {
     openExpenseReportIDsSelector,
     getStableReportSelector,
     isDraftReportSelector,
+    hasDraftCommentSelector,
     reportParentChainSelector,
     policyExpenseChatSelector,
     reportsByIDsSelector,

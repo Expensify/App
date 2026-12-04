@@ -77,6 +77,7 @@ jest.mock('@userActions/Report', () => ({
     openReport: jest.fn(),
     updateLastVisitTime: jest.fn(),
     clearDeleteTransactionNavigateBackUrl: jest.fn(),
+    clearDeleteTransactionNavigateBackUrlAfterTransitions: jest.fn(),
 }));
 
 // All child components are mocked to null: none of them need to actually render for these tests,
@@ -198,6 +199,7 @@ function renderPage(options: RenderOptions) {
     const report = 'report' in options ? options.report : mockReport;
     mockUseTransactionsAndViolationsForReport.mockReturnValue({transactions: allReportTransactions, violations: {}, isLoaded: true});
     mockUseTransactionThreadReportID.mockReturnValue({
+        isSingleExpenseTableView: false,
         transactionThreadReportID,
         effectiveTransactionThreadReportID: transactionThreadReportID,
         reportActions,
@@ -428,7 +430,7 @@ describe('SearchMoneyRequestReportPage bill access', () => {
             // When the page renders the bill
             renderPage({
                 allReportTransactions: {[transaction.transactionID]: transaction},
-                report: {...mockReport, type: CONST.REPORT.UNSUPPORTED_TYPE.BILL},
+                report: {...mockReport, type: CONST.REPORT.TYPE.BILL},
             });
             await waitForBatchedUpdatesWithAct();
 

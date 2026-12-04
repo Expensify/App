@@ -1,12 +1,31 @@
+/* eslint-disable @typescript-eslint/naming-convention -- Route paths are literal URL keys. */
+const INSIGHTS_ROOT_REDIRECTS: Partial<Record<string, string>> = {
+    '/insights': '/insights/spend',
+    '/insights/': '/insights/spend',
+};
+
 const oldRoutes: Record<string, string> = {
-    /* eslint-disable @typescript-eslint/naming-convention */
     '/*/*/destination/*/*/edit': '/$1/$2/confirmation/$3/$4/per-diem-destination-edit',
-    '/*/*/destination/*/*': '/$1/$2/start/$3/$4/per-diem-destination',
+    '/*/*/destination/*/*': '/$1/$2/start/$3/$4/per-diem',
     '/*/*/time/*/*/edit': '/$1/$2/confirmation/$3/$4/per-diem-time-edit',
-    '/*/*/time/*/*': '/$1/$2/destination/$3/$4/per-diem-time',
+    '/*/*/time/*/*': '/$1/$2/start/$3/$4/per-diem',
     '/*/*/subrate/*/*/edit/*': '/$1/$2/confirmation/$3/$4/per-diem-subrate-edit/$5',
-    '/*/*/subrate/*/*/*/*': '/$1/$2/start/$3/$4/$5/per-diem-time/per-diem-subrate/$6',
-    '/*/*/subrate/*/*/*': '/$1/$2/start/$3/$4/per-diem-time/per-diem-subrate/$5',
+    '/*/*/subrate/*/*/*/*': '/$1/$2/start/$3/$4/$5/per-diem',
+    '/*/*/subrate/*/*/*': '/$1/$2/start/$3/$4/per-diem',
+    '/*/*/start/*/*/per-diem-destination': '/$1/$2/start/$3/$4/per-diem',
+    '/*/*/start/*/*/per-diem-time': '/$1/$2/start/$3/$4/per-diem',
+    '/*/*/start/*/*/per-diem-time/per-diem-subrate/*': '/$1/$2/start/$3/$4/per-diem',
+    '/*/*/start/*/*/per-diem-destination/per-diem-time': '/$1/$2/start/$3/$4/per-diem',
+    '/*/*/start/*/*/per-diem-destination/per-diem-time/per-diem-subrate/*': '/$1/$2/start/$3/$4/per-diem',
+    '/*/*/start/*/*/per-diem/per-diem-time': '/$1/$2/start/$3/$4/per-diem',
+    '/*/*/start/*/*/per-diem/per-diem-time/per-diem-subrate/*': '/$1/$2/start/$3/$4/per-diem',
+    '/*/*/start/*/*/*/per-diem-destination': '/$1/$2/start/$3/$4/$5/per-diem',
+    '/*/*/start/*/*/*/per-diem-time': '/$1/$2/start/$3/$4/$5/per-diem',
+    '/*/*/start/*/*/*/per-diem-time/per-diem-subrate/*': '/$1/$2/start/$3/$4/$5/per-diem',
+    '/*/*/start/*/*/*/per-diem-destination/per-diem-time': '/$1/$2/start/$3/$4/$5/per-diem',
+    '/*/*/start/*/*/*/per-diem-destination/per-diem-time/per-diem-subrate/*': '/$1/$2/start/$3/$4/$5/per-diem',
+    '/*/*/start/*/*/*/per-diem/per-diem-time': '/$1/$2/start/$3/$4/$5/per-diem',
+    '/*/*/start/*/*/*/per-diem/per-diem-time/per-diem-subrate/*': '/$1/$2/start/$3/$4/$5/per-diem',
     '/settings/*/category/*/edit': '/settings/$1/categories/category-settings/$2/category-edit',
     '/settings/*/category/*': '/settings/$1/categories/category-settings/$2',
     '/settings/*/tags/*/edit': '/settings/$1/tags/settings-tags-edit/$2',
@@ -138,8 +157,7 @@ const oldRoutes: Record<string, string> = {
     '/settings/profile/contact-methods/verify': '/settings/profile/contact-methods/verify-account',
     '/settings/profile/contact-methods/new': '/settings/profile/contact-methods/new-contact-method',
     '/home-page': '/home',
-    '/insights': '/insights/spend',
-    '/insights/': '/insights/spend',
+    ...INSIGHTS_ROOT_REDIRECTS,
     '/new/task/details': '/task-details',
     '/new/task/title': '/task-details/task-confirm/task-title',
     '/new/task/description': '/task-details/task-confirm/task-description',
@@ -174,6 +192,7 @@ const oldRoutes: Record<string, string> = {
     '/workspaces/*/expensify-card/choose-bank-account*': '/workspaces/$1/expensify-card/choose-bank-account$2',
     '/workspaces/*/expensify-card/select-feed*': '/workspaces/$1/expensify-card/select-feed$2',
     '/workspaces/*/expensify-card/issue-new*': '/workspaces/$1/expensify-card/issue-new$2',
+    '/workspaces/*/expensify-card/workspace-currency*': '/workspaces/$1/expensify-card/workspace-currency$2',
     '/workspaces/*/expensify-card/*/work-email': '/workspaces/$1/expensify-card/$2/work-email',
     '/workspaces/*/expensify-card/*/work-email/*': '/workspaces/$1/expensify-card/$2/work-email/$3',
     '/workspaces/*/expensify-card/*/verify-work-email': '/workspaces/$1/expensify-card/$2/verify-work-email',
@@ -232,7 +251,8 @@ const oldRoutes: Record<string, string> = {
     '/*/*/participants/*/*': '/r/$4/expense-participants?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/scan/*/*': '/r/$4/expense-scan?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/waypoint/*/*/*': '/r/$4/expense-distance/expense-waypoint?action=$1&iouType=$2&transactionID=$3&reportID=$4&pageIndex=$5',
-    /* eslint-enable @typescript-eslint/naming-convention */
 };
+/* eslint-enable @typescript-eslint/naming-convention */
 
 export default oldRoutes;
+export {INSIGHTS_ROOT_REDIRECTS};

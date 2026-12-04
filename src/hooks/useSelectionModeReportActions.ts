@@ -1,4 +1,5 @@
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
+import type {PaymentMethod} from '@components/KYCWall/types';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
@@ -34,8 +35,10 @@ import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import {usePersonalDetail} from './usePersonalDetails';
+import usePolicyApprovalRules from './usePolicyApprovalRules';
 import useReportIsArchived from './useReportIsArchived';
 import useSelectionModePayment from './useSelectionModePayment';
+import useStrictPolicyRules from './useStrictPolicyRules';
 
 type UseSelectionModeReportActionsParams = {
     report: OnyxEntry<OnyxTypes.Report>;
@@ -58,6 +61,7 @@ function useSelectionModeReportActions({
     transactions,
     selectedTransactionIDs,
 }: UseSelectionModeReportActionsParams) {
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {convertToDisplayString} = useCurrencyListActions();
@@ -72,11 +76,13 @@ function useSelectionModeReportActions({
         selector: createMoveExpenseReportNVPSelector(outstandingReportsByPolicyID, report?.reportID),
     });
     const [submitterLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
+    const [managerLogin] = usePersonalDetail(report?.managerID, loginSelector);
     const [invoiceReceiverPolicy] = useOnyx(
         `${ONYXKEYS.COLLECTION.POLICY}${chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined}`,
     );
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const policyApprovalRules = usePolicyApprovalRules(report?.policyID);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
 
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
@@ -108,7 +114,7 @@ function useSelectionModeReportActions({
 
     const totalAmount = getTotalAmountForIOUReportPreviewButton(report, policy, CONST.REPORT.PRIMARY_ACTIONS.PAY, nonPendingDeleteTransactions, convertToDisplayString);
 
-    const openHoldMenu = (requestType: ActionHandledType, paymentType?: PaymentMethodType, methodID?: number, onConfirm?: () => void) => {
+    const openHoldMenu = (requestType: ActionHandledType, paymentType?: PaymentMethodType, methodID?: number, onConfirm?: () => void, paymentMethod?: PaymentMethod) => {
         // Wait one frame so the current touch animation finishes before the modal opens
         requestAnimationFrame(() => {
             showHoldMenu({
@@ -116,6 +122,7 @@ function useSelectionModeReportActions({
                 chatReportID: chatReport?.reportID,
                 requestType,
                 paymentType,
+                paymentMethod,
                 methodID: paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
                 ...getHoldMenuAmounts(report, shouldShowPayButton, transactions, convertToDisplayString),
                 onConfirm: () => {
@@ -180,9 +187,11 @@ function useSelectionModeReportActions({
             return [];
         }
         return getSecondaryReportActions({
+            areStrictPolicyRulesEnabled,
             currentUserLogin: currentUserEmail,
             currentUserAccountID,
             submitterLogin,
+            managerLogin,
             report,
             chatReport,
             reportTransactions: transactions,
@@ -198,6 +207,7 @@ function useSelectionModeReportActions({
             isChatReportArchived,
             isOffline,
             rules,
+            policyApprovalRules,
             cardList,
         });
     })();
@@ -208,7 +218,8 @@ function useSelectionModeReportActions({
 
     const allExpensesSelected = isEveryReportTransactionSelected(transactions, selectedTransactionIDs);
 
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDs.includes(transaction.transactionID));
+    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
     const hasSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 0;
     const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = hasSelectedTransactionsOnSubmitPolicy && selectedTransactions.length > 1;
     const effectiveShouldBlockSubmit = shouldBlockSubmit || isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy;
@@ -233,7 +244,7 @@ function useSelectionModeReportActions({
         onlyShowPayElsewhere,
         hasPayAction,
         allExpensesSelected,
-        onHoldMenuOpen: ({requestType, paymentType, methodID}) => openHoldMenu(requestType, paymentType, methodID),
+        onHoldMenuOpen: ({requestType, paymentType, paymentMethod, methodID}) => openHoldMenu(requestType, paymentType, methodID, undefined, paymentMethod),
         onPaymentComplete: () => {
             clearSelectedTransactions(true);
             turnOffMobileSelectionMode();

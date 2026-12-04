@@ -2,7 +2,6 @@ import type {SearchColumnType, SearchGroupBy, SearchQueryJSON} from '@components
 import type {ListItemProps} from '@components/SelectionList/ListItem/types';
 import type {ListItem} from '@components/SelectionList/types';
 
-import type {TransactionPreviewData} from '@libs/actions/Search';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
@@ -114,6 +113,11 @@ type TransactionListItemType = ListItem &
         /** The personal details of the user paying the request */
         to: PersonalDetails;
 
+        /**
+         * Login of the report's manager, looked up once when the row is built from the personal details the search returned.
+         */
+        reportManagerLogin: string | undefined;
+
         /** final and formatted "from" value used for displaying and sorting */
         formattedFrom: string;
 
@@ -125,6 +129,11 @@ type TransactionListItemType = ListItem &
 
         /** final and formatted "merchant" value used for displaying and sorting */
         formattedMerchant: string;
+
+        /**
+         * Violation messages sorted alphabetically for the Violations column.
+         */
+        formattedViolations?: string;
 
         /** The original amount of the transaction */
         originalAmount?: number;
@@ -348,6 +357,9 @@ type TransactionReportGroupListItemType = TransactionGroupListItemType & {groupe
         /** Whether the current user can change the approver of this report */
         canChangeApprover: boolean;
 
+        /** Whether the current user can reject this report, by the same check as the report's own Reject action */
+        canReject: boolean;
+
         /** Pre-computed total display spend amount */
         totalDisplaySpend?: number;
 
@@ -516,6 +528,9 @@ type TransactionMerchantGroupListItemType = TransactionGroupListItemType & {grou
 type TransactionTagGroupListItemType = TransactionGroupListItemType & {groupedBy: typeof CONST.SEARCH.GROUP_BY.TAG} & SearchTagGroup & {
         /** Final and formatted "tag" value used for displaying and sorting */
         formattedTag?: string;
+
+        /** Selected-level display name without dependent parents; absent on legacy full-tag rows. */
+        formattedTagName?: string;
     };
 
 type TransactionWeekGroupListItemType = TransactionGroupListItemType & {groupedBy: typeof CONST.SEARCH.GROUP_BY.WEEK} & SearchWeekGroup & {
@@ -586,10 +601,15 @@ type TransactionGroupListItemProps<TItem extends ListItem> = ListItemProps<TItem
         searchType?: SearchDataTypes;
         accountID?: number;
         columns?: SearchColumnType[];
-        newTransactionID?: string;
         /** Non-personal and workspace cards for company card display */
         nonPersonalAndWorkspaceCards?: CardList;
         onUndelete?: (transaction: Transaction) => void;
+
+        /** Owned by the list */
+        isExpanded: boolean;
+
+        /** Asks the list to open or close the group */
+        onToggle: () => void;
     };
 
 type TransactionGroupListExpandedProps<TItem extends ListItem> = Pick<
@@ -657,17 +677,15 @@ function isGroupChildrenContainerItem(item: SearchListItem): item is GroupChildr
 
 type GroupChildrenContentProps = {
     item: GroupChildrenContainerItemType;
-    isExpanded: boolean;
     groupBy?: SearchGroupBy;
     searchType?: SearchDataTypes;
     columns?: SearchColumnType[];
     canSelectMultiple: boolean;
-    onSelectRow: (item: SearchListItem, transactionPreviewData?: TransactionPreviewData, event?: ModifiedMouseEvent) => void;
+    onSelectRow: (item: SearchListItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent) => void;
     onCheckboxPress: (item: SearchListItem, itemTransactions?: TransactionListItemType[], shiftKey?: boolean) => void;
     onLongPressRow?: (item: SearchListItem, itemTransactions?: TransactionListItemType[]) => void;
     nonPersonalAndWorkspaceCards?: CardList;
     onUndelete?: (transaction: Transaction) => void;
-    newTransactionID?: string;
 };
 
 type UnreportedExpenseListItemType = Transaction & {

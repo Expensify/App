@@ -1,6 +1,8 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {StyleProp, ViewStyle} from 'react-native';
+
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
@@ -8,11 +10,16 @@ import CreateMenuPopover from './FABPopoverContent/CreateMenuPopover';
 import FABButtons from './FABPopoverContent/FABButtons';
 import useCreateMenuVisibility from './FABPopoverContent/useCreateMenuVisibility';
 
+type FloatingActionButtonAndPopoverProps = {
+    /** Styles for the round create button, for a place that draws it at another size */
+    fabStyle?: StyleProp<ViewStyle>;
+};
+
 /**
  * Responsible for rendering the {@link CreateMenuPopover}, and the accompanying
  * FAB that can open or close the menu.
  */
-function FloatingActionButtonAndPopover() {
+function FloatingActionButtonAndPopover({fabStyle}: FloatingActionButtonAndPopoverProps) {
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isCreateMenuActive, isCreateMenuVisible, hideCreateMenu, toggleCreateMenu} = useCreateMenuVisibility();
@@ -29,6 +36,7 @@ function FloatingActionButtonAndPopover() {
                 isActive={isCreateMenuActive}
                 fabRef={fabRef}
                 onPress={toggleCreateMenu}
+                fabStyle={fabStyle}
             />
         </View>
     );

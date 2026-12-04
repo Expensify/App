@@ -239,6 +239,7 @@ describe('InitialSettingsPage - agent account', () => {
                 'Wallet',
                 'Expense rules',
                 'Agents',
+                'Connections',
                 'Preferences',
                 'Copilot',
                 'Security',
@@ -384,7 +385,7 @@ describe('InitialSettingsPage - agent account', () => {
 
         await waitFor(() => {
             expect(screen.getByTestId('menu-item-Agents')).toBeDefined();
-            expect(getMenuItemTitles().slice(0, 5)).toEqual(['Profile', 'Wallet', 'Expense rules', 'Agents', 'Preferences']);
+            expect(getMenuItemTitles().slice(0, 6)).toEqual(['Profile', 'Wallet', 'Expense rules', 'Agents', 'Connections', 'Preferences']);
         });
     });
 });
@@ -421,6 +422,7 @@ describe('InitialSettingsPage - scrolling', () => {
 
         // The account switcher's tooltip is anchored inside this list, so the page has to announce scrolls.
         const scrollView = screen.UNSAFE_getByType(ScrollView);
+        expect(scrollView.props.keyboardShouldPersistTaps).toBe('always');
         fireEvent.scroll(scrollView, {
             nativeEvent: {
                 contentOffset: {y: 120, x: 0},

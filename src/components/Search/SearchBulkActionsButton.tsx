@@ -74,7 +74,9 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
         selectedTransactionReportIDs,
         selectedReportIDs,
         businessBankAccountOptions,
+        isBankPayBlockedForSelection,
         confirmPayment,
+        showOfflineModal,
         isDuplicateOptionVisible,
         setDuplicateHandler,
         isDuplicateReportOptionVisible,
@@ -150,7 +152,10 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             },
             currentUserAccountID: currentUserPersonalDetails.accountID,
             isOffline,
+            showOfflineModal,
+            areAllMatchingItemsSelected: !!areAllMatchingItemsSelected,
             verifyAccountAndResume,
+            isBankPayBlockedForSelection,
         });
 
     const allMatchingItemsCount = currentSearchResults?.search?.count;
