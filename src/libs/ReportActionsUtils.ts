@@ -6391,6 +6391,19 @@ function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: 
     return message;
 }
 
+function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, policyID?: string): string {
+    const originalMessage = getOriginalMessage(action);
+    const workspaceAccountingRoute = ROUTES.WORKSPACE_CONNECTIONS.getRoute(
+        originalMessage?.policyID ?? policyID,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        CONST.TAB.CONNECTIONS.ACCOUNTING,
+    );
+    return translate('report.actions.type.exportFailed', {count: originalMessage?.failedReportCount ?? 0, workspaceAccountingLink: `${environmentURL}/${workspaceAccountingRoute}`});
+}
+
 /**
  * Returns the feed name the company cards page shows, so admins recognize the feed in the message.
  */
@@ -6810,6 +6823,7 @@ export {
     isReopenedAction,
     isRetractedAction,
     getIntegrationSyncFailedMessage,
+    getExportFailedMessage,
     getCommuterExclusionMessage,
     getCompanyCardConnectionBrokenMessage,
     getCompanyCardConnectionBroken30DaysMessage,

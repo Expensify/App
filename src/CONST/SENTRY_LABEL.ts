@@ -1122,6 +1122,7 @@ const SENTRY_LABEL = {
         ISSUE_CARD_ACTIVATE_CARD_BUTTON: 'Report-IssueCardActivateCardButton',
         REIMBURSEMENT_QUEUED_ADD_BANK_ACCOUNT_BUTTON: 'Report-ReimbursementQueuedAddBankAccountButton',
         REIMBURSEMENT_QUEUED_ENABLE_WALLET_BUTTON: 'Report-ReimbursementQueuedEnableWalletButton',
+        RE_EXPORT_FAILED_REPORTS_BUTTON: 'Report-ReExportFailedReportsButton',
         CHRONOS_OOO_LEAVE_TYPE_FIELD: 'Report-ChronosOOOLeaveTypeField',
         PARTICIPANTS_SELECTION_DROPDOWN: 'Report-ParticipantsSelectionDropdown',
         PARTICIPANTS_INVITE_BUTTON: 'Report-ParticipantsInviteButton',
