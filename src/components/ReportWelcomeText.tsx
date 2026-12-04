@@ -10,9 +10,11 @@ import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
+import {buildRoomPlaceholderMap} from '@libs/ReportIDToNameMapUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
     getInvoiceReceiverPolicyID,
+    getMentionedReportIDsInDescriptions,
     getParticipantsAccountIDsForDisplay,
     getPolicyName,
     isChatRoom as isChatRoomReportUtils,
@@ -135,6 +137,8 @@ function ReportWelcomeText({report, policy}: ReportWelcomeTextProps) {
         isTrackIntentUser: !!isTrackIntentUser,
         currentUserAccountID,
         formatPhoneNumber,
+        // Rooms and workspace chats render the description as HTML, and only self DMs and system chats show messageText, so the room names in it are never shown
+        reportIDToName: buildRoomPlaceholderMap(getMentionedReportIDsInDescriptions(report, policy)),
     });
 
     return (

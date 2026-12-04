@@ -63,6 +63,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, PersonalDetailsList, Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import Onyx from 'react-native-onyx';
 
@@ -133,6 +134,8 @@ type AlternateTextCase = {
     lastMessageTextFromReport?: string;
     isReportArchived?: boolean;
     personalDetails?: PersonalDetailsList;
+    policy?: Policy;
+    reportAttributesDerived?: ReportNamesDerivedValue;
 };
 
 function getAlternateText({
@@ -141,6 +144,8 @@ function getAlternateText({
     lastMessageTextFromReport = 'Fixture last message',
     isReportArchived = false,
     personalDetails = PERSONAL_DETAILS,
+    policy,
+    reportAttributesDerived,
 }: AlternateTextCase): string | undefined {
     return getReportAlternateText({
         lastOriginalAction: undefined,
@@ -150,11 +155,12 @@ function getAlternateText({
         card: undefined,
         lastMessageTextFromReport,
         personalDetails,
-        policy: undefined,
+        policy,
         invoiceReceiverPolicy: undefined,
         isReportArchived,
         privateIsArchived: isReportArchived,
         conciergeReportID: '999',
+        reportAttributesDerived,
         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         currentUserLogin: CURRENT_USER_LOGIN,
         translate: translateLocal,
@@ -705,6 +711,70 @@ describe('ReportAlternateTextUtils', () => {
 
             // Then the preview shows the room name instead of #Hidden
             expect(alternateText).toBe('Alice: see #mentioned-room');
+        });
+
+        it('names a room that a room description changelog mentions by reportID', () => {
+            // Given the last action sets a room description that mentions a room by reportID, whose name is only in the derived report names
+            const mentionedRoomID = '777';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION, {
+                originalMessage: {description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`},
+            });
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({lastAction, reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}}});
+
+            // Then the preview shows the room name instead of #Hidden
+            expect(alternateText).toContain('see #mentioned-room');
+            expect(alternateText).not.toContain('#Hidden');
+        });
+
+        it('names a room that a workspace description changelog mentions by reportID', () => {
+            // Given the last action changes the workspace description to one that mentions a room by reportID
+            const mentionedRoomID = '777';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION, {
+                originalMessage: {oldDescription: 'old', newDescription: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`},
+            });
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({lastAction, reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}}});
+
+            // Then the preview shows the room name instead of #Hidden
+            expect(alternateText).toContain('see #mentioned-room');
+            expect(alternateText).not.toContain('#Hidden');
+        });
+
+        it('names a room that the room description mentions by reportID when an empty room shows its welcome message', () => {
+            // Given a room without messages whose description mentions another room by reportID
+            const mentionedRoomID = '777';
+            const report = makeReport({reportID: '8801', description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`});
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({
+                report,
+                lastMessageTextFromReport: '',
+                reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}},
+            });
+
+            // Then the welcome message names the room instead of #Hidden
+            expect(alternateText).toBe('see #mentioned-room');
+        });
+
+        it('names a room that the workspace description mentions by reportID when an empty workspace chat shows its welcome message', () => {
+            // Given a workspace chat without messages whose workspace description mentions a room by reportID
+            const mentionedRoomID = '777';
+            const report = makeReport({reportID: '8802', chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Workspace chat'});
+            const policy: Policy = {...createRandomPolicy(6), description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`};
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({
+                report,
+                policy,
+                lastMessageTextFromReport: '',
+                reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}},
+            });
+
+            // Then the welcome message names the room instead of #Hidden
+            expect(alternateText).toBe('see #mentioned-room');
         });
 
         it('should return the plain last message for a report preview in a workspace chat', () => {
@@ -3833,6 +3903,60 @@ describe('ReportAlternateTextUtils', () => {
 
     describe('getWelcomeMessage', () => {
         const MOCK_CONCIERGE_REPORT_ID = 'concierge-report-id';
+
+        it('names the rooms that the room description mentions by reportID in the text', () => {
+            // Given a room whose description mentions another room by reportID
+            const mentionedRoomID = '777';
+            const report: Report = {
+                ...LHNTestUtils.getFakeReport(),
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_ROOM,
+                description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`,
+            };
+
+            // When building the welcome message with the name of that room
+            const result = getWelcomeMessage({
+                report,
+                policy: undefined,
+                invoiceReceiverPolicy: undefined,
+                participantPersonalDetailList: [],
+                translate: translateLocal,
+                localeCompare,
+                conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                formatPhoneNumber,
+                reportIDToName: {[mentionedRoomID]: '#mentioned-room'},
+            });
+
+            // Then the text names the room instead of #Hidden, and the HTML keeps the mention for the renderer
+            expect(result.messageText).toBe('see #mentioned-room');
+            expect(result.messageHtml).toContain(`<mention-report reportID="${mentionedRoomID}">`);
+        });
+
+        it('names the rooms that the workspace description mentions by reportID in the text', () => {
+            // Given a workspace chat whose workspace description mentions a room by reportID
+            const mentionedRoomID = '777';
+            const report: Report = {
+                ...LHNTestUtils.getFakeReport(),
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                type: CONST.REPORT.TYPE.CHAT,
+            };
+            const policy: Policy = {...createRandomPolicy(6), description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`};
+
+            // When building the welcome message with the name of that room
+            const result = getWelcomeMessage({
+                report,
+                policy,
+                invoiceReceiverPolicy: undefined,
+                participantPersonalDetailList: [],
+                translate: translateLocal,
+                localeCompare,
+                conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                formatPhoneNumber,
+                reportIDToName: {[mentionedRoomID]: '#mentioned-room'},
+            });
+
+            // Then the text names the room instead of #Hidden
+            expect(result.messageText).toBe('see #mentioned-room');
+        });
 
         it('resolves the policy expense chat owner name through the provided translate function', async () => {
             const hiddenOwnerAccountID = 780080;

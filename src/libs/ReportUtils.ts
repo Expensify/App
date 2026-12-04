@@ -106,6 +106,7 @@ import type {MoneyRequestNavigatorParamList, ReportsSplitNavigatorParamList} fro
 import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
 import type {PolicyPaymentAttribution} from './PolicyPaymentUtils';
 import type {LastVisibleMessage} from './ReportActionsUtils';
+import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
 import type {AvatarSource} from './UserAvatarUtils';
 
 import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
@@ -258,6 +259,7 @@ import {
     isWhisperAction,
     wasActionTakenByCurrentUser,
 } from './ReportActionsUtils';
+import {getMentionedReportIDs, hasMentionedReportIDs} from './ReportIDToNameMapUtils';
 // This cycle import is safe because ReportNameUtils was extracted from ReportUtils to separate report name computation logic.
 // The functions imported here are pure utility functions that don't create initialization-time dependencies.
 // ReportNameUtils imports helper functions from ReportUtils, and ReportUtils imports name generation functions from ReportNameUtils.
@@ -8451,12 +8453,30 @@ function getReportDescription(report: OnyxEntry<Report>): string {
     }
 }
 
-function getPolicyDescriptionText(policy: OnyxEntry<Policy>): string {
+/**
+ * Returns the unique reportIDs that the description shown for the report mentions by reportID.
+ * The welcome message and the header show the room description in chat rooms and the workspace description in workspace chats.
+ */
+function getMentionedReportIDsInDescriptions(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>): string[] {
+    if (isChatRoom(report)) {
+        // LHN rows call this on every render, and getReportDescription throws and catches for every description that isn't JSON, so only parse descriptions that mention a room
+        return hasMentionedReportIDs(report?.description) ? getMentionedReportIDs(getReportDescription(report)) : [];
+    }
+    if (isPolicyExpenseChat(report)) {
+        return getMentionedReportIDs(policy?.description);
+    }
+    return [];
+}
+
+/**
+ * @param reportIDToName - names for the rooms the description mentions by reportID, so they aren't shown as #Hidden
+ */
+function getPolicyDescriptionText(policy: OnyxEntry<Policy>, reportIDToName?: ReportIDToNameMap): string {
     if (!policy?.description) {
         return '';
     }
 
-    return Parser.htmlToText(policy.description);
+    return Parser.htmlToText(policy.description, {reportIDToName});
 }
 
 function buildOptimisticAddCommentReportAction({
@@ -16818,6 +16838,7 @@ export {
     getPendingChatMembers,
     getPendingDeleteMemberAccountIDs,
     getPersonalDetailsForAccountID,
+    getMentionedReportIDsInDescriptions,
     getPolicyDescriptionText,
     getPolicyExpenseChat,
     getChatReportFromMoneyRequestReport,

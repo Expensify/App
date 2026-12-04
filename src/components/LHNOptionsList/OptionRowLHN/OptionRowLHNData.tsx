@@ -26,7 +26,7 @@ import {
     isMoneyRequestAction,
 } from '@libs/ReportActionsUtils';
 import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
-import {canUserPerformWriteAction as canUserPerformWriteActionUtil, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
+import {canUserPerformWriteAction as canUserPerformWriteActionUtil, getMentionedReportIDsInDescriptions, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import {getMovedReportID} from '@src/libs/ModifiedExpenseMessage';
@@ -206,6 +206,8 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         ...getActionReportIDs(lastAction),
         ...getActionReportIDs(ownLastAction),
         ...getMentionedReportIDsInReportActions([lastAction, ownLastAction]),
+        // An empty room or workspace chat shows its welcome message, which is the room or workspace description
+        ...getMentionedReportIDsInDescriptions(fullReport, policy),
     ];
 
     const [invoiceReceiverPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(invoiceReceiverPolicyID)}`);
