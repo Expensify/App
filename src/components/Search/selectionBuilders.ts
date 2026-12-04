@@ -458,24 +458,6 @@ function deselectSharedGroup(
 }
 
 /**
- * Ends the header checks of the given groups across the selection, as unchecking an expense in them does. A group checked while collapsed loses its entry,
- * since it has no loaded rows to stay partly selected through, and every row they covered stays selected without their checks.
- */
-function endGroupChecks(selectedTransactions: SelectedTransactions, groupKeys: ReadonlySet<string>): SelectedTransactions {
-    if (groupKeys.size === 0) {
-        return selectedTransactions;
-    }
-    const nextSelectedTransactions: SelectedTransactions = {};
-    for (const [key, transaction] of Object.entries(selectedTransactions)) {
-        if (groupKeys.has(key)) {
-            continue;
-        }
-        nextSelectedTransactions[key] = releaseGroupChecks(transaction, groupKeys);
-    }
-    return nextSelectedTransactions;
-}
-
-/**
  * Rows checked again inside a group excluded whole from Select all. The group's exclusion still takes them off with the rest of the group,
  * so a count or a total adds them back.
  */
