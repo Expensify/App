@@ -7,6 +7,7 @@ import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 
+import {openConciergeConversation} from '@libs/actions/ConciergeThreads';
 import {addAttachmentWithComment, addComment, clearAgentZeroProcessingIndicator} from '@libs/actions/Report';
 import {createTaskFromMarkdown} from '@libs/actions/Task';
 import {rand64} from '@libs/NumberUtils';
@@ -109,13 +110,20 @@ function useComposerSubmit(reportID: string) {
             return;
         }
 
-        // On the Concierge page every message to Concierge starts a thread, tasks included, and Concierge handles it there
-        const shouldStartThread = shouldRespondInThread && isInConciergePage;
+        // On the Concierge page a task is its own conversation, so it opens there once created
+        const shouldOpenTask = shouldRespondInThread && isInConciergePage;
         if (
-            !shouldStartThread &&
-            createTaskFromMarkdown({text: draftMessageTrimmed, parentReport: report, currentUserPersonalDetails, quickAction, delegateAccountID, ancestors: reportAncestors})
+            createTaskFromMarkdown({
+                text: draftMessageTrimmed,
+                parentReport: report,
+                currentUserPersonalDetails,
+                quickAction,
+                delegateAccountID,
+                ancestors: reportAncestors,
+                onTaskCreated: shouldOpenTask ? openConciergeConversation : undefined,
+            })
         ) {
-            if (shouldRespondInThread && !isInSidePanel) {
+            if (shouldRespondInThread && !isInSidePanel && !isInConciergePage) {
                 setShowFullHistory(true);
             }
             return;

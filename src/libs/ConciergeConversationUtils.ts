@@ -9,7 +9,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {isConciergePageThread} from './isInConciergeConversation';
 import {isDeletedAction, isWhisperAction} from './ReportActionsUtils';
-import {isHiddenForCurrentUser, isUnread} from './ReportUtils';
+import {isHiddenForCurrentUser, isTaskReport, isUnread} from './ReportUtils';
 
 type ConciergeConversationBase = {
     /** Unique across both kinds, for list keys */
@@ -46,14 +46,14 @@ function buildThreadConversation(report: Report): ConciergeThreadConversation {
     };
 }
 
-/** The threads of the Concierge DM the user has not left, without support tickets */
+/** The threads of the Concierge DM the user has not left, without support tickets. Tasks start hidden, so they are kept. */
 function getConciergeThreadConversations(reports: OnyxCollection<Report>, conciergeReportID: string | undefined): ConciergeThreadConversation[] {
     if (!conciergeReportID) {
         return [];
     }
     const conversations: ConciergeThreadConversation[] = [];
     for (const report of Object.values(reports ?? {})) {
-        if (!report || !isConciergePageThread(report, conciergeReportID) || isHiddenForCurrentUser(report)) {
+        if (!report || !isConciergePageThread(report, conciergeReportID) || (isHiddenForCurrentUser(report) && !isTaskReport(report))) {
             continue;
         }
         conversations.push(buildThreadConversation(report));
