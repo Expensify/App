@@ -31,7 +31,7 @@ import Parser from '@libs/Parser';
 import * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, getReportActionHtml, getSortedReportActions, getSystemMessageDisplayState, isActionOfType, isWhisperAction} from '@libs/ReportActionsUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
-import type {OptionData} from '@libs/ReportUtils';
+import type {Ancestor, OptionData} from '@libs/ReportUtils';
 import {
     applyLabelToUploadingAttachmentHtml,
     areAllRequestsBeingSmartScanned,
@@ -275,6 +275,7 @@ import {
     shouldShowMarkAsDone,
     sortIconsByName,
     sortOutstandingReportsBySelected,
+    navigateToLinkedReportAction,
     temporary_getMoneyRequestOptions,
     updateReportPreview,
 } from '@libs/ReportUtils';
@@ -399,6 +400,7 @@ jest.mock('@libs/Log', () => ({
 jest.mock('@libs/Navigation/Navigation', () => ({
     setNavigationActionToMicrotaskQueue: jest.fn(),
     navigate: jest.fn(),
+    goBack: jest.fn(),
     getActiveRoute: jest.fn(() => 'mock-route'),
     navigationRef: {
         getCurrentRoute: jest.fn(() => ({
@@ -34887,5 +34889,45 @@ describe('getReportFieldOptionExternalID', () => {
         // When looking it up
         // Then no ID comes back, instead of the ID of some other option
         expect(getReportFieldOptionExternalID(field, 'Location B')).toBe('');
+    });
+});
+
+describe('navigateToLinkedReportAction', () => {
+    const REPORT_ID = '4100';
+    const WHISPER_TARGET_ACCOUNT_ID = 959;
+    const ancestor: Ancestor = {
+        report: {reportID: REPORT_ID},
+        reportAction: {
+            reportActionID: '4101',
+            reportID: REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2024-01-01 00:00:00.000',
+            message: [{type: 'COMMENT', html: 'whisper', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+        },
+        shouldDisplayNewMarker: false,
+    };
+    const linkedActionRoute = ROUTES.REPORT_WITH_ID.getRoute(REPORT_ID, ancestor.reportAction.reportActionID);
+
+    beforeEach(() => {
+        jest.mocked(Navigation.goBack).mockClear();
+    });
+
+    it('opens the parent chat at a whisper for the account it is whispered to', () => {
+        // Given a thread whose parent action is a whisper to one account
+        // When that account opens the parent action
+        navigateToLinkedReportAction(ancestor, false, true, false, WHISPER_TARGET_ACCOUNT_ID);
+
+        // Then the parent chat opens scrolled to the whisper
+        expect(Navigation.goBack).toHaveBeenCalledWith(linkedActionRoute);
+    });
+
+    it('opens the parent chat without scrolling to a whisper for an account it is not whispered to', () => {
+        // Given a thread whose parent action is a whisper to one account
+        // When another account opens the parent action
+        navigateToLinkedReportAction(ancestor, false, true, false, WHISPER_TARGET_ACCOUNT_ID + 1);
+
+        // Then the parent chat opens without scrolling to the whisper, because that account cannot see it
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(REPORT_ID));
+        expect(Navigation.goBack).not.toHaveBeenCalledWith(linkedActionRoute);
     });
 });
