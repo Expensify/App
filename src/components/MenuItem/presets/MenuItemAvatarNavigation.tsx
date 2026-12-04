@@ -53,8 +53,8 @@ type MenuItemAvatarNavigationProps = WithRequiredSentryLabel &
  */
 function MenuItemAvatarNavigation({title, description, accountID, avatarSource, onPress, isDisabled = false, sentryLabel, testID, forwardedFSClass}: MenuItemAvatarNavigationProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    // The label is the person's name and email, so inside a masked container the row is named from its content instead
-    const accessibilityLabel = useRecordableAccessibilityLabel([title, description].join(', '));
+    // The label is the person's name and email or address, so a masked row is named from its content instead
+    const accessibilityLabel = useRecordableAccessibilityLabel([title, description].join(', '), forwardedFSClass);
 
     return (
         <MenuItemRoot

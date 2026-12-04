@@ -1,6 +1,8 @@
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getGroupItemAccessibilityLabel from '@libs/Accessibility/getGroupItemAccessibilityLabel';
+import shouldUseOptionRowAsMaskedRadio from '@libs/Accessibility/shouldUseOptionRowAsMaskedRadio';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
@@ -67,9 +69,12 @@ function RadioButtonWithLabel({
 }: RadioButtonWithLabelProps) {
     const styles = useThemeStyles();
     const defaultStyles = [styles.flexRow, styles.alignItemsCenter];
-    const labelID = useId();
-    // A masked option's text mustn't end up in the radio's label, so screen readers read it from the label text instead
-    const isMasked = forwardedFSClass === CONST.FULLSTORY.CLASS.MASK;
+    // A masked option's text mustn't end up in an accessibility label, which FullStory records as is. The circle is named from
+    // the option text through aria-labelledby instead, or, where that isn't supported, the option row itself becomes the radio,
+    // named from its own (masked) text, and the circle steps out of the accessibility tree.
+    const isMasked = useIsFSMasked(forwardedFSClass);
+    const shouldUseOptionRowAsRadio = isMasked && shouldUseOptionRowAsMaskedRadio();
+    const optionTextID = useId();
 
     if (!label && !labelElement) {
         throw new Error('Must provide at least label or labelComponent prop');
@@ -77,18 +82,28 @@ function RadioButtonWithLabel({
     return (
         <>
             <View style={[defaultStyles, style]}>
-                <RadioButton
-                    isChecked={isChecked}
-                    onPress={onPress}
-                    accessibilityLabel={isMasked ? (groupAccessibilityLabel ?? '') : getGroupItemAccessibilityLabel(accessibilityLabel ?? label, groupAccessibilityLabel)}
-                    accessibilityLabelledBy={isMasked && !!label ? labelID : undefined}
-                    forwardedFSClass={forwardedFSClass}
-                    hasError={hasError}
-                />
+                <View aria-hidden={shouldUseOptionRowAsRadio}>
+                    <RadioButton
+                        isChecked={isChecked}
+                        onPress={onPress}
+                        accessibilityLabel={isMasked ? '' : getGroupItemAccessibilityLabel(accessibilityLabel ?? label, groupAccessibilityLabel)}
+                        accessibilityLabelledBy={isMasked && !shouldUseOptionRowAsRadio ? optionTextID : undefined}
+                        accessible={shouldUseOptionRowAsRadio ? false : undefined}
+                        tabIndex={shouldUseOptionRowAsRadio ? -1 : undefined}
+                        forwardedFSClass={forwardedFSClass}
+                        hasError={hasError}
+                    />
+                </View>
                 <PressableWithFeedback
                     sentryLabel={CONST.SENTRY_LABEL.RADIO_BUTTON_WITH_LABEL.LABEL}
-                    tabIndex={-1}
-                    accessible={false}
+                    nativeID={optionTextID}
+                    tabIndex={shouldUseOptionRowAsRadio ? 0 : -1}
+                    accessible={shouldUseOptionRowAsRadio}
+                    role={shouldUseOptionRowAsRadio ? CONST.ROLE.RADIO : undefined}
+                    accessibilityState={shouldUseOptionRowAsRadio ? {checked: isChecked} : undefined}
+                    aria-checked={shouldUseOptionRowAsRadio ? isChecked : undefined}
+                    accessibilityLabel=""
+                    accessibilityHint={shouldUseOptionRowAsRadio ? groupAccessibilityLabel : undefined}
                     onPress={onPress}
                     style={[styles.flexRow, styles.flexWrap, styles.flexShrink1, styles.alignItemsCenter]}
                     wrapperStyle={[styles.flex1, styles.ml2, styles.pr2, wrapperStyle]}
@@ -99,7 +114,6 @@ function RadioButtonWithLabel({
                 >
                     {!!label && (
                         <Text
-                            nativeID={labelID}
                             style={[styles.mlHalf]}
                             fsClass={forwardedFSClass}
                         >

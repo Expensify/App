@@ -2,7 +2,6 @@ import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import FormAlertWrapper from '@components/FormAlertWrapper';
-import FSClassView from '@components/FSClassView';
 import MenuItem from '@components/MenuItem';
 import MenuItemAvatarNavigation from '@components/MenuItem/presets/MenuItemAvatarNavigation';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -235,22 +234,18 @@ function ConfirmationStep({
             );
         }
         if ('kind' in row) {
-            // MenuItemAvatarNavigation takes no FullStory class, so the mask goes on an FSClassView around it, which also keeps the row's name and email out of its label
             return (
-                <FSClassView
+                <MenuItemAvatarNavigation
                     key={row.id}
+                    sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.EDIT}
+                    testID={row.id}
+                    title={row.title}
+                    description={row.description}
+                    accountID={CONST.DEFAULT_NUMBER_ID}
+                    avatarSource={row.avatarSource}
+                    onPress={row.onPress}
                     forwardedFSClass={forwardedFSClass}
-                >
-                    <MenuItemAvatarNavigation
-                        sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.EDIT}
-                        testID={row.id}
-                        title={row.title}
-                        description={row.description}
-                        accountID={CONST.DEFAULT_NUMBER_ID}
-                        avatarSource={row.avatarSource}
-                        onPress={row.onPress}
-                    />
-                </FSClassView>
+                />
             );
         }
         const {id, description, title, shouldShowRightIcon, onPress, interactive, disabled, brickRoadIndicator, errorText, testID, accessibilityLabel} = row;

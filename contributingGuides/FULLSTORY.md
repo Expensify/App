@@ -63,20 +63,26 @@ import FSClassView from '@components/FSClassView';
 </FSClassView>;
 ```
 
-`FSClassView` is a `View` that sets the class and hands it to the text inputs inside through `FSClassContext`, so they follow it instead of unmasking themselves by default. Use it instead of `<View fsClass>` around anything that contains an input. `FormProvider`, `ScreenWrapper`, `Modal` and `PopoverWithoutOverlay` provide the same context when you pass them `forwardedFSClass`, so masking a whole form is one prop:
+`FSClassView` is a `View` that sets the class and hands it to the text inputs inside through `FSClassContext`, so they follow it instead of unmasking themselves by default. Use it instead of `<View fsClass>` around anything that contains an input. `FormProvider`, `ScreenWrapper`, `Modal` and `PopoverWithoutOverlay` provide the same context when you pass them `forwardedFSClass`. Masking a whole form that way also masks its headings, descriptions and submit button, which makes the replay hard to follow, so wrap only the fields instead:
 
 ```tsx
-<FormProvider
-    formID={ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM}
-    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-    // ...
->
+<FormProvider formID={ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM} /* ... */>
+    <Text>{translate('privatePersonalDetails.basicDetails')}</Text>
+    <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+        <InputWrapper
+            InputComponent={TextInput}
+            inputID={INPUT_IDS.LEGAL_FIRST_NAME}
+        />
+    </FSClassView>
+</FormProvider>
 ```
+
+Mask the whole form only when its other text can hold sensitive data too.
 
 Limits:
 
 - An input that is passed its own `forwardedFSClass` keeps it, whatever the container says.
-- A `ScreenWrapper`, `Modal` or `PopoverWithoutOverlay` inside a masked container starts a new context that defaults to `UNMASK`, so a picker modal opened from a masked form isn't masked unless it's given the class too.
+- A `ScreenWrapper`, `Modal` or `PopoverWithoutOverlay` inside a masked container starts a new context that defaults to `UNMASK`, so a picker modal opened from a masked form isn't masked unless it's given the class too. Pass it the way `CalendarPicker` does: read the class from `FSClassContext` and hand it to the picker's `Modal` and `ScreenWrapper` as `forwardedFSClass`.
 
 ### How a text input picks its class
 
@@ -84,7 +90,7 @@ Limits:
 
 1. The `forwardedFSClass` passed to the input
 2. `MASK` when the input is declared with `secureTextEntry` (passwords, API keys), even after the eye toggle shows the value. `BaseTextInput` sets this from the declared prop (`getSecretInputFSClass`)
-3. `MASK` when its autofill hints mark it as sensitive (`isSensitiveInput`: card, birthdate, address, postal code, phone and one-time-code values of `autoComplete` or `textContentType`)
+3. `MASK` when its autofill hints mark it as sensitive (`isSensitiveInput`: card, birthdate, address, postal code, phone and one-time-code values of `autoComplete` or `textContentType`). Names aren't in that list, because `given-name` / `family-name` also appear in forms that aren't sensitive, so mask legal name fields explicitly
 4. The class of the closest `FSClassView` (or `FormProvider`, `ScreenWrapper`, `Modal`, `PopoverWithoutOverlay`)
 5. `UNMASK`
 
@@ -124,11 +130,13 @@ On native, React Native flattens a `View` that only lays out its children, and t
 
 Masking replaces text and input values, and strips the `value`, `placeholder`, `alt`, `title` and `href` attributes. Every other attribute is recorded as it is, `aria-label` included (on native, the iOS `label` and Android `content-desc`), and FullStory can't block one attribute on its own: excluding the element also drops its clicks. So a masked element must not carry its value in an accessibility attribute.
 
-- **Labels built from the value the element shows** (field rows, messages, chat previews): pass them through `useRecordableAccessibilityLabel(label, forwardedFSClass)`. It empties the label when the element, or its `FSClassView`, is masked, and screen readers then name the element from its content, which is the same text. `MenuItemRoot`, `MenuItem` and `MenuItemField` already do this.
+- **Labels built from the value the element shows** (field rows, messages, chat previews): pass them through `useRecordableAccessibilityLabel(label, forwardedFSClass)`. It empties the label when the element, or its `FSClassView`, is masked, and screen readers then name the element from its content, which is the same text.
+- **Rows that also announce facts shown only as icons**, like "Your review is required" for a brick road indicator: use `useRecordableRowAccessibility`, which `MenuItemRoot` and `MenuItem` already use. A masked row gets no label, and the announcements, which its content doesn't hold, become the hint on native and, on the web, a description read from hidden text through `aria-describedby`.
 - **Other masked-only behavior**: `useIsFSMasked(fsClass)` tells whether an element is masked, for example to drop the value from a calendar's day labels.
 - **Both hooks only see the class you pass them or the one in `FSClassContext`**, which `FSClassView`, `ScreenWrapper` and `Modal` (with `forwardedFSClass`) provide. A plain `<View fsClass={MASK}>` masks what it renders but sets no context, so a component inside it keeps its label. Wrap such content in `FSClassView`, or pass the class to the component.
-- **Controls named by their visible text** (radios): when masked, point at that text with `accessibilityLabelledBy` instead of copying it into the label, like `RadioButtonWithLabel`.
+- **Controls whose visible text is a sibling** (radios): when masked, name the control from that text without copying it, like `RadioButtonWithLabel`. On the web, point the control at the text with `accessibilityLabelledBy`, which only records an ID, so focus stays where it is on unmasked controls. iOS doesn't support `accessibilityLabelledBy`, so on native make the element that holds the text the accessible control instead, with an empty label so it's named from that text, and take the other part out of the accessibility tree.
 - **Static labels** (icon buttons, field names, "More") don't hold a value. Leave them as they are: emptying them would leave the control without a name.
+- **Icon buttons that name the masked item they act on**, like "Remove, passport.pdf": keep only the static part in the label, and point `aria-describedby` at the item's text with its `nativeID`, like `UploadedFileChip`. Web screen readers read the item as the description, and the attribute only holds the ID.
 - **Text inputs**: on iOS, the native `BaseTextInput` leaves `accessibilityValue` unset for masked or `secureTextEntry` inputs. Nothing to do in callers.
 - Never put a value in `testID`, `nativeID`, `sentryLabel` or `dataSet` either: they're recorded as is too.
 
