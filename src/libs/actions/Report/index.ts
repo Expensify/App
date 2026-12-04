@@ -7411,7 +7411,10 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
     API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, failureData});
 }
 
-function markAsManuallyExported(reportIDs: string[], connectionName: ConnectionName, policy: OnyxEntry<Policy>) {
+/** A report to mark as exported, with the export state it had before, so a failed request can restore it */
+type ReportToMarkAsExported = Pick<Report, 'reportID' | 'isExportedToIntegration'>;
+
+function markAsManuallyExported(reports: ReportToMarkAsExported[], connectionName: ConnectionName, policy: OnyxEntry<Policy>) {
     const label = getExportLabelForConnection(connectionName, policy);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [];
@@ -7419,11 +7422,9 @@ function markAsManuallyExported(reportIDs: string[], connectionName: ConnectionN
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [];
     const reportData: Array<{reportID: string; label: string; optimisticReportActionID: string}> = [];
 
-    // Process each report ID
-    for (const reportID of reportIDs) {
+    for (const {reportID, isExportedToIntegration: previousExportedValue} of reports) {
         const action = buildOptimisticExportIntegrationAction(connectionName, true, label);
         const optimisticReportActionID = action.reportActionID;
-        const previousExportedValue = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.isExportedToIntegration;
 
         reportData.push({
             reportID,
