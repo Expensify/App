@@ -1,4 +1,5 @@
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 
 import CONST from '@src/CONST';
@@ -16,6 +17,11 @@ import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+/** Transaction IDs the latest signal flagged. Earlier writes stay in the signal, including those from earlier tests. */
+function getIDsOfLatestWrite(signal: {writeID: number; transactionIDs: Record<string, number>} | undefined) {
+    return Object.keys(signal?.transactionIDs ?? {}).filter((id) => signal?.transactionIDs[id] === signal?.writeID);
+}
 
 describe('OnyxUpdatesTest', () => {
     beforeAll(() => {
@@ -187,6 +193,133 @@ describe('OnyxUpdatesTest', () => {
             expect(await getOnyxValue(actionsKey)).toBeUndefined();
             expect(await getOnyxValue(pagesKey)).toBeUndefined();
             expect(await getOnyxValue(loadingKey)).toStrictEqual({isLoadingNewerReportActions: false});
+        });
+    });
+
+    describe('request data', () => {
+        const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1` as const;
+
+        const readResponse = (jsonCode: number): OnyxUpdatesFromServer<OnyxKey> => ({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 0,
+            lastUpdateID: 0,
+            request: {
+                command: READ_COMMANDS.GET_NEWER_ACTIONS,
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.READ},
+                successData: [{onyxMethod: 'merge', key: loadingKey, value: {hasOnceLoadedReportActions: true}}],
+                failureData: [{onyxMethod: 'merge', key: loadingKey, value: {hasOnceLoadedReportActions: false}}],
+                finallyData: [{onyxMethod: 'merge', key: loadingKey, value: {isLoadingInitialReportActions: false}}],
+            },
+            response: {jsonCode},
+        });
+
+        /** Applies the response and returns how often the loading state changed */
+        async function countLoadingStateChanges(update: OnyxUpdatesFromServer<OnyxKey>) {
+            let changes = 0;
+            const connection = Onyx.connectWithoutView({
+                key: loadingKey,
+                callback: () => {
+                    changes++;
+                },
+            });
+            await waitForBatchedUpdates();
+            changes = 0;
+            await OnyxUpdates.apply(update);
+            await waitForBatchedUpdates();
+            connection.unsubscribe();
+            return changes;
+        }
+
+        it('applies the success and finally data of a request in one update', async () => {
+            // Given a request whose success and finally data both change its loading state
+            // When it succeeds
+            const changes = await countLoadingStateChanges(readResponse(CONST.JSON_CODE.SUCCESS));
+
+            // Then the loading state changes once, because both run after the request and every extra change renders its subscribers again
+            expect(changes).toBe(1);
+            expect(await getOnyxValue(loadingKey)).toStrictEqual({hasOnceLoadedReportActions: true, isLoadingInitialReportActions: false});
+        });
+
+        it('applies the failure and finally data of a failed request in one update', async () => {
+            // Given the same request
+            // When the server answers it with an error
+            const changes = await countLoadingStateChanges(readResponse(CONST.JSON_CODE.EXP_ERROR));
+
+            // Then its failure and finally data land together, not its success data
+            expect(changes).toBe(1);
+            expect(await getOnyxValue(loadingKey)).toStrictEqual({hasOnceLoadedReportActions: false, isLoadingInitialReportActions: false});
+        });
+
+        it('applies only the finally data when an admin is required', async () => {
+            // Given the same request
+            // When the server answers that an admin is required
+            await OnyxUpdates.apply(readResponse(CONST.JSON_CODE.ADMIN_REQUIRED));
+            await waitForBatchedUpdates();
+
+            // Then the failure data is skipped, because it would show an error the user can't dismiss, while the loading state still clears
+            expect(await getOnyxValue(loadingKey)).toStrictEqual({isLoadingInitialReportActions: false});
+        });
+    });
+
+    describe('Search responses', () => {
+        const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}1` as const;
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}2` as const;
+        const failureErrorKey = '3';
+
+        const searchResponse = (jsonCode: number): OnyxUpdatesFromServer<OnyxKey> => ({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 0,
+            lastUpdateID: 0,
+            request: {
+                command: READ_COMMANDS.SEARCH,
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+                successData: [{onyxMethod: 'merge', key: snapshotKey, value: {search: {footerTotal: CONST.SEARCH.FOOTER_TOTAL.TOTAL}}}],
+                failureData: [{onyxMethod: 'merge', key: snapshotKey, value: {errors: {[failureErrorKey]: 'error'}}}],
+                finallyData: [{onyxMethod: 'merge', key: snapshotKey, value: {search: {isLoading: false}}}],
+            },
+            response: {
+                jsonCode,
+                onyxData: [{onyxMethod: 'set', key: snapshotKey, value: {search: {offset: 0}, data: {[transactionKey]: {transactionID: '2'}}}}],
+            },
+        });
+
+        it('writes the results, total and loading state of a successful Search in one update', async () => {
+            // Given a subscriber that counts how often the Search snapshot changes
+            let snapshotChanges = 0;
+            const connection = Onyx.connectWithoutView({
+                key: snapshotKey,
+                callback: () => {
+                    snapshotChanges++;
+                },
+            });
+            await waitForBatchedUpdates();
+            snapshotChanges = 0;
+
+            // When a successful Search response is applied
+            await OnyxUpdates.apply(searchResponse(CONST.JSON_CODE.SUCCESS));
+            await waitForBatchedUpdates();
+            connection.unsubscribe();
+
+            // Then the list is notified once, because every extra snapshot change renders the results again
+            expect(snapshotChanges).toBe(1);
+            expect(await getOnyxValue(snapshotKey)).toStrictEqual({
+                search: {offset: 0, footerTotal: CONST.SEARCH.FOOTER_TOTAL.TOTAL, isLoading: false},
+                data: {[transactionKey]: {transactionID: '2'}},
+            });
+        });
+
+        it('still applies the failure data of a failed Search', async () => {
+            // Given a Search whose request carries success, failure and finally data
+            // When the server answers it with an error
+            await OnyxUpdates.apply(searchResponse(CONST.JSON_CODE.EXP_ERROR));
+            await waitForBatchedUpdates();
+
+            // Then the snapshot gets the request's failure and finally data, not its success data
+            expect(await getOnyxValue(snapshotKey)).toStrictEqual({
+                search: {offset: 0, isLoading: false},
+                data: {[transactionKey]: {transactionID: '2'}},
+                errors: {[failureErrorKey]: 'error'},
+            });
         });
     });
 
@@ -573,6 +706,99 @@ describe('OnyxUpdatesTest', () => {
         expect(lastUpdateID).toBe(30);
 
         updateSpy.mockRestore();
+    });
+
+    it('tells Search which transactions a Pusher update changed', async () => {
+        // Given a Pusher update from another device that edits a transaction and a report
+        jest.spyOn(PusherUtils, 'triggerMultiEventHandler').mockResolvedValueOnce(undefined);
+        const pusherUpdates: OnyxUpdatesFromServer<OnyxKey> = {
+            type: CONST.ONYX_UPDATE_TYPES.PUSHER,
+            previousUpdateID: 0,
+            lastUpdateID: 1,
+            updates: [
+                {
+                    eventType: Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE,
+                    data: [
+                        {onyxMethod: 'merge', key: `${ONYXKEYS.COLLECTION.TRANSACTION}7`, value: {amount: 250}},
+                        {onyxMethod: 'merge', key: `${ONYXKEYS.COLLECTION.REPORT}8`, value: {}},
+                    ],
+                },
+            ],
+        };
+
+        // When the update is applied
+        await OnyxUpdates.apply(pusherUpdates);
+        await waitForBatchedUpdates();
+
+        // Then Search is told that transaction changed, so it can refetch values only the server computes
+        expect(getIDsOfLatestWrite(await getOnyxValue(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES))).toEqual(['7']);
+    });
+
+    it('tells Search which transactions an Airship push changed', async () => {
+        // Given an Airship push on native that edits a transaction and a report
+        const airshipUpdates: OnyxUpdatesFromServer<OnyxKey> = {
+            type: CONST.ONYX_UPDATE_TYPES.AIRSHIP,
+            previousUpdateID: 0,
+            lastUpdateID: 1,
+            updates: [
+                {
+                    eventType: '',
+                    data: [
+                        {onyxMethod: 'merge', key: `${ONYXKEYS.COLLECTION.TRANSACTION}9`, value: {amount: 250}},
+                        {onyxMethod: 'merge', key: `${ONYXKEYS.COLLECTION.REPORT}8`, value: {}},
+                    ],
+                },
+            ],
+        };
+
+        // When the push is applied
+        await OnyxUpdates.apply(airshipUpdates);
+        await waitForBatchedUpdates();
+
+        // Then Search is told that transaction changed, like it is for the same update over Pusher
+        expect(getIDsOfLatestWrite(await getOnyxValue(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES))).toEqual(['9']);
+    });
+
+    it.each([
+        ['GetMissingOnyxMessages', SIDE_EFFECT_REQUEST_COMMANDS.GET_MISSING_ONYX_MESSAGES, {}],
+        ['an incremental ReconnectApp', SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, {updateIDFrom: 1}],
+        ['a full ReconnectApp', SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, {}],
+    ])('tells Search which transactions the reconnect response of %s changed', async (_name, command, data) => {
+        // Given a reconnect response carrying a missed edit of a transaction and a report
+        // When it is applied
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command, data},
+            response: {
+                jsonCode: 200,
+                onyxData: [
+                    {onyxMethod: 'merge', key: `${ONYXKEYS.COLLECTION.TRANSACTION}5`, value: {amount: 250}},
+                    {onyxMethod: 'merge', key: `${ONYXKEYS.COLLECTION.REPORT}8`, value: {}},
+                ],
+            },
+        });
+        await waitForBatchedUpdates();
+
+        // Then Search is told that transaction changed, as it would have been had the Pusher update arrived
+        expect(getIDsOfLatestWrite(await getOnyxValue(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES))).toEqual(['5']);
+    });
+
+    it('does not tell Search about transactions a read response changed', async () => {
+        // Given an OpenReport response that writes a transaction
+        // When it is applied
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'OpenReport', data: {}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: 'merge', key: `${ONYXKEYS.COLLECTION.TRANSACTION}5`, value: {amount: 250}}]},
+        });
+        await waitForBatchedUpdates();
+
+        // Then Search is not told anything changed, because reading a report is not an edit
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES)).toBeUndefined();
     });
 
     it('applies full ReconnectApp Onyx updates even if they appear old', async () => {

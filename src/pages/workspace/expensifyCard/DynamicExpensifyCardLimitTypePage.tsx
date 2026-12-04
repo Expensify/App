@@ -3,7 +3,7 @@ import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
@@ -53,7 +53,7 @@ import type {CardLimitType} from '@src/types/onyx/Card';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {emailSelector} from '@selectors/Session';
-import {format, toZonedTime} from 'date-fns-tz';
+import {format} from 'date-fns-tz';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -90,7 +90,7 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
     const personalDetails = usePersonalDetails();
     const assigneePersonalDetails = personalDetails?.[card?.accountID ?? CONST.DEFAULT_NUMBER_ID];
     const assigneeTimeZone = assigneePersonalDetails?.timezone?.selected;
-    const minDate = assigneeTimeZone ? toZonedTime(new Date(), assigneeTimeZone) : new Date();
+    const minDate = DateUtils.getCurrentDateInTimezone(assigneeTimeZone);
     const validFrom = card?.nameValuePairs?.validFrom;
     const validFromDefaultValue = validFrom ? DateUtils.formatUTCDateTimeToDateInTimezone(validFrom, assigneeTimeZone) : format(minDate, CONST.DATE.FNS_FORMAT_STRING);
 
@@ -234,7 +234,7 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                 shouldEnablePickerAvoiding={false}
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.card.issueNewCard.limitType')}
                     onBackButtonPress={goBack}
                 />

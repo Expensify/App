@@ -19,7 +19,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {ReportChangeApproverParamList} from '@libs/Navigation/types';
-import {getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
+import {getMemberAccountIDsForWorkspace, hasDynamicExternalWorkflow} from '@libs/PolicyUtils';
 import {
     getDisplayNameForParticipant,
     hasViolations as hasViolationsReportUtils,
@@ -58,6 +58,7 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
+    const isDEWEnabled = hasDynamicExternalWorkflow(policy);
     const employeeList = policy?.employeeList;
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(employeeList ?? {}));
     const allApprovers = (() => {
@@ -100,9 +101,9 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
             .filter((approver): approver is SelectionListApprover => !!approver);
     })();
 
+    const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
     const addApprover = () => {
-        const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
-        if (!selectedApproverEmail || !employeeAccountID) {
+        if (isDEWEnabled || !selectedApproverEmail || !employeeAccountID) {
             return;
         }
         startWithLoading(() => {
@@ -126,7 +127,7 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
     const button = (
         <FormAlertWithSubmitButton
             sentryLabel={CONST.SENTRY_LABEL.REPORT.ADD_APPROVER_SAVE_BUTTON}
-            isDisabled={!selectedApproverEmail}
+            isDisabled={!employeeAccountID}
             buttonText={translate('common.save')}
             shouldShowLoadingImmediatelyOnPress={false}
             isLoading={isLoading}
@@ -141,7 +142,7 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
         setSelectedApproverEmail(approvers.at(0)?.login ?? undefined);
     };
 
-    const shouldShowNotFoundView = !isMoneyRequestReport(report) || isMoneyRequestReportPendingDeletion(report);
+    const shouldShowNotFoundView = isDEWEnabled || !isMoneyRequestReport(report) || isMoneyRequestReportPendingDeletion(report);
 
     return (
         <ApproverSelectionList

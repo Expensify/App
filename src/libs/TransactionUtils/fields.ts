@@ -3,6 +3,7 @@
  * that TransactionUtils/index.ts itself imports, like DistanceRequestUtils, can read a transaction without an import cycle.
  */
 import DateUtils from '@libs/DateUtils';
+import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import type {IOURequestType} from '@src/CONST';
 import CONST from '@src/CONST';
@@ -18,7 +19,7 @@ import getTagArrayFromName from './getTagArrayFromName';
 /**
  * Return the currency field from the transaction, return the modifiedCurrency if present.
  */
-function getCurrency(transaction: OnyxInputOrEntry<Pick<Transaction, 'modifiedCurrency' | 'currency'>>): string {
+function getCurrency(transaction: OnyxInputOrEntry<Partial<Pick<Transaction, 'modifiedCurrency' | 'currency'>>>): string {
     const currency = transaction?.modifiedCurrency ?? '';
     if (currency) {
         return currency;
@@ -26,7 +27,7 @@ function getCurrency(transaction: OnyxInputOrEntry<Pick<Transaction, 'modifiedCu
     return transaction?.currency ?? CONST.CURRENCY.USD;
 }
 
-function getCreated(transaction: OnyxInputOrEntry<Transaction>): string {
+function getCreated(transaction: OnyxInputOrEntry<Partial<Pick<Transaction, 'created' | 'modifiedCreated'>>>): string {
     return transaction?.modifiedCreated ? transaction.modifiedCreated : transaction?.created || '';
 }
 
@@ -34,7 +35,7 @@ function getCreated(transaction: OnyxInputOrEntry<Transaction>): string {
  * Return the created field from the transaction as yyyy-MM-dd, using the modifiedCreated if present. It is the same in
  * every language, so a date shown to the user is formatted from it with the user's locale.
  */
-function getFormattedCreated(transaction: OnyxInputOrEntry<Transaction>): string {
+function getFormattedCreated(transaction: OnyxInputOrEntry<Partial<Pick<Transaction, 'created' | 'modifiedCreated'>>>): string {
     return DateUtils.formatMachineDateWithUTCTimeZone(getCreated(transaction));
 }
 
@@ -93,7 +94,13 @@ function isTimeRequest(transaction: OnyxEntry<Transaction>): boolean {
 /**
  * Return the amount field from the transaction, return the modifiedAmount if present.
  */
-function getAmount(transaction: OnyxInputOrEntry<Transaction>, isFromExpenseReport = false, isFromTrackedExpense = false, allowNegative = false, disableOppositeConversion = false): number {
+function getAmount(
+    transaction: OnyxInputOrEntry<Partial<Transaction>>,
+    isFromExpenseReport = false,
+    isFromTrackedExpense = false,
+    allowNegative = false,
+    disableOppositeConversion = false,
+): number {
     // IOU requests cannot have negative values, but they can be stored as negative values, let's return absolute value
     if (!isFromExpenseReport && !isFromTrackedExpense && !allowNegative) {
         const amount = Number(transaction?.modifiedAmount) ?? 0;
@@ -144,6 +151,13 @@ function getMerchant(transaction: OnyxInputOrEntry<Transaction>): string {
     return transaction?.modifiedMerchant ? transaction.modifiedMerchant : (transaction?.merchant ?? '');
 }
 
+function isMerchantMissing(transaction: OnyxEntry<Transaction>) {
+    if (transaction?.modifiedMerchant && transaction.modifiedMerchant !== '') {
+        return isInvalidMerchantValue(transaction.modifiedMerchant);
+    }
+    return isInvalidMerchantValue(transaction?.merchant);
+}
+
 /**
  * Determine whether a transaction is made with a centrally managed card (Expensify or Company Card).
  */
@@ -187,15 +201,10 @@ function isFetchingWaypointsFromServer(transaction: OnyxInputOrEntry<Transaction
 }
 
 /**
- * Whether the transaction's route distance is already known locally (from a computed route or stored quantity),
- * so amount/merchant can be recalculated without waiting for the server.
- *
- * A waypoint edit whose route is still being computed by the server zeroes the amount but leaves the
- * quantity/routes of the pre-edit route in place, so a zero amount means the stored distance is stale.
+ * Whether the transaction's route distance is already known locally (from a computed route or stored quantity).
  */
 function hasLocallyKnownDistance(transaction: OnyxInputOrEntry<Transaction>): boolean {
-    const hasDistanceSource = !!transaction?.comment?.customUnit?.quantity || !!transaction?.routes?.route0?.distance;
-    return hasDistanceSource && !!getAmount(transaction);
+    return !!transaction?.comment?.customUnit?.quantity || !!transaction?.routes?.route0?.distance;
 }
 
 function hasAppliedCommuterExclusion(transaction: OnyxEntry<Transaction>): boolean {
@@ -260,6 +269,7 @@ export {
     getTaxCode,
     getDescription,
     getMerchant,
+    isMerchantMissing,
     isManagedCardTransaction,
     isExpensifyCardTransaction,
     isCardTransactionReimbursableEditable,

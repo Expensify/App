@@ -8,11 +8,18 @@ import type {Policy, PolicyCategories, PolicyTagLists, RecentlyUsedCategories, R
 import type {MarkdownRange} from '@expensify/react-native-live-markdown';
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName} from './AccountingUtils';
 import {getTagNamesFromTagsLists} from './PolicyUtils';
 import {parse} from './SearchParser/autocompleteParser';
-import {getUserFriendlyKey, getUserFriendlyValue, isGroupBySupportedBySearch, resolvePolicyIDFromName} from './SearchQueryUtils';
+import {getUserFriendlyKey, getUserFriendlyValue, isGroupBySupportedBySearch, resolvePolicyIDFromName, sanitizeSearchValue} from './SearchQueryUtils';
+import StringUtils from './StringUtils';
+
+const exportedToKeyPattern = [CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO, CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO].map(StringUtils.escapeRegExp).join('|');
+const EXPORTED_TO_HEADER = new RegExp(String.raw`(?:${exportedToKeyPattern})\s*(!=|[:=])\s*$`, 'i');
 
 const CONTINUATION_DETECTION_SEARCH_FILTER_KEYS: SearchFilterKey[] = [
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.TO,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER,
@@ -369,12 +376,16 @@ function filterOutRangesWithCorrectValue(
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.VENDOR:
             return range.value.length > 0;
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE:
+            return range.value.length > 0;
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO:
-            return knownValues.exportedTo.has(range.value);
+            return knownValues.exportedTo.has(range.value) || knownValues.exportedTo.has(`${EXPORT_TEMPLATE_SEARCH_PREFIX}${range.value}`);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_ID:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_ID:
             return !['', 'null', 'undefined', '0', '-1'].includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TOTAL:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.CONVERTED_AMOUNT:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_DEBITED:
@@ -382,6 +393,8 @@ function filterOutRangesWithCorrectValue(
             // This uses the same regex as the AmountWithoutCurrencyInput component (allowing for 3 digit decimals as some currencies support that)
             return new RegExp(`^-?(?!.*[.,].*[.,])\\d{0,${CONST.IOU.AMOUNT_MAX_LENGTH}}(?:[.,]\\d{0,2})?$`).test(range.value);
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS:
+        case CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS:
+        case CONST.SEARCH.SYNTAX_ROOT_KEYS.RIGHT_PINNED_COLUMNS:
             return userFriendlyColumnList.has(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.IS:
             return isList.includes(range.value);
@@ -434,6 +447,14 @@ function getTrimmedUserSearchQueryPreservingComma(textInputValue: string, fieldK
         return getQueryWithoutAutocompletedPart(textInputValue);
     }
 
+    if (fieldKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO || fieldKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE) {
+        const parsedQuery = parseForAutocomplete(textInputValue);
+        const activeRange = parsedQuery?.autocomplete ?? parsedQuery?.ranges.at(-1);
+
+        // Parser ranges distinguish commas inside quoted template names from value separators.
+        return activeRange?.key === fieldKey ? textInputValue.slice(0, activeRange.start) : getQueryWithoutAutocompletedPart(textInputValue);
+    }
+
     const nameFieldKey = CONTINUATION_DETECTION_SEARCH_FILTER_KEYS.find((key) => key === fieldKey);
 
     if (nameFieldKey) {
@@ -464,7 +485,44 @@ function getTrimmedUserSearchQueryPreservingComma(textInputValue: string, fieldK
     return keyIndex !== -1 ? textInputValue.substring(0, keyIndex + fieldKey.length + 1) : getQueryWithoutAutocompletedPart(textInputValue);
 }
 
+/** Builds the query after choosing an autocomplete destination, preserving literal template names. */
+function getQueryWithAutocompleteSelection(textInputValue: string, fieldKey: string | undefined, selectedValue: string): string {
+    let queryPrefix = getTrimmedUserSearchQueryPreservingComma(textInputValue, fieldKey);
+    let value = selectedValue;
+    if (fieldKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO && selectedValue.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX)) {
+        value = getExportedToDisplayName(selectedValue);
+        const templateKey = CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE;
+        const headerMatch = queryPrefix.match(EXPORTED_TO_HEADER);
+        // Template values use a separate key so an existing name beginning with "template:" stays literal.
+        if (headerMatch) {
+            queryPrefix = queryPrefix.replace(EXPORTED_TO_HEADER, `${templateKey}${headerMatch[1] === '!=' ? '!=' : ':'}`);
+        } else {
+            const parsedQuery = parseForAutocomplete(textInputValue);
+            const activeRange = parsedQuery?.autocomplete ?? parsedQuery?.ranges.at(-1);
+            const ranges = parsedQuery?.ranges ?? [];
+            let firstValueStart = activeRange?.start ?? queryPrefix.length;
+
+            // Comma-separated destinations share the operator before the first value.
+            for (let index = ranges.length - 1; index >= 0; index--) {
+                const range = ranges[index];
+                if (!range || range.start >= firstValueStart) {
+                    continue;
+                }
+                if (range.key !== fieldKey || textInputValue.slice(range.start + range.length, firstValueStart).trim() !== ',') {
+                    break;
+                }
+                firstValueStart = range.start;
+            }
+            const operator = textInputValue.slice(0, firstValueStart).match(EXPORTED_TO_HEADER)?.[1] === '!=' ? '!=' : ':';
+            const negation = activeRange?.negated ? CONST.SEARCH.NOT_PREFIX : '';
+            queryPrefix = `${queryPrefix.replace(/,\s*$/, '')} ${negation}${templateKey}${operator}`;
+        }
+    }
+    return `${queryPrefix}${sanitizeSearchValue(value)}\u00A0`;
+}
+
 export {
+    getQueryWithAutocompleteSelection,
     CONTINUATION_DETECTION_SEARCH_FILTER_KEYS,
     getAutocompleteCategories,
     getAutocompletePolicyData,

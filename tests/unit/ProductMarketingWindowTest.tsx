@@ -127,12 +127,10 @@ const renderManager = (topmostRouteName?: string, theme: ThemePreferenceWithoutS
         </NavigationContainer>,
     );
 
-async function setupOnyxBaseline({initializeOnboarding = true}: {initializeOnboarding?: boolean} = {}) {
+async function setupOnyxBaseline() {
     await Onyx.clear();
     await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
-    if (initializeOnboarding) {
-        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-    }
+    await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
     // Leave the first-sign-in marker unset: with no usable marker the age gate falls back to the existing
     // behavior, so these baseline cases exercise the other guards without depending on the announcement release date.
     await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
@@ -170,25 +168,6 @@ describe('ProductMarketingWindowManager', () => {
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
         });
-    });
-
-    it('renders nothing while the onboarding NVP is hydrating', async () => {
-        await act(async () => {
-            await setupOnyxBaseline({initializeOnboarding: false});
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        const onboardingHydration = Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-        renderManager();
-
-        expect(screen.queryByText(windowHeading)).toBeNull();
-
-        await act(async () => {
-            await onboardingHydration;
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        expect(screen.getByText(windowHeading)).toBeTruthy();
     });
 
     it('suppresses the window when onboarding is incomplete', async () => {

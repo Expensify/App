@@ -7,8 +7,12 @@ import type {FormInputErrors, FormOnyxValues, FormRef} from '@components/Form/ty
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import TextInput from '@components/TextInput';
 
+import useFocusWithoutPan from '@hooks/useFocusWithoutPan';
+import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
+import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
@@ -37,6 +41,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useFocusEffect} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import {useAnimatedRef} from 'react-native-reanimated';
 
 import ImpossibleRuleNotice from './ImpossibleRuleNotice';
 import useSuggestionButtonRow from './useSuggestionButtonRow';
@@ -108,8 +113,18 @@ function isAgentRuleFallbackState(state: GeneratedRuleState): boolean {
 /** Replaces the generated categories with the workspace's own spelling of them, and drops any the workspace has no enabled category for */
 function withPolicyCategories(values: GeneratedRuleValues, policyCategories: OnyxEntry<PolicyCategories>): GeneratedRuleValues {
     const {category, categoriesToMatch, ...rest} = values;
-    const findPolicyCategoryName = (categoryName: string) =>
-        Object.values(policyCategories ?? {}).find((candidate) => candidate.enabled && getDecodedCategoryName(candidate.name) === getDecodedCategoryName(categoryName))?.name;
+    // Decode each enabled category once instead of once per generated category. The first match wins, like Array.find.
+    const policyCategoryNameByDecodedName = new Map<string, string>();
+    for (const candidate of Object.values(policyCategories ?? {})) {
+        if (!candidate.enabled) {
+            continue;
+        }
+        const decodedName = getDecodedCategoryName(candidate.name);
+        if (!policyCategoryNameByDecodedName.has(decodedName)) {
+            policyCategoryNameByDecodedName.set(decodedName, candidate.name);
+        }
+    }
+    const findPolicyCategoryName = (categoryName: string) => policyCategoryNameByDecodedName.get(getDecodedCategoryName(categoryName));
     const policyCategoryName = category ? findPolicyCategoryName(category) : undefined;
     return {
         ...rest,
@@ -140,6 +155,8 @@ function DescribeRuleForm({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const formRef = useRef<FormRef>(null);
+    const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
+    const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
     const inputRef = useRef<AnimatedTextInputRef>(null);
     const inputTopOffsetRef = useRef(0);
     const pendingGenerationRef = useRef<PendingGeneration>(undefined);
@@ -274,6 +291,7 @@ function DescribeRuleForm({
         // The admin keeps their own description over the suggestion. Therefore it goes to the agent rule page and not back to Concierge.
         if (refusal && refusalSuggestedPrompt && onAgentRuleFallback) {
             Log.info('[GenerateRule] Created an agent rule after a refusal', false, {policyID, generationID: refusal.generationID, reason: refusal.reason});
+            setSubmittedGenerationID(undefined);
             onAgentRuleFallback(prompt, refusal.generationID, refusal.state);
             finish();
             return;
@@ -281,9 +299,19 @@ function DescribeRuleForm({
         describeRule(prompt);
     };
 
+    // The form scrolls to the input itself, so Safari mustn't pan the page too
+    useFocusWithoutPan(inputRef, isActive && shouldUseScrollView);
+
+    // The keyboard reopens for an input that kept focus, so a drag since that focus must not cancel the scroll
+    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollWithKeyboard(inputTopOffsetRef.current, {shouldIgnoreEarlierDrag: true}), isActive);
+
     // On iOS and Android, the keyboard covers the focused input unless the form scrolls to it. The scroll stops at the end of
     // the content, therefore the submit button below the input also stays in view when it fits.
-    const scrollToInput = () => formRef.current?.scrollTo(inputTopOffsetRef.current);
+    const scrollToFocusedInput = () => {
+        // A genuine focus event already scrolls, so the corresponding keyboard show must not scroll again.
+        resetScrollOnKeyboardReopen();
+        scrollWithKeyboard(inputTopOffsetRef.current);
+    };
 
     const describeSuggestedRule = (suggestedPrompt: string) => {
         Log.info('[GenerateRule] Tried the suggested description', false, {policyID, generationID: refusal?.generationID, reason: refusal?.reason});
@@ -296,6 +324,7 @@ function DescribeRuleForm({
     return (
         <FormProvider
             ref={formRef}
+            scrollViewRef={scrollViewRef}
             formID={ONYXKEYS.FORMS.NEW_RULE_PROMPT_FORM}
             validate={validate}
             onSubmit={submit}
@@ -333,7 +362,9 @@ function DescribeRuleForm({
                     accessibilityLabel={inputLabel}
                     role={CONST.ROLE.PRESENTATION}
                     onKeyPress={submitFormOnModEnter}
-                    onFocus={scrollToInput}
+                    onFocus={scrollToFocusedInput}
+                    onBlur={resetScrollOnKeyboardReopen}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.DESCRIBE_RULE_INPUT}
                     maxLength={CONST.GENERATED_RULE.PROMPT_MAX_LENGTH}
                     multiline
                     shouldSaveDraft

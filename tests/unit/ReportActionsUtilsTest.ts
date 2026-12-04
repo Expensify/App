@@ -18,12 +18,13 @@ import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import type {CompanyAddressOriginalMessage, UpdateACHAccountOriginalMessage} from '../../src/libs/ReportActionsUtils';
-import type {Card, DecisionName, PersonalDetails, PersonalDetailsList, Report, ReportAction, ReportActions} from '../../src/types/onyx';
+import type {Card, DecisionName, PersonalDetails, PersonalDetailsList, Policy, Report, ReportAction, ReportActions} from '../../src/types/onyx';
 import type {CompanyCardFeedWithNumber} from '../../src/types/onyx/CardFeeds';
 import type {OriginalMessageExportIntegration} from '../../src/types/onyx/OriginalMessage';
 import type {CompanyAddress} from '../../src/types/onyx/Policy';
 import type {ReportCollectionDataSet} from '../../src/types/onyx/Report';
 import type {ReportActionsCollectionDataSet} from '../../src/types/onyx/ReportAction';
+import type {Reservation} from '../../src/types/onyx/Transaction';
 
 import {actionR14932 as mockIOUAction, originalMessageR14932 as mockOriginalMessage} from '../../__mocks__/reportData/actions';
 import {chatReportR14932 as mockChatReport, iouReportR14932 as mockIOUReport} from '../../__mocks__/reportData/reports';
@@ -494,6 +495,129 @@ describe('ReportActionsUtils', () => {
         it('returns false if IOUTransactionID does not match any provided reportTransactionIDs', () => {
             expect(isIOUActionMatchingTransactionList(mockIOUAction, ['123', '124'])).toBeFalsy();
         });
+
+        it('returns the same result for a Set of reportTransactionIDs as for the array', () => {
+            // Given the same transaction IDs as an array and as a Set, because callers that loop over many actions pass a Set
+            const matchingIDs = ['123', mockOriginalMessage.IOUTransactionID];
+            const otherIDs = ['123', '124'];
+
+            // When matching the IOU action against both forms
+            const matchesArray = isIOUActionMatchingTransactionList(mockIOUAction, matchingIDs);
+            const matchesSet = isIOUActionMatchingTransactionList(mockIOUAction, new Set(matchingIDs));
+            const otherArray = isIOUActionMatchingTransactionList(mockIOUAction, otherIDs);
+            const otherSet = isIOUActionMatchingTransactionList(mockIOUAction, new Set(otherIDs));
+
+            // Then the Set gives the same answer as the array in both the matching and the non-matching case
+            expect(matchesSet).toBe(matchesArray);
+            expect(matchesSet).toBe(true);
+            expect(otherSet).toBe(otherArray);
+            expect(otherSet).toBe(false);
+        });
+    });
+
+    describe('getIOUActionsByTransactionID', () => {
+        const iouOriginalMessage = getOriginalMessage<typeof CONST.REPORT.ACTIONS.TYPE.IOU>(mockIOUAction);
+        if (!iouOriginalMessage) {
+            throw new Error('Expected the IOU mock action to have an original message');
+        }
+        const deletedMessage = [{deleted: '2025-11-27 09:06:16.568', type: 'COMMENT', text: ''}];
+
+        const buildIOUAction = (
+            reportActionID: string,
+            IOUTransactionID: string,
+            overrides: Partial<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> = {},
+        ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> => ({
+            ...mockIOUAction,
+            reportActionID,
+            originalMessage: {...iouOriginalMessage, IOUTransactionID},
+            ...overrides,
+        });
+
+        const commentAction = createMock<ReportAction>({
+            reportActionID: 'comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            originalMessage: {html: 'Hello', whisperedTo: [], IOUTransactionID: 't1'},
+        });
+
+        // t1 has a deleted action before a live one, t2 has two live duplicates, t3 has only deleted actions,
+        // t4 has a pending delete action before a live one.
+        const actions: ReportAction[] = [
+            commentAction,
+            buildIOUAction('1', 't1', {message: deletedMessage}),
+            buildIOUAction('2', 't2'),
+            buildIOUAction('3', 't1'),
+            buildIOUAction('4', 't2'),
+            buildIOUAction('5', 't3', {message: deletedMessage}),
+            buildIOUAction('6', 't3', {message: deletedMessage}),
+            buildIOUAction('7', 't4', {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}),
+            buildIOUAction('8', 't4'),
+        ];
+        const transactionIDs = ['t1', 't2', 't3', 't4', 'missing'];
+
+        it.each([false, true])('matches getIOUActionForTransactionID for every transaction when shouldPreferLiveAction is %s', (shouldPreferLiveAction) => {
+            // Given actions with duplicates, deleted and pending delete actions, and a comment carrying an IOUTransactionID,
+            // because the index must be a drop-in replacement for looking up each transaction separately
+
+            // When indexing the actions once
+            const actionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(actions, shouldPreferLiveAction);
+
+            // Then every transaction maps to the same action the per-transaction lookup returns
+            for (const transactionID of transactionIDs) {
+                expect(actionsByTransactionID.get(transactionID)).toBe(ReportActionsUtils.getIOUActionForTransactionID(actions, transactionID, shouldPreferLiveAction));
+            }
+        });
+
+        it('keeps the first matching action when shouldPreferLiveAction is false', () => {
+            // Given two actions for t1 where the first one is deleted, because getIOUActionForTransactionID uses find
+
+            // When indexing without preferring live actions
+            const actionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(actions);
+
+            // Then the first action wins for each transaction, even the deleted one
+            expect(actionsByTransactionID.get('t1')?.reportActionID).toBe('1');
+            expect(actionsByTransactionID.get('t2')?.reportActionID).toBe('2');
+            expect(actionsByTransactionID.get('t4')?.reportActionID).toBe('7');
+        });
+
+        it('prefers the first live action and falls back to the first match when none is live', () => {
+            // Given t1 with a deleted then a live action, t3 with only deleted actions and t4 with a pending delete then a live action,
+            // because after an undelete a live action and a deleted one can claim the same transaction
+
+            // When indexing with shouldPreferLiveAction
+            const actionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(actions, true);
+
+            // Then the live action wins, a pending delete action is not treated as live, and t3 falls back to its first action
+            expect(actionsByTransactionID.get('t1')?.reportActionID).toBe('3');
+            expect(actionsByTransactionID.get('t2')?.reportActionID).toBe('2');
+            expect(actionsByTransactionID.get('t3')?.reportActionID).toBe('5');
+            expect(actionsByTransactionID.get('t4')?.reportActionID).toBe('8');
+        });
+
+        it('ignores actions that are not money requests', () => {
+            // Given only a comment whose original message has an IOUTransactionID, because only IOU actions create expenses
+
+            // When indexing it
+            const actionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID([commentAction]);
+
+            // Then nothing is indexed
+            expect(actionsByTransactionID.size).toBe(0);
+        });
+
+        it('gives the same result for a ReportActions object as for an array', () => {
+            // Given the same actions keyed by reportActionID, because callers pass Onyx report actions directly
+            const actionsObject: ReportActions = {};
+            for (const action of actions) {
+                actionsObject[action.reportActionID] = action;
+            }
+
+            // When indexing the object and the array of its values
+            const fromObject = ReportActionsUtils.getIOUActionsByTransactionID(actionsObject, true);
+            const fromArray = ReportActionsUtils.getIOUActionsByTransactionID(Object.values(actionsObject), true);
+
+            // Then both indexes are equal, and an empty input gives an empty index
+            expect(fromObject).toEqual(fromArray);
+            expect(ReportActionsUtils.getIOUActionsByTransactionID(undefined).size).toBe(0);
+        });
     });
 
     describe('getOneTransactionThreadReportAction', () => {
@@ -624,6 +748,35 @@ describe('ReportActionsUtils', () => {
             expect(result).toEqual(linkedActionWithChildReportID);
         });
 
+        it('should return undefined when the report has more than one visible transaction, even with a single IOU action', () => {
+            // Given a single linked IOU action but two visible transactions, because legacy imports can create transactions without IOU actions
+
+            // When looking for the one-transaction thread action
+            const result = ReportActionsUtils.getOneTransactionThreadReportAction(mockedReports[IOUReportID], mockedReports[mockChatReportID], [linkedActionWithChildReportID], false, [
+                IOUTransactionID,
+                IOUExpenseTransactionID,
+            ]);
+
+            // Then the report is not treated as a one-transaction report
+            expect(result).toBeUndefined();
+        });
+
+        it('should still return the send money action when there is more than one visible transaction', () => {
+            // Given a single Pay action in a DM, because the send money flow is resolved before transactions are counted
+            const sendMoneyChildReportID = 'sendMoneyChildReportID';
+            const sendMoneyAction = {...payAction, childReportID: sendMoneyChildReportID};
+            const dmChatReport = {...mockChatReport, chatType: undefined, parentReportID: undefined, parentReportActionID: undefined};
+
+            // When looking for the one-transaction thread action with two visible transactions
+            const result = ReportActionsUtils.getOneTransactionThreadReportAction(mockedReports[IOUReportID], dmChatReport, [sendMoneyAction], false, [
+                IOUTransactionID,
+                IOUExpenseTransactionID,
+            ]);
+
+            // Then the send money action is still returned
+            expect(result?.childReportID).toBe(sendMoneyChildReportID);
+        });
+
         describe('getTransactionThreadReportIDFromAction', () => {
             it('should return the childReportID of the action', () => {
                 expect(getTransactionThreadReportIDFromAction(linkedActionWithChildReportID)).toEqual('existingChildReportID');
@@ -729,7 +882,7 @@ describe('ReportActionsUtils', () => {
 
         it('should return the childReportID for a bill with one expense', () => {
             // Given a bill with one expense, which should look like a one-expense report
-            const billReport = {...mockedReports[IOUReportID], type: CONST.REPORT.UNSUPPORTED_TYPE.BILL, transactionCount: 1};
+            const billReport = {...mockedReports[IOUReportID], type: CONST.REPORT.TYPE.BILL, transactionCount: 1};
 
             // When we look for the bill's only expense thread
             const result = getOneTransactionThreadReportID(billReport, mockedReports[mockChatReportID], [linkedCreateAction], false, [IOUTransactionID]);
@@ -741,7 +894,7 @@ describe('ReportActionsUtils', () => {
         it.each([0, 2, undefined])('should return undefined for a bill whose expense count from the server is %s', (transactionCount) => {
             // Given a bill whose loaded actions show one expense, but whose count from the server isn't one,
             // because the other actions haven't loaded or the count is unknown
-            const billReport = {...mockedReports[IOUReportID], type: CONST.REPORT.UNSUPPORTED_TYPE.BILL, transactionCount};
+            const billReport = {...mockedReports[IOUReportID], type: CONST.REPORT.TYPE.BILL, transactionCount};
 
             // When we look for the bill's only expense thread
             const result = getOneTransactionThreadReportID(billReport, mockedReports[mockChatReportID], [linkedCreateAction], false, [IOUTransactionID]);
@@ -2392,18 +2545,12 @@ describe('ReportActionsUtils', () => {
             expect(message).toBe('Funds were returned. You can retry the payment.');
         });
 
-        it.each([
-            [
-                CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_HELD,
-                'Payment on hold while our partner completes a review. Look for another update. Chat with <concierge-link>Concierge</concierge-link>.',
-            ],
-            [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED, 'The review is complete and your payment is on its way. The final FX rate may change the amount.'],
-        ] as const)('should show the App copy for %s', (actionName, expectedMessage) => {
-            // Given a Wise hold or release action, which carries no fields
+        it('should show the App copy for a held payment', () => {
+            // Given a Wise hold action, which carries no fields
             const action: Parameters<typeof ReportActionsUtils.getMessageOfOldDotReportAction>[1] = {
                 reportActionID: '1',
                 created: '2026-08-10 00:00:00.000',
-                actionName,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_HELD,
                 originalMessage: {},
             };
 
@@ -2411,7 +2558,42 @@ describe('ReportActionsUtils', () => {
             const message = ReportActionsUtils.getMessageOfOldDotReportAction(translateLocal, action);
 
             // Then it uses the approved App copy instead of Auth's English fallback
-            expect(message).toBe(expectedMessage);
+            expect(message).toBe('Payment on hold while our partner completes a review. Look for another update. Chat with <concierge-link>Concierge</concierge-link>.');
+        });
+
+        it('should give the delivery estimate when a held payment is released', () => {
+            // Given a Wise release action with the estimate Wise gave once the hold cleared
+            const action: Parameters<typeof ReportActionsUtils.getMessageOfOldDotReportAction>[1] = {
+                reportActionID: '1',
+                created: '2026-08-10 00:00:00.000',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED,
+                originalMessage: {expectedDate: '2026-08-20'},
+            };
+
+            // When the message is built
+            const message = ReportActionsUtils.getMessageOfOldDotReportAction(translateLocal, action);
+
+            // Then the employee learns when the funds arrive, and nothing about the exchange rate, which Wise locked when we created the transfer
+            expect(message).toBe('Payment released, funds are expected to arrive by August 20, 2026.');
+        });
+
+        it.each([
+            ['carries no date', {}],
+            ['carries a date that cannot be read', {expectedDate: 'not a date'}],
+        ])('should say a held payment was released when the action %s', (_, originalMessage) => {
+            // Given a Wise release action without a usable delivery estimate
+            const action: Parameters<typeof ReportActionsUtils.getMessageOfOldDotReportAction>[1] = {
+                reportActionID: '1',
+                created: '2026-08-10 00:00:00.000',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED,
+                originalMessage,
+            };
+
+            // When the message is built
+            const message = ReportActionsUtils.getMessageOfOldDotReportAction(translateLocal, action);
+
+            // Then it still says the payment was released, without an empty date
+            expect(message).toBe('Payment released.');
         });
 
         it.each([
@@ -2779,6 +2961,28 @@ describe('ReportActionsUtils', () => {
         it('should return false for CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS action with empty message array', () => {
             const reportAction = buildOptimisticCreatedReportForUnapprovedAction('123456', '789012');
             expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
+        });
+
+        it.each<{message: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT>['message']}>([
+            {message: []},
+            {message: [{html: '', text: '', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}]},
+        ])('should keep delegate submit actions visible when their message is $message', ({message}) => {
+            // Given a delegate submit action whose text is rendered from originalMessage rather than message
+            const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT> = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT,
+                reportActionID: '1',
+                created: '2026-11-19 12:00:00.000',
+                message,
+                originalMessage: {originalManager: '1', delegate: '2', isOnPolicy: false},
+            };
+
+            // When the live action is checked before OpenReport supplies rendered message fragments
+            const isDeleted = ReportActionsUtils.isDeletedAction(reportAction);
+            const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID);
+
+            // Then the system message must remain visible without reopening the report
+            expect(isDeleted).toBe(false);
+            expect(isVisible).toBe(true);
         });
 
         it('should return false for CARD_ISSUED_VIRTUAL action with empty message array', () => {
@@ -3405,6 +3609,32 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('shouldReportActionBeVisible', () => {
+        it.each([
+            [true, false],
+            [false, true],
+        ])('shows an invoice preview only when the invoice is not hidden for the bill receiver (isHiddenForBillReceiver: %s)', async (isHiddenForBillReceiver, expectedVisibility) => {
+            // Given an invoice room preview of an invoice that the current user may pay through its linked bill
+            const invoiceReportID = '9100';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoiceReportID}`, {reportID: invoiceReportID, type: CONST.REPORT.TYPE.INVOICE, isHiddenForBillReceiver});
+            await waitForBatchedUpdates();
+            const reportPreviewAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({
+                reportActionID: '9101',
+                reportID: '9102',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2026-11-01 00:00:00.000',
+                message: [{type: 'COMMENT', html: 'Invoice', text: 'Invoice'}],
+                originalMessage: {linkedReportID: invoiceReportID},
+            });
+
+            // When the chat checks whether to show the preview, with and without the cached visibility
+            const visibility = ReportActionsUtils.shouldReportActionBeVisible(reportPreviewAction, reportPreviewAction.reportActionID, true);
+            const cachedVisibility = ReportActionsUtils.isReportActionVisible(reportPreviewAction, '9102', true, {});
+
+            // Then the bill receiver doesn't see the invoice preview, so the whole message row stays out of the chat
+            expect(visibility).toBe(expectedVisibility);
+            expect(cachedVisibility).toBe(expectedVisibility);
+        });
+
         it('keeps a closed support ticket action visible', () => {
             const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CLOSED> = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.CLOSED,
@@ -3498,8 +3728,8 @@ describe('ReportActionsUtils', () => {
             expect(actual).toBe(true);
         });
 
-        it('should return false for REIMBURSED action from NewDot', () => {
-            // Given a REIMBURSED action created from NewDot (isNewDot=true)
+        it('should return false for REIMBURSED action that Auth hides', () => {
+            // Given a REIMBURSED action created from NewDot, which Auth sends with shouldShow false
             const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED> = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
                 reportActionID: '1',
@@ -3512,6 +3742,7 @@ describe('ReportActionsUtils', () => {
                     },
                 ],
                 originalMessage: {isNewDot: true},
+                shouldShow: false,
             };
 
             // Then the action should NOT be visible (IOU PAY action is shown instead)
@@ -3565,8 +3796,8 @@ describe('ReportActionsUtils', () => {
             expect(actual).toBe(true);
         });
 
-        it('should return false for MARKED_REIMBURSED action from NewDot', () => {
-            // Given a MARKED_REIMBURSED action created from NewDot (isNewDot=true)
+        it('should return false for MARKED_REIMBURSED action that Auth hides', () => {
+            // Given a MARKED_REIMBURSED action created from NewDot, which Auth sends with shouldShow false
             const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED> = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
                 reportActionID: '1',
@@ -3579,6 +3810,7 @@ describe('ReportActionsUtils', () => {
                     },
                 ],
                 originalMessage: {isNewDot: true},
+                shouldShow: false,
             };
 
             // Then the action should NOT be visible (IOU PAY action is shown instead)
@@ -3586,67 +3818,26 @@ describe('ReportActionsUtils', () => {
             expect(actual).toBe(false);
         });
 
-        it.each([
-            [CONST.REPORT.TYPE.INVOICE, true],
-            [CONST.REPORT.TYPE.EXPENSE, false],
-            [CONST.REPORT.TYPE.IOU, false],
-        ] as const)('shows a NewDot REIMBURSED action on a %s report: %s', async (reportType, isVisible) => {
-            // Given a NewDot payment action on a report. Paying a bill adds no IOU PAY action to its invoice.
-            const reportID = `newDotReimbursed-${reportType}`;
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
-                reportID,
-                type: reportType,
-            });
-            const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED> = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+        it.each([CONST.REPORT.ACTIONS.TYPE.REIMBURSED, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED] as const)('shows a NewDot %s action that Auth shows', (actionName) => {
+            // Given a NewDot payment action on an invoice. Auth sends it with shouldShow true, because paying a bill adds no IOU PAY action to its invoice.
+            const reportAction = {
+                actionName,
                 reportActionID: '1',
                 created: '2025-01-01',
                 message: [{type: 'TEXT', style: 'normal', text: 'paid this report'}],
                 originalMessage: {isNewDot: true},
-            };
+                shouldShow: true,
+            } as ReportAction;
 
-            // When the action's visibility is checked for its report
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID);
+            // When the action's visibility is checked
+            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
 
-            // Then only invoices show it, because other reports show their IOU PAY action instead
-            expect(actual).toBe(isVisible);
-        });
-
-        it.each([
-            [CONST.REPORT.TYPE.INVOICE, true],
-            [CONST.REPORT.TYPE.EXPENSE, false],
-            [CONST.REPORT.TYPE.IOU, false],
-        ] as const)('shows a NewDot MARKED_REIMBURSED action that Auth hides on a %s report: %s', async (reportType, isVisible) => {
-            // Given a report marked as paid from NewDot. Auth sets shouldShow to false on it, because expense reports show an IOU PAY action instead.
-            const reportID = `newDotMarkedReimbursed-${reportType}`;
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
-                reportID,
-                type: reportType,
-            });
-            const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED> = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
-                reportActionID: '2',
-                created: '2026-10-30 21:11:55.001',
-                message: [
-                    {
-                        type: 'TEXT',
-                        style: 'normal',
-                        text: 'marked this report as reimbursed',
-                    },
-                ],
-                originalMessage: {isNewDot: true, message: ''},
-                shouldShow: false,
-            };
-
-            // When the action's visibility is checked for its report
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID);
-
-            // Then only invoices show it, because marking a bill as paid adds no IOU PAY action to its invoice
-            expect(actual).toBe(isVisible);
+            // Then it shows, because App follows shouldShow instead of isNewDot
+            expect(actual).toBe(true);
         });
 
         it('hides a NewDot MARKED_REIMBURSED action on an invoice that has an IOU PAY action', async () => {
-            // Given an invoice paid in NewDot. PayInvoice adds a MARKED_REIMBURSED action and an IOU PAY action for the same payment.
+            // Given an invoice paid in NewDot. PayInvoice adds a MARKED_REIMBURSED action and an IOU PAY action for the same payment, and Auth shows payment actions on invoices.
             const reportID = 'paidInvoiceWithPaySibling';
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
                 reportID,
@@ -3665,7 +3856,7 @@ describe('ReportActionsUtils', () => {
                     },
                 ],
                 originalMessage: {isNewDot: true, message: ''},
-                shouldShow: false,
+                shouldShow: true,
             };
             const payAction = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
@@ -3690,26 +3881,6 @@ describe('ReportActionsUtils', () => {
 
             // Then it stays hidden, because the IOU PAY action already shows the payment
             expect(actual).toBe(false);
-        });
-
-        it("uses the action's reportID to find the invoice when no reportID is passed", async () => {
-            // Given a NewDot REIMBURSED action whose own reportID points to an invoice
-            const reportID = 'invoiceFromActionReportID';
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {reportID, type: CONST.REPORT.TYPE.INVOICE});
-            const reimbursedAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED> = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
-                reportActionID: '1',
-                reportID,
-                created: '2025-01-01 00:00:00',
-                message: [{type: 'TEXT', style: 'normal', text: 'paid this report'}],
-                originalMessage: {isNewDot: true},
-            };
-
-            // When the action's visibility is checked without a reportID
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
-
-            // Then it shows, because the action's own reportID tells that it belongs to an invoice
-            expect(actual).toBe(true);
         });
 
         it('should return false for MARKED_REIMBURSED with stale flags when the report has a sibling IOU PAY action', async () => {
@@ -3740,6 +3911,128 @@ describe('ReportActionsUtils', () => {
             // Then the MARKED_REIMBURSED action should NOT be visible (the IOU PAY action represents the same event)
             const actual = ReportActionsUtils.shouldReportActionBeVisible(markedReimbursedAction, markedReimbursedAction.reportActionID, true);
             expect(actual).toBe(false);
+        });
+
+        describe('REIMBURSED next to a Wise PAY action', () => {
+            const ENTRY_ID = 30631842;
+            const wiseDetails = {creditedAmount: 90711, creditedCurrency: 'EUR', debitBankAccountLast4: '1111', creditBankAccountLast4: '3000'};
+
+            // The update that adds the Wise details also sets shouldShow true on REIMBURSED, which is how the duplicate appears
+            const buildReimbursedAction = (reportID: string, entryID = ENTRY_ID) =>
+                ({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+                    reportActionID: '1',
+                    reportID,
+                    created: '2025-01-01 00:00:00',
+                    shouldShow: true,
+                    message: [{type: 'TEXT', style: 'normal', text: 'reimbursed this report'}],
+                    originalMessage: {entryID, method: 'ACH', ...wiseDetails},
+                }) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED>;
+
+            const buildPayAction = (reportID: string, originalMessage: Record<string, unknown> = {}) =>
+                ({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    reportActionID: '2',
+                    reportID,
+                    created: '2025-01-01 00:00:01',
+                    message: [{type: 'TEXT', style: 'normal', text: 'paid'}],
+                    originalMessage: {
+                        type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                        IOUReportID: reportID,
+                        amount: 100000,
+                        currency: CONST.CURRENCY.USD,
+                        paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                        entryID: ENTRY_ID,
+                        ...wiseDetails,
+                        ...originalMessage,
+                    },
+                }) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>;
+
+            const setReportActions = (reportID: string, actions: ReportAction[]) =>
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, Object.fromEntries(actions.map((action) => [action.reportActionID, action])));
+
+            it('hides REIMBURSED when the PAY action of the same payment shows the Wise amount and both accounts', async () => {
+                // Given a Wise payment whose REIMBURSED action was rewritten with shouldShow true
+                const reportID = 'wisePaymentReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID)]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it is hidden, because the PAY message already says the same thing
+                expect(isVisible).toBe(false);
+            });
+
+            it('keeps REIMBURSED visible when the PAY action is a domestic payment', async () => {
+                // Given a payment in one currency, whose PAY action has no credited amount
+                const reportID = 'domesticPaymentReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID, {creditedAmount: undefined, creditedCurrency: undefined})]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because only REIMBURSED names the bank accounts of a domestic payment
+                expect(isVisible).toBe(true);
+            });
+
+            it('keeps REIMBURSED visible when the Wise PAY action belongs to another payment', async () => {
+                // Given an earlier Wise PAY and the REIMBURSED action of a later payment, with no cancellation between them
+                const reportID = 'twoPaymentsReport';
+                const reimbursedAction = buildReimbursedAction(reportID, 30631999);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID)]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because the actions are matched by entry ID, not by their order on the report
+                expect(isVisible).toBe(true);
+            });
+
+            it('keeps REIMBURSED visible when the Wise PAY action has no employee account to show', async () => {
+                // Given a Wise PAY action without the last four digits of the employee's account
+                const reportID = 'wisePaymentWithoutCreditAccountReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID, {creditBankAccountLast4: undefined})]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because hiding it would lose the account the money went to
+                expect(isVisible).toBe(true);
+            });
+
+            it('keeps REIMBURSED visible when the Wise PAY action was deleted', async () => {
+                // Given a Wise PAY action that was deleted
+                const reportID = 'deletedWisePaymentReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                const deletedPayAction = {...buildPayAction(reportID), message: [{type: 'TEXT', style: 'normal', text: '', html: '', deleted: '2025-01-02 00:00:00'}]} as ReportAction<
+                    typeof CONST.REPORT.ACTIONS.TYPE.IOU
+                >;
+                await setReportActions(reportID, [reimbursedAction, deletedPayAction]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because no visible PAY message shows the payment
+                expect(isVisible).toBe(true);
+            });
+
+            it('hides REIMBURSED when only the passed collection has the PAY action with the Wise details', async () => {
+                // Given a loaded PAY action that hasn't received the Wise details yet, as for the admin who paid
+                const reportID = 'stalePayReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                const stalePayAction = buildPayAction(reportID, {creditedAmount: undefined, creditedCurrency: undefined, creditBankAccountLast4: undefined});
+                await setReportActions(reportID, [reimbursedAction, stalePayAction]);
+
+                // When the visibility is checked against a collection, such as a Search snapshot, that has the Wise details
+                const snapshotActions = {[reimbursedAction.reportActionID]: reimbursedAction, [stalePayAction.reportActionID]: buildPayAction(reportID)};
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true, undefined, reportID, false, snapshotActions);
+
+                // Then it is hidden, because the snapshot's PAY message already shows the same payment
+                expect(isVisible).toBe(false);
+            });
         });
 
         it('should return true for MARKED_REIMBURSED when the report has no sibling IOU PAY action', async () => {
@@ -3948,6 +4241,64 @@ describe('ReportActionsUtils', () => {
             } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>;
 
             const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, CURRENT_USER_ACCOUNT_ID);
+            expect(actual).toBe(true);
+        });
+
+        it('should return false for an actionable report mention whisper when the user cannot create rooms on the policy', () => {
+            // Given a policy chat where the current user has the approve-only role
+            const reportID = '9001';
+            const policyID = 'policy_approve_only';
+            const policy: Policy = {
+                id: policyID,
+                name: 'Approve Only Policy',
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.APPROVE_ONLY,
+                owner: 'owner@test.com',
+                outputCurrency: CONST.CURRENCY.USD,
+            };
+
+            const reportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER,
+                reportActionID: '1',
+                reportID,
+                created: '2025-09-29',
+                message: [{html: 'create room?', type: 'COMMENT', text: 'create room?'}],
+                originalMessage: {},
+            } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER>;
+
+            // When checking visibility of the room creation whisper
+            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID, false, undefined, policy, 'member@test.com');
+
+            // Then it is hidden because approve-only members cannot create policy rooms
+            expect(actual).toBe(false);
+        });
+
+        it('should return true for an actionable report mention whisper when the user can create rooms on the policy', () => {
+            // Given a policy chat where the current user has the member role
+            const reportID = '9002';
+            const policyID = 'policy_member';
+            const policy: Policy = {
+                id: policyID,
+                name: 'Member Policy',
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.USER,
+                owner: 'owner@test.com',
+                outputCurrency: CONST.CURRENCY.USD,
+            };
+
+            const reportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER,
+                reportActionID: '1',
+                reportID,
+                created: '2025-09-29',
+                message: [{html: 'create room?', type: 'COMMENT', text: 'create room?'}],
+                originalMessage: {},
+            } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER>;
+
+            // When checking visibility of the room creation whisper
+            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID, false, undefined, policy, 'member@test.com');
+
+            // Then it is visible because regular members can create policy rooms
             expect(actual).toBe(true);
         });
     });
@@ -6956,6 +7307,54 @@ describe('ReportActionsUtils', () => {
             const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
             expect(actual).toBe('updated the distance rate "Default Rate" to apply for all dates (previously March 1, 2026 - April 30, 2026)');
         });
+
+        it('should not repeat the percentage when a tax rate added to a rate already ends with it', () => {
+            // Given a tax rate whose code was built from the name `Standard VAT (20%)`, so the code already ends with its percentage
+            const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE> = {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE,
+                created: '',
+                originalMessage: {
+                    customUnitName: 'Distance',
+                    customUnitRateName: 'Default Rate',
+                    updatedField: 'taxRateExternalID',
+                    oldValue: '',
+                    newValue: 'id_STANDARD_VAT_(20%)',
+                    oldTaxPercentage: '',
+                    newTaxPercentage: '20%',
+                },
+            };
+
+            // When the log message is built
+            const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
+
+            // Then the percentage is shown once
+            expect(actual).toBe('added the tax rate "id_STANDARD_VAT_(20%)" to the distance rate "Default Rate"');
+        });
+
+        it('should not repeat the percentage when the previous tax rate of a rate already ends with it', () => {
+            // Given a rate moved from a tax rate whose code ends with its percentage to one whose code doesn't
+            const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE> = {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE,
+                created: '',
+                originalMessage: {
+                    customUnitName: 'Distance',
+                    customUnitRateName: 'Default Rate',
+                    updatedField: 'taxRateExternalID',
+                    oldValue: 'id_STANDARD_VAT_(20%)',
+                    newValue: 'id_TAX_RATE_1',
+                    oldTaxPercentage: '20%',
+                    newTaxPercentage: '5%',
+                },
+            };
+
+            // When the log message is built
+            const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
+
+            // Then the previous tax rate shows its percentage once, and the new one still gets its percentage added
+            expect(actual).toBe('changed the tax rate on the distance rate "Default Rate" to "id_TAX_RATE_1 (5%)" (previously "id_STANDARD_VAT_(20%)")');
+        });
     });
 
     describe('getWorkspaceCustomUnitUpdatedMessage', () => {
@@ -7333,8 +7732,8 @@ describe('ReportActionsUtils', () => {
         });
 
         it.each([
-            [CONST.REPORT.UNSUPPORTED_TYPE.BILL, false, CONST.REPORT.ACTIONS.TYPE.CREATED, 456, 456],
-            [CONST.REPORT.UNSUPPORTED_TYPE.BILL, false, CONST.REPORT.ACTIONS.TYPE.SUBMITTED, undefined, CONST.ACCOUNT_ID.CONCIERGE],
+            [CONST.REPORT.TYPE.BILL, false, CONST.REPORT.ACTIONS.TYPE.CREATED, 456, 456],
+            [CONST.REPORT.TYPE.BILL, false, CONST.REPORT.ACTIONS.TYPE.SUBMITTED, undefined, CONST.ACCOUNT_ID.CONCIERGE],
             [CONST.REPORT.TYPE.INVOICE, true, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, 456, 456],
             [CONST.REPORT.TYPE.INVOICE, true, CONST.REPORT.ACTIONS.TYPE.CREATED, undefined, CONST.ACCOUNT_ID.CONCIERGE],
         ] as const)('credits the bill creator for %s %s action %s with processor %s', (type, isInvoiceLinkedToBill, actionName, processorAccountID, expectedAccountID) => {
@@ -7945,6 +8344,29 @@ describe('ReportActionsUtils', () => {
 
             const result = getCategoryTaxRateMessage(translateLocal, action);
             expect(result).toBe('changed the "Office Supplies" category default tax rate to "Tax Rate 1 (5%)" (previously "Deleted Tax Rate")');
+        });
+
+        it('should not repeat the percentage of a tax rate whose name already ends with it', () => {
+            // Given a category default moved to the tax rate created for UK fuel-band distance rates, whose name already ends with its percentage
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE,
+                reportActionID: '1',
+                created: '',
+                originalMessage: {
+                    categoryName: 'Car',
+                    oldTaxName: 'Tax Rate 1',
+                    oldTaxPercentage: '5%',
+                    newTaxName: 'Standard VAT (20%)',
+                    newTaxPercentage: '20%',
+                },
+                message: [],
+            } as ReportAction;
+
+            // When the log message is built
+            const result = getCategoryTaxRateMessage(translateLocal, action);
+
+            // Then the new rate shows its percentage once, and the old rate still gets its percentage added
+            expect(result).toBe('changed the "Car" category default tax rate to "Standard VAT (20%)" (previously "Tax Rate 1 (5%)")');
         });
     });
 
@@ -8930,6 +9352,18 @@ describe('ReportActionsUtils', () => {
             // Then it names the feed the way the Company cards page does instead of showing the internal feed name
             expect(result).toContain('<strong>American Express</strong>');
             expect(result).not.toContain(CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX_DIRECT);
+        });
+
+        it('warns one month ahead for a Capital One feed without a custom name', () => {
+            // Given a one-month warning for a Capital One feed without a custom name, so Auth sends the internal feed name as the feed name
+            const capitalOneFeed = CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE;
+            const action = buildConsentExpiringAction({policyID: 'pol123', bank: capitalOneFeed, feedName: capitalOneFeed, warningDaysBeforeExpiry: 30});
+
+            // When the warning message is built
+            const result = ReportActionsUtils.getCompanyCardConsentExpiringMessage(translateLocal, action);
+
+            // Then it names the bank and says consent is needed in one month
+            expect(result).toContain('<strong>Capital One</strong> card connection will need renewed consent in one month');
         });
 
         it('keeps the custom feed name', () => {
@@ -10059,6 +10493,108 @@ describe('ReportActionsUtils', () => {
                 // Then it is hidden as before, so the new rule only brings back previews that have something to say
                 expect(result).toBe(false);
             });
+        });
+    });
+
+    describe('getReportActionBefore and isCurrentActionUnread', () => {
+        const buildAction = (reportActionID: string, created: string): ReportAction => ({reportActionID, created, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        const firstAction = buildAction('first', '2026-01-01 00:00:01.000');
+        const secondAction = buildAction('second', '2026-01-01 00:00:02.000');
+        const thirdAction = buildAction('third', '2026-01-01 00:00:03.000');
+        const sortedActions = [firstAction, secondAction, thirdAction];
+
+        it('returns the action sorted right before, none for the first one, and not found for a missing one', () => {
+            // Given three actions sorted oldest first
+            // When the action before each one, and before an action that is not in the list, is looked up
+            // Then the middle one gets the first one, the first one gets none, and a missing one is reported as not found
+            expect(ReportActionsUtils.getReportActionBefore(sortedActions, 'second')).toEqual({isFound: true, previousReportAction: firstAction});
+            expect(ReportActionsUtils.getReportActionBefore(sortedActions, 'first')).toEqual({isFound: true, previousReportAction: undefined});
+            expect(ReportActionsUtils.getReportActionBefore(sortedActions, 'missing')).toEqual({isFound: false, previousReportAction: undefined});
+        });
+
+        it('marks only the first unread action as the current unread one', () => {
+            // Given a report read up to the first action, so the second and third are unread
+            const report = {reportID: '1', lastReadTime: '2026-01-01 00:00:01.500'};
+
+            // When each action is checked against the sorted list
+            // Then only the second one is the current unread action, because the action before the third is unread too
+            expect(ReportActionsUtils.isCurrentActionUnread(report, firstAction, sortedActions)).toBe(false);
+            expect(ReportActionsUtils.isCurrentActionUnread(report, secondAction, sortedActions)).toBe(true);
+            expect(ReportActionsUtils.isCurrentActionUnread(report, thirdAction, sortedActions)).toBe(false);
+            expect(ReportActionsUtils.isCurrentActionUnread(report, buildAction('missing', '2026-01-01 00:00:04.000'), sortedActions)).toBe(false);
+        });
+    });
+
+    describe('getTravelUpdateMessage', () => {
+        const formatDate = (datetime: string) => datetime;
+
+        function buildTravelUpdateAction(reservation: Partial<Reservation>): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE> {
+            return {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE,
+                created: '2026-11-20 10:00:00.000',
+                originalMessage: {
+                    operation: CONST.TRAVEL.UPDATE_OPERATION_TYPE.BOOKING_CREATED,
+                    type: CONST.RESERVATION_TYPE.HOTEL,
+                    start: {date: '2026-12-01'},
+                    end: {date: '2026-12-03'},
+                    pnrID: '1234567890',
+                    tripID: '9876543210',
+                    ...reservation,
+                },
+            };
+        }
+
+        it('describes a new hotel booking with the hotel name and check-in date', () => {
+            // Given a new hotel booking whose name Spotnana sent in all caps
+            const action = buildTravelUpdateAction({start: {date: '2026-12-01', longName: 'HILTON GARDEN INN'}, end: {date: '2026-12-03', longName: 'HILTON GARDEN INN'}});
+            // When the trip room message is built
+            // Then it names the hotel in normal capitalization with the check-in date, so the traveler can tell which stay was booked
+            expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your hotel reservation at Hilton Garden Inn (check-in 2026-12-01) has been booked.');
+        });
+
+        it('describes a new car booking with the vendor and pick-up date', () => {
+            // Given a new car rental booking with its vendor
+            const action = buildTravelUpdateAction({type: CONST.RESERVATION_TYPE.CAR, vendor: 'Hertz'});
+            // When the trip room message is built
+            // Then it names the vendor and pick-up date, so the traveler can tell which rental was booked
+            expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your Hertz car rental (pick-up 2026-12-01) has been booked.');
+        });
+
+        it('describes a new rail booking with the route and date', () => {
+            // Given a new rail booking that has both station cities
+            const action = buildTravelUpdateAction({
+                type: CONST.RESERVATION_TYPE.TRAIN,
+                start: {date: '2026-12-01', cityName: 'London', shortName: 'STP'},
+                end: {date: '2026-12-01', cityName: 'Paris', shortName: 'PNO'},
+            });
+            // When the trip room message is built
+            // Then it shows the route and date instead of the generic "was updated" copy
+            expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your rail ticket for London → Paris on 2026-12-01 has been booked.');
+        });
+
+        it('falls back to a generic booked message when the hotel has no name', () => {
+            // Given a new hotel booking that arrived without a hotel name
+            const action = buildTravelUpdateAction({});
+            // When the trip room message is built
+            // Then it falls back to the generic booked copy rather than showing an empty hotel name
+            expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your hotel reservation has been booked.');
+        });
+
+        it('falls back to a generic booked message when the rail stations are missing', () => {
+            // Given a new rail booking that arrived without station names
+            const action = buildTravelUpdateAction({type: CONST.RESERVATION_TYPE.TRAIN});
+            // When the trip room message is built
+            // Then it falls back to the generic booked copy rather than showing an empty route
+            expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your train reservation has been booked.');
+        });
+
+        it('falls back to a generic booked message for other reservation types', () => {
+            // Given a new booking for a type without its own booked copy
+            const action = buildTravelUpdateAction({type: CONST.RESERVATION_TYPE.FLIGHT});
+            // When the trip room message is built
+            // Then it still reads as a booking instead of falling through to the generic "was updated" copy
+            expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your flight reservation has been booked.');
         });
     });
 });

@@ -13,7 +13,7 @@ import {
     selectTargetAndSourceTransactionsForMerge,
     shouldNavigateToReceiptReview,
 } from '@libs/MergeTransactionUtils';
-import type {MergeFieldKey, MergeTransactionUpdateValues} from '@libs/MergeTransactionUtils';
+import type {MergeTransactionUpdateValues} from '@libs/MergeTransactionUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import findAllMatchingDynamicSuffixes from '@libs/Navigation/helpers/dynamicRoutesUtils/findAllMatchingDynamicSuffixes';
 import getPathWithoutDynamicSuffix from '@libs/Navigation/helpers/dynamicRoutesUtils/getPathWithoutDynamicSuffix';
@@ -29,6 +29,7 @@ import {
     isMoneyRequestReportEligibleForMerge,
     isReportManager,
 } from '@libs/ReportUtils';
+import getTransactionRevertValues from '@libs/TransactionUtils/getTransactionRevertValues';
 
 import CONST from '@src/CONST';
 import {isDistanceRequest, isTransactionPendingDelete} from '@src/libs/TransactionUtils';
@@ -49,7 +50,7 @@ import type {
     TransactionViolations,
 } from '@src/types/onyx';
 
-import type {OnyxCollection, OnyxEntry, OnyxMergeInput, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import {deepEqual} from 'fast-equals';
 import Onyx from 'react-native-onyx';
@@ -71,7 +72,7 @@ function setupMergeTransactionData(transactionID: string, values: Partial<MergeT
  * Sets merge transaction data for a specific transaction
  */
 function setMergeTransactionKey(transactionID: string, values: MergeTransactionUpdateValues) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, values as OnyxMergeInput<`${typeof ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${string}`>);
+    Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, values);
 }
 
 const MERGE_TRANSACTION_DYNAMIC_PATHS: ReadonlySet<string> = new Set([
@@ -211,7 +212,8 @@ function getTransactionsForMergingLocally(
         // Resolve admin status against the candidate’s own workspace. If the policy is absent from
         // the local cache we cannot verify access, so we exclude the candidate rather than assuming
         // admin rights.
-        const candidateReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] ?? getReportOrDraftReport({reportID: transaction.reportID});
+        // REPORT_DRAFT only ever holds the chats of a workspace being created or an optimistic chat from the share flow, so an expense report never has a draft to resolve
+        const candidateReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] ?? getReportOrDraftReport({reportID: transaction.reportID, reportDraft: {}});
         if (!candidateReport) {
             return false;
         }
@@ -302,6 +304,7 @@ function getTransactionsForMerging({
 }
 
 function getOnyxTargetTransactionData({
+    translate,
     targetTransaction,
     targetTransactionViolations,
     mergeTransaction,
@@ -322,6 +325,7 @@ function getOnyxTargetTransactionData({
     rules,
     isVendorMatchingBetaEnabled,
 }: {
+    translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
     targetTransaction: Transaction;
     targetTransactionViolations: OnyxEntry<TransactionViolations>;
@@ -349,11 +353,12 @@ function getOnyxTargetTransactionData({
     const targetTransactionDetails = getTransactionDetails(targetTransaction);
     const filteredTransactionChanges = Object.fromEntries(
         Object.entries(mergeTransaction).filter(([key, mergeValue]) => {
-            if (!(DERIVED_MERGE_FIELDS as readonly string[]).includes(key)) {
+            const field = DERIVED_MERGE_FIELDS.find((derivedField) => derivedField === key);
+            if (!field) {
                 return false;
             }
 
-            const targetValue = getMergeFieldValue(targetTransactionDetails, targetTransaction, key as MergeFieldKey);
+            const targetValue = getMergeFieldValue(targetTransactionDetails, targetTransaction, field);
 
             return !deepEqual(mergeValue, targetValue);
         }),
@@ -363,6 +368,7 @@ function getOnyxTargetTransactionData({
 
     if (isUnreportedExpense) {
         data = getUpdateTrackExpenseParams({
+            translate,
             transactionID: targetTransaction.transactionID,
             transaction: targetTransaction,
             transactionThread: targetTransactionThreadReport,
@@ -376,8 +382,10 @@ function getOnyxTargetTransactionData({
         });
     } else {
         data = getUpdateMoneyRequestParams({
+            translate,
             isVendorMatchingBetaEnabled,
             transactionID: targetTransaction.transactionID,
+            transaction: targetTransaction,
             transactionThreadReport: targetTransactionThreadReport,
             iouReport: targetTransactionThreadParentReport,
             iouReportOwnerLogin,
@@ -400,41 +408,40 @@ function getOnyxTargetTransactionData({
     }
 
     const onyxData = data.onyxData;
+    const targetTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}` as const;
 
-    onyxData.optimisticData?.push({
-        onyxMethod: Onyx.METHOD.MERGE,
-        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`,
-        value: {
-            // Clear the old count so it does not describe the newly chosen receipt.
-            receipt: mergeTransaction.receipt ? {pageCount: null, ...mergeTransaction.receipt} : null,
-        },
-    });
+    const optimisticReceipt = {
+        // Clear the old count so it does not describe the newly chosen receipt.
+        receipt: mergeTransaction.receipt ? {pageCount: null, ...mergeTransaction.receipt} : null,
+    };
+    onyxData.optimisticData?.push({onyxMethod: Onyx.METHOD.MERGE, key: targetTransactionKey, value: optimisticReceipt});
+    // The builder's failure data only reverts what the builder wrote, so the writes added here need their own.
+    onyxData.failureData?.push({onyxMethod: Onyx.METHOD.MERGE, key: targetTransactionKey, value: getTransactionRevertValues(targetTransaction, optimisticReceipt)});
 
     // getUpdateMoneyRequestParams currently derives optimistic distance data from transaction.routes.
     // In the merge flow, the selected merchant determines waypoints/customUnit => we can optimistic distance data from the selected merchant's waypoints/customUnit instead of transaction.routes
     if (isDistanceRequest(targetTransaction)) {
-        onyxData.optimisticData?.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`,
-            value: {
-                comment: {
-                    waypoints: mergeTransaction.waypoints ?? null,
-                    customUnit: mergeTransaction.customUnit ?? null,
-                    ...(mergeTransaction.odometerStart !== undefined && {odometerStart: mergeTransaction.odometerStart}),
-                    ...(mergeTransaction.odometerEnd !== undefined && {odometerEnd: mergeTransaction.odometerEnd}),
-                    ...(mergeTransaction.odometerStartImage !== undefined && {odometerStartImage: mergeTransaction.odometerStartImage}),
-                    ...(mergeTransaction.odometerEndImage !== undefined && {odometerEndImage: mergeTransaction.odometerEndImage}),
-                },
-                routes: mergeTransaction.routes ?? null,
-                iouRequestType: mergeTransaction.iouRequestType ?? targetTransaction.iouRequestType ?? null,
+        const optimisticDistance = {
+            comment: {
+                waypoints: mergeTransaction.waypoints ?? null,
+                customUnit: mergeTransaction.customUnit ?? null,
+                ...(mergeTransaction.odometerStart !== undefined && {odometerStart: mergeTransaction.odometerStart}),
+                ...(mergeTransaction.odometerEnd !== undefined && {odometerEnd: mergeTransaction.odometerEnd}),
+                ...(mergeTransaction.odometerStartImage !== undefined && {odometerStartImage: mergeTransaction.odometerStartImage}),
+                ...(mergeTransaction.odometerEndImage !== undefined && {odometerEndImage: mergeTransaction.odometerEndImage}),
             },
-        });
+            routes: mergeTransaction.routes ?? null,
+            iouRequestType: mergeTransaction.iouRequestType ?? targetTransaction.iouRequestType ?? null,
+        };
+        onyxData.optimisticData?.push({onyxMethod: Onyx.METHOD.MERGE, key: targetTransactionKey, value: optimisticDistance});
+        onyxData.failureData?.push({onyxMethod: Onyx.METHOD.MERGE, key: targetTransactionKey, value: getTransactionRevertValues(targetTransaction, optimisticDistance)});
     }
 
     return onyxData;
 }
 
 type MergeTransactionRequestParams = {
+    translate: LocaleContextProps['translate'];
     mergeTransactionID: string;
     mergeTransaction: MergeTransaction;
     targetTransaction: Transaction;
@@ -476,6 +483,7 @@ type MergeTransactionRequestParams = {
  * - mergeTransaction.reportID: The destination report the user chose; the merged expense ends up here.
  */
 function mergeTransactionRequest({
+    translate,
     mergeTransactionID,
     mergeTransaction,
     targetTransaction,
@@ -541,6 +549,7 @@ function mergeTransactionRequest({
         reportID: mergeTransaction.reportID,
     };
     const onyxTargetTransactionData = getOnyxTargetTransactionData({
+        translate,
         isVendorMatchingBetaEnabled,
         targetTransaction,
         targetTransactionViolations: allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + targetTransaction.transactionID] ?? [],
@@ -579,15 +588,16 @@ function mergeTransactionRequest({
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`,
             value: null,
         };
+        // Requests queued earlier have finished by now, so the pending state in this copy is stale.
         const failureSourceTransactionData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
             onyxMethod: Onyx.METHOD.SET,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`,
-            value: sourceTransaction,
+            value: {...sourceTransaction, pendingAction: null, pendingFields: null},
         };
 
         const transactionToDelete = mergeTransaction.reportID === targetTransaction.reportID ? sourceTransaction : targetTransaction;
         const transactionsOfDeletableReport = Object.values(transactionsOfDeletableReportCollection);
-        const deletableReport = getReportOrDraftReport({reportID: transactionToDelete.reportID});
+        const deletableReport = getReportOrDraftReport({reportID: transactionToDelete.reportID, reportDraft: {}});
         const reportPreviewActionIDOfDeletableReport = deletableReport?.parentReportActionID;
         const optimisticReportDeletionData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> =
             transactionsOfDeletableReport.length === 1
@@ -606,7 +616,7 @@ function mergeTransactionRequest({
                       {
                           onyxMethod: Onyx.METHOD.SET,
                           key: `${ONYXKEYS.COLLECTION.REPORT}${transactionToDelete.reportID}`,
-                          value: getReportOrDraftReport({reportID: transactionToDelete.reportID}) ?? null,
+                          value: deletableReport ?? null,
                       },
                   ]
                 : [];

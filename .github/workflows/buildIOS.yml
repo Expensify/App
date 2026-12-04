@@ -90,7 +90,9 @@ jobs:
           echo "IDENTIFIER=${APP_SHORT_SHA}-${MOBILE_EXPENSIFY_SHORT_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Configure MapBox SDK
-        run: ./scripts/setup-mapbox-sdk.sh ${{ secrets.MAPBOX_SDK_DOWNLOAD_TOKEN }}
+        env:
+          MAPBOX_SDK_DOWNLOAD_TOKEN: ${{ secrets.MAPBOX_SDK_DOWNLOAD_TOKEN }}
+        run: ./scripts/setup-mapbox-sdk.sh "$MAPBOX_SDK_DOWNLOAD_TOKEN"
 
       - name: Setup Node
         id: setup-node
@@ -122,10 +124,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          # pod install resolves the same artifact through patched_ios_artifacts.rb, which picks the Hermes tag file from
-          # RCT_HERMES_V1_ENABLED. HybridApp pins that to '1' inside Mobile-Expensify/iOS/Podfile (invisible to this shell),
-          # so the cache key must assume Hermes V1 to stay in sync with what pod install downloads.
-          RESULT=$(./node_modules/.bin/bun scripts/artifacts-utils/resolve-artifacts.ts --platform=ios --hybrid=true --new-dot-root="$GITHUB_WORKSPACE" --hermes-version-file="$GITHUB_WORKSPACE/node_modules/react-native/sdks/.hermesv1version")
+          # pod install resolves the same artifact through patched_ios_artifacts.rb, so the cache key stays in sync with what it downloads.
+          RESULT=$(./node_modules/.bin/bun scripts/artifacts-utils/resolve-artifacts.ts --platform=ios --hybrid=true --new-dot-root="$GITHUB_WORKSPACE")
           VERSION=$(echo "$RESULT" | jq -r '.version // "source"')
           if [ -z "$VERSION" ]; then
             echo "::error::Could not resolve react-native artifact version from resolve-artifacts.ts output: $RESULT"

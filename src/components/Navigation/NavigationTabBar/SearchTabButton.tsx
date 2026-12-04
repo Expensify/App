@@ -15,18 +15,25 @@ import React, {useEffect} from 'react';
 import NAVIGATION_TABS from './NAVIGATION_TABS';
 import TabBarItem from './TabBarItem';
 import useSearchTabNavigation from './useSearchTabNavigation';
+import useSignedInLinkRoute from './useSignedInLinkRoute';
+import useStoredSearchTabRoute from './useStoredSearchTabRoute';
 
 type SearchTabButtonProps = {
     selectedTab: ValueOf<typeof NAVIGATION_TABS>;
     isWideLayout: boolean;
+
+    /** Whether the wide-layout button uses the shorter row, for windows too short to fit the full-height rows */
+    isCompact?: boolean;
 };
 
-function SearchTabButton({selectedTab, isWideLayout}: SearchTabButtonProps) {
+function SearchTabButton({selectedTab, isWideLayout, isCompact = false}: SearchTabButtonProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['ReceiptMultiple']);
     const searchAccessibilityState = {selected: selectedTab === NAVIGATION_TABS.SEARCH};
     const navigateToSearch = useSearchTabNavigation(selectedTab === NAVIGATION_TABS.SEARCH);
+    const getSignedInLinkRoute = useSignedInLinkRoute();
+    const searchTabRoute = getSignedInLinkRoute(useStoredSearchTabRoute());
 
     // The wide button gets no hover out when it goes away while hovered, on a switch to the narrow layout or an unmount.
     useEffect(() => () => setIsSearchTabHovered(false), [isWideLayout]);
@@ -35,10 +42,11 @@ function SearchTabButton({selectedTab, isWideLayout}: SearchTabButtonProps) {
         return (
             <PressableWithFeedback
                 onPress={navigateToSearch}
+                linkRoute={searchTabRoute}
                 role={CONST.ROLE.TAB}
                 accessibilityLabel={translate('common.spend')}
                 accessibilityState={searchAccessibilityState}
-                style={({hovered}) => [styles.leftNavigationTabBarItem, hovered && styles.navigationTabBarItemHovered]}
+                style={({hovered}) => [styles.leftNavigationTabBarItem, isCompact && styles.leftNavigationTabBarItemCompact, hovered && styles.navigationTabBarItemHovered]}
                 sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.REPORTS}
                 onHoverIn={() => setIsSearchTabHovered(true)}
                 onHoverOut={() => setIsSearchTabHovered(false)}
@@ -58,6 +66,7 @@ function SearchTabButton({selectedTab, isWideLayout}: SearchTabButtonProps) {
     return (
         <PressableWithFeedback
             onPress={navigateToSearch}
+            linkRoute={searchTabRoute}
             role={CONST.ROLE.TAB}
             accessibilityLabel={translate('common.spend')}
             accessibilityState={searchAccessibilityState}

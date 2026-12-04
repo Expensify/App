@@ -76,7 +76,7 @@ function SupportTicketResolvedFooter({reportID, isOffline, shouldShowReopenButto
                     isLoading={isReopening}
                     onPress={reopenTicket}
                 >
-                    <Button.Text style={styles.textNormal}>{translate('supportTicket.reopenTicket')}</Button.Text>
+                    <Button.Text>{translate('supportTicket.reopenTicket')}</Button.Text>
                 </Button>
             )}
         </Banner>

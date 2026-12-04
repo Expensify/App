@@ -1,6 +1,13 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {ExpenseReportListItemType, SearchListItem, TransactionListItemType, TransactionWithdrawalIDGroupListItemType} from '@components/Search/SearchList/ListItem/types';
+import type {
+    ExpenseReportListItemType,
+    SearchListItem,
+    TransactionListItemType,
+    TransactionWithdrawalIDGroupListItemType,
+    TripListItemType,
+} from '@components/Search/SearchList/ListItem/types';
 import type {SearchColumnType} from '@components/Search/types';
+import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
 import {textVariants} from '@styles/typography';
 import variables from '@styles/variables';
@@ -17,7 +24,7 @@ import type {MeasurableFont} from './measureTextWidth/types';
 import {getCompanyCardDescription} from './CardUtils';
 import {getCategoryGLCode, getDecodedLeafCategoryName, isCategoryMissing} from './CategoryUtils';
 import getBase62ReportID from './getBase62ReportID';
-import measureTextWidth from './measureTextWidth';
+import measureMicroStrongTextWidth from './measureTextWidth/measureMicroStrongTextWidth';
 import {getTagGLCode, getVendorDisplayName} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {getPolicyName, getReportStatusTranslation} from './ReportUtils';
@@ -35,6 +42,7 @@ import {
     isTransactionWeekGroupListItemType,
     isTransactionWithdrawalIDGroupListItemType,
     isTransactionYearGroupListItemType,
+    isTripListItemType,
 } from './SearchUIUtils';
 import {getDecodedTagName} from './TagUtils';
 import {getDescription, getExchangeRate, getMerchantName, getTagForDisplay, getTaxName, isDeletedTransaction, isPerDiemRequest, isTimeRequest} from './TransactionUtils';
@@ -56,6 +64,9 @@ type SearchColumnMeasurementContext = {
     /** The policy unreported expenses fall back to, since they have no report policy of their own. */
     fallbackPolicyID?: string;
 };
+
+/** A transaction row, as the Search table and the report's expense table both render it. */
+type MeasurableTransaction = TransactionWithOptionalSearchFields & Partial<Pick<TransactionListItemType, 'report' | 'policy'>>;
 
 /** A run of text rendered in a Search table cell, described well enough to measure how wide it renders. */
 type SearchColumnContent = {
@@ -105,6 +116,7 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TITLE,
     CONST.SEARCH.TABLE_COLUMNS.REPORT_ID,
     CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID,
+    CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID,
     CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID,
     CONST.SEARCH.TABLE_COLUMNS.GROUP_BANK_ACCOUNT,
     CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWAL_ID,
@@ -126,6 +138,8 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.CARD,
     CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE,
+    CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME,
+    CONST.SEARCH.TABLE_COLUMNS.TRAVELER,
 ]);
 
 /**
@@ -149,6 +163,7 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.TITLE]: 'common.title',
     [CONST.SEARCH.TABLE_COLUMNS.REPORT_ID]: 'common.longReportID',
     [CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID]: 'common.reportID',
+    [CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID]: 'common.transactionID',
     [CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID]: 'common.withdrawalID',
     [CONST.SEARCH.TABLE_COLUMNS.GROUP_BANK_ACCOUNT]: 'common.bankAccount',
     [CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWAL_ID]: 'common.withdrawalID',
@@ -170,6 +185,8 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.CARD]: 'common.card',
     [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE]: 'common.categoryGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE]: 'common.tagGLCode',
+    [CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME]: 'search.trip.tripName',
+    [CONST.SEARCH.TABLE_COLUMNS.TRAVELER]: 'search.trip.traveler',
 };
 
 /**
@@ -197,6 +214,7 @@ function getSearchColumnExtraWidth(column: SearchColumnType): number {
         case CONST.SEARCH.TABLE_COLUMNS.FIRST_APPROVER:
         case CONST.SEARCH.TABLE_COLUMNS.PAID_BY:
         case CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME:
+        case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
             return editableCellWidth + USER_INFO_CELL_AVATAR_WIDTH;
         case CONST.SEARCH.TABLE_COLUMNS.STATUS:
             return editableCellWidth + variables.statusBadgeChromeWidth;
@@ -213,7 +231,7 @@ function getSearchColumnExtraWidth(column: SearchColumnType): number {
  */
 function getTransactionColumnContentToMeasure(
     column: SearchColumnType,
-    item: TransactionListItemType,
+    item: MeasurableTransaction,
     translate: LocalizedTranslate,
     context: SearchColumnMeasurementContext = {},
 ): SearchColumnContent[] {
@@ -246,6 +264,8 @@ function getTransactionColumnContentToMeasure(
             return [{text: item.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? '' : item.reportID}];
         case CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID:
             return [{text: item.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? '' : getBase62ReportID(Number(item.reportID))}];
+        case CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID:
+            return [{text: item.transactionID}];
         case CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID:
             return [{text: item.withdrawalID}];
         case CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_USER_ID:
@@ -308,6 +328,23 @@ function getExpenseReportColumnContentToMeasure(column: SearchColumnType, item: 
             return [{text: item.orderDealNumbers}];
         case CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID:
             return [{text: item.withdrawalIDs}];
+        default:
+            return [];
+    }
+}
+
+/**
+ * Returns the text a trip row renders for one column.
+ */
+function getTripColumnContentToMeasure(column: SearchColumnType, item: TripListItemType, translate: LocalizedTranslate): SearchColumnContent[] {
+    switch (column) {
+        case CONST.SEARCH.TABLE_COLUMNS.STATUS:
+            // The status renders in a badge rather than the row's own text style, so it is measured in the badge's font.
+            return [{text: item.status ? translate(`search.trip.status.${item.status}`) : '', font: {fontSize: textVariants.finePrint.fontSize}}];
+        case CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME:
+            return [{text: item.tripName}];
+        case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
+            return [{text: item.formattedTraveler}];
         default:
             return [];
     }
@@ -386,6 +423,10 @@ function getGroupNameColumnContentToMeasure(column: SearchColumnType, item: Sear
  * `from` is the person who spent, while a report's is the person who submitted, and they are stored differently.
  */
 function getSearchColumnContentToMeasure(column: SearchColumnType, item: SearchListItem, translate: LocalizedTranslate, context: SearchColumnMeasurementContext = {}): SearchColumnContent[] {
+    if (isTripListItemType(item)) {
+        return getTripColumnContentToMeasure(column, item, translate);
+    }
+
     if (isTransactionListItemType(item)) {
         return getTransactionColumnContentToMeasure(column, item, translate, context);
     }
@@ -408,12 +449,13 @@ function getSearchColumnContentToMeasure(column: SearchColumnType, item: SearchL
  * Uses the bold weight and reserves the sort arrow even when unsorted, so sorting a column never changes the result.
  */
 function measureSearchHeaderLabelWidth(text: string, labelGap: number): number | null {
-    const textWidth = measureTextWidth(text, {fontSize: textVariants.microStrong.fontSize, fontWeight: '700'});
+    const textWidth = measureMicroStrongTextWidth(text);
     return textWidth === null ? null : textWidth + labelGap + variables.iconSizeExtraSmall;
 }
 
 export default getSearchColumnContentToMeasure;
 export {
+    getTransactionColumnContentToMeasure,
     DYNAMICALLY_SIZED_SEARCH_COLUMNS,
     HUGGED_SEARCH_COLUMNS,
     SEARCH_COLUMN_HEADER_TRANSLATION_KEYS,
@@ -421,4 +463,4 @@ export {
     getSearchColumnExtraWidth,
     measureSearchHeaderLabelWidth,
 };
-export type {SearchColumnMeasurementContext};
+export type {MeasurableTransaction, SearchColumnContent, SearchColumnMeasurementContext};

@@ -100,6 +100,10 @@ import {
     isUkEuExpensifyCard,
     lastFourNumbersFromCardName,
     maskCardNumber,
+    shouldShowPhoneNumberStep,
+    getIssueNewCardShippingStepCount,
+    getIssueNewCardStartStepIndex,
+    shouldShowShippingAddressStep,
     sortCardsByCardholderName,
     splitCardFeedWithDomainID,
     toMonthlySettlementDate,
@@ -122,6 +126,7 @@ import type {
     Transaction,
     WorkspaceCardsList,
 } from '@src/types/onyx';
+import type {IssueNewCard} from '@src/types/onyx/Card';
 import type {CardFeedWithNumber, CompanyFeeds} from '@src/types/onyx/CardFeeds';
 import type {Connections} from '@src/types/onyx/Policy';
 import type {ACHDataReimbursementAccount} from '@src/types/onyx/ReimbursementAccount';
@@ -1546,19 +1551,22 @@ describe('CardUtils', () => {
 
         const commercialFeedCases: Array<[Parameters<typeof getCustomOrFormattedFeedName>[1], string]> = [
             [CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, 'Visa cards'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`, 'Visa cards'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`, 'Visa 1 cards'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}2`, 'Visa 2 cards'],
             [CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD, 'Mastercard cards'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}1`, 'Mastercard cards'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}1`, 'Mastercard 1 cards'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}2`, 'Mastercard 2 cards'],
             [CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX, 'American Express cards'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}1`, 'American Express cards'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}1`, 'American Express 1 cards'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}2`, 'American Express 2 cards'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}2${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}12345`, 'Visa 2 cards'],
         ];
 
         it.each(commercialFeedCases)('Should format commercial feed %s as %s', (feed, expectedFeedName) => {
+            // Given a commercial feed whose slot must remain distinguishable without a nickname
+            // When the shared title formatter includes the cards suffix
             const feedName = getCustomOrFormattedFeedName(translateLocal, feed);
+            // Then the slot is preserved, including an explicit first slot
             expect(feedName).toBe(expectedFeedName);
         });
 
@@ -1574,24 +1582,101 @@ describe('CardUtils', () => {
             const feedName = getCustomOrFormattedFeedName(translateLocal, numberedVisaFeedForCustomName, customFeedName);
             expect(feedName).toBe(customFeedName);
         });
+
+        it('Should prefer a nickname over a special commercial feed default', () => {
+            // Given a special commercial feed with a nickname from the admin
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Special backend feed keys are not all represented in the frontend feed union.
+            const feed = 'cdfaoc2' as Parameters<typeof getCustomOrFormattedFeedName>[1];
+            // When its title is formatted with and without the cards suffix
+            const withSuffix = getCustomOrFormattedFeedName(translateLocal, feed, customFeedName);
+            const withoutSuffix = getCustomOrFormattedFeedName(translateLocal, feed, customFeedName, false);
+            // Then the nickname wins in either consumer
+            expect(withSuffix).toBe(customFeedName);
+            expect(withoutSuffix).toBe(customFeedName);
+        });
     });
 
     describe('getDefaultCommercialFeedDisplayName', () => {
         const defaultCommercialFeedCases: Array<[Parameters<typeof getDefaultCommercialFeedDisplayName>[0], string]> = [
             [CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, 'Visa'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`, 'Visa'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`, 'Visa 1'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}2`, 'Visa 2'],
             [CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD, 'Mastercard'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}1`, 'Mastercard'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}1`, 'Mastercard 1'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}2`, 'Mastercard 2'],
             [CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX, 'American Express'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}1`, 'American Express'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}1`, 'American Express 1'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}2`, 'American Express 2'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}2${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}12345`, 'Visa 2'],
         ];
 
         it.each(defaultCommercialFeedCases)('Should derive default display name for commercial feed %s as %s', (feed, expectedFeedName) => {
+            // Given a commercial slot with no custom title
+            // When its default name is derived
             const feedName = getDefaultCommercialFeedDisplayName(feed);
+            // Then only slots without a suffix omit the number
+            expect(feedName).toBe(expectedFeedName);
+        });
+
+        // cspell:words cdffoo cdfaocfoo
+        const specialCommercialFeedCases = [
+            ['cdf', 'Mastercard'],
+            ['cdfaoc', 'AOC Solutions / Key Bank - Key2Purchase'],
+            ['cdfaoc1', 'AOC Solutions / Key Bank - Key2Purchase 1'],
+            ['cdfaoc2', 'AOC Solutions / Key Bank - Key2Purchase 2'],
+            ['cdfkey', 'Key Bank - Key2Business'],
+            ['cdfairplus', 'AirPlus'],
+            ['cdfbmo', 'BMO'],
+            ['cdfbrex', 'Brex'],
+            ['cdfcitibank', 'Citi Mastercard'],
+            ['vcfcitibank', 'Citi Visa'],
+            ['vcfccf', 'Citi CCF'],
+            ['vcfccf42', 'Citi CCF 42'],
+            ['vcfcgi', 'Citi CGI'],
+            ['cdfcsi', 'CSI Global'],
+            ['cdfsdf', 'Diners Club SDF'],
+            ['cdfdcf', 'Diners Club DCF'],
+            ['cdfhsbc', 'HSBC Mastercard'],
+            ['vcfhsbc', 'HSBC Visa'],
+            ['vcfext', 'HSBC Visa External'],
+            ['cdfvirt', 'Mastercard Virtual'],
+            ['cdfseb', 'SEB Kort EuroCard'],
+            ['cdfubt', 'UBT'],
+            ['cdfwex', 'WEX'],
+            ['vcfubs', 'UBS'],
+            ['vcfintecoms', 'NBSA'],
+            ['vcfbbva', 'BBVA'],
+            ['vcffpcu', 'FPCU'],
+            ['cdfhierarchy', 'Mastercard Hierarchy'],
+            ['vcfhierarchy', 'Visa Hierarchy'],
+            ['cdfvirthierarchy', 'Mastercard Virtual Hierarchy'],
+            ['cdfcitihierarchy', 'Citi Mastercard Hierarchy'],
+            ['vcfcgihierarchy', 'Citi CGI Hierarchy'],
+            ['vcfccfhierarchy', 'Citi CCF Hierarchy'],
+            ['vcfhsbchierarchy', 'HSBC Visa Hierarchy'],
+            ['vcf', 'Visa'],
+            ['vcfmock', 'Mock Commercial Feed'],
+            ['vcfmock1', 'Mock Commercial Feed'],
+            ['vcfmock2', 'Mock Commercial Feed 2'],
+            ['gl1025', 'American Express'],
+            ['gl1205', 'American Express Hierarchy'],
+            ['gl12052', 'American Express Hierarchy 2'],
+            ['vcfanzfav', 'ANZ NZ'],
+            ['vcfanzfav1', 'ANZ NZ 1'],
+            ['anzfav', 'ANZ NZ'],
+            ['anzfav2', 'ANZ NZ 2'],
+            ['vcfanz', 'ANZ'],
+            ['cdffoo', 'Mastercard FOO'],
+            ['cdfaocfoo2', 'AOC Solutions / Key Bank - Key2Purchase FOO2'],
+            [`cdfaoc2${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}12345`, 'AOC Solutions / Key Bank - Key2Purchase 2'],
+        ];
+
+        it.each(specialCommercialFeedCases)('Should distinguish special commercial feed %s as %s', (feed, expectedFeedName) => {
+            // Given a backend feed key that may share a prefix with another commercial feed
+            // When its default title is derived using the most specific prefix
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Exercise backend variants and unknown suffixes outside the frontend feed union.
+            const feedName = getDefaultCommercialFeedDisplayName(feed as Parameters<typeof getDefaultCommercialFeedDisplayName>[0]);
+            // Then the provider, variant, and slot remain distinguishable
             expect(feedName).toBe(expectedFeedName);
         });
     });
@@ -4951,6 +5036,120 @@ describe('formatMaskedCardName', () => {
 
     it('returns non-commercial card names unchanged', () => {
         expect(formatMaskedCardName('J. SMITH...4306')).toBe('J. SMITH...4306');
+    });
+});
+
+describe('shouldShowShippingAddressStep', () => {
+    it('shows the step for a physical card on the US program', () => {
+        // Given a physical card issued in USD, so it ships on the US program
+        const data = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL, currency: CONST.CURRENCY.USD};
+
+        // Then the admin can enter where the card ships
+        expect(shouldShowShippingAddressStep(data)).toBe(true);
+    });
+
+    it('hides the step for virtual cards and UK/EU cards', () => {
+        // Given a virtual card, which never ships, and a UK/EU card, which needs a PIN before it ships
+        const virtualCard = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL, currency: CONST.CURRENCY.USD};
+        const ukEuCard = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL, currency: CONST.CURRENCY.GBP};
+
+        // Then neither gets the shipping address step
+        expect(shouldShowShippingAddressStep(virtualCard)).toBe(false);
+        expect(shouldShowShippingAddressStep(ukEuCard)).toBe(false);
+    });
+});
+
+const issueNewCard: IssueNewCard = {
+    currentStep: CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS,
+    isEditing: false,
+    isChangeAssigneeDisabled: false,
+    hasAssigneePhoneNumber: false,
+    data: {
+        assigneeEmail: 'zany@example.com',
+        invitingMemberEmail: '',
+        invitingMemberAccountID: 0,
+        cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+        limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY,
+        limit: 200000,
+        cardTitle: "Zany's card",
+        currency: CONST.CURRENCY.USD,
+        shippingAddress: {
+            legalFirstName: 'Zany',
+            legalLastName: 'Smith',
+            addressStreet: '224 Main Street',
+            addressCity: 'San Francisco',
+            addressState: 'CA',
+            addressZip: '94123',
+            addressCountry: CONST.COUNTRY.US,
+        },
+    },
+};
+
+describe('shouldShowPhoneNumberStep', () => {
+    it('asks for a phone number when the admin entered the address and the cardholder has none', () => {
+        // Given the admin entered an address for a cardholder without a phone number
+        // Then the admin is asked for one, since the shipping label needs it
+        expect(shouldShowPhoneNumberStep(issueNewCard)).toBe(true);
+    });
+
+    it('skips the phone number when the cardholder has one or is prompted for the address', () => {
+        // Given a cardholder who already has a phone number, and one who will be prompted for their own details
+        const cardholderWithPhoneNumber = {...issueNewCard, hasAssigneePhoneNumber: true};
+        const promptedCardholder = {...issueNewCard, data: {...issueNewCard.data, shippingAddress: null}};
+
+        // Then neither needs the admin to enter a phone number
+        expect(shouldShowPhoneNumberStep(cardholderWithPhoneNumber)).toBe(false);
+        expect(shouldShowPhoneNumberStep(promptedCardholder)).toBe(false);
+    });
+});
+
+describe('getIssueNewCardShippingStepCount', () => {
+    it('adds no steps for a virtual card', () => {
+        // Given a virtual card, which never ships
+        const virtualCard = {...issueNewCard, data: {...issueNewCard.data, cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL}};
+
+        // Then the flow has no shipping steps
+        expect(getIssueNewCardShippingStepCount(virtualCard)).toBe(0);
+    });
+
+    it('adds the shipping address step, plus the phone number step only when the admin has to enter one', () => {
+        // Given a physical US card prompted to the cardholder, one with an address for a cardholder without a phone number, and one whose cardholder has a phone number
+        const promptedCardholder = {...issueNewCard, data: {...issueNewCard.data, shippingAddress: null}};
+        const cardholderWithPhoneNumber = {...issueNewCard, hasAssigneePhoneNumber: true};
+
+        // Then only the cardholder without a phone number adds the phone number step
+        expect(getIssueNewCardShippingStepCount(promptedCardholder)).toBe(1);
+        expect(getIssueNewCardShippingStepCount(issueNewCard)).toBe(2);
+        expect(getIssueNewCardShippingStepCount(cardholderWithPhoneNumber)).toBe(1);
+    });
+});
+
+describe('getIssueNewCardStartStepIndex', () => {
+    it('starts at the first step before the flow begins', () => {
+        // Given no issue card flow yet
+        // Then the progress indicator starts at the first step
+        expect(getIssueNewCardStartStepIndex(undefined)).toBe(0);
+    });
+
+    it('places the shipping steps after the card name and the confirmation after them', () => {
+        // Given an admin on the shipping address step, the phone number step and the confirmation
+        const onPhoneNumberStep = {...issueNewCard, currentStep: CONST.EXPENSIFY_CARD.STEP.PHONE_NUMBER};
+        const onConfirmation = {...issueNewCard, currentStep: CONST.EXPENSIFY_CARD.STEP.CONFIRMATION};
+        const onVirtualCardConfirmation = {...onConfirmation, data: {...issueNewCard.data, cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL}};
+
+        // Then each step follows the five before it, and a virtual card's confirmation follows the card name
+        expect(getIssueNewCardStartStepIndex(issueNewCard)).toBe(5);
+        expect(getIssueNewCardStartStepIndex(onPhoneNumberStep)).toBe(6);
+        expect(getIssueNewCardStartStepIndex(onConfirmation)).toBe(7);
+        expect(getIssueNewCardStartStepIndex(onVirtualCardConfirmation)).toBe(5);
+    });
+
+    it('moves every step back one when the cardholder is already picked', () => {
+        // Given a flow started for a specific cardholder, so the assignee step is skipped
+        const withoutAssigneeStep = {...issueNewCard, isChangeAssigneeDisabled: true};
+
+        // Then the shipping address step is one place earlier
+        expect(getIssueNewCardStartStepIndex(withoutAssigneeStep)).toBe(4);
     });
 });
 

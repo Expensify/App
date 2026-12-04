@@ -2,13 +2,14 @@ import AddressSearch from '@components/AddressSearch';
 import CountrySelector from '@components/CountrySelector';
 import DatePicker from '@components/DatePicker';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import FSClassView from '@components/FSClassView';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
-import type {State} from '@components/StateSelector';
 import StateSelector from '@components/StateSelector';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -24,7 +25,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
-import {doesContainReservedWord, getAgeRequirementError, isRequiredFulfilled, isValidDisplayName, isValidPhoneNumber} from '@libs/ValidationUtils';
+import {doesContainReservedWord, getAgeRequirementError, getCountryZipRegexDetails, isRequiredFulfilled, isValidDisplayName, isValidPhoneNumber} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
@@ -37,7 +38,6 @@ import {useRoute} from '@react-navigation/native';
 import {subYears} from 'date-fns';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
-import {View} from 'react-native';
 
 function PrivatePersonalDetailsPage() {
     const route = useRoute<PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS>>();
@@ -69,7 +69,7 @@ function PrivatePersonalDetailsPage() {
     // suggestion's country/state choices survive a back-navigation instead of reverting to geolocation defaults.
     const draftCountry = draftValues?.[INPUT_IDS.COUNTRY] ?? '';
     const draftState = draftValues?.[INPUT_IDS.STATE] ?? '';
-    const [selectedCountry, setSelectedCountry] = useState<Country | ''>(draftCountry || country || ((defaultCountry as Country | undefined) ?? ''));
+    const [selectedCountry, setSelectedCountry] = useState<Country | ''>(draftCountry || country || (defaultCountry && isCountryCode(defaultCountry) ? defaultCountry : ''));
     const [selectedState, setSelectedState] = useState(draftState || normalizedState);
 
     // The draft is what feeds the confirm-validate-code page; clearing it on every unmount wipes the submission
@@ -149,7 +149,7 @@ function PrivatePersonalDetailsPage() {
         }
 
         const zipValue = values[INPUT_IDS.ZIP_POST_CODE] ?? '';
-        const countryRegexDetails = effectiveCountry ? (COMMON_CONST.COUNTRY_ZIP_REGEX_DATA?.[effectiveCountry] as {regex?: RegExp; samples?: string}) : undefined;
+        const countryRegexDetails = getCountryZipRegexDetails(effectiveCountry);
         const countrySpecificZipRegex = countryRegexDetails?.regex;
         if (countrySpecificZipRegex) {
             if (!countrySpecificZipRegex.test(zipValue.trim().toUpperCase())) {
@@ -229,10 +229,8 @@ function PrivatePersonalDetailsPage() {
             testID="PrivatePersonalDetailsPage"
         >
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                <HeaderWithBackButton
-                    title={translate('privatePersonalDetails.personalDetails')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('privatePersonalDetails.personalDetails')} />
+                {/* Only the fields are masked, so the headings and the Save button stay readable in session recordings */}
                 <FormProvider
                     style={[styles.flexGrow1, styles.ph5]}
                     formID={ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM}
@@ -241,7 +239,10 @@ function PrivatePersonalDetailsPage() {
                     submitButtonText={translate('common.save')}
                 >
                     <Text style={[styles.textStrong, styles.mb2]}>{translate('privatePersonalDetails.basicDetails')}</Text>
-                    <View style={styles.mb4}>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.LEGAL_FIRST_NAME}
@@ -255,8 +256,11 @@ function PrivatePersonalDetailsPage() {
                             autoComplete="given-name"
                             autoFocus={fieldToFocus === INPUT_IDS.LEGAL_FIRST_NAME}
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.LEGAL_LAST_NAME}
@@ -270,8 +274,11 @@ function PrivatePersonalDetailsPage() {
                             autoComplete="family-name"
                             autoFocus={fieldToFocus === INPUT_IDS.LEGAL_LAST_NAME}
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={DatePicker}
                             inputID={INPUT_IDS.DATE_OF_BIRTH}
@@ -283,8 +290,11 @@ function PrivatePersonalDetailsPage() {
                             autoComplete="birthdate-full"
                             autoFocus={fieldToFocus === INPUT_IDS.DATE_OF_BIRTH}
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.PHONE_NUMBER}
@@ -298,9 +308,12 @@ function PrivatePersonalDetailsPage() {
                             autoComplete="tel"
                             autoFocus={fieldToFocus === INPUT_IDS.PHONE_NUMBER}
                         />
-                    </View>
+                    </FSClassView>
                     <Text style={[styles.textStrong, styles.mb2]}>{translate('privatePersonalDetails.address')}</Text>
-                    <View style={styles.mb4}>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={AddressSearch}
                             inputID={INPUT_IDS.ADDRESS_LINE_1}
@@ -318,15 +331,19 @@ function PrivatePersonalDetailsPage() {
                                 country: INPUT_IDS.COUNTRY,
                             }}
                             onValueChange={(value: unknown, key: unknown) => {
+                                const stringValue = typeof value === 'string' ? value : '';
                                 if (key === INPUT_IDS.COUNTRY) {
-                                    setSelectedCountry((value ?? '') as Country | '');
+                                    setSelectedCountry(isCountryCode(stringValue) ? stringValue : '');
                                 } else if (key === INPUT_IDS.STATE) {
-                                    setSelectedState((value ?? '') as string);
+                                    setSelectedState(stringValue);
                                 }
                             }}
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.ADDRESS_LINE_2}
@@ -338,8 +355,11 @@ function PrivatePersonalDetailsPage() {
                             spellCheck={false}
                             autoComplete="address-line2"
                         />
-                    </View>
-                    <View style={styles.mb4}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.CITY}
@@ -351,33 +371,43 @@ function PrivatePersonalDetailsPage() {
                             spellCheck={false}
                             autoComplete="street-address"
                         />
-                    </View>
+                    </FSClassView>
                     {selectedCountry === CONST.COUNTRY.US ? (
-                        <View style={[styles.mhn5, styles.mb4]}>
+                        <FSClassView
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                            style={[styles.mhn5, styles.mb4]}
+                        >
                             <InputWrapper
                                 InputComponent={StateSelector}
                                 inputID={INPUT_IDS.STATE}
-                                value={selectedState as State}
-                                onValueChange={(value: unknown) => setSelectedState((value ?? '') as string)}
+                                value={selectedState}
+                                onValueChange={(value: unknown) => setSelectedState(typeof value === 'string' ? value : '')}
                                 shouldSaveDraft
                             />
-                        </View>
+                        </FSClassView>
                     ) : (
-                        <View style={styles.mb4}>
+                        <FSClassView
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                            style={styles.mb4}
+                        >
                             <InputWrapper
                                 InputComponent={TextInput}
                                 inputID={INPUT_IDS.STATE}
                                 label={translate('common.stateOrProvince')}
                                 aria-label={translate('common.stateOrProvince')}
                                 role={CONST.ROLE.PRESENTATION}
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.ADDRESS_STATE_OR_PROVINCE}
                                 value={selectedState}
-                                onValueChange={(value: unknown) => setSelectedState((value ?? '') as string)}
+                                onValueChange={(value: unknown) => setSelectedState(typeof value === 'string' ? value : '')}
                                 shouldSaveDraft
                                 spellCheck={false}
                             />
-                        </View>
+                        </FSClassView>
                     )}
-                    <View style={styles.mb4}>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mb4}
+                    >
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.ZIP_POST_CODE}
@@ -389,14 +419,17 @@ function PrivatePersonalDetailsPage() {
                             spellCheck={false}
                             autoComplete="postal-code"
                         />
-                    </View>
-                    <View style={styles.mhn5}>
+                    </FSClassView>
+                    <FSClassView
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={styles.mhn5}
+                    >
                         <InputWrapper
                             InputComponent={CountrySelector}
                             inputID={INPUT_IDS.COUNTRY}
                             value={selectedCountry}
                             onValueChange={(value: unknown) => {
-                                const newCountry = (value ?? '') as Country | '';
+                                const newCountry = typeof value === 'string' && isCountryCode(value) ? value : '';
                                 if (newCountry === selectedCountry) {
                                     return;
                                 }
@@ -414,7 +447,7 @@ function PrivatePersonalDetailsPage() {
                             }}
                             shouldSaveDraft
                         />
-                    </View>
+                    </FSClassView>
                 </FormProvider>
             </DelegateNoAccessWrapper>
         </ScreenWrapper>

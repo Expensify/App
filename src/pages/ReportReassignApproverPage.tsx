@@ -22,7 +22,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {ReportChangeApproverParamList} from '@libs/Navigation/types';
-import {getMemberAccountIDsForWorkspace, isPendingDeletePolicy, isPolicyAdmin} from '@libs/PolicyUtils';
+import {getMemberAccountIDsForWorkspace, hasDynamicExternalWorkflow, isPendingDeletePolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 import {
     canReassignAsApprover,
     getDisplayNameForParticipant,
@@ -62,11 +62,10 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '', undefined, reportTransactions);
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const canMemberReassignApprover = canReassignAsApprover({
         report,
         currentUserAccountID: currentUserDetails.accountID,
-        isLoadingSecurityGroup,
         areStrictPolicyRulesEnabled,
     });
 
@@ -75,6 +74,8 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
         (isEmptyObject(policy) && !isLoadingReportData) ||
         (!isPolicyAdmin(policy) && !canMemberReassignApprover) ||
         isPendingDeletePolicy(policy) ||
+        // A dynamic external workflow picks the next approver, so no one can reassign the report to someone else.
+        hasDynamicExternalWorkflow(policy) ||
         !isMoneyRequestReport(report) ||
         isMoneyRequestReportPendingDeletion(report) ||
         !isProcessingReport(report) ||
@@ -127,8 +128,8 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
         return memberOptions;
     })();
 
+    const newApproverAccountID = allApprovers.find((member) => member.login === selectedMemberEmail)?.value;
     const save = () => {
-        const newApproverAccountID = allApprovers.find((member) => member.login === selectedMemberEmail)?.value;
         if (shouldShowNotFoundView || !selectedMemberEmail || !newApproverAccountID) {
             return;
         }
@@ -154,7 +155,7 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
     const footerContent = (
         <FormAlertWithSubmitButton
             sentryLabel={CONST.SENTRY_LABEL.REPORT.REASSIGN_APPROVER_SAVE_BUTTON}
-            isDisabled={!selectedMemberEmail}
+            isDisabled={!newApproverAccountID}
             buttonText={translate('common.save')}
             onSubmit={save}
             isLoading={isLoading}
