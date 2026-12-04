@@ -532,11 +532,11 @@ describe('actions/User', () => {
             // When the server rejects the request
             UserActions.setAlertContactMethod(phone, '123456', defaultEmail);
 
-            // Then the pending state is cleared and the phone gets an error the user can see and dismiss
+            // Then the pending state is cleared and the phone gets a generic error under the lowest key, so a specific error from the server wins
             const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
             const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
             expect(failedLogins).toContain(`"${phoneLoginKey}":{"pendingFields":{"alertLogin":null},"errorFields":{"alertLogin":{`);
-            expect(failedLogins).toContain('contacts.genericFailureMessages.setAlertContactMethod');
+            expect(failedLogins).toContain('"alertLogin":{"0":"contacts.genericFailureMessages.setAlertContactMethod"}');
             expect(onyxData?.failureData?.some((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)).toBe(false);
         });
     });

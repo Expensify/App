@@ -1128,7 +1128,8 @@ function setAlertContactMethod(contactMethod: string, validateCode: string, defa
                         alertLogin: null,
                     },
                     errorFields: {
-                        alertLogin: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('contacts.genericFailureMessages.setAlertContactMethod'),
+                        // The lowest key, so a specific error from the server, like an incorrect magic code, is the one shown
+                        alertLogin: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('contacts.genericFailureMessages.setAlertContactMethod', 0),
                     },
                 },
             },
