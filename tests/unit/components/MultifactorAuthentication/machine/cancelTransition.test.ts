@@ -887,6 +887,7 @@ describe('MFA cancel', () => {
         const AUTHORIZE_TRANSACTION = CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.AUTHORIZE_TRANSACTION;
         const AWAITING_RESULT = {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: {[MFA_STATE.EXECUTING_SCENARIO_ACTION]: MFA_STATE.AWAITING_RESULT}}};
         const CANCELLING_IN_FLIGHT = {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: {[MFA_STATE.EXECUTING_SCENARIO_ACTION]: MFA_STATE.CANCELLING_IN_FLIGHT}}};
+        const DECISION_UNCONFIRMED = {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.DECISION_UNCONFIRMED}};
         const APPROVED: ExecuteScenarioActionOutput = {success: true, scenarioResponse: MFA_TEST_SCENARIO_RESPONSE};
         const DENIED = createMFAErrorFromApiResponse(200, REASON.FLOW_OUTCOMES.TRANSACTION_DENIED, undefined);
         const NETWORK_ERROR = createMFAErrorFromApiResponse(0, REASON.LOCAL_ERRORS.UNHANDLED_API_RESPONSE, undefined);
@@ -1184,16 +1185,16 @@ describe('MFA cancel', () => {
                     actor.stop();
                 });
 
-                it('ends as a request without a response when neither result is back at the timeout', async () => {
+                it("can't confirm the result when neither result is back at the timeout", async () => {
                     // Given the deny is racing the approve
                     const {actor, clock} = await startCancellingInFlight();
 
                     // When neither result comes back before the timeout
                     clock.increment(CANCEL_TIMEOUT_MS);
 
-                    // Then the flow fails the same way a request without a response does
-                    expect(matchesState(openAt(FINALIZING_OUTCOME), actor.getSnapshot().value)).toBe(true);
-                    expect(actor.getSnapshot().context.error?.reason).toBe(REASON.LOCAL_ERRORS.UNHANDLED_API_RESPONSE);
+                    // Then the app says it can't confirm the result, because the approve may still go through
+                    expect(matchesState(openAt(DECISION_UNCONFIRMED), actor.getSnapshot().value)).toBe(true);
+                    expect(actor.getSnapshot().context.error).toBeUndefined();
 
                     actor.stop();
                 });
@@ -1279,7 +1280,7 @@ describe('MFA cancel', () => {
                 actor.stop();
             });
 
-            it('ends with the cancel error when the request does not return in time', async () => {
+            it("can't confirm the result when the request does not return in time", async () => {
                 // Given a scenario without onCancel whose cancel was confirmed while the scenario action is in flight
                 const {actor, cancel, clock, getFinalizeRuns} = await startScenarioActionWithDialog({withOnCancel: false});
                 actor.send({type: 'CONFIRM_CANCEL'});
@@ -1288,11 +1289,11 @@ describe('MFA cancel', () => {
                 // When the request is still out at the timeout
                 clock.increment(CANCEL_TIMEOUT_MS);
 
-                // Then the flow ends as cancelled, so a hung request can't strand the user
+                // Then the app says it can't confirm the result instead of calling a request that may still go through cancelled
                 const result = actor.getSnapshot();
-                expect(matchesState(openAt(FINALIZING_OUTCOME), result.value)).toBe(true);
-                expect(result.context.error).toBe(MFA_TEST_CANCEL_ERROR);
-                expect(getFinalizeRuns()).toBe(1);
+                expect(matchesState(openAt(DECISION_UNCONFIRMED), result.value)).toBe(true);
+                expect(result.context.error).toBeUndefined();
+                expect(getFinalizeRuns()).toBe(0);
 
                 actor.stop();
             });

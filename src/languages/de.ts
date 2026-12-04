@@ -825,11 +825,15 @@ const translations: TranslationDeepObject<typeof en> = {
             retrySubtitle: 'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben. Versuche es erneut, um sicherzugehen, dass es erledigt ist.',
             checkSubtitle:
                 'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben, daher ist es möglicherweise bereits erledigt. Bitte prüfe das, bevor du es erneut versuchst.',
-            decisionTitle: 'Wir konnten deine Entscheidung nicht bestätigen',
-            decisionSubtitle: 'Die Verbindung wurde beim Senden unterbrochen, daher ist sie möglicherweise bereits gespeichert. Versuche es erneut, um das zu prüfen.',
-            cardOrderTitle: 'Wir konnten deine Kartenbestellung nicht bestätigen',
-            cardOrderSubtitle:
-                'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben, daher ist deine Karte möglicherweise bereits unterwegs. Prüfe deine Karte in der Brieftasche, bevor du erneut bestellst.',
+            decision: {
+                title: 'Wir konnten deine Entscheidung nicht bestätigen',
+                retrySubtitle: 'Die Verbindung wurde beim Senden unterbrochen, daher ist sie möglicherweise bereits gespeichert. Versuche es erneut, um das zu prüfen.',
+            },
+            cardOrder: {
+                title: 'Wir konnten deine Kartenbestellung nicht bestätigen',
+                checkSubtitle:
+                    'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben, daher ist deine Karte möglicherweise bereits unterwegs. Prüfe deine Karte in der Brieftasche, bevor du erneut bestellst.',
+            },
         },
         unsupportedDevice: {
             unsupportedDevice: 'Nicht unterstütztes Gerät',

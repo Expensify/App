@@ -1,6 +1,7 @@
 import BlockingView from '@components/BlockingViews/BlockingView';
 import Button from '@components/Button';
 import {loadIllustration} from '@components/Icon/IllustrationLoader';
+import type {MultifactorAuthenticationScenarioConfig} from '@components/MultifactorAuthentication/config/types';
 import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 import ScrollView from '@components/ScrollView';
 
@@ -26,9 +27,11 @@ function DecisionUnconfirmedContent() {
     const {requestCancel, retryWithNewChallenge, state} = useMultifactorAuthenticationInternal();
     const {scenario, canRetryUnconfirmed} = state;
 
-    const copy = scenario && 'unconfirmedCopy' in scenario ? scenario.unconfirmedCopy : undefined;
+    const copy: MultifactorAuthenticationScenarioConfig['unconfirmedCopy'] = scenario && 'unconfirmedCopy' in scenario ? scenario.unconfirmedCopy : undefined;
     const title = copy?.title ?? 'multifactorAuthentication.unconfirmed.title';
-    const subtitle = copy?.subtitle ?? (canRetryUnconfirmed ? 'multifactorAuthentication.unconfirmed.retrySubtitle' : 'multifactorAuthentication.unconfirmed.checkSubtitle');
+    const subtitle = canRetryUnconfirmed
+        ? (copy?.retrySubtitle ?? 'multifactorAuthentication.unconfirmed.retrySubtitle')
+        : (copy?.checkSubtitle ?? 'multifactorAuthentication.unconfirmed.checkSubtitle');
 
     return (
         <View
@@ -53,6 +56,7 @@ function DecisionUnconfirmedContent() {
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={retryWithNewChallenge}
                         testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.UNCONFIRMED_RETRY_BUTTON}
+                        sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.UNCONFIRMED_TRY_AGAIN}
                     >
                         <Button.Text>{translate('common.tryAgain')}</Button.Text>
                     </Button>
@@ -62,8 +66,9 @@ function DecisionUnconfirmedContent() {
                     size={CONST.BUTTON_SIZE.LARGE}
                     onPress={requestCancel}
                     testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.UNCONFIRMED_CLOSE_BUTTON}
+                    sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.UNCONFIRMED_CLOSE}
                 >
-                    <Button.Text>{translate(canRetryUnconfirmed ? 'common.close' : 'common.buttonConfirm')}</Button.Text>
+                    <Button.Text>{translate('common.close')}</Button.Text>
                 </Button>
             </View>
         </View>

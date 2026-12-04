@@ -70,7 +70,7 @@ function createCancelExceptionError(error: unknown) {
     return createUnhandledExceptionMFAError('Cancel', error);
 }
 
-/** The error a confirmed cancel ends with when its requests don't return within `cancelTimeout`. */
+/** The error a confirmed cancel ends with when its request doesn't return within `cancelTimeout`. */
 function createCancelTimeoutError() {
     return createMFAErrorFromApiResponse(undefined, undefined, 'MFA cancel timed out');
 }
@@ -81,7 +81,8 @@ function createCancelTimeoutError() {
  * Among the failures, one the server answered comes first: a request that got no response can't say what
  * the server did, while e.g. the cancel finding the transaction already approved can. Without `onCancel`
  * the cancel fails at once with CANCELED, so the scenario action decides unless its result never comes.
- * A result is missing when the wait timed out, and with neither the flow fails as if the request got no response.
+ * A result is missing when the wait timed out. A scenario action still running by then counts as lost, since
+ * it may yet go through.
  */
 function getInFlightCancelOutcome({scenarioActionResult, cancelError}: MfaContext): Partial<Pick<MfaContext, 'error' | 'scenarioResponse'>> {
     if (scenarioActionResult?.success) {
@@ -90,8 +91,10 @@ function getInFlightCancelOutcome({scenarioActionResult, cancelError}: MfaContex
     if (cancelError && isHttpSuccess(cancelError.httpStatusCode)) {
         return {error: cancelError};
     }
-    const errors = [scenarioActionResult?.error, cancelError].filter((error) => error !== undefined);
-    return {error: errors.find((error) => isHttpResponse(error.httpStatusCode)) ?? errors.at(0) ?? createCancelTimeoutError()};
+    const scenarioActionError =
+        scenarioActionResult?.error ??
+        createMFAErrorFromApiResponse(0, CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE, 'Scenario action still running at the cancel timeout');
+    return {error: [scenarioActionError, cancelError].find((error) => error && isHttpResponse(error.httpStatusCode)) ?? scenarioActionError};
 }
 
 /** A recoverable step's `onDone` event. Every recoverable step resolves to an `MFAResult`. */
@@ -146,11 +149,6 @@ function isInFlightCancelUnconfirmed({context}: {context: MfaContext}) {
     return getInFlightCancelOutcome(context).error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE;
 }
 
-/** Reads the error off a step's result. */
-function getFailureParams({event}: {event: {output: MFAResult}}): {error: MFAError | undefined} {
-    return {error: event.output.success ? undefined : event.output.error};
-}
-
 // Which prompt variant the screen renders is a device property, resolved once per platform.
 const PROMPT_TYPE = CONST.MULTIFACTOR_AUTHENTICATION.PROMPT_TYPE_MAP[deviceVerificationType];
 
@@ -180,6 +178,7 @@ const DEFAULT_CONTEXT: MfaContext = {
     recoveredFrom: undefined,
     challengeRetries: 0,
     resendAttempts: 0,
+    hasRetriedUnconfirmed: false,
 };
 
 /**
@@ -221,7 +220,8 @@ const MFAMachine = setup({
         ]),
         // Offline, a cancel closes the modal without asking and without the scenario's cancel logic, which
         // couldn't reach the backend anyway.
-        canCancelOffline: and([stateIn(OFFLINE_TARGET), 'shouldConfirmCancel']),
+        canCancelOffline: and([stateIn(OFFLINE_TARGET), not('isCancelConfirmVisible'), 'shouldConfirmCancel']),
+        canAskToCancel: and([not(stateIn(OFFLINE_TARGET)), 'shouldConfirmCancel']),
         // The same rule for confirming the dialog once the device went offline while it was up.
         canConfirmCancelOffline: and([stateIn(OFFLINE_TARGET), 'isCancelConfirmVisible']),
         // Once the scenario action was sent, leaving can't tell whether it went through: from the unconfirmed screen, while
@@ -243,13 +243,19 @@ const MFAMachine = setup({
             context.challengeRetries < CONST.MULTIFACTOR_AUTHENTICATION.MAX_CHALLENGE_RETRIES,
         // The server accepts a signed challenge once, so re-sending the same request either runs the action (the first copy
         // never arrived) or is refused with AUTHENTICATION_REQUIRED, and never runs it twice.
-        canResend: ({context}, {error}: {error: MFAError | undefined}) =>
-            error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE && context.resendAttempts < CONST.MULTIFACTOR_AUTHENTICATION.MAX_RESENDS,
-        // The re-sent request was lost too, or refused because the first copy already used the challenge: it reached the
-        // server, but its result is unknown.
-        isUnconfirmedResult: ({context}, {error}: {error: MFAError | undefined}) =>
-            error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE ||
-            (error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.AUTHENTICATION_REQUIRED && context.resendAttempts > 0),
+        canResend: ({context}, {result}: {result: MFAResult}) =>
+            !result.success &&
+            result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE &&
+            context.resendAttempts < CONST.MULTIFACTOR_AUTHENTICATION.MAX_RESENDS,
+        // The re-sent request was lost too, or the server refused its challenge as used or expired. Either way the first
+        // copy's result is unknown.
+        // A retry that failed before its request went out says nothing new about the first one, whose result is still unknown.
+        canReturnToUnconfirmed: ({context}, {result}: {result: MFAResult}) => !result.success && context.hasRetriedUnconfirmed,
+        hasRetriedUnconfirmed: ({context}) => context.hasRetriedUnconfirmed,
+        isUnconfirmedResult: ({context}, {result}: {result: MFAResult}) =>
+            !result.success &&
+            (result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE ||
+                (result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.AUTHENTICATION_REQUIRED && context.resendAttempts > 0)),
     },
     actions: {
         // Seeds the flow's context from the INIT event. A named action's event is typed as the full
@@ -330,6 +336,7 @@ const MFAMachine = setup({
         addResendBreadcrumb: ({context}) => {
             addMFABreadcrumb('Scenario action answer lost, re-sending it', {scenario: context.scenarioName}, 'warning');
         },
+        startUserRetry: assign({signedChallenge: undefined, hasRetriedUnconfirmed: true}),
         addUnconfirmedBreadcrumb: ({context}) => {
             addMFABreadcrumb('Scenario action result unconfirmed', {scenario: context.scenarioName, isCancelConfirmed: context.isCancelConfirmed}, 'warning');
         },
@@ -395,8 +402,12 @@ const MFAMachine = setup({
                             {guard: 'canConfirmCancelOffline', target: CLOSING_TARGET, actions: 'addOfflineCancelBreadcrumb'},
                             {guard: stateIn(CANCEL_CONFIRM_VISIBLE_TARGET), target: `.${MFA_STATE.CANCELLING}`},
                         ],
-                        // Ends the flow without the scenario's cancel logic. The callback and telemetry still run with UNCONFIRMED.
-                        REQUEST_CANCEL: {guard: 'closesUnconfirmed', target: OUTCOME_TARGET, actions: 'markUnconfirmed'},
+                        // Every cancel that doesn't ask first. The dialog region only opens the dialog.
+                        REQUEST_CANCEL: [
+                            // Ends the flow without the scenario's cancel logic. The callback and telemetry still run with UNCONFIRMED.
+                            {guard: 'closesUnconfirmed', target: OUTCOME_TARGET, actions: 'markUnconfirmed'},
+                            {guard: 'canCancelOffline', target: CLOSING_TARGET, actions: 'addOfflineCancelBreadcrumb'},
+                        ],
                     },
                     states: {
                         // This is the transparent initial screen, and its child states run the pre-screen
@@ -668,6 +679,8 @@ const MFAMachine = setup({
                                                         target: MFA_STATE.AWAITING_CHALLENGE_RETRY,
                                                         actions: ['countChallengeRetry', 'addChallengeRetryBreadcrumb'],
                                                     },
+                                                    // Recovery above still wins, and a failure on its way ends on the failure screen.
+                                                    {guard: {type: 'canReturnToUnconfirmed', params: ({event}) => ({result: event.output})}, target: MFA_STATE.DECISION_UNCONFIRMED},
                                                     {
                                                         guard: ({event}) => !event.output.success,
                                                         target: OUTCOME_TARGET,
@@ -677,19 +690,23 @@ const MFAMachine = setup({
                                                     {guard: stateIn(OFFLINE_TARGET), target: MFA_STATE.WAITING_TO_SIGN},
                                                     // The scenario action takes the method as input, so it is stored before the request
                                                     // and outcome telemetry reports it even when the scenario action fails.
+                                                    // A new signed challenge gets its own re-send.
                                                     {
                                                         target: MFA_STATE.EXECUTING_SCENARIO_ACTION,
                                                         actions: assign(({event}) =>
                                                             event.output.success
-                                                                ? {signedChallenge: event.output.signedChallenge, authenticationMethod: event.output.authenticationMethod}
+                                                                ? {signedChallenge: event.output.signedChallenge, authenticationMethod: event.output.authenticationMethod, resendAttempts: 0}
                                                                 : {},
                                                         ),
                                                     },
                                                 ],
-                                                onError: {
-                                                    target: OUTCOME_TARGET,
-                                                    actions: assign({error: ({event}) => createUnhandledExceptionMFAError('Authorization', event.error)}),
-                                                },
+                                                onError: [
+                                                    {guard: 'hasRetriedUnconfirmed', target: MFA_STATE.DECISION_UNCONFIRMED},
+                                                    {
+                                                        target: OUTCOME_TARGET,
+                                                        actions: assign({error: ({event}) => createUnhandledExceptionMFAError('Authorization', event.error)}),
+                                                    },
+                                                ],
                                             },
                                         },
                                         [MFA_STATE.EXECUTING_SCENARIO_ACTION]: {
@@ -726,11 +743,11 @@ const MFAMachine = setup({
                                                     {guard: stateIn(CANCELLING_IN_FLIGHT_TARGET), actions: assign({scenarioActionResult: ({event}) => event.output})},
                                                     getRecoveryTransition(MFA_STATE.EXECUTING_SCENARIO_ACTION, 'keyUnknownToServer'),
                                                     {
-                                                        guard: {type: 'canResend', params: getFailureParams},
+                                                        guard: {type: 'canResend', params: ({event}) => ({result: event.output})},
                                                         target: MFA_STATE.RESEND_PENDING,
                                                         actions: ['countResend', 'addResendBreadcrumb'],
                                                     },
-                                                    {guard: {type: 'isUnconfirmedResult', params: getFailureParams}, target: MFA_STATE.DECISION_UNCONFIRMED},
+                                                    {guard: {type: 'isUnconfirmedResult', params: ({event}) => ({result: event.output})}, target: MFA_STATE.DECISION_UNCONFIRMED},
                                                     {
                                                         guard: ({event}) => !event.output.success,
                                                         target: OUTCOME_TARGET,
@@ -799,7 +816,7 @@ const MFAMachine = setup({
                                                 RETRY_WITH_NEW_CHALLENGE: {
                                                     guard: 'canRetryUnconfirmed',
                                                     target: MFA_STATE.WAITING_TO_SIGN,
-                                                    actions: assign({signedChallenge: undefined, resendAttempts: 0}),
+                                                    actions: 'startUserRetry',
                                                 },
                                             },
                                         },
@@ -890,12 +907,7 @@ const MFAMachine = setup({
                     states: {
                         [MFA_STATE.CANCEL_CONFIRM_HIDDEN]: {
                             on: {
-                                REQUEST_CANCEL: [
-                                    // The flow closes these itself.
-                                    {guard: 'closesUnconfirmed'},
-                                    {guard: 'canCancelOffline', target: CLOSING_TARGET, actions: 'addOfflineCancelBreadcrumb'},
-                                    {guard: 'shouldConfirmCancel', target: MFA_STATE.CANCEL_CONFIRM_VISIBLE},
-                                ],
+                                REQUEST_CANCEL: {guard: 'canAskToCancel', target: MFA_STATE.CANCEL_CONFIRM_VISIBLE},
                             },
                         },
                         [MFA_STATE.CANCEL_CONFIRM_VISIBLE]: {

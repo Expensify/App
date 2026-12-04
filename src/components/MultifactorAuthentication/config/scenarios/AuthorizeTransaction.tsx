@@ -113,8 +113,8 @@ export default {
     // A repeated approve answers "already approved" or "already denied".
     idempotent: true,
     unconfirmedCopy: {
-        title: 'multifactorAuthentication.unconfirmed.decisionTitle',
-        subtitle: 'multifactorAuthentication.unconfirmed.decisionSubtitle',
+        title: 'multifactorAuthentication.unconfirmed.decision.title',
+        retrySubtitle: 'multifactorAuthentication.unconfirmed.decision.retrySubtitle',
     },
 
     // AuthorizeTransaction's callback navigates to the outcome screen, but if it knows the user is going to see an error outcome, we explicitly deny the transaction to make sure the user can't re-approve it on another device.

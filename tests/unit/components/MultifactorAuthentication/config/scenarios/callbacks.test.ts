@@ -233,8 +233,11 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
         });
 
         it('lands the user on the card page when the order is unconfirmed, so they can see whether it shipped', async () => {
+            // Given the user closed the flow without knowing whether the order went through
+            // When the callback runs
             const output = await runScenario(SCENARIO.SET_PIN_ORDER_CARD, {error: UNCONFIRMED_ERROR, payload});
 
+            // Then it opens the card page like a success would, because only the refreshed card can tell
             expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SKIP_OUTCOME_SCREEN});
             expect(Navigation.closeRHPFlow).toHaveBeenCalled();
             expect(Navigation.navigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(CARD_ID), ROUTES.SETTINGS_WALLET));
@@ -277,8 +280,11 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
         });
 
         it('sends no deny when the user closes an unconfirmed approve, since it may have gone through', async () => {
+            // Given the user closed the flow without knowing whether the approve went through
+            // When the callback runs
             await runScenario(SCENARIO.AUTHORIZE_TRANSACTION, {error: UNCONFIRMED_ERROR, payload});
 
+            // Then no cleanup deny goes out, because it could deny a transaction the user never asked to deny
             expect(fireAndForgetDenyTransaction).not.toHaveBeenCalled();
         });
 

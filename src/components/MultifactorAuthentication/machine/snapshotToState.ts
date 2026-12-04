@@ -70,6 +70,7 @@ function getModalState(snapshot: MfaSnapshot): MfaModalState {
  * `@xstate/react` (a dedicated later PR), which retires this function and the `MfaState` bridge shape.
  */
 function snapshotToState(snapshot: MfaSnapshot): MfaState {
+    const isDecisionUnconfirmed = snapshot.matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.DECISION_UNCONFIRMED}}}});
     return {
         ...snapshot.context,
         modalState: getModalState(snapshot),
@@ -84,8 +85,9 @@ function snapshotToState(snapshot: MfaSnapshot): MfaState {
             snapshot.matches({
                 [MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: {[MFA_STATE.EXECUTING_SCENARIO_ACTION]: MFA_STATE.AWAITING_RESULT}}}},
             }),
-        isDecisionUnconfirmed: snapshot.matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.DECISION_UNCONFIRMED}}}}),
-        canRetryUnconfirmed: snapshot.can({type: 'RETRY_WITH_NEW_CHALLENGE'}),
+        isDecisionUnconfirmed,
+        // Only the unconfirmed screen reads it, so the transition is resolved only there.
+        canRetryUnconfirmed: isDecisionUnconfirmed && snapshot.can({type: 'RETRY_WITH_NEW_CHALLENGE'}),
         isCancelConfirmVisible: snapshot.matches({[MFA_STATE.OPEN]: {[MFA_STATE.CANCEL_CONFIRM]: MFA_STATE.CANCEL_CONFIRM_VISIBLE}}),
         showsInvalidCodeError: snapshot.matches({
             [MFA_STATE.OPEN]: {

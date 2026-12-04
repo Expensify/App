@@ -821,10 +821,14 @@ const translations: TranslationDeepObject<typeof en> = {
             title: 'Não conseguimos confirmar que foi concluído',
             retrySubtitle: 'A conexão caiu antes de recebermos uma resposta. Tente novamente para garantir que foi concluído.',
             checkSubtitle: 'A conexão caiu antes de recebermos uma resposta, então pode ser que já tenha sido concluído. Verifique antes de tentar novamente.',
-            decisionTitle: 'Não conseguimos confirmar sua decisão',
-            decisionSubtitle: 'A conexão caiu enquanto a enviávamos, então pode ser que ela já tenha sido salva. Tente novamente para verificar.',
-            cardOrderTitle: 'Não conseguimos confirmar o pedido do seu cartão',
-            cardOrderSubtitle: 'A conexão caiu antes de recebermos uma resposta, então seu cartão pode já estar a caminho. Verifique seu cartão na Carteira antes de pedir novamente.',
+            decision: {
+                title: 'Não conseguimos confirmar sua decisão',
+                retrySubtitle: 'A conexão caiu enquanto a enviávamos, então pode ser que ela já tenha sido salva. Tente novamente para verificar.',
+            },
+            cardOrder: {
+                title: 'Não conseguimos confirmar o pedido do seu cartão',
+                checkSubtitle: 'A conexão caiu antes de recebermos uma resposta, então seu cartão pode já estar a caminho. Verifique seu cartão na Carteira antes de pedir novamente.',
+            },
         },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo não compatível',

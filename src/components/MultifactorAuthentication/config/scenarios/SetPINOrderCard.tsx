@@ -73,8 +73,8 @@ export default {
     action: setPersonalDetailsAndShipExpensifyCardsWithPIN,
     // Not idempotent: ordering again could ship a second card, so the user checks the card page instead.
     unconfirmedCopy: {
-        title: 'multifactorAuthentication.unconfirmed.cardOrderTitle',
-        subtitle: 'multifactorAuthentication.unconfirmed.cardOrderSubtitle',
+        title: 'multifactorAuthentication.unconfirmed.cardOrder.title',
+        checkSubtitle: 'multifactorAuthentication.unconfirmed.cardOrder.checkSubtitle',
     },
 
     callback: async (isSuccessful, callbackInput, payload) => {

@@ -803,10 +803,14 @@ const translations: TranslationDeepObject<typeof en> = {
             title: '我们无法确认操作是否已完成',
             retrySubtitle: '在收到回复之前连接已断开。请重试以确保操作已完成。',
             checkSubtitle: '在收到回复之前连接已断开，因此操作可能已经完成。请先检查后再重试。',
-            decisionTitle: '我们无法确认您的决定',
-            decisionSubtitle: '发送时连接已断开，因此您的决定可能已保存。请重试以进行确认。',
-            cardOrderTitle: '我们无法确认您的卡片订单',
-            cardOrderSubtitle: '在收到回复之前连接已断开，因此您的卡片可能已在寄送途中。请先在钱包中查看您的卡片，然后再重新订购。',
+            decision: {
+                title: '我们无法确认您的决定',
+                retrySubtitle: '发送时连接已断开，因此您的决定可能已保存。请重试以进行确认。',
+            },
+            cardOrder: {
+                title: '我们无法确认您的卡片订单',
+                checkSubtitle: '在收到回复之前连接已断开，因此您的卡片可能已在寄送途中。请先在钱包中查看您的卡片，然后再重新订购。',
+            },
         },
         unsupportedDevice: {
             unsupportedDevice: '不支持的设备',

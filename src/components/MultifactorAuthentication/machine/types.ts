@@ -112,6 +112,9 @@ type MfaContext = {
 
     /** How many times the current signed request was re-sent after its answer was lost. A fresh challenge starts it over. */
     resendAttempts: number;
+
+    /** Whether the user tried again with a fresh challenge after the app couldn't confirm the result, which stays unknown. */
+    hasRetriedUnconfirmed: boolean;
 };
 
 /** The steps whose failure a fresh key registration can fix. */

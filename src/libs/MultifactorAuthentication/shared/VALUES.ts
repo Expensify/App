@@ -15,7 +15,7 @@ const BACKEND_MESSAGE = {
     TRANSACTION_ALREADY_APPROVED: 'Transaction already approved',
     TRANSACTION_ALREADY_DENIED: 'Transaction already denied',
     TRANSACTION_ALREADY_REVIEWED: 'Transaction already reviewed',
-    /** The signed challenge is unknown or already used: Auth deletes it once a signature is verified. */
+    /** The server refused the signed challenge, e.g. as unknown, expired or already used: Auth deletes it once a signature is verified. */
     AUTHENTICATION_REQUIRED: 'Authentication required',
     UNAUTHORIZED: 'Unauthorized',
     INVALID_SIGNED_CHALLENGE: 'Invalid signed challenge',
@@ -51,7 +51,7 @@ const REASON = {
         ALREADY_DENIED_DENY_ATTEMPTED: 'Client: Already denied, deny attempted',
         ALREADY_DENIED_APPROVE_ATTEMPTED: 'Client: Already denied, approve attempted',
         ALREADY_REVIEWED: 'Client: Transaction already reviewed',
-        /** The server doesn't know the signed challenge, e.g. because an earlier copy of the same request already used it. */
+        /** The server refused the signed challenge, e.g. because an earlier copy of the same request already used it. */
         AUTHENTICATION_REQUIRED: 'Client: Authentication required',
         /** Unrecognized 4xx response from the backend with no specific handler. */
         UNRECOGNIZED: 'Client: Unrecognized client error',
@@ -77,7 +77,7 @@ const REASON = {
          * may or may not have run the command.
          */
         NO_RESPONSE: 'Local: No response from the server',
-        /** The scenario action's answer was lost and re-sending it didn't settle it, so the user left without knowing whether it went through. */
+        /** The user left without knowing whether the scenario action went through. */
         UNCONFIRMED: 'Local: Scenario action result unconfirmed',
         /** Updating the local passkey credential list failed before backend registration. */
         LOCAL_CREDENTIAL_UPDATE_FAILED: 'Local: Failed to update passkey credentials',
@@ -210,6 +210,11 @@ const API_RESPONSE_MAP = {
     CREATE_DIGITAL_WALLET: {},
 } as const;
 
+/** Every command that verifies a signed challenge can answer these, so they apply behind the command's own map. */
+const SIGNED_CHALLENGE_CLIENT_ERRORS = {
+    [BACKEND_MESSAGE.AUTHENTICATION_REQUIRED]: REASON.CLIENT_ERRORS.AUTHENTICATION_REQUIRED,
+} as const;
+
 type DeepLeafValues<T> = T extends Record<string, unknown> ? DeepLeafValues<T[keyof T]> : T;
 type ReasonValue = DeepLeafValues<typeof REASON>;
 
@@ -264,10 +269,12 @@ const MAX_RESENDS = 1;
 const ANOMALOUS_FAILURES = new Set<ReasonValue>([
     REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED,
     REASON.CLIENT_ERRORS.NO_PENDING_REGISTRATION_CHALLENGE,
+    REASON.CLIENT_ERRORS.AUTHENTICATION_REQUIRED,
     REASON.CLIENT_ERRORS.UNRECOGNIZED,
     REASON.SERVER_ERRORS.UNRECOGNIZED,
     REASON.LOCAL_ERRORS.UNHANDLED_API_RESPONSE,
     REASON.LOCAL_ERRORS.NO_RESPONSE,
+    REASON.LOCAL_ERRORS.UNCONFIRMED,
     REASON.LOCAL_ERRORS.UNHANDLED_EXCEPTION,
     REASON.LOCAL_ERRORS.UNRECOGNIZED,
     REASON.LOCAL_ERRORS.SIGNATURE_MISSING,
@@ -374,6 +381,7 @@ const SHARED_VALUES = {
         VALIDATE_CODE: 'validateCode',
     },
     API_RESPONSE_MAP,
+    SIGNED_CHALLENGE_CLIENT_ERRORS,
     BACKEND_MESSAGE,
     SIGNED_CHALLENGE_FAILURE_MESSAGES,
     REASON,

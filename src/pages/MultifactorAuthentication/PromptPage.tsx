@@ -92,6 +92,14 @@ function MultifactorAuthenticationPromptPage({route}: MultifactorAuthenticationP
         </>
     );
 
+    // The soft prompt works offline. Only a step waiting to send its request swaps the screen for the offline view.
+    let body = content;
+    if (isWaitingForNetwork) {
+        body = <FullPageOfflineBlockingView>{content}</FullPageOfflineBlockingView>;
+    } else if (isDecisionUnconfirmed) {
+        body = <DecisionUnconfirmedContent />;
+    }
+
     return (
         <ScreenWrapper
             testID={MultifactorAuthenticationPromptPage.displayName}
@@ -112,10 +120,7 @@ function MultifactorAuthenticationPromptPage({route}: MultifactorAuthenticationP
                 onBackButtonPress={requestCancel}
                 shouldShowBackButton
             />
-            {/* The soft prompt works offline. Only a step waiting to send its request swaps the screen for the offline view. */}
-            {isWaitingForNetwork && <FullPageOfflineBlockingView>{content}</FullPageOfflineBlockingView>}
-            {!isWaitingForNetwork && isDecisionUnconfirmed && <DecisionUnconfirmedContent />}
-            {!isWaitingForNetwork && !isDecisionUnconfirmed && content}
+            {body}
         </ScreenWrapper>
     );
 }

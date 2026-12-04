@@ -108,6 +108,8 @@ const REREGISTRATION_EVENTS: MfaMachineEvent[] = [
 
 const AUTHORIZE_SUCCESS_EVENT = createActorDoneEvent('authorize', {success: true, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD});
 
+const LOST_SCENARIO_ACTION_EVENT = createActorDoneEvent('executeScenarioAction', {success: false, error: MFA_TEST_LOST_ANSWER_ERROR});
+
 const DRIVING_JOURNEYS: DrivingJourney[] = [
     {
         description: 'the teardown journey ends back in the closed state',
@@ -466,11 +468,9 @@ const DRIVING_JOURNEYS: DrivingJourney[] = [
     {
         description: 'the lost-answer journey re-sends the scenario action once and lands on its outcome',
         events: [
-            createInitEvent(),
-            createActorDoneEvent('validateDevice', {success: true}),
-            createActorDoneEvent('loadRegistrationState', {hasServerCredentials: false, hasLocalCredentials: true, hasEverAcceptedSoftPrompt: true}),
-            createActorDoneEvent('authorize', {success: true, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD}),
-            createActorDoneEvent('executeScenarioAction', {success: false, error: MFA_TEST_LOST_ANSWER_ERROR}),
+            ...RETURNING_USER_START_EVENTS,
+            AUTHORIZE_SUCCESS_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
             createActorDoneEvent('executeScenarioAction', {success: true, scenarioResponse: MFA_TEST_SCENARIO_RESPONSE}),
             createActorDoneEvent('finalizeOutcome', MFA_TEST_FINALIZE_OUTCOME_SHOW_SCREEN),
         ],
@@ -478,26 +478,28 @@ const DRIVING_JOURNEYS: DrivingJourney[] = [
     },
     {
         description: 'the unconfirmed journey tries again with a fresh challenge after the re-sent answer is lost too',
-        events: [
-            createInitEvent(),
-            createActorDoneEvent('validateDevice', {success: true}),
-            createActorDoneEvent('loadRegistrationState', {hasServerCredentials: false, hasLocalCredentials: true, hasEverAcceptedSoftPrompt: true}),
-            createActorDoneEvent('authorize', {success: true, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD}),
-            createActorDoneEvent('executeScenarioAction', {success: false, error: MFA_TEST_LOST_ANSWER_ERROR}),
-            createActorDoneEvent('executeScenarioAction', {success: false, error: MFA_TEST_LOST_ANSWER_ERROR}),
-            {type: 'RETRY_WITH_NEW_CHALLENGE'},
-        ],
+        events: [...RETURNING_USER_START_EVENTS, AUTHORIZE_SUCCESS_EVENT, LOST_SCENARIO_ACTION_EVENT, LOST_SCENARIO_ACTION_EVENT, {type: 'RETRY_WITH_NEW_CHALLENGE'}],
         endState: `${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.PROMPT}.${MFA_STATE.AUTHORIZING}.${MFA_STATE.SIGNING_CHALLENGE}`,
+    },
+    {
+        description: 'the unconfirmed journey comes back to the screen when the retry fails before its request goes out',
+        events: [
+            ...RETURNING_USER_START_EVENTS,
+            AUTHORIZE_SUCCESS_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            {type: 'RETRY_WITH_NEW_CHALLENGE'},
+            createActorDoneEvent('authorize', {success: false, error: MFA_TEST_AUTHORIZATION_ORDINARY_ERROR}),
+        ],
+        endState: `${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.PROMPT}.${MFA_STATE.AUTHORIZING}.${MFA_STATE.DECISION_UNCONFIRMED}`,
     },
     {
         description: 'the unconfirmed journey closes the modal without an outcome screen',
         events: [
-            createInitEvent(),
-            createActorDoneEvent('validateDevice', {success: true}),
-            createActorDoneEvent('loadRegistrationState', {hasServerCredentials: false, hasLocalCredentials: true, hasEverAcceptedSoftPrompt: true}),
-            createActorDoneEvent('authorize', {success: true, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD}),
-            createActorDoneEvent('executeScenarioAction', {success: false, error: MFA_TEST_LOST_ANSWER_ERROR}),
-            createActorDoneEvent('executeScenarioAction', {success: false, error: MFA_TEST_LOST_ANSWER_ERROR}),
+            ...RETURNING_USER_START_EVENTS,
+            AUTHORIZE_SUCCESS_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
             {type: 'REQUEST_CANCEL'},
             createActorDoneEvent('finalizeOutcome', MFA_TEST_FINALIZE_OUTCOME_SHOW_SCREEN),
         ],
@@ -505,23 +507,14 @@ const DRIVING_JOURNEYS: DrivingJourney[] = [
     },
     {
         description: 'the offline lost-answer journey holds the re-send while the device is offline',
-        events: [
-            createInitEvent(),
-            createActorDoneEvent('validateDevice', {success: true}),
-            createActorDoneEvent('loadRegistrationState', {hasServerCredentials: false, hasLocalCredentials: true, hasEverAcceptedSoftPrompt: true}),
-            createActorDoneEvent('authorize', {success: true, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD}),
-            {type: 'NETWORK_OFFLINE'},
-            createActorDoneEvent('executeScenarioAction', {success: false, error: MFA_TEST_LOST_ANSWER_ERROR}),
-        ],
+        events: [...RETURNING_USER_START_EVENTS, AUTHORIZE_SUCCESS_EVENT, {type: 'NETWORK_OFFLINE'}, LOST_SCENARIO_ACTION_EVENT],
         endState: `${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.PROMPT}.${MFA_STATE.AUTHORIZING}.${MFA_STATE.RESEND_PENDING}`,
     },
     {
         description: 'the offline back journey during the scenario action closes the modal as unconfirmed without asking',
         events: [
-            createInitEvent(),
-            createActorDoneEvent('validateDevice', {success: true}),
-            createActorDoneEvent('loadRegistrationState', {hasServerCredentials: false, hasLocalCredentials: true, hasEverAcceptedSoftPrompt: true}),
-            createActorDoneEvent('authorize', {success: true, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD}),
+            ...RETURNING_USER_START_EVENTS,
+            AUTHORIZE_SUCCESS_EVENT,
             {type: 'NETWORK_OFFLINE'},
             {type: 'REQUEST_CANCEL'},
             createActorDoneEvent('finalizeOutcome', MFA_TEST_FINALIZE_OUTCOME_SHOW_SCREEN),

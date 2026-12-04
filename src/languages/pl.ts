@@ -835,10 +835,14 @@ const translations: TranslationDeepObject<typeof en> = {
             title: 'Nie udało się potwierdzić, że operacja się powiodła',
             retrySubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź. Spróbuj ponownie, aby mieć pewność, że wszystko się udało.',
             checkSubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź, więc operacja mogła już się powieść. Sprawdź to, zanim spróbujesz ponownie.',
-            decisionTitle: 'Nie udało się potwierdzić Twojej decyzji',
-            decisionSubtitle: 'Połączenie zostało przerwane podczas wysyłania, więc decyzja mogła już zostać zapisana. Spróbuj ponownie, aby to sprawdzić.',
-            cardOrderTitle: 'Nie udało się potwierdzić zamówienia karty',
-            cardOrderSubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź, więc Twoja karta może już być w drodze. Sprawdź kartę w Portfelu, zanim zamówisz ją ponownie.',
+            decision: {
+                title: 'Nie udało się potwierdzić Twojej decyzji',
+                retrySubtitle: 'Połączenie zostało przerwane podczas wysyłania, więc decyzja mogła już zostać zapisana. Spróbuj ponownie, aby to sprawdzić.',
+            },
+            cardOrder: {
+                title: 'Nie udało się potwierdzić zamówienia karty',
+                checkSubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź, więc Twoja karta może już być w drodze. Sprawdź kartę w Portfelu, zanim zamówisz ją ponownie.',
+            },
         },
         unsupportedDevice: {
             unsupportedDevice: 'Nieobsługiwane urządzenie',

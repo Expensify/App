@@ -2,6 +2,7 @@ import {act, fireEvent, screen} from '@testing-library/react-native';
 
 import type {MfaActorDoneEvent, MfaInternalEvent, MfaMachineEvent} from '@components/MultifactorAuthentication/machine/machineEvents';
 import mfaMachine from '@components/MultifactorAuthentication/machine/mfaMachine';
+import snapshotToState from '@components/MultifactorAuthentication/machine/snapshotToState';
 import {mfaNavigationRef} from '@components/MultifactorAuthentication/mfaNavigation';
 
 import {setForceOffline} from '@libs/NetworkState';
@@ -116,14 +117,6 @@ function isWaitingForNetwork(state: MfaSnapshot) {
 /** The app can't tell whether the scenario action went through, so the unconfirmed screen replaces the prompt content. */
 function isDecisionUnconfirmed(state: MfaSnapshot) {
     return state.matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.DECISION_UNCONFIRMED}}}});
-}
-
-/** A scenario action whose answer was lost is being sent again. */
-function isResending(state: MfaSnapshot) {
-    return (
-        state.context.resendAttempts > 0 &&
-        state.matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: {[MFA_STATE.EXECUTING_SCENARIO_ACTION]: MFA_STATE.AWAITING_RESULT}}}}})
-    );
 }
 
 function getInitEvent(step: MfaExecutorStep<'INIT'>) {
@@ -374,7 +367,8 @@ const testConfig = {
             if (isWaitingForNetwork(state) || isDecisionUnconfirmed(state)) {
                 return;
             }
-            expect(screen.queryAllByText(translateLocal('multifactorAuthentication.unconfirmed.retrying'))).toHaveLength(isResending(state) ? 1 : 0);
+            // `resendTransition.test.ts` covers when the flag is set, so this only checks that the text follows it.
+            expect(screen.queryAllByText(translateLocal('multifactorAuthentication.unconfirmed.retrying'))).toHaveLength(snapshotToState(state).isResending ? 1 : 0);
             // The prompt copy bridges into authorization along the three arrival routes - see the
             // override logic in `PromptPage`.
             if (!state.context.softPromptApproved) {
