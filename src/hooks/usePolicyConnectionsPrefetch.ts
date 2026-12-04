@@ -1,3 +1,4 @@
+import {clearPolicyDataLoadingState} from '@libs/actions/Policy/PolicyDataLoadingState';
 import {openPolicyAccountingPage} from '@libs/actions/PolicyConnections';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 
@@ -11,10 +12,23 @@ import {useEffect} from 'react';
 
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
+import usePolicyReadAttempt from './usePolicyReadAttempt';
 
 type PrefetchState = {
     isFetchNeeded: boolean;
     hasBeenFetched: boolean | undefined;
+
+    /** A fetch is on its way or about to be sent. Offline a fetch on its way doesn't count, since one the disconnect cut off never settles. */
+    isLoading: boolean;
+
+    /** A fetch succeeded in this session */
+    hasLoaded: boolean;
+
+    /** A fetch this caller saw in flight settled, and none in this session succeeded */
+    hasFailed: boolean;
+
+    /** Sends the fetch again, for a caller that offers a retry. Nothing is sent when the caller passed `enabled` false, a fetch in this session succeeded or one is on its way. */
+    refetch: () => void;
 };
 
 /**
@@ -27,18 +41,43 @@ type PrefetchState = {
  * can't drift out of sync.
  */
 function usePolicyConnectionsPrefetch(policy: OnyxEntry<OnyxTypes.Policy>, enabled: boolean): PrefetchState {
-    const {isOffline} = useNetwork();
-    const [hasBeenFetched] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED}${getNonEmptyStringOnyxID(policy?.id)}`);
+    const policyID = policy?.id;
+    const [hasBeenFetched] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED}${getNonEmptyStringOnyxID(policyID)}`);
+
+    // The fetched flag is saved across sessions, so a fetch in flight or one that failed in this session is read from this RAM-only state
+    const [loadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE}${getNonEmptyStringOnyxID(policyID)}`);
+    const {isOffline} = useNetwork({
+        onReconnect: () => {
+            if (!policyID || !loadingState?.isLoading) {
+                return;
+            }
+
+            // A fetch cut off by the disconnect never gets a response, so it would read as in flight for the rest of the session
+            clearPolicyDataLoadingState(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE, policyID);
+        },
+    });
+
     const isFetchNeeded = enabled && !isOffline && !!policy && (!!policy.areConnectionsEnabled || !isEmptyObject(policy.connections)) && !hasBeenFetched;
 
     useEffect(() => {
-        if (!isFetchNeeded || !policy?.id) {
+        if (!isFetchNeeded || !policyID) {
             return;
         }
-        openPolicyAccountingPage(policy.id);
-    }, [policy?.id, isFetchNeeded]);
+        openPolicyAccountingPage(policyID);
+    }, [policyID, isFetchNeeded]);
 
-    return {isFetchNeeded, hasBeenFetched};
+    const {hasSeenReadInFlight, hasFailed, retry} = usePolicyReadAttempt(policyID, loadingState, enabled && !isOffline, openPolicyAccountingPage);
+
+    return {
+        isFetchNeeded,
+        hasBeenFetched,
+
+        // The effect above sends the fetch a render after it's needed, before its optimistic loading state lands
+        isLoading: !isOffline && (!!loadingState?.isLoading || (isFetchNeeded && !hasSeenReadInFlight)),
+        hasLoaded: !!loadingState?.hasOnceLoaded,
+        hasFailed,
+        refetch: retry,
+    };
 }
 
 export default usePolicyConnectionsPrefetch;
