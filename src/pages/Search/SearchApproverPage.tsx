@@ -50,7 +50,7 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {selectedReports} = useSearchSelectionContext();
     const {isLoading, startWithLoading} = usePressLoading();
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
 
     const currentUserDetails = useCurrentUserPersonalDetails();
     const isLoadingReportData = selectedReports.some(
@@ -146,7 +146,6 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
         const canReassignCurrentReport = canReassignAsApprover({
             report,
             currentUserAccountID: currentUserDetails.accountID,
-            isLoadingSecurityGroup,
             areStrictPolicyRulesEnabled,
         });
         return !!policy && (isPolicyAdmin(policy) || canReassignCurrentReport) && !isPendingDeletePolicy(policy);
