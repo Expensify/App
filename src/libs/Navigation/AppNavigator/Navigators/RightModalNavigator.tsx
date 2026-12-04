@@ -155,6 +155,9 @@ function RightModalDialogFrame({hasDialogSemantics, style, contentStyle, onConta
             aria-label={isOuterDialog && hasName ? dialogAriaLabel : undefined}
             // Focusable so SRs / claimDialogFocus can land on the dialog when it has no nested controls.
             tabIndex={isOuterDialog ? -1 : undefined}
+            // Reanimated copies style objects on web, so react-native-web no longer recognizes the `box-none` style and
+            // the full-screen box would catch clicks meant for the overlay behind it. The prop keeps clicks passing through.
+            pointerEvents="box-none"
             style={[resizeHandle?.dialogStyle ?? [StyleSheet.absoluteFill, styles.pointerEventsBoxNone], isHomeTodoPanelMovingNow && homeTodoPanelStyle]}
         >
             <Animated.View

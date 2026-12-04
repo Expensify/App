@@ -17,6 +17,7 @@ import ReconcileBulkEditReportAction from './ReconcileBulkEditReportAction';
 import ReconcileConciergeProcessingStatus from './ReconcileConciergeProcessingStatus';
 import RecordFullReconnectTime from './RecordFullReconnectTime';
 import ReplaceOptimisticAgentAccountID from './ReplaceOptimisticAgentAccountID';
+import ReplaceOptimisticMemberAccountID from './ReplaceOptimisticMemberAccountID';
 import SaveResponseInOnyx from './SaveResponseInOnyx';
 import SentryServerTiming from './SentryServerTiming';
 import StampInsightsResponse from './StampInsightsResponse';
@@ -25,6 +26,7 @@ import SupportalPermission from './SupportalPermission';
 export {
     DiscardStaleSearchSnapshot,
     ReplaceOptimisticAgentAccountID,
+    ReplaceOptimisticMemberAccountID,
     HandleMovedScanFailedExpenses,
     HandleUnusedOptimisticID,
     LoadTest,

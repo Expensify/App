@@ -4,7 +4,7 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import getPlatform from '@libs/getPlatform';
 import SearchTabPreload from '@libs/Navigation/AppNavigator/SearchTabPreload';
 import type * as GetSearchTabPreloadTargetModule from '@libs/Navigation/helpers/getSearchTabPreloadTarget';
-import {clearIdlePreloadedSearchTabRouteKey, isIdlePreloadedSearchTabRoute} from '@libs/Navigation/helpers/searchTabPreloadStore';
+import {clearIdlePreloadedSearchTabRoute, getIdlePreloadedSearchQuery, isIdlePreloadedSearchTabRoute} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import {Scheduler} from '@libs/Scheduler';
 import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
@@ -105,7 +105,7 @@ describe('SearchTabPreload', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        clearIdlePreloadedSearchTabRouteKey();
+        clearIdlePreloadedSearchTabRoute();
         jest.spyOn(Scheduler, 'scheduleWhenIdle').mockImplementation((callback) => {
             callback();
             return {cancel: jest.fn()};
@@ -151,6 +151,9 @@ describe('SearchTabPreload', () => {
 
         // And the mark counts as the idle preload's
         expect(isIdlePreloadedSearchTabRoute({routes: [], preloadedRouteKeys: ['search-1']}, 'search-1')).toBe(true);
+
+        // And the query it was built with is kept, so the bar can tell which row reveals this screen even after the stored search changes
+        expect(getIdlePreloadedSearchQuery()).toBe(expectedQuery);
     });
 
     it('does not preload the Spend tab when it is the focused tab', async () => {

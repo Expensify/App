@@ -26,7 +26,12 @@ function FeatureTrainingModalNavigator() {
                 screenOptions={{
                     headerShown: false,
                     animation: Animations.SLIDE_FROM_RIGHT,
-                    web: {cardStyle: {backgroundColor: 'transparent'}, transitionSpec: shouldUseNarrowLayout ? undefined : RHP_WEB_TRANSITION_SPEC},
+                    web: {
+                        // The stack gives the active card only a minimum height of the window, so a tall modal grows past it and can't scroll.
+                        // flex: 1 caps the card at the window height, so the modal's own ScrollView takes over.
+                        cardStyle: {backgroundColor: 'transparent', flex: 1},
+                        transitionSpec: shouldUseNarrowLayout ? undefined : RHP_WEB_TRANSITION_SPEC,
+                    },
                     native: {contentStyle: {backgroundColor: 'transparent'}},
                 }}
             >
