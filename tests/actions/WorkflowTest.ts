@@ -3649,6 +3649,47 @@ describe('actions/Workflow', () => {
             await waitForBatchedUpdates();
         });
 
+        it('keeps the members of a removed workflow in the default workflow when a later removal in the same batch saves it', async () => {
+            // Given a default workflow saved as rules that goes through employee2, then the owner, and a workflow for employee3
+            // whose only approver is employee1
+            mockFetch.pause();
+            await setUpDefaultWorkflowRules([employee2Email, ownerEmail]);
+            updateApprovalWorkflowRules({
+                approvalWorkflow: {members: [buildMember(employee3Email)], approvers: [buildApprover(employee1Email)], isDefault: false},
+                initialApprovalWorkflow: {members: [], approvers: [buildApprover(employee1Email)], isDefault: false},
+                policy: await getOnyxValue(policyKey),
+                rules: await getRulesCollection(),
+            });
+            await waitForBatchedUpdates();
+            const approvalWorkflows = await getWorkflowsFromRules(getApprovalWorkflowRulesForPolicy(await getRulesCollection(), policyID));
+
+            // When employee1 and employee2 are removed together, so employee1's workflow is removed and its member joins the
+            // default workflow before the default workflow is saved without employee2
+            saveApprovalWorkflowsOnApproversRemoval({
+                policy: await getOnyxValue(policyKey),
+                approvalWorkflows,
+                removedMemberEmails: [employee1Email, employee2Email],
+                ownerEmail,
+                rules: await getRulesCollection(),
+                shouldUseApprovalWorkflowRules: true,
+            });
+            await waitForBatchedUpdates();
+
+            // Then employee3 stays in the default workflow, which the owner alone approves. Before, the save of the default workflow
+            // left employee3 on the old chain through employee2, which became "the owner forwards to the owner" once employee2 was removed.
+            const rules = await getActivePolicyRules(policyID);
+            expect(doRulesRouteThrough(rules, employee1Email)).toBe(false);
+            expect(doRulesRouteThrough(rules, employee2Email)).toBe(false);
+            const workflowsAfterRemoval = await getWorkflowsFromRules(getApprovalWorkflowRulesForPolicy(await getRulesCollection(), policyID), [employee1Email, employee2Email]);
+            expect(workflowsAfterRemoval).toHaveLength(1);
+            expect(workflowsAfterRemoval.at(0)?.isDefault).toBe(true);
+            expect(workflowsAfterRemoval.at(0)?.approvers.map(({email}) => email)).toEqual([ownerEmail]);
+            expect(workflowsAfterRemoval.at(0)?.members.map(({email}) => email)).toContain(employee3Email);
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
         it('keeps saving on employeeList when the workflows are not saved as rules', async () => {
             // Given a default workflow on employeeList where employee1 approves first and the owner approves last
             const employeeList = {

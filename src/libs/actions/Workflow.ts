@@ -724,6 +724,14 @@ function saveApprovalWorkflowsOnApproversRemoval({
         const updatedWorkflows = updateWorkflowDataOnApproverRemoval({approvalWorkflows: currentWorkflows, removedApproverEmail: removedMemberEmail, ownerEmail, ownerDetails});
         const keptWorkflows = updatedWorkflows.filter((workflow) => !workflow.removeApprovalWorkflow);
 
+        // Members of a removed workflow now submit through the default workflow. The next removal saves the default workflow
+        // with its members, and without them it would move these members back onto a chain that names a removed approver.
+        const membersOfRemovedWorkflows = updatedWorkflows.filter((workflow) => workflow.removeApprovalWorkflow).flatMap((workflow) => workflow.members);
+        const workflowsForNextRemoval =
+            membersOfRemovedWorkflows.length > 0
+                ? keptWorkflows.map((workflow) => (workflow.isDefault ? {...workflow, members: [...workflow.members, ...membersOfRemovedWorkflows]} : workflow))
+                : keptWorkflows;
+
         if (!shouldSaveAsRules) {
             for (const workflow of updatedWorkflows) {
                 if (workflow.removeApprovalWorkflow) {
@@ -733,7 +741,7 @@ function saveApprovalWorkflowsOnApproversRemoval({
                     updateApprovalWorkflow(workflow, [], [], policy);
                 }
             }
-            currentWorkflows = keptWorkflows;
+            currentWorkflows = workflowsForNextRemoval;
             continue;
         }
 
@@ -765,7 +773,7 @@ function saveApprovalWorkflowsOnApproversRemoval({
                 removeApprovalWorkflow(workflowToRemove, policy);
             }
         }
-        currentWorkflows = keptWorkflows;
+        currentWorkflows = workflowsForNextRemoval;
     }
 }
 
