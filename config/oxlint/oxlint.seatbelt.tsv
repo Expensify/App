@@ -394,7 +394,6 @@
 "../../src/components/TextWithTooltip/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/ThreeDotsMenu/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/ThreeDotsMenu/index.tsx"	"react-hooks/set-state-in-effect"	1
-"../../src/components/TimeModalPicker.tsx"	"no-restricted-imports"	1
 "../../src/components/TimePicker/TimePicker.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	6
 "../../src/components/TimePicker/TimePicker.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/components/Tooltip/BaseGenericTooltip/index.native.tsx"	"react-hooks/refs"	2
