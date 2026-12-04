@@ -78,11 +78,21 @@ describe('ContextMenuActions hold action', () => {
         const payload = createMock<Parameters<typeof holdAction.shouldShow>[0]>({
             type: CONST.CONTEXT_MENU_TYPES.REPORT_ACTION,
             areHoldRequirementsMet: true,
-            moneyRequestReport: {reportID: '10', type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED},
+            moneyRequestReport: {
+                reportID: '10',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            },
             moneyRequestAction: iouAction,
             iouTransaction: {transactionID: '12', reportID: '10', comment: {}},
             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
-            moneyRequestReportOwnerLogin: 'submitter@test.com',
+            personalDetails: {
+                [CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'submitter@test.com'},
+                [OTHER_USER_ACCOUNT_ID]: {accountID: OTHER_USER_ACCOUNT_ID, login: 'approver@test.com'},
+            },
             moneyRequestReportActions,
         });
         const canHoldSpy = jest.spyOn(ReportUtils, 'canHoldUnholdReportAction');
@@ -100,6 +110,7 @@ describe('ContextMenuActions hold action', () => {
             CURRENT_USER_ACCOUNT_ID,
             undefined,
             'submitter@test.com',
+            'approver@test.com',
             moneyRequestReportActions,
         );
     });

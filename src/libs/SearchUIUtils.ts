@@ -127,6 +127,7 @@ import type {CardFeedForDisplay} from './CardFeedUtils';
 import type {ReportKey, SearchKey} from './SearchKeyUtils';
 import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 
+import {getExportedToDisplayName} from './AccountingUtils';
 import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
 import {getReportActionsFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
@@ -2000,6 +2001,17 @@ function getLiveOrSnapshotReportActions(
 }
 
 /**
+ * Merges the global personal details list with the search snapshot's one (snapshot entries win).
+ * Memoized by input references: both lists are referentially stable across the getSections recomputes
+ * of a single user action (e.g. PAY), so the expensive spread of two large objects runs once per
+ * actual data change instead of once per recompute.
+ */
+const mergePersonalDetailsLists = memoize(
+    (onyxList: OnyxTypes.PersonalDetailsList | undefined, dataList: OnyxTypes.PersonalDetailsList | undefined): OnyxTypes.PersonalDetailsList => ({...onyxList, ...dataList}),
+    {maxSize: 1, equality: 'shallow', monitoringName: 'SearchUIUtils.mergePersonalDetailsLists'},
+);
+
+/**
  * @private
  * Organizes data into List Sections for display, for the TransactionListItemType of Search Results.
  *
@@ -2043,12 +2055,23 @@ function getTransactionsSections({
     } = classifyAndPreprocess(data);
 
     const personalDetailsMap = new Map(Object.entries(data.personalDetailsList ?? {}));
+    const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
 
     const transactionsSections: TransactionListItemType[] = [];
 
     const currentQueryJSON = queryJSON ?? getCurrentSearchQueryJSON();
     const violationHasValues = getPositiveHasFilterValues(currentQueryJSON);
     const shouldFormatViolations = hasValuesIncludeViolationFilter(violationHasValues);
+    // Each report's actions are filtered once, so the violations column doesn't scan every action of a report again for each of its expenses.
+    const violationSnapshotActionsByReportID = new Map<string | undefined, OnyxTypes.ReportAction[]>();
+    const getViolationSnapshotActionsForReport = (reportID: string | undefined) => {
+        let violationSnapshotActions = violationSnapshotActionsByReportID.get(reportID);
+        if (!violationSnapshotActions) {
+            violationSnapshotActions = getViolationSnapshotActions(Object.values(data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {}));
+            violationSnapshotActionsByReportID.set(reportID, violationSnapshotActions);
+        }
+        return violationSnapshotActions;
+    };
 
     for (const key of transactionKeys) {
         const transactionItem = data[key];
@@ -2142,6 +2165,7 @@ function getTransactionsSections({
                 holdReportAction: holdReportActionsByTransactionID.get(transactionItem.transactionID),
                 from,
                 to,
+                reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -2149,7 +2173,7 @@ function getTransactionsSections({
                 ...(shouldFormatViolations
                     ? {
                           formattedViolations: getViolationsForTransaction(
-                              Object.values(data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionItem.reportID}`] ?? {}),
+                              getViolationSnapshotActionsForReport(transactionItem.reportID),
                               transactionItem.transactionID,
                               violationHasValues,
                               translate,
@@ -2205,10 +2229,10 @@ function getTransactionsForReport(data: OnyxTypes.SearchResults['data'], reportI
 }
 
 /**
- * Groups the snapshot's transactions by reportID in a single pass, so rows can look up their own
+ * Groups the snapshot's (or Onyx's) transactions by reportID in a single pass, so rows can look up their own
  * transactions instead of each calling `getTransactionsForReport` (a full snapshot scan).
  */
-function getTransactionsByReportID(data: OnyxTypes.SearchResults['data']): Map<string, OnyxTypes.Transaction[]> {
+function getTransactionsByReportID(data: Partial<Record<TransactionKey, OnyxTypes.Transaction | undefined>>): Map<string, OnyxTypes.Transaction[]> {
     const transactionsByReportID = new Map<string, OnyxTypes.Transaction[]>();
 
     for (const key in data) {
@@ -3088,17 +3112,6 @@ function getSubmittedDate(reportItem: OnyxTypes.Report, actions: OnyxTypes.Repor
 }
 
 /**
- * Merges the global personal details list with the search snapshot's one (snapshot entries win).
- * Memoized by input references: both lists are referentially stable across the getSections recomputes
- * of a single user action (e.g. PAY), so the expensive spread of two large objects runs once per
- * actual data change instead of once per recompute.
- */
-const mergePersonalDetailsLists = memoize(
-    (onyxList: OnyxTypes.PersonalDetailsList | undefined, dataList: OnyxTypes.PersonalDetailsList | undefined): OnyxTypes.PersonalDetailsList => ({...onyxList, ...dataList}),
-    {maxSize: 1, equality: 'shallow', monitoringName: 'SearchUIUtils.mergePersonalDetailsLists'},
-);
-
-/**
  * @private
  * Organizes data into List Sections grouped by report for display, for the TransactionGroupListItemType of Search Results.
  *
@@ -3347,6 +3360,7 @@ function getReportSections({
                 policy,
                 from,
                 to,
+                reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -4545,7 +4559,10 @@ function getTransactionSortValue(transaction: TransactionListItemType, sortingPr
     return transaction[sortingProperty as keyof TransactionListItemType];
 }
 
-function getTransactionPolicyID(transaction: TransactionListItemType, fallbackPolicyID?: string): string | undefined {
+function getTransactionPolicyID(
+    transaction: Pick<TransactionListItemType, 'reportID'> & Partial<Pick<TransactionListItemType, 'report' | 'policy'>>,
+    fallbackPolicyID?: string,
+): string | undefined {
     const explicitPolicyID = [transaction.report?.policyID, transaction.policy?.id].find((policyID): policyID is string => !!policyID);
     if (explicitPolicyID) {
         return explicitPolicyID;
@@ -5439,7 +5456,7 @@ function getOverflowMenu(
  *
  * A filter can also be stored as a string, which is a legacy format, so it's treated as if there is no last query.
  */
-function getLastSearchQuery(searchFilters: OnyxEntry<OnyxTypes.SearchFilters>, searchKey: SearchKey | OnyxTypes.InsightsSearchKey): string | undefined {
+function getLastSearchQuery(searchFilters: OnyxEntry<OnyxTypes.SearchFilters>, searchKey: keyof OnyxTypes.SearchFilters): string | undefined {
     const searchFilter = searchFilters?.[searchKey];
     return typeof searchFilter === 'object' ? searchFilter.query : undefined;
 }
@@ -5999,6 +6016,16 @@ function collectSubmittedViolationNamesForTransaction(violationNames: Set<string
 
         collectViolationNamesForTransaction(violationNames, getOriginalMessage(action)?.violations?.transactions, transactionID);
     }
+}
+
+/**
+ * Keeps only the actions that can hold a violations snapshot, in their original order. The collectors below skip
+ * every other action, so passing this subset to getViolationsForTransaction gives the same result.
+ */
+function getViolationSnapshotActions(reportActions: OnyxTypes.ReportAction[]): OnyxTypes.ReportAction[] {
+    return reportActions.filter(
+        (action) => isSubmittedAction(action) || isSubmittedAndClosedAction(action) || isAddExpenseOnSubmittedAction(action) || isApprovedAction(action) || isForwardedAction(action),
+    );
 }
 
 function collectApprovedViolationNamesForTransaction(violationNames: Set<string>, reportActions: OnyxTypes.ReportAction[], transactionID: string) {
@@ -7130,6 +7157,10 @@ function getDisplayValue(
     if (key === FILTER_KEYS.TRANSACTION_STATUS) {
         const transactionStatus = form[key];
         return transactionStatus ? translate(`search.filters.transactionStatus.${transactionStatus}`) : undefined;
+    }
+
+    if (key === FILTER_KEYS.EXPORTED_TO || key === FILTER_KEYS.EXPORTED_TO_NOT) {
+        return form[key]?.map(getExportedToDisplayName).join(', ');
     }
 
     const formValue = form[key];
@@ -8534,18 +8565,19 @@ function canDeleteSearchReport(
     // The delete check needs the report's whole history to see a forward since the last submit, which the snapshot alone may not carry
     const reportActionsArray = Object.values(getReportActionsFromSearchSnapshot(reportID, currentSearchResults, allReportActions, true) ?? {});
     const reportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${fullReport.policyID}`];
-    return canDeleteMoneyRequestReport(
-        fullReport,
+    return canDeleteMoneyRequestReport({
+        report: fullReport,
         reportTransactions,
-        reportActionsArray,
+        reportActions: reportActionsArray,
         currentUserAccountID,
         rules,
-        getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
-        reportPolicy,
+        reportOwnerLogin: getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
+        reportManagerLogin: getLoginByAccountID(fullReport.managerID, personalDetails),
+        policy: reportPolicy,
         cardList,
-        true,
-        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
-    );
+        isReportLevelDelete: true,
+        isReportArchived: isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
+    });
 }
 
 function canDeleteSearchTransaction(
@@ -8567,18 +8599,19 @@ function canDeleteSearchTransaction(
     });
 
     const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
-    return canDeleteMoneyRequestReport(
-        parentReport,
-        [transaction],
-        parentReportActions,
+    return canDeleteMoneyRequestReport({
+        report: parentReport,
+        reportTransactions: [transaction],
+        reportActions: parentReportActions,
         currentUserAccountID,
         rules,
-        getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
-        parentReportPolicy,
+        reportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
+        reportManagerLogin: getLoginByAccountID(parentReport?.managerID, personalDetails),
+        policy: parentReportPolicy,
         cardList,
-        false,
-        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
-    );
+        isReportLevelDelete: false,
+        isReportArchived: isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
+    });
 }
 
 function shouldShowDeleteOption(
@@ -8810,6 +8843,7 @@ export {
     getApprovedViolationsForTransaction,
     getViolationNamesForTransaction,
     getViolationsForTransaction,
+    getViolationSnapshotActions,
     getSettlementStatus,
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,

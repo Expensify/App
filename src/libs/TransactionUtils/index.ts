@@ -122,6 +122,20 @@ import {
 } from './violations';
 
 /**
+ * Index transactions by ID for callers that look up many IDs in the same list.
+ * Each entry is the first transaction with that ID, the one `transactions.find` would return.
+ */
+function getTransactionsByID(transactions: Transaction[]): Map<string, Transaction> {
+    const transactionsByID = new Map<string, Transaction>();
+    for (const transaction of transactions) {
+        if (!transactionsByID.has(transaction.transactionID)) {
+            transactionsByID.set(transaction.transactionID, transaction);
+        }
+    }
+    return transactionsByID;
+}
+
+/**
  * Check if the transaction is pending or has a pending rter violation.
  */
 function hasPendingUI(transaction: OnyxEntry<Transaction>, transactionViolations?: TransactionViolations | null): boolean {
@@ -1622,6 +1636,7 @@ function isTransactionOwner(transaction: OnyxEntry<Transaction>, cardList: OnyxE
 
 export {
     buildOptimisticTransaction,
+    getTransactionsByID,
     calculateTaxAmount,
     getWorkspaceTaxesSettingsName,
     getDefaultTaxCode,
