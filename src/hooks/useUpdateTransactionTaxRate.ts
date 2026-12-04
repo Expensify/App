@@ -51,7 +51,7 @@ type UseUpdateTransactionTaxRateResult = {
      * Writes the picked tax rate, and the tax amount it works out to on the expense's amount, to whichever of the three
      * stores backs the expense. `shouldClearTax` clears the tax instead, for a rate the workspace no longer has.
      */
-    updateTaxRate: (taxes: TaxRatesOption, shouldClearTax?: boolean) => void | Promise<void>;
+    updateTaxRate: (taxes: TaxRatesOption, shouldClearTax?: boolean) => Promise<void>;
 };
 
 /**

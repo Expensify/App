@@ -57,7 +57,7 @@ type UseUpdateTransactionTagParams = {
 
 type UseUpdateTransactionTagResult = {
     /** Writes the picked tag into its list's slot of the expense's tag, clearing it when the current tag is picked again */
-    updateTag: (selectedTagName: string) => void | Promise<void>;
+    updateTag: (selectedTagName: string) => Promise<void>;
 };
 
 /**

@@ -167,7 +167,7 @@ describe('useUpdateTransactionCategory', () => {
         expect(updateMoneyRequestCategory).toHaveBeenCalledWith(expect.objectContaining({policyCategories}));
     });
 
-    it('writes an expense that is still being created to the money request draft', async () => {
+    it('writes an expense that is still being created to the money request draft', () => {
         // Given an expense that is not being edited at all, i.e. one still being filled in
         const {result} = renderUpdater();
 
@@ -176,8 +176,8 @@ describe('useUpdateTransactionCategory', () => {
             result.current.updateCategory(CATEGORY);
         });
 
-        // Then it lands on the money request draft before the update returns, so it is queued before the caller navigates.
-        // It also says so: the category step reads this to decide whether it may carry forward into confirmation.
+        // Then the draft is written before updateCategory returns its promise, so the caller can navigate on the next line.
+        // isDraftUpdate is true, which the category step reads to decide whether to go on to confirmation.
         expect(setMoneyRequestCategory).toHaveBeenCalledTimes(1);
         expect(setMoneyRequestCategory).toHaveBeenCalledWith(TRANSACTION_ID, CATEGORY, policy);
         expect(setDraftSplitTransaction).not.toHaveBeenCalled();
@@ -231,8 +231,8 @@ describe('useUpdateTransactionCategory', () => {
         expect(setMoneyRequestCategory).toHaveBeenCalledWith(TRANSACTION_ID, '', policy);
     });
 
-    it('passes the stored tags, recently used categories, rules and track intent to a saved expense update', async () => {
-        // Given the workspace's tags, recently used categories and a rule, and a user who picked a track intent during onboarding
+    it('passes the stored tags, recently used categories, parent report tags, rules and track intent to a saved expense update', async () => {
+        // Given the workspace's tags, recently used categories and a rule, the parent report workspace's tags, and a user who picked a track intent during onboarding
         const policyTags = createMock<OnyxTypes.PolicyTagLists>({Department: {name: 'Department', orderWeight: 0, required: false, tags: {}}});
         const recentlyUsedCategories = ['Meals'];
         const rule = createMock<OnyxTypes.Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: policy.id});
@@ -240,6 +240,10 @@ describe('useUpdateTransactionCategory', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`, policyTags);
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${policy.id}`, recentlyUsedCategories);
         await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL});
+        // The expense's parent report belongs to another workspace, whose tags are read separately
+        const parentReportPolicyTags = createMock<OnyxTypes.PolicyTagLists>({Region: {name: 'Region', orderWeight: 0, required: false, tags: {}}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}parent1`, createMock<OnyxTypes.Report>({reportID: 'parent1', policyID: 'parentPolicy'}));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}parentPolicy`, parentReportPolicyTags);
         const {result} = renderUpdater({isEditing: true});
 
         // When a category is picked on an existing expense
@@ -252,6 +256,7 @@ describe('useUpdateTransactionCategory', () => {
             expect.objectContaining({
                 policyTagList: policyTags,
                 policyRecentlyUsedCategories: recentlyUsedCategories,
+                reportPolicyTags: parentReportPolicyTags,
                 isTrackIntentUser: true,
                 rules: {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: rule},
             }),

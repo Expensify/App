@@ -120,7 +120,9 @@ describe('TagFieldDropdown', () => {
         renderSecondListDropdown(CONST.IOU.ACTION.EDIT);
         await waitForBatchedUpdates();
         expect(mockTagPickerModalProps?.selectedTag).toBe('Alpha');
-        act(() => mockTagPickerModalProps?.onSelected?.('Beta'));
+        await act(async () => {
+            await mockTagPickerModalProps?.onSelected?.('Beta');
+        });
 
         // Then the saved expense keeps `Engineering` in the first slot, which the leftover draft's empty tags would drop
         expect(updateMoneyRequestTag).toHaveBeenCalledTimes(1);

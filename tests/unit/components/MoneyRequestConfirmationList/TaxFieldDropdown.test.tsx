@@ -156,7 +156,9 @@ describe('TaxFieldDropdown', () => {
         // When the tax rate row's dropdown opens on the expense view and the user picks the reduced rate
         renderDropdown(CONST.IOU.ACTION.EDIT);
         await waitForBatchedUpdates();
-        act(() => mockTaxPickerModalProps?.onSelected?.({code: REDUCED_TAX_CODE, keyForList: 'Reduced (10%)-1', text: 'Reduced (10%)'}));
+        await act(async () => {
+            await mockTaxPickerModalProps?.onSelected?.({code: REDUCED_TAX_CODE, keyForList: 'Reduced (10%)-1', text: 'Reduced (10%)'});
+        });
 
         // Then the saved expense gets the tax in its own $200, not the $9.09 the leftover draft's amount would give
         expect(updateMoneyRequestTaxRate).toHaveBeenCalledTimes(1);

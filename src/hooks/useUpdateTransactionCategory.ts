@@ -54,7 +54,7 @@ type UseUpdateTransactionCategoryResult = {
      * Writes `category` to whichever of the three stores backs the expense being edited. Pass `updatedPolicyCategories`
      * when the category was just created or re-enabled, so violations are computed against it rather than the stale list.
      */
-    updateCategory: (category: string, updatedPolicyCategories?: OnyxTypes.PolicyCategories) => void | Promise<void>;
+    updateCategory: (category: string, updatedPolicyCategories?: OnyxTypes.PolicyCategories) => Promise<void>;
 
     /** Whether the write landed on the money request draft rather than a saved expense, for callers that navigate differently for each. */
     isDraftUpdate: boolean;
@@ -96,7 +96,7 @@ function useUpdateTransactionCategory({
     const isDraftUpdate = !isSplitUpdate && !isExistingExpenseUpdate;
 
     const updateCategory = async (category: string, updatedPolicyCategories?: OnyxTypes.PolicyCategories) => {
-        // A draft needs nothing from Onyx, so it is written before the read and is already queued when the caller navigates.
+        // The draft write needs none of the values read below, so it runs before the read and the caller can navigate right after.
         if (isDraftUpdate) {
             setMoneyRequestCategory(transactionID, category, policy);
             setDraftHasUserEdits(transactionID);

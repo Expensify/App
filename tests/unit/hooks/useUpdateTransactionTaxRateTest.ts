@@ -234,8 +234,8 @@ describe('useUpdateTransactionTaxRate', () => {
         expect(setDraftSplitTransaction).not.toHaveBeenCalled();
     });
 
-    it('passes the stored categories, tags, rules and track intent to a saved expense update', async () => {
-        // Given the workspace's categories, tags and a rule, and a user who picked a track intent during onboarding
+    it('passes the stored categories, tags, parent report tags, rules and track intent to a saved expense update', async () => {
+        // Given the workspace's categories, tags and a rule, the parent report workspace's tags, and a user who picked a track intent during onboarding
         const policyCategories = createMock<OnyxTypes.PolicyCategories>({Travel: {name: 'Travel', enabled: true}});
         const policyTags = createMock<OnyxTypes.PolicyTagLists>({Department: {name: 'Department', orderWeight: 0, required: false, tags: {}}});
         const rule = createMock<OnyxTypes.Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: policy.id});
@@ -243,6 +243,10 @@ describe('useUpdateTransactionTaxRate', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`, policyCategories);
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`, policyTags);
         await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL});
+        // The expense's parent report belongs to another workspace, whose tags are read separately
+        const parentReportPolicyTags = createMock<OnyxTypes.PolicyTagLists>({Region: {name: 'Region', orderWeight: 0, required: false, tags: {}}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}parent1`, createMock<OnyxTypes.Report>({reportID: 'parent1', policyID: 'parentPolicy'}));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}parentPolicy`, parentReportPolicyTags);
         const {result} = renderUpdater({isEditing: true});
 
         // When the reduced rate is picked on an existing expense
@@ -252,7 +256,13 @@ describe('useUpdateTransactionTaxRate', () => {
 
         // Then the stored values still reach the update, so violations are recomputed against them
         expect(updateMoneyRequestTaxRate).toHaveBeenCalledWith(
-            expect.objectContaining({policyCategories, policyTagList: policyTags, isTrackIntentUser: true, rules: {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: rule}}),
+            expect.objectContaining({
+                policyCategories,
+                policyTagList: policyTags,
+                reportPolicyTags: parentReportPolicyTags,
+                isTrackIntentUser: true,
+                rules: {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: rule},
+            }),
         );
     });
 
