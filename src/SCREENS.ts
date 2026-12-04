@@ -19,6 +19,7 @@ const SCREENS = {
     ...PROTECTED_SCREENS,
     INSIGHTS: 'Insights',
     INSIGHTS_DETAILS: 'Insights_Details',
+    INSIGHTS_EXCLUDE: 'Insights_Exclude',
     /** Items of the native tab bar of flat navigation that stand in for routes drawn inside them, and are never focused themselves */
     NATIVE_TAB_ITEM: {
         EXPENSES: 'NativeTabItem_Expenses',
@@ -815,6 +816,9 @@ const SCREENS = {
             BUSINESS_CENTRAL_PREREQUISITES: 'Policy_Accounting_Business_Central_Prerequisites',
             BUSINESS_CENTRAL_SETUP: 'Policy_Accounting_Business_Central_Setup',
             ODOO_SETUP: 'Policy_Accounting_Odoo_Setup',
+            ODOO_EXISTING_CONNECTIONS: 'Policy_Accounting_Odoo_Existing_Connections',
+            ODOO_SUBSIDIARY_SELECTOR: 'Policy_Accounting_Odoo_Subsidiary_Selector',
+            ODOO_IMPORT: 'Policy_Accounting_Odoo_Import',
             BUSINESS_CENTRAL_COMPANY_SELECTOR: 'Policy_Accounting_Business_Central_Company_Selector',
             BUSINESS_CENTRAL_IMPORT: 'Policy_Accounting_Business_Central_Import',
             BUSINESS_CENTRAL_EXPORT: 'Policy_Accounting_Business_Central_Export',
