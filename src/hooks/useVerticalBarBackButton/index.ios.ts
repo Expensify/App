@@ -11,24 +11,25 @@ import useTheme from '@hooks/useTheme';
 
 import {addVerticalBarBackButton} from '@libs/Navigation/verticalBarHost';
 
-import colors from '@styles/theme/colors';
 import type {ThemeColors} from '@styles/theme/types';
 
 import CONST from '@src/CONST';
 
 import {NavigationContext} from '@react-navigation/native';
 import {useContext, useEffect, useEffectEvent} from 'react';
+import {useColorScheme} from 'react-native';
 
 import type UseVerticalBarBackButton from './types';
 
 /**
- * The glass color UIKit gets as the button's tint, per color scheme, so the button looks like the create button. UIKit
- * draws a prominent item's glass darker than its tint, enough in the dark scheme that the tint there is one shade
- * lighter than the create button's.
+ * The tint that makes UIKit fill the button's glass with the color the create button's glass shows, by the app's
+ * theme, then by the system's appearance. UIKit doesn't fill a prominent item's glass with its tint as it is: it
+ * changes the tint, and differently in the system's light and dark appearance, which the app doesn't follow. So these
+ * aren't colors of the theme but tints measured on iOS 27 to come out as the create button's colors.
  */
 const GLASS_TINT = {
-    [CONST.COLOR_SCHEME.DARK]: colors.productDark500,
-    [CONST.COLOR_SCHEME.LIGHT]: colors.productLight400,
+    [CONST.COLOR_SCHEME.DARK]: {[CONST.COLOR_SCHEME.LIGHT]: '#244C3B', [CONST.COLOR_SCHEME.DARK]: '#1B3D2F'},
+    [CONST.COLOR_SCHEME.LIGHT]: {[CONST.COLOR_SCHEME.LIGHT]: '#EAE6E1', [CONST.COLOR_SCHEME.DARK]: '#D7D0C8'},
 };
 
 /**
@@ -59,7 +60,8 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
     const pressBackButton = useEffectEvent(goBack);
     const accessibilityLabel = translate('common.back');
     const arrowImageName = getArrowImageName(theme);
-    const tintColor = GLASS_TINT[theme.colorScheme];
+    const systemColorScheme = useColorScheme() === CONST.COLOR_SCHEME.DARK ? CONST.COLOR_SCHEME.DARK : CONST.COLOR_SCHEME.LIGHT;
+    const tintColor = GLASS_TINT[theme.colorScheme][systemColorScheme];
 
     // Not useLayoutEffect: a covered screen is frozen and loses its layout effects, so the button would blink on return.
     useEffect(() => {

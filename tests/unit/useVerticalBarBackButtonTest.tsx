@@ -17,6 +17,12 @@ jest.mock('@hooks/useHasVerticalBar', () => () => true);
 // The hook reads only the color scheme of the theme.
 let mockColorScheme: string = CONST.COLOR_SCHEME.DARK;
 jest.mock('@hooks/useTheme', () => () => ({colorScheme: mockColorScheme}));
+// The system's appearance, which UIKit draws the glass of the button in.
+let mockSystemColorScheme: string = CONST.COLOR_SCHEME.LIGHT;
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+    __esModule: true,
+    default: () => mockSystemColorScheme,
+}));
 
 const OUTSIDE_MODAL = {default: true};
 const INSIDE_MODAL = {default: false};
@@ -114,6 +120,7 @@ function pressBackItem(options: NativeStackNavigationOptions) {
 describe('useVerticalBarBackButton', () => {
     beforeEach(() => {
         mockColorScheme = CONST.COLOR_SCHEME.DARK;
+        mockSystemColorScheme = CONST.COLOR_SCHEME.LIGHT;
     });
 
     it("shows the back button in the bar of the root stack screen, in place of the header's own, and hides that bar once the header is gone", () => {
@@ -247,6 +254,24 @@ describe('useVerticalBarBackButton', () => {
         expect(darkItem).toMatchObject({icon: {name: 'VerticalBarBackArrowDark'}});
         expect(lightItem).toMatchObject({icon: {name: 'VerticalBarBackArrowLight'}});
         expect(lightItem?.type === 'button' && lightItem.tintColor).not.toBe(darkItem?.type === 'button' && darkItem.tintColor);
+    });
+
+    it("makes the button again when the system's appearance changes, as UIKit draws the glass differently in it", () => {
+        // Given a header with its back button in the vertical bar, while the system is in its light appearance
+        const rootScreen = createNavigation();
+        const screen = createNavigation({parent: rootScreen.navigation});
+        const header = render(<Header screenNavigation={screen.navigation} />);
+        const itemInLightSystem = getBackItem(rootScreen.getOptions());
+
+        // When the system switches to its dark appearance, while the app keeps its theme
+        mockSystemColorScheme = CONST.COLOR_SCHEME.DARK;
+        header.rerender(<Header screenNavigation={screen.navigation} />);
+        const itemInDarkSystem = getBackItem(rootScreen.getOptions());
+
+        // Then the bar got a new item with another tint, so the glass keeps the create button's color, and the same arrow
+        expect(itemInDarkSystem).not.toBe(itemInLightSystem);
+        expect(itemInDarkSystem?.type === 'button' && itemInDarkSystem.tintColor).not.toBe(itemInLightSystem?.type === 'button' && itemInLightSystem.tintColor);
+        expect(itemInDarkSystem).toMatchObject({icon: {name: 'VerticalBarBackArrowDark'}});
     });
 
     it('adds no back button for a header inside a modal, which keeps its own', () => {
