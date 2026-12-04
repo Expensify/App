@@ -763,6 +763,75 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             expect(commentAction?.person?.[0]?.text).toBe(CURRENT_USER_DISPLAY_NAME);
             expect(commentAction?.avatar).toBe(CURRENT_USER_AVATAR);
         });
+
+        it('deletes a bill optimistically, clears its actions on success, and restores it on failure when rejecting to the start', async () => {
+            // Given a submitted bill that the approver rejects back to the start (submitter)
+            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
+            await waitForBatchedUpdates();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spies on API.write to verify the optimistic, success, and failure Onyx payloads
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When rejectExpenseReport runs targeting the bill owner (submitter)
+            rejectExpenseReport(billReport, SUBMITTER_ACCOUNT_ID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the bill is deleted optimistically, success cleans up actions without resurrecting the report, and failure restores the bill with an error
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.REJECT_EXPENSE_REPORT,
+                expect.objectContaining({
+                    reportID: billReport.reportID,
+                    targetAccountID: SUBMITTER_ACCOUNT_ID,
+                }),
+                expect.objectContaining({
+                    optimisticData: [
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.SET,
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`,
+                            value: null,
+                        }),
+                    ],
+                    successData: [
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.SET,
+                            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${billReport.reportID}`,
+                            value: null,
+                        }),
+                    ],
+                    failureData: [
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.SET,
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`,
+                            value: expect.objectContaining({
+                                reportID: billReport.reportID,
+                                errorFields: expect.objectContaining({
+                                    partial: expect.any(Object),
+                                }),
+                            }),
+                        }),
+                    ],
+                }),
+            );
+            writeSpy.mockRestore();
+        });
+
+        it('keeps a bill submitted and reassigns its manager when rejecting to a previous approver', async () => {
+            // Given a submitted bill that the current approver rejects back to a previous approver
+            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL};
+            const previousApproverID = 4;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
+            await waitForBatchedUpdates();
+
+            // When rejectExpenseReport runs targeting the previous approver
+            rejectExpenseReport(billReport, previousApproverID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the bill stays in Onyx in SUBMITTED state assigned to the previous approver
+            const updatedBill = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`);
+            expect(updatedBill?.managerID).toBe(previousApproverID);
+            expect(updatedBill?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(updatedBill?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+        });
     });
 
     describe('markRejectViolationAsResolved', () => {

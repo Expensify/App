@@ -1188,7 +1188,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD);
     }
 
-    if (canRejectReportAction(report, currentUserAccountID, policy)) {
+    if (canRejectReportAction(report, currentUserAccountID, policy, true)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.REJECT);
     }
 
