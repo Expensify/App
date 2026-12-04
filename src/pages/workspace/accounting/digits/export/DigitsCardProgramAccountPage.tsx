@@ -6,12 +6,12 @@ import ConnectionLayout from '@components/ConnectionLayout';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
 import Text from '@components/Text';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsLists from '@hooks/useCardsLists';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {findMatchingCards, getCardsUsingCustomExportCount} from '@libs/CardFeedUtils';
@@ -25,11 +25,9 @@ import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnec
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {CardFeedWithDomainID, CombinedCardFeed} from '@src/types/onyx/CardFeeds';
 
-import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -44,7 +42,7 @@ type DigitsCardProgramAccountFeedRowProps = Pick<WithPolicyConnectionsProps, 'po
 };
 
 function DigitsCardProgramAccountFeedRow({policy, cardFeed, feedWithDomainID, customCardsCount}: DigitsCardProgramAccountFeedRowProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const session = useSession();
     const {translate} = useLocalize();
     const policyID = policy?.id;
     const digitsConfig = policy?.connections?.digits?.config;

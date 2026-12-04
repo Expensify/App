@@ -6,12 +6,12 @@ import ConnectionLayout from '@components/ConnectionLayout';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
 import Text from '@components/Text';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsLists from '@hooks/useCardsLists';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {areCardsCustomExportInErrorFields, findMatchingCards, getCardsCustomExportPendingAction, getCardsUsingCustomExportCount} from '@libs/CardFeedUtils';
@@ -24,14 +24,12 @@ import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnec
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {WorkspaceCardsList} from '@src/types/onyx';
 import type {CardFeedWithDomainID, CombinedCardFeed, CombinedCardFeeds} from '@src/types/onyx/CardFeeds';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -51,7 +49,7 @@ type DigitsCardAccountFeedRowProps = Pick<WithPolicyConnectionsProps, 'policy'> 
 };
 
 function DigitsCardAccountFeedRow({policy, cardFeed, feedWithDomainID, cardFeeds, cardLists, customCardsCount}: DigitsCardAccountFeedRowProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const session = useSession();
     const {translate} = useLocalize();
     const policyID = policy?.id;
     const feedKey = cardFeed.feed;
@@ -110,21 +108,21 @@ function DigitsCardAccountPage({policy}: WithPolicyConnectionsProps) {
                 <Text style={[styles.ph5, styles.pb5]}>{translate('workspace.digits.cardAccount.description')}</Text>
             </View>
             {Object.values(cardFeeds ?? {})
-                .filter((cardFeed) => findMatchingCards(cardFeeds ?? {}, cardLists, cardFeed.feed).length > 0)
-                .map((cardFeed) => {
-                    const feedWithDomainID = getCardFeedWithDomainID(cardFeed.feed, cardFeed.domainID ?? CONST.DEFAULT_MISSING_ID);
-                    return (
-                        <DigitsCardAccountFeedRow
-                            key={feedWithDomainID}
-                            policy={policy}
-                            cardFeed={cardFeed}
-                            feedWithDomainID={feedWithDomainID}
-                            cardFeeds={cardFeeds ?? {}}
-                            cardLists={cardLists}
-                            customCardsCount={cardsUsingCustomAccountsCount.perFeedCount[cardFeed.feed]}
-                        />
-                    );
-                })}
+                .map((cardFeed) => ({cardFeed, feedWithDomainID: getCardFeedWithDomainID(cardFeed.feed, cardFeed.domainID ?? CONST.DEFAULT_MISSING_ID)}))
+                // Only this feed's entry is passed, so only cards from its own domain count. The same bank feed can be
+                // connected in another domain, and the card list this row opens shows only this domain's cards.
+                .filter(({cardFeed, feedWithDomainID}) => findMatchingCards({[feedWithDomainID]: cardFeed}, cardLists, cardFeed.feed).length > 0)
+                .map(({cardFeed, feedWithDomainID}) => (
+                    <DigitsCardAccountFeedRow
+                        key={feedWithDomainID}
+                        policy={policy}
+                        cardFeed={cardFeed}
+                        feedWithDomainID={feedWithDomainID}
+                        cardFeeds={cardFeeds ?? {}}
+                        cardLists={cardLists}
+                        customCardsCount={cardsUsingCustomAccountsCount.perFeedCount[cardFeed.feed]}
+                    />
+                ))}
         </ConnectionLayout>
     );
 }
