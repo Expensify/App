@@ -1,4 +1,10 @@
-import {getSavedTravelMembersSelection, getTravelMemberAccountIDsToSave, getTravelMembersSelectionToSend, isTravelMemberChoiceLocked} from '@libs/TravelMembersSelectionUtils';
+import {
+    getSavedTravelMembersSelection,
+    getTravelMemberAccountIDsToSave,
+    getTravelMembersSelectionToSend,
+    isAlwaysTravelMember,
+    isTravelMemberChoiceLocked,
+} from '@libs/TravelMembersSelectionUtils';
 
 import CONST from '@src/CONST';
 import type {TravelProvisioning} from '@src/types/onyx';
@@ -63,16 +69,25 @@ describe('TravelMembersSelectionUtils', () => {
             // Given one member with a loaded accountID and one with a placeholder
             // When the admin is choosing members one by one
             // Then only the member with a placeholder accountID can't be chosen
-            expect(isTravelMemberChoiceLocked(LOADED_MEMBER, false, 'admin@example.com')).toBe(false);
-            expect(isTravelMemberChoiceLocked(PLACEHOLDER_MEMBER, false, 'admin@example.com')).toBe(true);
+            expect(isTravelMemberChoiceLocked(LOADED_MEMBER, false, 'admin@example.com', 'owner@example.com')).toBe(false);
+            expect(isTravelMemberChoiceLocked(PLACEHOLDER_MEMBER, false, 'admin@example.com', 'owner@example.com')).toBe(true);
+        });
+
+        it('locks the workspace owner on', () => {
+            // Given the workspace owner, who isn't the admin enabling travel
+            // When the admin is choosing members one by one
+            // Then the owner can't be unchosen, since they always keep travel
+            expect(isTravelMemberChoiceLocked(LOADED_MEMBER, false, 'admin@example.com', LOADED_MEMBER.email)).toBe(true);
+            expect(isAlwaysTravelMember(LOADED_MEMBER, 'admin@example.com', LOADED_MEMBER.email)).toBe(true);
+            expect(isAlwaysTravelMember(LOADED_MEMBER, 'admin@example.com', 'owner@example.com')).toBe(false);
         });
 
         it('locks every member when everyone is chosen and the admin always', () => {
             // Given the admin enabling travel and another member
             // When everyone is chosen, or the admin looks at their own row
             // Then the choice can't be changed
-            expect(isTravelMemberChoiceLocked(LOADED_MEMBER, true, 'admin@example.com')).toBe(true);
-            expect(isTravelMemberChoiceLocked(LOADED_MEMBER, false, LOADED_MEMBER.email)).toBe(true);
+            expect(isTravelMemberChoiceLocked(LOADED_MEMBER, true, 'admin@example.com', 'owner@example.com')).toBe(true);
+            expect(isTravelMemberChoiceLocked(LOADED_MEMBER, false, LOADED_MEMBER.email, 'owner@example.com')).toBe(true);
         });
     });
 

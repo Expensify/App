@@ -9,7 +9,11 @@ import {
     editTransactionMerchantInline,
     editTransactionTagInline,
     getTransactionEditPermissions,
+    resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
+import {applyRules, getParsedComment} from '@libs/ReportUtils';
+import {toIndexMap} from '@libs/RuleUtils';
+import StringUtils from '@libs/StringUtils';
 
 import {
     updateMoneyRequestAmountAndCurrency,
@@ -25,7 +29,9 @@ import type * as ReportActions from '@userActions/Report';
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, PolicyTagLists, Report, ReportAction, ReportNameValuePairs, Transaction} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyTagLists, Report, ReportAction, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -575,6 +581,32 @@ describe('TransactionInlineEdit', () => {
 
                 expect(permissions).toEqual(allFalsePermissions);
             });
+
+            it('should disable all editing when the expense report is archived', () => {
+                // Given a workspace admin viewing an expense on an expense report, with and without an archived report NVP
+                const reportedTransaction: Transaction = {
+                    ...baseTransaction,
+                    reportID: '100',
+                };
+                const adminParams: TransactionEditPermissionsParams = {
+                    ...baseParams,
+                    transaction: reportedTransaction,
+                    // An empty message array reads as a deleted action, which would lock the expense before the archived check
+                    parentReportAction: {...baseParentReportAction, reportID: '100', message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}]},
+                    policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN},
+                };
+                const reportNameValuePairs: OnyxCollection<ReportNameValuePairs> = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}100`]: {private_isArchived: 'true'},
+                };
+
+                // When resolving the permissions with and without the archived NVP
+                const editable = getTransactionEditPermissions(adminParams);
+                const archived = getTransactionEditPermissions({...adminParams, reportNameValuePairs});
+
+                // Then only the archived NVP locks the expense
+                expect(editable.canEditDescription).toBe(true);
+                expect(archived).toEqual(allFalsePermissions);
+            });
         });
 
         describe('parentReportActions', () => {
@@ -582,6 +614,8 @@ describe('TransactionInlineEdit', () => {
             const submitterEmail = 'inline-edit-submitter@test.com';
             const approverAccountID = 8;
             const approverEmail = 'inline-edit-approver@test.com';
+            const ruleApproverAccountID = 9;
+            const ruleApproverEmail = 'inline-edit-rule-approver@test.com';
             const forwardedPolicyID = 'inline-edit-forwarded-policy';
             const forwardedReportID = 'inline-edit-forwarded-report';
             const forwardedTransactionID = 'inline-edit-forwarded-transaction';
@@ -658,6 +692,7 @@ describe('TransactionInlineEdit', () => {
                     [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
                         [submitterAccountID]: {accountID: submitterAccountID, login: submitterEmail},
                         [approverAccountID]: {accountID: approverAccountID, login: approverEmail},
+                        [ruleApproverAccountID]: {accountID: ruleApproverAccountID, login: ruleApproverEmail},
                     },
                 });
                 await waitForBatchedUpdates();
@@ -682,6 +717,54 @@ describe('TransactionInlineEdit', () => {
                 });
 
                 expect(permissions).toEqual(allFalsePermissions);
+            });
+
+            it('should settle permissions without rules for a workspace admin', () => {
+                // Given a workspace admin viewing a reported expense, whose edit access never depends on approval workflow rules
+                const {rules, ...paramsWithoutRules} = forwardedCheckParams;
+
+                // When resolving the permissions without the rules
+                const permissions = resolveTransactionEditPermissions({...paramsWithoutRules, policy: {...corporatePolicy, role: CONST.POLICY.ROLE.ADMIN}});
+
+                // Then they come back final and editable, so a Search row can skip reading the rules collection
+                expect(permissions).toMatchObject({canEditDate: true, canEditMerchant: true, canEditAmount: true, canEditDescription: true});
+            });
+
+            it('should defer permissions to the rules for a submitter on a submitted corporate report', () => {
+                // Given the submitter of a submitted corporate report, whose edit access depends on where the approval workflow routes it
+                const {rules, ...paramsWithoutRules} = forwardedCheckParams;
+                const resolveWithActions = (parentReportActions: TransactionEditPermissionsParams['parentReportActions']) =>
+                    resolveTransactionEditPermissions({...paramsWithoutRules, parentReportActions});
+
+                // When resolving the permissions before and after the report was forwarded
+                const beforeForward = resolveWithActions({[submittedAction.reportActionID]: submittedAction});
+                const afterForward = resolveWithActions({[submittedAction.reportActionID]: submittedAction, [forwardedAction.reportActionID]: forwardedAction});
+
+                // Then each comes back as a function that the rules finish: editable before the forward, locked after it
+                expect(beforeForward).toBeInstanceOf(Function);
+                expect(applyRules(beforeForward, rules).canEditDescription).toBe(true);
+                expect(applyRules(afterForward, rules)).toEqual(allFalsePermissions);
+            });
+
+            it('should lock the submitter out when an approval workflow rule routes the report past its current manager', () => {
+                // Given a submit rule that sends the submitter's reports to a different approver than the report's manager
+                const {rules, ...paramsWithoutRules} = forwardedCheckParams;
+                const routingRules: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: forwardedPolicyID,
+                        triggers: toIndexMap([CONST.RULES.TRIGGERS.REPORT_SUBMIT]),
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: submitterEmail},
+                        actions: toIndexMap([{name: CONST.RULES.ACTIONS.FORWARD_TO, approver: ruleApproverEmail}]),
+                    },
+                };
+
+                // When the deferred permissions are finished without and with that rule
+                const permissions = resolveTransactionEditPermissions({...paramsWithoutRules, parentReportActions: {[submittedAction.reportActionID]: submittedAction}});
+
+                // Then only the rule makes the report count as forwarded, proving the deferred check reads the rules it is given
+                expect(applyRules(permissions, rules).canEditDescription).toBe(true);
+                expect(applyRules(permissions, routingRules)).toEqual(allFalsePermissions);
             });
         });
     });
@@ -760,7 +843,7 @@ describe('TransactionInlineEdit', () => {
                 edit();
 
                 // Then only that snapshot is invalidated, synchronously before optimistic data is applied
-                expect(getDelegate()).toHaveBeenCalledWith(expect.objectContaining({transactionID: TRANSACTION_ID, transaction: snapshotTransaction, hash, ...expectedChange}));
+                expect(getDelegate()).toHaveBeenCalledWith(expect.objectContaining({translate, transactionID: TRANSACTION_ID, transaction: snapshotTransaction, hash, ...expectedChange}));
                 expect(markInFlightSearchRequestsStale).toHaveBeenCalledTimes(1);
                 expect(markInFlightSearchRequestsStale).toHaveBeenCalledWith(hash);
                 expect(jest.mocked(markInFlightSearchRequestsStale).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(getDelegate()).mock.invocationCallOrder.at(0) ?? 0);
@@ -862,7 +945,7 @@ describe('TransactionInlineEdit', () => {
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
         });
 
-        it('rejects a description past the character limit without saving', () => {
+        it('rejects a description past the saved HTML limit without saving', () => {
             // Given a description longer than the description step allows
             const tooLongDescription = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
 
@@ -870,7 +953,53 @@ describe('TransactionInlineEdit', () => {
             const rejection = editTransactionDescriptionInline(translate, buildParams(), tooLongDescription);
 
             // Then the edit is dropped so the cell reverts instead of storing text the description step would refuse
-            expect(rejection).toBe(`common.error.characterLimitExceedCounter|${tooLongDescription.length}|${CONST.DESCRIPTION_LIMIT}`);
+            expect(rejection).toBe('iou.error.descriptionTooLong');
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        describe.each([
+            ['links', 'see https://example.com/x'],
+            ['line breaks', 'a\nb'],
+            ['escaped characters', 'a & b < c'],
+            ['multibyte text', 'é'.repeat(498)],
+        ])('description HTML byte boundaries with %s', (_name, prefix) => {
+            it.each([999, 1000, 1001])('validates %i bytes of parsed HTML before saving', (byteLength) => {
+                // Given formatting and encoding can make a short input exceed the saved HTML limit
+                const prefixByteLength = StringUtils.getUTF8ByteLength(getParsedComment(`${prefix} `));
+                const description = `${prefix} ${'a'.repeat(byteLength - prefixByteLength)}`;
+                expect(StringUtils.getUTF8ByteLength(getParsedComment(description))).toBe(byteLength);
+                expect(description.length).toBeLessThan(CONST.DESCRIPTION_LIMIT);
+
+                // When that description is saved from the table
+                const rejection = editTransactionDescriptionInline(translate, buildParams(), description);
+
+                // Then the inclusive byte limit, rather than the Markdown length, determines whether it is submitted
+                if (byteLength > CONST.DESCRIPTION_LIMIT) {
+                    expect(rejection).toBe('iou.error.descriptionTooLong');
+                    expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+                    expect(markInFlightSearchRequestsStale).not.toHaveBeenCalled();
+                    expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+                    return;
+                }
+                expect(rejection).toBeUndefined();
+                expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: description}));
+            });
+        });
+
+        it.each([500, 501])('validates %i accented characters by UTF-8 size', (count) => {
+            // Given each accented character occupies two UTF-8 bytes without HTML expansion
+            const description = 'é'.repeat(count);
+
+            // When the description is saved from the table
+            const rejection = editTransactionDescriptionInline(translate, buildParams(), description);
+
+            // Then 500 characters fit exactly and 501 are rejected without a request
+            if (count === 500) {
+                expect(rejection).toBeUndefined();
+                expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: description}));
+                return;
+            }
+            expect(rejection).toBe('iou.error.descriptionTooLong');
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 
@@ -887,7 +1016,7 @@ describe('TransactionInlineEdit', () => {
             expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: description}));
         });
 
-        it('counts a too-long description after trimming surrounding spaces', () => {
+        it('rejects a description still over the limit after trimming surrounding spaces', () => {
             // Given text that is still over the limit once the spaces the description step ignores are removed
             const description = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
             const paddedDescription = `  ${description}  `;
@@ -895,8 +1024,8 @@ describe('TransactionInlineEdit', () => {
             // When that description is saved from the table
             const rejection = editTransactionDescriptionInline(translate, buildParams(), paddedDescription);
 
-            // Then the toast uses the trimmed length, the same count the description step shows
-            expect(rejection).toBe(`common.error.characterLimitExceedCounter|${description.length}|${CONST.DESCRIPTION_LIMIT}`);
+            // Then the error does not misrepresent the HTML byte count as a character count
+            expect(rejection).toBe('iou.error.descriptionTooLong');
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 

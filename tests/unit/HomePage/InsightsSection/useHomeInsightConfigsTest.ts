@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {renderHook} from '@testing-library/react-native';
 
 import useHomeInsightConfigs from '@pages/home/InsightsSection/useHomeInsightConfigs';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
@@ -31,7 +31,7 @@ describe('useHomeInsightConfigs', () => {
 
         // When Home resolves its insights
         const {result} = renderHook(() => useHomeInsightConfigs());
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the widget's subtitle names the default range the charts already query
         expect(result.current.date).toEqual(DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND].date);
@@ -47,7 +47,7 @@ describe('useHomeInsightConfigs', () => {
 
         // When Home resolves its insights
         const {result} = renderHook(() => useHomeInsightConfigs());
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the widget's subtitle names the saved range, since Home's charts share it
         expect(result.current.date).toEqual(date);
