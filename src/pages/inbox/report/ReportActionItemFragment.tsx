@@ -137,6 +137,7 @@ function ReportActionItemFragment({
                     iouMessage={iouMessage}
                     displayAsGroup={displayAsGroup}
                     style={style}
+                    isFromConcierge={accountID === CONST.ACCOUNT_ID.CONCIERGE}
                 />
             );
         }
