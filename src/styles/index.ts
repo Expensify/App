@@ -2196,6 +2196,18 @@ const staticStyles = (theme: ThemeColors) =>
             boxShadow: 'none',
         },
 
+        // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
+        moreMenuCardGlass: {
+            backgroundColor: 'transparent',
+            boxShadow: 'none',
+            borderRadius: variables.componentBorderRadiusXLarge,
+        },
+
+        // The More menu card grows out of the More item, which ends the bar, and shrinks back into it.
+        moreMenuCardTransformOrigin: {
+            transformOrigin: 'bottom right',
+        },
+
         floatingButtonGlass: {
             borderRadius: variables.componentBorderRadiusCircle,
         },

@@ -3,7 +3,9 @@
  * user is on highlighted. It floats as a card just above the bar, drawn over the tabs rather than in a modal, so the bar
  * stays in view and takes taps while the menu is open.
  */
+import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import FocusableMenuItem from '@components/FocusableMenuItem';
+import {EASING_CONTROL_POINTS} from '@components/Modal/ReanimatedModal/utils';
 import IconWithStatusIndicator from '@components/Navigation/IconWithStatusIndicator';
 import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
 import getTabIconFill from '@components/Navigation/NavigationTabBar/getTabIconFill';
@@ -45,17 +47,16 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
 // Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
-// per frame, which Reanimated pauses while React commits, so the fade stalled while the tab a bar press opens rendered.
+// per frame, which Reanimated pauses while React commits, so the exit stalled while the tab a bar press opens rendered.
 // eslint-disable-next-line no-restricted-imports
-import {BackHandler, Animated as NativeDrivenAnimated, StyleSheet, View} from 'react-native';
-import Animated, {FadeInDown} from 'react-native-reanimated';
+import {BackHandler, Easing as NativeDrivenEasing, Animated as NativeDrivenAnimated, StyleSheet, View} from 'react-native';
 
 type MoreMenuPopoverProps = {
     isVisible: boolean;
     onClose: () => void;
 
-    /** The opacity of the card, which the opener fades out with the native driver as soon as the menu closes */
-    opacity: NativeDrivenAnimated.Value;
+    /** How far the card is shown, from 1 while open to 0 once closed, which the opener animates with the native driver as soon as the menu closes */
+    visibility: NativeDrivenAnimated.Value;
 
     /** The focused route of the tab navigator, which decides the highlighted entry */
     focusedTabRouteName: string | undefined;
@@ -68,7 +69,16 @@ const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
     [MORE_MENU.ITEM.WORKSPACES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.WORKSPACES,
 };
 
-function MoreMenuPopover({isVisible, onClose, opacity, focusedTabRouteName}: MoreMenuPopoverProps) {
+// The visibility runs linearly in time, so the modal curve is applied where it is read, and the native driver samples it there.
+const CARD_MOTION_EASING = NativeDrivenEasing.bezier(...EASING_CONTROL_POINTS);
+
+// iOS hides the blur of liquid glass under a parent that is not fully opaque, so a fading glass card showed the rows of
+// the screen through its own. The glass grows from smaller and fades only at the very start of the entry and the very
+// end of the exit, while its rows are already gone, so they never show over a see-through card.
+const CARD_HIDDEN_SCALE = isFloatingButtonGlassAvailable ? variables.moreMenuCardGlassHiddenScale : variables.moreMenuCardHiddenScale;
+const CARD_FADE_SHARE = isFloatingButtonGlassAvailable ? variables.moreMenuCardGlassFadeShare : variables.moreMenuCardFadeShare;
+
+function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: MoreMenuPopoverProps) {
     const {translate} = useLocalize();
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -142,6 +152,21 @@ function MoreMenuPopover({isVisible, onClose, opacity, focusedTabRouteName}: Mor
         return () => subscription.remove();
     }, [isVisible, onClose]);
 
+    // The card comes in as it mounts, and the opener runs the same value back down when the menu closes, so the exit plays
+    // the entry backwards. The fade takes the start of the entry and the end of the exit, since a slide and scale that run
+    // while the card is still faint can't be seen in so short an animation.
+    useEffect(() => {
+        NativeDrivenAnimated.timing(visibility, {toValue: 1, duration: variables.moreMenuCardInDuration, easing: NativeDrivenEasing.linear, useNativeDriver: true}).start();
+    }, [visibility]);
+    const cardFadeStyle = {opacity: visibility.interpolate({inputRange: [0, CARD_FADE_SHARE, 1], outputRange: [0, 1, 1]})};
+    const rowsFadeStyle = {opacity: visibility.interpolate({inputRange: [0, variables.moreMenuCardGlassFadeShare, variables.moreMenuCardFadeShare, 1], outputRange: [0, 0, 1, 1]})};
+    const motionStyle = {
+        transform: [
+            {translateY: visibility.interpolate({inputRange: [0, 1], outputRange: [variables.moreMenuCardHiddenOffset, 0], easing: CARD_MOTION_EASING})},
+            {scale: visibility.interpolate({inputRange: [0, 1], outputRange: [CARD_HIDDEN_SCALE, 1], easing: CARD_MOTION_EASING})},
+        ],
+    };
+
     return (
         // The area ends above the bar, so a tap on the bar reaches it: the tab opens and the menu closes.
         <View
@@ -157,64 +182,80 @@ function MoreMenuPopover({isVisible, onClose, opacity, focusedTabRouteName}: Mor
                     sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU_BACKDROP}
                 />
             )}
-            {/* The fade out runs on the native driver, which starts on the UI thread before React renders the tab a bar
+            {/* The exit runs on the native driver, which starts on the UI thread before React renders the tab a bar
                 press opens. A closing card takes no touches and is hidden from screen readers, so the screen under it
                 takes them again. */}
             <NativeDrivenAnimated.View
-                style={{opacity}}
                 pointerEvents={isVisible ? 'box-none' : 'none'}
                 accessibilityElementsHidden={!isVisible}
                 importantForAccessibility={isVisible ? 'auto' : 'no-hide-descendants'}
                 testID="MoreMenuCard"
             >
-                <Animated.View
-                    entering={FadeInDown.duration(CONST.MODAL.ANIMATION_TIMING.FAB_IN)}
-                    style={[styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, cardLeftInset, cardRightInset), styles.p2]}
+                <NativeDrivenAnimated.View
+                    style={[
+                        styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, cardLeftInset, cardRightInset),
+                        styles.moreMenuCardTransformOrigin,
+                        isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
+                        styles.p2,
+                        motionStyle,
+                        cardFadeStyle,
+                    ]}
                 >
-                    {items.map((item, index) => {
-                        const indicatorColor = 'indicatorColor' in item ? item.indicatorColor : undefined;
-                        const text = translate(item.translationPath);
-                        const isFocused = focusedIndex === index;
-                        return (
-                            <FocusableMenuItem
-                                key={item.id}
-                                title={text}
-                                accessibilityLabel={getTabAccessibilityLabel(text, !!indicatorColor, translate)}
-                                // The highlight and the bold title only show the active entry to the eye.
-                                accessibilityState={{selected: item.isActive}}
-                                role={CONST.ROLE.BUTTON}
-                                focused={isFocused}
-                                onFocus={() => setFocusedIndex(index)}
-                                // The icon is drawn by the row itself, with the dot the bar draws on its tab and the bar's selected color.
-                                leftComponent={
-                                    <IconWithStatusIndicator
-                                        src={icons[item.iconName]}
-                                        fill={getTabIconFill(item.isActive, false, theme)}
-                                        size={variables.iconSizeNormal}
-                                    >
-                                        {!!indicatorColor && (
-                                            <StatusIndicator
-                                                color={indicatorColor}
-                                                borderColor={item.isActive ? theme.activeComponentBG : theme.componentBG}
-                                                testID={`MoreMenuItemStatusIndicator-${item.id}`}
-                                            />
-                                        )}
-                                    </IconWithStatusIndicator>
-                                }
-                                innerContainerStyle={styles.alignItemsCenter}
-                                wrapperStyle={[styles.br3, StyleUtils.getItemBackgroundColorStyle(item.isActive, isFocused, false, theme.activeComponentBG, theme.hoverComponentBG)]}
-                                shouldRemoveHoverBackground={item.isActive}
-                                shouldShowBasicTitle={!item.isActive}
-                                titleStyle={[styles.flex1, !item.isActive && styles.textSupporting]}
-                                badgeText={'badgeText' in item ? item.badgeText : undefined}
-                                // The badge is a todo count, which is green everywhere else it is shown.
-                                isBadgeSuccess
-                                sentryLabel={SENTRY_LABELS[item.id]}
-                                onPress={() => selectItem(item)}
-                            />
-                        );
-                    })}
-                </Animated.View>
+                    {/* The card above the glass bar is made of the same material as the bar and the floating buttons. */}
+                    <FloatingButtonGlass
+                        tintColor={theme.componentBG}
+                        tintOpacity={variables.moreMenuCardGlassTintOpacity}
+                        style={styles.moreMenuCardGlass}
+                        isInteractive={false}
+                    />
+                    <NativeDrivenAnimated.View style={isFloatingButtonGlassAvailable && rowsFadeStyle}>
+                        {items.map((item, index) => {
+                            const indicatorColor = 'indicatorColor' in item ? item.indicatorColor : undefined;
+                            const text = translate(item.translationPath);
+                            const isFocused = focusedIndex === index;
+                            return (
+                                <FocusableMenuItem
+                                    key={item.id}
+                                    title={text}
+                                    accessibilityLabel={getTabAccessibilityLabel(text, !!indicatorColor, translate)}
+                                    // The highlight and the bold title only show the active entry to the eye.
+                                    accessibilityState={{selected: item.isActive}}
+                                    role={CONST.ROLE.BUTTON}
+                                    focused={isFocused}
+                                    onFocus={() => setFocusedIndex(index)}
+                                    // The icon is drawn by the row itself, with the dot the bar draws on its tab and the bar's selected color.
+                                    leftComponent={
+                                        <IconWithStatusIndicator
+                                            src={icons[item.iconName]}
+                                            fill={getTabIconFill(item.isActive, false, theme)}
+                                            size={variables.iconSizeNormal}
+                                        >
+                                            {!!indicatorColor && (
+                                                <StatusIndicator
+                                                    color={indicatorColor}
+                                                    borderColor={item.isActive ? theme.activeComponentBG : theme.componentBG}
+                                                    testID={`MoreMenuItemStatusIndicator-${item.id}`}
+                                                />
+                                            )}
+                                        </IconWithStatusIndicator>
+                                    }
+                                    innerContainerStyle={styles.alignItemsCenter}
+                                    wrapperStyle={[styles.br3, StyleUtils.getItemBackgroundColorStyle(item.isActive, isFocused, false, theme.activeComponentBG, theme.hoverComponentBG)]}
+                                    shouldRemoveHoverBackground={item.isActive}
+                                    // The default pressed background is darker than the active entry's, so a pressed row read as a second active one.
+                                    pressedStyle={styles.hoveredComponentBG}
+                                    shouldShowBasicTitle={!item.isActive}
+                                    titleStyle={[styles.flex1, !item.isActive && styles.textSupporting]}
+                                    badgeText={'badgeText' in item ? item.badgeText : undefined}
+                                    // The badge is a todo count, which is green everywhere else it is shown.
+                                    isBadgeSuccess
+                                    sentryLabel={SENTRY_LABELS[item.id]}
+                                    onPress={() => selectItem(item)}
+                                />
+                            );
+                        })}
+                    </NativeDrivenAnimated.View>
+                </NativeDrivenAnimated.View>
             </NativeDrivenAnimated.View>
         </View>
     );

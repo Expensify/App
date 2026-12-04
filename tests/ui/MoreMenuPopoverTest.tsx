@@ -19,7 +19,7 @@ import SCREENS from '@src/SCREENS';
 import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
-// The menu takes its opacity as an Animated.Value from 'react-native'.
+// The menu takes its visibility as an Animated.Value from 'react-native'.
 // eslint-disable-next-line no-restricted-imports
 import {Animated} from 'react-native';
 
@@ -79,7 +79,7 @@ function renderMenu(isVisible: boolean, focusedTabRouteName: string) {
         <MoreMenuPopover
             isVisible={isVisible}
             onClose={onClose}
-            opacity={new Animated.Value(1)}
+            visibility={new Animated.Value(1)}
             focusedTabRouteName={focusedTabRouteName}
         />,
     );

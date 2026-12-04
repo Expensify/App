@@ -14,7 +14,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
 import React from 'react';
-// The listeners fade the More menu out with Animated from 'react-native', which the test holds.
+// The listeners animate the More menu out with Animated from 'react-native', which the test holds.
 // eslint-disable-next-line no-restricted-imports
 import {Animated, View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -341,7 +341,7 @@ describe('FlatNavTabPressListeners', () => {
         // Then its card fades out at once on the native driver, from the close itself, and the menu stays mounted until the
         // fade ends
         expect(fadeEndCallbacks).toHaveLength(1);
-        expect(Animated.timing).toHaveBeenCalledWith(getMoreMenuProps()?.opacity, expect.objectContaining({toValue: 0, useNativeDriver: true}));
+        expect(Animated.timing).toHaveBeenCalledWith(getMoreMenuProps()?.visibility, expect.objectContaining({toValue: 0, useNativeDriver: true}));
         expect(getMoreMenuProps()?.isVisible).toBe(false);
 
         // When the fade has finished
@@ -375,15 +375,15 @@ describe('FlatNavTabPressListeners', () => {
         await renderListeners(SCREENS.HOME);
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
         act(() => getMoreMenuProps()?.onClose());
-        const closedMenuOpacity = getMoreMenuProps()?.opacity;
+        const closedMenuVisibility = getMoreMenuProps()?.visibility;
 
         // When the user opens the menu again just as the fade ends, so the end of the fade arrives after the reopening
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
         act(() => fadeEndCallbacks.at(0)?.({finished: true}));
 
         // Then the menu stays mounted and shown, because the end of the fade unmounts only a menu that is still closing, and
-        // it is fully opaque on a value of its own, which the end of the old fade does not touch
-        expect(getMoreMenuProps()?.opacity).not.toBe(closedMenuOpacity);
+        // it runs on a value of its own, which the end of the old fade does not touch
+        expect(getMoreMenuProps()?.visibility).not.toBe(closedMenuVisibility);
         expect(screen.getByTestId('MoreMenu')).toBeTruthy();
         expect(getMoreMenuProps()?.isVisible).toBe(true);
     });

@@ -273,6 +273,9 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Background of the hovered item in place of the default hover background */
         hoveredStyle?: StyleProp<ViewStyle>;
 
+        /** Background of the pressed item in place of the default pressed background. The icon and title keep their pressed colors */
+        pressedStyle?: StyleProp<ViewStyle>;
+
         /** Added to the title's style while the item is hovered. Applies to plain text titles, not HTML ones. */
         hoveredTitleStyle?: StyleProp<TextStyle>;
 
@@ -472,6 +475,7 @@ function MenuItem({
     shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
     hoveredStyle,
+    pressedStyle,
     hoveredTitleStyle,
     shouldUseDefaultCursorWhenDisabled = false,
     shouldShowLoadingSpinnerIcon = false,
@@ -777,10 +781,18 @@ function MenuItem({
                                         isCompact && styles.optionRowCompact,
                                         isCompactPopoverItem && (description ? styles.compactPopoverMenuItemBase : styles.compactPopoverMenuItem),
                                         !shouldRemoveBackground &&
-                                            StyleUtils.getButtonBackgroundColorStyle(
-                                                getButtonState({isActive: focused || isHovered, isPressed: pressed, isComplete: success, isDisabled: disabled, isInteractive: interactive}),
-                                                true,
-                                            ),
+                                            (pressed && pressedStyle
+                                                ? pressedStyle
+                                                : StyleUtils.getButtonBackgroundColorStyle(
+                                                      getButtonState({
+                                                          isActive: focused || isHovered,
+                                                          isPressed: pressed,
+                                                          isComplete: success,
+                                                          isDisabled: disabled,
+                                                          isInteractive: interactive,
+                                                      }),
+                                                      true,
+                                                  )),
                                         ...(Array.isArray(wrapperStyle) ? wrapperStyle : [wrapperStyle]),
                                         shouldGreyOutWhenDisabled && disabled && styles.buttonOpacityDisabled,
                                         isHovered &&
