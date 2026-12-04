@@ -51,8 +51,6 @@ function usePolicyForTransaction({
 
     const {policyForMovingExpenses} = usePolicyForMovingExpenses(undefined, undefined, undefined, undefined, shouldUseSelfDMPolicy && !isPerDiemRequest);
 
-    const customUnitPolicy = useOnyxState((state) => (shouldUseSelfDMPolicy && isPerDiemRequest ? getPolicyByCustomUnitID(transaction, state[ONYXKEYS.COLLECTION.POLICY]) : undefined));
-
     // The route report can lag behind the workspace the user actually picked. The in-place "To" picker on the
     // confirmation page rewrites the transaction participants but leaves the route on the report the flow started
     // from - the self-DM, whose policyID is the '_FAKE_' placeholder. Resolving the picked workspace here means
@@ -66,8 +64,13 @@ function usePolicyForTransaction({
     const [policyDraftFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${resolvedPolicyID}`);
     const policyDraft = policyDraftProp ?? policyDraftFromOnyx;
 
+    const shouldFindCustomUnitPolicy = !!isPerDiemRequest && (shouldUseSelfDMPolicy || (!reportPolicy && !policyDraft));
+    const customUnitPolicy = useOnyxState((state) => (shouldFindCustomUnitPolicy ? getPolicyByCustomUnitID(transaction, state[ONYXKEYS.COLLECTION.POLICY]) : undefined));
+
     const policyForSelfDMExpense = isPerDiemRequest ? customUnitPolicy : policyForMovingExpenses;
-    const policy = shouldUseSelfDMPolicy ? policyForSelfDMExpense : (reportPolicy ?? policyDraft);
+    // A per diem draft started from global create has no workspace on its route report, but its custom unit belongs to one.
+    const fallbackPolicy = isPerDiemRequest ? customUnitPolicy : undefined;
+    const policy = shouldUseSelfDMPolicy ? policyForSelfDMExpense : (reportPolicy ?? policyDraft ?? fallbackPolicy);
 
     return {policy};
 }
