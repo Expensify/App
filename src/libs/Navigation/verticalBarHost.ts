@@ -199,4 +199,3 @@ function addVerticalBarBackButton(screenNavigation: ScreenNavigation, onPress: (
 }
 
 export {setVerticalBarActionItems, addVerticalBarBackButton};
-export type {VerticalBarBackButtonAppearance};

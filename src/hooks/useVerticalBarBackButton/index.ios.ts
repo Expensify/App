@@ -59,17 +59,17 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
     // without the button being handed over again each time.
     const pressBackButton = useEffectEvent(goBack);
     const accessibilityLabel = translate('common.back');
-    const arrowImageName = getArrowImageName(theme);
     const systemColorScheme = useColorScheme() === CONST.COLOR_SCHEME.DARK ? CONST.COLOR_SCHEME.DARK : CONST.COLOR_SCHEME.LIGHT;
-    const tintColor = GLASS_TINT[theme.colorScheme][systemColorScheme];
 
     // Not useLayoutEffect: a covered screen is frozen and loses its layout effects, so the button would blink on return.
     useEffect(() => {
         if (!isInVerticalBar || !screenNavigation) {
             return;
         }
+        const arrowImageName = getArrowImageName(theme);
+        const tintColor = GLASS_TINT[theme.colorScheme][systemColorScheme];
         return addVerticalBarBackButton(screenNavigation, () => pressBackButton(), {accessibilityLabel, arrowImageName, tintColor});
-    }, [isInVerticalBar, screenNavigation, accessibilityLabel, arrowImageName, tintColor]);
+    }, [isInVerticalBar, screenNavigation, accessibilityLabel, theme, systemColorScheme]);
 
     return isInVerticalBar;
 };
