@@ -29,16 +29,12 @@ function hasCustomCategories(policyCategories: OnyxEntry<PolicyCategories>): boo
  * Workspaces are created with every default category enabled, so a disabled category means someone turned it off.
  */
 function hasSetUpCategories(policyCategories: OnyxEntry<PolicyCategories>): boolean {
-    if (!policyCategories) {
-        return false;
-    }
-
     if (hasCustomCategories(policyCategories)) {
         return true;
     }
 
     // Deleting a category optimistically disables it, so a category pending deletion must not count as one the user disabled.
-    return Object.values(policyCategories).some((category) => category && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && category.enabled === false);
+    return Object.values(policyCategories ?? {}).some((category) => category && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && category.enabled === false);
 }
 
 /**
