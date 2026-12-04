@@ -1,6 +1,7 @@
-import {getSavedHomeReviewFlaggedTransactionIDs, saveHomeReviewFlaggedTransactionIDs} from '@libs/HomeReviewFlaggedSessionStorage';
+import {getJSONFromSessionStorage, saveJSONToSessionStorage} from '@libs/JSONSessionStorage';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -130,7 +131,7 @@ function setActiveTransactionIDs(ids: string[], {source, snapshotHash, descripto
     lastSetSource = nextSource;
     lastSetSnapshotHash = nextSnapshotHash;
     lastSetDescriptors = nextDescriptors;
-    saveHomeReviewFlaggedTransactionIDs(nextSource === CAROUSEL_SOURCE.homeReviewFlagged ? ids : null);
+    saveJSONToSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, nextSource === CAROUSEL_SOURCE.homeReviewFlagged ? ids : null);
     if (isUnchanged) {
         return Promise.resolve();
     }
@@ -186,7 +187,7 @@ function clearActiveTransactionIDs() {
     lastSetSource = null;
     lastSetSnapshotHash = null;
     lastSetDescriptors = null;
-    saveHomeReviewFlaggedTransactionIDs(null);
+    saveJSONToSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, null);
     return Promise.all([
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, null),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH, null),
@@ -202,8 +203,12 @@ function clearActiveTransactionIDs() {
  * The Home "Review X expenses" carousel is the exception. Its tab keeps a copy in session storage until the user is
  * back on Home, so a page refresh in the middle of the review keeps the arrows working.
  */
+function isTransactionIDList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every((transactionID) => typeof transactionID === 'string');
+}
+
 function resetActiveTransactionIDsAfterReload() {
-    const savedHomeReviewFlaggedTransactionIDs = getSavedHomeReviewFlaggedTransactionIDs();
+    const savedHomeReviewFlaggedTransactionIDs = getJSONFromSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, isTransactionIDList);
     clearActiveTransactionIDs();
     if (!savedHomeReviewFlaggedTransactionIDs) {
         return;
