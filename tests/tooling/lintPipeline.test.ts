@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'bun:test';
+import {describe, expect, it, setDefaultTimeout} from 'bun:test';
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,6 +29,9 @@ import {filterReactCompilerMessages, shouldPersistCompilerCache} from '../../scr
 import Seatbelt, {SEATBELT_TSV_RELATIVE, parseSeatbeltTSV, resolveSeatbeltOptions} from '../../scripts/lint/processors/Seatbelt';
 import {NO_DEPRECATED_RULE_ID, stratifyMessages, stratifyNoDeprecated} from '../../scripts/lint/processors/StratifyNoDeprecated';
 import {LINT_SEVERITY} from '../../scripts/lint/types';
+
+// The first import of oxlint.config.mts loads the full eslint config. On a busy CI machine that import can take longer than Bun's 5 second default.
+setDefaultTimeout(30000);
 
 function makeMessage(overrides: Partial<LintMessage> = {}): LintMessage {
     return {
@@ -318,7 +321,7 @@ describe('normalizeOxlintDiagnostics', () => {
         const expected: Array<[string, string]> = [
             ['typescript(no-unsafe-type-assertion)', '@typescript-eslint/no-unsafe-type-assertion'],
             ['import(no-cycle)', 'import/no-cycle'],
-            ['rc(set-state-in-effect)', 'react-hooks/set-state-in-effect'],
+            ['react(set-state-in-effect)', 'react-hooks/set-state-in-effect'],
             ['core(no-restricted-syntax)', 'no-restricted-syntax'],
             ['rulesdir(no-onyx-connect)', 'rulesdir/no-onyx-connect'],
             ['unicorn(prefer-at)', 'unicorn/prefer-at'],

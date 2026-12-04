@@ -5,14 +5,9 @@ import DropdownButton from '@components/Search/FilterDropdowns/DropdownButton';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
 import useFilterWorkspaceValue from '@components/Search/hooks/useFilterWorkspaceValue';
 
-import {advancedSearchPoliciesSelector, useAdvancedSearchFiltersWorkspaces} from '@hooks/useAdvancedSearchFilters';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
-
-import filterPolicies from '@libs/filterPolicies';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
 
 import React, {useState} from 'react';
@@ -75,8 +70,6 @@ function InsightsWorkspaceControl({value, onChange, isPolicyAvailable}: Insights
     const {translate} = useLocalize();
     const workspaceNames = useFilterWorkspaceValue(value);
     const label = translate('workspace.common.workspace');
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: advancedSearchPoliciesSelector});
-    const {workspaces} = useAdvancedSearchFiltersWorkspaces(filterPolicies(policies, isPolicyAvailable));
 
     const workspacePopover = ({closeOverlay}: PopoverComponentProps) => (
         <InsightsWorkspacePopup
@@ -87,10 +80,6 @@ function InsightsWorkspaceControl({value, onChange, isPolicyAvailable}: Insights
             isPolicyAvailable={isPolicyAvailable}
         />
     );
-
-    if (!workspaces.some((section) => section.data.length > 1)) {
-        return null;
-    }
 
     return (
         <DropdownButton

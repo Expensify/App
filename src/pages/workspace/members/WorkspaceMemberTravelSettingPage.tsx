@@ -9,6 +9,7 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import usePermissions from '@hooks/usePermissions';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setPolicyTravelMemberAccess} from '@libs/actions/Policy/Travel';
@@ -27,19 +28,15 @@ import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPol
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {PersonalDetailsList} from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
+import {loginSelector} from '@src/selectors/PersonalDetails';
 
 import React from 'react';
 import {View} from 'react-native';
 
 type WorkspaceMemberTravelSettingPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> &
-    PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_TRAVEL_ACCESS> & {
-        personalDetails: OnyxEntry<PersonalDetailsList>;
-    };
+    PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_TRAVEL_ACCESS>;
 
-function WorkspaceMemberTravelSettingPage({policy, personalDetails, route}: WorkspaceMemberTravelSettingPageProps) {
+function WorkspaceMemberTravelSettingPage({policy, route}: WorkspaceMemberTravelSettingPageProps) {
     const policyID = route.params.policyID;
     const accountID = Number(route.params.accountID);
     const styles = useThemeStyles();
@@ -47,7 +44,8 @@ function WorkspaceMemberTravelSettingPage({policy, personalDetails, route}: Work
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
 
-    const memberLogin = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
+    const [memberLoginFromDetails] = usePersonalDetail(accountID, loginSelector);
+    const memberLogin = memberLoginFromDetails ?? getMemberLoginByAccountID(policy, accountID);
     const member = {email: memberLogin, accountID};
     const canChangeTravelSetting = canChangeMemberTravelAccess(policy, currentUserLogin, memberLogin, isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS));
     const canUseTravel = canMemberUseTravel(policy, memberLogin);

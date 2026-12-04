@@ -32,7 +32,6 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getMovedReportID} from '@libs/ModifiedExpenseMessage';
 import {moveFullContextMenuFocusWithArrowKey} from '@libs/moveContextMenuFocusWithArrowKey';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
-import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {
     getLinkedTransactionID,
     getOneTransactionThreadReportAction,
@@ -47,8 +46,10 @@ import {getReportName} from '@libs/ReportNameUtils';
 import {
     chatIncludesChronosWithID,
     getHarvestOriginalReportID,
+    getReportNameValuePairsCollection,
     getSourceIDFromReportAction,
     isArchivedNonExpenseReport,
+    isArchivedReport,
     isHarvestCreatedExpenseReport,
     isUnread,
     isInvoiceReport as ReportUtilsIsInvoiceReport,
@@ -69,7 +70,7 @@ import type {ComponentRef, RefObject} from 'react';
 import type {GestureResponderEvent, Text as RNText, View as ViewType} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusWithStoredFlagSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {deepEqual} from 'fast-equals';
 import React, {memo, useMemo, useRef, useState} from 'react';
@@ -249,12 +250,15 @@ function BaseReportActionContextMenu({
     const iouReportID = (moneyRequestAction ?? reportAction)?.reportID;
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`);
     const [moneyRequestReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`);
+    const [moneyRequestReportNVP] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(iouReportID)}`);
+    const isMoneyRequestReportArchived = isArchivedReport(moneyRequestReportNVP);
+    const moneyRequestReportNameValuePairs = getReportNameValuePairsCollection(iouReportID, moneyRequestReportNVP);
     const [moneyRequestPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${moneyRequestReport?.policyID}`);
     const [moneyRequestChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
     const {transactions} = useTransactionsAndViolationsForReport(childReport?.reportID);
     const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -301,6 +305,8 @@ function BaseReportActionContextMenu({
                 originalReportActions,
                 moneyRequestReportActions,
                 isArchivedRoom,
+                isMoneyRequestReportArchived,
+                moneyRequestReportNameValuePairs,
                 menuTarget: anchor,
                 isChronosReport,
                 reportID,
@@ -316,7 +322,6 @@ function BaseReportActionContextMenu({
                 moneyRequestReport,
                 moneyRequestAction,
                 moneyRequestPolicy,
-                moneyRequestReportOwnerLogin: getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
                 areHoldRequirementsMet,
                 isDebugModeEnabled,
                 iouTransaction,
@@ -458,6 +463,7 @@ function BaseReportActionContextMenu({
                                 introSelected,
                                 isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
                                 hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                                storedHasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
                                 isDelegateAccessRestricted,
                                 showDelegateNoAccessModal,
                                 currentUserAccountID: currentUserPersonalDetails?.accountID,

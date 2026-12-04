@@ -80,8 +80,9 @@ jest.mock('@pages/workspace/accounting/certinia/utils', () => ({
 jest.mock('@pages/workspace/accounting/utils', () => ({
     getAccountingIntegrationData: () => undefined,
     getAccountingIntegrationDisplayName: () => '',
+    getAvailableAccountingIntegrations: () => jest.requireActual<{default: typeof CONST}>('@src/CONST').default.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES,
     getSynchronizationErrorMessage: () => mockSynchronizationError,
-    isIntuitEnterpriseSuiteConnection: () => false,
+    isIntuitEnterpriseSuiteConnectionOrSync: () => false,
 }));
 
 const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE), id: 'policy-1'};
@@ -147,6 +148,22 @@ const digitsPolicy: Policy = {
         },
     } as Policy['connections'],
 };
+
+function createOdooPolicy(subsidiaries: Array<{id: string; name: string; currency: string}>): Policy {
+    return {
+        ...policy,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The hook only reads the company list and the selected company, so the rest of the connection config is left out.
+        connections: {
+            [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
+                config: {subsidiaryID: 'company-1'},
+                data: {subsidiaries},
+            },
+        } as Policy['connections'],
+    };
+}
+
+const ODOO_COMPANY_ONE = {id: 'company-1', name: 'Company One', currency: 'USD'};
+const ODOO_COMPANY_TWO = {id: 'company-2', name: 'Company Two', currency: 'EUR'};
 
 function createNetSuitePolicy(netSuiteConnection: Record<string, unknown>): Policy {
     return {
@@ -310,6 +327,43 @@ describe('useConnectedAccountingIntegration', () => {
         });
     });
 
+    describe('Credentials menu item on a working NetSuite connection', () => {
+        beforeEach(() => {
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
+        });
+
+        it('should offer Update credentials for an OAuth connection', () => {
+            // Given a NetSuite OAuth connection whose last sync succeeded
+
+            // When the overflow menu is built
+            const text = getCredentialsItemText(netSuiteOAuthPolicy);
+
+            // Then the item says Update credentials, so the admin can move the connection back to TBA during the OAuth rollout
+            expect(text).toBe('workspace.accounting.updateCredentials');
+        });
+
+        it('should offer Update credentials for an OAuth connection whose last sync failed without an auth error', () => {
+            // Given a NetSuite OAuth connection whose last sync failed for a reason other than authentication
+            mockSynchronizationError = 'Sync failed';
+
+            // When the overflow menu is built
+            const text = getCredentialsItemText(netSuiteOAuthPolicy);
+
+            // Then the item still says Update credentials, because only an auth error changes it to Reconnect
+            expect(text).toBe('workspace.accounting.updateCredentials');
+        });
+
+        it('should not offer a credentials item for a Token-Based Authentication connection', () => {
+            // Given a working NetSuite Token-Based Authentication connection
+
+            // When the overflow menu is built
+            const text = getCredentialsItemText(netSuiteTBAPolicy);
+
+            // Then no credentials item is shown, because a TBA submit on a working connection resets its settings
+            expect(text).toBeUndefined();
+        });
+    });
+
     describe('Configuration rows for Digits', () => {
         it('should show the Import, Export and Advanced rows', () => {
             // Given a workspace connected to Digits, which now has all three configuration pages
@@ -359,6 +413,49 @@ describe('useConnectedAccountingIntegration', () => {
 
             // Then the Entity row is hidden like other connectors' rows, since the admin has to sign in to Digits again first
             expect(descriptions).not.toContain('workspace.digits.entity');
+        });
+    });
+
+    describe('Odoo connection', () => {
+        beforeEach(() => {
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.ODOO;
+        });
+
+        it('should show the Import row but not the Export and Advanced rows', () => {
+            // Given a workspace connected to Odoo, whose Export and Advanced pages come in later releases
+
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(policy);
+
+            // Then only Import shows, so admins never open a page that doesn't exist yet
+            expect(titles).toContain('workspace.accounting.import');
+            expect(titles).not.toContain('workspace.accounting.export');
+            expect(titles).not.toContain('workspace.accounting.advanced');
+        });
+
+        it('should let the admin open the company picker when Odoo has more than one company', () => {
+            // Given a workspace connected to an Odoo database with two companies
+            const odooPolicy = createOdooPolicy([ODOO_COMPANY_ONE, ODOO_COMPANY_TWO]);
+
+            // When the connected integration's settings rows are built
+            const companyRow = getSettingsMenuItem(odooPolicy, 'workspace.odoo.company');
+
+            // Then the row names the selected company and opens the picker, because the admin may need to switch companies
+            expect(companyRow?.title).toBe(ODOO_COMPANY_ONE.name);
+            expect(companyRow?.onPress).toBeDefined();
+        });
+
+        it('should only name the company when Odoo has exactly one', () => {
+            // Given a workspace connected to an Odoo database with a single company, which the sync picks for the admin
+            const odooPolicy = createOdooPolicy([ODOO_COMPANY_ONE]);
+
+            // When the connected integration's settings rows are built
+            const companyRow = getSettingsMenuItem(odooPolicy, 'workspace.odoo.company');
+
+            // Then the row shows the company without a picker, since there is nothing else to choose
+            expect(companyRow?.title).toBe(ODOO_COMPANY_ONE.name);
+            expect(companyRow?.onPress).toBeUndefined();
+            expect(companyRow?.shouldShowRightIcon).toBe(false);
         });
     });
 });

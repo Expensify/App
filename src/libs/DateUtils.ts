@@ -122,9 +122,15 @@ function getWeekEndsOn(): WeekDay {
 // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
 function getLocalDateFromDatetime(locale: Locale | undefined, currentSelectedTimezone: string | SelectedTimezone, datetime?: string): Date {
     if (!datetime) {
-        const res = toZonedTime(new Date(), currentSelectedTimezone);
-        if (Number.isNaN(res.getTime())) {
-            Log.warn('DateUtils.getLocalDateFromDatetime: toZonedTime returned an invalid date. Returning current date.', {
+        let res: Date | undefined;
+        try {
+            res = toZonedTime(new Date(), currentSelectedTimezone);
+        } catch {
+            // Another user's timezone can be any text. date-fns-tz returns an invalid date for most names it doesn't
+            // know, but throws for some, such as `constructor`, so both get the current date below.
+        }
+        if (!res || Number.isNaN(res.getTime())) {
+            Log.warn('DateUtils.getLocalDateFromDatetime: toZonedTime returned an invalid date or threw. Returning current date.', {
                 locale,
                 datetime,
                 currentSelectedTimezone,
@@ -152,7 +158,7 @@ function getLocalDateFromDatetime(locale: Locale | undefined, currentSelectedTim
  * @param timeZone - The time zone to consider.
  * @returns True if the date is today; otherwise, false.
  */
-function isToday(date: Date, timeZone: SelectedTimezone): boolean {
+function isToday(date: Date, timeZone: string): boolean {
     const currentDate = new Date();
     const currentDateInTimeZone = toZonedTime(currentDate, timeZone);
     return isSameDay(date, currentDateInTimeZone);
@@ -165,7 +171,7 @@ function isToday(date: Date, timeZone: SelectedTimezone): boolean {
  * @param timeZone - The time zone to consider.
  * @returns True if the date is tomorrow; otherwise, false.
  */
-function isTomorrow(date: Date, timeZone: SelectedTimezone): boolean {
+function isTomorrow(date: Date, timeZone: string): boolean {
     const currentDate = new Date();
     const tomorrow = addDays(currentDate, 1); // Get the date for tomorrow in the current time zone
     const tomorrowInTimeZone = toZonedTime(tomorrow, timeZone);
@@ -179,7 +185,7 @@ function isTomorrow(date: Date, timeZone: SelectedTimezone): boolean {
  * @param timeZone - The time zone to consider.
  * @returns True if the date is yesterday; otherwise, false.
  */
-function isYesterday(date: Date, timeZone: SelectedTimezone): boolean {
+function isYesterday(date: Date, timeZone: string): boolean {
     const currentDate = new Date();
     const yesterday = subDays(currentDate, 1); // Get the date for yesterday in the current time zone
     const yesterdayInTimeZone = toZonedTime(yesterday, timeZone);
@@ -189,18 +195,37 @@ function isYesterday(date: Date, timeZone: SelectedTimezone): boolean {
 /**
  * We have to fall back to older timezone names for native platforms that do not ship with newer timezone names to avoid a crash.
  * Memoize to prevent unnecessary calculation as timezone support will not change on runtime on a platform.
+ *
+ * @returns the timezone, its older name, or undefined when the platform knows neither
  */
 // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
-const fallbackToSupportedTimezone = memoize((timezoneInput: SelectedTimezone): SelectedTimezone | string => {
+const fallbackToSupportedTimezone = memoize((timezoneInput: SelectedTimezone): SelectedTimezone | string | undefined => {
     try {
         const date = new Date();
         const testDate = toZonedTime(date, timezoneInput);
         format(testDate, CONST.DATE.FNS_FORMAT_STRING);
         return timezoneInput;
     } catch (error) {
-        return timezoneNewToBackwardMap[timezoneInput];
+        // Other users' timezones can be any text, such as `constructor`, which would otherwise find a built-in object member
+        return Object.hasOwn(timezoneNewToBackwardMap, timezoneInput) ? timezoneNewToBackwardMap[timezoneInput] : undefined;
     }
 });
+
+/**
+ * Returns a timezone the platform supports, or undefined when none is given or the platform doesn't know it under any name
+ */
+function getSupportedTimezone(timeZone: SelectedTimezone | undefined): string | undefined {
+    return timeZone ? fallbackToSupportedTimezone(timeZone) : undefined;
+}
+
+/**
+ * Returns the current date in the given timezone, or the device's current date when none is given or the platform doesn't know it.
+ * Other users' timezones can be any text, so this never throws.
+ */
+function getCurrentDateInTimezone(timeZone: SelectedTimezone | undefined): Date {
+    const supportedTimezone = getSupportedTimezone(timeZone);
+    return supportedTimezone ? toZonedTime(new Date(), supportedTimezone) : new Date();
+}
 
 /**
  * Formats an ISO-formatted datetime string to local date and time string
@@ -211,7 +236,9 @@ const fallbackToSupportedTimezone = memoize((timezoneInput: SelectedTimezone): S
  * Jan 20, 2019 at 5:30 PM    anything over 1 year ago
  */
 function datetimeToCalendarTime(locale: Locale | undefined, datetime: string, currentSelectedTimezone: SelectedTimezone, includeTimeZone = false, isLowercase = false): string {
-    const date = getLocalDateFromDatetime(locale, fallbackToSupportedTimezone(currentSelectedTimezone), datetime);
+    // A timezone the platform doesn't know under any name has no offset to apply, so the time is shown in UTC
+    const supportedTimezone = getSupportedTimezone(currentSelectedTimezone) ?? 'UTC';
+    const date = getLocalDateFromDatetime(locale, supportedTimezone, datetime);
     const dateFnsLocale = IntlStore.getDateFnsLocale(locale);
     const tz = includeTimeZone ? ' [UTC]Z' : '';
     let todayAt = translateLocalize(locale, 'common.todayAt');
@@ -229,13 +256,13 @@ function datetimeToCalendarTime(locale: Locale | undefined, datetime: string, cu
         yesterdayAt = yesterdayAt.toLowerCase();
     }
 
-    if (isToday(date, currentSelectedTimezone)) {
+    if (isToday(date, supportedTimezone)) {
         return `${todayAt} ${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}${tz}`;
     }
-    if (isTomorrow(date, currentSelectedTimezone)) {
+    if (isTomorrow(date, supportedTimezone)) {
         return `${tomorrowAt} ${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}${tz}`;
     }
-    if (isYesterday(date, currentSelectedTimezone)) {
+    if (isYesterday(date, supportedTimezone)) {
         return `${yesterdayAt} ${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}${tz}`;
     }
     if (date >= startOfCurrentWeek && date <= endOfCurrentWeek) {
@@ -278,13 +305,25 @@ function datetimeToRelative(locale: Locale | undefined, datetime: string, curren
  * @returns
  */
 function getZoneAbbreviation(datetime: string | Date, selectedTimezone: SelectedTimezone, dateFnsLocale: DateFnsLocale | undefined): string {
-    // The zone name comes from `Intl`, so passing the language gives its own name for the zone, such as the German
-    // abbreviation for Central European Summer Time, instead of always the English one.
-    const abbreviation = formatInTimeZone(datetime, selectedTimezone, 'zzz', {locale: dateFnsLocale});
-    if (abbreviation === 'GMT') {
-        return formatInTimeZone(datetime, selectedTimezone, 'O', {locale: dateFnsLocale});
+    // A timezone the platform doesn't know has no abbreviation, and showing the device's own would mislabel another user's time
+    const supportedTimezone = fallbackToSupportedTimezone(selectedTimezone);
+    if (!supportedTimezone) {
+        return '';
     }
-    return abbreviation;
+    try {
+        // The zone name comes from `Intl`, so passing the language gives its own name for the zone, such as the German
+        // abbreviation for Central European Summer Time, instead of always the English one.
+        const abbreviation = formatInTimeZone(datetime, supportedTimezone, 'zzz', {locale: dateFnsLocale});
+        if (abbreviation === 'GMT') {
+            return formatInTimeZone(datetime, supportedTimezone, 'O', {locale: dateFnsLocale});
+        }
+        return abbreviation;
+    } catch {
+        // The timezone can come from another user's personal details, which the server stores as any text, and an
+        // invalid date or timezone makes formatting throw. There is no abbreviation to show then, and throwing here
+        // would crash the page rendering it.
+        return '';
+    }
 }
 
 /**
@@ -644,9 +683,25 @@ function getStatusUntilDate(
         return '';
     }
 
-    const date = fromZonedTime(inputDate, inputDateTimeZone);
-    const input = toZonedTime(date, currentSelectedTimezone);
-    const now = toZonedTime(new Date(), currentSelectedTimezone);
+    // Some native platforms only know older timezone names. Another user's timezone can also be text that is not a
+    // timezone this platform knows under any name, and there is no reliable time to show then. An empty timezone is
+    // excluded too, because date-fns-tz reads it as the device's timezone when parsing but as UTC when converting.
+    const supportedInputTimezone = fallbackToSupportedTimezone(inputDateTimeZone);
+    const supportedCurrentTimezone = fallbackToSupportedTimezone(currentSelectedTimezone);
+    if (!supportedInputTimezone || !supportedCurrentTimezone) {
+        return '';
+    }
+
+    const date = fromZonedTime(inputDate, supportedInputTimezone);
+    const input = toZonedTime(date, supportedCurrentTimezone);
+    const now = toZonedTime(new Date(), supportedCurrentTimezone);
+
+    // The server stores any clear-after text that PHP can parse, such as `tomorrow`, which is not a date here, and
+    // formatting an invalid date throws. There is no date to show then, and throwing would crash the chat list.
+    if (!isValid(input) || !isValid(now)) {
+        return '';
+    }
+
     const endOfToday = endOfDay(now);
 
     // If the date is adjusted to the following day
@@ -1409,7 +1464,7 @@ function formatDBTimeWithoutMilliseconds(timestamp: number): string {
 const normalizeDateToStartOfDay = (fromDate: string, timeZone: SelectedTimezone | undefined): string => {
     const localDate = parse(fromDate, CONST.DATE.FNS_FORMAT_STRING, new Date());
     const midnightLocal = startOfDay(localDate);
-    return formatDBTimeWithoutMilliseconds(fromZonedTime(midnightLocal, timeZone ?? 'UTC').valueOf());
+    return formatDBTimeWithoutMilliseconds(fromZonedTime(midnightLocal, getSupportedTimezone(timeZone) ?? 'UTC').valueOf());
 };
 
 /**
@@ -1418,7 +1473,7 @@ const normalizeDateToStartOfDay = (fromDate: string, timeZone: SelectedTimezone 
 const normalizeDateToEndOfDay = (thruDate: string, timeZone: SelectedTimezone | undefined): string => {
     const localDate = parse(thruDate, CONST.DATE.FNS_FORMAT_STRING, new Date());
     const endOfDayLocal = endOfDay(localDate);
-    return formatDBTimeWithoutMilliseconds(fromZonedTime(endOfDayLocal, timeZone ?? 'UTC').valueOf());
+    return formatDBTimeWithoutMilliseconds(fromZonedTime(endOfDayLocal, getSupportedTimezone(timeZone) ?? 'UTC').valueOf());
 };
 
 /**
@@ -1608,6 +1663,7 @@ const DateUtils = {
     datetimeToCalendarTime,
     startCurrentDateUpdater,
     getLocalDateFromDatetime,
+    getCurrentDateInTimezone,
     getCurrentTimezone,
     canUpdateTimezone,
     setTimezoneUpdated,
