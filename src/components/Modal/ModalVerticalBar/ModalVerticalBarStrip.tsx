@@ -16,7 +16,7 @@ import React from 'react';
 import {ScreenStack, ScreenStackHeaderLeftView, ScreenStackItem} from 'react-native-screens';
 
 type ModalVerticalBarStripProps = {
-    /** What a press on the back button does */
+    /** Goes back in the header shown on top; does nothing while the modal closes */
     onBackButtonPress: () => void;
 };
 
@@ -25,13 +25,13 @@ function ModalVerticalBarStrip({onBackButtonPress}: ModalVerticalBarStripProps) 
     const verticalBarEdge = useVerticalBarEdge();
     const insets = useSafeAreaInsets();
 
-    // The bar is a bit wider than the side inset, so UIKit sizes the button as on a screen.
     const isOnLeftEdge = verticalBarEdge === VERTICAL_BAR_EDGE.LEADING;
     const sideInset = isOnLeftEdge ? insets.left : insets.right;
-    // Headers take their button back in an effect, after this render.
+    // Without a vertical bar the modal stops offering its bar, but headers only show their own button again in an effect.
     if (verticalBarEdge === VERTICAL_BAR_EDGE.UNSPECIFIED || sideInset <= 0) {
         return null;
     }
+    // The bar is a bit wider than the side inset, so UIKit sizes the button as on a screen.
     const width = Math.max(sideInset, variables.iosVerticalBarNavigationBarMinWidth);
     const verticalBarStyle = isOnLeftEdge ? {left: 0, width} : {right: 0, width};
     // Negative hit slop keeps the part over the content from taking its touches.
