@@ -16,11 +16,11 @@ function getPaidWisePaymentAmounts(reportAction: OnyxInputOrEntry<ReportAction>)
     if (originalMessage?.type !== CONST.IOU.REPORT_ACTION_TYPE.PAY) {
         return undefined;
     }
-    const {fee, rate, debitedAmount, creditedAmount, currency, creditedCurrency, tax} = originalMessage;
+    const {fee, rate, debitedAmount, creditedAmount, currency, creditedCurrency, tax, isFloatingRate} = originalMessage;
     if (fee === undefined || rate === undefined || debitedAmount === undefined || creditedAmount === undefined || !currency || !creditedCurrency) {
         return undefined;
     }
-    return {fee, rate, debitedAmount, creditedAmount, currency, paymentCurrency: creditedCurrency, tax};
+    return {fee, rate, debitedAmount, creditedAmount, currency, paymentCurrency: creditedCurrency, tax, isFloatingRate};
 }
 
 /** The report's latest Wise payment action, so a report paid again after a cancel shows the payment that stands */

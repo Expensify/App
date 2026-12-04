@@ -2081,6 +2081,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentServicesProvidedByWise: 'Betaaldiensten geleverd door Wise',
             companyPaid: 'Door bedrijf betaald',
             vet: 'VET (effectieve koers)',
+            floatingRateNote: ({currency}: {currency: string}) => `De wisselkoers voor ${currency} is niet gegarandeerd, dus het bedrag dat de medewerker ontvangt is een schatting.`,
             amountAboveRecipientMaximum: ({limit}: {limit: string}) => `Het maximale bedrag dat je naar deze ontvanger kunt sturen is ${limit}.`,
             amountAboveReportLimit: ({limit}: {limit: string}) => `De terugbetalingslimiet voor één rapport is ${limit}. Splits het rapport in kleinere rapporten om het te kunnen betalen.`,
         },

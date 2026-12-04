@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import Text from '@components/Text';
 import getWisePaymentSummaryRows, {getAmountsWithoutQuote, WISE_PAYMENT_SUMMARY_ROW_COUNT} from '@components/WisePaymentSummary/utils/getWisePaymentSummaryRows';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -55,6 +56,7 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
         quoteErrors = refusalMessage ? {wiseQuoteError: refusalMessage} : (report.errorFields?.wiseQuote ?? undefined);
     }
     const amounts = isQuoteRequired ? report.wiseQuote : getAmountsWithoutQuote({report, isPayingUnheldOnly});
+    const floatingRateCurrency = isQuoteRequired && !quoteErrors && report.wiseQuote?.isFloatingRate ? report.wiseQuote.paymentCurrency : undefined;
 
     if (amounts || quoteErrors) {
         return (
@@ -63,7 +65,9 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
                 report={report}
                 rows={amounts && !quoteErrors ? getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, translate, convertToDisplayString}) : []}
                 errors={quoteErrors}
-            />
+            >
+                {!!floatingRateCurrency && <Text style={styles.textLabelSupporting}>{translate('iou.wisePaymentSummary.floatingRateNote', {currency: floatingRateCurrency})}</Text>}
+            </WisePaymentSummary>
         );
     }
 

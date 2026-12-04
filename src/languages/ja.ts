@@ -2061,6 +2061,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentServicesProvidedByWise: 'Wise によって提供される決済サービス',
             companyPaid: '会社負担',
             vet: 'VET（実効為替レート）',
+            floatingRateNote: ({currency}: {currency: string}) => `${currency}の為替レートは保証されていないため、従業員が受け取る金額は概算となります。`,
             amountAboveRecipientMaximum: ({limit}: {limit: string}) => `この宛先に送金できる上限金額は ${limit} です。`,
             amountAboveReportLimit: ({limit}: {limit: string}) => `1 つのレポートあたりの精算上限は ${limit} です。支払うには、レポートを分割して複数のレポートにしてください。`,
         },

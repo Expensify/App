@@ -119,6 +119,9 @@ type OriginalMessageIOU = {
     /** Wise payment: tax Wise charges on the transfer in some corridors, in cents of `currency` */
     tax?: number;
 
+    /** Wise payment: true when Wise didn't guarantee the rate, so `creditedAmount` is an estimate */
+    isFloatingRate?: boolean;
+
     /** Wise payment: true once the transfer is `outgoing_payment_sent`, which is when Wise starts to provide its receipt */
     isWiseReceiptAvailable?: boolean;
 
