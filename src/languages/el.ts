@@ -1711,6 +1711,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Το συνολικό ποσό είναι κατά ${amount} μεγαλύτερο από την αρχική δαπάνη.`,
         totalAmountLessThanOriginal: (amount: string) => `Το συνολικό ποσό είναι κατά ${amount} λιγότερο από την αρχική δαπάνη.`,
         splitExpenseZeroAmount: 'Παρακαλώ εισαγάγετε ένα έγκυρο ποσό πριν συνεχίσετε.',
+        splitExpenseZeroDistance: 'Παρακαλώ εισαγάγετε μια έγκυρη απόσταση πριν συνεχίσετε.',
         splitExpenseOneMoreSplit: 'Δεν προστέθηκαν κατανομές. Προσθέστε τουλάχιστον μία για να αποθηκεύσετε.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Επεξεργαστείτε ${amount} για ${merchant}`,
         removeSplit: 'Αφαίρεση διαχωρισμού',
@@ -2116,9 +2117,17 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 αναφορά',
                 other: `${count} αναφορές`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) =>
+                `Το μέγιστο ποσό που μπορείτε να πληρώσετε μέσω Wise είναι ${limit}. Πληρώστε με άλλο τρόπο και σημειώστε την αναφορά ως πληρωμένη.`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) =>
+                `Το ελάχιστο ποσό που μπορείτε να πληρώσετε μέσω Wise είναι ${limit}. Πληρώστε με άλλον τρόπο και σημειώστε την αναφορά ως πληρωμένη.`,
+            amountTooSmallForWise: 'Το ποσό αυτό είναι πολύ μικρό για να πληρωθεί μέσω Wise. Πληρώστε με άλλο τρόπο και σημειώστε την αναφορά ως πληρωμένη.',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `Δεν μπορέσαμε να ρυθμίσουμε αυτήν την πληρωμή. Ο συνεργάτης μας πληρωμών δεν μπορεί προς το παρόν να στείλει χρήματα σε τραπεζικό λογαριασμό σε ${currency}, και έχουμε ενημερωθεί σχετικά. Για να πληρώσετε τώρα, χρησιμοποιήστε άλλον τρόπο πληρωμής και σημειώστε την αναφορά ως πληρωμένη.`,
             downloadReceipt: 'Λήψη απόδειξης',
             paymentServicesProvidedByWise: 'Υπηρεσίες πληρωμών που παρέχονται από τη Wise',
             companyPaid: 'Πληρωμή από την εταιρεία',
+            vet: 'VET (πραγματική ισοτιμία)',
         },
         confirmPayAmount: 'Πληρώστε ό,τι δεν είναι σε αναμονή ή πληρώστε ολόκληρη την αναφορά.',
         confirmPayAllHoldAmount: () => ({
@@ -2929,6 +2938,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Κλείδωμα λογαριασμού',
         lockMyAccount: 'Κλείδωμα του λογαριασμού μου',
         unlockAccount: 'Ξεκλειδώστε τον λογαριασμό',
+        pendingUnlockRequest: 'Εκκρεμεί αίτημα ξεκλειδώματος',
         unlockTitle: 'Λάβαμε το αίτημά σας',
         unlockDescription: 'Θα εξετάσουμε τον λογαριασμό για να επιβεβαιώσουμε ότι είναι ασφαλές να ξεκλειδωθεί και θα επικοινωνήσουμε μέσω Concierge για τυχόν ερωτήσεις.',
         findYourSituation: 'Τα περισσότερα προβλήματα δεν απαιτούν κλείδωμα του λογαριασμού σας. Βρείτε την περίπτωσή σας παρακάτω:',
@@ -3927,6 +3937,7 @@ ${amount} για ${merchant} - ${date}`,
         error: {
             thatDidNotMatch: 'Αυτό δεν ταίριαζε με τα τελευταία 4 ψηφία της κάρτας σας. Παρακαλούμε δοκιμάστε ξανά.',
         },
+        fillInAllDetails: 'Παρακαλούμε συμπληρώστε όλα τα παρακάτω στοιχεία',
     },
     getPhysicalCard: {
         header: 'Αποκτήστε φυσική κάρτα',
@@ -8441,6 +8452,15 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 createNew: 'Δημιουργία νέου',
                 spendRulesEmptyStateTitle: 'Δεν υπάρχουν κανόνες προς επιλογή',
                 spendRulesEmptyStateSubtitle: 'Δεν υπάρχουν ακόμη κανόνες. Μπορείτε να δημιουργήσετε έναν από την προηγούμενη οθόνη.',
+                enterShippingAddress: 'Εισαγάγετε τη διεύθυνση αποστολής',
+                shippingAddressDescription: 'Πείτε μας πού πρέπει να στείλουμε τη νέα κάρτα.',
+                promptCardholder: 'Προτροπή κατόχου κάρτας',
+                promptCardholderDescription: 'Θα ζητηθεί από τον κάτοχο της κάρτας να εισαγάγει ή να επιβεβαιώσει τη διεύθυνση αποστολής του.',
+                enterAddress: 'Εισαγάγετε διεύθυνση',
+                enterAddressDescription: 'Εισαγάγετε μια ταχυδρομική διεύθυνση για την κάρτα (π.χ. την οικιακή διεύθυνση του κατόχου της κάρτας ή μια διεύθυνση γραφείου).',
+                shippingAddress: 'Διεύθυνση αποστολής',
+                enterPhoneNumber: 'Εισαγάγετε τον αριθμό τηλεφώνου',
+                phoneNumberDescription: 'Ο κάτοχος της κάρτας δεν έχει ακόμη αριθμό τηλεφώνου και χρειαζόμαστε έναν για να στείλουμε την κάρτα.',
             },
             deactivateCardModal: {
                 deactivate: 'Απενεργοποίηση',
