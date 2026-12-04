@@ -321,7 +321,7 @@ describe('normalizeOxlintDiagnostics', () => {
         const expected: Array<[string, string]> = [
             ['typescript(no-unsafe-type-assertion)', '@typescript-eslint/no-unsafe-type-assertion'],
             ['import(no-cycle)', 'import/no-cycle'],
-            ['rc(set-state-in-effect)', 'react-hooks/set-state-in-effect'],
+            ['react(set-state-in-effect)', 'react-hooks/set-state-in-effect'],
             ['core(no-restricted-syntax)', 'no-restricted-syntax'],
             ['rulesdir(no-onyx-connect)', 'rulesdir/no-onyx-connect'],
             ['unicorn(prefer-at)', 'unicorn/prefer-at'],

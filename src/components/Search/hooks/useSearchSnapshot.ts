@@ -19,10 +19,12 @@ import {shouldShowAttendees} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PolicyCategories, PolicyTagLists, ReportAttributesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
+import type {PolicyCategories, PolicyTagLists, ReportNameValuePairs} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
+
+import {selectNoReportAttributes} from '@selectors/ReportAttributes';
 
 import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
@@ -140,8 +142,7 @@ function getRowLimitEnd(rows: SearchListItem[], rowLimit: number, selectedTransa
     return end;
 }
 
-/** Selectors for subscriptions a search type doesn't read, so their writes never re-render the search. */
-const selectNoReportAttributes = (): ReportAttributesDerivedValue | undefined => undefined;
+/** Selector for a subscription a search type doesn't read, so its writes never re-render the search. */
 const selectNoReportNameValuePairs = (): OnyxCollection<ReportNameValuePairs> => undefined;
 
 const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? String(queryHash) : undefined);

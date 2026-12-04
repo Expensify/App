@@ -18,10 +18,10 @@ type CardFeedIconProps = {
     isExpensifyCardFeed?: boolean;
     selectedFeed?: CardFeedWithDomainID | CardFeedWithNumber | undefined;
     iconProps?: Partial<IconProps>;
-    useSkeletonLoader?: boolean;
+    useSkeleton?: boolean;
 };
 
-function CardFeedIcon({iconProps, selectedFeed, isExpensifyCardFeed = false, useSkeletonLoader = false}: CardFeedIconProps) {
+function CardFeedIcon({iconProps, selectedFeed, isExpensifyCardFeed = false, useSkeleton = false}: CardFeedIconProps) {
     const {src, ...restIconProps} = iconProps ?? {};
 
     const illustrations = useThemeIllustrations();
@@ -37,7 +37,7 @@ function CardFeedIcon({iconProps, selectedFeed, isExpensifyCardFeed = false, use
         return (
             <PlaidCardFeedIcon
                 plaidUrl={getPlaidInstitutionIconUrl(selectedFeed)}
-                useSkeletonLoader={useSkeletonLoader}
+                useSkeleton={useSkeleton}
                 {...restIconProps}
             />
         );
