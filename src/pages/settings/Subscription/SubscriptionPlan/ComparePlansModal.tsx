@@ -67,8 +67,8 @@ function ComparePlansModal({isModalVisible, setIsModalVisible}: ComparePlansModa
     const maxHeight = isSmallScreenWidth ? undefined : windowHeight - 40;
 
     // The legacy header put 16px of padding before the back button. The back button of the composed header pulls itself 12px
-    // into the padding (mln3), so the narrow layout needs 16px + 12px to keep the arrow where it was.
-    const headerStyle = isSmallScreenWidth ? {paddingLeft: 28} : [styles.pr3, styles.pl8];
+    // into the padding (mln3), so the narrow layout needs 28px (pl7 = 16px + 12px) to keep the arrow where it was.
+    const headerStyle = isSmallScreenWidth ? styles.pl7 : [styles.pr3, styles.pl8];
 
     return (
         <SafeAreaConsumer>
