@@ -61,12 +61,11 @@ describe('ReportTableColumnSizing', () => {
     });
 
     it('renders the table at its styled width and measures nothing while resizing is off', () => {
-        // Given the resizableTableColumns beta is off
+        // Given resizing is off, as it is for an empty report, a narrow or medium layout, or a platform that can't measure text
         // When the report table is rendered
         const renderTable = renderSizing(false, [CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]);
 
-        // Then it gets the width it had before resizing existed, and nothing subscribes, measures or wraps it, so the
-        // report renders exactly as it did without the beta
+        // Then it gets its styled width, and nothing subscribes, measures or wraps it
         expect(renderTable).toHaveBeenLastCalledWith(MIN_TABLE_WIDTH);
         expect(useSearchTableWidth).not.toHaveBeenCalled();
         expect(useSearchColumnWidths).not.toHaveBeenCalled();
