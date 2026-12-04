@@ -4,10 +4,18 @@
  * that is shown. The create and scan buttons and the back button share the bar of one screen, so the bar is shown for as
  * long as any of them is in it, and the back button stays the same item while one screen after another uses it.
  */
+import {recordPress} from '@libs/telemetry/frameDrops/frameDropTimeline';
+
+import CONST from '@src/CONST';
+
 import type {NavigationProp, ParamListBase} from '@react-navigation/native';
 import type {NativeStackHeaderItem, NativeStackHeaderItemButton} from '@react-navigation/native-stack';
 import type {ColorValue} from 'react-native';
 import type {PlatformIconIOSXcasset} from 'react-native-screens';
+
+import * as Sentry from '@sentry/react-native';
+
+import runAfterPredictedTransition from './runAfterPredictedTransition';
 
 type ScreenNavigation = NavigationProp<ParamListBase>;
 
@@ -60,6 +68,9 @@ type VerticalBar = {
 
 /** The vertical bar items of each bar, by the navigation of the screen the bar belongs to. */
 const verticalBars = new WeakMap<ScreenNavigation, VerticalBar>();
+
+/** The bars whose back button was pressed, until the transition the press started ends. */
+const barsWithPendingBackPress = new WeakSet<VerticalBar>();
 
 /**
  * The navigation of the screen of the root stack that a screen is part of, through any number of nested navigators.
@@ -118,8 +129,27 @@ function createBackButtonItem(bar: VerticalBar, appearance: VerticalBarBackButto
         // color the arrow, so the item is prominent with the glass color as its tint.
         variant: 'prominent',
         tintColor: appearance.tintColor,
-        onPress: () => getShownOwner(bar)?.onPress(),
+        onPress: () => pressBackButton(bar),
     };
+}
+
+/**
+ * Hands a press on the back button to the header whose screen is shown. UIKit draws the button, so the press skips what
+ * a pressable does: it is reported under the label of a header's back button here, and a second press is ignored until
+ * the transition of the first ends, as the screen of another header with a back button is shown before that.
+ */
+function pressBackButton(bar: VerticalBar) {
+    if (barsWithPendingBackPress.has(bar)) {
+        return;
+    }
+    barsWithPendingBackPress.add(bar);
+    recordPress(CONST.SENTRY_LABEL.HEADER.BACK_BUTTON);
+    // The same breadcrumb Sentry adds for a tap on a React Native view with a label.
+    Sentry.addBreadcrumb({category: 'touch', type: 'user', level: 'info', message: `Touch event within element: ${CONST.SENTRY_LABEL.HEADER.BACK_BUTTON}`});
+    getShownOwner(bar)?.onPress();
+    runAfterPredictedTransition(() => {
+        barsWithPendingBackPress.delete(bar);
+    });
 }
 
 /**
