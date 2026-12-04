@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -83,9 +83,8 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     const {environmentURL} = useEnvironment();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
-    // Category rules come from the rules collection, which only a GetRules call fills. This page is reachable
-    // without passing one that makes it, so without this the section reads empty on a fresh session.
-    useRulesPrefetch();
+    // This page can be reached directly before the workspace's rules have loaded.
+    useRulesPrefetch(policyID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const policyCategory = policyCategories?.[categoryName] ?? Object.values(policyCategories).find((category) => category.previousCategoryName === categoryName);
@@ -164,7 +163,9 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
             showCannotDeleteOrDisableLastCategoryModal();
             return;
         }
-        if (!value) {
+
+        // Only Control supports category visibility per member; Collect permits disabling all categories when categorization is optional.
+        if (!value && isControlPolicy(policy)) {
             const membersWithoutVisibleCategories = getMembersWithoutVisibleCategories(policyCategories, [policyCategory.name], policyMemberAccountIDs);
             if (membersWithoutVisibleCategories.length > 0) {
                 showMembersNeedCategoryModal(membersWithoutVisibleCategories, [policyCategory.name]);
@@ -253,7 +254,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                 style={[styles.defaultModalContainer]}
                 testID="CategorySettingsPage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={decodedCategoryName}
                     onBackButtonPress={navigateBack}
                 />
