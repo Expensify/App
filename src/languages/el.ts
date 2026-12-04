@@ -4768,10 +4768,12 @@ ${amount} για ${merchant} - ${date}`,
             deletePaymentBankAccount:
                 'Αυτός ο τραπεζικός λογαριασμός δεν μπορεί να διαγραφεί επειδή χρησιμοποιείται για πληρωμές με την Κάρτα Expensify. Αν εξακολουθείτε να θέλετε να διαγράψετε αυτόν τον λογαριασμό, παρακαλούμε επικοινωνήστε με το Concierge.',
             sameDepositAndWithdrawalAccount: 'Οι λογαριασμοί κατάθεσης και ανάληψης είναι οι ίδιοι.',
+            bsbNumber: 'Παρακαλούμε εισαγάγετε ένα έγκυρο BSB, όπως 123-456',
         },
         unlockAlreadyRequestedTitle: 'Το αίτημα έχει ήδη υποβληθεί',
         unlockAlreadyRequestedDescription:
             'Το αίτημά σας για ξεκλείδωμα αυτού του τραπεζικού λογαριασμού έχει ήδη αποσταλεί. Το Concierge θα επικοινωνήσει μαζί σας αν χρειαστεί οτιδήποτε άλλο.',
+        bsbNumber: 'BSB',
     },
     listField: {
         editItem: ({name}: {name: string}) => `Επεξεργασία ${name}`,
@@ -13973,12 +13975,10 @@ ${reportName}`,
     },
     abaWithdrawalDetailsStep: {
         title: 'Ποια είναι τα στοιχεία του λογαριασμού σας;',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: 'Αριθμός ταυτοποίησης χρήστη τράπεζας',
         companyName: 'Επωνυμία εταιρείας',
         includeSelfBalancingTransaction: 'Να συμπεριληφθεί η αυτοσυμψηφιζόμενη συναλλαγή στο αρχείο ABA',
         error: {
-            bsbNumber: 'Παρακαλούμε εισαγάγετε ένα έγκυρο BSB, όπως 123-456',
             bankUserIdentificationNumber: 'Παρακαλούμε εισαγάγετε έναν έγκυρο αριθμό ταυτοποίησης χρήστη τράπεζας έως 6 ψηφίων',
         },
     },

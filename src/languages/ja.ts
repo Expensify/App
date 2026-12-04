@@ -4643,9 +4643,11 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             ownershipPercentage: '有効なパーセント数値を入力してください',
             deletePaymentBankAccount: 'この銀行口座は Expensify カードの支払いに使用されているため、削除できません。この口座を削除したい場合は、Concierge までご連絡ください。',
             sameDepositAndWithdrawalAccount: '入金口座と出金口座が同じです。',
+            bsbNumber: '123-456 のような有効な BSB を入力してください',
         },
         unlockAlreadyRequestedTitle: 'リクエストは既に送信されています',
         unlockAlreadyRequestedDescription: 'この銀行口座のロック解除リクエストは既に送信されています。追加で必要なことがある場合は、Concierge からご連絡します。',
+        bsbNumber: 'BSB',
     },
     listField: {
         editItem: ({name}: {name: string}) => `${name}を編集`,
@@ -13472,11 +13474,10 @@ ${reportName}`,
     },
     abaWithdrawalDetailsStep: {
         title: '口座の詳細を教えてください。',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: '銀行ユーザー識別番号',
         companyName: '会社名',
         includeSelfBalancingTransaction: '自己均衡取引を ABA ファイルに含める',
-        error: {bsbNumber: '123-456 のような有効な BSB を入力してください', bankUserIdentificationNumber: '有効な銀行ユーザー識別番号（6桁以内）を入力してください'},
+        error: {bankUserIdentificationNumber: '有効な銀行ユーザー識別番号（6桁以内）を入力してください'},
     },
 };
 export default translations;
