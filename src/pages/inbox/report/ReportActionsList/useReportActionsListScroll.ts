@@ -2,6 +2,7 @@
 import allowLegendListItemOverflow from '@components/LegendList/allowLegendListItemOverflow';
 
 import useEmitComposerScrollEvents from '@hooks/useEmitComposerScrollEvents';
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useReportActionsScroll from '@hooks/useReportActionsScroll';
 import useReportScrollManager from '@hooks/useReportScrollManager';
 
@@ -70,6 +71,7 @@ function useReportActionsListScroll({
     const showHiddenHistory = isConciergeHiddenHistory && !showFullHistory;
     const lastRequestedOldestActionIDRef = useRef<string | undefined>(undefined);
     const emitComposerScrollEvents = useEmitComposerScrollEvents({enabled: true});
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
 
     // Clearing a link after sending returns to the live tail of the same list. Only opening a link
     // needs fresh initial positioning, including reopening the same action after its link was cleared.
@@ -329,6 +331,7 @@ function useReportActionsListScroll({
     };
 
     const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        recordScrollForFrameDrops();
         if (deferScrollUntilViewportCorrected(event)) {
             return;
         }

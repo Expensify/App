@@ -114,6 +114,10 @@ jest.mock('@libs/ReportUtils', () => {
             };
         }),
         getPolicyExpenseChat: jest.fn().mockImplementation(() => ({reportID: MOCKED_POLICY_EXPENSE_CHAT_REPORT_ID, hasOutstandingChildRequest: false})),
+        // createPolicyExpenseChats looks chats up through this index, so every owner gets the same mocked chat as getPolicyExpenseChat
+        getPolicyExpenseChatsByOwnerAccountID: jest.fn().mockImplementation(() => ({
+            get: () => ({reportID: MOCKED_POLICY_EXPENSE_CHAT_REPORT_ID, hasOutstandingChildRequest: false}),
+        })),
     };
 });
 /* eslint-enable @typescript-eslint/no-unsafe-assignment */
@@ -15098,6 +15102,10 @@ describe('actions/Report', () => {
                 [REPORT_PREVIEW_ACTION_2_ID]: reportPreviewAction2,
             },
         };
+        const allReportsTransactions: Record<string, OnyxTypes.Transaction[]> = {
+            [SOURCE_REPORT_1_ID]: [transaction1],
+            [SOURCE_REPORT_2_ID]: [transaction2],
+        };
 
         let mockFetch: MockFetch;
         beforeEach(async () => {
@@ -15149,6 +15157,7 @@ describe('actions/Report', () => {
                 policyTagList: {},
                 allReports,
                 allReportActions,
+                allReportsTransactions,
                 bankAccountList: undefined,
                 isTrackIntentUser: false,
                 personalPolicyOutputCurrency: undefined,
@@ -15222,6 +15231,7 @@ describe('actions/Report', () => {
                 policyTagList: {},
                 allReports,
                 allReportActions,
+                allReportsTransactions,
                 bankAccountList: undefined,
                 isTrackIntentUser: false,
                 personalPolicyOutputCurrency: undefined,
@@ -15293,6 +15303,7 @@ describe('actions/Report', () => {
                 policyTagList: {},
                 allReports,
                 allReportActions,
+                allReportsTransactions,
                 hash: SNAPSHOT_HASH,
                 bankAccountList: undefined,
                 isTrackIntentUser: false,
@@ -15370,6 +15381,7 @@ describe('actions/Report', () => {
                 policyTagList: {},
                 allReports: {...allReports, [`${ONYXKEYS.COLLECTION.REPORT}${DESTINATION_REPORT_ID}`]: submittedDestinationReport},
                 allReportActions,
+                allReportsTransactions,
                 bankAccountList: undefined,
                 isTrackIntentUser: false,
                 personalPolicyOutputCurrency: undefined,

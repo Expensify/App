@@ -26,6 +26,7 @@ import type useUnreadMarker from '@hooks/useUnreadMarker';
 import DateUtils from '@libs/DateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
+import {clear as clearFrameDropTimeline, getTimeline, setRecording} from '@libs/telemetry/frameDrops/frameDropTimeline';
 import Visibility from '@libs/Visibility';
 
 import {ActionListContext, INITIAL_SCROLL_METRICS} from '@pages/inbox/ActionListContext';
@@ -925,6 +926,25 @@ describe('ReportActionsList (body)', () => {
         } finally {
             mockLegendGetState.mockReturnValue(originalState);
             mockUseReportActionsScroll.mockImplementation(originalImplementation);
+        }
+    });
+
+    it('records native chat scrolling on the frame-drop timeline', async () => {
+        // Given a chat in a session sampled for frame drops.
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        const view = renderReportActionsList();
+        await waitForBatchedUpdatesWithAct();
+        setRecording(true);
+        try {
+            // When the reader scrolls the chronological list.
+            act(() => getCapturedListProps()?.onScroll?.(createListScrollEvent({offset: 100, contentHeight: 2000, viewportHeight: 500})));
+
+            // Then frame drops during that gesture can be attributed to scrolling.
+            expect(getTimeline().interactions).toContainEqual(expect.objectContaining({label: CONST.TELEMETRY.FRAME_DROPS.INTERACTION_SCROLL}));
+        } finally {
+            view.unmount();
+            setRecording(false);
+            clearFrameDropTimeline();
         }
     });
 
