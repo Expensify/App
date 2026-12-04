@@ -60,7 +60,12 @@ function ContactMethodRowContent({title, description, isDefault, isAlert, should
     return (
         <MenuItem.Content>
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
-                <MenuItem.Title style={FontUtils.fontFamily.platform.EXP_NEUE}>{title}</MenuItem.Title>
+                <MenuItem.Title
+                    style={FontUtils.fontFamily.platform.EXP_NEUE}
+                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                >
+                    {title}
+                </MenuItem.Title>
                 {isDefault && (
                     <Badge
                         text={translate('common.default')}
