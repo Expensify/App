@@ -138,6 +138,8 @@ export default {
     iconNativeTabBarIOSLandscape: 18,
     /** Icon box size in the iOS native tab bar in landscape. */
     nativeTabIconBoxIOSLandscape: 21,
+    /** Glyph size in the iPad floating tab bar, which clips every tab image to a 24pt circle: the largest square that fits inside it. */
+    iconNativeTabBarIPad: 17,
     /** Radius of the status dot drawn into a native tab bar icon. */
     nativeTabIconDotRadius: 4,
     /** Width of the ring cut out of a native tab bar icon around its status dot, as the JS tab bar's dot border does, and around a glyph drawn over its corner. */
