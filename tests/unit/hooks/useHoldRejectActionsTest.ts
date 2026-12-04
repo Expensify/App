@@ -165,6 +165,7 @@ describe('useHoldRejectActions - report-level reject', () => {
     it('opens the hold educational modal for DM expenses instead of bypassing it', async () => {
         jest.mocked(isDM).mockReturnValue(true);
         jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            isSingleExpenseTableView: false,
             iouTransactionID: undefined,
             // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal stub so HOLD onSelected can run
             requestParentReportAction: {reportActionID: 'parent-action-1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU} as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>,
