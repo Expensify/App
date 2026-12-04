@@ -218,7 +218,7 @@ function CreateDistanceRatePage({
         if (isDistanceRateUpgrade) {
             const isEdit = action === CONST.IOU.ACTION.EDIT;
             const transactionDraft = await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(transactionID)}`);
-            setMoneyRequestDistanceRate(transactionDraft, customUnitRateID, policy, true);
+            setMoneyRequestDistanceRate(transactionDraft, customUnitRateID, policy, true, transactionDraft);
             if (!isEdit) {
                 setDraftHasUserEdits(transactionID);
             }
