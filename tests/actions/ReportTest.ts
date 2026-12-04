@@ -8432,8 +8432,8 @@ describe('actions/Report', () => {
             // When the report is shared with them
             Report.shareReport('1', phoneNumber);
 
-            // Then the request names them by their SMS login and gives read and write access
-            expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SHARE_REPORT, {reportID: '1', shareToEmail: `${phoneNumber}${CONST.SMS.DOMAIN}`, permissions: 'read, write'});
+            // Then the request names them by their SMS login and gives read access only, because the shared report is read-only for them
+            expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SHARE_REPORT, {reportID: '1', shareToEmail: `${phoneNumber}${CONST.SMS.DOMAIN}`, permissions: 'read'});
         });
     });
 

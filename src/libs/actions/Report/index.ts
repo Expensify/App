@@ -7567,7 +7567,8 @@ function shareReport(reportID: string, shareToLogin: string) {
     const params = {
         reportID,
         shareToEmail: addSMSDomainIfPhoneNumber(shareToLogin),
-        permissions: [CONST.REPORT.PERMISSIONS.READ, CONST.REPORT.PERMISSIONS.WRITE].join(', '),
+        // The shared expense report is read-only for the recipient, so they only get read access
+        permissions: CONST.REPORT.PERMISSIONS.READ,
     } satisfies ShareReportParams;
 
     API.write(WRITE_COMMANDS.SHARE_REPORT, params);
