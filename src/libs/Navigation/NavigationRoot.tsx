@@ -20,6 +20,7 @@ import {updateOnboardingLastVisitedPath} from '@userActions/Welcome';
 
 import CONST from '@src/CONST';
 import {endSpan, getSpan} from '@src/libs/telemetry/activeSpans';
+import {recordScreen} from '@src/libs/telemetry/frameDrops/frameDropTimeline';
 import {navigationIntegration} from '@src/libs/telemetry/integrations';
 import useStartSpansOnRender from '@src/libs/telemetry/useStartSpansOnRender';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -286,6 +287,7 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
         const currentRoute = navigationRef.getCurrentRoute();
         Sentry.addBreadcrumb({message: `[NAVIGATION] screen: ${currentRoute?.name}, params: ${JSON.stringify(currentRoute?.params ?? {})}`, category: 'navigation'});
         setNewDotScreenContext();
+        recordScreen(currentRoute?.name);
 
         updateCurrentReportID(state);
         parseAndLogRoute(state, authenticated);
@@ -305,12 +307,12 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
 
         // React Navigation does not fire onStateChange for the initial state, so on a cold start that
         // restores directly into a report (via initialState) currentReportID would stay unset. Seed it
-        // from the restored root state so isTopMostReportId is correct on the first report screen
-        // (e.g. the composer's keyboard avoiding view is enabled right away).
+        // from the restored root state so the first report screen counts as current right away.
         updateCurrentReportID(navigationRef.getRootState());
 
         // Records the first screen, for the same reason.
         setNewDotScreenContext();
+        recordScreen(navigationRef.getCurrentRoute()?.name);
     };
 
     // Re-establish on (re)mount — StrictMode's cleanup-then-remount otherwise leaves us listener-less; setup is idempotent.
