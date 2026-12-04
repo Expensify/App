@@ -1,6 +1,6 @@
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 
-import {setMoneyRequestTag} from '@libs/actions/IOU/MoneyRequest';
+import {setDraftHasUserEdits, setMoneyRequestTag} from '@libs/actions/IOU/MoneyRequest';
 import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {updateMoneyRequestTag} from '@libs/actions/IOU/UpdateMoneyRequest';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -112,7 +112,7 @@ function useUpdateTransactionTag({
         });
 
         if (isEditingSplit) {
-            setDraftSplitTransaction(transactionID, currentTransaction, {tag: updatedTag}, getCurrencyDecimals, getCurrencySymbol);
+            setDraftSplitTransaction(translate, transactionID, currentTransaction, {tag: updatedTag}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }
 
@@ -148,6 +148,7 @@ function useUpdateTransactionTag({
         }
 
         setMoneyRequestTag(transactionID, updatedTag);
+        setDraftHasUserEdits(transactionID);
     };
 
     return {updateTag};

@@ -200,15 +200,19 @@ describe('useCompanyCards', () => {
     });
 
     describe('policyID handling', () => {
-        it('should return only onyxMetadata when policyID is undefined', () => {
+        it('should return only the feed flags when policyID is undefined', () => {
+            // Given no card feeds or cards, because there is no workspace to read them for
             mockUseCardFeedsHook(undefined);
             mockUseCardsListHook(undefined);
 
+            // When the hook renders without a policyID
             const {result} = renderHook(() => useCompanyCards({policyID: undefined}));
 
+            // Then it skips the feed data and reports that no feed is added
             expect(result.current.feedName).toBeUndefined();
             expect(result.current.companyCardEntries).toBeUndefined();
-            expect(result.current.onyxMetadata).toBeDefined();
+            expect(result.current.isNoFeed).toBe(true);
+            expect(result.current.isFeedAdded).toBe(false);
         });
     });
 
@@ -224,23 +228,6 @@ describe('useCompanyCards', () => {
 
             expect(result.current.feedName).toBe(mockOAuthFeed);
             expect(result.current.companyCardEntries).toEqual([entry('CREDIT CARD...6607'), entry('CREDIT CARD...5501')]);
-        });
-    });
-
-    describe('onyxMetadata', () => {
-        it('should return all metadata from dependent hooks', async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
-
-            const cardListMetadata: ReturnType<typeof useCardsList>[1] = {status: 'loaded'};
-            const allCardFeedsMetadata: ReturnType<typeof useCardFeeds>[1] = {status: 'loaded'};
-            mockUseCardFeedsHook(mockCustomFeedData, allCardFeedsMetadata);
-            mockUseCardsListHook(mockCardsList, cardListMetadata);
-
-            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
-
-            expect(result.current.onyxMetadata.cardListMetadata).toBe(cardListMetadata);
-            expect(result.current.onyxMetadata.allCardFeedsMetadata).toBe(allCardFeedsMetadata);
-            expect(result.current.onyxMetadata.lastSelectedFeedMetadata).toBeDefined();
         });
     });
 

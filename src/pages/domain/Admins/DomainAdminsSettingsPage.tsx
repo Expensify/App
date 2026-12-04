@@ -76,6 +76,7 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
                         }
                         Navigation.navigate(ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(domainAccountID));
                     }}
+                    linkRoute={ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(domainAccountID)}
                     value={technicalContactSettings?.technicalContactEmail}
                 />
             </OfflineWithFeedback>
