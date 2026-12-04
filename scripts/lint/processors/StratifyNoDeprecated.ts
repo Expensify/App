@@ -28,10 +28,14 @@ const DECLARED_NAME_KEYS = new Map([
     ['ClassDeclaration', 'id'],
     ['TSEnumDeclaration', 'id'],
     ['TSModuleDeclaration', 'id'],
+    ['TSImportEqualsDeclaration', 'id'],
     ['VariableDeclarator', 'id'],
+    ['ArrayPattern', 'elements'],
     ['AssignmentPattern', 'left'],
     ['RestElement', 'argument'],
 ]);
+/** Keys that hold what a node declares for the code inside it: block statements, switch cases, parameters, a catch binding and loop variables. */
+const SCOPE_KEYS = ['body', 'consequent', 'params', 'param', 'init', 'left'];
 
 /** Offset where each line starts, so each finding doesn't scan the file again from the top. */
 function getLineStarts(source: string): number[] {
@@ -102,10 +106,16 @@ function hasDeprecatedJSDoc(node: ASTNode): boolean {
     );
 }
 
-/** Names a declaration or a parameter binds, like `old` in `function f(old = 1)`. Destructured names are skipped. */
+/** Names a declaration, parameter or destructuring pattern binds, like `old` in `function f({old = 1})`. */
 function getDeclaredNames(declaration: ASTNode): string[] {
     if (declaration.type === 'Identifier') {
         return typeof declaration.name === 'string' ? [declaration.name] : [];
+    }
+    if (declaration.type === 'ObjectPattern' && Array.isArray(declaration.properties)) {
+        return declaration.properties.flatMap((property) => {
+            const target: unknown = BabelASTUtils.isRecord(property) && property.type === 'ObjectProperty' ? property.value : property;
+            return BabelASTUtils.isASTNode(target) ? getDeclaredNames(target) : [];
+        });
     }
     const nameKey = DECLARED_NAME_KEYS.get(declaration.type);
     const named: unknown = nameKey ? declaration[nameKey] : null;
@@ -131,9 +141,23 @@ function getPossiblyDeprecatedNames(ast: ASTNode, source: string): Set<string> {
     return names;
 }
 
+/** Whether a scope around the end of the path declares `name`, so a shorthand `{name}` there doesn't read a global like `window.status`. */
+function isDeclaredAround(path: ASTNode[], name: string): boolean {
+    return path.some((node) =>
+        SCOPE_KEYS.some((key) => {
+            const value: unknown = node[key];
+            // Outside parameter lists a bare identifier is a read, like `status` in `status && {status}`.
+            const declaresIdentifiers = key === 'params' || key === 'param';
+            return (Array.isArray(value) ? value : [value]).some(
+                (declaration) => BabelASTUtils.isASTNode(declaration) && (declaresIdentifiers || declaration.type !== 'Identifier') && getDeclaredNames(declaration).includes(name),
+            );
+        }),
+    );
+}
+
 /**
  * Whether the path ends on an object literal key like `{originalMessage: ...}`, which sets the property instead of reading it.
- * A shorthand `{dep}` also reads `dep`, so it counts as a read when `dep` may be deprecated.
+ * A shorthand `{dep}` also reads `dep`, so it counts as a read when `dep` may be deprecated or is a global the file doesn't declare.
  */
 function isObjectLiteralWrite(path: ASTNode[], loadPossiblyDeprecatedNames: () => ReadonlySet<string>): boolean {
     const key = path.at(-1);
@@ -141,7 +165,10 @@ function isObjectLiteralWrite(path: ASTNode[], loadPossiblyDeprecatedNames: () =
     if (property?.type !== 'ObjectProperty' || property.key !== key || property.computed === true || path.at(-3)?.type !== 'ObjectExpression') {
         return false;
     }
-    return property.shorthand !== true || typeof key?.name !== 'string' || !loadPossiblyDeprecatedNames().has(key.name);
+    if (property.shorthand !== true || typeof key?.name !== 'string') {
+        return true;
+    }
+    return !loadPossiblyDeprecatedNames().has(key.name) && isDeclaredAround(path, key.name);
 }
 
 function getSymbolNameFromMessage(message: LintMessage): string | null {

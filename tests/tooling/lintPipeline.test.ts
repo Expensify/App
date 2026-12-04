@@ -361,7 +361,7 @@ describe('stratifyMessages', () => {
     });
 
     it('keeps a shorthand key that reads an import in a file without any @deprecated JSDoc', () => {
-        // Given a file whose only possibly deprecated name is an import, so the name scan stays at the top level
+        // Given a file whose only possibly deprecated name is an import, with no @deprecated JSDoc at all
         const source = ["import {dep} from './a';", 'const local = 1;', 'const o = {dep, local};', ''].join('\n');
         const messages = [
             makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`dep` is deprecated.', line: 3, column: 12}),
@@ -388,6 +388,28 @@ describe('stratifyMessages', () => {
 
         // Then only the parameter is kept, since a line comment doesn't mark `originalMessage` as deprecated
         expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/oldParam`]);
+    });
+
+    it('keeps a shorthand key that reads an undeclared global but drops parameters, destructured names and catch bindings', () => {
+        // Given shorthand reads of the deprecated globals `escape` and `unescape`, which the file never declares (the second next to
+        // a bare read that must not count as a declaration), and shorthand keys that read names the file does declare
+        const source = [
+            'const o = {escape};',
+            'function f(value: number, {name}: {name: string}, [first]: number[]) {',
+            '    return {value, name, first};',
+            '}',
+            'try {} catch (event) { void {event}; }',
+            'const p = unescape && {unescape};',
+            '',
+        ].join('\n');
+        const finding = (name: string, line: number, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line, column});
+        const messages = [finding('escape', 1, 12), finding('value', 3, 13), finding('name', 3, 20), finding('first', 3, 26), finding('event', 5, 30), finding('unescape', 6, 24)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only the globals are kept, since they read deprecated values; the other keys read local names and only set properties
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/escape`, `${NO_DEPRECATED_RULE_ID}/unescape`]);
     });
 });
 
