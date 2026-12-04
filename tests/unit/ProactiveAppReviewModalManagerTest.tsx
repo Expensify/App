@@ -43,10 +43,10 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 0, em
 const mockAPI = jest.mocked(API);
 
 const ACCOUNT_ID = 1;
-const FORTY_DAYS_AGO = DateUtils.getDBTime(Date.now() - 40 * 24 * 60 * 60 * 1000);
+const SIXTY_ONE_DAYS_AGO = DateUtils.getDBTime(Date.now() - 61 * 24 * 60 * 60 * 1000);
 
-/** The authoritative nvp_appReview an account in the #99564 state receives on every full app load. */
-const STALE_SERVER_NVP = {trigger: 'submit', response: 'negative', lastPrompt: FORTY_DAYS_AGO} as const;
+/** A skipped review eligible to be prompted again, as returned on a full app load. */
+const STALE_SERVER_NVP = {trigger: 'submit', response: 'skip', lastPrompt: SIXTY_ONE_DAYS_AGO} as const;
 
 function renderManager() {
     return render(<ProactiveAppReviewModalManager />);
@@ -125,7 +125,7 @@ describe('ProactiveAppReviewModalManager', () => {
     });
 
     it('does not re-open while the stale server NVP keeps landing during sign-in (#99564)', async () => {
-        // Given an account the server keeps describing as "prompted 40 days ago, answered negative".
+        // Given an account the server keeps describing as "prompted 61 days ago, skipped".
         // On sign-in that payload lands more than once while the rest of the account data streams in.
         await Onyx.set(ONYXKEYS.NVP_APP_REVIEW, STALE_SERVER_NVP);
         await waitForBatchedUpdates();
@@ -155,7 +155,7 @@ describe('ProactiveAppReviewModalManager', () => {
     });
 
     it('stamps the prompt record with the signed-in account even before personal details hydrate (#99564)', async () => {
-        // Given an account that is eligible for the 30-day re-prompt and whose personal details have not loaded yet
+        // Given an account that is eligible for the 60-day re-prompt and whose personal details have not loaded yet
         await Onyx.set(ONYXKEYS.NVP_APP_REVIEW, STALE_SERVER_NVP);
         await waitForBatchedUpdates();
 
