@@ -506,8 +506,11 @@ describe('actions/User', () => {
         const workLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${workEmail}`;
 
         it('sends the magic code and flags the new alert login only once the server accepts it', () => {
-            // When the user enters the magic code to move alerts from their work email to their phone
-            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, workEmail);
+            // Given alerts go to the user's work email
+            const previousAlertContactMethod = workEmail;
+
+            // When the user enters the magic code to move alerts to their phone
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, previousAlertContactMethod);
 
             // Then the phone and the code are sent, the phone shows as pending, and the flag moves from the work email to the phone only on success
             const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
@@ -523,8 +526,11 @@ describe('actions/User', () => {
         });
 
         it('clears the flag when alerts go back to the default', () => {
-            // When the user moves alerts from their phone back to their default email
-            UserActions.setAlertContactMethod(defaultEmail, '123456', defaultEmail, phone);
+            // Given alerts go to the user's phone
+            const previousAlertContactMethod = phone;
+
+            // When the user moves alerts back to their default email
+            UserActions.setAlertContactMethod(defaultEmail, '123456', defaultEmail, previousAlertContactMethod);
 
             // Then no login is flagged, like the server does, so alerts keep following the default if it changes later
             const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
@@ -535,8 +541,11 @@ describe('actions/User', () => {
         });
 
         it('shows an error on the contact method when the request fails', () => {
-            // When the server rejects the request
-            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, defaultEmail);
+            // Given alerts go to the default email
+            const previousAlertContactMethod = defaultEmail;
+
+            // When the user tries to move them to their phone and the server rejects the request
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, previousAlertContactMethod);
 
             // Then the pending state is cleared and the phone gets a generic error under the lowest key, so a specific error from the server wins
             const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
