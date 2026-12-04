@@ -204,6 +204,8 @@ describe('LogOutPreviousUserPage', () => {
 
         // Then the transition route is still on top when the previous account is signed out, so nothing pops the page itself
         expect(signOutAndRedirectToSignIn).toHaveBeenCalledTimes(1);
+        // The new account comes from Expensify Classic, so its browser session there has to stay
+        expect(jest.mocked(signOutAndRedirectToSignIn).mock.calls.at(0)?.[2]?.shouldEndClassicBrowserSession).toBe(false);
         expect(topRouteAtSignOut).toBe(SCREENS.TRANSITION_BETWEEN_APPS);
     });
 
@@ -232,7 +234,27 @@ describe('LogOutPreviousUserPage', () => {
 
         // Then the transition route is on top when the previous account is signed out, so the public transition page can redeem the token from its params
         expect(signOutAndRedirectToSignIn).toHaveBeenCalledTimes(1);
+        // The new account comes from Expensify Classic, so its browser session there has to stay
+        expect(jest.mocked(signOutAndRedirectToSignIn).mock.calls.at(0)?.[2]?.shouldEndClassicBrowserSession).toBe(false);
         expect(topRouteAtSignOut).toBe(SCREENS.TRANSITION_BETWEEN_APPS);
+    });
+
+    it('keeps the experience cookie when signing out for a link into another account', async () => {
+        // Given an account signed in to NewDot and a transition link for a different account
+        mockInitialURL = OTHER_ACCOUNT_TRANSITION_URL;
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: OUTGOING_EMAIL, accountID: OUTGOING_ACCOUNT_ID, authToken: OUTGOING_AUTH_TOKEN});
+        });
+        renderPage({shortLivedAuthToken: 'token', email: INCOMING_EMAIL, exitTo: ROUTES.HOME, shouldForceLogin: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the switch is confirmed
+        fireEvent.press(await screen.findByRole(CONST.ROLE.BUTTON, {name: TestHelper.translateLocal('deeplinkWrapper.switchAccount.confirm')}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the previous account is signed out in a way that keeps a cookie written for the next account
+        expect(signOutAndRedirectToSignIn).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(signOutAndRedirectToSignIn).mock.calls.at(0)?.[2]?.shouldKeepExperienceCookie).toBe(true);
     });
 
     it('shows the not-found page for a transition link that is not the launch URL', async () => {
@@ -306,6 +328,8 @@ describe('LogOutPreviousUserPage', () => {
         // Then the page rebuilds the public room before the sign-in modal opens, because an anonymous session only gets the sign-in modal and is never signed in to the link account
         expect(resetRootSpy).toHaveBeenCalledTimes(1);
         expect(signOutAndRedirectToSignIn).toHaveBeenCalledTimes(1);
+        // The new account comes from Expensify Classic, so its browser session there has to stay
+        expect(jest.mocked(signOutAndRedirectToSignIn).mock.calls.at(0)?.[2]?.shouldEndClassicBrowserSession).toBe(false);
         expect(resetRootSpy.mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(signOutAndRedirectToSignIn).mock.invocationCallOrder.at(0) ?? 0);
         resetRootSpy.mockRestore();
     });

@@ -3549,6 +3549,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
 
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
@@ -3595,6 +3596,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
 
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
@@ -3652,6 +3654,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
 
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic/failure data structure
@@ -3754,6 +3757,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const onyxData: AnyOnyxData | undefined = jest.mocked(API.write).mock.calls.at(0)?.[2];
@@ -4810,6 +4814,46 @@ describe('actions/IOU/ReportWorkflow', () => {
     });
 
     describe('retractReport', () => {
+        it('optimistically requires manual submission when retracting a scheduled submit report', () => {
+            // Given a submitted report with expenses that would otherwise qualify for scheduled submission
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting API.write arguments to verify the next step before any server response.
+            const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.SEMI_MONTHLY,
+                harvesting: {enabled: true},
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+            const expenseReport: Report = {
+                ...createRandomReport(1, undefined),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID: policy.id,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                transactionCount: 1,
+            };
+
+            // When the owner retracts the report to make changes before manually submitting it again
+            retractReport(expenseReport, undefined, policy, RORY_ACCOUNT_ID, RORY_EMAIL, false, false, undefined, false, undefined);
+
+            // Then the optimistic next step must not promise automatic submission while the server response is pending
+            const [, , onyxData] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+            const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`;
+            const optimisticReportUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', reportKey, Onyx.METHOD.MERGE, true);
+            expect(optimisticReportUpdate.value).toMatchObject({
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                hasReportBeenRetracted: true,
+            });
+            expect(optimisticReportUpdate.value.nextStep).toEqual({
+                messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT,
+                icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                actorAccountID: RORY_ACCOUNT_ID,
+            });
+        });
+
         it('does not set a retract pending field that hides resubmit', () => {
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting API.write calls to verify retract optimistic data does not hide resubmit.
             const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
@@ -5028,6 +5072,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             delegateAccountID: undefined,
             ownerLogin: undefined,
             allTransactionViolations: undefined,
+            isChatReportArchived: false,
         });
 
         beforeEach(() => {
@@ -5231,6 +5276,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5288,6 +5334,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5344,6 +5391,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5393,6 +5441,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5528,6 +5577,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5564,6 +5614,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5598,6 +5649,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5662,6 +5714,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5726,6 +5779,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                         isTrackIntentUser: false,
                         allTransactionViolations: undefined,
                         ownerLogin: undefined,
+                        isChatReportArchived: false,
                     });
                     return waitForBatchedUpdates();
                 })
@@ -5801,6 +5855,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5921,6 +5976,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -5997,6 +6053,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
@@ -6152,6 +6209,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 full: true,
                 shouldPlaySuccessSound: false,
                 allTransactionViolations,
+                isChatReportArchived: false,
             });
         }
 

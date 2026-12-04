@@ -3,7 +3,6 @@ import {buildOptimisticSelfDMReport} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -13,16 +12,13 @@ import {selfDMReportIDSelector} from './useSelfDMReportID';
 type ResolvedSelfDMReport = {
     /** The real self DM report, `undefined` while it is still loading or when the account has none yet. */
     selfDMReport: OnyxEntry<Report>;
-
-    /** Whether the Onyx values the lookup depends on are still being read. */
-    isLoading: boolean;
 };
 
 function useResolvedSelfDMReport(): ResolvedSelfDMReport {
-    const [cachedSelfDMReportID, cachedSelfDMReportIDResult] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
-    const [selfDMReportID, selfDMReportIDResult] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: (reports) => selfDMReportIDSelector(reports, cachedSelfDMReportID)});
-    const [selfDMReport, selfDMReportResult] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${cachedSelfDMReportID ?? selfDMReportID}`);
-    return {selfDMReport, isLoading: isLoadingOnyxValue(cachedSelfDMReportIDResult, selfDMReportIDResult, selfDMReportResult)};
+    const [cachedSelfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
+    const [selfDMReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: (reports) => selfDMReportIDSelector(reports, cachedSelfDMReportID)});
+    const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${cachedSelfDMReportID ?? selfDMReportID}`);
+    return {selfDMReport};
 }
 
 function useSelfDMReport() {
