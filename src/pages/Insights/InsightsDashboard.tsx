@@ -28,6 +28,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getInsights} from '@libs/actions/Insights';
 import {rand64} from '@libs/NumberUtils';
 import {isPolicyEligibleForTopTags} from '@libs/SearchUIUtils';
+import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
 
 import variables from '@styles/variables';
 
@@ -77,6 +78,7 @@ import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE} from 
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
 import InsightsUpsellState from './states/InsightsUpsellState';
+import useInsightsDashboardSpans, {getInsightsLoadKey} from './useInsightsDashboardSpans';
 import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
@@ -438,14 +440,23 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Until Onyx reads the policies, only the charts and stages that need no eligible workspace are shown
     const scopeEligibility = selectedScopeEligibility ?? getScopeEligibility(dashboardID, undefined, filters.policyIDs, login);
     const {headerRef, controlsRef, contentRef, isExporting, isLoading: isChartLoading, exportDashboard, captureContext} = useInsightsExport(dashboardID, filters);
+    // Kept on screen, since GetInsights doesn't save it with the dashboard's filters. The dashboard's hash includes it, so each stage keeps its own entry.
+    const [violationStages, setViolationStages] = useState<InsightsViolationStages>({});
+    const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages);
+    // A selection that leaves the dashboard as it is renders nothing new, so a span started for it would have no load to end on.
+    const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages) => {
+        if (getInsightsLoadKey(dashboardID, nextFilters, nextViolationStages) === loadKey) {
+            return;
+        }
+        startInsightsDashboardContentLoadSpan();
+    };
     const updateFilters = (update: Partial<InsightsFilters>) => {
         if (isExporting) {
             return;
         }
+        startContentLoadSpan({...filters, ...update}, violationStages);
         setFilters(update);
     };
-    // Kept on screen only, since GetInsights doesn't save it with the dashboard's filters. The dashboard's hash includes it, so each stage keeps its own entry.
-    const [violationStages, setViolationStages] = useState<InsightsViolationStages>({});
     const {headlineChart: headlineSpec, supportingCharts: supportingSpecs, isPolicyEligible: isDashboardPolicyEligible, queryType} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
@@ -462,9 +473,12 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
     useShowSearchSnapshots(query?.snapshotHashes);
     const updateViolationStage = (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => {
-        if (isExporting) {
+        const chartSpec = [headlineSpec, ...supportingSpecs].find((spec) => spec.graphKey === graphKey);
+        const isStageAlreadyShown = !!chartSpec && getViolationStage(chartSpec, violationStages) === stage;
+        if (isExporting || isStageAlreadyShown) {
             return;
         }
+        startContentLoadSpan(filters, {...violationStages, [graphKey]: stage});
         setViolationStages((currentStages) => ({
             ...currentStages,
             [graphKey]: stage,
@@ -581,6 +595,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     }, [requestConditionsKey, shouldRefreshHeadline, isDashboardVisible, isFocused]);
 
     const state = getDashboardState(dashboard, isOffline, charts, shouldUpsell, hasLoadedBefore);
+    useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline});
 
     const tabSelector =
         accessibleDashboards.length > 1 ? (
