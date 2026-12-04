@@ -976,13 +976,13 @@ type OriginalMessageOfficeLocationChangeLog = {
 
 /** Model of a member named in the change log posted when an admin sets up travel for chosen members */
 type OriginalMessageTravelSetupMember = {
-    /** Account ID of the member */
+    /** Account ID of the member who was turned off */
     accountID?: number;
 
-    /** Login of the member */
+    /** Login of the member, shown when they have no display name */
     email?: string;
 
-    /** Display name of the member */
+    /** Display name of the member when the log was posted */
     name?: string;
 };
 

@@ -26,6 +26,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
+/** A workspace member shown in the travel setup step's list of who can book travel */
 type TravelMember = TravelMemberCandidate & {
     name: string;
     avatar: ListItem['icons'];
@@ -68,6 +69,7 @@ function TravelMembersStep({onNext, policy, policyID}: EnableTravelSubPageProps)
     const [searchInput, setSearchInput, filteredMembers] = useSearchResults(members, filterMember);
     const shouldShowSearchInput = members.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
 
+    const selectedAccountIDSet = new Set(selectedAccountIDs);
     const listItems: ListItem[] = filteredMembers.map((member) => {
         const isCurrentUser = member.email === currentUserLogin;
         return {
@@ -77,7 +79,7 @@ function TravelMembersStep({onNext, policy, policyID}: EnableTravelSubPageProps)
             accountID: member.accountID,
             login: member.email,
             icons: member.avatar,
-            isSelected: shouldEnableAllTravelMembers || isCurrentUser || selectedAccountIDs.includes(member.accountID),
+            isSelected: shouldEnableAllTravelMembers || isCurrentUser || selectedAccountIDSet.has(member.accountID),
             isDisabled: isTravelMemberChoiceLocked(member, shouldEnableAllTravelMembers, currentUserLogin),
         };
     });
