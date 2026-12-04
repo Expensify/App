@@ -7,18 +7,18 @@ import useLifecycleActions from '@hooks/useLifecycleActions';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
-import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
+import {approveMoneyRequest, submitReport} from '@userActions/IOU/ReportWorkflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Report, Rule, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../../utils/collections/transaction';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
-jest.mock('@userActions/IOU/ReportWorkflow', () => ({approveMoneyRequest: jest.fn()}));
+jest.mock('@userActions/IOU/ReportWorkflow', () => ({approveMoneyRequest: jest.fn(), submitReport: jest.fn()}));
 jest.mock('@components/DelegateNoAccessModalProvider', () => ({
     useDelegateNoAccessState: () => ({isDelegateAccessRestricted: false}),
     useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: jest.fn()}),
@@ -63,11 +63,26 @@ jest.mock('@libs/showConfirmModalAfterMoreMenuDismiss', () => ({
 
 const REPORT_ID = '1001';
 const report: Report = {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'};
-const unheldTransaction: Transaction = {...createRandomTransaction(1), transactionID: 'A', reportID: REPORT_ID, amount: -100, comment: {}};
+// Posted, because a random pending status makes submission stop at the pending card block
+const unheldTransaction: Transaction = {...createRandomTransaction(1), transactionID: 'A', reportID: REPORT_ID, amount: -100, comment: {}, status: CONST.TRANSACTION.STATUS.POSTED};
 const heldTransaction: Transaction = {...createRandomTransaction(2), transactionID: 'B', reportID: REPORT_ID, amount: -200, comment: {hold: 'holdReportActionID'}};
 const violation = {name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.WARNING};
 const violations = {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`]: [violation]};
 const mockedApproveMoneyRequest = jest.mocked(approveMoneyRequest);
+const STORED_OWNER_BILLING_GRACE_PERIOD_END = 1700000000;
+const STORED_AMOUNT_OWED = 1500;
+const STORED_USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}42` as const;
+const STORED_USER_BILLING_GRACE_PERIOD_END = {value: 1700000001};
+const STORED_DELEGATE_EMAIL = 'copilot@test.com';
+const STORED_INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL};
+const STORED_RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}storedRule` as const;
+const STORED_RULE: Rule = {
+    scope: CONST.RULES.SCOPE.POLICY,
+    scopeID: 'policy1',
+    triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: ['submitter@test.com']},
+    actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'approver@test.com'}]]),
+};
 
 beforeAll(() => {
     Onyx.init({keys: ONYXKEYS});
@@ -89,11 +104,12 @@ beforeEach(async () => {
     await waitForBatchedUpdates();
 });
 
-describe('useLifecycleActions approval confirmation', () => {
+describe('useLifecycleActions', () => {
     describe.each([false, true])('skipAnimation=%s', (skipAnimation) => {
         it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('gates approval, animation, and selection cleanup on %s', async (action) => {
             // Given a selected report with a warning, using the real approval confirmation hook
-            mockShowConfirmModal.mockResolvedValue({action});
+            const {promise: modalAnswer, resolve: answerModal} = Promise.withResolvers<{action: typeof action}>();
+            mockShowConfirmModal.mockReturnValue(modalAnswer);
             const startApprovedAnimation = jest.fn();
             const startAnimation = jest.fn();
             const startSubmittingAnimation = jest.fn();
@@ -106,11 +122,17 @@ describe('useLifecycleActions approval confirmation', () => {
             // When approval is requested, all side effects must wait for the warning modal
             await act(async () => {
                 result.current.confirmApproval(skipAnimation);
-                expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-                expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
-                expect(startApprovedAnimation).not.toHaveBeenCalled();
-                expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
-                expect(onCleanup).not.toHaveBeenCalled();
+                await waitForBatchedUpdates();
+            });
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
+            expect(startApprovedAnimation).not.toHaveBeenCalled();
+            expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+            expect(onCleanup).not.toHaveBeenCalled();
+            // When the user answers the warning
+            await act(async () => {
+                answerModal({action});
+                await waitForBatchedUpdates();
             });
 
             // Then cancellation preserves selection, while confirmation retains each caller's animation and cleanup behavior
@@ -134,13 +156,57 @@ describe('useLifecycleActions approval confirmation', () => {
             expect(onCleanup).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
         });
     });
+
+    it.each([
+        {handler: 'confirmApproval', action: approveMoneyRequest, actionName: 'approval'},
+        {handler: 'handleSubmitReport', action: submitReport, actionName: 'submission'},
+    ] as const)('passes the stored billing data to the $actionName', async ({handler, action}) => {
+        // Given an open report with no warnings, and stored billing data with non-default values, which the billing check in approval and submission uses
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`, []);
+        await Onyx.multiSet({
+            [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: STORED_OWNER_BILLING_GRACE_PERIOD_END,
+            [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: STORED_AMOUNT_OWED,
+            [STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END,
+        });
+        jest.mocked(useTransactionsAndViolationsForReport).mockReturnValue({
+            transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${unheldTransaction.transactionID}`]: unheldTransaction},
+            violations: {},
+            isLoaded: true,
+        });
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startAnimation: jest.fn(),
+                startSubmittingAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await act(waitForBatchedUpdates);
+
+        // When the user approves or submits the report
+        await act(async () => {
+            result.current[handler]();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the stored billing data still reaches the action
+        expect(action).toHaveBeenCalledWith(
+            expect.objectContaining({
+                ownerBillingGracePeriodEnd: STORED_OWNER_BILLING_GRACE_PERIOD_END,
+                amountOwed: STORED_AMOUNT_OWED,
+                userBillingGracePeriodEnds: {[STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END},
+            }),
+        );
+    });
 });
 
-describe('useHoldMenuSubmit approval confirmation', () => {
+describe('useHoldMenuSubmit', () => {
     describe.each([false, true])('full=%s', (full) => {
         it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('gates approval and its completion callback on %s', async (action) => {
             // Given a hold menu with an unheld expense warning, so both partial and full approval require confirmation
-            mockShowConfirmModal.mockResolvedValue({action});
+            const {promise: modalAnswer, resolve: answerModal} = Promise.withResolvers<{action: typeof action}>();
+            mockShowConfirmModal.mockReturnValue(modalAnswer);
             const onConfirm = jest.fn();
             const onClose = jest.fn();
             const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE, onClose, onConfirm}));
@@ -148,11 +214,16 @@ describe('useHoldMenuSubmit approval confirmation', () => {
 
             // When the user chooses the scope, the hold menu closes but approval must wait for the warning
             await act(async () => {
-                result.current.onSubmit(full);
-                expect(onClose).toHaveBeenCalledTimes(1);
-                expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-                expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
-                expect(onConfirm).not.toHaveBeenCalled();
+                await result.current.onSubmit(full);
+            });
+            expect(onClose).toHaveBeenCalledTimes(1);
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
+            expect(onConfirm).not.toHaveBeenCalled();
+            // When the user answers the warning
+            await act(async () => {
+                answerModal({action});
+                await waitForBatchedUpdates();
             });
 
             // Then only confirmation approves, and the animation callback runs only when approval completes
@@ -184,5 +255,37 @@ describe('useHoldMenuSubmit approval confirmation', () => {
                 expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({full: false}));
             }
         });
+    });
+
+    it('passes the stored delegate email, billing data, intent and rules to the approval', async () => {
+        // Given a report with no warnings, approved by a copilot whose stored account holds the delegate email the approval records, and stored billing data, intent and rules with non-default values
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`, []);
+        await Onyx.multiSet({
+            [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
+            [ONYXKEYS.NVP_INTRO_SELECTED]: STORED_INTRO_SELECTED,
+            [STORED_RULE_KEY]: STORED_RULE,
+            [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: STORED_OWNER_BILLING_GRACE_PERIOD_END,
+            [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: STORED_AMOUNT_OWED,
+            [STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END,
+        });
+        const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE, onClose: jest.fn()}));
+        await act(waitForBatchedUpdates);
+
+        // When the user approves only the expenses that aren't on hold
+        await act(async () => {
+            await result.current.onSubmit(false);
+        });
+
+        // Then the stored delegate email, billing data, intent and rules still reach the approval
+        expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(
+            expect.objectContaining({
+                delegateEmail: STORED_DELEGATE_EMAIL,
+                isTrackIntentUser: true,
+                rules: {[STORED_RULE_KEY]: STORED_RULE},
+                ownerBillingGracePeriodEnd: STORED_OWNER_BILLING_GRACE_PERIOD_END,
+                amountOwed: STORED_AMOUNT_OWED,
+                userBillingGracePeriodEnds: {[STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END},
+            }),
+        );
     });
 });
