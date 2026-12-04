@@ -25,7 +25,6 @@ import createMock from '../utils/createMock';
 jest.mock('@components/Button', () => jest.fn(() => null));
 jest.mock('@components/CardUnsubmittedTransactionsPrompt', () => jest.fn(() => null));
 jest.mock('@components/FormHelpMessage', () => jest.fn(() => null));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/ImageSVG', () => jest.fn(() => null));
 jest.mock('@components/MenuItem', () => jest.fn(() => null));
 jest.mock('@components/MenuItem/presets/MenuItemAction', () => jest.fn(() => null));

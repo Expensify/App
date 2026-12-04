@@ -11,6 +11,23 @@ import {useContext, useLayoutEffect} from 'react';
 // eslint-disable-next-line import/no-mutable-exports
 let focusedItemRef: ComponentRef<typeof View> | HTMLElement | null;
 
+let isSyncingFocus = false;
+
+function isSyncFocusInProgress(): boolean {
+    return isSyncingFocus;
+}
+
+// Keep try/finally outside the hook so React Compiler can still compile it.
+function focusWithSyncGuard(element: ComponentRef<typeof View> | HTMLElement | null): void {
+    const wasSyncingFocus = isSyncingFocus;
+    isSyncingFocus = true;
+    try {
+        element?.focus({preventScroll: true});
+    } finally {
+        isSyncingFocus = wasSyncingFocus;
+    }
+}
+
 /**
  * Custom React hook created to handle sync of focus on an element when the user navigates through the app with keyboard.
  * When the user navigates through the app using the arrows and then the tab button, the focus on the element and the native focus of the browser differs.
@@ -32,10 +49,10 @@ const useSyncFocusImplementation = (ref: RefObject<ComponentRef<typeof View> | H
             return;
         }
 
-        ref.current?.focus({preventScroll: true});
+        focusWithSyncGuard(ref.current);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [didScreenTransitionEnd, isFocused, ref]);
 };
 
 export default useSyncFocusImplementation;
-export {focusedItemRef};
+export {focusedItemRef, isSyncFocusInProgress};
