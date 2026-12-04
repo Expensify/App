@@ -239,6 +239,7 @@ function useReportActionsScroll({
         shouldDisablePillTracking: shouldDisablePillTracking || isComposerFullSize,
         onTrackScrolling: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
             const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
+            // Tell scheduleInitialScrollToBottom to keep the reader's place if they reach older messages (a positive offset on this inverted list).
             if (initialScrollStateRef.current === 'awaitingTransition' && contentOffset.y > 0) {
                 initialScrollStateRef.current = 'scrolledAway';
             }
