@@ -22,7 +22,6 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {canChangeMemberTravelAccess, canMemberWrite, isWorkspaceProvisionedForTravel} from '@libs/PolicyUtils';
-import {getMemberLoginByAccountID} from '@libs/WorkArrangementUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -70,7 +69,7 @@ function WorkspaceMembersChangeTravelAccessPage({policy, route}: WorkspaceMember
     // Anyone whose travel access this member can't change is left out, including members still being added, whose optimistic
     // accountID the server doesn't know yet. Members without a loaded accountID never reach the selection.
     const selectedMembers: TravelMemberAccessTarget[] = (selectedAccountIDs ?? []).flatMap((accountID) => {
-        const email = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
+        const email = personalDetails?.[accountID]?.login;
         if (!email || !canChangeMemberTravelAccess(policy, policy?.employeeList?.[email], isTravelMemberAccessBetaEnabled)) {
             return [];
         }
@@ -86,7 +85,7 @@ function WorkspaceMembersChangeTravelAccessPage({policy, route}: WorkspaceMember
             return;
         }
 
-        // Every selected member can drop out of the list, for example by becoming an admin while this page is open
+        // All selected members can drop out of the list, for example by becoming an admin while this page is open
         if (selectedMembers.length === 0) {
             navigateBackToMembers();
             return;
