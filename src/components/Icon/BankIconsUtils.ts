@@ -55,8 +55,7 @@ function getBankIconAsset(bankNameKey: BankNameKey, isCard: boolean): IconAsset 
 
     // Fallback to generic bank/card icon
     const iconModule =
-        iconMappings[bankValue] ||
-        (isCard ? require<IconAsset>('@assets/images/cardicons/generic-bank-card.svg') : require<IconAsset>('@assets/images/bank-icons/generic-bank-account.svg'));
+        iconMappings[bankValue] || (isCard ? require<IconAsset>('@assets/images/cardicons/generic-bank-card.svg') : require<IconAsset>('@assets/images/bank-icons/generic-bank-account.svg'));
     return iconModule;
 }
 
