@@ -132,4 +132,3 @@ function useSharedGroupUnion(): SharedGroupUnionState {
 
 export default useSharedGroupUnion;
 export {getSharedGroupUnion};
-export type {SharedGroupUnion};

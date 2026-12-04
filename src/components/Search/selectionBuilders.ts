@@ -1311,7 +1311,6 @@ export {
     buildOtherGroupCheck,
     getOtherGroupChecksField,
     releaseGroupChecks,
-    endGroupChecks,
     getViolationGroupKeyByName,
     getRowViolationGroupKeys,
     deselectSharedGroup,
