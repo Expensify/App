@@ -19,10 +19,12 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
-import type {RecentlyAddedExpense} from './useRecentlyAddedData';
+import type {RecentlyAddedItem} from './useRecentlyAddedData';
+
+import {useRecentlyAddedExpense} from './useRecentlyAddedData';
 
 type RecentlyAddedRowProps = {
-    expense: RecentlyAddedExpense;
+    item: RecentlyAddedItem;
 
     /** Called when the row is pressed */
     onPress: () => void;
@@ -37,16 +39,17 @@ type RecentlyAddedRowProps = {
     rowStyle: StyleProp<ViewStyle>;
 };
 
-function RecentlyAddedRow({expense, onPress, shouldShowSeparator, shouldShowReceiptPreview, rowStyle}: RecentlyAddedRowProps) {
+function RecentlyAddedRow({item, onPress, shouldShowSeparator, shouldShowReceiptPreview, rowStyle}: RecentlyAddedRowProps) {
     const styles = useThemeStyles();
     const {convertToDisplayString} = useCurrencyListActions();
     const {dateFnsLocale, translate} = useLocalize();
+    const expense = useRecentlyAddedExpense(item);
 
-    const formattedDate = DateUtils.formatWithUTCTimeZone(
-        expense.created,
-        DateUtils.doesDateBelongToAPastYear(expense.created) ? CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT : CONST.DATE.MONTH_DAY_ABBR_FORMAT,
-        dateFnsLocale,
-    );
+    if (!expense) {
+        return null;
+    }
+
+    const formattedDate = DateUtils.formatToMonthDayWithOptionalYearInUTC(expense.created, dateFnsLocale);
 
     const hasFailedScanAmountPlaceholder = isFailedScanAmountPlaceholder(expense.transaction, isSettled(expense.report));
     const shouldShowScanFailureMessage = hasFailedScanAmountPlaceholder && expense.transaction.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED;
@@ -105,7 +108,7 @@ function RecentlyAddedRow({expense, onPress, shouldShowSeparator, shouldShowRece
             <PressableWithFeedback
                 testID={`recentlyAddedRow-${expense.transactionID}`}
                 accessibilityLabel={expense.merchant}
-                sentryLabel="RecentlyAddedRow"
+                sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.RECENTLY_ADDED_ROW}
                 onPress={isPendingDelete ? () => {} : onPress}
                 wrapperStyle={styles.w100}
                 hoverStyle={styles.hoveredComponentBG}

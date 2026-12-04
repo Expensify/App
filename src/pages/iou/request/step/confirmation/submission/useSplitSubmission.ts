@@ -4,6 +4,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useReportTransactions from '@hooks/useReportTransactions';
 
 import Log from '@libs/Log';
@@ -84,13 +85,14 @@ function useSplitSubmission({
     const {transactionViolationsRef} = useSubmissionViolations();
     const reportTransactions = useReportTransactions(report?.reportID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const participantsPolicyTags = useParticipantsPolicyTags(selectedParticipants);
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policyID);
     const splitParticipants = getSelectedParticipantsForSubmission({transaction, iouType, selectedParticipants});
 
-    function createTransaction({shouldHandleNavigation = true, writeBarrier}: CreateTransactionParams) {
+    function createTransaction({shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         const trimmedComment = transaction?.comment?.comment?.trim() ?? '';
         // receiptFiles can hold an entry for a transaction no longer being submitted, so the files are matched against what is actually being submitted.
         const scannedItems = transactions.filter((item) => !!receiptFiles[item.transactionID]);
@@ -210,6 +212,7 @@ function useSplitSubmission({
                     formatPhoneNumber,
                     participantsPolicyTags,
                     rules,
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
                 });
                 if (shouldHandleNavigation) {
                     cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
@@ -259,6 +262,7 @@ function useSplitSubmission({
                 formatPhoneNumber,
                 participantsPolicyTags,
                 rules,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
             if (shouldHandleNavigation) {
                 cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});

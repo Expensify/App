@@ -1,4 +1,12 @@
-import {hasBeenInNewDot30Days, isOldAppRedirectBlocked, shouldBlockOldAppExit, shouldHideOldAppRedirect, shouldUseOldApp} from '@src/libs/TryNewDotUtils';
+import {
+    isTryNewDotLoading,
+    hasBeenInNewDot30Days,
+    isOldAppRedirectBlocked,
+    shouldBlockOldAppExit,
+    shouldHideOldAppRedirect,
+    shouldUseClassicOnWeb,
+    shouldUseOldApp,
+} from '@src/libs/TryNewDotUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {TryNewDot} from '@src/types/onyx';
 
@@ -15,7 +23,7 @@ function getTryNewDot(): Promise<TryNewDot | null> {
         const connectionID = Onyx.connect({
             key: ONYXKEYS.NVP_TRY_NEW_DOT,
             callback: (value) => {
-                Onyx.disconnect(connectionID);
+                connectionID.unsubscribe();
                 resolve(value ?? null);
             },
         });
@@ -29,6 +37,52 @@ describe('TryNewDotUtils', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    describe('isTryNewDotLoading', () => {
+        it.each([true, undefined])('waits for OpenApp when storage is loaded but app loading is %s', (isLoadingApp) => {
+            // Given a cleared NVP whose storage metadata has already loaded
+            const isLoadingFromStorage = false;
+
+            // When OpenApp has not explicitly finished loading
+            const isLoading = isTryNewDotLoading(undefined, isLoadingFromStorage, isLoadingApp);
+
+            // Then Classic eligibility remains unresolved
+            expect(isLoading).toBe(true);
+        });
+
+        it('allows an absent NVP after OpenApp finishes', () => {
+            // Given OpenApp completed without returning an NVP
+            const isLoadingFromStorage = false;
+
+            // When eligibility loading is checked
+            const isLoading = isTryNewDotLoading(undefined, isLoadingFromStorage, false);
+
+            // Then the missing optional NVP does not keep Classic hidden forever
+            expect(isLoading).toBe(false);
+        });
+
+        it('waits for storage metadata even when app loading has finished', () => {
+            // Given the NVP storage subscription is not initialized yet
+            const isLoadingFromStorage = true;
+
+            // When OpenApp is already finished
+            const isLoading = isTryNewDotLoading(undefined, isLoadingFromStorage, false);
+
+            // Then eligibility cannot be read until storage is loaded
+            expect(isLoading).toBe(true);
+        });
+
+        it('does not wait for OpenApp when the NVP is already available', () => {
+            // Given a resolved NVP while other OpenApp data is loading
+            const tryNewDot = createMock<TryNewDot>({isLockedToNewApp: false});
+
+            // When eligibility loading is checked
+            const isLoading = isTryNewDotLoading(tryNewDot, false, true);
+
+            // Then the available NVP can determine Classic eligibility immediately
+            expect(isLoading).toBe(false);
+        });
+    });
+
     it('keeps mobile-locked HybridApp users in NewApp', () => {
         const tryNewDot = createMock<TryNewDot>({
             isLockedToNewApp: true,
@@ -38,6 +92,21 @@ describe('TryNewDotUtils', () => {
         });
 
         expect(shouldUseOldApp(tryNewDot)).toBe(false);
+    });
+
+    it.each<[string, TryNewDot | undefined, boolean]>([
+        ['an account that chose New Expensify', createMock<TryNewDot>({classicRedirect: {dismissed: false}}), false],
+        ['an account that chose Classic', createMock<TryNewDot>({classicRedirect: {dismissed: true}}), true],
+        ['a mobile-locked account that chose Classic', createMock<TryNewDot>({isLockedToNewApp: true, classicRedirect: {dismissed: true}}), true],
+        ['an account whose choice has no dismissed flag', createMock<TryNewDot>({classicRedirect: {}}), true],
+        ['an account that was never offered New Expensify', undefined, true],
+    ])('matches the backend on the web for %s', (_, tryNewDot, expected) => {
+        // Given the account's tryNewDot setting, which the backend reads to pick the product on the web
+        // When the app picks the product for the web
+        const shouldUseClassic = shouldUseClassicOnWeb(tryNewDot);
+
+        // Then only an explicit choice of New Expensify keeps it out of Classic, as in the backend, so the mobile lock doesn't count
+        expect(shouldUseClassic).toBe(expected);
     });
 
     it('does not apply the mobile-only lock to web Classic gating', () => {

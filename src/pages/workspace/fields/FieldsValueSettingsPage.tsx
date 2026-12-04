@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -135,10 +135,7 @@ function FieldsValueSettingsPage({policy, policyID, valueIndex, reportFieldID, i
                 style={styles.defaultModalContainer}
                 testID={testID}
             >
-                <HeaderWithBackButton
-                    title={currentValueName ?? oldValueName}
-                    shouldSetModalVisibility={false}
-                />
+                <HeaderWithBackButtonAndTitle title={currentValueName ?? oldValueName} />
                 <View style={styles.flexGrow1}>
                     <View style={[styles.mt2, styles.mh5]}>
                         <View style={[styles.flexRow, styles.mb5, styles.mr2, styles.alignItemsCenter, styles.justifyContentBetween]}>
@@ -151,6 +148,7 @@ function FieldsValueSettingsPage({policy, policyID, valueIndex, reportFieldID, i
                             <Switch
                                 isOn={!currentValueDisabled}
                                 accessibilityLabel={translate('workspace.reportFields.enableValue')}
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.VALUE_SETTINGS_ENABLE_SWITCH}
                                 onToggle={updateListValueEnabled}
                                 disabled={!canWrite}
                                 disabledAction={withReadOnlyFallback()}
@@ -159,12 +157,14 @@ function FieldsValueSettingsPage({policy, policyID, valueIndex, reportFieldID, i
                         </View>
                     </View>
                     <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.VALUE_SETTINGS_VALUE}
                         name={translate('common.value')}
                         value={currentValueName ?? oldValueName}
                         onPress={canWrite && !reportFieldID ? navigateToEditValue : undefined}
                     />
                     {canWrite && !isImportedReportField && (
                         <MenuItemAction
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.VALUE_SETTINGS_DELETE}
                             icon={icons.Trashcan}
                             title={translate('common.delete')}
                             onPress={showDeleteModal}

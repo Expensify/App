@@ -5,15 +5,17 @@ import type Response from '@src/types/onyx/Response';
 import type {OnyxKey} from 'react-native-onyx';
 
 import type Middleware from './Middleware/types';
+import type SentAuthState from './Network/types';
 
 import {getCurrentFlushPromise} from './actions/QueuedOnyxUpdates';
 import isStartupNetworkRequest from './AppStartupNetworkRequest';
 import HttpUtils from './HttpUtils';
 import Log from './Log';
 import enhanceParameters from './Network/enhanceParameters';
-import {hasReadRequiredDataFromStorage} from './Network/NetworkStore';
+import {getAuthTokenType, hasReadRequiredDataFromStorage} from './Network/NetworkStore';
 import {cancelSpan, endSpanWithAttributes} from './telemetry/activeSpans';
-import getRequestPhaseSpanNames, {getNextRequestPhaseAttempt} from './telemetry/measuredRequestPhaseCommands';
+import {endOperation, startOperation} from './telemetry/frameDrops/frameDropTimeline';
+import getRequestPhaseSpanNames, {getNextRequestPhaseAttempt, getRequestPhaseApplyAttributes} from './telemetry/measuredRequestPhaseCommands';
 import startRequestPhaseSpan, {getRequestPhaseSpanId} from './telemetry/startRequestPhaseSpan';
 import trackStartupDataRender from './telemetry/trackStartupDataRender';
 
@@ -22,15 +24,39 @@ let middlewares: Middleware[] = [];
 /** Reauthentication retries the same request object from inside the still-pending original call, so only its newest attempt may record the phase. */
 const latestApplyAttemptByRequest = new WeakMap<WeakKey, number>();
 
+/** The session each request's latest attempt was sent with, so an auth failure can be compared with the session that is current when it arrives. */
+const sentAuthStateByRequest = new WeakMap<WeakKey, SentAuthState>();
+
+function getSentAuthState(request: WeakKey): SentAuthState | undefined {
+    return sentAuthStateByRequest.get(request);
+}
+
 function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response<TKey> | void> {
-    const finalParameters = enhanceParameters(request.command, request?.data ?? {});
     return hasReadRequiredDataFromStorage().then((): Promise<Response<TKey> | void> => {
+        // Add the session only once storage has it, otherwise the first request of a launch goes without one
+        const finalParameters = enhanceParameters(request.command, request?.data ?? {});
+        sentAuthStateByRequest.set(request, {
+            authToken: typeof finalParameters.authToken === 'string' ? finalParameters.authToken : null,
+            authTokenType: getAuthTokenType(),
+        });
         return HttpUtils.xhr(request.command, finalParameters, request.type, request.shouldUseSecure, request.initiatedOffline);
     });
 }
 
+const frameDropIgnoredCommands = new Set<string>(CONST.TELEMETRY.FRAME_DROPS.IGNORED_COMMANDS);
+
 function processWithMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isFromSequentialQueue = false): Promise<Response<TKey> | void> {
     let result = makeXHR(request);
+
+    // Frames dropped while the response is processed and applied are attributed to this command (see frameDropMonitor). A 407 is
+    // left out: the Reauthentication middleware waits for a network round trip and retries, and the retry is measured on its own.
+    let frameDropOperationID: number | undefined;
+    result = result.then((response) => {
+        if (response?.jsonCode !== CONST.JSON_CODE.NOT_AUTHENTICATED && !frameDropIgnoredCommands.has(request.command)) {
+            frameDropOperationID = startOperation(`${CONST.TELEMETRY.FRAME_DROPS.OPERATION_API_PREFIX}${request.command}`);
+        }
+        return response;
+    });
 
     // The splash-based startup spans measure nothing for flows that never show a splash (magic code, copilot, supportal), and nothing at all for Search.
     const phaseSpanNames = getRequestPhaseSpanNames(request.command);
@@ -63,7 +89,10 @@ function processWithMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isF
                 }
 
                 const endApplyPhase = () => {
-                    endSpanWithAttributes(applySpanId, {[CONST.TELEMETRY.ATTRIBUTE_REQUEST_ID]: response?.requestID});
+                    endSpanWithAttributes(applySpanId, {
+                        [CONST.TELEMETRY.ATTRIBUTE_REQUEST_ID]: response?.requestID,
+                        ...getRequestPhaseApplyAttributes(request.command, request.data),
+                    });
                     // Startup only: the probe ends on frame health, which attributes the busy window to this response only while nothing else runs on the thread.
                     if (!isStartupNetworkRequest(request.command)) {
                         return;
@@ -90,6 +119,8 @@ function processWithMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isF
         );
     }
 
+    result = result.finally(() => endOperation(frameDropOperationID));
+
     return result.catch((reason: unknown) => {
         // Real Errors are already normalized/classified by the Logging middleware; pass them through untouched.
         if (reason instanceof Error) {
@@ -112,5 +143,5 @@ function clearMiddlewares() {
     middlewares = [];
 }
 
-export {clearMiddlewares, processWithMiddleware, addMiddleware};
+export {clearMiddlewares, processWithMiddleware, addMiddleware, getSentAuthState};
 export type {Middleware};

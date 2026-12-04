@@ -21,6 +21,7 @@ import type {MockFetch} from '../utils/TestHelper';
 
 import * as App from '../../src/libs/actions/App';
 import * as PersistedRequests from '../../src/libs/actions/PersistedRequests';
+import {onServerDataReady, resetAllChecks} from '../../src/libs/actions/Welcome';
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
@@ -236,6 +237,150 @@ describe('actions/App', () => {
                 ]),
             );
             expect((await getOnyxValue(ONYXKEYS.PERSISTED_ONGOING_REQUESTS)) == null).toBe(true);
+        });
+    });
+
+    test('clearing the cache makes onServerDataReady wait for the next OpenApp', async () => {
+        // Given server data that already finished loading once, so onServerDataReady() is resolved
+        jest.spyOn(Navigation, 'clearPreloadedRoutes').mockImplementation(() => {});
+        await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, true);
+        await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
+        await waitForBatchedUpdates();
+        await expect(onServerDataReady()).resolves.toBeUndefined();
+
+        // When the cache is cleared while offline, so the follow-up OpenApp cannot finish
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        resetAllChecks(true);
+        await App.clearOnyxAndResetApp();
+        await waitForBatchedUpdates();
+
+        // Then onServerDataReady() stays pending, so navigateToConciergeChat cannot create a duplicate Concierge chat
+        let isServerDataReady = false;
+        onServerDataReady().then(() => {
+            isServerDataReady = true;
+        });
+        await waitForBatchedUpdates();
+        expect(isServerDataReady).toBe(false);
+
+        // When the app goes back online and the queued OpenApp finishes
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+        SequentialQueue.flush();
+        await waitForBatchedUpdates();
+
+        // Then onServerDataReady() resolves, so callers waiting to open Concierge are not stuck forever
+        await waitFor(() => expect(isServerDataReady).toBe(true));
+    });
+
+    test('a caller waiting on onServerDataReady still runs when the cache is cleared again before OpenApp finishes', async () => {
+        // Given the cache was cleared while offline and a caller is waiting for OpenApp, like a Report a bug tap
+        jest.spyOn(Navigation, 'clearPreloadedRoutes').mockImplementation(() => {});
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        resetAllChecks(true);
+        await App.clearOnyxAndResetApp();
+        await waitForBatchedUpdates();
+        let isServerDataReady = false;
+        onServerDataReady().then(() => {
+            isServerDataReady = true;
+        });
+
+        // When the cache is cleared a second time and then the app goes back online and OpenApp finishes
+        resetAllChecks(true);
+        await App.clearOnyxAndResetApp();
+        await waitForBatchedUpdates();
+        expect(isServerDataReady).toBe(false);
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+        SequentialQueue.flush();
+        await waitForBatchedUpdates();
+
+        // Then the waiting caller still runs, so the Report a bug tap is not lost
+        await waitFor(() => expect(isServerDataReady).toBe(true));
+    });
+
+    test('a caller waiting on onServerDataReady before sign-out does not run after the next sign-in', async () => {
+        // Given a caller that started waiting on onServerDataReady() before server data loaded
+        resetAllChecks();
+        let isServerDataReady = false;
+        onServerDataReady().then(() => {
+            isServerDataReady = true;
+        });
+
+        // When the user signs out and another account signs in and finishes loading
+        resetAllChecks();
+        await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, true);
+        await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
+        await waitForBatchedUpdates();
+
+        // Then the old caller does not run, so it cannot open a Concierge chat with the previous account's ID
+        expect(isServerDataReady).toBe(false);
+        await expect(onServerDataReady()).resolves.toBeUndefined();
+    });
+
+    describe('RAM_ONLY_HAS_FRESH_APP_DATA', () => {
+        beforeEach(async () => {
+            // An app loaded in an earlier session, so reconnecting doesn't fall back to OpenApp
+            await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
+            await waitForBatchedUpdates();
+        });
+
+        it.each([
+            ['OpenApp', () => App.openApp()],
+            ['a full ReconnectApp', () => App.reconnectApp()],
+            ['an incremental ReconnectApp', () => App.reconnectApp(123)],
+        ] as const)('is set together with the response data of %s', async (_, startApp) => {
+            // Given a server that returns the account's settings
+            mockFetch.mockAPICommand(WRITE_COMMANDS.OPEN_APP, () => ({
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_TRY_NEW_DOT, value: {classicRedirect: {dismissed: true}}}],
+            }));
+            mockFetch.mockAPICommand(WRITE_COMMANDS.RECONNECT_APP, () => ({
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_TRY_NEW_DOT, value: {classicRedirect: {dismissed: true}}}],
+            }));
+            let tryNewDotWhenFlagged: unknown;
+            const connection = Onyx.connectWithoutView({
+                key: ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA,
+                callback: (hasFreshAppData) => {
+                    if (!hasFreshAppData) {
+                        return;
+                    }
+                    // Onyx.get captures the cached value right away, which is what a subscriber reacting to the flag sees
+                    Onyx.get(ONYXKEYS.NVP_TRY_NEW_DOT).then((value) => (tryNewDotWhenFlagged = value));
+                },
+            });
+
+            // When the app starts
+            startApp();
+            await waitForBatchedUpdates();
+
+            // Then the flag is set, and anyone who reacts to it already sees the server's settings
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBe(true);
+            expect(tryNewDotWhenFlagged).toEqual({classicRedirect: {dismissed: true}});
+            connection.unsubscribe();
+        });
+
+        it('is not set when the server rejects the request', async () => {
+            // Given a server that fails the request
+            mockFetch.fail();
+
+            // When the app reconnects
+            App.reconnectApp();
+            await waitForBatchedUpdates();
+
+            // Then the loading state is cleared, but nothing claims the data is fresh
+            expect(await getOnyxValue(ONYXKEYS.IS_LOADING_REPORT_DATA)).toBe(false);
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBeUndefined();
+        });
+
+        it.each([
+            ['GetMissingOnyxMessages', () => App.getMissingOnyxUpdates(1, 2)],
+            ['ReconnectApp with side effects', () => App.reconnectAppWithSideEffects()],
+            ['the final ReconnectApp after reliable updates', () => App.finalReconnectAppAfterActivatingReliableUpdates()],
+        ] as const)('is not set by %s, which can finish before the app start', async (_, sendRequest) => {
+            // Given an app that has loaded before, whose start request hasn't finished yet
+            // When a request outside the app start succeeds
+            await sendRequest();
+            await waitForBatchedUpdates();
+
+            // Then the flag stays unset, so it can't run ahead of the OpenApp or ReconnectApp data
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBeUndefined();
         });
     });
 

@@ -8,7 +8,9 @@ import type {
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import Log from '@libs/Log';
-import {clearPreservedSearchNavigatorStates} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
+import getAdaptedStateFromPath from '@libs/Navigation/helpers/getAdaptedStateFromPath';
+import Navigation from '@libs/Navigation/Navigation';
+import navigationRef from '@libs/Navigation/navigationRef';
 import * as NetworkStore from '@libs/Network/NetworkStore';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import Pusher from '@libs/Pusher';
@@ -17,6 +19,8 @@ import {requestPusherReinitialize} from '@libs/requestPusherReinitialize';
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import type {Delegate, DelegatedAccess, DelegateRole} from '@src/types/onyx/Account';
 import type Credentials from '@src/types/onyx/Credentials';
 import type Session from '@src/types/onyx/Session';
@@ -47,6 +51,9 @@ const KEYS_TO_PRESERVE_DELEGATE_ACCESS = [
     // before the dismissal value round-trips back from the server.
     ONYXKEYS.NVP_LAST_DISMISSED_MARKETING_WINDOW,
 
+    // Otherwise a new user would see the trial reminder after switching back in their first session
+    ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS,
+
     // We need to preserve the sidebar loaded state since we never unmount the sidebar when connecting as a delegate
     // This allows the report screen to load correctly when the delegate token expires and the delegate is returned to their original account.
     ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
@@ -66,6 +73,21 @@ const KEYS_TO_PRESERVE_DELEGATE_ACCESS = [
 /** Atomically reset Onyx for a delegate-access transition. `extraSeeds` are written in the same step as the clear. */
 function clearOnyxForDelegateTransition(extraSeeds?: OnyxMultiSetInput): Promise<void> {
     return clearOnyxAndSeedFullReconnect(KEYS_TO_PRESERVE_DELEGATE_ACCESS, extraSeeds);
+}
+
+/** Never throws: it runs mid-switch, and a failed navigation reset must not abort the account switch. */
+function resetNavigationForDelegateTransition(route: Route = ROUTES.SETTINGS) {
+    Navigation.clearSessionNavigationState();
+
+    if (!navigationRef.isReady()) {
+        return;
+    }
+    try {
+        // stale: true makes the router rebuild the state against the new account's root screens
+        navigationRef.resetRoot({...getAdaptedStateFromPath(route), stale: true});
+    } catch (error) {
+        Log.hmmm('[Delegate] Failed to reset navigation for delegate transition', {error: ErrorUtils.getErrorMessage(error)});
+    }
 }
 
 type LoadAccountAfterDelegateTransitionParams = {
@@ -117,6 +139,10 @@ type WithValidateCode = {
     validateCode: string;
 };
 
+type WithOptionalValidateCode = {
+    validateCode?: string;
+};
+
 type WithFieldName = {
     // Constrain to known keys to avoid misspells at call sites
     fieldName: 'addDelegate' | 'updateDelegateRole' | 'connect' | 'removeDelegator' | 'removeDelegate';
@@ -136,6 +162,10 @@ type WithStashedSession = {
 
 type WithActivePolicyID = {
     activePolicyID: OnyxEntry<string>;
+};
+
+type WithRouteAfterSwitch = {
+    routeAfterSwitch?: Route;
 };
 
 type DisconnectParams = WithStashedCredentials & WithStashedSession;
@@ -169,19 +199,19 @@ type RemoveDelegateParams = WithEmail & WithDelegatedAccess;
 type ClearDelegateErrorsByFieldParams = WithEmail & WithFieldName & WithDelegatedAccess;
 
 // Update existing delegate role (requires code)
-type UpdateDelegateRoleParams = WithEmail & WithRole & WithValidateCode & WithDelegatedAccess;
+type UpdateDelegateRoleParams = WithEmail & WithRole & WithOptionalValidateCode & WithDelegatedAccess;
 
 // Is connected as delegate?
 type IsConnectedAsDelegateParams = WithDelegatedAccess;
 
 // Connect as delegate
-type ConnectParams = WithEmail & WithDelegatedAccess & WithCredentials & WithSession & WithActivePolicyID;
+type ConnectParams = WithEmail & WithDelegatedAccess & WithCredentials & WithSession & WithActivePolicyID & WithRouteAfterSwitch;
 
 /**
  * Connects the user as a delegate to another account.
  * Returns a Promise that resolves to true on success, false on failure, or undefined if not applicable.
  */
-function connect({email, delegatedAccess, credentials, session, activePolicyID}: ConnectParams) {
+function connect({email, delegatedAccess, credentials, session, activePolicyID, routeAfterSwitch}: ConnectParams) {
     if (isConnectedAsDelegate({delegatedAccess})) {
         Log.info('[Delegate] Already connected as a delegate, skipping connect');
         return;
@@ -262,7 +292,6 @@ function connect({email, delegatedAccess, credentials, session, activePolicyID}:
                 Onyx.update(failureData);
                 return;
             }
-            clearPreservedSearchNavigatorStates();
             const restrictedToken = response.restrictedToken;
             const policyID = activePolicyID;
 
@@ -273,6 +302,7 @@ function connect({email, delegatedAccess, credentials, session, activePolicyID}:
                 })
                 .then(() => {
                     NetworkStore.setAuthToken(response?.restrictedToken ?? null);
+                    resetNavigationForDelegateTransition(routeAfterSwitch);
                     Pusher.disconnect();
                     return clearOnyxForDelegateTransition();
                 })
@@ -363,8 +393,6 @@ function disconnect({stashedCredentials, stashedSession}: DisconnectParams): Pro
                     Log.alert('[Delegate] No requester data returned while disconnecting as a delegate');
                     return restoreToStashed().then(() => DISCONNECT_RESULT.RESTORED_FROM_STASH);
                 }
-
-                clearPreservedSearchNavigatorStates();
 
                 const requesterEmail = response.requesterEmail;
                 const authToken = response.authToken;
@@ -942,6 +970,11 @@ function updateDelegateRole({email, role, validateCode, delegatedAccess}: Update
             value: {
                 isLoading: false,
                 delegatedAccess: {
+                    errorFields: {
+                        updateDelegateRole: {
+                            [email]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('delegate.genericError'),
+                        },
+                    },
                     delegates: delegatedAccess.delegates.map((delegate) =>
                         delegate.email === email
                             ? {
@@ -1011,6 +1044,7 @@ function restoreDelegateSession({authToken, encryptedAuthToken, accountID, email
     })
         .then(() => {
             NetworkStore.setAuthToken(authToken ?? null);
+            resetNavigationForDelegateTransition();
             // Disconnect Pusher before the transition so it cannot keep pushing updates for the delegate
             // account; it is reinitialized for the restored account after `openApp()`. See Expensify/App#93265.
             Pusher.disconnect();

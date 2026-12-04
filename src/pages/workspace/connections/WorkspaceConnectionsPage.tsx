@@ -5,13 +5,12 @@
 import ConnectToMergeFlow from '@components/ConnectToMergeFlow';
 import GenericEmptyStateComponent from '@components/EmptyStateComponent/GenericEmptyStateComponent';
 import ErrorMessageRow from '@components/ErrorMessageRow';
-import Header from '@components/Header';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import Icon from '@components/Icon';
 import {PressableWithFeedback} from '@components/Pressable';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
-import SidePanelButton from '@components/SidePanel/SidePanelButton';
 import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
 import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
 import type {TabSelectorBaseItem} from '@components/TabSelector/types';
@@ -33,7 +32,8 @@ import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {openPolicyAccountingPage, openPolicyHRPage, openPolicyRecruitingPage} from '@libs/actions/PolicyConnections';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import Navigation from '@libs/Navigation/Navigation';
+import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {isControlPolicy} from '@libs/PolicyUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
@@ -50,9 +50,11 @@ import variables from '@styles/variables';
 import {clearPolicyErrorField, openPolicyReceiptPartnersPage} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
+import type SCREENS from '@src/SCREENS';
 import type {ConnectionName} from '@src/types/onyx/Policy';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
-import {useFocusEffect, useRoute} from '@react-navigation/native';
+import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -71,6 +73,16 @@ type RouteParams = {
     shouldDisconnectIntegrationBeforeConnecting?: boolean;
     isIntuitEnterpriseSuite?: string;
     tab?: ConnectionsTab;
+    isSandbox?: string;
+};
+
+const TAB_SENTRY_LABELS: Record<ConnectionsTab, SentryLabel> = {
+    [CONST.TAB.CONNECTIONS.ALL]: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.TAB.ALL,
+    [CONST.TAB.CONNECTIONS.ACCOUNTING]: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.TAB.ACCOUNTING,
+    [CONST.TAB.CONNECTIONS.PEOPLE]: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.TAB.PEOPLE,
+    [CONST.TAB.CONNECTIONS.RECRUITING]: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.TAB.RECRUITING,
+    [CONST.TAB.CONNECTIONS.RECEIPTS]: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.TAB.RECEIPTS,
+    [CONST.TAB.CONNECTIONS.AI]: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.TAB.AI,
 };
 
 type MergeSetupFlow = {
@@ -115,6 +127,7 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
     const [lastSelectedTab, setLastSelectedTab] = useState<ConnectionsTab | undefined>();
     const [mergeSetupFlow, setMergeSetupFlow] = useState<MergeSetupFlow | undefined>();
     const route = useRoute();
+    const navigation = useNavigation<PlatformStackNavigationProp<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.CONNECTIONS>>();
     const params = route.params as RouteParams | undefined;
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.connections');
 
@@ -162,14 +175,15 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
 
     const openSuggestIntegration = () => openConciergeAnywhere({forceConcierge: true});
 
-    // The panels go back to Connections without a tab, so a tab left in the params would stop Back from finding this page
+    // The panels go back to Connections without a tab, so a tab left in the params would stop Back from finding this page.
+    // This clears it on this page's own route, because this can run while the navigation that opened the page is still in flight.
     const linkedTab = params?.tab;
     useFocusEffect(() => {
         if (!linkedTab) {
             return;
         }
         setLastSelectedTab(linkedTab);
-        Navigation.setParams({tab: undefined});
+        navigation.setParams({tab: undefined});
     });
 
     // Upgrade and setup flows that leave the app come back here with the integration to connect in the route params.
@@ -180,6 +194,7 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
     const integrationToDisconnect = params?.integrationToDisconnect;
     const shouldDisconnectIntegrationBeforeConnecting = params?.shouldDisconnectIntegrationBeforeConnecting;
     const shouldConnectToIntuitEnterpriseSuite = params?.isIntuitEnterpriseSuite === 'true';
+    const isSandbox = params?.isSandbox === undefined ? undefined : params.isSandbox === 'true';
 
     useFocusEffect(() => {
         if (!newConnectionName || !isControlPolicy(policy) || !canWriteAccounting) {
@@ -198,12 +213,14 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
             isIntuitEnterpriseSuite: shouldConnectToIntuitEnterpriseSuite,
             integrationToDisconnect,
             shouldDisconnectIntegrationBeforeConnecting,
+            isSandbox,
         });
-        Navigation.setParams({
+        navigation.setParams({
             newConnectionName: undefined,
             isIntuitEnterpriseSuite: undefined,
             integrationToDisconnect: undefined,
             shouldDisconnectIntegrationBeforeConnecting: undefined,
+            isSandbox: undefined,
         });
     });
 
@@ -213,6 +230,7 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
     const tabs: Array<TabSelectorBaseItem<ConnectionsTab>> = visibleTabs.map((tab) => ({
         key: tab,
         title: translate(`workspace.connections.tabs.${tab}`),
+        sentryLabel: TAB_SENTRY_LABELS[tab],
     }));
 
     const searchLabel = translate('workspace.connections.findConnections');
@@ -281,16 +299,7 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
                     onDone={() => setMergeSetupFlow(undefined)}
                 />
             )}
-            <Header>
-                {shouldUseNarrowLayout && <Header.BackButton onPress={() => Navigation.goBack()} />}
-                <Header.Title
-                    title={translate('workspace.common.connections')}
-                    titleStyles={styles.textHeadlineH2}
-                />
-                <Header.Right>
-                    <SidePanelButton />
-                </Header.Right>
-            </Header>
+            <HeaderCentralPane title={translate('workspace.common.connections')} />
             <ScrollView
                 contentContainerStyle={[styles.flexGrow1, styles.pb5, styles.ph5]}
                 addBottomSafeAreaPadding

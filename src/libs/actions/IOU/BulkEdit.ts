@@ -1,3 +1,5 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import * as API from '@libs/API';
@@ -7,7 +9,7 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import * as NumberUtils from '@libs/NumberUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getDistanceRateCustomUnitRate, getPolicyForDistanceRateID, getTagLists, hasDependentTags} from '@libs/PolicyUtils';
-import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
+import {getIOUActionsByTransactionID} from '@libs/ReportActionsUtils';
 import type {TransactionDetails} from '@libs/ReportUtils';
 import {
     buildOptimisticCreatedReportAction,
@@ -116,7 +118,7 @@ function removeUnchangedBulkEditFields(
 ): TransactionChanges {
     const iouType = isInvoiceReportReportUtils(baseIOUReport ?? undefined) ? CONST.IOU.TYPE.INVOICE : CONST.IOU.TYPE.SUBMIT;
     const allowNegative = shouldEnableNegative(baseIOUReport ?? undefined, policy, iouType);
-    const currentDetails = getTransactionDetails(transaction, undefined, policy, allowNegative);
+    const currentDetails = getTransactionDetails(transaction, policy, allowNegative);
     if (!currentDetails) {
         return transactionChanges;
     }
@@ -150,6 +152,7 @@ function removeUnchangedBulkEditFields(
 }
 
 type UpdateMultipleMoneyRequestsParams = {
+    translate: LocaleContextProps['translate'];
     transactionIDs: string[];
     changes: TransactionChanges;
     /** Per-level tag edits from the bulk-edit draft, keyed by tag list index. */
@@ -200,6 +203,7 @@ function writeBulkEditMoneyRequestAttendees(
 }
 
 function updateMultipleMoneyRequests({
+    translate,
     transactionIDs,
     changes,
     bulkEditTagChanges,
@@ -234,6 +238,17 @@ function updateMultipleMoneyRequests({
         (callerTransactionsByReportID[txn.reportID] ??= {})[txn.transactionID] = txn;
     }
 
+    // Edited expenses usually share a few reports, so index each report's IOU actions once instead of scanning them per expense
+    const iouActionsByReportActionsKey = new Map<string, Map<string, OnyxTypes.ReportAction>>();
+    const getIOUAction = (reportActionsKey: `${typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS}${string}`, transactionID: string) => {
+        let iouActionsByTransactionID = iouActionsByReportActionsKey.get(reportActionsKey);
+        if (!iouActionsByTransactionID) {
+            iouActionsByTransactionID = getIOUActionsByTransactionID(reportActions?.[reportActionsKey] ?? {});
+            iouActionsByReportActionsKey.set(reportActionsKey, iouActionsByTransactionID);
+        }
+        return iouActionsByTransactionID.get(transactionID);
+    };
+
     for (const transactionID of transactionIDs) {
         const transaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
         if (!transaction) {
@@ -245,7 +260,7 @@ function updateMultipleMoneyRequests({
         const isFromExpenseReport = isExpenseReport(baseIouReport);
 
         const transactionReportActions = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction.reportID}`] ?? {};
-        let reportAction = getIOUActionForTransactionID(Object.values(transactionReportActions), transactionID);
+        let reportAction = getIOUAction(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction.reportID}`, transactionID);
 
         // Track expenses created via self DM are stored with reportID = UNREPORTED_REPORT_ID ('0')
         // because they have never been submitted to a report. As a result, the lookup above returns
@@ -256,8 +271,7 @@ function updateMultipleMoneyRequests({
         if (!reportAction && (!transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID)) {
             const selfDMReportID = findSelfDMReportID(reports);
             if (selfDMReportID) {
-                const selfDMReportActions = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReportID}`] ?? {};
-                reportAction = getIOUActionForTransactionID(Object.values(selfDMReportActions), transactionID);
+                reportAction = getIOUAction(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReportID}`, transactionID);
             }
         }
 
@@ -522,14 +536,16 @@ function updateMultipleMoneyRequests({
 
         // Build updated transaction
         const updatedTransaction = getUpdatedTransaction({
+            translate,
             transaction,
             transactionChanges,
             isFromExpenseReport,
             policy: transactionPolicy,
             policies: allPolicies,
             personalPolicyOutputCurrency,
-            getCurrencyDecimals,
             getCurrencySymbol,
+            getCurrencyDecimals,
+            rules,
         });
         const isTransactionOnHold = isOnHold(transaction);
 

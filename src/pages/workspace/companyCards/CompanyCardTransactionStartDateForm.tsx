@@ -1,7 +1,7 @@
 import Button from '@components/Button';
 import DatePicker from '@components/DatePicker';
 import FormHelpMessage from '@components/FormHelpMessage';
-import Header from '@components/Header';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -13,6 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {isRequiredFulfilled} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ValueOf} from 'type-fest';
 
@@ -22,7 +23,7 @@ import {View} from 'react-native';
 
 type DateOption = ValueOf<typeof CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS>;
 
-type CompanyCardTransactionStartDateFormProps = {
+type CompanyCardTransactionStartDateFormProps = WithRequiredSentryLabel & {
     /** Supporting copy shown below the page header */
     description: string;
 
@@ -57,6 +58,7 @@ function CompanyCardTransactionStartDateForm({
     testID,
     isSaveDisabled = false,
     shouldResetStartDateOnCustomSelection = false,
+    sentryLabel,
 }: CompanyCardTransactionStartDateFormProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -108,10 +110,10 @@ function CompanyCardTransactionStartDateForm({
             testID={testID}
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <Header>
-                <Header.BackButton onPress={onBackButtonPress} />
-                <Header.Title title={translate('workspace.moreFeatures.companyCards.transactionStartDate')} />
-            </Header>
+            <HeaderWithBackButtonAndTitle
+                title={translate('workspace.moreFeatures.companyCards.transactionStartDate')}
+                onBackButtonPress={onBackButtonPress}
+            />
             <Text style={[styles.textSupporting, styles.ph5, styles.mv3]}>{description}</Text>
             <View style={styles.flex1}>
                 <SelectionList
@@ -124,6 +126,7 @@ function CompanyCardTransactionStartDateForm({
                     addBottomSafeAreaPadding
                     footerContent={
                         <Button
+                            sentryLabel={sentryLabel}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             size={CONST.BUTTON_SIZE.LARGE}
                             onPress={submit}

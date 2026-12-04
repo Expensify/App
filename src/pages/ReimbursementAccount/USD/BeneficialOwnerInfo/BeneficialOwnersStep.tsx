@@ -9,6 +9,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import Navigation from '@libs/Navigation/Navigation';
 import {getBankAccountIDAsNumber} from '@libs/ReimbursementAccountUtils';
 
+import getValuesForBeneficialOwner from '@pages/ReimbursementAccount/USD/utils/getValuesForBeneficialOwner';
+
 import {updateBeneficialOwnersForBankAccount} from '@userActions/BankAccounts';
 import {setDraftValues} from '@userActions/FormActions';
 
@@ -16,7 +18,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
-import {SafeString, Str} from 'expensify-common';
+import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
 
 import BeneficialOwnerDetailsFormPages from './BeneficialOwnerDetailsFormPages';
@@ -80,8 +82,8 @@ function BeneficialOwnersStep({onBackButtonPress, onSubmit, currentSubPage, poli
         Navigation.setParams({subPage} as Record<string, unknown>);
     }, [currentSubPage, policyID, backTo, isAnyoneElseUBO, beneficialOwnerKeys.length, isUserUBO, hasCompletedBeneficialOwnersStep]);
 
-    const navigateToSubPage = (subPage: string) => {
-        Navigation.navigate(ROUTES.BANK_ACCOUNT_USD_SETUP.getRoute({policyID, page: PAGE_NAMES.BENEFICIAL_OWNERS, subPage, backTo}));
+    const navigateToSubPage = (subPage: string, action?: 'edit') => {
+        Navigation.navigate(ROUTES.BANK_ACCOUNT_USD_SETUP.getRoute({policyID, page: PAGE_NAMES.BENEFICIAL_OWNERS, subPage, action, backTo}));
     };
 
     const navigateBackToSubPage = (subPage: string) => {
@@ -90,26 +92,19 @@ function BeneficialOwnersStep({onBackButtonPress, onSubmit, currentSubPage, poli
 
     const submit = () => {
         const ownerMissingEmail = beneficialOwnerKeys.find((ownerKey) => {
-            const email = SafeString(reimbursementAccountDraft?.[`beneficialOwner_${ownerKey}_email`]).trim();
+            const email = getValuesForBeneficialOwner(ownerKey, reimbursementAccountDraft).email.trim();
             return !Str.isValidEmail(email);
         });
         if (ownerMissingEmail) {
             setDraftValues(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM, {ownerBeingModifiedID: ownerMissingEmail, isEditingCreatedOwner: true});
-            navigateToSubPage(SUB_PAGE_NAMES.EMAIL);
+            navigateToSubPage(SUB_PAGE_NAMES.EMAIL, 'edit');
             return;
         }
 
-        const beneficialOwnerFields = ['firstName', 'lastName', 'email', 'dob', 'ssnLast4', 'street', 'city', 'state', 'zipCode'];
-        const beneficialOwnersData = beneficialOwnerKeys.map((ownerKey) =>
-            beneficialOwnerFields.reduce(
-                (acc, fieldName) => {
-                    const value = reimbursementAccountDraft ? SafeString(reimbursementAccountDraft[`beneficialOwner_${ownerKey}_${fieldName}`]) : undefined;
-                    acc[fieldName] = fieldName === 'email' ? value?.trim() : value;
-                    return acc;
-                },
-                {} as Record<string, string | undefined>,
-            ),
-        );
+        const beneficialOwnersData = beneficialOwnerKeys.map((ownerKey) => {
+            const values = getValuesForBeneficialOwner(ownerKey, reimbursementAccountDraft);
+            return {...values, email: values.email.trim()};
+        });
 
         updateBeneficialOwnersForBankAccount(
             getBankAccountIDAsNumber(reimbursementAccount?.achData),

@@ -1,9 +1,56 @@
 import type {ColumnRole} from '@components/ImportColumn';
 
 import CONST from '@src/CONST';
+import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsheetMemberData';
 
+import type {TupleToUnion} from 'type-fest';
+
+import {convertToBackendAmount} from './CurrencyUtils';
 import {stripCommaFromAmount, stripSpacesFromAmount} from './MoneyRequestUtils';
 import StringUtils from './StringUtils';
+import {isOverLimitAmountBelowPreviousApprover} from './WorkflowUtils';
+
+const APPROVER_COLUMN_FIELDS = ['approver', 'approvalType', 'limit'] as const;
+
+type ApproverColumnField = TupleToUnion<typeof APPROVER_COLUMN_FIELDS>;
+
+const APPROVER_COLUMN_ROLE_PREFIXES: Record<ApproverColumnField, string> = {
+    approver: CONST.CSV_IMPORT_COLUMNS.APPROVER,
+    approvalType: CONST.CSV_IMPORT_COLUMNS.APPROVER_APPROVAL_TYPE,
+    limit: CONST.CSV_IMPORT_COLUMNS.APPROVER_LIMIT,
+};
+
+/**
+ * Normalizes an approver header or approval type cell, so "Approver 2 over amount" matches "approver_2_over-amount", and "Over limit" matches
+ * "OVER-LIMIT".
+ */
+function normalizeApproverText(text: string): string {
+    return text.toLowerCase().replaceAll(/[\s_-]/g, '');
+}
+
+const ALWAYS_APPROVAL_TYPE = normalizeApproverText(CONST.IMPORT_SPREADSHEET.APPROVER_APPROVAL_TYPE.ALWAYS);
+const OVER_LIMIT_APPROVAL_TYPE = normalizeApproverText(CONST.IMPORT_SPREADSHEET.APPROVER_APPROVAL_TYPE.OVER_LIMIT);
+
+/**
+ * The members import column role for one field of the approver at `position` in a member's workflow, counting from 1.
+ */
+function getApproverColumnRole(position: number, field: ApproverColumnField): string {
+    return `${APPROVER_COLUMN_ROLE_PREFIXES[field]}${position}`;
+}
+
+/**
+ * Which approver, and which of their fields, a members import column role is for. Undefined for every other role.
+ */
+function parseApproverColumnRole(role: string): {position: number; field: ApproverColumnField} | undefined {
+    for (const field of APPROVER_COLUMN_FIELDS) {
+        const prefix = APPROVER_COLUMN_ROLE_PREFIXES[field];
+        const position = role.startsWith(prefix) ? Number(role.slice(prefix.length)) : Number.NaN;
+        if (Number.isInteger(position) && position >= 1 && position <= CONST.IMPORT_SPREADSHEET.MAX_APPROVERS) {
+            return {position, field};
+        }
+    }
+    return undefined;
+}
 
 // cspell:disable
 /**
@@ -225,6 +272,21 @@ function findColumnName(header: string, columnRoles?: ColumnRole[]): string {
             break;
     }
 
+    // Every approver has their own columns, like "Approver 2 over amount", so those headers are matched by their pattern. Files
+    // exported by older versions name that column "Approver 2 limit", so that header maps to it too.
+    const approverHeaderMatch = /^approver(\d+)(approvaltype|overamount|limit)?$/.exec(normalizeApproverText(String(header)));
+    const approverPosition = Number(approverHeaderMatch?.at(1));
+    if (!attribute && approverPosition >= 1 && approverPosition <= CONST.IMPORT_SPREADSHEET.MAX_APPROVERS) {
+        const approverHeaderField = approverHeaderMatch?.at(2);
+        if (approverHeaderField === 'overamount' || approverHeaderField === 'limit') {
+            attribute = getApproverColumnRole(approverPosition, 'limit');
+        } else if (approverHeaderField) {
+            attribute = getApproverColumnRole(approverPosition, 'approvalType');
+        } else {
+            attribute = getApproverColumnRole(approverPosition, 'approver');
+        }
+    }
+
     // A bare "Description" header is ambiguous across import flows (e.g. bank CSVs use it for the
     // transaction descriptor), so it only auto-maps to the updated-description action in the merchant
     // rules import, which is the only flow offering the MERCHANT_IS column role.
@@ -340,6 +402,16 @@ function findDuplicate(array: string[]): string | null {
     return null;
 }
 
+/** Returns the duplicate field's display label, keeping unknown roles invalid even when no label is available. */
+function findDuplicateColumnLabel(columns: string[], columnRoles: ColumnRole[]): string | null {
+    const duplicate = findDuplicate(columns);
+    if (!duplicate) {
+        return null;
+    }
+
+    return columnRoles.find((role) => role.value === duplicate)?.text ?? duplicate;
+}
+
 /**
  * Converts a numeric index to an Excel-style column name.
  */
@@ -373,4 +445,110 @@ function normalizeImportedAmount(value: string, currencySymbol?: string, currenc
     return stripCommaFromAmount(stripSpacesFromAmount(withoutCurrency.replaceAll(/\p{Sc}/gu, '')));
 }
 
-export {findColumnName, findDuplicate, generateColumnNames, getCompanyCardColumnMappings, normalizeImportedAmount};
+type ImportedApproversError = {
+    /** Explains what is wrong with the row's approvers */
+    translationKey:
+        | 'spreadsheet.approversOutOfOrder'
+        | 'spreadsheet.approverRepeated'
+        | 'spreadsheet.invalidApprovalType'
+        | 'spreadsheet.firstApproverOverLimit'
+        | 'spreadsheet.decreasingApprovalLimits';
+
+    /** The row's number in the spreadsheet, counting the header row */
+    rowNumber: number;
+};
+
+type GetImportedApproversParams = {
+    /** The spreadsheet cells, column by column */
+    spreadsheetData: string[][];
+
+    /** The role each column is mapped to, in column order */
+    mappedColumns: string[];
+
+    containsHeader: boolean;
+    currencySymbol?: string;
+    currency?: string;
+};
+
+/**
+ * Reads the approvers each member row of a members import lists, in order, and finds the first row listing them in a way a
+ * workflow can't hold, along with every approver whose approval type and limit don't match. Limits are converted to cents, so
+ * their cells are expected to hold valid amounts.
+ */
+function getImportedApprovers({spreadsheetData, mappedColumns, containsHeader, currencySymbol, currency}: GetImportedApproversParams): {
+    approversByRow: ImportedSpreadsheetApprover[][];
+    error?: ImportedApproversError;
+
+    /** The approvers with a limit who get every report, or who are over limit approvers without a limit, each listed once */
+    limitMismatchApproverEmails: string[];
+} {
+    const getCell = (position: number, field: ApproverColumnField, rowIndex: number) => {
+        const columnIndex = mappedColumns.indexOf(getApproverColumnRole(position, field));
+        return columnIndex === -1 ? '' : String(spreadsheetData.at(columnIndex)?.at(rowIndex) ?? '').trim();
+    };
+    const firstRowIndex = containsHeader ? 1 : 0;
+    const rowCount = Math.max((spreadsheetData.at(0)?.length ?? 0) - firstRowIndex, 0);
+
+    let error: ImportedApproversError | undefined;
+    const limitMismatchApproverEmails = new Set<string>();
+    const approversByRow = Array.from({length: rowCount}, (_, index) => {
+        const rowIndex = index + firstRowIndex;
+        const rowNumber = rowIndex + 1;
+        const approvers: ImportedSpreadsheetApprover[] = [];
+        let hasSkippedApprover = false;
+        for (let position = 1; position <= CONST.IMPORT_SPREADSHEET.MAX_APPROVERS; position++) {
+            const email = getCell(position, 'approver', rowIndex).toLowerCase();
+            const approvalType = normalizeApproverText(getCell(position, 'approvalType', rowIndex));
+            const limitAmount = normalizeImportedAmount(getCell(position, 'limit', rowIndex), currencySymbol, currency);
+            if (!email) {
+                hasSkippedApprover = true;
+                if (approvalType || limitAmount) {
+                    error ??= {translationKey: 'spreadsheet.approversOutOfOrder', rowNumber};
+                }
+                continue;
+            }
+
+            if (hasSkippedApprover) {
+                error ??= {translationKey: 'spreadsheet.approversOutOfOrder', rowNumber};
+            }
+            if (approvers.some((approver) => approver.email === email)) {
+                error ??= {translationKey: 'spreadsheet.approverRepeated', rowNumber};
+            }
+
+            const isOverLimitApprover = approvalType === OVER_LIMIT_APPROVAL_TYPE;
+            if (approvalType && !isOverLimitApprover && approvalType !== ALWAYS_APPROVAL_TYPE) {
+                error ??= {translationKey: 'spreadsheet.invalidApprovalType', rowNumber};
+            }
+
+            // Like in the workflow editor, the first approver gets every report, so only the approvers after them can be over limit approvers
+            if (isOverLimitApprover && position === 1) {
+                error ??= {translationKey: 'spreadsheet.firstApproverOverLimit', rowNumber};
+            }
+
+            // Like in the workflow editor, an over limit approver needs a limit above zero, and the other approvers get every report.
+            // Admins fix these approver by approver, so they're all listed rather than only the first row with one.
+            const limit = limitAmount ? convertToBackendAmount(Number.parseFloat(limitAmount)) : 0;
+            const previousOverLimitAmount = approvers.at(-1)?.overLimitAmount;
+            if (isOverLimitApprover !== limit > 0) {
+                limitMismatchApproverEmails.add(email);
+            } else if (isOverLimitApprover && isOverLimitAmountBelowPreviousApprover(limit, previousOverLimitAmount)) {
+                error ??= {translationKey: 'spreadsheet.decreasingApprovalLimits', rowNumber};
+            }
+            approvers.push(isOverLimitApprover && limit > 0 ? {email, overLimitAmount: limit} : {email});
+        }
+        return approvers;
+    });
+
+    return {approversByRow, error, limitMismatchApproverEmails: [...limitMismatchApproverEmails]};
+}
+
+export {
+    findColumnName,
+    findDuplicateColumnLabel,
+    generateColumnNames,
+    getApproverColumnRole,
+    getCompanyCardColumnMappings,
+    getImportedApprovers,
+    normalizeImportedAmount,
+    parseApproverColumnRole,
+};

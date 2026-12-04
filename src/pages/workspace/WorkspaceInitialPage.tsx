@@ -1,12 +1,17 @@
+import UserAvatar from '@components/Avatar/UserAvatar';
+import WorkspaceAvatar from '@components/Avatar/WorkspaceAvatar';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import HighlightableMenuItem from '@components/HighlightableMenuItem';
+import AccountAvatarButton from '@components/Navigation/AccountAvatarButton';
+import useFlatNavSidebarRowProps from '@components/Navigation/FlatNavigationBar/useFlatNavSidebarRowProps';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
 import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/useTabRootScrollProps';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
+import SidePanelButton from '@components/SidePanel/SidePanelButton';
 
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -23,7 +28,9 @@ import usePolicyConnectionsPrefetch from '@hooks/usePolicyConnectionsPrefetch';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useScrollEventEmitter from '@hooks/useScrollEventEmitter';
+import useShouldShowNewWorkspaceRolesPromotion from '@hooks/useShouldShowNewWorkspaceRolesPromotion';
 import useSingleExecution from '@hooks/useSingleExecution';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWaitForNavigation from '@hooks/useWaitForNavigation';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
@@ -31,7 +38,7 @@ import useWorkspaceAgents from '@hooks/useWorkspaceAgents';
 
 import {isConnectionInProgress} from '@libs/actions/connections';
 import {clearErrors, openPolicyInitialPage, removeWorkspace} from '@libs/actions/Policy/Policy';
-import {getRules} from '@libs/actions/Policy/Rules';
+import {getPolicyRules} from '@libs/actions/Policy/Rules';
 import {hasAgentErrorsSelector} from '@libs/AgentUtils';
 import goBackFromWorkspaceSettingPages from '@libs/Navigation/helpers/goBackFromWorkspaceSettingPages';
 import WorkspaceCreationReveal from '@libs/Navigation/helpers/WorkspaceCreationReveal';
@@ -78,9 +85,12 @@ function dismissError(policyID: string | undefined, pendingAction: PendingAction
 
 function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: WorkspaceInitialPageProps) {
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+    const getFlatNavRowProps = useFlatNavSidebarRowProps();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.WORKSPACES);
     const tabRootScrollProps = useTabRootScrollProps(styles.flexColumn);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const menuItemWrapperStyle = styles.sectionMenuItem(shouldUseNarrowLayout);
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const {isBetaEnabled} = usePermissions();
@@ -136,15 +146,6 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
     const hasPolicyCreationError = policy?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && !isEmptyObject(policy.errors);
     const shouldShowRBR = shouldShowRbrForWorkspaceAccountID[workspaceAccountID];
 
-    const policyAvatar = !policy
-        ? {source: expensifyIcons.ExpensifyAppIcon, name: CONST.EXPENSIFY_ICON_NAME, type: CONST.ICON_TYPE_AVATAR}
-        : {
-              source: policy.avatarURL ?? '',
-              name: policy.name ?? '',
-              type: CONST.ICON_TYPE_WORKSPACE,
-              id: policy.id,
-          };
-
     const prevPendingFields = usePrevious(policy?.pendingFields);
 
     const prevPolicy = usePrevious(policy);
@@ -166,7 +167,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
         openPolicyInitialPage(routePolicyID);
         // Deliberately not `useRulesPrefetch`, which fetches once per session for screens that only need a count.
         // Opening a workspace is the point at which its rules have to be current, including after a reconnect.
-        getRules();
+        getPolicyRules(routePolicyID);
     };
     useNetwork({onReconnect: fetchPolicyData});
     useFocusEffect(
@@ -196,6 +197,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
     const {manageableWorkspaceAgents} = useWorkspaceAgents(policy);
     const hasAgentErrors = hasAgentErrorsSelector(manageableWorkspaceAgents);
 
+    const shouldShowNewRolesBadge = useShouldShowNewWorkspaceRolesPromotion(policy);
     const workspaceMenuItems = getWorkspaceMenuItems({
         policy,
         policyID,
@@ -211,6 +213,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
         shouldShowRBR,
         hasApprovalWorkflowWithNonMemberApprover,
         isVendorMatchingBetaEnabled: isBetaEnabled(CONST.BETAS.VENDOR_MATCHING),
+        shouldShowNewRolesBadge,
         convertToDisplayString,
     }).map((item) => ({
         ...item,
@@ -261,6 +264,8 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
         requestAnimationFrame(() => WorkspaceCreationReveal.notifyRevealUnderRHPReady());
     };
 
+    const avatarContainerStyles = [StyleUtils.getWidthAndHeightStyle(StyleUtils.getAvatarSize(CONST.AVATAR_SIZE.SMALL)), styles.mr3];
+
     return (
         <ScreenWrapper
             testID="WorkspaceInitialPage"
@@ -276,16 +281,31 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                 shouldForceFullScreen
                 shouldDisplaySearchRouter
             >
-                <HeaderWithBackButton
-                    title={policyName}
-                    shouldUseHeadlineHeader
-                    titleStyles={styles.noWrap}
-                    onBackButtonPress={() => Navigation.goBack(route.params?.backTo ?? ROUTES.WORKSPACES_LIST.route)}
-                    policyAvatar={policyAvatar}
-                    policyAvatarSize={CONST.AVATAR_SIZE.SMALL}
-                    shouldDisplayHelpButton={shouldUseNarrowLayout}
-                    shouldDisplayAccountButton
-                />
+                <Header>
+                    <Header.BackButton onPress={() => Navigation.goBack(route.params?.backTo ?? ROUTES.WORKSPACES_LIST.route)} />
+                    {policy ? (
+                        <WorkspaceAvatar
+                            containerStyles={avatarContainerStyles}
+                            size={CONST.AVATAR_SIZE.SMALL}
+                            source={policy.avatarURL ?? ''}
+                            name={policy.name ?? ''}
+                            avatarID={policy.id ?? CONST.DEFAULT_NUMBER_ID}
+                        />
+                    ) : (
+                        <UserAvatar
+                            containerStyles={avatarContainerStyles}
+                            size={CONST.AVATAR_SIZE.SMALL}
+                            source={expensifyIcons.ExpensifyAppIcon}
+                            accountID={CONST.DEFAULT_NUMBER_ID}
+                        />
+                    )}
+                    <Header.Title
+                        title={policyName}
+                        titleStyles={[styles.textHeadlineH2, styles.noWrap]}
+                    />
+                    {shouldUseNarrowLayout && <SidePanelButton />}
+                    <AccountAvatarButton />
+                </Header>
 
                 <ScrollView
                     {...tabRootScrollProps}
@@ -311,6 +331,8 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                             */}
                             {workspaceMenuItems.map((item) => {
                                 const isConnectionsItem = item.screenName === SCREENS.WORKSPACE.CONNECTIONS;
+                                const isItemFocused = getItemScreenNames(item).some((screenName) => activeRoute?.startsWith(screenName));
+                                const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle} = getFlatNavRowProps(isItemFocused);
                                 const onPress = () => {
                                     if (isConnectionsItem) {
                                         hideConnectionsTooltip();
@@ -320,17 +342,23 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                                 return (
                                     <HighlightableMenuItem
                                         key={item.translationKey}
-                                        disabled={hasPolicyCreationError || (isExecuting && !getItemScreenNames(item).some((screenName) => activeRoute?.startsWith(screenName)))}
+                                        disabled={hasPolicyCreationError || (isExecuting && !isItemFocused)}
                                         interactive={!hasPolicyCreationError}
                                         title={translate(item.translationKey)}
                                         icon={item.icon}
                                         onPress={onPress}
                                         brickRoadIndicator={item.brickRoadIndicator}
-                                        wrapperStyle={styles.sectionMenuItem(shouldUseNarrowLayout)}
+                                        wrapperStyle={[menuItemWrapperStyle, selectedStyle]}
+                                        hoveredStyle={hoveredStyle}
+                                        shouldShowBasicTitle={shouldShowBasicTitle}
+                                        titleStyle={titleStyle}
+                                        hoveredTitleStyle={hoveredTitleStyle}
                                         highlighted={!!item?.highlighted}
-                                        focused={getItemScreenNames(item).some((screenName) => activeRoute?.startsWith(screenName))}
+                                        focused={isItemFocused}
                                         role={CONST.ROLE.TAB}
+                                        linkRoute={item.getRoute()}
                                         badgeText={item.badgeTranslationKey ? translate(item.badgeTranslationKey) : item.badgeText}
+                                        isBadgeSuccess={item.isBadgeSuccess}
                                         shouldIconUseAutoWidthStyle
                                         sentryLabel={item.sentryLabel}
                                         shouldGreyOutWhenDisabled={hasPolicyCreationError}

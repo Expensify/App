@@ -198,10 +198,12 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
               getCurrencySymbol,
               reportAction: undefined,
               linkedTransaction: targetTransaction,
+              // Only chats of a workspace being created are ever drafts, so an expense report has none to resolve
               report: getReportOrDraftReport({
                   reportID: targetTransaction?.reportID,
                   searchReports: targetTransactionReport ? [targetTransactionReport] : [],
                   report: targetTransactionReport,
+                  reportDraft: {},
               }),
           })
         : '';
@@ -228,7 +230,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         }
 
         const reports = targetTransactionReport && sourceTransactionReport ? [targetTransactionReport, sourceTransactionReport] : undefined;
-        setupMergeTransactionDataAndNavigate(transactionID, [targetTransaction, sourceTransaction], localeCompare, getCurrencyDecimals, reports, true, undefined, [
+        setupMergeTransactionDataAndNavigate(transactionID, [targetTransaction, sourceTransaction], localeCompare, translate, getCurrencyDecimals, reports, true, undefined, [
             targetTransactionPolicy,
             sourceTransactionPolicy,
         ]);
