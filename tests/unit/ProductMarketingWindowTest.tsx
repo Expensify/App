@@ -1114,7 +1114,7 @@ describe('ProductMarketingWindowManager', () => {
 
 describe('getProductMarketingAnnouncementEligibleAt', () => {
     const SEVEN_DAYS_IN_MS = 7 * 24 * 60 * 60 * 1000;
-    const announcement = getActiveProductMarketingAnnouncement(false);
+    const eligibleAnnouncement = getActiveProductMarketingAnnouncement(false);
     const releasedMs = Date.parse('2026-10-01T00:00:00Z');
 
     it('returns undefined when there is no announcement', () => {
@@ -1122,26 +1122,26 @@ describe('getProductMarketingAnnouncementEligibleAt', () => {
     });
 
     it('returns undefined when the first sign-in date is missing', () => {
-        expect(getProductMarketingAnnouncementEligibleAt(announcement, undefined)).toBeUndefined();
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, undefined)).toBeUndefined();
     });
 
     it('returns undefined when the first sign-in date is invalid', () => {
-        expect(getProductMarketingAnnouncementEligibleAt(announcement, 'not-a-date')).toBeUndefined();
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, 'not-a-date')).toBeUndefined();
     });
 
     it('returns null (never) for an announcement released before the first sign-in', () => {
-        expect(getProductMarketingAnnouncementEligibleAt(announcement, '2026-10-02 00:00:00')).toBeNull();
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-10-02 00:00:00')).toBeNull();
     });
 
     it('becomes eligible at the release when that is later than seven days after first sign-in', () => {
-        expect(getProductMarketingAnnouncementEligibleAt(announcement, '2026-09-01 00:00:00')).toBe(releasedMs);
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-09-01 00:00:00')).toBe(releasedMs);
     });
 
     it('becomes eligible seven days after first sign-in when that is later than the release', () => {
-        expect(getProductMarketingAnnouncementEligibleAt(announcement, '2026-09-28 00:00:00')).toBe(Date.parse('2026-09-28T00:00:00Z') + SEVEN_DAYS_IN_MS);
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-09-28 00:00:00')).toBe(Date.parse('2026-09-28T00:00:00Z') + SEVEN_DAYS_IN_MS);
     });
 
     it('treats a release equal to first sign-in as eligible exactly seven days later', () => {
-        expect(getProductMarketingAnnouncementEligibleAt(announcement, '2026-10-01 00:00:00')).toBe(releasedMs + SEVEN_DAYS_IN_MS);
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-10-01 00:00:00')).toBe(releasedMs + SEVEN_DAYS_IN_MS);
     });
 });
