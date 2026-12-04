@@ -62,6 +62,7 @@ type SelectPaymentTypeParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     allTransactionViolations: OnyxCollection<TransactionViolations>;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    isChatReportArchived: boolean;
 };
 
 type BusinessBankAccountOption = {
@@ -267,6 +268,7 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
         getCurrencyDecimals,
         allTransactionViolations,
         personalDetailsByLogins,
+        isChatReportArchived,
     } = params;
     if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentAccountID)) {
         Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
@@ -307,6 +309,7 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
                 getCurrencyDecimals,
                 allTransactionViolations,
                 personalDetailsByLogins,
+                isChatReportArchived,
             });
         }
         return;
@@ -338,7 +341,7 @@ const isSecondaryActionAWorkspacePolicyOption = (item: PopoverMenuItem): item is
  */
 function getActivePaymentType(
     paymentMethod: string | undefined,
-    activeAdminPolicies: Policy[],
+    activeAdminPolicies: readonly Policy[],
     businessBankAccountOptions: BankAccountMenuItem[] | undefined,
     policyID?: string | undefined,
 ) {

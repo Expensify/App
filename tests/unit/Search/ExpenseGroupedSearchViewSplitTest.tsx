@@ -317,7 +317,7 @@ describe('ExpenseGroupedSearchView Enter on a focused group header', () => {
 
         // Then the report is selected under its own key, and the group doesn't open
         expect(onSelectRow).toHaveBeenCalledTimes(1);
-        expect(onSelectRow).toHaveBeenCalledWith(expect.objectContaining({keyForList: 'group-0'}), undefined, undefined);
+        expect(onSelectRow).toHaveBeenCalledWith(expect.objectContaining({keyForList: 'group-0'}), undefined, undefined, undefined);
         expect(isGroupExpanded('group-0')).toBe(false);
     });
 

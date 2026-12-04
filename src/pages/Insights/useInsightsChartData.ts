@@ -12,6 +12,7 @@ import useTheme from '@hooks/useTheme';
 import {INSIGHTS_CHART_STATE, resolveInsightsChartData} from '@libs/resolveInsightsChartData';
 
 import CONST from '@src/CONST';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ValueOf} from 'type-fest';
 
@@ -33,6 +34,9 @@ type InsightsChartData = {
 
     /** What the chart is compared against, set once both it and the chart's own rows are ready */
     comparison?: ChartComparison;
+
+    /** Whether the chart has data for its filters but the user excluded every item of it, which it shows in place of its empty state */
+    isEveryItemExcluded?: boolean;
 };
 
 const BLOCKING_STATES = new Set<InsightsChartState>([INSIGHTS_CHART_STATE.LOADING, INSIGHTS_CHART_STATE.ERROR, INSIGHTS_CHART_STATE.OFFLINE]);
@@ -81,6 +85,10 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
     if (current.state === INSIGHTS_CHART_STATE.EMPTY && isAwaitingData) {
         return {data: [], state: INSIGHTS_CHART_STATE.LOADING};
     }
+    // GetInsights moves the excluded items with data out of the chart's rows
+    if (current.state === INSIGHTS_CHART_STATE.EMPTY && !isEmptyObject(snapshot?.excludedGroups)) {
+        return {...current, isEveryItemExcluded: true};
+    }
     if (current.state !== INSIGHTS_CHART_STATE.READY) {
         return current;
     }
@@ -100,7 +108,7 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
             }
             // The stage chart averages the stages it shows, so the line follows the stages the workspaces in scope have enabled
             const chartAverage = chart.groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? {[CONST.SEARCH.CHART_METRIC.DURATION]: getMeanDuration(current.data)} : average;
-            // A stacked chart works its average out from its own buckets
+            // Older cached stacked charts can work out an average from their buckets.
             if (!isStacked && chartAverage?.[chart.metric ?? CONST.SEARCH.CHART_METRIC.AMOUNT] === undefined) {
                 return current;
             }

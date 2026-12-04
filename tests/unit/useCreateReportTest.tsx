@@ -78,7 +78,6 @@ const mockUsePreferredPolicy = jest.fn(() => ({
     isRestrictedToPreferredPolicy: false,
     preferredPolicyID: undefined as string | undefined,
     isRestrictedPolicyCreation: false,
-    isLoadingPreferredPolicy: false,
 }));
 jest.mock('@hooks/usePreferredPolicy', () => () => mockUsePreferredPolicy());
 
@@ -135,12 +134,10 @@ type SetupUseCreateReportOnyxParams = {
     activePolicy?: OnyxEntry<Policy>;
     /** Served under its own `policy_<id>` key, the way the hook reads the domain's preferred workspace */
     preferredPolicy?: OnyxEntry<Policy>;
-    /** Load status reported for the preferred workspace key */
-    preferredPolicyLoadStatus?: 'loaded' | 'loading';
     emptyReportsConfirmationDismissed?: boolean;
 };
 
-function setupUseCreateReportOnyx({activePolicy, preferredPolicy, preferredPolicyLoadStatus = 'loaded', emptyReportsConfirmationDismissed}: SetupUseCreateReportOnyxParams = {}) {
+function setupUseCreateReportOnyx({activePolicy, preferredPolicy, emptyReportsConfirmationDismissed}: SetupUseCreateReportOnyxParams = {}) {
     mockUseOnyx.mockImplementation((key) => {
         if (key === ONYXKEYS.NVP_ACTIVE_POLICY_ID) {
             return [activePolicy?.id, {status: 'loaded'}];
@@ -149,7 +146,7 @@ function setupUseCreateReportOnyx({activePolicy, preferredPolicy, preferredPolic
             return [activePolicy, {status: 'loaded'}];
         }
         if (preferredPolicy && key === `${ONYXKEYS.COLLECTION.POLICY}${preferredPolicy.id}`) {
-            return [preferredPolicy, {status: preferredPolicyLoadStatus}];
+            return [preferredPolicy, {status: 'loaded'}];
         }
         if (key === ONYXKEYS.NVP_EMPTY_REPORTS_CONFIRMATION_DISMISSED) {
             return [emptyReportsConfirmationDismissed, {status: 'loaded'}];
@@ -165,12 +162,11 @@ function setupUseCreateReportOnyx({activePolicy, preferredPolicy, preferredPolic
     });
 }
 
-function setPreferredPolicyRestriction(preferredPolicyID: string | undefined, isLoadingPreferredPolicy = false) {
+function setPreferredPolicyRestriction(preferredPolicyID: string | undefined) {
     mockUsePreferredPolicy.mockReturnValue({
         isRestrictedToPreferredPolicy: true,
         preferredPolicyID,
         isRestrictedPolicyCreation: false,
-        isLoadingPreferredPolicy,
     });
 }
 
@@ -186,7 +182,6 @@ describe('useCreateReport', () => {
             isRestrictedToPreferredPolicy: false,
             preferredPolicyID: undefined,
             isRestrictedPolicyCreation: false,
-            isLoadingPreferredPolicy: false,
         });
         mockUseShouldShowEmptyReportConfirmation.mockReturnValue(false);
         setupUseCreateReportOnyx();
@@ -247,37 +242,6 @@ describe('useCreateReport', () => {
                 expect(Navigation.navigate).toHaveBeenCalledWith(selectorRoute);
                 expect(onCreateReport).not.toHaveBeenCalled();
             }
-        });
-
-        it.each([
-            ['the security group is still loading', true, 'loaded'],
-            ['the preferred workspace is still loading', false, 'loading'],
-        ] as const)('hides the entry point and does nothing on press while %s', (_description, isLoadingPreferredPolicy, preferredPolicyLoadStatus) => {
-            // Given the domain lock cannot be evaluated yet because its Onyx inputs have not resolved
-            setupUseCreateReportOnyx({
-                activePolicy: makePaidPolicy('p1'),
-                preferredPolicy,
-                preferredPolicyLoadStatus,
-            });
-            setPreferredPolicyRestriction('preferred-1', isLoadingPreferredPolicy);
-            const onCreateReport = jest.fn();
-
-            setEligiblePolicies([makePaidPolicy('p1'), makePaidPolicy('p2')]);
-            const {result} = renderHook(() =>
-                useCreateReport({
-                    onCreateReport,
-                }),
-            );
-
-            // When the user presses "Create report" anyway
-            act(() => {
-                result.current.createReport();
-            });
-
-            // Then nothing is created or navigated, instead of silently falling back to the active workspace
-            expect(result.current.isVisible).toBe(false);
-            expect(onCreateReport).not.toHaveBeenCalled();
-            expect(Navigation.navigate).not.toHaveBeenCalled();
         });
     });
 
@@ -640,50 +604,6 @@ describe('useCreateReport', () => {
 
             // Then the entry point is shown
             expect(result.current.isVisible).toBe(true);
-        });
-    });
-
-    describe('policy hydration gate', () => {
-        it('isVisible is false while the policy collection is still loading', () => {
-            // Given Onyx has not hydrated the policy collection yet
-            mockUseOnyx.mockReturnValue([undefined, {status: 'loading'}]);
-
-            const onCreateReport = jest.fn();
-
-            setEligiblePolicies([]);
-
-            // When the hook renders
-            const {result} = renderHook(() =>
-                useCreateReport({
-                    onCreateReport,
-                }),
-            );
-
-            // Then the entry point stays hidden until the decision can be made on real data
-            expect(result.current.isVisible).toBe(false);
-        });
-
-        it('does not navigate to upgrade path when the user actually has policies but Onyx is still loading', () => {
-            // Given a cold start: the policy selection reports no workspaces only because Onyx hasn't hydrated yet
-            mockUseOnyx.mockReturnValue([undefined, {status: 'loading'}]);
-
-            const onCreateReport = jest.fn();
-
-            setEligiblePolicies([]);
-            const {result} = renderHook(() =>
-                useCreateReport({
-                    onCreateReport,
-                }),
-            );
-
-            // When they press "Create report" anyway
-            act(() => {
-                result.current.createReport();
-            });
-
-            // Then nothing happens, rather than treating "not loaded" as "no policies" and opening the upgrade flow
-            expect(Navigation.navigate).not.toHaveBeenCalled();
-            expect(onCreateReport).not.toHaveBeenCalled();
         });
     });
 });

@@ -35,6 +35,7 @@ jest.mock('@hooks/useNativeCamera', () => ({
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useNavigation: () => mockNavigation,
+    useIsFocused: () => mockIsFocused,
     // Runs after every render, as a focus effect does when its callback is not memoized, so state the camera keeps across
     // renders is checked against the worst case.
     useFocusEffect: (effect: () => void | (() => void)) => {

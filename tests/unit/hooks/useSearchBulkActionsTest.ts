@@ -12,6 +12,8 @@ import {
     exportSearchItemsToCSV,
     getExportTemplates,
     queueBulkApproveReports,
+    queueBulkDeleteExpenses,
+    queueBulkDeleteReports,
     queueBulkSubmitReports,
     queueBulkExpenseAction,
     queueExportSearchItemsToCSV,
@@ -20,7 +22,9 @@ import {
 } from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
+import type * as NetworkState from '@libs/NetworkState';
 import {buildOptimisticExportIntegrationAction} from '@libs/ReportUtils';
+import type * as SearchUIUtils from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -55,6 +59,8 @@ jest.mock('@libs/actions/Search', () => ({
     queueBulkApproveReports: jest.fn(),
     queueBulkSubmitReports: jest.fn(),
     queueBulkExpenseAction: jest.fn(),
+    queueBulkDeleteExpenses: jest.fn(),
+    queueBulkDeleteReports: jest.fn(),
     getSearchApproveOnyxData: jest.fn(() => ({})),
     getSearchPayOnyxData: jest.fn(() => ({})),
     bulkDeleteReports: jest.fn(),
@@ -108,6 +114,7 @@ jest.mock('@libs/actions/PaymentMethods', () => ({
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
     getActiveRoute: jest.fn(() => '/test'),
+    navigationRef: {getCurrentRoute: jest.fn(() => undefined)},
 }));
 
 const mockTranslate = jest.fn((key: string) => key);
@@ -134,16 +141,21 @@ jest.mock('@hooks/useTheme', () => ({
 }));
 
 let mockAreStrictPolicyRulesEnabled = false;
-let mockIsLoadingSecurityGroup = false;
 jest.mock('@hooks/useStrictPolicyRules', () => ({
     __esModule: true,
-    default: () => ({areStrictPolicyRulesEnabled: mockAreStrictPolicyRulesEnabled, isLoadingSecurityGroup: mockIsLoadingSecurityGroup}),
+    default: () => ({areStrictPolicyRulesEnabled: mockAreStrictPolicyRulesEnabled}),
 }));
 
 let mockIsOffline = false;
 jest.mock('@hooks/useNetwork', () => ({
     __esModule: true,
     default: () => ({isOffline: mockIsOffline}),
+}));
+
+let mockIsNetworkOffline = false;
+jest.mock('@libs/NetworkState', () => ({
+    ...jest.requireActual<typeof NetworkState>('@libs/NetworkState'),
+    getIsOffline: () => mockIsNetworkOffline,
 }));
 
 const mockShowDecisionModal = jest.fn();
@@ -165,6 +177,12 @@ const mockShowLockedAccountModal = jest.fn();
 jest.mock('@components/DelegateNoAccessModalProvider', () => ({
     useDelegateNoAccessState: () => ({isDelegateAccessRestricted: mockIsDelegateAccessRestricted}),
     useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: mockShowDelegateNoAccessModal}),
+}));
+
+let mockCanDeleteAnyLoadedItem = true;
+jest.mock('@libs/SearchUIUtils', () => ({
+    ...jest.requireActual<typeof SearchUIUtils>('@libs/SearchUIUtils'),
+    canDeleteAnyLoadedItem: () => mockCanDeleteAnyLoadedItem,
 }));
 
 jest.mock('@components/LockedAccountModalProvider', () => ({
@@ -299,7 +317,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
@@ -363,7 +380,6 @@ describe('useSearchBulkActions - CSV export flow', () => {
         jest.clearAllMocks();
         mockIsOffline = false;
         mockAreStrictPolicyRulesEnabled = false;
-        mockIsLoadingSecurityGroup = false;
         mockAreAllMatchingItemsSelected = false;
         await Onyx.clear();
         mockSelectedTransactions = {};
@@ -385,12 +401,9 @@ describe('useSearchBulkActions - CSV export flow', () => {
         [false, 2, false, CONST.REPORT.STATUS_NUM.SUBMITTED, false],
         [true, 2, true, CONST.REPORT.STATUS_NUM.SUBMITTED, true],
         [false, CURRENT_USER_ACCOUNT_ID, false, CONST.REPORT.STATUS_NUM.APPROVED, false],
-        [false, CURRENT_USER_ACCOUNT_ID, false, CONST.REPORT.STATUS_NUM.SUBMITTED, false, true],
-        [false, CURRENT_USER_ACCOUNT_ID, true, CONST.REPORT.STATUS_NUM.SUBMITTED, true, true],
-    ])('change approver visibility: enforcement=%s, manager=%s, admin=%s, status=%s', (enforcement, managerID, canChangeApprover, statusNum, expected, isLoadingSecurityGroup = false) => {
+    ])('change approver visibility: enforcement=%s, manager=%s, admin=%s, status=%s', (enforcement, managerID, canChangeApprover, statusNum, expected) => {
         // Given a selected report on a workspace where the user may or may not be an admin.
         mockAreStrictPolicyRulesEnabled = enforcement;
-        mockIsLoadingSecurityGroup = isLoadingSecurityGroup;
         mockSelectedTransactions = {transaction1: makeSelectedTransaction()};
         mockSelectedReports = [
             {
@@ -1087,7 +1100,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
             transaction.transactionID = transactionID;
             transaction.reportID = CONST.REPORT.UNREPORTED_REPORT_ID;
             transaction.cardID = cardID;
-            return makeSelectedTransaction({canChangeReport: true, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, policyID: undefined, transaction});
+            return makeSelectedTransaction({reportID: CONST.REPORT.UNREPORTED_REPORT_ID, policyID: undefined, transaction});
         }
 
         it('offers Move expenses for several unreported card expenses that belong to the same cardholder', async () => {
@@ -1123,6 +1136,74 @@ describe('useSearchBulkActions - CSV export flow', () => {
                 expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
             });
             expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_REPORT)).toBeUndefined();
+        });
+
+        it.each([
+            ['offers', CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN, true],
+            ['hides', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED, false],
+        ])('%s Move expenses for the user own expense on a report with state %s', async (_label, stateNum, statusNum, isMoveOffered) => {
+            // Given the user's own expense on a workspace expense report, so whether it can move depends on the report's state
+            const report = {
+                reportID: 'report1',
+                policyID: 'policy1',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                stateNum,
+                statusNum,
+            };
+            const transaction = createRandomTransaction(1);
+            transaction.transactionID = 'tx1';
+            transaction.reportID = report.reportID;
+            mockSelectedTransactions = {tx1: makeSelectedTransaction({transaction, report})};
+            mockCurrentSearchResults = {
+                search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE},
+                data: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}report1`]: report,
+                    [`${ONYXKEYS.COLLECTION.POLICY}policy1`]: {id: 'policy1', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN},
+                },
+            };
+
+            // When the bulk actions are created for the Expenses search
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then Move expenses follows the report: offered while it is open, hidden once it is approved
+            await waitFor(() => {
+                expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+            });
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_REPORT)).toBe(isMoveOffered);
+        });
+
+        it('hides Move expenses for an expense on a report that only the search snapshot knows is archived', async () => {
+            // Given the user's own expense on an open report whose archived flag exists only in the search snapshot, as Search does not write it to live Onyx
+            const report = {
+                reportID: 'report1',
+                policyID: 'policy1',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const transaction = createRandomTransaction(1);
+            transaction.transactionID = 'tx1';
+            transaction.reportID = report.reportID;
+            mockSelectedTransactions = {tx1: makeSelectedTransaction({transaction, report})};
+            mockCurrentSearchResults = {
+                search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE},
+                data: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}report1`]: report,
+                    [`${ONYXKEYS.COLLECTION.POLICY}policy1`]: {id: 'policy1', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}report1`]: {private_isArchived: '2026-01-01 00:00:00'},
+                },
+            };
+
+            // When the bulk actions are created for the Expenses search
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then Move expenses stays hidden, because the bulk actions read the snapshot's archived flag
+            await waitFor(() => {
+                expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+            });
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_REPORT)).toBe(false);
         });
     });
 });
@@ -1290,9 +1371,7 @@ describe('useSearchBulkActions - a group checked through its header while its ro
     it('offers Move under Select all next to a group that is still loading, since the move is sent as the query', async () => {
         // Given Select all, with two movable rows of one submitter loaded from a 692-expense group
         mockAreAllMatchingItemsSelected = true;
-        mockSelectedTransactions = Object.fromEntries(
-            Object.entries(mockSelectedTransactions).map(([key, entry]) => [key, {...entry, canChangeReport: true, ownerAccountID: CURRENT_USER_ACCOUNT_ID}]),
-        );
+        mockSelectedTransactions = Object.fromEntries(Object.entries(mockSelectedTransactions).map(([key, entry]) => [key, {...entry, ownerAccountID: CURRENT_USER_ACCOUNT_ID}]));
 
         // When the bulk actions are built
         const values = await getOfferedActions(692);
@@ -2178,5 +2257,232 @@ describe('useSearchBulkActions - Hold, Unhold and Reject under Select all', () =
         // Then neither is offered
         expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.HOLD)).toBe(false);
         expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD)).toBe(false);
+    });
+});
+
+async function pressDelete(result: {current: ReturnType<typeof useSearchBulkActions>}) {
+    await waitFor(() => {
+        expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(true);
+    });
+    await act(async () => {
+        await result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)?.onSelected?.();
+    });
+}
+
+describe('useSearchBulkActions - Delete under Select all', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockIsOffline = false;
+        mockIsNetworkOffline = false;
+        mockCanDeleteAnyLoadedItem = true;
+        mockAreAllMatchingItemsSelected = true;
+        await Onyx.clear();
+        mockSelectedTransactions = {tx1: makeSelectedTransaction()};
+        mockExcludedTransactions = {};
+        mockSelectedReports = [];
+        mockCurrentSearchResults = undefined;
+        mockGetExportTemplates.mockReturnValue({customTemplates: [], defaultTemplates: []});
+
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+    });
+
+    it('queues a server-side delete of every matching report once the user confirms', async () => {
+        // Given "Select all" on a reports search and a user who confirms the delete
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user deletes the selection
+        await pressDelete(result);
+
+        // Then the search is handed to the backend to delete the reports, not looped per loaded report
+        expect(queueBulkDeleteReports).toHaveBeenCalledWith(expect.any(String));
+        expect(queueBulkDeleteExpenses).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).toHaveBeenCalled();
+    });
+
+    it('queues a server-side delete of every matching expense without the ones the user deselected', async () => {
+        // Given "Select all" on an expenses search with one expense deselected, and a user who confirms the delete
+        mockExcludedTransactions = {tx2: makeSelectedTransaction()};
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user deletes the selection
+        await pressDelete(result);
+
+        // Then the search is handed to the backend with the deselected expense listed, so it is kept
+        expect(queueBulkDeleteExpenses).toHaveBeenCalledWith(expect.any(String), ['tx2']);
+        expect(queueBulkDeleteReports).not.toHaveBeenCalled();
+    });
+
+    it('deletes nothing when the user goes offline while the confirmation is open', async () => {
+        // Given "Select all" while online, and a user who loses connection before confirming the delete
+        mockShowConfirmModal.mockImplementation(() => {
+            mockIsNetworkOffline = true;
+            return Promise.resolve({action: ModalActions.CONFIRM});
+        });
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user confirms
+        await pressDelete(result);
+
+        // Then nothing is queued, since the backend would delete whatever matches once the device reconnects
+        expect(queueBulkDeleteExpenses).not.toHaveBeenCalled();
+        expect(queueBulkDeleteReports).not.toHaveBeenCalled();
+        expect(mockShowDecisionModal).toHaveBeenCalled();
+    });
+
+    it('hides Delete when a deselected group cannot be left out of the query', async () => {
+        // Given "Select all" on a grouped expenses search, with a collapsed group deselected that has no filter to exclude it
+        mockExcludedTransactions = {[`${CONST.SEARCH.GROUP_PREFIX}123`]: makeSelectedTransaction()};
+
+        // When the bulk actions are built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+
+        // Then Delete isn't offered, since the backend would delete the deselected group too
+        expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
+    });
+
+    it('hides Delete when an expense is checked again inside a group deselected after Select all', async () => {
+        // Given "Select all" on a merchant grouped search with the Airline group deselected, then one of its expenses checked again
+        const airlineGroupKey = `${CONST.SEARCH.GROUP_PREFIX}airline` as const;
+        mockSelectedTransactions = {tx1: makeSelectedTransaction(), tx3: makeSelectedTransaction({groupKey: airlineGroupKey})};
+        mockExcludedTransactions = {[airlineGroupKey]: makeSelectedTransaction()};
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE},
+            data: {[airlineGroupKey]: {merchant: 'Airline', count: 2, total: 200, currency: 'USD'}},
+        };
+
+        // When the bulk actions are built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+
+        // Then Delete isn't offered, since the backend would skip the expense checked again with the rest of its group
+        expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
+    });
+
+    it('offers Delete when a loaded item can be deleted', async () => {
+        // Given "Select all" on an expenses search with a loaded expense the user can delete
+        mockCanDeleteAnyLoadedItem = true;
+
+        // When the bulk actions are built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then Delete is offered, since the backend skips the matches the user can't delete
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(true);
+        });
+    });
+
+    it('hides Delete when no loaded item can be deleted', async () => {
+        // Given "Select all" on an expenses search where none of the loaded expenses can be deleted
+        mockCanDeleteAnyLoadedItem = false;
+
+        // When the bulk actions are built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+
+        // Then Delete isn't offered
+        expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
+    });
+
+    it('confirms the whole selection when one loaded expense is left checked', async () => {
+        // Given "Select all" on an expenses search with one loaded expense left checked
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user chooses Delete
+        await pressDelete(result);
+
+        // Then the confirmation is about every selected expense, since the ones that aren't loaded are deleted too
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteExpense', {count: CONST.SEARCH.RESULTS_PAGE_SIZE});
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteAllSelectedExpensesConfirmation');
+    });
+
+    it('warns about pending expenses when one is loaded', async () => {
+        // Given "Select all" on an expenses search with a pending expense left checked
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE},
+            data: {[`${ONYXKEYS.COLLECTION.TRANSACTION}tx1`]: {transactionID: 'tx1', status: CONST.TRANSACTION.STATUS.PENDING}},
+        };
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user chooses Delete
+        await pressDelete(result);
+
+        // Then the confirmation says it may be imported again
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteAllSelectedExpensesSomePendingConfirmation');
+    });
+
+    it('confirms the whole selection of reports', async () => {
+        // Given "Select all" on a reports search with one loaded report left checked
+        mockSelectedReports = [makeSelectedReport()];
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user chooses Delete
+        await pressDelete(result);
+
+        // Then the confirmation is about every selected report
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteReport', {count: CONST.SEARCH.RESULTS_PAGE_SIZE});
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteAllSelectedReportsConfirmation');
+    });
+
+    it('hides Delete when the search has a limit', async () => {
+        // Given "Select all" on an expenses search limited to 60 results, with a loaded expense the user can delete
+        mockCanDeleteAnyLoadedItem = true;
+
+        // When the bulk actions are built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: {...baseQueryJSON, limit: 60}}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+
+        // Then Delete isn't offered, since the backend would delete the matches past the limit too
+        expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
+    });
+
+    it('leaves out a report the user deselected from the bulk delete', async () => {
+        // Given "Select all" on a reports search, with report2 deselected afterwards, and a user who confirms the delete
+        mockSelectedReports = [makeSelectedReport()];
+        mockExcludedTransactions = {tx2: makeSelectedTransaction({reportID: 'report2'})};
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user deletes the selection
+        await pressDelete(result);
+
+        // Then the query sent to the backend excludes report2, so it isn't deleted
+        expectQueryToExcludeReport(jest.mocked(queueBulkDeleteReports).mock.calls.at(-1)?.at(0), 'report2');
+    });
+
+    it('deletes nothing when the user cancels the confirmation', async () => {
+        // Given "Select all" and a user who cancels the delete confirmation
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user backs out
+        await pressDelete(result);
+
+        // Then nothing is queued
+        expect(queueBulkDeleteExpenses).not.toHaveBeenCalled();
+        expect(queueBulkDeleteReports).not.toHaveBeenCalled();
     });
 });
