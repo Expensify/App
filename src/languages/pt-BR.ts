@@ -2078,6 +2078,8 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentServicesProvidedByWise: 'Serviços de pagamento fornecidos pela Wise',
             companyPaid: 'Pago pela empresa',
             vet: 'VET (taxa efetiva)',
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `O máximo que você pode enviar para este destinatário é ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `O limite de reembolso para um único relatório é ${limit}. Divida o relatório em relatórios menores para pagá-lo.`,
         },
         confirmPayAmount: 'Pague o que não está retido ou pague o relatório inteiro.',
         confirmPayAllHoldAmount: () => ({

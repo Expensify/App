@@ -53,12 +53,12 @@ type WiseQuoteRequest = {
     hasResponse?: boolean;
 };
 
-/** Why Wise refused to price the payment, sent by the server in place of a quote */
+/** Why the payment can't be priced, sent by the server in place of a quote. Wise refuses most of them, and the server refuses a report over the per-report reimbursement limit before asking Wise */
 type WiseQuoteError = {
-    /** Which of Wise's checks the payment failed */
+    /** Which check the payment failed */
     code: ValueOf<typeof CONST.WISE.QUOTE_ERROR_CODE>;
 
-    /** Wise's maximum or minimum, in cents of `limitCurrency`. Missing when Wise gives no minimum */
+    /** The maximum or minimum the payment broke, in cents of `limitCurrency`. Missing when Wise gives no minimum */
     limit?: number;
 
     /** Sent exactly when `limit` is */

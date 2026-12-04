@@ -2009,6 +2009,8 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentServicesProvidedByWise: '支付服务由 Wise 提供',
             companyPaid: '公司支付',
             vet: 'VET（实际汇率）',
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `您最多只能向此收款人发送 ${limit}。`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `单个报销报告的报销上限为 ${limit}。请将该报告拆分为多个较小的报告以完成支付。`,
         },
         confirmPayAmount: '支付未冻结的部分，或支付整份报告。',
         confirmPayAllHoldAmount: () => ({
