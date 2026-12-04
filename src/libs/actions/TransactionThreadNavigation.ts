@@ -1,3 +1,4 @@
+import {getSavedHomeReviewFlaggedTransactionIDs, saveHomeReviewFlaggedTransactionIDs} from '@libs/HomeReviewFlaggedSessionStorage';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -129,6 +130,7 @@ function setActiveTransactionIDs(ids: string[], {source, snapshotHash, descripto
     lastSetSource = nextSource;
     lastSetSnapshotHash = nextSnapshotHash;
     lastSetDescriptors = nextDescriptors;
+    saveHomeReviewFlaggedTransactionIDs(nextSource === CAROUSEL_SOURCE.homeReviewFlagged ? ids : null);
     if (isUnchanged) {
         return Promise.resolve();
     }
@@ -184,11 +186,29 @@ function clearActiveTransactionIDs() {
     lastSetSource = null;
     lastSetSnapshotHash = null;
     lastSetDescriptors = null;
+    saveHomeReviewFlaggedTransactionIDs(null);
     return Promise.all([
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, null),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH, null),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS, null),
     ]);
+}
+
+/**
+ * Drops the carousel left over from before an app reload. Its owner lived in module state that died with the JS
+ * runtime, so no mounted screen can refresh or release it, and an expense opened straight from a deeplink would
+ * page through whatever the user last saw.
+ *
+ * The Home "Review X expenses" carousel is the exception. Its tab keeps a copy in session storage until the user is
+ * back on Home, so a page refresh in the middle of the review keeps the arrows working.
+ */
+function resetActiveTransactionIDsAfterReload() {
+    const savedHomeReviewFlaggedTransactionIDs = getSavedHomeReviewFlaggedTransactionIDs();
+    clearActiveTransactionIDs();
+    if (!savedHomeReviewFlaggedTransactionIDs) {
+        return;
+    }
+    setActiveTransactionIDs(savedHomeReviewFlaggedTransactionIDs, {source: CAROUSEL_SOURCE.homeReviewFlagged});
 }
 
 /**
@@ -253,6 +273,7 @@ export {
     setActiveTransactionIDs,
     clearActiveTransactionIDs,
     clearActiveTransactionIDsForSource,
+    resetActiveTransactionIDsAfterReload,
     removeActiveTransactionIDsForReport,
     disownActiveTransactionIDs,
     getActiveTransactionIDs,
