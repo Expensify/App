@@ -11833,6 +11833,10 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         exportedTo: 'Exportiert nach',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, Integration`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, Exportvorlage`,
+        groupsSelected: () => ({
+            one: '1 Gruppe ausgewählt',
+            other: (count: number) => `${count} Gruppen ausgewählt`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Alle passenden Einträge auswählen',
             allMatchingItemsSelected: 'Alle passenden Elemente ausgewählt',

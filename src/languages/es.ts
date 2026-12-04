@@ -11746,6 +11746,10 @@ ${reportName}`,
         exportedTo: 'Exported to',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integración`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, plantilla de exportación`,
+        groupsSelected: () => ({
+            one: '1 grupo seleccionado',
+            other: (count: number) => `${count} grupos seleccionados`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Seleccionar todos los elementos coincidentes',
             allMatchingItemsSelected: 'Todos los elementos coincidentes seleccionados',

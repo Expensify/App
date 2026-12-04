@@ -11585,6 +11585,10 @@ ${reportName}`,
         exportedTo: 'エクスポート先',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}、インテグレーション`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}、エクスポートテンプレート`,
+        groupsSelected: () => ({
+            one: '1 グループを選択済み',
+            other: (count: number) => `${count} グループ選択中`,
+        }),
         exportAll: {selectAllMatchingItems: '一致する項目をすべて選択', allMatchingItemsSelected: '一致する項目をすべて選択済み', selectAllOnThisPage: 'このページのすべてを選択'},
         errors: {
             pleaseSelectDatesForBothFromAndTo: '開始日と終了日の両方を選択してください',
