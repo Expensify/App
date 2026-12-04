@@ -1,8 +1,11 @@
 /** Animates the AI insight row's height when its content changes, so the charts below slide instead of jumping. */
+import useHorizontalSafeAreaReach from '@components/HorizontalSafeArea/useHorizontalSafeAreaReach';
+
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
+import getSpacing from '@libs/getSpacing';
 
 import CONST from '@src/CONST';
 
@@ -10,7 +13,7 @@ import type {ReactNode} from 'react';
 import type {LayoutChangeEvent, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useRef} from 'react';
-import {View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 
 const HEIGHT_TIMING = {
@@ -39,6 +42,16 @@ function InsightsAICardRowHeightTransition({contentKey, style, children}: Insigh
     const measuredContentKey = useRef(contentKey);
     const hasMeasured = useRef(false);
     const cardGap = values.cardGap;
+    const reach = useHorizontalSafeAreaReach();
+    const margins = StyleSheet.flatten(style) ?? {};
+    // The row clips its content, so it reaches through the horizontal safe area too, or it would cut off a scroll view's bleed (see useHorizontalSafeAreaBleed).
+    const safeAreaReachStyle: ViewStyle | undefined =
+        reach.left || reach.right
+            ? {
+                  marginLeft: getSpacing(margins, ['marginLeft', 'marginHorizontal', 'margin']) - reach.left,
+                  marginRight: getSpacing(margins, ['marginRight', 'marginHorizontal', 'margin']) - reach.right,
+              }
+            : undefined;
 
     const animatedStyle = useAnimatedStyle(() => ({
         height: height.get(),
@@ -57,10 +70,10 @@ function InsightsAICardRowHeightTransition({contentKey, style, children}: Insigh
     };
 
     return (
-        <Animated.View style={[style, styles.overflowHidden, animatedStyle]}>
+        <Animated.View style={[style, safeAreaReachStyle, styles.overflowHidden, animatedStyle]}>
             {/* Out of flow, so the content keeps its own height while the row is shorter. In flow, native lays it out at the row's height and never reports it growing. */}
             <View
-                style={[styles.pAbsolute, styles.l0, styles.r0, styles.t0]}
+                style={[styles.pAbsolute, styles.t0, {left: reach.left, right: reach.right}]}
                 onLayout={updateHeight}
             >
                 {children}

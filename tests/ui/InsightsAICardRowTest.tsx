@@ -2,6 +2,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
+import * as useHorizontalSafeAreaReachModule from '@components/HorizontalSafeArea/useHorizontalSafeAreaReach';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import useAskConcierge from '@components/Search/SearchRouter/useAskConcierge';
@@ -13,6 +14,8 @@ import Accessibility from '@libs/Accessibility';
 import {isRecord} from '@libs/ObjectUtils';
 
 import InsightsAICardRow from '@pages/Insights/ai/InsightsAICardRow';
+
+import layoutSpacing from '@styles/layoutSpacing';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -392,6 +395,28 @@ describe('InsightsAICardRow', () => {
             row = row.parent;
         }
         expect(StyleSheet.flatten(row?.props.style)).toMatchObject({overflow: 'hidden'});
+    });
+
+    it('reaches through the horizontal safe area so the clipped row keeps the cards scrolling to the screen edges', async () => {
+        // Given a narrow screen with horizontal safe-area insets, like an iPhone in landscape
+        const safeAreaInset = 44;
+        jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(createMock<ReturnType<typeof useResponsiveLayoutModule.default>>({shouldUseNarrowLayout: true}));
+        jest.spyOn(useHorizontalSafeAreaReachModule, 'default').mockReturnValue({left: safeAreaInset, right: safeAreaInset});
+
+        // When the cards render
+        await renderRow([SPIKE, TREND]);
+
+        // Then the clipping row extends past the page gutter and the safe area, so it doesn't cut off the cards' scroll view
+        const [content] = screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && typeof node.props.onLayout === 'function');
+        let row = content.parent;
+        while (row && typeof row.type !== 'string') {
+            row = row.parent;
+        }
+        const edgeMargin = -layoutSpacing.pageGutter.narrow - safeAreaInset;
+        expect(StyleSheet.flatten(row?.props.style)).toMatchObject({overflow: 'hidden', marginLeft: edgeMargin, marginRight: edgeMargin});
+
+        // And the content stays inside the safe area at rest
+        expect(StyleSheet.flatten(content.props.style)).toMatchObject({left: safeAreaInset, right: safeAreaInset});
     });
 
     it('keeps cached insights visible while offline', async () => {
