@@ -38,6 +38,7 @@ import getActiveTabRoute from './NativeTabNavigator/getActiveTabRoute';
 import isTabHostFullWidth from './NativeTabNavigator/isTabHostFullWidth';
 import {findSearchTabRoute, getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName, getSearchTabSearchKey} from './NativeTabNavigator/nativeTabItemUtils';
 import NativeTabLayout from './NativeTabNavigator/NativeTabLayout';
+import TabRootRevealingContext from './NativeTabNavigator/TabRootRevealingContext';
 import tabScreenListeners from './NativeTabNavigator/tabScreenListeners';
 import useNativeFlatNavSearchSection from './NativeTabNavigator/useNativeFlatNavSearchSection';
 import useNativeTabBarOptions from './NativeTabNavigator/useNativeTabBarOptions';
@@ -110,10 +111,10 @@ type NativeTabNavigatorProps = {
 
 function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigatorProps) {
     const resolveSearchSectionID = useContext(FlatNavSearchSectionContext);
-    const {shouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled} = useNativeTabNavigator({isFlatNavTabBarEnabled});
+    const {getShouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, setIsTabRootRevealing} = useNativeTabNavigator({isFlatNavTabBarEnabled});
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isTabBarVertical = useHasVerticalBar();
-    const {screenOptions, getTabOptions} = useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels});
+    const {screenOptions, getTabOptions} = useNativeTabBarOptions({isTabBarVertical, dotColors, tabLabels});
     // The More menu entry the More item shows is read from the navigator's current state, like the search key, so its
     // glyph changes in the same commit as the focused tab.
     const getMoreTabItemIDFromState = (navigation: {getState: () => NavigationState}) => {
@@ -124,18 +125,28 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
     // slot, under the first item with no item shown as selected.
     // The search key is read from the navigator's current state, as the route given here has no nested state, so the bar
     // selects the new item in the same commit as the section changes.
-    const getScreenOptions = ({route, navigation}: {route: {name: NativeTabRouteName}; navigation: {getState: () => NavigationState}}) =>
-        route.name in tabLabels
+    const getScreenOptions = ({route, navigation}: {route: {name: NativeTabRouteName}; navigation: {getState: () => NavigationState}}) => {
+        // Every tab shares one style, read from the navigator's current state, so the bar hides in the same commit as a
+        // stack inside a tab pushes its screen.
+        const tabBarStyle = {...screenOptions.tabBarStyle, display: getShouldShowNativeTabBar(navigation.getState()) ? 'flex' : 'none'} as const;
+        return route.name in tabLabels
             ? {
                   ...screenOptions,
                   ...getTabOptions(route.name, route.name === SCREENS.NATIVE_TAB_ITEM.MORE ? getMoreTabItemIDFromState(navigation) : undefined),
+                  tabBarStyle,
                   tabBarSelectionEnabled: isTabSelectionEnabled(route.name),
                   tabBarItemHiddenRouteName: getFlatNavTabHiddenRouteName(route.name),
               }
-            : {...screenOptions, ...HIDDEN_TAB_OPTIONS, tabBarItemHostRouteName: getFlatNavTabHostRouteName(route.name, getSearchSectionID(resolveSearchSectionID, navigation.getState()))};
+            : {
+                  ...screenOptions,
+                  ...HIDDEN_TAB_OPTIONS,
+                  tabBarStyle,
+                  tabBarItemHostRouteName: getFlatNavTabHostRouteName(route.name, getSearchSectionID(resolveSearchSectionID, navigation.getState())),
+              };
+    };
 
     const tabNavigator = (
-        <>
+        <TabRootRevealingContext.Provider value={setIsTabRootRevealing}>
             <TabRootGestureController />
             <Tab.Navigator
                 backBehavior="fullHistory"
@@ -189,7 +200,7 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
                     component={SettingsSplitNavigator}
                 />
             </Tab.Navigator>
-        </>
+        </TabRootRevealingContext.Provider>
     );
 
     return isTabHostFullWidth ? tabNavigator : <HorizontalSafeArea>{tabNavigator}</HorizontalSafeArea>;
