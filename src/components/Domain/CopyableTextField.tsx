@@ -8,6 +8,8 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+
 import CONST from '@src/CONST';
 
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
@@ -15,7 +17,7 @@ import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
-type CopyableTextFieldProps = {
+type CopyableTextFieldProps = ForwardedFSClassProps & {
     /** Text to display and to copy */
     value?: string;
 
@@ -31,7 +33,7 @@ type CopyableTextFieldProps = {
     shouldDisplayShowMoreButton?: boolean;
 };
 
-function CopyableTextField({value, isLoading = false, style, textStyle, shouldDisplayShowMoreButton = false}: CopyableTextFieldProps) {
+function CopyableTextField({value, isLoading = false, style, textStyle, shouldDisplayShowMoreButton = false, forwardedFSClass}: CopyableTextFieldProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
@@ -49,6 +51,7 @@ function CopyableTextField({value, isLoading = false, style, textStyle, shouldDi
                         <Text
                             style={[styles.copyableTextField, textStyle]}
                             numberOfLines={!shouldDisplayShowMoreButton || expanded ? undefined : 4}
+                            fsClass={forwardedFSClass}
                         >
                             {value ?? ''}
                         </Text>
