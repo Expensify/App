@@ -4,7 +4,7 @@ import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocus
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import {config} from '@libs/Navigation/linkingConfig/config';
 import oldRoutes from '@libs/Navigation/linkingConfig/OldRoutes';
-import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import {APP_ONLY_NAVIGATION_PATHS, isAppPathOnSharedProductHost, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -289,6 +289,37 @@ describe('NavigationPaths', () => {
         // Then it is app-only wherever it is appended, and New Expensify renders it at the root
         expect(urlsOutsideApp).toEqual([]);
         expect(findFocusedRouteWithOnyxTabGuard(getStateFromPath(suffixURL))?.name).not.toBe(SCREENS.NOT_FOUND);
+    });
+
+    describe('isAppPathOnSharedProductHost', () => {
+        const EXPERIENCES = [CONST.EXPERIENCE_COOKIE.VALUES.NEW, CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC, undefined, '', 'NEW', 'unknown'];
+
+        it.each(['/r/123', '/settings/profile', '/concierge', '/index.html'])("serves New Expensify on the app-only path '%s' for any experience", (path) => {
+            // Given an app-only path
+            // When it is checked with every experience cookie value
+            const results = EXPERIENCES.map((experience) => isAppPathOnSharedProductHost(path, experience));
+
+            // Then the host serves New Expensify regardless of the cookie
+            expect(results.every(Boolean)).toBe(true);
+        });
+
+        it.each(SHARED_EXAMPLES)("serves New Expensify on the shared path '%s' only for the new experience", (path) => {
+            // Given a shared path
+            // When it is checked with every experience cookie value
+            const results = EXPERIENCES.map((experience) => isAppPathOnSharedProductHost(path, experience));
+
+            // Then only the `new` value opens New Expensify, and a missing or unknown value opens Expensify Classic
+            expect(results).toEqual(EXPERIENCES.map((experience) => experience === CONST.EXPERIENCE_COOKIE.VALUES.NEW));
+        });
+
+        it.each(['/reports', '/signin', '/policy/', '/concierge/', '/Inbox'])("never serves New Expensify on the Expensify Classic path '%s'", (path) => {
+            // Given a path that belongs to Expensify Classic
+            // When it is checked with every experience cookie value
+            const results = EXPERIENCES.map((experience) => isAppPathOnSharedProductHost(path, experience));
+
+            // Then the host never serves New Expensify on it
+            expect(results.some(Boolean)).toBe(false);
+        });
     });
 
     it.each(['/r', '/e', '/a', '/new', '/domain', '/pay', '/setting', '/travel', '/home'])("ends '%s' at a segment boundary", (prefix) => {

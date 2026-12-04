@@ -29,7 +29,6 @@ const readReport: OnyxTypes.Report = {
 function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals> = {}): ReportActionsReadinessSignals {
     return {
         report,
-        reportResult: {status: 'loaded'},
         isOffline: false,
         reportActionIDFromRoute: undefined,
         transactionThreadReport: undefined,

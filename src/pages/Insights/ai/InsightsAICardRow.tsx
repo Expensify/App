@@ -24,7 +24,6 @@ import {View} from 'react-native';
 import Animated, {css, cubicBezier, FadeOut} from 'react-native-reanimated';
 
 import InsightsAICard from './InsightsAICard';
-import InsightsAICardRowHeightTransition from './InsightsAICardRowHeightTransition';
 import InsightsAILoadingIndicator from './InsightsAILoadingIndicator';
 
 const MAX_CARD_COUNT = 4;
@@ -37,7 +36,6 @@ const CARD_ENTER_ANIMATION = css.keyframes({
     to: {opacity: 1, transform: [{translateY: 0}]},
 });
 const EXITING_LOADER = FadeOut.duration(CONST.SEARCH.ANIMATION.FADE_DURATION);
-const LOADING_CONTENT_KEY = 'loading';
 
 type InsightsAICardRowProps = {
     insights: AIInsight[] | undefined;
@@ -61,30 +59,39 @@ function InsightsAICardRow({insights, insightsScope, hasFailedToLoad}: InsightsA
     const cardsPerRow = isMediumScreenWidth ? CARDS_PER_ROW_ON_MEDIUM_SCREEN : MAX_CARD_COUNT;
     const reservedRowCount = shouldUseNarrowLayout ? 1 : Math.ceil(MAX_CARD_COUNT / cardsPerRow);
 
-    // While loading, reserve a row of cards with one-line titles and summaries. It is the most common row, so most loads keep their height, and the rest animate to it.
+    // While loading, reserve the tallest card layout so the loader does not grow when long insights arrive. Loaded cards take their own height to keep the designed spacing.
     const reservedCardHeight =
-        styles.defaultBadge.minHeight + styles.gap2.gap + lineHeightScale.text + styles.gap3.gap + lineHeightScale.label + styles.gap5.gap + variables.componentSizeSmall;
+        styles.defaultBadge.minHeight +
+        styles.gap2.gap +
+        lineHeightScale.text * variables.insightsAIReservedTextLines +
+        styles.gap3.gap +
+        lineHeightScale.label * variables.insightsAIReservedTextLines +
+        styles.gap5.gap +
+        variables.componentSizeSmall;
     const reservedCardsHeight =
         reservedCardHeight * reservedRowCount +
         styles.gap8.gap * (reservedRowCount - 1) +
         (shouldUseNarrowLayout ? styles.pt5.paddingTop + styles.pb7.paddingBottom : 2 * styles.pv5.paddingVertical);
     const reservedLoaderHeight =
-        variables.insightsAILoadingAnimationSize + styles.mb4.marginBottom + lineHeightScale.text + styles.mb1.marginBottom + lineHeightScale.text * variables.insightsAIReservedTextLines;
+        variables.insightsAILoadingAnimationSize +
+        styles.mb4.marginBottom +
+        lineHeightScale.text +
+        styles.mb1.marginBottom +
+        lineHeightScale.text * variables.insightsAIReservedTextLines +
+        2 * styles.pv12.paddingVertical;
     const reservedHeightStyle = StyleUtils.getMinimumHeight(Math.max(reservedCardsHeight, reservedLoaderHeight));
 
     const isLoading = insights === undefined && !hasFailedToLoad && !isOffline;
 
     if (isLoading) {
         return (
-            <InsightsAICardRowHeightTransition contentKey={LOADING_CONTENT_KEY}>
-                <Animated.View
-                    key={insightsScope.searchKey}
-                    exiting={isReducedMotionEnabled ? undefined : EXITING_LOADER}
-                    style={[reservedHeightStyle, styles.justifyContentCenter]}
-                >
-                    <InsightsAILoadingIndicator searchKey={insightsScope.searchKey} />
-                </Animated.View>
-            </InsightsAICardRowHeightTransition>
+            <Animated.View
+                key={insightsScope.searchKey}
+                exiting={isReducedMotionEnabled ? undefined : EXITING_LOADER}
+                style={[reservedHeightStyle, styles.justifyContentCenter]}
+            >
+                <InsightsAILoadingIndicator searchKey={insightsScope.searchKey} />
+            </Animated.View>
         );
     }
 
@@ -100,10 +107,8 @@ function InsightsAICardRow({insights, insightsScope, hasFailedToLoad}: InsightsA
         ));
 
     if (!cards.length) {
-        return <InsightsAICardRowHeightTransition contentKey={undefined} />;
+        return null;
     }
-
-    const cardsContentKey = cards.map((card) => card.key).join(',');
 
     const renderSlot = (card: ReactElement | undefined, index: number, slotStyle: StyleProp<ViewStyle>, cardIndex = index) => {
         const revealStyle =
@@ -131,34 +136,30 @@ function InsightsAICardRow({insights, insightsScope, hasFailedToLoad}: InsightsA
 
     if (shouldUseNarrowLayout) {
         return (
-            <InsightsAICardRowHeightTransition contentKey={cardsContentKey}>
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={hasHoverSupport()}
-                    style={[pageGutterEdgeToEdge, styles.pt5, styles.pb7]}
-                    contentContainerStyle={pageGutter}
-                >
-                    {cards.map((card, index) => renderSlot(card, index, styles.insightsAICard))}
-                </ScrollView>
-            </InsightsAICardRowHeightTransition>
+            <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={hasHoverSupport()}
+                style={[pageGutterEdgeToEdge, styles.pt5, styles.pb7]}
+                contentContainerStyle={pageGutter}
+            >
+                {cards.map((card, index) => renderSlot(card, index, styles.insightsAICard))}
+            </ScrollView>
         );
     }
 
     const rows = Array.from({length: Math.ceil(cards.length / cardsPerRow)}, (row, rowIndex) => cards.slice(rowIndex * cardsPerRow, (rowIndex + 1) * cardsPerRow));
 
     return (
-        <InsightsAICardRowHeightTransition contentKey={cardsContentKey}>
-            <View style={[styles.pv5, styles.gap8]}>
-                {rows.map((row, rowIndex) => (
-                    <View
-                        key={row.at(0)?.key}
-                        style={styles.flexRow}
-                    >
-                        {Array.from({length: cardsPerRow}, (slot, index) => renderSlot(row.at(index), index, [styles.flex1, styles.mnw0], rowIndex * cardsPerRow + index))}
-                    </View>
-                ))}
-            </View>
-        </InsightsAICardRowHeightTransition>
+        <View style={[styles.pv5, styles.gap8]}>
+            {rows.map((row, rowIndex) => (
+                <View
+                    key={row.at(0)?.key}
+                    style={styles.flexRow}
+                >
+                    {Array.from({length: cardsPerRow}, (slot, index) => renderSlot(row.at(index), index, [styles.flex1, styles.mnw0], rowIndex * cardsPerRow + index))}
+                </View>
+            ))}
+        </View>
     );
 }
 

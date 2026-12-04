@@ -68,7 +68,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [integrationServerLogin] = useOnyx(ONYXKEYS.LOGINS, {selector: integrationServerLoginByContactMethodSelector});
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const {securityGroup, isLoadingSecurityGroup} = useUserSecurityGroup();
+    const {securityGroup} = useUserSecurityGroup();
     const [isLoadingReportData = true] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const [isValidateCodeFormVisible, setIsValidateCodeFormVisible] = useState(true);
     const {isActingAsDelegate} = useDelegateNoAccessState();
@@ -214,7 +214,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
         openDeleteModal();
     }, [contactMethod, loginList, backTo, showRemoveContactMethodModal]);
 
-    if (isLoadingSecurityGroup || (isLoadingReportData && isEmptyObject(loginList))) {
+    if (isLoadingReportData && isEmptyObject(loginList)) {
         return <FullscreenLoadingIndicator onGoBack={() => Navigation.goBack(listPath)} />;
     }
 

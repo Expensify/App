@@ -11,6 +11,7 @@ import {applyInsightsFilters} from '@pages/Insights/insightsQueries';
 import useInsightsFilters from '@pages/Insights/useInsightsFilters';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {InsightsGraphKey} from '@src/types/onyx';
 import type {SentryLabel, WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
@@ -28,7 +29,11 @@ type HomeInsightGraphKey = Extract<
 type HomeInsightChartSpec = InsightsChartSpec & {graphKey: HomeInsightGraphKey};
 
 /** A Home insight, with the label of its item in the title dropdown. */
-type HomeInsightConfig = SearchTypeMenuItem & WithRequiredSentryLabel;
+type HomeInsightConfig = SearchTypeMenuItem &
+    WithRequiredSentryLabel & {
+        /** Title shown when the chart has nothing to plot */
+        emptyTitleKey: TranslationPaths;
+    };
 
 const HOME_INSIGHT_ICONS: Record<HomeInsightGraphKey, SearchTypeMenuItem['icon']> = {
     [CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME]: 'CalendarSolid',
@@ -59,6 +64,7 @@ function buildInsightConfigFromChart(chart: HomeInsightChartSpec, filters: Insig
     return {
         key: chart.graphKey,
         translationPath: chart.titleKey,
+        emptyTitleKey: chart.emptyTitleKey,
         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
         icon: HOME_INSIGHT_ICONS[chart.graphKey],
         sentryLabel: HOME_INSIGHT_SENTRY_LABELS[chart.graphKey],
