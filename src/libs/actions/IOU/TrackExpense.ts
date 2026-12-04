@@ -1208,7 +1208,8 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
             taxAmount: taxAmount ? -taxAmount : undefined,
             taxValue,
             billable,
-            pendingFields: isDistanceRequest && !isManualDistanceRequest ? {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : undefined,
+            // Odometer distance is computed locally, so there is no route for the server to fetch.
+            pendingFields: isDistanceRequest && !isManualDistanceRequest && !isOdometerDistanceRequest ? {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : undefined,
             reimbursable,
             filename: existingTransactionData?.receipt?.filename,
             attendees,
@@ -2158,6 +2159,7 @@ function convertBulkTrackedExpensesToIOU({
     rules,
     isVendorMatchingBetaEnabled,
     chatReportActions,
+    accountIDToName,
 }: {
     isVendorMatchingBetaEnabled: boolean | undefined;
     transactions: OnyxTypes.Transaction[];
@@ -2178,6 +2180,7 @@ function convertBulkTrackedExpensesToIOU({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     chatReportActions: OnyxEntry<OnyxTypes.ReportActions>;
+    accountIDToName?: Record<string, string>;
 }) {
     const iouReportID = iouReport?.reportID;
 
@@ -2230,7 +2233,7 @@ function convertBulkTrackedExpensesToIOU({
         const actionableWhisperReportActionID = getTrackExpenseActionableWhisper(transactionID, selfDMReportID, selfDMReportActions)?.reportActionID;
 
         const commentText = typeof transaction.comment === 'string' ? transaction.comment : (transaction.comment?.comment ?? '');
-        const parsedComment = getParsedComment(Parser.htmlToMarkdown(commentText));
+        const parsedComment = getParsedComment(Parser.htmlToMarkdown(commentText, {accountIDToName}));
 
         const attendees = transaction.comment?.attendees;
 

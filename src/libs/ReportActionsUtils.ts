@@ -1731,6 +1731,15 @@ function getVisibleReportActionErrors(reportAction: OnyxEntry<ReportAction>): Re
 }
 
 /**
+ * Whether the action previews a vendor invoice that the current user pays through its linked bill. The bill receiver
+ * must not see that invoice in chats, but can still open it directly.
+ */
+function isReportPreviewHiddenForBillReceiver(reportAction: OnyxEntry<ReportAction>): boolean {
+    const linkedReportID = getIOUReportIDFromReportActionPreview(reportAction);
+    return !!linkedReportID && !!getReportOrDraftReport({reportID: linkedReportID})?.isHiddenForBillReceiver;
+}
+
+/**
  * Checks if a reportAction is fit for display, meaning that it's not deprecated, is of a valid
  * and supported type, it's not deleted and also not closed.
  */
@@ -1847,6 +1856,10 @@ function shouldReportActionBeVisible(
     }
 
     if (!isVisiblePreviewOrMoneyRequest(reportAction)) {
+        return false;
+    }
+
+    if (isReportPreviewHiddenForBillReceiver(reportAction)) {
         return false;
     }
 
@@ -1969,17 +1982,10 @@ function replaceBaseURLInPolicyChangeLogAction(reportAction: ReportAction): Repo
     }
 
     const updatedReportAction = clone(reportAction);
-
-    if (!updatedReportAction.message) {
-        return updatedReportAction;
-    }
-
-    if (Array.isArray(updatedReportAction.message)) {
-        const message = updatedReportAction.message.at(0);
-
-        if (message) {
-            message.html = getReportActionHtml(reportAction)?.replace('%baseURL', environmentURL);
-        }
+    const firstMessage = Array.isArray(reportAction.message) ? reportAction.message.at(0) : undefined;
+    if (Array.isArray(reportAction.message) && firstMessage) {
+        // The action clone is shallow, so copy the message before resolving its URL.
+        updatedReportAction.message = [{...firstMessage, html: getReportActionHtml(reportAction)?.replace('%baseURL', environmentURL)}, ...reportAction.message.slice(1)];
     }
 
     return updatedReportAction;
@@ -2172,8 +2178,12 @@ function withDEWRoutedActionsObject(reportActions: OnyxEntry<ReportActions>): On
     }, {} as ReportActions);
 }
 
+// Onyx replaces report values on writes. Arrays supplied by callers can be mutable and must bypass this cache.
+const sortedReportActionsWithInvisibleCache = new WeakMap<ReportActions, {environmentURL: string; actions: ReportAction[]}>();
+
 /**
  * This method returns the report actions that are ready for display in the ReportActionsList.
+ * Unfiltered results for immutable Onyx objects are shared. Callers must not mutate the returned array.
  * The report actions need to be sorted by created timestamp first, and reportActionID second
  * to ensure they will always be displayed in the same order (in case multiple actions have the same timestamp).
  * This is all handled with getSortedReportActions() which is used by several other methods to keep the code DRY.
@@ -2185,6 +2195,14 @@ function getSortedReportActionsForDisplay(
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     reportID?: string,
 ): ReportAction[] {
+    const canCache = shouldIncludeInvisibleActions && reportActions && !Array.isArray(reportActions);
+    if (canCache) {
+        const cached = sortedReportActionsWithInvisibleCache.get(reportActions);
+        if (cached && cached.environmentURL === environmentURL) {
+            return cached.actions;
+        }
+    }
+
     let filteredReportActions: ReportAction[] = [];
     if (!reportActions) {
         return [];
@@ -2208,7 +2226,12 @@ function getSortedReportActionsForDisplay(
     }
 
     const baseURLAdjustedReportActions = filteredReportActions.map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
-    return getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
+    const sortedActions = getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
+    // Do not retain placeholder URLs while the asynchronous environment lookup is pending.
+    if (canCache && environmentURL) {
+        sortedReportActionsWithInvisibleCache.set(reportActions, {environmentURL, actions: sortedActions});
+    }
+    return sortedActions;
 }
 
 /**
@@ -2670,7 +2693,7 @@ const isIOUActionTypeExcludedFromFiltering = (type: OriginalMessageIOU['type'] |
  */
 const isIOUActionMatchingTransactionList = (
     action: ReportAction,
-    reportTransactionIDs?: string[],
+    reportTransactionIDs?: string[] | ReadonlySet<string>,
     defaultToFalseForNonIOU = false,
 ): action is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> => {
     if (!isMoneyRequestAction(action)) {
@@ -2682,10 +2705,13 @@ const isIOUActionMatchingTransactionList = (
     }
 
     const {IOUTransactionID} = getOriginalMessage(action) ?? {};
-    return !!IOUTransactionID && reportTransactionIDs.includes(IOUTransactionID);
+    if (!IOUTransactionID) {
+        return false;
+    }
+    return Array.isArray(reportTransactionIDs) ? reportTransactionIDs.includes(IOUTransactionID) : reportTransactionIDs.has(IOUTransactionID);
 };
 
-const oneTransactionThreadReportTypesSet = new Set<Report['type']>([CONST.REPORT.TYPE.IOU, CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.UNSUPPORTED_TYPE.BILL, CONST.REPORT.TYPE.INVOICE]);
+const oneTransactionThreadReportTypesSet = new Set<Report['type']>([CONST.REPORT.TYPE.IOU, CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.TYPE.BILL, CONST.REPORT.TYPE.INVOICE]);
 
 function canHaveOneTransactionThread(type: Report['type']): boolean {
     return oneTransactionThreadReportTypesSet.has(type);
@@ -2707,7 +2733,7 @@ function getOneTransactionThreadReportAction(
     }
 
     // Loaded actions can miss some expenses of a bill, so only the count from the server shows that a bill has one expense.
-    if (report?.type === CONST.REPORT.UNSUPPORTED_TYPE.BILL && report.transactionCount !== 1) {
+    if (report?.type === CONST.REPORT.TYPE.BILL && report.transactionCount !== 1) {
         return;
     }
 
@@ -2720,6 +2746,13 @@ function getOneTransactionThreadReportAction(
 
     if (sendMoneyFlow?.childReportID) {
         return sendMoneyFlow;
+    }
+
+    // If there are multiple visible transactions, this is not a one-transaction report even if only one IOU action exists.
+    // This handles edge cases like importing legacy transactions where the transactions exist but their IOU actions haven't
+    // been created yet. Checking it before the loop skips scanning the actions when the answer is already known.
+    if (reportTransactionIDs && reportTransactionIDs.length > 1) {
+        return;
     }
 
     let iouRequestAction = null;
@@ -2752,13 +2785,6 @@ function getOneTransactionThreadReportAction(
 
     // If we don't have any IOU request actions, or we have more than one IOU request actions, this isn't a oneTransaction report
     if (iouRequestAction === null) {
-        return;
-    }
-
-    // If there are multiple visible transactions, return undefined to indicate this is not a one-transaction report,
-    // even if we only found one IOU action. This handles edge cases like importing legacy transactions
-    // where the transactions exist but their corresponding IOU actions haven't been created yet.
-    if (reportTransactionIDs && reportTransactionIDs.length > 1) {
         return;
     }
 
@@ -3582,6 +3608,57 @@ function getIOUActionForTransactionID(reportActions: ReportAction[], transaction
     // Deleting blanks the message, so a missing message doesn't mean the action is deleted
     const isLive = (reportAction: ReportAction) => reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && (!reportAction.message || !isDeletedAction(reportAction));
     return reportActions.find((reportAction) => isMatch(reportAction) && isLive(reportAction)) ?? firstMatch;
+}
+
+/**
+ * Index the money request actions of a report by their IOUTransactionID, so callers that look up many transactions
+ * don't scan every action once per transaction. Each entry is what getIOUActionForTransactionID returns for that
+ * transaction: the first matching action, or with `shouldPreferLiveAction` the first live one, falling back to the first match.
+ */
+function getIOUActionsByTransactionID(reportActions: OnyxEntry<ReportActions> | ReportAction[], shouldPreferLiveAction = false): Map<string, ReportAction> {
+    const actionsByTransactionID = new Map<string, ReportAction>();
+    const reportActionsArray = Array.isArray(reportActions) ? reportActions : Object.values(reportActions ?? {});
+    // Transactions whose stored action is live, so later live actions don't replace it
+    const transactionIDsWithLiveAction = new Set<string>();
+    for (const reportAction of reportActionsArray) {
+        const transactionID = isMoneyRequestAction(reportAction) ? getOriginalMessage(reportAction)?.IOUTransactionID : undefined;
+        if (!transactionID) {
+            continue;
+        }
+        if (!actionsByTransactionID.has(transactionID)) {
+            actionsByTransactionID.set(transactionID, reportAction);
+        }
+        if (!shouldPreferLiveAction || transactionIDsWithLiveAction.has(transactionID)) {
+            continue;
+        }
+        // Deleting blanks the message, so a missing message doesn't mean the action is deleted
+        const isLive = reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && (!reportAction.message || !isDeletedAction(reportAction));
+        if (isLive) {
+            actionsByTransactionID.set(transactionID, reportAction);
+            transactionIDsWithLiveAction.add(transactionID);
+        }
+    }
+    return actionsByTransactionID;
+}
+
+/**
+ * Returns a lookup with the same result as getIOUActionForReportID, for callers that look up many transactions. Each report's
+ * actions are indexed once, on first use, instead of scanned per transaction. The lookup reads the actions as they are when a
+ * report is first indexed, so use it within one synchronous pass.
+ */
+function createIOUActionForReportIDLookup(shouldPreferLiveAction = false): (reportID: string | undefined, transactionID: string | undefined) => OnyxEntry<ReportAction> {
+    const iouActionsByReportID = new Map<string, Map<string, ReportAction>>();
+    return (reportID, transactionID) => {
+        if (!reportID || !transactionID) {
+            return undefined;
+        }
+        let iouActionsByTransactionID = iouActionsByReportID.get(reportID);
+        if (!iouActionsByTransactionID) {
+            iouActionsByTransactionID = getIOUActionsByTransactionID(getAllReportActions(reportID), shouldPreferLiveAction);
+            iouActionsByReportID.set(reportID, iouActionsByTransactionID);
+        }
+        return iouActionsByTransactionID.get(transactionID);
+    };
 }
 
 /** IOU action types that reference a transaction without being the action that created the expense. */
@@ -6457,6 +6534,8 @@ export {
     getLatestConciergeFeedbackActionIDFromReportActions,
     getIOUActionForReportID,
     getIOUActionForTransactionID,
+    getIOUActionsByTransactionID,
+    createIOUActionForReportIDLookup,
     getExpenseCreationIOUActionForTransactionID,
     getExpenseCreationTransactionID,
     getIOUReportIDFromReportActionPreview,
@@ -6498,6 +6577,7 @@ export {
     getSystemMessageDisplayState,
     getSortedReportActions,
     getSortedReportActionsForDisplay,
+    replaceBaseURLInPolicyChangeLogAction,
     isCardBrokenConnectionAction,
     getCardConnectionBrokenMessage,
     getTextFromHtml,

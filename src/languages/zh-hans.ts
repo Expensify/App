@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: '请填写上面的表单以继续',
             pleaseSelectOne: '请在上方选择一个选项',
             invalidRateError: '请输入有效的费率',
-            lowRateError: '费率必须大于 0',
+            lowRateError: '费率不能为负数',
             email: '请输入有效的邮箱地址',
             login: '登录时发生错误。请重试。',
         },
@@ -788,6 +788,16 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationPromptThisDevice: '你确定吗？你将在此设备上的下一次验证中需要输入安全码。',
             confirmationPromptMultiple: '您确定吗？下次在这些设备上进行验证时，您需要输入安全代码。',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: '您认得这笔交易吗？',
+            weDeclinedSuspiciousTransaction: '我们拒绝了您 Expensify 卡上的一笔可疑交易。请查看交易详情，并告知我们您是否认得这笔交易。',
+            unrecognizedButton: '不，这不是我的交易',
+            recognizedButton: '是的，我认得',
+            tryAgain: '重试',
+            giveItAnotherTry: '请再试一次',
+            thankYouForConfirming: '感谢您确认这笔交易是您本人进行的。请在商户处重试。',
+            ifYouCloseWeWillFreezeCard: '如果您关闭此页面，我们将不得不冻结您的卡片。您需要先解冻才能再次使用。',
+        },
         unsupportedDevice: {
             unsupportedDevice: '不支持的设备',
             pleaseDownloadMobileApp: `您的设备不支持此操作。请从<a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a>或<a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play 商店</a>下载 Expensify 应用，然后重试。`,
@@ -1141,6 +1151,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `审核 ${count} 个域管理员请求`,
                 other: `审核 ${count} 个域管理员请求`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '批准 1 个账户合并请求',
+                other: `批准 ${count} 个账户合并请求`,
+            }),
             reportSubmitted: '报表已提交',
             reportApproved: '报销单已批准',
             reportPaid: '报销单已支付',
@@ -1220,7 +1234,6 @@ const translations: TranslationDeepObject<typeof en> = {
         yourSpend: {title: '您的支出', awaitingApproval: '等待审批', repaidLast30Days: '过去30天已偿还'},
         seeMore: ({count}: {count: number}) => `再查看 ${count} 个`,
         recentlyAddedSection: {title: '最近添加', viewAll: '查看所有报销费用', emptyStateTitle: '最近没有报销记录', emptyStateMessage: '创建一个或将收据拖到这里'},
-        insightsSection: {chartUnavailable: '图表不可用', notEnoughData: '我们目前没有足够的数据来填充此图表'},
         conciergePrompt: {
             goodMorning: ({name}: {name?: string}) => (name ? `早上好，${name}。` : '早上好。'),
             goodAfternoon: ({name}: {name?: string}) => (name ? `下午好，${name}。` : '下午好。'),
@@ -1240,8 +1253,6 @@ const translations: TranslationDeepObject<typeof en> = {
             vsPreviousPeriod: (change) => `较上一周期 ${change}`,
         },
         tagLevel: (level: string) => `标签级别 ${level}`,
-        noTaggedExpenses: '没有带标签的费用',
-        noExpensesForTagLevel: (tagLevelName: string) => `此日期范围内没有 ${tagLevelName} 的费用。`,
         tagLevelLabel: '标签级别',
         parent: '父级',
         shareOfTotal: '占总计的比例（%）',
@@ -1342,6 +1353,52 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: '被标记的报销费用',
         noFlaggedExpensesInRange: '此范围内没有被标记的报销费用',
+        chartEmptyState: {
+            noExpenses: '暂无报销费用',
+            noTaggedExpenses: '没有已标记的报销记录',
+            noSubmittedReports: '没有已提交的报销报告',
+            noApprovedReports: '没有已批准的报表',
+            noPaidReports: '没有已支付的报销报告',
+            noViolations: '无违规',
+            noApprovedViolations: '没有已批准的违规',
+            tryDifferentDateOrWorkspace: '请尝试其他日期或工作区。',
+            tryDifferentDate: '请尝试其他日期。',
+            noExpensesBrokeRule: '没有报销违反规则。',
+            noApprovedExpensesBrokeRule: '没有人批准违反规则的报销。',
+        },
+        exclude: {
+            title: '排除',
+            titleWithCount: (count: number) => `排除（${count}）`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: '选择要排除的消费人。其他图表上的总金额不会改变。',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: '选择要排除的商家。其他图表中的总计不会改变。',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: '选择要排除的类别。其他图表上的总计不会改变。',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: '选择要排除的标签。其他图表上的总计不会改变。',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: '选择要排除的报销提交人。其他图表上的总计不会改变。',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: '选择要排除的审批人。其他图表中的总计不会改变。',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: '选择要排除的付款人。其他图表上的总计不会改变。',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '已排除 1 位消费人', other: `已排除 ${count} 位消费人`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: '已排除 1 家商户', other: `已排除 ${count} 家商户`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: '已排除 1 个类别', other: `已排除 ${count} 个类别`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: '已排除 1 个标签', other: `已排除 ${count} 个标签`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '已排除 1 位提交人', other: `已排除 ${count} 位提交人`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '已排除 1 位审批人', other: `已排除 ${count} 位审批人`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '已排除 1 位付款人', other: `已排除 ${count} 位付款人`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: '已排除所有消费人',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: '所有商户均被排除',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: '已排除所有类别',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: '所有标签都被排除了',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: '已排除所有提交人',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: '已排除所有审批人',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: '已排除所有付款人',
+            },
+            removeAnExclusion: '移除排除项以在此处查看。',
+            editExclusions: '编辑排除项',
+        },
     },
     allSettingsScreen: {
         subscription: '订阅',
@@ -1372,12 +1429,16 @@ const translations: TranslationDeepObject<typeof en> = {
         singleFieldMultipleColumns: (fieldName: string) => `哎呀！你已将单个字段（“${fieldName}”）映射到多个列。请检查后重试。`,
         emptyMappedField: (fieldName: string) => `哎呀！字段（“${fieldName}”）包含一个或多个空值。请检查后重试。`,
         invalidApprovalLimit: '审批限额必须是工作区币种的有效金额。',
+        invalidOverAmount: '超出金额必须是有效的工作区货币金额。',
         approverColumn: (position: number) => `审批人（${position}）`,
-        approverLimitColumn: (position: number) => `审批人第 ${position} 级限额`,
-        approverOverLimitApproverColumn: (position: number) => `审批人第 ${position} 级超限审批人`,
+        approverApprovalTypeColumn: (position: number) => `审批人第 ${position} 层审批类型`,
+        approverLimitColumn: (position: number) => `高于金额的第 ${position} 层审批人`,
         approversOutOfOrder: (rowNumber: number) => `糟糕！第 ${rowNumber} 行缺少审批人。请按顺序列出审批人，从“审批人 1”开始，然后重试。`,
         approverRepeated: (rowNumber: number) => `哎呀！第 ${rowNumber} 行中同一审批人被列出了多次。请检查后重试。`,
-        approvalLimitIncomplete: (rowNumber: number) => `哎呀！第 ${rowNumber} 行包含审批限额却没有超额审批人，或者有超额审批人却没有审批限额。请检查后重试。`,
+        invalidApprovalType: (rowNumber: number) => `哎呀！第 ${rowNumber} 行的审批类型不是“Always”或“Over limit”。请检查后重试。`,
+        firstApproverOverLimit: (rowNumber: number) => `哎呀！第 ${rowNumber} 行将审批人 1 设为“Over limit”，但所有报销单都会发送给审批人 1。请检查后重试。`,
+        approvalLimitMismatch: `这些审批人的审批类型与超额金额不匹配。“Over limit”审批人需要设置超额金额，“Always”审批人则不能设置超额金额。请修正后重试。<a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">了解详情</a>。`,
+        decreasingApprovalLimits: (rowNumber: number) => `哎呀！第 ${rowNumber} 行中的“Over limit”审批人的超限金额低于其前一个“Over limit”审批人。请检查后重试。`,
         fieldValueTooLong: (fieldName: string, limit: number) => `哎呀！字段（“${fieldName}”）包含一个或多个超过 ${limit} 个字符的值。请检查后重试。`,
         importSuccessfulTitle: '导入成功',
         importCategoriesNoneAddedOrUpdated: '尚未添加或更新任何类别。',
@@ -1556,6 +1617,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `总金额比原始报销多出 ${amount}。`,
         totalAmountLessThanOriginal: (amount: string) => `总金额比原始报销少 ${amount}。`,
         splitExpenseZeroAmount: '请在继续之前输入有效金额。',
+        splitExpenseZeroDistance: '请在继续之前输入有效距离。',
         splitExpenseOneMoreSplit: '尚未添加拆分。请至少添加一项以保存。',
         splitExpenseEditTitle: (amount: string, merchant: string) => `编辑 ${merchant} 的 ${amount}`,
         removeSplit: '移除拆分',
@@ -1938,9 +2000,15 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 份报告',
                 other: `${count} 份报告`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) => `通过 Wise 支付的最高金额为 ${limit}。请通过其他方式付款，并将报表标记为已支付。`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) => `通过 Wise 支付的最低金额为 ${limit}。请通过其他方式付款并将报告标记为已支付。`,
+            amountTooSmallForWise: '通过 Wise 支付的金额太小。请使用其他方式付款，并将报销单标记为“已支付”。',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `我们无法设置此付款。目前我们的支付合作伙伴无法向${currency}银行账户汇款，我们已收到相关通知。若需立即付款，请使用其他方式付款并将报销单标记为已支付。`,
             downloadReceipt: '下载收据',
             paymentServicesProvidedByWise: '支付服务由 Wise 提供',
             companyPaid: '公司支付',
+            vet: 'VET（实际汇率）',
         },
         confirmPayAmount: '支付未冻结的部分，或支付整份报告。',
         confirmPayAllHoldAmount: () => ({
@@ -2717,6 +2785,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: '锁定账户',
         lockMyAccount: '锁定我的账户',
         unlockAccount: '解锁账户',
+        pendingUnlockRequest: '待处理的解锁请求',
         findYourSituation: '大多数问题都不需要锁定你的账户！请在以下列表中找到与你相符的情况：',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">卡片遗失或出现不明扣款</a>：请挂失您的卡片，并联系 Concierge 申诉未知交易。',
@@ -3669,6 +3738,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         error: {
             thatDidNotMatch: '这与您卡片的最后 4 位数字不匹配。请重试。',
         },
+        fillInAllDetails: '请填写下方所有详细信息',
     },
     getPhysicalCard: {
         header: '获取实体卡',
@@ -7902,6 +7972,15 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 createNew: '新建',
                 spendRulesEmptyStateTitle: '没有可供选择的规则',
                 spendRulesEmptyStateSubtitle: '尚未创建规则。您可以在上一屏创建一个。',
+                enterShippingAddress: '输入送货地址',
+                shippingAddressDescription: '请告诉我们新卡应该寄到哪里。',
+                promptCardholder: '提示持卡人',
+                promptCardholderDescription: '持卡人将被提示输入或确认其邮寄地址。',
+                enterAddress: '输入地址',
+                enterAddressDescription: '请输入该卡的收货地址（例如持卡人的家庭住址或办公室地址）。',
+                shippingAddress: '收货地址',
+                enterPhoneNumber: '输入电话号码',
+                phoneNumberDescription: '持卡人还没有电话号码，我们需要电话号码才能寄送卡片。',
             },
             deactivateCardModal: {
                 deactivate: '停用',
@@ -7948,6 +8027,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8193,6 +8274,14 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步供应商';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
+                        case 'countSyncTitle':
+                            return '正在同步 COUNT 数据';
+                        case 'countSyncConnection':
+                            return '正在初始化与 COUNT 的连接';
+                        case 'countSyncImportData':
+                            return '正在加载数据';
+                        case 'countSyncPayments':
+                            return '正在同步供应商付款';
                         case 'campfireSyncImportData':
                             return '正在加载数据';
                         case 'campfireSyncPayments':
@@ -8262,6 +8351,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             continuousReconciliationFeedSelection: '<muted-text-label>按卡片流水单独配置持续对账。选择一个流水以更改您正在配置的流水。</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `您的 QuickBooks Online 连接将于 ${date} 过期。`,
             qboConnectionExpired: ({date}: {date: string}) => `您与 QuickBooks Online 的连接已于 ${date} 过期。`,
             netSuiteOAuthMigrationRequired: '请在 2027 年 2 月前将您的 NetSuite 连接升级到 OAuth 2.0。',
@@ -10986,6 +11076,8 @@ ${reportName}`,
         },
         filtersHeader: '筛选器',
         filters: {
+            requiredWithViolationFilter: '使用违规筛选条件时为必选项',
+            notAvailableWithViolationFilter: '使用违规筛选条件时不可用',
             date: {
                 before: (date?: string) => `在 ${date ?? ''} 之前`,
                 after: (date?: string) => `在 ${date ?? ''} 之后`,
@@ -11190,6 +11282,8 @@ ${reportName}`,
             description: '哇，项目真不少！我们会把它们打包好，Concierge 很快就会给你发送一个文件。',
         },
         exportedTo: '已导出到',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}，集成`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}，导出模板`,
         exportAll: {selectAllMatchingItems: '选择所有匹配的项目', allMatchingItemsSelected: '已选择所有匹配的项目', selectAllOnThisPage: '选择本页全部内容'},
         errors: {
             pleaseSelectDatesForBothFromAndTo: '请选择起始和结束日期',
@@ -11272,6 +11366,8 @@ ${reportName}`,
     },
     paidStatus: {markedAsPaid: '标记为已付款', withdrawing: '提现中', confirmed: '已确认'},
     reportLayout: {
+        switchToTableView: '切换到表格视图',
+        switchToExpenseView: '切换到费用视图',
         reportLayout: '报表布局',
         groupByLabel: '分组依据：',
         selectGroupByOption: '选择报表费用的分组方式',
