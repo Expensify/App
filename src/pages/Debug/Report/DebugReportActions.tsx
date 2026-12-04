@@ -9,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -17,7 +18,14 @@ import {getHeaderMessageForNonUserList} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
 import {getOriginalMessage, getReportActionMessage, getReportActionMessageText, getSortedReportActionsForDisplay, isCreatedAction} from '@libs/ReportActionsUtils';
-import {canUserPerformWriteAction, formatReportLastMessageText, getInvoiceReceiverPolicyID, getParticipantsAccountIDsForDisplay} from '@libs/ReportUtils';
+import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
+import {
+    canUserPerformWriteAction,
+    formatReportLastMessageText,
+    getInvoiceReceiverPolicyID,
+    getMentionedReportIDsInDescriptions,
+    getParticipantsAccountIDsForDisplay,
+} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
 
 import CONST from '@src/CONST';
@@ -51,6 +59,8 @@ function DebugReportActions({reportID}: DebugReportActionsProps) {
     const [sortedAllReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
         selector: (allReportActions: OnyxEntry<ReportActions>): ReportAction[] => getSortedReportActionsForDisplay(allReportActions, ifUserCanPerformWriteAction, true, undefined, reportID),
     });
+    // The list shows the text of every action, and the created action shows the welcome message, which is the room or workspace description
+    const reportIDToName = useReportIDToNameMapForReportIDs([...getMentionedReportIDsInReportActions(sortedAllReportActions ?? []), ...getMentionedReportIDsInDescriptions(report, policy)]);
     const participantAccountIDs = getParticipantsAccountIDsForDisplay(report, undefined, undefined, undefined, true);
     const participantPersonalDetailList = Object.values(getPersonalDetailsForAccountIDs(participantAccountIDs, personalDetails));
 
@@ -79,15 +89,19 @@ function DebugReportActions({reportID}: DebugReportActionsProps) {
                     derivedReportName,
                     isReportArchived,
                     formatPhoneNumber,
+                    reportIDToName,
                 }).messageText ?? translate('report.noActivityYet'),
             );
         }
 
         if (reportActionMessage.html) {
-            return Parser.htmlToText(reportActionMessage.html.replaceAll(/<mention-user accountID=(\d+)>\s*<\/mention-user>/gi, '<mention-user accountID="$1"/>'), {accountIDToName});
+            return Parser.htmlToText(reportActionMessage.html.replaceAll(/<mention-user accountID=(\d+)>\s*<\/mention-user>/gi, '<mention-user accountID="$1"/>'), {
+                accountIDToName,
+                reportIDToName,
+            });
         }
 
-        return getReportActionMessageText(reportAction);
+        return getReportActionMessageText(reportAction, reportIDToName);
     };
 
     const searchedReportActions = (sortedAllReportActions ?? [])

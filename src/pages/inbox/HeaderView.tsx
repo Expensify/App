@@ -38,6 +38,7 @@ import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import {useDerivedReportNamesByReportIDs} from '@hooks/useReportAttributes';
+import {useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStackedHeaderRowPadding from '@hooks/useStackedHeaderRowPadding';
@@ -64,6 +65,7 @@ import {
     getInvoiceReceiverPolicyID,
     getParentNavigationSubtitle,
     getParticipantsAccountIDsForDisplay,
+    getMentionedReportIDsInDescriptions,
     getPolicyDescriptionText,
     getPolicyName,
     getReportDescription,
@@ -240,11 +242,12 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const humanAgentName = getHumanAgentFirstName(parentReportAction, personalDetails);
     const reportDescriptionHTML = getReportDescription(report);
     const accountIDToName = useMentionedAccountIDToNameMap(reportDescriptionHTML);
+    const descriptionReportIDToName = useReportIDToNameMapForReportIDs(getMentionedReportIDsInDescriptions(report, policy));
     // A thread title is parsed from its parent message, so it can hold mention-user tags too.
     const titleAccountIDToName = useMentionedAccountIDToNameMap(title);
-    const reportDescription = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportDescriptionHTML, {accountIDToName}));
+    const reportDescription = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportDescriptionHTML, {accountIDToName, reportIDToName: descriptionReportIDToName}));
     const policyName = getPolicyName({report, returnEmptyIfNotFound: true});
-    const policyDescription = StringUtils.lineBreaksToSpaces(getPolicyDescriptionText(policy));
+    const policyDescription = StringUtils.lineBreaksToSpaces(getPolicyDescriptionText(policy, descriptionReportIDToName));
     const isPersonalExpenseChat = isPolicyExpenseChat && isCurrentUserSubmitter(report);
     const hasTeam2025Pricing = useHasTeam2025Pricing();
     // This is used to ensure that we display the text exactly as the user entered it when displaying thread header text, instead of parsing their text to HTML.

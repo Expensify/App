@@ -275,6 +275,7 @@ import {
     shouldShowMarkAsDone,
     sortIconsByName,
     sortOutstandingReportsBySelected,
+    getMentionedReportIDsInDescriptions,
     temporary_getMoneyRequestOptions,
     updateReportPreview,
 } from '@libs/ReportUtils';
@@ -34925,5 +34926,36 @@ describe('getReportFieldOptionExternalID', () => {
         // When looking it up
         // Then no ID comes back, instead of the ID of some other option
         expect(getReportFieldOptionExternalID(field, 'Location B')).toBe('');
+    });
+});
+
+describe('getMentionedReportIDsInDescriptions', () => {
+    it('returns the rooms that a JSON room description and the workspace description mention by reportID, once each', () => {
+        // Given a room description stored as JSON, as the server sends it, and a workspace description that mentions one of the same rooms
+        const [sharedRoomID, roomOnlyID, workspaceOnlyID] = ['11', '12', '13'];
+        const report: Report = {
+            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM),
+            description: JSON.stringify({html: `<mention-report reportID="${sharedRoomID}"></mention-report> <mention-report reportID="${roomOnlyID}"></mention-report>`}),
+        };
+        const workspace: Policy = {
+            ...createRandomPolicy(1),
+            description: `<mention-report reportID="${sharedRoomID}"></mention-report> <mention-report reportID="${workspaceOnlyID}"></mention-report>`,
+        };
+
+        // When reading the rooms the descriptions mention
+        const reportIDs = getMentionedReportIDsInDescriptions(report, workspace);
+
+        // Then the JSON description is parsed and each room is looked up once
+        expect(reportIDs).toEqual([sharedRoomID, roomOnlyID, workspaceOnlyID]);
+    });
+
+    it('returns nothing for descriptions without a room mention by reportID', () => {
+        // Given plain descriptions, including one that names a room in the client form
+        const report: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM), description: 'hello <mention-report>#admins</mention-report>'};
+        const workspace: Policy = {...createRandomPolicy(1), description: 'plain text'};
+
+        // When reading the rooms the descriptions mention
+        // Then nothing is looked up, so LHN rows skip parsing the description
+        expect(getMentionedReportIDsInDescriptions(report, workspace)).toEqual([]);
     });
 });
