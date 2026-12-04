@@ -117,7 +117,7 @@ describe('the MFA "couldn\'t confirm" screen', () => {
         expect(screen.getByText(translateLocal('common.close'))).toBeOnTheScreen();
     });
 
-    it("offers only Close for a scenario that isn't idempotent, with the scenario's own copy", async () => {
+    it("offers only acknowledging for a scenario that isn't idempotent, with the scenario's own copy", async () => {
         // Given the card order's answer was lost
         await openUnconfirmedScreen((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PIN_ORDER_CARD, CARD_ORDER_PAYLOAD));
 
@@ -129,7 +129,7 @@ describe('the MFA "couldn\'t confirm" screen', () => {
         expect(screen.getByText(translateLocal('multifactorAuthentication.unconfirmed.cardOrder.title'))).toBeOnTheScreen();
         expect(screen.getByText(translateLocal('multifactorAuthentication.unconfirmed.cardOrder.checkSubtitle'))).toBeOnTheScreen();
         expect(screen.queryByTestId(TEST_ID.UNCONFIRMED_RETRY_BUTTON)).not.toBeOnTheScreen();
-        expect(screen.getByText(translateLocal('common.close'))).toBeOnTheScreen();
+        expect(screen.getByText(translateLocal('common.buttonConfirm'))).toBeOnTheScreen();
     });
 
     it("keeps the scenario's title but not its Try again copy when a confirmed cancel left no retry", async () => {
@@ -144,11 +144,12 @@ describe('the MFA "couldn\'t confirm" screen', () => {
         await settle(() => cancelScenarioControl.resolve(MFA_TEST_LOST_ANSWER_ERROR));
         await settle(() => executeScenarioActionControl.resolve(LOST));
 
-        // Then the screen offers only Close, so it can't tell the user to try again
+        // Then the screen offers no retry, so it can't tell the user to try again
         expect(screen.getByText(translateLocal('multifactorAuthentication.unconfirmed.decision.title'))).toBeOnTheScreen();
         expect(screen.getByText(translateLocal('multifactorAuthentication.unconfirmed.checkSubtitle'))).toBeOnTheScreen();
         expect(screen.queryByText(translateLocal('multifactorAuthentication.unconfirmed.decision.retrySubtitle'))).not.toBeOnTheScreen();
         expect(screen.queryByTestId(TEST_ID.UNCONFIRMED_RETRY_BUTTON)).not.toBeOnTheScreen();
+        expect(screen.getByText(translateLocal('common.buttonConfirm'))).toBeOnTheScreen();
     });
 
     it('signs a fresh challenge and runs the action again when Try again is pressed', async () => {

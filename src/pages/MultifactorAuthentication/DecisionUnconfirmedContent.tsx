@@ -68,7 +68,7 @@ function DecisionUnconfirmedContent() {
                     testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.UNCONFIRMED_CLOSE_BUTTON}
                     sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.UNCONFIRMED_CLOSE}
                 >
-                    <Button.Text>{translate('common.close')}</Button.Text>
+                    <Button.Text>{translate(canRetryUnconfirmed ? 'common.close' : 'common.buttonConfirm')}</Button.Text>
                 </Button>
             </View>
         </View>

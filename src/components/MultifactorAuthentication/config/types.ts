@@ -123,7 +123,7 @@ type MultifactorAuthenticationScenarioBase<T extends Record<string, unknown> = E
 
     /**
      * Copy for the screen shown when the app can't tell whether the action went through. `retrySubtitle` shows next to
-     * "Try again" and `checkSubtitle` when only Close is offered. Whatever is left out falls back to the generic copy.
+     * "Try again" and `checkSubtitle` when no retry is offered. Whatever is left out falls back to the generic copy.
      */
     unconfirmedCopy?: {title: TranslationPaths; retrySubtitle?: TranslationPaths; checkSubtitle?: TranslationPaths};
 };

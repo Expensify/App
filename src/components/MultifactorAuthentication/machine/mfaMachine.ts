@@ -247,11 +247,11 @@ const MFAMachine = setup({
             !result.success &&
             result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE &&
             context.resendAttempts < CONST.MULTIFACTOR_AUTHENTICATION.MAX_RESENDS,
-        // The re-sent request was lost too, or the server refused its challenge as used or expired. Either way the first
-        // copy's result is unknown.
         // A retry that failed before its request went out says nothing new about the first one, whose result is still unknown.
         canReturnToUnconfirmed: ({context}, {result}: {result: MFAResult}) => !result.success && context.hasRetriedUnconfirmed,
         hasRetriedUnconfirmed: ({context}) => context.hasRetriedUnconfirmed,
+        // The re-sent request was lost too, or the server refused its challenge as used or expired. Either way the first
+        // copy's result is unknown.
         isUnconfirmedResult: ({context}, {result}: {result: MFAResult}) =>
             !result.success &&
             (result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE ||
