@@ -1,6 +1,3 @@
-import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
-import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
-
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {createFilteredOptionList} from '@libs/OptionsListUtils';
 import type {OptionList} from '@libs/OptionsListUtils/types';
