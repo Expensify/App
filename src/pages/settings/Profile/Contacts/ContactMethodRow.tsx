@@ -188,9 +188,12 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     return (
         <OfflineWithFeedback
             pendingAction={pendingAction}
-            errors={getLatestErrorField(loginList?.[partnerUserID], 'alertLogin')}
+            errors={{...getLatestErrorField(loginList?.[partnerUserID], 'deletedLogin'), ...getLatestErrorField(loginList?.[partnerUserID], 'alertLogin')}}
             errorRowStyles={styles.ph5}
-            onClose={() => clearContactMethodErrors(partnerUserID, 'alertLogin')}
+            onClose={() => {
+                clearContactMethodErrors(partnerUserID, 'deletedLogin');
+                clearContactMethodErrors(partnerUserID, 'alertLogin');
+            }}
         >
             {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
             <MenuItem.Root shouldBeAccessible={false}>
