@@ -73,12 +73,20 @@ function areVisibleCardDigitsCompatible(cardName: string, otherCardName: string)
 }
 
 /**
+ * Finds the cardList entry whose name matches the card's name once special characters are removed.
+ */
+function findCardListEntryByName(cardName: string | undefined, cardListEntries: Array<[string, string]>): [string, string] | undefined {
+    const normalizedCardName = cardName ? normalizeCardName(cardName) : undefined;
+    return normalizedCardName ? cardListEntries.find(([name]) => normalizeCardName(name) === normalizedCardName) : undefined;
+}
+
+/**
  * Resolves an assigned card to its corresponding cardList entry using a cascading lookup:
  * 1. encryptedCardNumber — exact match against cardList values
  * 2. cardName — normalized name match against cardList keys
  * 3. lastFourPAN — last-4-digit suffix match (only when exactly 1 cardList entry matches and its visible digits agree with the card's name)
  *
- * The name and lastFourPAN lookups skip entries that another cardholder's card matches by encryptedCardNumber,
+ * The name and lastFourPAN lookups skip entries that another cardholder's card matches by encryptedCardNumber or by name,
  * because those entries already belong to a different card.
  */
 function resolveCardListEntry(card: Card, cardListEntries: Array<[string, string]>, accountIDsByLinkedEncryptedCardNumber: Map<string, number | undefined>): Card {
@@ -95,8 +103,7 @@ function resolveCardListEntry(card: Card, cardListEntries: Array<[string, string
     const isLinkedToOtherCardholder = (entryEncryptedCardNumber: string) =>
         accountIDsByLinkedEncryptedCardNumber.has(entryEncryptedCardNumber) && accountIDsByLinkedEncryptedCardNumber.get(entryEncryptedCardNumber) !== card.accountID;
 
-    const normalizedCardName = cardName ? normalizeCardName(cardName) : undefined;
-    const matchedByName = normalizedCardName ? cardListEntries.find(([name]) => normalizeCardName(name) === normalizedCardName) : undefined;
+    const matchedByName = findCardListEntryByName(cardName, cardListEntries);
     if (matchedByName) {
         return isLinkedToOtherCardholder(matchedByName[1]) ? card : {...card, encryptedCardNumber: matchedByName[1]};
     }
@@ -137,11 +144,18 @@ function buildCompanyCardEntries(
     const cardListEntries = Object.entries(cardList ?? {});
     const cardListEncryptedCardNumbers = new Set(Object.values(cardList ?? {}));
 
-    // Cards linked to a cardList entry by encryptedCardNumber have priority over cards that just match by last four even if the latter comes first in the list
+    // Cards linked to a cardList entry by encryptedCardNumber or by exact name have priority over cards that just match by last four even if the latter comes first in the list.
+    // An encryptedCardNumber link wins over a name match, since it identifies the card for certain.
     const accountIDsByLinkedEncryptedCardNumber = new Map<string, number | undefined>();
     for (const card of Object.values(assignedCards)) {
         if (card?.encryptedCardNumber && cardListEncryptedCardNumbers.has(card.encryptedCardNumber)) {
             accountIDsByLinkedEncryptedCardNumber.set(card.encryptedCardNumber, card.accountID);
+            continue;
+        }
+
+        const matchedByName = findCardListEntryByName(card?.cardName, cardListEntries);
+        if (matchedByName && !accountIDsByLinkedEncryptedCardNumber.has(matchedByName[1])) {
+            accountIDsByLinkedEncryptedCardNumber.set(matchedByName[1], card?.accountID);
         }
     }
 

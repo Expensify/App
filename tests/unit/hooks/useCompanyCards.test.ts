@@ -1257,15 +1257,51 @@ describe('useCompanyCards', () => {
             expect(entries.map((cardEntry) => cardEntry.assignedCard?.accountID)).toEqual(expect.arrayContaining([5403250, 10489817]));
         });
 
+        it.each([
+            ['the old-format card is processed first', 100, 200],
+            ['the name-matched card is processed first', 200, 100],
+        ])('should not give a cardList entry matched by name to another cardholder through lastFourPAN when %s', async (_, oldFormatCardID, nameMatchedCardID) => {
+            // Given an old-format card that only knows its last four digits, and another cardholder's card without an
+            // encryptedCardNumber whose name exactly matches the only cardList entry ending in those digits
+            const cardsList = createCardsList(
+                {'111222XXXX31234': 'v1:ENCRYPTED_1234'},
+                {
+                    [oldFormatCardID]: createCard(oldFormatCardID, 5403250, '1234', undefined, ''),
+                    [nameMatchedCardID]: createCard(nameMatchedCardID, 10489817, '111222XXXX31234', undefined, '1234'),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then both cards stay visible, whatever the order, and only the name-matched card gets the cardList entry's number
+            expect(entries).toHaveLength(2);
+            expect(entries).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({cardName: '1234', encryptedCardNumber: '1234', isAssigned: true, assignedCard: expect.objectContaining({accountID: 5403250})}),
+                    expect.objectContaining({
+                        cardName: '111222XXXX31234',
+                        encryptedCardNumber: 'v1:ENCRYPTED_1234',
+                        isAssigned: true,
+                        assignedCard: expect.objectContaining({accountID: 10489817}),
+                    }),
+                ]),
+            );
+        });
+
         it('should still collapse the records of one card when another cardholder took its cardList entry first', async () => {
-            // Given a cardholder whose old-format card resolves to the cardList entry first, and a second cardholder with an
-            // old-format and a new-format record of the same card that resolve to that entry too
+            // Given a cardholder whose old-format card resolves to the cardList entry first through lastFourPAN, and a second
+            // cardholder with an old-format and a masked record of the same card that also only resolve to that entry through lastFourPAN
             const cardsList = createCardsList(
                 {[linkedCardName]: linkedEncryptedCardNumber},
                 {
                     '100': createCard(100, 5403250, '1008', undefined, ''),
                     '200': createCard(200, 10489817, '1008', undefined, ''),
-                    '300': createCard(300, 10489817, linkedCardName),
+                    '300': createCard(300, 10489817, 'XXXXXXXXXXX1008'),
                 },
             );
             await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
@@ -1281,7 +1317,7 @@ describe('useCompanyCards', () => {
             expect(entries).toEqual(
                 expect.arrayContaining([
                     expect.objectContaining({isAssigned: true, assignedCard: expect.objectContaining({cardID: 100, accountID: 5403250})}),
-                    expect.objectContaining({cardName: linkedCardName, isAssigned: true, assignedCard: expect.objectContaining({cardID: 300, accountID: 10489817})}),
+                    expect.objectContaining({cardName: 'XXXXXXXXXXX1008', isAssigned: true, assignedCard: expect.objectContaining({cardID: 300, accountID: 10489817})}),
                 ]),
             );
         });
