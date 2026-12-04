@@ -1,9 +1,11 @@
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useOpenConciergeAnywhere from '@hooks/useOpenConciergeAnywhere';
 import usePreviousDefined from '@hooks/usePreviousDefined';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -165,6 +167,8 @@ type BulkActionDoneProps = {
 function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBankPayment, onClose}: BulkActionDoneProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {accountID} = useCurrentUserPersonalDetails();
+    const {selfDMReport} = useResolvedSelfDMReport();
     const skippedGroups = Object.entries(skippedReportIDs ?? {}).filter(([, reportIDs]) => reportIDs.length > 0);
     const unpaidReportIDs = [...failedReportIDs, ...skippedGroups.flatMap(([, reportIDs]) => reportIDs)];
 
@@ -179,8 +183,12 @@ function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBan
     const doneTitlePath = isBankPayment ? 'bulkAction.paidWithBankTitle' : DONE_TITLES[action ?? CONST.SEARCH.BULK_ACTION_TYPES.PAY];
     const doneTitle = total === 0 ? translate('bulkAction.noReportsTitle') : translate(doneTitlePath, {doneCount: total - unpaidReportIDs.length, count: total});
 
-    const viewUnpaidReports = () => {
-        const queryJSON = buildSearchQueryJSON(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID}:${unpaidReportIDs.join(',')}`);
+    // A delete groups unreported expenses under the self DM, which Search can't show as a report.
+    const reportIDsToView = unpaidReportIDs.filter((reportID) => reportID !== selfDMReport?.reportID);
+    const hasUnreportedExpenses = reportIDsToView.length < unpaidReportIDs.length;
+
+    const viewInSearch = (query: string) => {
+        const queryJSON = buildSearchQueryJSON(query);
         if (!queryJSON) {
             onClose();
             return;
@@ -189,6 +197,11 @@ function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBan
         // close() runs the modal's onClose, which clears the record.
         close(() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildSearchQueryString(queryJSON)})));
     };
+    const viewUnpaidReports = () => viewInSearch(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID}:${reportIDsToView.join(',')}`);
+    const viewUnreportedExpenses = () =>
+        viewInSearch(
+            `type:${CONST.SEARCH.DATA_TYPES.EXPENSE} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}:${CONST.SEARCH.STATUS.EXPENSE.UNREPORTED} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM}:${accountID}`,
+        );
 
     return (
         <>
@@ -204,14 +217,26 @@ function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBan
                             {text}
                         </Text>
                     ))}
-                    <Button
-                        sentryLabel={CONST.SENTRY_LABEL.BULK_ACTION_STATUS_MODAL.VIEW_FAILED_REPORTS}
-                        variant={CONST.BUTTON_VARIANT.SUCCESS}
-                        onPress={viewUnpaidReports}
-                        style={[styles.w100, styles.mb3]}
-                    >
-                        <Button.Text>{translate('bulkAction.viewFailedReports')}</Button.Text>
-                    </Button>
+                    {reportIDsToView.length > 0 && (
+                        <Button
+                            sentryLabel={CONST.SENTRY_LABEL.BULK_ACTION_STATUS_MODAL.VIEW_FAILED_REPORTS}
+                            variant={CONST.BUTTON_VARIANT.SUCCESS}
+                            onPress={viewUnpaidReports}
+                            style={[styles.w100, styles.mb3]}
+                        >
+                            <Button.Text>{translate('bulkAction.viewFailedReports')}</Button.Text>
+                        </Button>
+                    )}
+                    {hasUnreportedExpenses && (
+                        <Button
+                            sentryLabel={CONST.SENTRY_LABEL.BULK_ACTION_STATUS_MODAL.VIEW_UNREPORTED_EXPENSES}
+                            variant={reportIDsToView.length > 0 ? undefined : CONST.BUTTON_VARIANT.SUCCESS}
+                            onPress={viewUnreportedExpenses}
+                            style={[styles.w100, styles.mb3]}
+                        >
+                            <Button.Text>{translate('bulkAction.viewUnreportedExpenses')}</Button.Text>
+                        </Button>
+                    )}
                 </>
             )}
             <Button
@@ -267,7 +292,8 @@ function BulkActionStatusModal({bulkActionID, onClose}: BulkActionStatusModalPro
 
     const [bulkAction] = useOnyx(`${ONYXKEYS.COLLECTION.BULK_ACTION}${bulkActionID}`);
     const displayedBulkAction = usePreviousDefined(bulkAction);
-    if (!bulkAction && !!displayedBulkAction) {
+    // A result Concierge messaged stays until it's dismissed, though its record is already gone.
+    if (!bulkAction && !displayedBulkAction?.shouldSendFromConcierge) {
         return null;
     }
 
@@ -283,6 +309,8 @@ function BulkActionStatusModal({bulkActionID, onClose}: BulkActionStatusModalPro
             isVisible
             onClose={isRunning ? () => {} : onClose}
             onBackdropPress={isRunning ? () => {} : undefined}
+            // A click outside or Escape doesn't close a running job's modal, so neither should let Tab reach the page behind it.
+            shouldDeactivateFocusTrapOnOutsideInteraction={!isRunning}
             shouldTreatModalAsCovering
             type={isSmallScreenWidth ? CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED : CONST.MODAL.MODAL_TYPE.CONFIRM}
             innerContainerStyle={styles.pv0}

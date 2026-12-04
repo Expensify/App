@@ -184,6 +184,28 @@ describe('DropdownField', () => {
         });
     });
 
+    it('announces a closed list only on a row that can open one', () => {
+        // Given a field that can open its list, which reports a closed list
+        mockRowAt(ROW_TOP);
+        const {rerender} = renderField();
+        expect(screen.getByTestId(ROW_TEST_ID).props.accessibilityState).toMatchObject({expanded: false});
+
+        // When the row is locked
+        rerender(
+            <DropdownField
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                name={FIELD_NAME}
+                testID={ROW_TEST_ID}
+                shouldOpenInDropdown
+                isInteractive={false}
+                renderDropdown={renderDropdown}
+            />,
+        );
+
+        // Then it reports no expanded state, which a screen reader would read as "collapsed" on a row that opens nothing
+        expect(screen.getByTestId(ROW_TEST_ID).props.accessibilityState).toMatchObject({expanded: undefined});
+    });
+
     it('does not mount the list until the row is pressed', () => {
         // Given a field whose list opens in the container anchored to the row
         mockRowAt(ROW_TOP);

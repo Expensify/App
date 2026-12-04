@@ -18,8 +18,10 @@ import useLocalize from '@hooks/useLocalize';
 import useMultipleSnapshots from '@hooks/useMultipleSnapshots';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useScrollEventEmitter from '@hooks/useScrollEventEmitter';
+import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -32,7 +34,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsScope} from '@src/types/onyx';
+import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsScope, Policy} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
@@ -56,15 +58,17 @@ import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
 import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
+import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
 import INSIGHTS_DASHBOARD_SPECS, {
     applyViolationStage,
-    getEnabledStages,
+    getControlPlanCoverage,
     getPoliciesInScope,
-    getUpgradeablePolicyIDsInScope,
+    getScopeEligibility,
     getViolationStage,
-    getVisibleCharts,
+    isPolicyIDInScope,
     shouldUpsellControlPlan,
 } from './dashboardSpecs';
+import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy} from './insightsGroupByUtils';
 import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
@@ -110,6 +114,9 @@ type InsightsDashboardContentProps = {
     /** Changes how the headline chart aggregates: the time bucket, or Running total */
     onGroupByChange: (update: Partial<InsightsFilters>) => void;
     tagLevelOptions: InsightsTagLevelOption[];
+
+    /** Whether the page controls above the dashboard show Workspace, so empty charts suggest picking another workspace */
+    isWorkspaceControlShown: boolean;
 
     /** Violation stage picked on each chart that offers one */
     violationStages: InsightsViolationStages;
@@ -160,6 +167,7 @@ function InsightsDashboardContent({
     violationStages,
     onViolationStageChange,
     tagLevelOptions,
+    isWorkspaceControlShown,
     captureRef,
     children,
 }: InsightsDashboardContentProps) {
@@ -287,6 +295,8 @@ function InsightsDashboardContent({
             isAverageLoaded,
             eligiblePolicyIDs,
             stages,
+            headlineSummary,
+            shouldWaitForSummary,
             isAwaitingData,
         }: InsightsDashboardChart,
         isHeadline = false,
@@ -302,6 +312,9 @@ function InsightsDashboardContent({
             averageQueryJSON={averageQueryJSON}
             averageSnapshot={averageSnapshot}
             average={average}
+            headlineSummary={headlineSummary}
+            isHeadline={isHeadline}
+            shouldWaitForSummary={shouldWaitForSummary}
             isAverageLoaded={isAverageLoaded}
             eligiblePolicyIDs={eligiblePolicyIDs}
             stages={stages}
@@ -315,7 +328,7 @@ function InsightsDashboardContent({
             violationStage={getViolationStage(chart, violationStages)}
             onViolationStageChange={(stage) => onViolationStageChange(chart.graphKey, stage)}
             asOfDate={asOfDate}
-            tagLevelName={chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS ? tagLevelName : undefined}
+            isWorkspaceControlShown={isWorkspaceControlShown}
         >
             {chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS && tagLevelOptions.length > 1 && (
                 <InsightsChartWidget.Controls>
@@ -401,15 +414,29 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
     const isDashboardVisible = useIsTabVisible(SCREENS.INSIGHTS);
-    const wasFocusedRef = useRef(isFocused);
+    const previousRequestConditionsRef = useRef<{key: string; isFocused: boolean} | undefined>(undefined);
     const {login} = useCurrentUserPersonalDetails();
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const arePoliciesLoaded = policies !== undefined;
+    const isSpendDashboard = dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND;
+    // Both policy selectors return IDs and chart keys rather than policies, so a policy write that changes none of them doesn't render the dashboard
+    const [policyIndex] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) =>
+            policies && {
+                controlPlanCoverage: getControlPlanCoverage(dashboardID, policies, login),
+                tagEligiblePolicyIDs: isSpendDashboard
+                    ? getPoliciesInScope(policies, [])
+                          .filter(isPolicyEligibleForTopTags)
+                          .map(({id}) => id)
+                    : [],
+            },
+    });
+    const arePoliciesLoaded = policyIndex !== undefined;
     // Checked against the next filters, because a workspace change can turn the upsell on or off
-    const {filters, defaultFilters, isResolved, setFilters} = useInsightsFilters(
-        dashboardID,
-        (next) => arePoliciesLoaded && shouldUpsellControlPlan(dashboardID, getPoliciesInScope(policies, next.policyIDs), next.policyIDs, login),
-    );
+    const {filters, defaultFilters, setFilters} = useInsightsFilters(dashboardID, (next) => arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, next.policyIDs));
+    const [selectedScopeEligibility] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => getScopeEligibility(dashboardID, policies, filters.policyIDs, login),
+    });
+    // Until Onyx reads the policies, only the charts and stages that need no eligible workspace are shown
+    const scopeEligibility = selectedScopeEligibility ?? getScopeEligibility(dashboardID, undefined, filters.policyIDs, login);
     const {headerRef, controlsRef, contentRef, isExporting, isLoading: isChartLoading, exportDashboard, captureContext} = useInsightsExport(dashboardID, filters);
     const updateFilters = (update: Partial<InsightsFilters>) => {
         if (isExporting) {
@@ -420,22 +447,31 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Kept on screen only, since GetInsights doesn't save it with the dashboard's filters. The dashboard's hash includes it, so each stage keeps its own entry.
     const [violationStages, setViolationStages] = useState<InsightsViolationStages>({});
     const {headlineChart: headlineSpec, supportingCharts: supportingSpecs, isPolicyEligible: isDashboardPolicyEligible, queryType} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
-    const policiesInScope = getPoliciesInScope(policies, filters.policyIDs);
-    const eligibleCharts = getVisibleCharts(supportingSpecs, policiesInScope, login, isDashboardPolicyEligible);
+    const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
+    const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
+    const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
-    const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(dashboardID, policiesInScope, filters.policyIDs, login);
-    const upgradeablePolicyIDs = shouldUpsell ? getUpgradeablePolicyIDsInScope(policiesInScope, login) : [];
-    const query = isResolved && arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages) : undefined;
+    const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
+    const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
+    // Covers every ranking chart of the dashboard, even one hidden for the workspaces in scope, because the backend skips AI cards about any excluded item
+    const rankingGraphKeys = [headlineSpec, ...supportingSpecs].filter((chart) => !!chart.rankedItems).map((chart) => chart.graphKey);
+    const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, rankingGraphKeys)});
+    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions) : undefined;
     const hash = query?.hash;
     const snapshotHashes = query?.snapshotHashes.join(',');
+    // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
+    useShowSearchSnapshots(query?.snapshotHashes);
     const updateViolationStage = (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => {
         if (isExporting) {
             return;
         }
-        setViolationStages((currentStages) => ({...currentStages, [graphKey]: stage}));
+        setViolationStages((currentStages) => ({
+            ...currentStages,
+            [graphKey]: stage,
+        }));
     };
     // The bucket actually queried, which Running total resolves to a real day/month bucket. Toggling Running total alone leaves this unchanged, so it stays a client-side transform with no refetch.
-    const queryGroupBy = isResolved ? getQueryGroupBy(filters) : undefined;
+    const queryGroupBy = getQueryGroupBy(filters);
 
     const [lastRequest, setLastRequest] = useState<{hash: number; requestID: string}>();
 
@@ -452,17 +488,6 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         requestDashboard();
     });
 
-    useEffect(() => {
-        const wasFocused = wasFocusedRef.current;
-        wasFocusedRef.current = isFocused;
-        // An RHP opened beside a wide dashboard leaves it visible, so only closing the RHP fetches again, because the RHP may have changed the expenses behind the charts.
-        if (!isDashboardVisible || (wasFocused && !isFocused)) {
-            return;
-        }
-        onRequestConditionsChanged();
-        // Leaves out jsonQuery so toggling Compare mode doesn't refetch, since every response covers it. The chart snapshots are listed because the hash leaves out the effective bucket and the eligible charts, so changing them triggers a refetch while a pure Running total toggle does not.
-    }, [dashboardID, hash, queryGroupBy, snapshotHashes, isDashboardVisible, isFocused, isOffline]);
-
     const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${dashboardID}_${hash}`);
     const [responseTagLevels] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboardID}_${hash}`);
     // A stored response can predate a workspace's new tag levels, so the selected level is only checked against the levels the response to the latest request for these filters listed.
@@ -471,12 +496,15 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         selector: hasStoredDashboardResponse,
     });
     const isCurrentDashboardLoaded = hasDashboardResponse(dashboard);
-    const {getReusableAverageGraph, reusableAsOfDate} = useReusableAverageGraph({dashboardID, hash, isCurrentDashboardLoaded, filters, violationStages});
-    const shownAIInsights = useShownAIInsights(dashboardID, filters, dashboard?.aiInsights);
-    // Until the filters and workspaces load, the charts have no query to read data for, so they show their loading state
+    const {getReusableAverageGraph, reusableAsOfDate} = useReusableAverageGraph({dashboardID, hash, isCurrentDashboardLoaded, filters, violationStages, exclusions});
+    const shownAIInsights = useShownAIInsights(dashboardID, filters, dashboard);
+    // Until the workspaces load, the charts have no query to read data for, so they show their loading state
     const visibleChartQueries = query
         ? [query.headlineChart, ...query.supportingCharts]
-        : [headlineSpec, ...eligibleCharts].map((chart): InsightsChartQuery => ({chart: applyViolationStage(chart, violationStages[chart.graphKey]), queryJSON: undefined}));
+        : [headlineSpec, ...eligibleCharts].map((chart): InsightsChartQuery => ({
+              chart: applyViolationStage(chart, violationStages[chart.graphKey]),
+              queryJSON: undefined,
+          }));
     const snapshots = useMultipleSnapshots(
         visibleChartQueries.flatMap(({queryJSON, previousPeriodQueryJSON, averageQueryJSON}) =>
             [queryJSON, previousPeriodQueryJSON, averageQueryJSON].flatMap((chartQueryJSON) => (chartQueryJSON ? [String(chartQueryJSON.hash)] : [])),
@@ -485,24 +513,33 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const {options: tagLevelOptions, knownTagLevels} = useInsightsTagLevelOptions({
         respondedTagLevels: hasLatestResponse ? responseTagLevels.tagLevels : undefined,
         policyIDs: filters.policyIDs,
-        tagPolicyIDs: dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND ? policiesInScope.filter(isPolicyEligibleForTopTags).map(({id}) => id) : [],
+        tagPolicyIDs: (policyIndex?.tagEligiblePolicyIDs ?? []).filter((policyID) => isPolicyIDInScope(policyID, filters.policyIDs)),
         selectedTagLevel: filters.tagLevel,
         canChangeFilters: !isExporting,
         setFilters,
     });
+    const canWaitForDashboard = !isOffline && isEmptyObject(dashboard?.errors) && !dashboard?.responseJsonCode;
     // The response for a level no workspace in scope has holds no tagged expenses, so Top tags shows its loading state instead of an empty chart until the level falls back and its data arrives. A stored response can be older than the chart's cached data, so data the chart already has stays on screen.
     // Until the response to the latest request arrives, the levels known for these workspaces decide it, since Top tags can show data cached under other filters, such as another headline grouping.
     const isTopTagsWaitingForLevel = isTagLevelFallbackPending(
         hasLatestResponse ? responseTagLevels.tagLevels : (knownTagLevels ?? dashboard?.tagLevels),
         filters.tagLevel,
-        !isOffline && isEmptyObject(dashboard?.errors) && !dashboard?.responseJsonCode,
+        canWaitForDashboard,
     );
+    // A cached chart can appear before its summary arrives. Don't keep the skeleton up offline or after a failed request.
+    const shouldWaitForSummary = canWaitForDashboard && !isCurrentDashboardLoaded;
+    const insightsResponseID = dashboard?.insightsResponseID;
     const charts = visibleChartQueries.map((chartQuery): InsightsDashboardChart => {
-        const graph = isCurrentDashboardLoaded ? dashboard?.graphs?.[chartQuery.chart.graphKey] : getReusableAverageGraph(chartQuery.chart);
+        const currentGraph = dashboard?.graphs?.[chartQuery.chart.graphKey];
+        const graph = isCurrentDashboardLoaded ? currentGraph : getReusableAverageGraph(chartQuery.chart);
+        const snapshot = chartQuery.queryJSON ? snapshots[chartQuery.queryJSON.hash] : undefined;
+        const previousPeriodSnapshot = chartQuery.previousPeriodQueryJSON ? snapshots[chartQuery.previousPeriodQueryJSON.hash] : undefined;
+        // A different dashboard query or Search can refresh shared rows without updating this dashboard record.
+        const headlineSummary = insightsResponseID && snapshot?.insightsResponseID === insightsResponseID ? currentGraph?.headlineSummary : undefined;
         return {
             ...chartQuery,
-            snapshot: chartQuery.queryJSON ? snapshots[chartQuery.queryJSON.hash] : undefined,
-            previousPeriodSnapshot: chartQuery.previousPeriodQueryJSON ? snapshots[chartQuery.previousPeriodQueryJSON.hash] : undefined,
+            snapshot,
+            previousPeriodSnapshot,
             averageSnapshot: chartQuery.averageQueryJSON ? snapshots[chartQuery.averageQueryJSON.hash] : undefined,
             average: {
                 [CONST.SEARCH.CHART_METRIC.AMOUNT]: graph?.averageAmount,
@@ -510,12 +547,39 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                 [CONST.SEARCH.CHART_METRIC.DURATION]: graph?.averageDuration,
             },
             isAverageLoaded: isCurrentDashboardLoaded || !!graph,
-            eligiblePolicyIDs: graph?.eligiblePolicyIDs,
-            stages: getEnabledStages(chartQuery.chart, policiesInScope, login, isDashboardPolicyEligible),
+            headlineSummary: headlineSummary?.previous && previousPeriodSnapshot?.insightsResponseID !== insightsResponseID ? {current: headlineSummary.current} : headlineSummary,
+            shouldWaitForSummary,
+            eligiblePolicyIDs: graph?.eligiblePolicyIDs ?? scopeEligibility.compliancePolicyIDs,
+            stages: chartQuery.chart.stages?.filter(({workflowStage}) => scopeEligibility.enabledStages[chartQuery.chart.graphKey]?.includes(workflowStage)),
             isAwaitingData: isTopTagsWaitingForLevel && chartQuery.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS,
         };
     });
     const [headlineChart, ...supportingCharts] = charts;
+    const currentPeriodHasResponseID = !!headlineChart.snapshot?.insightsResponseID;
+    const previousPeriodHasResponseID = !!headlineChart.previousPeriodSnapshot?.insightsResponseID;
+    const hadCurrentPeriodResponseID = usePrevious(currentPeriodHasResponseID);
+    const hadPreviousPeriodResponseID = usePrevious(previousPeriodHasResponseID);
+    const previousHash = usePrevious(hash);
+    const didLoseCurrentPeriodResponseID = hadCurrentPeriodResponseID && !currentPeriodHasResponseID && !!headlineChart.snapshot?.data;
+    const didLosePreviousPeriodResponseID =
+        hadPreviousPeriodResponseID && !previousPeriodHasResponseID && !!headlineChart.previousPeriodSnapshot?.data && filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD;
+    // Search can replace rows without an Insights response ID. Refresh once when that happens to the chart on screen.
+    const shouldRefreshHeadline = previousHash === hash && (didLoseCurrentPeriodResponseID || didLosePreviousPeriodResponseID);
+    // Compare mode needs no request. Include the snapshot hashes because the dashboard hash does not cover the effective bucket or eligible charts.
+    const requestConditionsKey = [dashboardID, hash, queryGroupBy, snapshotHashes, isDashboardVisible, isFocused, isOffline].join(':');
+    useEffect(() => {
+        const previous = previousRequestConditionsRef.current;
+        previousRequestConditionsRef.current = {key: requestConditionsKey, isFocused};
+        // Opening a side panel can leave the dashboard visible. Refetch on close, since the panel may have changed expenses.
+        if (!isDashboardVisible || (previous?.isFocused && !isFocused)) {
+            return;
+        }
+        if (previous?.key === requestConditionsKey && !(isFocused && shouldRefreshHeadline)) {
+            return;
+        }
+        onRequestConditionsChanged();
+    }, [requestConditionsKey, shouldRefreshHeadline, isDashboardVisible, isFocused]);
+
     const state = getDashboardState(dashboard, isOffline, charts, shouldUpsell, hasLoadedBefore);
 
     const tabSelector =
@@ -532,11 +596,12 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                 filters={filters}
                 defaultFilters={defaultFilters}
                 onChange={updateFilters}
-                isPolicyAvailable={isDashboardPolicyEligible ? (policy) => isDashboardPolicyEligible(policy, login) : undefined}
+                isPolicyAvailable={isPolicyAvailable}
+                shouldShowWorkspaceControl={shouldShowWorkspaceControl}
                 captureRef={controlsRef}
                 onExport={exportDashboard}
                 isExporting={isExporting}
-                isExportDisabled={!isResolved || isChartLoading}
+                isExportDisabled={isChartLoading}
             />
         ) : null;
 
@@ -607,6 +672,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             violationStages={violationStages}
                             onViolationStageChange={updateViolationStage}
                             tagLevelOptions={tagLevelOptions}
+                            isWorkspaceControlShown={shouldShowWorkspaceControl}
                             captureRef={contentRef}
                         >
                             {shouldUseNarrowLayout && dashboardControls}
