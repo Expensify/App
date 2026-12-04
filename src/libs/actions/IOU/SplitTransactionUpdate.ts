@@ -1,4 +1,5 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {SearchActionsContextValue, SearchGroupBy, SearchStateContextValue} from '@components/Search/types';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
@@ -33,9 +34,10 @@ import {
 import {
     buildOptimisticAddCommentReportAction,
     canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
-    getChatByParticipants,
+    getChatsByParticipantsKey,
     getParsedComment,
-    getPolicyExpenseChat,
+    getParticipantsChatKey,
+    getPolicyExpenseChatsByOwnerAccountID,
     getReimbursableTotal,
     getReportOrDraftReport,
     getTransactionDetails,
@@ -86,6 +88,7 @@ import {getUpdateMoneyRequestParams} from './UpdateMoneyRequest';
 
 /** The splits to save and everything they are built from. The split-expenses flow takes only this and decides how the write runs itself. */
 type UpdateSplitTransactionsData = {
+    translate: LocaleContextProps['translate'];
     allTransactionsList: OnyxCollection<OnyxTypes.Transaction>;
     allReportsList: OnyxCollection<OnyxTypes.Report>;
     /** Draft reports, so chats that only exist in REPORT_DRAFT (e.g. a not-yet-created workspace chat) still resolve */
@@ -122,6 +125,7 @@ type UpdateSplitTransactionsData = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
 };
 
@@ -318,6 +322,7 @@ function getExpenseReportIDsEmptiedBySplitUpdate(
 }
 
 function updateSplitTransactions({
+    translate,
     allTransactionsList,
     allReportsList,
     reportDrafts,
@@ -351,6 +356,7 @@ function updateSplitTransactions({
     getCurrencyDecimals,
     getCurrencySymbol,
     rules,
+    personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
 }: UpdateSplitTransactionsParams) {
     const parentTransactionReport = getReportOrDraftReport({
@@ -767,6 +773,22 @@ function updateSplitTransactions({
 
     const savedSplitCountByReportID = new Map<string, number>();
 
+    // Built on first use so editing many splits doesn't scan every report for each of them. The loop changes some
+    // reports in place but never adds one, so the indexes stay valid for the whole loop.
+    let oneOnOneChatsByParticipantsKey: Map<string, OnyxTypes.Report> | undefined;
+    const policyExpenseChatsByPolicyID = new Map<string, Map<number, OnyxTypes.Report>>();
+    const getCurrentUserPolicyExpenseChat = (policyID: string | undefined) => {
+        if (!policyID) {
+            return undefined;
+        }
+        let chatsByOwnerAccountID = policyExpenseChatsByPolicyID.get(policyID);
+        if (!chatsByOwnerAccountID) {
+            chatsByOwnerAccountID = getPolicyExpenseChatsByOwnerAccountID(policyID, allReportsList);
+            policyExpenseChatsByPolicyID.set(policyID, chatsByOwnerAccountID);
+        }
+        return chatsByOwnerAccountID.get(currentUserPersonalDetails.accountID);
+    };
+
     for (const [index, splitExpense] of splitExpenses.entries()) {
         const existingTransactionID = isReverseSplitOperation ? originalTransactionID : splitExpense.transactionID;
         const splitTransaction = allTransactionsList?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${existingTransactionID}`];
@@ -964,9 +986,7 @@ function updateSplitTransactions({
         // For confirmed workspace transactions, override participant and parentChatReport.
         // When viewing from selfDM context, participants and expenseReport are null/selfDM-based,
         // so we must derive the correct workspace expense chat from the existing transaction data.
-        const workspaceChatReport = isConfirmedWorkspaceTransaction
-            ? getPolicyExpenseChat(currentUserPersonalDetails.accountID, existingTransactionReport?.policyID, allReportsList)
-            : undefined;
+        const workspaceChatReport = isConfirmedWorkspaceTransaction ? getCurrentUserPolicyExpenseChat(existingTransactionReport?.policyID) : undefined;
         if (isConfirmedWorkspaceTransaction && workspaceChatReport) {
             requestMoneyInformation.participantParams.participant = {
                 accountID: 0,
@@ -1005,7 +1025,9 @@ function updateSplitTransactions({
         const {participant} = participantParams;
         const participantChatReportID = participant.isPolicyExpenseChat
             ? participant.reportID
-            : getChatByParticipants([Number(participant.accountID), currentUserPersonalDetails.accountID], allReportsList)?.reportID;
+            : (oneOnOneChatsByParticipantsKey ??= getChatsByParticipantsKey(allReportsList)).get(
+                  getParticipantsChatKey([Number(participant.accountID), currentUserPersonalDetails.accountID]),
+              )?.reportID;
 
         // getMoneyRequestInformation sets lastVisibleActionCreated on the selfDM report object in place, so copy the
         // pre-split selfDM before the first call that can touch it
@@ -1054,6 +1076,7 @@ function updateSplitTransactions({
             formatPhoneNumber,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
             parentChatReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentChatReport?.reportID}`],
             participantChatReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`],
         });
@@ -1138,6 +1161,7 @@ function updateSplitTransactions({
                 const transactionIOUReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`];
                 const newTransactionReportID = isSelfDMSplit ? CONST.REPORT.UNREPORTED_REPORT_ID : (workspaceExpenseReportID ?? splitExpense?.reportID);
                 const {onyxData: moneyRequestParamsOnyxData, params} = getUpdateMoneyRequestParams({
+                    translate,
                     isVendorMatchingBetaEnabled,
                     transactionID: existingTransactionID,
                     transaction: splitTransaction,

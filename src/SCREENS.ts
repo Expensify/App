@@ -19,6 +19,7 @@ const SCREENS = {
     ...PROTECTED_SCREENS,
     INSIGHTS: 'Insights',
     INSIGHTS_DETAILS: 'Insights_Details',
+    INSIGHTS_EXCLUDE: 'Insights_Exclude',
     /** Items of the native tab bar of flat navigation that stand in for routes drawn inside them, and are never focused themselves */
     NATIVE_TAB_ITEM: {
         EXPENSES: 'NativeTabItem_Expenses',
@@ -154,6 +155,10 @@ const SCREENS = {
             DYNAMIC_EDIT_NAME: 'Dynamic_Settings_Agents_Edit_Name',
             DYNAMIC_EDIT_PROMPT: 'Dynamic_Settings_Agents_Edit_Prompt',
             DYNAMIC_EDIT_AVATAR: 'Dynamic_Settings_Agents_Edit_Avatar',
+        },
+
+        CONNECTIONS: {
+            ROOT: 'Settings_Connections',
         },
 
         RULES: {
@@ -633,6 +638,7 @@ const SCREENS = {
             ZOHO_BOOKS_ORGANIZATION_SELECTOR: 'Policy_Accounting_Zoho_Books_Organization_Selector',
             XERO_IMPORT: 'Policy_Accounting_Xero_Import',
             CLAIM_OFFER: 'Policy_Accounting_Claim_Offer',
+            CONNECT: 'Policy_Accounting_Connect',
             XERO_ORGANIZATION: 'Policy_Accounting_Xero_Customers',
             XERO_CHART_OF_ACCOUNTS: 'Policy_Accounting_Xero_Import_Chart_Of_Accounts',
             XERO_CUSTOMER: 'Policy_Accounting_Xero_Import_Customer',
@@ -809,6 +815,10 @@ const SCREENS = {
             DIGITS_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'Policy_Accounting_Digits_Travel_Billing_Payable_Account',
             BUSINESS_CENTRAL_PREREQUISITES: 'Policy_Accounting_Business_Central_Prerequisites',
             BUSINESS_CENTRAL_SETUP: 'Policy_Accounting_Business_Central_Setup',
+            ODOO_SETUP: 'Policy_Accounting_Odoo_Setup',
+            ODOO_EXISTING_CONNECTIONS: 'Policy_Accounting_Odoo_Existing_Connections',
+            ODOO_SUBSIDIARY_SELECTOR: 'Policy_Accounting_Odoo_Subsidiary_Selector',
+            ODOO_IMPORT: 'Policy_Accounting_Odoo_Import',
             BUSINESS_CENTRAL_COMPANY_SELECTOR: 'Policy_Accounting_Business_Central_Company_Selector',
             BUSINESS_CENTRAL_IMPORT: 'Policy_Accounting_Business_Central_Import',
             BUSINESS_CENTRAL_EXPORT: 'Policy_Accounting_Business_Central_Export',
@@ -981,6 +991,7 @@ const SCREENS = {
         WORKFLOWS_APPROVALS_APPROVER: 'Workspace_Workflows_Approvals_Approver',
         WORKFLOWS_APPROVALS_APPROVER_CHANGE: 'Workspace_Workflows_Approvals_Approver_Change',
         WORKFLOWS_APPROVALS_APPROVAL_LIMIT: 'Workspace_Workflows_Approvals_Approval_Limit',
+        WORKFLOWS_APPROVALS_FORK: 'Workspace_Workflows_Approvals_Fork',
         WORKFLOWS_AUTO_REPORTING_FREQUENCY: 'Workspace_Workflows_Auto_Reporting_Frequency',
         WORKFLOWS_AUTO_REPORTING_MONTHLY_OFFSET: 'Workspace_Workflows_Auto_Reporting_Monthly_Offset',
         WORKFLOWS_AUTO_REPORTING_WEEKLY_OFFSET: 'Workspace_Workflows_Auto_Reporting_Weekly_Offset',
@@ -1265,6 +1276,7 @@ const SCREENS = {
     REIMBURSEMENT_ACCOUNT: 'ReimbursementAccount',
     REIMBURSEMENT_ACCOUNT_USD: 'Reimbursement_Account_USD',
     REIMBURSEMENT_ACCOUNT_NON_USD: 'Reimbursement_Account_Non_USD',
+    REIMBURSEMENT_ACCOUNT_ABA_WITHDRAWAL: 'Reimbursement_Account_ABA_Withdrawal',
     DYNAMIC_REIMBURSEMENT_ACCOUNT_ENTER_SIGNER_INFO: 'Dynamic_Reimbursement_Account_Signer_Info',
     DYNAMIC_REFERRAL_DETAILS: 'Dynamic_Referral_Details',
     SHARE: {

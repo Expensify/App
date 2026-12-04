@@ -76,13 +76,13 @@ function getLinkedPolicyName(allPolicies: OnyxCollection<Policy>, preferredPolic
 function createCardFilterItem(
     card: Card,
     personalDetailsList: PersonalDetailsList,
-    selectedCards: string[],
+    selectedCardIDs: ReadonlySet<string>,
     illustrations: IllustrationsType,
     companyCardIcons: CompanyCardFeedIcons,
     customCardNames?: Record<string, string>,
 ): CardFilterItem {
     const personalDetails = personalDetailsList[card?.accountID ?? CONST.DEFAULT_NUMBER_ID];
-    const isSelected = selectedCards.includes(card.cardID.toString());
+    const isSelected = selectedCardIDs.has(card.cardID.toString());
     const icon = getCardFeedIcon(card?.bank, illustrations, companyCardIcons);
     let cardName = card?.nameValuePairs?.cardTitle;
     const text = personalDetails?.displayName ?? cardName;
@@ -123,9 +123,10 @@ function buildCardsData(
 ): CardFilterItem[] {
     // Filter condition to build different cards data for closed cards and individual cards based on the isClosedCards flag, we don't want to show closed cards in the individual cards section
     const filterCondition = (card: Card) => (isClosedCards ? isCardClosed(card) : !isCardHiddenFromSearch(card) && !isCardClosed(card) && isCard(card));
+    const selectedCardIDs = new Set(selectedCards);
     const userAssignedCards: CardFilterItem[] = Object.values(userCardList ?? {})
         .filter((card) => filterCondition(card))
-        .map((card) => createCardFilterItem(card, personalDetailsList, selectedCards, illustrations, companyCardIcons, customCardNames));
+        .map((card) => createCardFilterItem(card, personalDetailsList, selectedCardIDs, illustrations, companyCardIcons, customCardNames));
 
     // When user is admin of a workspace he sees all the cards of workspace under cards_ Onyx key
     const allWorkspaceCards: CardFilterItem[] = Object.values(workspaceCardFeeds)
@@ -134,7 +135,7 @@ function buildCardsData(
             return Object.values(cardFeed ?? {})
                 .filter(isCard)
                 .filter((card) => !userCardList?.[card.cardID] && filterCondition(card))
-                .map((card) => createCardFilterItem(card, personalDetailsList, selectedCards, illustrations, companyCardIcons, customCardNames));
+                .map((card) => createCardFilterItem(card, personalDetailsList, selectedCardIDs, illustrations, companyCardIcons, customCardNames));
         });
 
     return [...userAssignedCards, ...allWorkspaceCards];
@@ -575,12 +576,14 @@ function getCombinedCardFeedsFromAllFeeds(
                 }
             }
 
-            // Use the local reimbursable value during pending or failed saves. The OAuth value may be stale.
+            // Use local settings during pending or failed saves. The OAuth values may be stale.
             const hasLocalReimbursableChange = !!feedSettings?.pendingFields?.forceReimbursable || !!feedSettings?.errorFields?.forceReimbursable;
-            const reimbursableOverrides: Partial<CombinedCardFeed> =
-                oAuthAccountDetails && hasLocalReimbursableChange
+            const hasLocalLiabilityChange = !!feedSettings?.pendingFields?.liabilityType || !!feedSettings?.errorFields?.liabilityType;
+            const localSettingsOverrides: Partial<CombinedCardFeed> =
+                oAuthAccountDetails && (hasLocalReimbursableChange || hasLocalLiabilityChange)
                     ? {
-                          forceReimbursable: feedSettings?.forceReimbursable ?? oAuthAccountDetails.forceReimbursable,
+                          ...(hasLocalReimbursableChange ? {forceReimbursable: feedSettings?.forceReimbursable ?? oAuthAccountDetails.forceReimbursable} : {}),
+                          ...(hasLocalLiabilityChange ? {liabilityType: feedSettings?.liabilityType ?? oAuthAccountDetails.liabilityType} : {}),
                           pendingFields: {...oAuthAccountDetails.pendingFields, ...feedSettings?.pendingFields},
                           errorFields: {...oAuthAccountDetails.errorFields, ...feedSettings?.errorFields},
                       }
@@ -589,7 +592,7 @@ function getCombinedCardFeedsFromAllFeeds(
             const combinedCardFeed: CombinedCardFeed = {
                 ...feedSettings,
                 ...oAuthAccountDetails,
-                ...reimbursableOverrides,
+                ...localSettingsOverrides,
                 // An empty nickname means the feed has no custom name, so `||` lets it fall back to the CSV layout name
                 customFeedName: customFeedName || feedSettings?.uploadLayoutSettings?.layoutName,
                 domainID,
