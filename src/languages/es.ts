@@ -727,6 +727,16 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyReviewedSubtitle:
                 'Ya ha revisado esta transacción. Por favor, revise su <transaction-history-link>historial de transacciones</transaction-history-link> o contacte a <concierge-link>Concierge</concierge-link> para reportar cualquier problema.',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: '¿Reconoces esta transacción?',
+            weDeclinedSuspiciousTransaction: 'Hemos rechazado una transacción sospechosa con tu Tarjeta Expensify. Revisa los detalles e indícanos si la reconoces.',
+            unrecognizedButton: 'No, no he sido yo',
+            recognizedButton: 'Sí, la reconozco',
+            tryAgain: 'Inténtalo de nuevo',
+            giveItAnotherTry: 'Vuelve a intentarlo',
+            thankYouForConfirming: 'Gracias por confirmar que has realizado esta transacción. Inténtalo de nuevo en el comercio.',
+            ifYouCloseWeWillFreezeCard: 'Si cierras esta pantalla, tendremos que congelar tu tarjeta. Tendrás que descongelarla para volver a usarla.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo no compatible',
             pleaseDownloadMobileApp: `Esta acción no está soportada en tu dispositivo. Por favor descarga la aplicación de Expensify desde la <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> o <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> e inténtalo de nuevo.`,
@@ -1657,6 +1667,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount) => `El importe total es ${amount} mayor que el gasto original.`,
         totalAmountLessThanOriginal: (amount) => `El importe total es ${amount} menor que el gasto original.`,
         splitExpenseZeroAmount: 'Por favor, introduce un importe válido antes de continuar.',
+        splitExpenseZeroDistance: 'Por favor, introduce una distancia válida antes de continuar.',
         splitExpenseOneMoreSplit: 'No se han añadido divisiones. Añade al menos una para guardar.',
         splitExpenseEditTitle: (amount, merchant) => `Editar ${amount} para ${merchant}`,
         removeSplit: 'Eliminar división',
@@ -2052,9 +2063,20 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 informe',
                 other: `${count} informes`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) => `Lo máximo que puedes pagar a través de Wise es ${limit}. Paga de otra forma y marca el informe como pagado.`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) => `Lo mínimo que puedes pagar a través de Wise es ${limit}. Paga de otra forma y marca el informe como pagado.`,
+            amountTooSmallForWise: 'Este importe es demasiado bajo para pagarlo a través de Wise. Paga de otra forma y marca el informe como pagado.',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `No pudimos configurar este pago. Nuestro socio de pagos no puede enviar dinero a una cuenta bancaria en ${currency} en este momento, y ya se nos ha notificado. Para pagar ahora, paga de otra forma y marca el informe como pagado.`,
             downloadReceipt: 'Descargar recibo',
             paymentServicesProvidedByWise: 'Servicios de pago proporcionados por Wise',
             companyPaid: 'Pagado por la empresa',
+            vet: 'VET (tipo de cambio efectivo)',
+            floatingRateNote: ({currency}: {currency: string}) =>
+                `El tipo de cambio de ${currency} no está garantizado, por lo que el importe que recibe la persona empleada es una estimación.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `El máximo que puedes enviar a este destinatario es ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) =>
+                `El límite de reembolso para un solo informe es de ${limit}. Divide el informe en informes más pequeños para poder pagarlo.`,
         },
         confirmPayAmount: 'Paga lo que no está retenido, o paga el informe completo.',
         confirmPayAllHoldAmount: () => ({
@@ -2856,6 +2878,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Bloquear cuenta',
         lockMyAccount: 'Bloquear mi cuenta',
         unlockAccount: 'Desbloquear cuenta',
+        pendingUnlockRequest: 'Solicitud de desbloqueo pendiente',
         unlockTitle: 'Hemos recibido tu solicitud',
         unlockDescription: 'Revisaremos la cuenta para verificar que sea seguro desbloquearla y nos comunicaremos a través de Concierge si tenemos alguna pregunta.',
         findYourSituation: '¡La mayoría de los problemas no requieren bloquear tu cuenta! Busca tu situación a continuación:',

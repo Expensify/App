@@ -828,6 +828,16 @@ const translations = {
             alreadyReviewedSubtitle:
                 'You already reviewed this transaction. Please check your <transaction-history-link>transaction history</transaction-history-link> or contact <concierge-link>Concierge</concierge-link> to report any issues.',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: 'Do you recognize this transaction?',
+            weDeclinedSuspiciousTransaction: 'We declined a suspicious transaction on your Expensify Card. Please review the details and let us know if you recognize it.',
+            unrecognizedButton: "No, it wasn't me",
+            recognizedButton: 'Yes, I do',
+            tryAgain: 'Try again',
+            giveItAnotherTry: 'Give it another try',
+            thankYouForConfirming: 'Thank you for confirming the transaction was yours. Please try again at the merchant.',
+            ifYouCloseWeWillFreezeCard: "If you close this screen, we'll have to freeze your card. You'll need to unfreeze it to use it again.",
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',
             pleaseDownloadMobileApp: `This action is not supported on your device. Please download the Expensify app from the <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> or <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> and try again.`,
@@ -1806,6 +1816,7 @@ const translations = {
         totalAmountGreaterThanOriginal: (amount: string) => `Total amount is ${amount} greater than the original expense.`,
         totalAmountLessThanOriginal: (amount: string) => `Total amount is ${amount} less than the original expense.`,
         splitExpenseZeroAmount: 'Please enter a valid amount before continuing.',
+        splitExpenseZeroDistance: 'Please enter a valid distance before continuing.',
         splitExpenseOneMoreSplit: 'No splits added. Add at least one to save.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Edit ${amount} for ${merchant}`,
         removeSplit: 'Remove split',
@@ -2203,11 +2214,14 @@ const translations = {
             companyWillPay: 'Company will pay',
             totalFees: 'Total fees',
             fxRate: 'FX rate',
+            // @context "VET" is a Brazilian Central Bank acronym, not VAT; keep it untranslated. "Effective rate" is an exchange rate after fees and taxes.
+            vet: 'VET (effective rate)',
             paymentDetails: 'Payment details',
             downloadReceipt: 'Download receipt',
             companyPaid: 'Company paid',
             employeeReceived: 'Employee received',
             paymentServicesProvidedByWise: 'Payment services provided by Wise',
+            floatingRateNote: ({currency}: {currency: string}) => `The ${currency} exchange rate isn't guaranteed, so the amount the employee receives is an estimate.`,
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Recipient may receive less due to fees charged by the recipient’s bank and foreign taxes. By clicking ${buttonText}, I accept Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a> and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.</muted-text-micro>`,
             payAll: 'Pay all',
@@ -2221,6 +2235,13 @@ const translations = {
                 one: '1 report',
                 other: `${count} reports`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) => `The most you can pay through Wise is ${limit}. Pay another way and mark the report as paid.`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) => `The least you can pay through Wise is ${limit}. Pay another way and mark the report as paid.`,
+            amountTooSmallForWise: 'This amount is too small to pay through Wise. Pay another way and mark the report as paid.',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `We couldn't set up this payment. Our payment partner can't send money to a ${currency} bank account at the moment, and we've been notified. To pay now, pay another way and mark the report as paid.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `The most you can send to this recipient is ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `The reimbursement limit for a single report is ${limit}. Split the report into smaller reports to pay it.`,
         },
         confirmPayAmount: "Pay what's not on hold, or pay the entire report.",
         confirmPayAllHoldAmount: () => ({
@@ -3027,6 +3048,7 @@ const translations = {
         lockAccount: 'Lock account',
         lockMyAccount: 'Lock my account',
         unlockAccount: 'Unlock account',
+        pendingUnlockRequest: 'Pending unlock request',
         unlockTitle: 'We’ve received your request',
         unlockDescription: 'We’ll review the account to verify it’s safe to unlock and reach out via Concierge with any questions.',
         findYourSituation: 'Most issues don’t require locking your account! Find your situation below:',

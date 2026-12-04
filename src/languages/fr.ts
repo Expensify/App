@@ -808,6 +808,16 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationPromptThisDevice: 'Êtes-vous sûr ? Vous aurez besoin d’un code de sécurité pour la prochaine vérification sur cet appareil.',
             confirmationPromptMultiple: 'Vous êtes sûr(e) ? Vous aurez besoin d’un code de sécurité pour la prochaine vérification sur ces appareils.',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: 'Reconnaissez-vous cette transaction ?',
+            weDeclinedSuspiciousTransaction: 'Nous avons refusé une transaction suspecte sur votre Carte Expensify. Veuillez examiner les détails et nous indiquer si vous la reconnaissez.',
+            unrecognizedButton: "Non, ce n'était pas moi",
+            recognizedButton: 'Oui, je la reconnais',
+            tryAgain: 'Réessayer',
+            giveItAnotherTry: 'Essayez à nouveau',
+            thankYouForConfirming: "Merci d'avoir confirmé que vous étiez à l'origine de cette transaction. Veuillez réessayer auprès du commerçant.",
+            ifYouCloseWeWillFreezeCard: 'Si vous fermez cet écran, nous devrons geler votre carte. Vous devrez la dégeler pour pouvoir la réutiliser.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Appareil non pris en charge',
             pleaseDownloadMobileApp: `Cette action n'est pas prise en charge sur votre appareil. Veuillez télécharger l'application Expensify depuis l'<a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> ou le <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> et réessayer.`,
@@ -1676,6 +1686,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Le montant total est supérieur de ${amount} à la dépense initiale.`,
         totalAmountLessThanOriginal: (amount: string) => `Le montant total est inférieur de ${amount} à la dépense initiale.`,
         splitExpenseZeroAmount: 'Veuillez saisir un montant valide avant de continuer.',
+        splitExpenseZeroDistance: 'Veuillez saisir une distance valide avant de continuer.',
         splitExpenseOneMoreSplit: 'Aucune répartition ajoutée. Ajoutez-en au moins une pour enregistrer.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Modifier ${amount} pour ${merchant}`,
         removeSplit: 'Supprimer la répartition',
@@ -2074,9 +2085,21 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 note de frais',
                 other: `${count} notes de frais`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) =>
+                `Le montant maximal que vous pouvez payer via Wise est de ${limit}. Payez d’une autre manière et marquez la note de frais comme payée.`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) =>
+                `Le montant minimum que vous pouvez payer avec Wise est de ${limit}. Payez autrement et marquez la note de frais comme payée.`,
+            amountTooSmallForWise: 'Ce montant est trop faible pour être payé via Wise. Réglez-le d’une autre façon et marquez la note de frais comme payée.',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `Nous n’avons pas pu configurer ce paiement. Notre partenaire de paiement ne peut pas envoyer d’argent vers un compte bancaire en ${currency} pour le moment, et nous avons été informés. Pour payer maintenant, utilisez un autre moyen de paiement et marquez la note de frais comme payée.`,
             downloadReceipt: 'Télécharger le reçu',
             paymentServicesProvidedByWise: 'Services de paiement fournis par Wise',
             companyPaid: 'Payé par l’entreprise',
+            vet: 'VET (taux effectif)',
+            floatingRateNote: ({currency}: {currency: string}) => `Le taux de change ${currency} n’est pas garanti, de sorte que le montant que le salarié reçoit est une estimation.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `Le montant maximal que vous pouvez envoyer à ce destinataire est de ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) =>
+                `La limite de remboursement pour une seule note de frais est de ${limit}. Divisez la note de frais en plusieurs notes de frais plus petites pour la payer.`,
         },
         confirmPayAmount: 'Payez ce qui n’est pas en attente, ou payez l’intégralité de la note de frais.',
         confirmPayAllHoldAmount: () => ({
@@ -2885,6 +2908,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Verrouiller le compte',
         lockMyAccount: 'Verrouiller mon compte',
         unlockAccount: 'Déverrouiller le compte',
+        pendingUnlockRequest: 'Demande de déverrouillage en attente',
         findYourSituation: 'La plupart des problèmes ne nécessitent pas de verrouiller votre compte ! Trouvez votre situation ci-dessous :',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">Carte perdue ou frais inconnus</a> : Annulez votre carte et contactez Concierge pour contester les transactions inconnues.',

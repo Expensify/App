@@ -358,6 +358,7 @@ type GetReportSectionsParams = {
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     queryJSON?: SearchQueryJSON;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
+    accountIDToName?: Record<string, string>;
 };
 
 type GetTransactionSectionsParams = {
@@ -784,6 +785,7 @@ type GetSectionsParams = {
     reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
+    accountIDToName?: Record<string, string>;
 };
 
 /**
@@ -2001,6 +2003,17 @@ function getLiveOrSnapshotReportActions(
 }
 
 /**
+ * Merges the global personal details list with the search snapshot's one (snapshot entries win).
+ * Memoized by input references: both lists are referentially stable across the getSections recomputes
+ * of a single user action (e.g. PAY), so the expensive spread of two large objects runs once per
+ * actual data change instead of once per recompute.
+ */
+const mergePersonalDetailsLists = memoize(
+    (onyxList: OnyxTypes.PersonalDetailsList | undefined, dataList: OnyxTypes.PersonalDetailsList | undefined): OnyxTypes.PersonalDetailsList => ({...onyxList, ...dataList}),
+    {maxSize: 1, equality: 'shallow', monitoringName: 'SearchUIUtils.mergePersonalDetailsLists'},
+);
+
+/**
  * @private
  * Organizes data into List Sections for display, for the TransactionListItemType of Search Results.
  *
@@ -2044,6 +2057,7 @@ function getTransactionsSections({
     } = classifyAndPreprocess(data);
 
     const personalDetailsMap = new Map(Object.entries(data.personalDetailsList ?? {}));
+    const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
 
     const transactionsSections: TransactionListItemType[] = [];
 
@@ -2153,6 +2167,7 @@ function getTransactionsSections({
                 holdReportAction: holdReportActionsByTransactionID.get(transactionItem.transactionID),
                 from,
                 to,
+                reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -2649,6 +2664,7 @@ function getTaskSections(
     reportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>,
     reportAttributesDerivedValue?: OnyxTypes.ReportAttributesDerivedValue['reports'],
     queryJSON?: SearchQueryJSON,
+    accountIDToName?: Record<string, string>,
 ): [TaskListItemType[], number] {
     const {shouldShowYearCreated} = shouldShowYear(data);
     const currentQueryJSON = queryJSON ?? getCurrentSearchQueryJSON();
@@ -2669,8 +2685,8 @@ function getTaskSections(
             const report = getReportOrDraftReport({reportID: taskItem.reportID}) ?? taskItem;
             const parentReport = getSearchRowReport(data, taskItem.parentReportID);
 
-            const reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.reportName));
-            const description = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.description));
+            const reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.reportName, {accountIDToName}));
+            const description = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.description, {accountIDToName}));
 
             const result: TaskListItemType = {
                 ...taskItem,
@@ -3099,17 +3115,6 @@ function getSubmittedDate(reportItem: OnyxTypes.Report, actions: OnyxTypes.Repor
 }
 
 /**
- * Merges the global personal details list with the search snapshot's one (snapshot entries win).
- * Memoized by input references: both lists are referentially stable across the getSections recomputes
- * of a single user action (e.g. PAY), so the expensive spread of two large objects runs once per
- * actual data change instead of once per recompute.
- */
-const mergePersonalDetailsLists = memoize(
-    (onyxList: OnyxTypes.PersonalDetailsList | undefined, dataList: OnyxTypes.PersonalDetailsList | undefined): OnyxTypes.PersonalDetailsList => ({...onyxList, ...dataList}),
-    {maxSize: 1, equality: 'shallow', monitoringName: 'SearchUIUtils.mergePersonalDetailsLists'},
-);
-
-/**
  * @private
  * Organizes data into List Sections grouped by report for display, for the TransactionGroupListItemType of Search Results.
  *
@@ -3131,6 +3136,7 @@ function getReportSections({
     queryJSON,
     onyxPersonalDetailsList,
     convertToDisplayString,
+    accountIDToName,
 }: GetReportSectionsParams): [TransactionGroupListItemType[], number, boolean] {
     const {
         transactionKeys,
@@ -3299,7 +3305,7 @@ function getReportSections({
                     reportIDToTransactions[reportKey].reportName = getIOUReportName(formatPhoneNumber, translate, convertToDisplayString, data, reportIDToTransactions[reportKey]);
                 }
 
-                reportIDToTransactions[reportKey].reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportIDToTransactions[reportKey].reportName ?? ''));
+                reportIDToTransactions[reportKey].reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportIDToTransactions[reportKey].reportName ?? '', {accountIDToName}));
             }
         } else if (isTransactionEntry(key)) {
             const transactionItem = {...data[key]};
@@ -3358,6 +3364,7 @@ function getReportSections({
                 policy,
                 from,
                 to,
+                reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -4317,6 +4324,7 @@ function getSections({
     optimisticTransactionID,
     reportAttributesDerivedValue,
     shouldReturnTripRooms = false,
+    accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
@@ -4324,7 +4332,7 @@ function getSections({
         return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
-        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON), false];
+        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
         return [...getTripSections(data, formatPhoneNumber, translate), false];
@@ -4347,6 +4355,7 @@ function getSections({
             queryJSON,
             onyxPersonalDetailsList,
             convertToDisplayString,
+            accountIDToName,
         });
     }
 
@@ -8562,18 +8571,19 @@ function canDeleteSearchReport(
     // The delete check needs the report's whole history to see a forward since the last submit, which the snapshot alone may not carry
     const reportActionsArray = Object.values(getReportActionsFromSearchSnapshot(reportID, currentSearchResults, allReportActions, true) ?? {});
     const reportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${fullReport.policyID}`];
-    return canDeleteMoneyRequestReport(
-        fullReport,
+    return canDeleteMoneyRequestReport({
+        report: fullReport,
         reportTransactions,
-        reportActionsArray,
+        reportActions: reportActionsArray,
         currentUserAccountID,
         rules,
-        getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
-        reportPolicy,
+        reportOwnerLogin: getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
+        reportManagerLogin: getLoginByAccountID(fullReport.managerID, personalDetails),
+        policy: reportPolicy,
         cardList,
-        true,
-        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
-    );
+        isReportLevelDelete: true,
+        isReportArchived: isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
+    });
 }
 
 function canDeleteSearchTransaction(
@@ -8595,18 +8605,19 @@ function canDeleteSearchTransaction(
     });
 
     const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
-    return canDeleteMoneyRequestReport(
-        parentReport,
-        [transaction],
-        parentReportActions,
+    return canDeleteMoneyRequestReport({
+        report: parentReport,
+        reportTransactions: [transaction],
+        reportActions: parentReportActions,
         currentUserAccountID,
         rules,
-        getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
-        parentReportPolicy,
+        reportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
+        reportManagerLogin: getLoginByAccountID(parentReport?.managerID, personalDetails),
+        policy: parentReportPolicy,
         cardList,
-        false,
-        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
-    );
+        isReportLevelDelete: false,
+        isReportArchived: isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
+    });
 }
 
 function shouldShowDeleteOption(

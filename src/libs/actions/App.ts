@@ -96,6 +96,25 @@ Onyx.connectWithoutView({
     },
 });
 
+// Only the leader tab processes OpenApp and ReconnectApp, and RAM-only keys do not sync across tabs, so every tab sets its own flag when
+// the synced refresh ID changes after it loaded. It never renders, so Onyx.connectWithoutView is appropriate.
+let hasReadInitialAppDataRefreshID = false;
+let initialAppDataRefreshID: string | undefined;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.APP_DATA_REFRESH_ID,
+    callback: (refreshID) => {
+        if (!hasReadInitialAppDataRefreshID) {
+            hasReadInitialAppDataRefreshID = true;
+            initialAppDataRefreshID = refreshID;
+            return;
+        }
+        if (!refreshID || refreshID === initialAppDataRefreshID) {
+            return;
+        }
+        Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, true);
+    },
+});
+
 // allReports and allPolicies are used in the "ForOpenOrReconnect" functions and are not directly associated with the View,
 // so retrieving them using Onyx.connectWithoutView is correct.
 let allReports: OnyxCollection<OnyxTypes.Report>;
@@ -310,6 +329,7 @@ type OnyxDataForOpenOrReconnectKeys =
     | typeof ONYXKEYS.IS_LOADING_REPORT_DATA
     | typeof ONYXKEYS.HAS_LOADED_APP
     | typeof ONYXKEYS.IS_LOADING_APP
+    | typeof ONYXKEYS.APP_DATA_REFRESH_ID
     | typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA;
 
 /**
@@ -378,6 +398,11 @@ function getOnyxDataForOpenOrReconnect(
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.IS_LOADING_APP,
             value: false,
+        });
+        result.successData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.APP_DATA_REFRESH_ID,
+            value: rand64(),
         });
 
         // successData is applied only after a successful response, in the same Onyx update as its data, so the flag tells
@@ -451,6 +476,7 @@ function openApp(
             [ONYXKEYS.HAS_LOADED_APP]: true,
             // The imported state stands in for the OpenApp response, so onboarding can be decided from it
             [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: rand64(),
+            [ONYXKEYS.APP_DATA_REFRESH_ID]: rand64(),
         });
         return Promise.resolve();
     }
@@ -797,6 +823,11 @@ function clearEnableGlobalReimbursementsModal() {
     Onyx.set(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL, null);
 }
 
+/** Clears the backend signal that a payment needs a Wise quote, so the quote opens once */
+function clearWiseQuoteRequired() {
+    Onyx.set(ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED, null);
+}
+
 export {
     setLocale,
     setSidebarLoaded,
@@ -818,6 +849,7 @@ export {
     showSupportalPermissionDenied,
     showEnableGlobalReimbursementsModal,
     clearEnableGlobalReimbursementsModal,
+    clearWiseQuoteRequired,
     setPreservedUserSession,
     getNonOptimisticPolicyIDs,
     setPreservedAccount,

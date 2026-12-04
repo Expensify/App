@@ -742,6 +742,16 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyReviewedSubtitle:
                 'Έχετε ήδη ελέγξει αυτή τη συναλλαγή. Παρακαλούμε ελέγξτε το <transaction-history-link>ιστορικό συναλλαγών</transaction-history-link> σας ή επικοινωνήστε με το <concierge-link>Concierge</concierge-link> για να αναφέρετε τυχόν προβλήματα.',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: 'Αναγνωρίζετε αυτή τη συναλλαγή;',
+            weDeclinedSuspiciousTransaction: 'Απορρίψαμε μια ύποπτη συναλλαγή στην Κάρτα Expensify σας. Ελέγξτε τις λεπτομέρειες και ενημερώστε μας αν την αναγνωρίζετε.',
+            unrecognizedButton: 'Όχι, δεν ήμουν εγώ',
+            recognizedButton: 'Ναι, την αναγνωρίζω',
+            tryAgain: 'Δοκιμάστε ξανά',
+            giveItAnotherTry: 'Κάντε άλλη μια προσπάθεια',
+            thankYouForConfirming: 'Σας ευχαριστούμε που επιβεβαιώσατε ότι πραγματοποιήσατε εσείς τη συναλλαγή. Δοκιμάστε ξανά στον έμπορο.',
+            ifYouCloseWeWillFreezeCard: 'Αν κλείσετε αυτή την οθόνη, θα πρέπει να παγώσουμε την κάρτα σας. Θα χρειαστεί να την ξεμπλοκάρετε για να τη χρησιμοποιήσετε ξανά.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Μη υποστηριζόμενη συσκευή',
             pleaseDownloadMobileApp: `Αυτή η ενέργεια δεν υποστηρίζεται στη συσκευή σας. Παρακαλούμε κατεβάστε την εφαρμογή Expensify από το <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> ή το <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> και δοκιμάστε ξανά.`,
@@ -1711,6 +1721,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Το συνολικό ποσό είναι κατά ${amount} μεγαλύτερο από την αρχική δαπάνη.`,
         totalAmountLessThanOriginal: (amount: string) => `Το συνολικό ποσό είναι κατά ${amount} λιγότερο από την αρχική δαπάνη.`,
         splitExpenseZeroAmount: 'Παρακαλώ εισαγάγετε ένα έγκυρο ποσό πριν συνεχίσετε.',
+        splitExpenseZeroDistance: 'Παρακαλώ εισαγάγετε μια έγκυρη απόσταση πριν συνεχίσετε.',
         splitExpenseOneMoreSplit: 'Δεν προστέθηκαν κατανομές. Προσθέστε τουλάχιστον μία για να αποθηκεύσετε.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Επεξεργαστείτε ${amount} για ${merchant}`,
         removeSplit: 'Αφαίρεση διαχωρισμού',
@@ -2116,9 +2127,20 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 αναφορά',
                 other: `${count} αναφορές`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) =>
+                `Το μέγιστο ποσό που μπορείτε να πληρώσετε μέσω Wise είναι ${limit}. Πληρώστε με άλλο τρόπο και σημειώστε την αναφορά ως πληρωμένη.`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) =>
+                `Το ελάχιστο ποσό που μπορείτε να πληρώσετε μέσω Wise είναι ${limit}. Πληρώστε με άλλον τρόπο και σημειώστε την αναφορά ως πληρωμένη.`,
+            amountTooSmallForWise: 'Το ποσό αυτό είναι πολύ μικρό για να πληρωθεί μέσω Wise. Πληρώστε με άλλο τρόπο και σημειώστε την αναφορά ως πληρωμένη.',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `Δεν μπορέσαμε να ρυθμίσουμε αυτήν την πληρωμή. Ο συνεργάτης μας πληρωμών δεν μπορεί προς το παρόν να στείλει χρήματα σε τραπεζικό λογαριασμό σε ${currency}, και έχουμε ενημερωθεί σχετικά. Για να πληρώσετε τώρα, χρησιμοποιήστε άλλον τρόπο πληρωμής και σημειώστε την αναφορά ως πληρωμένη.`,
             downloadReceipt: 'Λήψη απόδειξης',
             paymentServicesProvidedByWise: 'Υπηρεσίες πληρωμών που παρέχονται από τη Wise',
             companyPaid: 'Πληρωμή από την εταιρεία',
+            vet: 'VET (πραγματική ισοτιμία)',
+            floatingRateNote: ({currency}: {currency: string}) => `Η ισοτιμία ${currency} δεν είναι εγγυημένη, επομένως το ποσό που θα λάβει ο εργαζόμενος είναι εκτίμηση.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `Το μέγιστο ποσό που μπορείτε να στείλετε σε αυτόν τον παραλήπτη είναι ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `Το όριο αποζημίωσης για μία μόνο αναφορά είναι ${limit}. Χωρίστε την αναφορά σε μικρότερες αναφορές για να την πληρώσετε.`,
         },
         confirmPayAmount: 'Πληρώστε ό,τι δεν είναι σε αναμονή ή πληρώστε ολόκληρη την αναφορά.',
         confirmPayAllHoldAmount: () => ({
@@ -2929,6 +2951,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Κλείδωμα λογαριασμού',
         lockMyAccount: 'Κλείδωμα του λογαριασμού μου',
         unlockAccount: 'Ξεκλειδώστε τον λογαριασμό',
+        pendingUnlockRequest: 'Εκκρεμεί αίτημα ξεκλειδώματος',
         unlockTitle: 'Λάβαμε το αίτημά σας',
         unlockDescription: 'Θα εξετάσουμε τον λογαριασμό για να επιβεβαιώσουμε ότι είναι ασφαλές να ξεκλειδωθεί και θα επικοινωνήσουμε μέσω Concierge για τυχόν ερωτήσεις.',
         findYourSituation: 'Τα περισσότερα προβλήματα δεν απαιτούν κλείδωμα του λογαριασμού σας. Βρείτε την περίπτωσή σας παρακάτω:',

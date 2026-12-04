@@ -375,7 +375,8 @@ describe('AuthScreensInitHandler', () => {
         expect(canDecideOnboarding()).toBe(false);
 
         // And once OpenApp succeeds without an invite, the guard sends this account to onboarding, which shows the guard check below can fail
-        await Onyx.set(ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID, 'success');
+        // App actions are mocked here, so the fresh app data flag that a successful OpenApp also raises is set directly
+        await Onyx.multiSet({[ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: 'success', [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: true});
         await waitForBatchedUpdates();
         expect(canDecideOnboarding()).toBe(true);
         expect(doesGuardOpenOnboarding()).toBe(true);

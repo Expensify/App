@@ -745,8 +745,12 @@ describe('onboarding and the first sync of a reopened app', () => {
             // Given a second tab, where only the leader tab talks to the server
             await mountAuthScreens(() => requireOpenApp());
 
-            // When the leader writes the result, which Onyx syncs to this tab
-            await Onyx.multiSet({[ONYXKEYS.HAS_NON_PERSONAL_POLICY]: false, [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: 'from-leader'});
+            // When the leader writes the result of a successful OpenApp, which Onyx syncs to this tab
+            await Onyx.multiSet({
+                [ONYXKEYS.HAS_NON_PERSONAL_POLICY]: false,
+                [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: 'from-leader',
+                [ONYXKEYS.APP_DATA_REFRESH_ID]: 'from-leader',
+            });
             await settle();
 
             // Then this tab opens onboarding too, instead of waiting forever for a request it never sends
@@ -812,7 +816,7 @@ describe('onboarding and the first sync of a reopened app', () => {
             expect(sentCommands.includes('CompleteHybridAppOnboarding')).toBe(!hasSwitchedBefore);
         });
 
-        it('still marks HybridApp onboarding done on the first switch when OpenApp was rejected', async () => {
+        it('waits for fresh app data on the first switch when OpenApp was rejected', async () => {
             // Given the first switch from OldDot, where OpenApp is rejected
             await setUpHybridApp({hasSwitchedBefore: false});
             await startOpenApp();
@@ -821,8 +825,8 @@ describe('onboarding and the first sync of a reopened app', () => {
             // When the router runs without fresh app data
             await settle();
 
-            // Then HybridApp onboarding is still marked done, because waiting for fresh data must only hold back onboarding itself
-            expect(await didCompleteHybridAppOnboarding()).toBe(true);
+            // Then the router decides nothing from the cached data: onboarding stays closed and HybridApp onboarding is left for the next successful sync
+            expect(await didCompleteHybridAppOnboarding()).toBe(false);
             expect(isOnboardingOpened()).toEqual(CLOSED);
         });
 

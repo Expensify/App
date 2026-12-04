@@ -33,7 +33,12 @@ import type {GuardResult, NavigationGuard} from './types';
 type OnboardingCompanySize = ValueOf<typeof CONST.ONBOARDING_COMPANY_SIZE>;
 type OnboardingPurpose = ValueOf<typeof CONST.ONBOARDING_CHOICES>;
 
-const JOIN_WORKSPACE_TASK_SCREENS = new Set<string>([SCREENS.ONBOARDING.WORK_EMAIL, SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, SCREENS.ONBOARDING.WORKSPACES]);
+const JOIN_WORKSPACE_TASK_SCREENS = new Set<string>([
+    SCREENS.ONBOARDING.WORK_EMAIL,
+    SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION,
+    SCREENS.ONBOARDING.PRIVATE_DOMAIN,
+    SCREENS.ONBOARDING.WORKSPACES,
+]);
 
 /**
  * Module-level Onyx subscriptions for OnboardingGuard
@@ -48,6 +53,7 @@ let onboardingCompanySize: OnyxEntry<OnboardingCompanySize>;
 let onboardingInitialPath: OnyxEntry<string>;
 let hasNonPersonalPolicy: OnyxEntry<boolean>;
 let wasInvitedToNewDot: boolean | undefined;
+let hasFreshAppData = false;
 
 Onyx.connectWithoutView({
     key: ONYXKEYS.NVP_ONBOARDING,
@@ -95,6 +101,14 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.ONBOARDING_LAST_VISITED_PATH,
     callback: (value) => {
         onboardingInitialPath = value;
+    },
+});
+
+// The guard runs outside React during navigation and needs this synchronously, so it can't use useOnyx.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA,
+    callback: (value) => {
+        hasFreshAppData = !!value;
     },
 });
 
@@ -216,7 +230,7 @@ function isNavigatingToOnboardingFlow(action: NavigationAction): boolean {
 }
 
 function isNavigatingToJoinWorkspaceTask(action: NavigationAction): boolean {
-    if (!isNavigatingToOnboardingFlow(action)) {
+    if (!isNavigatingToOnboardingFlow(action) && !isNavigatingToOnboardingFlowWithReplaceAction(action)) {
         return false;
     }
 
@@ -271,8 +285,9 @@ const OnboardingGuard: NavigationGuard = {
         const isNavigatingToJoinWorkspaceTaskRoute = isNavigatingToJoinWorkspaceTask(action);
 
         // Redirect completed users who try to navigate to onboarding routes (e.g. via deep link), since onboarding
-        // is not something they should be able to re-enter once it is done.
-        if (onboarding && isOnboardingCompleted && isNavigatingToOnboardingFlow(action) && !isNavigatingToJoinWorkspaceTaskRoute) {
+        // is not something they should be able to re-enter once it is done. REPLACE is included because onboarding
+        // steps advance with forceReplace, so a flow left open when completion arrives would otherwise keep moving forward.
+        if (onboarding && isOnboardingCompleted && (isNavigatingToOnboardingFlow(action) || isNavigatingToOnboardingFlowWithReplaceAction(action)) && !isNavigatingToJoinWorkspaceTaskRoute) {
             Log.info('[OnboardingGuard] Redirecting user away from onboarding route to home');
             return {type: 'REDIRECT', route: ROUTES.HOME};
         }
@@ -307,8 +322,9 @@ const OnboardingGuard: NavigationGuard = {
             isSingleNewDotEntry: hybridApp?.isSingleNewDotEntry ?? false,
             isHybridAppOnboardingCompleted: tryNewDot?.isHybridAppOnboardingCompleted,
         });
-        // IS_LOADING_APP is persisted as false, so a reopened app also has to wait until onboarding can be decided
-        const isLoading = context.isLoading || !canDecideOnboarding();
+        // IS_LOADING_APP persists as false across reloads, so the cached onboarding NVP can be stale until this page load's own OpenApp or
+        // ReconnectApp lands. An account that could still get onboarding also waits for OpenApp, the only response that says whether it was invited.
+        const isLoading = context.isLoading || !hasFreshAppData || !canDecideOnboarding();
 
         const shouldSkipOnboarding = isSkippedForSession || isLoading || isTransitioning || isOnboardingCompleted || isExemptAccount || isNavigatingWithReplace;
 
