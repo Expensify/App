@@ -1,4 +1,5 @@
 import type TurnstileWidget from '@components/CloudflareChallengeModal/TurnstileWidget';
+import {ModalProvider} from '@components/Modal/Global/ModalContext';
 
 import {getRequestCredentials, requestCloudflareChallengeResolution} from '@libs/actions/CloudflareChallenge';
 import {READ_COMMANDS} from '@libs/API/types';
@@ -41,17 +42,29 @@ jest.mock('@components/CloudflareChallengeModal/TurnstileWidget', () =>
     jest.requireActual<{default: typeof TurnstileWidget}>('@components/CloudflareChallengeModal/TurnstileWidget/index.ts'),
 );
 
-const CloudflareChallengeModal = jest.requireActual<{default: React.ComponentType}>('@components/CloudflareChallengeModal/index.web.tsx').default;
+const useCloudflareChallengeModal = jest.requireActual<{default: () => void}>('@components/CloudflareChallengeModal/useCloudflareChallengeModal/index.ts').default;
+
+function ChallengeModalHost() {
+    useCloudflareChallengeModal();
+    return null;
+}
 
 describe('CloudflareChallengeModal on web', () => {
     let root: Root;
     let container: HTMLDivElement;
 
     beforeEach(() => {
+        mockDismissModal = undefined;
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
-        act(() => root.render(<CloudflareChallengeModal />));
+        act(() => {
+            root.render(
+                <ModalProvider>
+                    <ChallengeModalHost />
+                </ModalProvider>,
+            );
+        });
     });
 
     afterEach(() => {
@@ -67,11 +80,12 @@ describe('CloudflareChallengeModal on web', () => {
         const renderWidget = jest.fn<string, [HTMLElement, TurnstileRenderOptions]>().mockReturnValueOnce('first-widget').mockReturnValueOnce('second-widget');
         const removeWidget = jest.fn();
         window.turnstile = {render: renderWidget, remove: removeWidget};
+        expect(mockDismissModal).toBeUndefined();
         let firstRequest: Promise<void> | undefined;
         act(() => {
-            mockSetAreModalChildrenMounted(true);
             firstRequest = startChallenge();
         });
+        act(() => mockSetAreModalChildrenMounted(true));
         const script = document.querySelector(`script[src^="${CONST.CLOUDFLARE_CHALLENGE.TURNSTILE.SCRIPT_URL}"]`);
         expect(script).not.toBeNull();
         await act(async () => {
@@ -87,7 +101,6 @@ describe('CloudflareChallengeModal on web', () => {
         // When another challenge opens before the modal has mounted its children
         let secondRequest: Promise<void> | undefined;
         await act(async () => {
-            mockSetAreModalChildrenMounted(false);
             secondRequest = startChallenge();
         });
         expect(renderWidget).toHaveBeenCalledTimes(1);
