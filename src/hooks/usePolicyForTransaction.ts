@@ -7,9 +7,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Transaction} from '@src/types/onyx';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 
 type UsePolicyForTransactionParams = {
@@ -44,9 +45,13 @@ function usePolicyForTransaction({
     policyDraft: policyDraftProp,
     isPerDiemRequest,
 }: UsePolicyForTransactionParams): UsePolicyForTransactionResult {
-    const {policyForMovingExpenses} = usePolicyForMovingExpenses();
+    const isUnreportedExpense = isExpenseUnreported(transaction);
+    const isCreatingTrackExpense = action === CONST.IOU.ACTION.CREATE && iouType === CONST.IOU.TYPE.TRACK;
+    const shouldUseSelfDMPolicy = isUnreportedExpense || isCreatingTrackExpense;
 
-    const [customUnitPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies: OnyxCollection<Policy>) => getPolicyByCustomUnitID(transaction, policies)});
+    const {policyForMovingExpenses} = usePolicyForMovingExpenses(undefined, undefined, undefined, undefined, shouldUseSelfDMPolicy && !isPerDiemRequest);
+
+    const customUnitPolicy = useOnyxState((state) => (shouldUseSelfDMPolicy && isPerDiemRequest ? getPolicyByCustomUnitID(transaction, state[ONYXKEYS.COLLECTION.POLICY]) : undefined));
 
     // The route report can lag behind the workspace the user actually picked. The in-place "To" picker on the
     // confirmation page rewrites the transaction participants but leaves the route on the report the flow started
@@ -61,11 +66,8 @@ function usePolicyForTransaction({
     const [policyDraftFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${resolvedPolicyID}`);
     const policyDraft = policyDraftProp ?? policyDraftFromOnyx;
 
-    const isUnreportedExpense = isExpenseUnreported(transaction);
-    const isCreatingTrackExpense = action === CONST.IOU.ACTION.CREATE && iouType === CONST.IOU.TYPE.TRACK;
-
     const policyForSelfDMExpense = isPerDiemRequest ? customUnitPolicy : policyForMovingExpenses;
-    const policy = isUnreportedExpense || isCreatingTrackExpense ? policyForSelfDMExpense : (reportPolicy ?? policyDraft);
+    const policy = shouldUseSelfDMPolicy ? policyForSelfDMExpense : (reportPolicy ?? policyDraft);
 
     return {policy};
 }
