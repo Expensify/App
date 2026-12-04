@@ -13,13 +13,13 @@ import Text from '@components/Text';
 
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useHasVerticalBar from '@hooks/useHasVerticalBar';
-import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useIsPlatformMuted from '@hooks/useIsPlatformMuted';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import {requestCameraPermission, useTapToFocusGesture} from '@hooks/useNativeCamera';
 import useReceiptPhotoOutput from '@hooks/useReceiptPhotoOutput';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
+import useShouldUseCameraLandscapeLayout from '@hooks/useShouldUseCameraLandscapeLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -85,7 +85,7 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
     const insets = useSafeAreaInsets();
     const hasVerticalBar = useHasVerticalBar();
     const StyleUtils = useStyleUtils();
-    const isInLandscapeMode = useIsInLandscapeMode();
+    const shouldUseLandscapeLayout = useShouldUseCameraLandscapeLayout();
     const lazyIcons = useMemoizedLazyExpensifyIcons(['Bolt', 'boltSlash', 'CameraFlip', 'Close']);
     const lazyIllustrations = useMemoizedLazyIllustrations(['Shutter', 'Hand']);
     const isPlatformMuted = useIsPlatformMuted();
@@ -105,7 +105,7 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
     const device = selectWideCameraDevice(cameraDevices, cameraPosition, defaultDevice);
     const canFlipCamera = cameraDevices.some((d) => d.position === 'front') && cameraDevices.some((d) => d.position === 'back');
 
-    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput('balanced', isInLandscapeMode);
+    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput('balanced');
     const hasFlash = !!device?.hasFlash;
 
     const {tapGesture, cameraFocusIndicatorAnimatedStyle} = useTapToFocusGesture(cameraRef, !!device?.supportsFocusMetering && !capturedPhoto);
@@ -289,11 +289,11 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
                     </PressableWithFeedback>
                 </View>
 
-                <View style={[styles.flex1, isInLandscapeMode && styles.flexRow]}>
+                <View style={[styles.flex1, shouldUseLandscapeLayout && styles.flexRow]}>
                     <View style={styles.flex1}>
                         {cameraPermissionStatus !== RESULTS.GRANTED && (
                             <ScrollView contentContainerStyle={styles.flexGrow1}>
-                                <View style={[styles.cameraView, isInLandscapeMode ? styles.permissionViewLandscape : styles.permissionView, styles.userSelectNone]}>
+                                <View style={[styles.cameraView, shouldUseLandscapeLayout ? styles.permissionViewLandscape : styles.permissionView, styles.userSelectNone]}>
                                     <ImageSVG
                                         contentFit="contain"
                                         src={lazyIllustrations.Hand}
@@ -325,9 +325,9 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
                             </View>
                         )}
                         {cameraPermissionStatus === RESULTS.GRANTED && device != null && (
-                            <View style={[styles.cameraView, styles.alignItemsCenter]}>
+                            <View style={[styles.cameraView, styles.alignItemsCenter, shouldFitViewfinder && styles.justifyContentCenter]}>
                                 <GestureDetector gesture={tapGesture}>
-                                    <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode)}>
+                                    <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, shouldUseLandscapeLayout, true, shouldFitViewfinder)}>
                                         <VisionCamera
                                             ref={cameraRef}
                                             device={device}
@@ -361,10 +361,10 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
                     </View>
 
                     {capturedPhoto ? (
-                        <View style={[styles.justifyContentCenter, styles.gap3, styles.p3, !isInLandscapeMode && styles.flexRow]}>
+                        <View style={[styles.justifyContentCenter, styles.gap3, styles.p3, !shouldUseLandscapeLayout && styles.flexRow]}>
                             <Button
                                 size={CONST.BUTTON_SIZE.LARGE}
-                                style={!isInLandscapeMode && styles.flex1}
+                                style={!shouldUseLandscapeLayout && styles.flex1}
                                 accessibilityLabel={translate('attachmentPicker.retake')}
                                 onPress={retakePhoto}
                                 sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_CAMERA.RETAKE}
@@ -374,7 +374,7 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
                             <Button
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
-                                style={!isInLandscapeMode && styles.flex1}
+                                style={!shouldUseLandscapeLayout && styles.flex1}
                                 accessibilityLabel={translate('attachmentPicker.usePhoto')}
                                 onPress={usePhoto}
                                 sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_CAMERA.USE_PHOTO}
@@ -383,7 +383,7 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
                             </Button>
                         </View>
                     ) : (
-                        <View style={[styles.justifyContentAround, styles.alignItemsCenter, styles.p3, !isInLandscapeMode && styles.flexRow]}>
+                        <View style={[styles.justifyContentAround, styles.alignItemsCenter, styles.p3, !shouldUseLandscapeLayout && styles.flexRow]}>
                             <PressableWithFeedback
                                 role={CONST.ROLE.BUTTON}
                                 accessibilityLabel={translate('receipt.flash')}

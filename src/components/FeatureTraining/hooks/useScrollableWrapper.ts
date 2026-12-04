@@ -16,6 +16,8 @@ import type {LayoutChangeEvent, ScrollView as RNScrollView, StyleProp, ViewStyle
 import {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import useHasFixedWidth from './useHasFixedWidth';
+
 type UseScrollableWrapperOptions = {
     shouldUseScrollView?: boolean;
     width?: number;
@@ -24,7 +26,8 @@ type UseScrollableWrapperOptions = {
 function useScrollableWrapper({shouldUseScrollView: shouldUseScrollViewProp = false, width}: UseScrollableWrapperOptions) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const {onboardingIsMediumOrLargerScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {isInLandscapeMode} = useResponsiveLayout();
+    const hasFixedWidth = useHasFixedWidth();
     const {windowHeight} = useWindowDimensions();
     const insets = useSafeAreaInsets();
     const {isKeyboardActive} = useKeyboardState();
@@ -36,11 +39,11 @@ function useScrollableWrapper({shouldUseScrollView: shouldUseScrollViewProp = fa
     const [contentHeight, setContentHeight] = useState(0);
 
     useEffect(() => {
-        if (contentHeight <= containerHeight || onboardingIsMediumOrLargerScreenWidth || !shouldUseScrollView) {
+        if (contentHeight <= containerHeight || hasFixedWidth || !shouldUseScrollView) {
             return;
         }
         scrollViewRef.current?.scrollToEnd({animated: false});
-    }, [contentHeight, containerHeight, onboardingIsMediumOrLargerScreenWidth, shouldUseScrollView]);
+    }, [contentHeight, containerHeight, hasFixedWidth, shouldUseScrollView]);
 
     const Wrapper = shouldUseScrollView ? ScrollView : View;
     const wrapperStyles = shouldUseScrollView
@@ -48,7 +51,7 @@ function useScrollableWrapper({shouldUseScrollView: shouldUseScrollViewProp = fa
         : ({} as {style?: StyleProp<ViewStyle>; containerStyle?: StyleProp<ViewStyle>});
 
     const style: StyleProp<ViewStyle> = [
-        onboardingIsMediumOrLargerScreenWidth && width !== undefined && StyleUtils.getWidthStyle(width),
+        hasFixedWidth && width !== undefined && StyleUtils.getWidthStyle(width),
         wrapperStyles.style,
         isInLandscapeMode ? {maxHeight: windowHeight * CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO_LANDSCAPE_MODE} : styles.mh100,
     ];

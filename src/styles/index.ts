@@ -6871,7 +6871,7 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: colors.pink700,
             overflow: 'hidden',
             paddingHorizontal: 0,
-            aspectRatio: 1.7,
+            aspectRatio: variables.multiScanIllustrationAspectRatio,
         },
 
         receiptPreview: toViewStyle({

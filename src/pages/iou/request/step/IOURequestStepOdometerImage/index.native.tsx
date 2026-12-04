@@ -5,11 +5,11 @@ import RenderHTML from '@components/RenderHTML';
 import Text from '@components/Text';
 
 import useFilesValidation from '@hooks/useFilesValidation';
-import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNativeCamera from '@hooks/useNativeCamera';
 import useReceiptPhotoOutput from '@hooks/useReceiptPhotoOutput';
+import useShouldUseCameraLandscapeLayout from '@hooks/useShouldUseCameraLandscapeLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -72,7 +72,7 @@ function IOURequestStepOdometerImage({
     const isCapturingPhoto = useRef(false);
     const isTransactionDraft = shouldUseTransactionDraft(action ?? CONST.IOU.ACTION.CREATE, iouType ?? CONST.IOU.TYPE.REQUEST);
 
-    const isInLandscapeMode = useIsInLandscapeMode();
+    const shouldUseLandscapeLayout = useShouldUseCameraLandscapeLayout();
 
     const {
         camera,
@@ -97,7 +97,7 @@ function IOURequestStepOdometerImage({
     });
     const {setIsLoaderVisible} = useFullScreenLoaderActions();
 
-    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput('balanced', isInLandscapeMode);
+    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput('balanced');
 
     const title = imageType === 'start' ? translate('distance.odometer.startTitle') : translate('distance.odometer.endTitle');
     const snapPhotoText = imageType === CONST.IOU.ODOMETER_IMAGE_TYPE.START ? translate('distance.odometer.snapPhotoStart') : translate('distance.odometer.snapPhotoEnd');
@@ -286,11 +286,11 @@ function IOURequestStepOdometerImage({
             shouldShowWrapper
             testID="IOURequestStepOdometerImage"
         >
-            <View style={[styles.flex1, isInLandscapeMode && styles.flexRow]}>
+            <View style={[styles.flex1, shouldUseLandscapeLayout && styles.flexRow]}>
                 <View style={[styles.flex1]}>
                     {cameraPermissionStatus !== RESULTS.GRANTED && (
                         <CameraPermissionPrompt
-                            isInLandscapeMode={isInLandscapeMode}
+                            isInLandscapeMode={shouldUseLandscapeLayout}
                             onPress={capturePhoto}
                             subtitle={translate('distance.odometer.cameraAccessRequired')}
                             sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.ODOMETER_IMAGE.CONTINUE_BUTTON}
@@ -312,7 +312,8 @@ function IOURequestStepOdometerImage({
                             outputs={[photoOutput]}
                             onConfigured={updatePhotoResolution}
                             cameraAspectRatio={cameraAspectRatio}
-                            isInLandscapeMode={isInLandscapeMode}
+                            isInLandscapeMode={shouldUseLandscapeLayout}
+                            shouldFitViewfinder={shouldFitViewfinder}
                             shouldFillPortraitViewport={false}
                             tapGesture={tapGesture}
                             cameraFocusIndicatorAnimatedStyle={cameraFocusIndicatorAnimatedStyle}
@@ -327,7 +328,7 @@ function IOURequestStepOdometerImage({
                             setFlash={setFlash}
                             didCapturePhoto={didCapturePhoto}
                         >
-                            <View style={[styles.odometerPhotoInformationContainer, isInLandscapeMode && styles.w40]}>
+                            <View style={[styles.odometerPhotoInformationContainer, shouldUseLandscapeLayout && styles.w40]}>
                                 <Icon
                                     height={variables.menuIconSize}
                                     width={variables.menuIconSize}
@@ -343,7 +344,7 @@ function IOURequestStepOdometerImage({
                 </View>
 
                 <ScannerControlsBar
-                    isInLandscapeMode={isInLandscapeMode}
+                    isInLandscapeMode={shouldUseLandscapeLayout}
                     cameraPermissionStatus={cameraPermissionStatus}
                     setIsAttachmentPickerActive={setIsAttachmentPickerActive}
                     onAttachmentPickerStatusChange={setIsLoaderVisible}
