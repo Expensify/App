@@ -482,7 +482,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - NitroModules (0.37.1):
+  - NitroModules (0.37.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4159,7 +4159,7 @@ SPEC CHECKSUMS:
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   NitroFetch: 33012cd51aa45bd0e4d443f42055bbfc6958ac90
   NitroImage: 5a5b6333fddfe47a005e935263f06ead7661ca2e
-  NitroModules: 92c2f230ec822ce8be72c8330fe292cdcf24e3a4
+  NitroModules: 7bf29af7ff79c45abd39262df30a18b23dd5b04a
   NWWebSocket: 873eb4b18acd0317da70cdba388d792a3187ce00
   OpenSSL-Universal: ecee7b138fa75a74ecf00d7ffd248fb584739b9e
   PromisesObjC: f5707f49cb48b9636751c5b2e7d227e43fba9f47
