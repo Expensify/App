@@ -532,6 +532,7 @@ function openReportFromDeepLink(
             personalDetails: undefined,
             parentReportActionID: '0',
             isFromDeepLink: true,
+            hasCompletedGuidedSetupFlow,
             hasReportActions: false,
             currentUserAccountID: callerAccountID,
         });
