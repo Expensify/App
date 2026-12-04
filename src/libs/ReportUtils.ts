@@ -6867,6 +6867,11 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
             return false;
         }
 
+        // The server rejects moving a corporate liability card expense to another report, so the move would only fail
+        if (isCorporateCardTransaction(transaction)) {
+            return false;
+        }
+
         return (rules) => {
             const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
             if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, moneyRequestReportNameValuePair)) {
