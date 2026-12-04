@@ -6,7 +6,6 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
@@ -41,13 +40,12 @@ function WorkspaceMemberTravelSettingPage({policy, route}: WorkspaceMemberTravel
     const accountID = Number(route.params.accountID);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
 
     const [memberLoginFromDetails] = usePersonalDetail(accountID, loginSelector);
     const memberLogin = memberLoginFromDetails ?? getMemberLoginByAccountID(policy, accountID);
     const member = {email: memberLogin, accountID};
-    const canChangeTravelSetting = canChangeMemberTravelAccess(policy, currentUserLogin, memberLogin, isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS));
+    const canChangeTravelSetting = canChangeMemberTravelAccess(policy, policy?.employeeList?.[memberLogin], isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS));
     const canUseTravel = canMemberUseTravel(policy, memberLogin);
 
     const navigateBackToDetails = () => {

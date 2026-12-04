@@ -117,86 +117,94 @@ describe('Policy travel member access', () => {
             expect(isMemberTravelAccessTurnedOff(policy, MEMBER.email)).toBe(expectedTurnedOff);
         });
 
-        it.each([
-            ['admin@example.com', 'owner@example.com', true],
-            ['admin@example.com', 'admin2@example.com', true],
-            ['admin@example.com', 'member@example.com', true],
-            ['traveladmin@example.com', 'member@example.com', true],
-            ['traveladmin@example.com', 'traveladmin2@example.com', true],
-            ['traveladmin@example.com', 'admin@example.com', false],
-            ['traveladmin@example.com', 'owner@example.com', false],
-            ['peopleadmin@example.com', 'member@example.com', false],
-            ['member@example.com', 'member2@example.com', false],
-        ])('lets %s change travel access for %s: %s', (login, targetLogin, expected) => {
-            // Given a Control workspace with an owner, workspace admins, travel admins, a People Admin, and members
-            const policy: Policy = {
+        /** A provisioned Control workspace seen by a current user with the given role, with an owner, admins, travel admins, a People Admin, and members. */
+        function buildTravelWorkspace(currentUserRole: Policy['role']): Policy {
+            return {
                 ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                role: currentUserRole,
                 owner: 'owner@example.com',
                 travelSettings: {spotnanaCompanyID: 'company'},
                 employeeList: Object.fromEntries(WORKSPACE_MEMBERS.map(([email, role]) => [email, {email, role}])),
             };
+        }
 
-            // When we check whether the member can change the target's travel access
+        it.each<[Policy['role'], string, boolean]>([
+            [CONST.POLICY.ROLE.ADMIN, 'owner@example.com', true],
+            [CONST.POLICY.ROLE.ADMIN, 'admin2@example.com', true],
+            [CONST.POLICY.ROLE.ADMIN, 'member@example.com', true],
+            [CONST.POLICY.ROLE.TRAVEL_ADMIN, 'member@example.com', true],
+            [CONST.POLICY.ROLE.TRAVEL_ADMIN, 'traveladmin2@example.com', true],
+            [CONST.POLICY.ROLE.TRAVEL_ADMIN, 'admin@example.com', false],
+            [CONST.POLICY.ROLE.TRAVEL_ADMIN, 'owner@example.com', false],
+            [CONST.POLICY.ROLE.PEOPLE_ADMIN, 'member@example.com', false],
+            [CONST.POLICY.ROLE.USER, 'member2@example.com', false],
+        ])('lets a current user with role %s change travel access for %s: %s', (currentUserRole, targetLogin, expected) => {
+            // Given a provisioned Control workspace seen by a current user with this role
+            const policy = buildTravelWorkspace(currentUserRole);
+
+            // When we check whether they can change the target's travel access
             // Then members who manage travel can, except that only full admins can change it for the owner and workspace admins, like Auth
-            expect(canChangeMemberTravelAccess(policy, login, targetLogin, true)).toBe(expected);
+            expect(canChangeMemberTravelAccess(policy, policy.employeeList?.[targetLogin], true)).toBe(expected);
         });
 
         it('lets nobody change travel access without the beta, before travel is provisioned, or for a member still being added', () => {
-            // Given a provisioned Control workspace with an admin and a member
-            const policy: Policy = {
-                ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
-                owner: 'owner@example.com',
-                travelSettings: {spotnanaCompanyID: 'company'},
-                employeeList: Object.fromEntries(WORKSPACE_MEMBERS.map(([email, role]) => [email, {email, role}])),
-            };
+            // Given a provisioned Control workspace seen by a workspace admin
+            const policy = buildTravelWorkspace(CONST.POLICY.ROLE.ADMIN);
+            const member = policy.employeeList?.[MEMBER.email];
 
             // When the beta is off, travel isn't provisioned, or the member is still being added
             // Then even a workspace admin can't change their travel access
-            expect(canChangeMemberTravelAccess(policy, 'admin@example.com', 'member@example.com', false)).toBe(false);
-            expect(canChangeMemberTravelAccess({...policy, travelSettings: undefined}, 'admin@example.com', 'member@example.com', true)).toBe(false);
-            const pendingMemberPolicy: Policy = {
-                ...policy,
-                employeeList: {...policy.employeeList, [MEMBER.email]: {email: MEMBER.email, role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}},
-            };
-            expect(canChangeMemberTravelAccess(pendingMemberPolicy, 'admin@example.com', 'member@example.com', true)).toBe(false);
+            expect(canChangeMemberTravelAccess(policy, member, false)).toBe(false);
+            expect(canChangeMemberTravelAccess({...policy, travelSettings: undefined}, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(policy, {...member, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(policy, undefined, true)).toBe(false);
         });
 
         it('lets a travel admin whose own travel is turned off keep changing other members', () => {
-            // Given a provisioned Control workspace where an admin turned off the travel admin's own travel
+            // Given a provisioned Control workspace where an admin turned off the current travel admin's own travel
             const travelAdminEmail = 'traveladmin@example.com';
+            const workspace = buildTravelWorkspace(CONST.POLICY.ROLE.TRAVEL_ADMIN);
             const policy: Policy = {
-                ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
-                owner: 'owner@example.com',
-                travelSettings: {spotnanaCompanyID: 'company'},
-                employeeList: {
-                    ...Object.fromEntries(WORKSPACE_MEMBERS.map(([email, role]) => [email, {email, role}])),
-                    [travelAdminEmail]: {email: travelAdminEmail, role: CONST.POLICY.ROLE.TRAVEL_ADMIN, canUseTravel: false},
-                },
+                ...workspace,
+                employeeList: {...workspace.employeeList, [travelAdminEmail]: {email: travelAdminEmail, role: CONST.POLICY.ROLE.TRAVEL_ADMIN, canUseTravel: false}},
             };
 
             // When we check whether they can change a member's travel access
             // Then they still can, since the role decides who manages access and canUseTravel only decides who can book
             expect(canMemberUseTravel(policy, travelAdminEmail)).toBe(false);
-            expect(canChangeMemberTravelAccess(policy, travelAdminEmail, MEMBER.email, true)).toBe(true);
+            expect(canChangeMemberTravelAccess(policy, policy.employeeList?.[MEMBER.email], true)).toBe(true);
         });
 
         it('keeps travel admins from changing the owner even when the owner is not listed as an admin', () => {
-            // Given a Control workspace whose owner's employeeList entry doesn't say admin
+            // Given a Control workspace whose owner's employeeList entry doesn't say admin, seen by a travel admin
             const ownerEmail = 'owner@example.com';
-            const travelAdminEmail = 'traveladmin@example.com';
             const policy: Policy = {
-                ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
-                owner: ownerEmail,
-                travelSettings: {spotnanaCompanyID: 'company'},
-                employeeList: {
-                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.USER},
-                    [travelAdminEmail]: {email: travelAdminEmail, role: CONST.POLICY.ROLE.TRAVEL_ADMIN},
-                },
+                ...buildTravelWorkspace(CONST.POLICY.ROLE.TRAVEL_ADMIN),
+                employeeList: {[ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.USER}},
             };
 
-            // When a travel admin checks whether they can change the owner's travel access
-            // Then they can't, because Auth treats the owner as an admin whatever role is listed
-            expect(canChangeMemberTravelAccess(policy, travelAdminEmail, ownerEmail, true)).toBe(false);
+            // When the travel admin checks whether they can change the owner's travel access
+            // Then they can't, because the owner is recognized by the entry's email and Auth treats the owner as an admin whatever role is listed
+            expect(canChangeMemberTravelAccess(policy, policy.employeeList?.[ownerEmail], true)).toBe(false);
+        });
+
+        it('keeps travel admins from changing a member whose entry has no email', () => {
+            // Given a member entry without an email, so it can't be told apart from the owner
+            const policy = buildTravelWorkspace(CONST.POLICY.ROLE.TRAVEL_ADMIN);
+
+            // When a travel admin or a workspace admin checks whether they can change it
+            // Then only the workspace admin can, since a workspace admin can change anyone's travel access
+            expect(canChangeMemberTravelAccess(policy, {role: CONST.POLICY.ROLE.USER}, true)).toBe(false);
+            expect(canChangeMemberTravelAccess({...policy, role: CONST.POLICY.ROLE.ADMIN}, {role: CONST.POLICY.ROLE.USER}, true)).toBe(true);
+        });
+
+        it('keeps travel admins from changing access once the workspace is no longer on Control', () => {
+            // Given a travel admin on a workspace that was downgraded to Collect
+            const policy: Policy = {...buildTravelWorkspace(CONST.POLICY.ROLE.TRAVEL_ADMIN), type: CONST.POLICY.TYPE.TEAM};
+
+            // When they check whether they can change a member's travel access
+            // Then they can't, since travel admin is a Control-only role
+            expect(canChangeMemberTravelAccess(policy, policy.employeeList?.[MEMBER.email], true)).toBe(false);
         });
     });
 });

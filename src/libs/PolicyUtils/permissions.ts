@@ -267,8 +267,8 @@ const SELECTABLE_ROLES = [
 function getSelectableRoles(
     policy: OnyxInputOrEntry<Policy>,
     login: string,
-    isTravelMemberAccessBetaEnabled: boolean,
     allowedRoles?: Array<ValueOf<typeof CONST.POLICY.ROLE>>,
+    isTravelMemberAccessBetaEnabled = false,
 ): Array<ValueOf<typeof CONST.POLICY.ROLE>> {
     const canOfferTravelAdmin = isTravelMemberAccessBetaEnabled && !!policy?.isTravelEnabled;
     return SELECTABLE_ROLES.filter(
