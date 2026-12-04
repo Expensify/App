@@ -2072,6 +2072,11 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentServicesProvidedByWise: 'Servicios de pago proporcionados por Wise',
             companyPaid: 'Pagado por la empresa',
             vet: 'VET (tipo de cambio efectivo)',
+            floatingRateNote: ({currency}: {currency: string}) =>
+                `El tipo de cambio de ${currency} no está garantizado, por lo que el importe que recibe la persona empleada es una estimación.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `El máximo que puedes enviar a este destinatario es ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) =>
+                `El límite de reembolso para un solo informe es de ${limit}. Divide el informe en informes más pequeños para poder pagarlo.`,
         },
         confirmPayAmount: 'Paga lo que no está retenido, o paga el informe completo.',
         confirmPayAllHoldAmount: () => ({
