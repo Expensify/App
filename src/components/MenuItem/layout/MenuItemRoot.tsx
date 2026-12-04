@@ -51,6 +51,13 @@ type MenuItemRootProps = PropsWithChildren &
         isFocused?: boolean;
 
         /**
+         * Leaves the caller's background untouched instead of adding hover, focus or press backgrounds.
+         * Children cannot suppress the parent's background, and applying caller styles last would override
+         * interaction feedback on normal rows with a backgroundColor, so an explicit opt-out is needed here.
+         */
+        shouldRemoveBackground?: boolean;
+
+        /**
          * Pre-computed accessibility label. When provided, `Root` uses it instead of deriving the label
          * from the text leaves. Announcements such as "opens in a new tab" are still appended.
          * Presets that know their text statically should pass it.
@@ -86,6 +93,7 @@ function MenuItemRoot({
     isDisabled = false,
     isCompact = false,
     isFocused = false,
+    shouldRemoveBackground = false,
     sentryLabel,
     testID,
     accessibilityLabel,
@@ -196,9 +204,10 @@ function MenuItemRoot({
                                 isCompact && styles.optionRowCompact,
                                 isCompactPopover && styles.compactPopoverMenuItemBase,
                                 style,
-                                StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: isFocused || isHovered, isPressed: pressed, isDisabled, isInteractive}), true),
+                                !shouldRemoveBackground &&
+                                    StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: isFocused || isHovered, isPressed: pressed, isDisabled, isInteractive}), true),
                                 isDisabled && styles.buttonOpacityDisabled,
-                                isHovered && isInteractive && !isFocused && !pressed && styles.hoveredComponentBG,
+                                !shouldRemoveBackground && isHovered && isInteractive && !isFocused && !pressed && styles.hoveredComponentBG,
                             ] as StyleProp<ViewStyle>
                         }
                         disabled={isDisabled}

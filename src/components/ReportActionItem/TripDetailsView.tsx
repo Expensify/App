@@ -1,6 +1,7 @@
 import Icon from '@components/Icon';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
 import Section from '@components/Section';
 import SpacerView from '@components/SpacerView';
 import Text from '@components/Text';
@@ -10,7 +11,6 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -20,6 +20,8 @@ import Navigation from '@libs/Navigation/Navigation';
 import StringUtils from '@libs/StringUtils';
 
 import variables from '@styles/variables';
+
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import type {ReservationData} from '@src/libs/TripReservationUtils';
@@ -43,6 +45,8 @@ import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
+import TripReservationIcon from './TripReservationIcon';
+
 type ReservationViewProps = {
     reservation: Reservation;
     transactionID: string;
@@ -56,7 +60,7 @@ type ReservationViewProps = {
 function ReservationView({reservation, transactionID, tripRoomReportID, sequenceIndex, shouldShowArrowIcon = true, shouldCenterIcon = false, isCancelled}: ReservationViewProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
+    const session = useSession();
     const {translate, dateFnsLocale} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
@@ -110,7 +114,7 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
     const titleComponent = () => {
         if (reservation.type === CONST.RESERVATION_TYPE.FLIGHT || reservation.type === CONST.RESERVATION_TYPE.TRAIN) {
             return (
-                <View style={[styles.gap1, styles.mt1]}>
+                <View style={styles.gap1}>
                     <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
                         {shouldShowArrowIcon ? (
                             <>
@@ -135,7 +139,7 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
         }
 
         return (
-            <View style={[styles.gap1, styles.mt1]}>
+            <View style={styles.gap1}>
                 <Text
                     numberOfLines={1}
                     style={[titleTextStyle, styles.lh20]}
@@ -157,27 +161,31 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
     const descriptionWithStatus = formatCancelledDescription(translate('iou.canceled'), formattedDate, isCancelled);
 
     return (
-        <MenuItemWithTopDescription
+        <MenuItem.Root
             sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.RESERVATION}
-            description={descriptionWithStatus}
-            descriptionTextStyle={[styles.textLabelSupporting, styles.lh16]}
-            titleComponent={titleComponent()}
-            accessibilityLabel={isCancelled ? descriptionWithStatus : undefined}
-            secondaryIcon={reservationIcon}
-            isSecondaryIconHoverable
-            shouldShowRightIcon
-            wrapperStyle={[styles.taskDescriptionMenuItem]}
-            shouldGreyOutWhenDisabled={false}
-            numberOfLinesTitle={0}
-            interactive
-            iconHeight={20}
-            iconWidth={20}
-            iconStyles={[StyleUtils.getTripReservationIconContainer(false), styles.mr3, shouldCenterIcon && styles.alignSelfCenter]}
-            secondaryIconFill={theme.icon}
-            onPress={() =>
-                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.getRoute(tripRoomReportID, transactionID, String(reservation.reservationID), sequenceIndex)))
-            }
-        />
+            accessibilityLabel={descriptionWithStatus}
+            style={styles.taskDescriptionMenuItem}
+            onPress={callIfAuthenticated(
+                () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.getRoute(tripRoomReportID, transactionID, String(reservation.reservationID), sequenceIndex))),
+                session,
+            )}
+        >
+            <MenuItem.Row>
+                <MenuItem.Leading>
+                    <TripReservationIcon
+                        src={reservationIcon}
+                        style={shouldCenterIcon && styles.alignSelfCenter}
+                    />
+                </MenuItem.Leading>
+                <MenuItem.Content>
+                    <MenuItem.FieldName style={styles.lh16}>{descriptionWithStatus}</MenuItem.FieldName>
+                    {titleComponent()}
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    <MenuItem.Chevron />
+                </MenuItem.Trailing>
+            </MenuItem.Row>
+        </MenuItem.Root>
     );
 }
 
