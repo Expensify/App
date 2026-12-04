@@ -9,6 +9,7 @@
  * Expensify Classic matches paths case-sensitively and only serves the exact shape of each shared path, so deeper paths under a shared path are app-only.
  * Every pattern ends at a segment boundary, because Classic pages share prefixes with app routes (`/r` and `/reports`, `/a` and `/admin`).
  */
+import EXPERIENCE_COOKIE from './ExperienceCookie/EXPERIENCE_COOKIE';
 
 const SEGMENT_END = String.raw`(?:\/|\?|$)`;
 const OPTIONAL_TRAILING_SLASH = String.raw`\/?(?:\?|$)`;
@@ -126,4 +127,15 @@ const SHARED_NAVIGATION_PATHS: RegExp[] = [
  */
 const SIGN_OUT_NAVIGATION_PATHS: RegExp[] = [/^\/signout(?:\.php|\/*)(?:\?|$)/i, /^\/authentication\/saml\/logoutCallback(?:\.php)?\/*(?:\?|$)/i];
 
-export {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS};
+/**
+ * Whether the shared product host serves New Expensify on the given path and query.
+ * App-only paths always open New Expensify, and the `experience` cookie value picks the product on shared paths.
+ */
+function isAppPathOnSharedProductHost(pathAndSearch: string, experience: string | undefined): boolean {
+    return (
+        APP_ONLY_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch)) ||
+        (experience === EXPERIENCE_COOKIE.VALUES.NEW && SHARED_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch)))
+    );
+}
+
+export {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS, isAppPathOnSharedProductHost};
