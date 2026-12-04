@@ -73,7 +73,9 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
     const actionReportID = linkedAction?.reportID ?? reportIDFromRoute;
     const hasNoActionReportID = !!linkedAction && !actionReportID;
     const isActionHidden =
-        !!linkedAction && !!actionReportID && !isReportActionVisible(linkedAction, actionReportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData);
+        !!linkedAction &&
+        !!actionReportID &&
+        !isReportActionVisible(linkedAction, actionReportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData, currentUserAccountID);
     const isLinkedActionDeleted = hasNoActionReportID || isActionHidden;
 
     const isLinkedActionInaccessibleWhisper = !!linkedAction && isWhisperAction(linkedAction) && !(linkedAction?.whisperedToAccountIDs ?? []).includes(currentUserAccountID);
