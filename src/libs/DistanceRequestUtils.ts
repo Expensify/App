@@ -156,10 +156,10 @@ function getFormattedRateValue(
     isOffline?: boolean,
     useShortFormUnit?: boolean,
 ): string {
-    if (isOffline && !rate) {
+    if (isOffline && rate === undefined) {
         return translate('iou.defaultRate');
     }
-    if (!rate || !currency || !unit) {
+    if (rate === undefined || !currency || !unit) {
         return translate('iou.fieldPending');
     }
 
@@ -258,7 +258,7 @@ function getDistanceMerchant(
     isZeroDistanceAllowed?: boolean,
     commuterExclusionData?: CommuterExclusionData | null,
 ): string {
-    if (!hasRoute || !rate) {
+    if (!hasRoute || rate === undefined) {
         return translate('iou.fieldPending');
     }
 
@@ -666,6 +666,8 @@ function getRateMatchingCurrentRate(mileageRates: Record<string, MileageRate>, c
  * `isMatchingRate` distinguishes an eligible equivalent rate from a fallback with the same value.
  *
  * Let's ensure this logic is consistent with the logic in the backend (Auth), which is authoritative here.
+ *
+ * @returns The selected rate and whether it matches the current rate, or undefined when no usable destination rate exists.
  */
 function getRateForPolicyChange({
     transaction,
