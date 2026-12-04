@@ -508,7 +508,6 @@ PODS:
     - Yoga
   - NWWebSocket (0.5.10)
   - OpenSSL-Universal (3.6.2000)
-  - Plaid (6.4.2)
   - PromisesObjC (2.4.0)
   - pusher-websocket-react-native (1.3.1):
     - PusherSwift (~> 10.1.5)
@@ -1948,7 +1947,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-blob-util (0.24.12):
+  - react-native-blob-util (1.1.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2019,7 +2018,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-document-picker (12.0.3):
+  - react-native-document-picker (12.1.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2158,7 +2157,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-pager-view (9.0.4):
+  - react-native-pager-view (10.0.3):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2205,9 +2204,8 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-plaid-link-sdk (12.5.3):
+  - react-native-plaid-link-sdk (12.8.9):
     - hermes-engine
-    - Plaid (~> 6.4.0)
     - RCTRequired
     - RCTTypeSafety
     - React-bridging
@@ -2858,7 +2856,7 @@ PODS:
     - Yoga
   - RNAppleAuthentication (2.5.0):
     - React-Core
-  - RNCClipboard (1.16.3):
+  - RNCClipboard (1.17.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2881,7 +2879,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNCPicker (2.11.3):
+  - RNCPicker (2.13.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2964,7 +2962,7 @@ PODS:
     - React-Core
   - RNFS (2.20.0):
     - React-Core
-  - RNGestureHandler (3.3.0):
+  - RNGestureHandler (3.5.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3018,7 +3016,7 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets
     - Yoga
-  - RNLocalize (3.5.4):
+  - RNLocalize (3.8.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3741,7 +3739,6 @@ SPEC REPOS:
     - nanopb
     - NWWebSocket
     - OpenSSL-Universal
-    - Plaid
     - PromisesObjC
     - PusherSwift
     - SDWebImage
@@ -4165,7 +4162,6 @@ SPEC CHECKSUMS:
   NitroModules: 92c2f230ec822ce8be72c8330fe292cdcf24e3a4
   NWWebSocket: 873eb4b18acd0317da70cdba388d792a3187ce00
   OpenSSL-Universal: ecee7b138fa75a74ecf00d7ffd248fb584739b9e
-  Plaid: 8a212ed955d480364e0deb7fed93625b29811e9d
   PromisesObjC: f5707f49cb48b9636751c5b2e7d227e43fba9f47
   pusher-websocket-react-native: 31b5fdd632bfa6d417f9ad0bceefe403ab41825d
   PusherSwift: fa3d5f6587c20ad5790de87a5c9b150367b5f0f5
@@ -4213,17 +4209,17 @@ SPEC CHECKSUMS:
   react-native-advanced-input-mask: 7569c46f445c0d9194b3cfd0135c004a3e9227bc
   react-native-airship: 2e319f13ddb3dd5a4966beaa97c9aea08cfb566c
   react-native-app-logs: 022478b8b3172ec1bbe1f72a625cd6a7b6109762
-  react-native-blob-util: 13d949591d518214a68e3daa57045c499a0dbd2a
+  react-native-blob-util: c14f542c2965a8d33a8feac2bed2d29e11be4971
   react-native-cameraroll: 2b19ddd5ff316c20d4ed9533b077318318f8448c
   react-native-config: eb6701f1dedce0fdd239789584c4194203787b76
-  react-native-document-picker: 0e19e3476259c7db349c80cdf3a58cc87ed20d65
+  react-native-document-picker: 2d4358affe7cd049ad8d042958d27d9ff781366f
   react-native-image-picker: d0f7a66456b149d286f0a2053f098a259c582dcb
   react-native-key-command: 942197a2739c5a4c6584e99a20ec384f6f47df92
   react-native-keyboard-controller: b065d606021ad41fa9b4beb69dd3192f5c164f31
   react-native-netinfo: 054cbd987a44f46869a44984c9ac925026cd8eeb
-  react-native-pager-view: 6c0a0c13ea69bf410a7c319794a2ef95070b35af
+  react-native-pager-view: faf53d79edd117d1638167d5188f17faa2f2fd8c
   react-native-pdf: e7b3c8433e34d6aedbe6bb768801cf0082463007
-  react-native-plaid-link-sdk: b61b15e5653689a7c5760270af194b5f31fe106b
+  react-native-plaid-link-sdk: 267e3ac3419b4a6be3ebf3e647ea01e905914e40
   react-native-quick-base64: f93ca829b2c94cc5b3a175533af49f934a4697e7
   react-native-safe-area-context: f54c903d3a8c8ddd602e85d4e5bcfe9944de85bc
   react-native-skia: 8357184e313e2445a9eecc6c66e93a336ff4776b
@@ -4270,8 +4266,8 @@ SPEC CHECKSUMS:
   ReactNativeDependencies: 68757ab6e3862bde14b4541fa38c0e2e3fd1f4d7
   ReactNativeHybridApp: 3f53484d576a04f776d11ac1d21c164e793960b2
   RNAppleAuthentication: 9027af8aa92b4719ef1b6030a8e954d37079473a
-  RNCClipboard: 27d5e530990704ebda46ddd789fb816fbca618f6
-  RNCPicker: 01875a14ce7793f0c38e117310fb880ada4727b2
+  RNCClipboard: 2dd7fc59c694f522eea2ebba26921760bdf2e4fa
+  RNCPicker: c2f25cf2ca0de585475d0551fff12c158a7c12f3
   RNDeviceInfo: 481ea18bdb0d12b594f21fd59b7580b5fb7745e0
   RNEntrustIDV: 8d4c4d2345556eebcba5598c800e07ce053acb1b
   RNEntrustIDVDeviceSecurity: 0105531e9e56d85c23b6f37e161ef37f1b430348
@@ -4280,10 +4276,10 @@ SPEC CHECKSUMS:
   RNFBAnalytics: 2f451df50833a890974d55a93557da878a85b29e
   RNFBApp: db9c2e6d36fe579ab19b82c0a4a417ff7569db7e
   RNFS: 89de7d7f4c0f6bafa05343c578f61118c8282ed8
-  RNGestureHandler: ddbdf3f293a498368803f8181ff157271ac05c48
+  RNGestureHandler: e11840399a9e42f90b6a69699a5b232bddb417d5
   RNGoogleSignin: 89877c73f0fbf6af2038fbdb7b73b5a25b8330cc
   RNLiveMarkdown: a72dd059e492e6fcc0f3bac536497f8f40101c4a
-  RNLocalize: cd0439b88f484ac3887e92e3009a6e4d76a5e1bf
+  RNLocalize: 680ec6ead065683e16f621b9b385f1418a862067
   rnmapbox-maps: caecd2d438e40bcc9959bf94861c441eac95c761
   RNNitroSQLite: f895613421b40edf66a3fd1409bcfd06537160b3
   RNPermissions: 06b631418890451fb5564ac813a4a4053dde6f8f
