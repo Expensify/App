@@ -285,8 +285,10 @@ describe('navigateAfterExpenseCreate', () => {
     });
 
     it('should use invoice data type when isInvoice is true', () => {
+        // Given a narrow layout, where an invoice created from global create goes to Search
         mockGetIsNarrowLayout.mockReturnValue(true);
 
+        // When the invoice is created
         navigateAfterExpenseCreate({
             activeReportID: 'report-123',
             transactionID: 'txn-1',
@@ -296,7 +298,8 @@ describe('navigateAfterExpenseCreate', () => {
             shouldFlagNewTransactionForChatPreview: false,
         });
 
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: 'type:invoice'}), {forceReplace: true});
+        // Then it opens the invoice search with its search key, so the flat nav highlights the Invoices row
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: 'type:invoice', searchKey: CONST.SEARCH.SEARCH_KEYS.INVOICES}), {forceReplace: true});
     });
 
     it('should use pre-insert fast path on narrow layout when fullscreen is pre-inserted', () => {

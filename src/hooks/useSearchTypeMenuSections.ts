@@ -1,4 +1,4 @@
-import {createTypeMenuSections, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
+import {createTypeMenuSections, omitFlatNavOnlyMenuItems, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,6 +44,8 @@ const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
         areWorkflowsEnabled: policy.areWorkflowsEnabled,
         areRulesEnabled: policy.areRulesEnabled,
         travelSettings: policy.travelSettings,
+        areInvoicesEnabled: policy.areInvoicesEnabled,
+        archivedDate: policy.archivedDate,
     };
 
 // The draft IDs are only used by an empty state button, which needs a focused screen. An unfocused consumer ignores draft
@@ -87,6 +89,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     // A report awaiting the current user's approval makes the "Needs approval" suggested search relevant even when they
     // are not part of the policy's approval workflow (e.g. an approver chosen manually on a single report).
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused, shouldStayIdleWhileUnfocused);
+    const [hasAnyInvoiceReport] = useOnyx(ONYXKEYS.DERIVED.HAS_INVOICE_REPORT);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -129,6 +132,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
         hasReportAwaitingApproval,
         policyCategories: allPolicyCategories,
         session: currentUserLoginAndAccountID,
+        hasAnyInvoiceReport,
     });
 
     return typeMenuSections;
@@ -141,6 +145,9 @@ const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldSt
     let sections = typeMenuSections;
     if (!isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL)) {
         sections = omitTravelApprovalMenuItems(sections);
+    }
+    if (!isBetaEnabled(CONST.BETAS.FLAT_NAV)) {
+        sections = omitFlatNavOnlyMenuItems(sections);
     }
 
     return omitInsightsPageMenuItems(sections);

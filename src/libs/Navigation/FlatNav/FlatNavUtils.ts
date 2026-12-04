@@ -55,6 +55,12 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         searchKeys: [CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY],
     },
     {
+        id: FLAT_NAV.SECTION.INVOICES,
+        translationPath: 'search.tabs.invoices',
+        iconName: 'InvoiceGeneric',
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.INVOICES],
+    },
+    {
         id: FLAT_NAV.SECTION.ACCOUNTING,
         translationPath: 'search.tabs.accounting',
         iconName: 'Book',
@@ -183,7 +189,7 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
 
 /**
  * Finds where a search key sits in the visible sections. A search that belongs to a visible section but has no row,
- * such as a deleted saved search, still highlights the section. A chat, task or invoice search is listed by no section,
+ * such as a deleted saved search, still highlights the section. A chat or task search is listed by no section,
  * so it has no active item. The web bar then highlights no section, since any of them would point to the wrong search.
  */
 function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey | undefined): ActiveFlatNavItem | undefined {

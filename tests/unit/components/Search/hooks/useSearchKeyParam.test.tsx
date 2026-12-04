@@ -31,6 +31,7 @@ type FocusedScreen = {name: string; params: {searchKey?: string}};
 
 let mockFocusedScreen: FocusedScreen | undefined;
 let mockAccountID = 1;
+let mockIsFlatNavBetaEnabled = true;
 const mockUseOnyx = jest.fn<[unknown], [key: string]>();
 
 // Mirrors `CommonActions.setParams`, which merges into the focused route's params, so that a param the hook
@@ -63,6 +64,12 @@ jest.mock('@hooks/useOnyx', () => ({
     default: (key: string) => mockUseOnyx(key),
 }));
 
+jest.mock('@hooks/usePermissions', () => ({
+    __esModule: true,
+    // The hook checks only the flatNav beta
+    default: () => ({isBetaEnabled: () => mockIsFlatNavBetaEnabled}),
+}));
+
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
     default: () => ({accountID: mockAccountID}),
@@ -92,8 +99,9 @@ function mockSearchFilter(query: string) {
  * Renders the hook for `query` on a focused search screen carrying `searchKey`. `rerender` takes the next query,
  * the way a `setParams({q})` reaches the hook through its caller, and leaves the route param as it is.
  */
-function renderSearchKeyParam(query: string, {searchKey}: {searchKey?: string} = {}) {
+function renderSearchKeyParam(query: string, {searchKey, isFlatNavBetaEnabled = true}: {searchKey?: string; isFlatNavBetaEnabled?: boolean} = {}) {
     mockSearchScreenFocused({searchKey});
+    mockIsFlatNavBetaEnabled = isFlatNavBetaEnabled;
     return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), getSuggestedSearches()), {initialProps: query});
 }
 
@@ -196,9 +204,41 @@ describe('useSearchKeyParam', () => {
         });
 
         it('is undefined when the type has no generic key and nothing matches', () => {
-            const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.INVOICE}`);
+            const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.CHAT}`);
 
             expect(result.current.currentSearchKey).toBeUndefined();
+        });
+
+        it('falls back to the Invoices key for an invoice search with the flatNav beta', () => {
+            // Given a user with the flatNav beta, who has the Invoices search
+            // When an invoice search that matches no other search is opened
+            const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.INVOICE} merchant:Amazon`);
+
+            // Then it is the Invoices search, so the flat nav highlights the Invoices row
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+        });
+
+        it.each([
+            ['the default Invoices query', `type:${CONST.SEARCH.DATA_TYPES.INVOICE}`],
+            ['an invoice query with other filters', `type:${CONST.SEARCH.DATA_TYPES.INVOICE} merchant:Amazon`],
+        ])('stays keyless for %s without the flatNav beta', (_description, query) => {
+            // Given a user without the flatNav beta, who does not have the Invoices search
+            // When an invoice search is opened
+            const {result} = renderSearchKeyParam(query, {isFlatNavBetaEnabled: false});
+
+            // Then it has no search key, as before the Invoices search existed, so its last query and column widths are not
+            // stored under a search the user does not have
+            expect(result.current.currentSearchKey).toBeUndefined();
+        });
+
+        it('ignores an Invoices route param without the flatNav beta', () => {
+            // Given a user without the flatNav beta, sent to an invoice search with the Invoices key, as after creating an invoice
+            // When the search is opened
+            const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.INVOICE}`, {searchKey: CONST.SEARCH.SEARCH_KEYS.INVOICES, isFlatNavBetaEnabled: false});
+
+            // Then the key is dropped from the search and the route, since the user does not have that search
+            expect(result.current.currentSearchKey).toBeUndefined();
+            expect(getRouteSearchKey()).toBeUndefined();
         });
     });
 
@@ -439,7 +479,7 @@ describe('useSearchKeyParam', () => {
         });
 
         it('clears the param when the query resolves to no key at all', () => {
-            renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.INVOICE}`, {searchKey: CONST.SEARCH.SEARCH_KEYS.RECONCILIATION});
+            renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.CHAT}`, {searchKey: CONST.SEARCH.SEARCH_KEYS.RECONCILIATION});
 
             expect(mockSetParams).toHaveBeenCalledWith({searchKey: undefined});
         });
@@ -506,7 +546,7 @@ describe('useSearchKeyParam', () => {
         });
 
         it('does not re-dispatch for a query that keeps resolving to no key', () => {
-            const query = `type:${CONST.SEARCH.DATA_TYPES.INVOICE}`;
+            const query = `type:${CONST.SEARCH.DATA_TYPES.CHAT}`;
             const {rerender} = renderSearchKeyParam(query);
             expect(mockSetParams).toHaveBeenCalledTimes(1);
             expect(mockSetParams).toHaveBeenCalledWith({searchKey: undefined});
@@ -520,7 +560,7 @@ describe('useSearchKeyParam', () => {
         it('re-writes the key when the query changes while the route still carries no key', () => {
             // A query that resolves to no key leaves the route keyless, which is the one state the effect settles
             // in without the param ever becoming valid. A later query change still has to be written back.
-            const {rerender} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.INVOICE}`);
+            const {rerender} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.CHAT}`);
             expect(mockSetParams).toHaveBeenLastCalledWith({searchKey: undefined});
 
             rerender(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE} merchant:Amazon`);
@@ -549,7 +589,7 @@ describe('useSearchKeyParam', () => {
         it('is undefined when the query type has no generic key and nothing matches', () => {
             const {result} = renderSearchKeyParam(RECONCILIATION_QUERY);
 
-            expect(result.current.getSearchKeyForQuery(buildSearchQueryJSON(`type:${CONST.SEARCH.DATA_TYPES.INVOICE}`))).toBeUndefined();
+            expect(result.current.getSearchKeyForQuery(buildSearchQueryJSON(`type:${CONST.SEARCH.DATA_TYPES.CHAT}`))).toBeUndefined();
         });
 
         it('resolves a query that two saved searches share to the first of them', () => {

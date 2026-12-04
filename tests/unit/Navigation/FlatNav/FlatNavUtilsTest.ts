@@ -86,8 +86,15 @@ describe('FlatNavUtils', () => {
             // When we read their ids
             const ids = FLAT_NAV_SECTION_DEFINITIONS.map((definition) => definition.id);
 
-            // Then the order is the one the bars render: Saved comes after Accounting and Travel
-            expect(ids).toEqual([FLAT_NAV.SECTION.EXPENSES, FLAT_NAV.SECTION.REPORTS, FLAT_NAV.SECTION.ACCOUNTING, FLAT_NAV.SECTION.TRAVEL, FLAT_NAV.SECTION.SAVED]);
+            // Then the order is the one the bars render: Invoices follows Reports, and Saved comes after Accounting and Travel
+            expect(ids).toEqual([
+                FLAT_NAV.SECTION.EXPENSES,
+                FLAT_NAV.SECTION.REPORTS,
+                FLAT_NAV.SECTION.INVOICES,
+                FLAT_NAV.SECTION.ACCOUNTING,
+                FLAT_NAV.SECTION.TRAVEL,
+                FLAT_NAV.SECTION.SAVED,
+            ]);
         });
 
         it('should not list a search key under two sections', () => {
@@ -143,6 +150,7 @@ describe('FlatNavUtils', () => {
             [SEARCH_KEYS.SUBMIT, FLAT_NAV.SECTION.REPORTS],
             [SEARCH_KEYS.APPROVE, FLAT_NAV.SECTION.REPORTS],
             [SEARCH_KEYS.PAY, FLAT_NAV.SECTION.REPORTS],
+            [SEARCH_KEYS.INVOICES, FLAT_NAV.SECTION.INVOICES],
             [SEARCH_KEYS.EXPORT, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.UNAPPROVED_CASH, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.UNAPPROVED_CARD, FLAT_NAV.SECTION.ACCOUNTING],
@@ -295,6 +303,20 @@ describe('FlatNavUtils', () => {
             // Then Travel follows the menu
             expect(getSection(sectionsWithTrips, FLAT_NAV.SECTION.TRAVEL)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.TRIPS]);
             expect(getSection(sectionsWithoutTrips, FLAT_NAV.SECTION.TRAVEL)).toBeUndefined();
+        });
+
+        it('should show Invoices only when the Spend menu lists invoices', () => {
+            // Given the Spend menu with and without invoices, which it lists only for a user who can send or has received invoices
+            const withInvoices = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.INVOICES]);
+            const withoutInvoices = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]);
+
+            // When we build the sections for both
+            const sectionsWithInvoices = buildFlatNavSections({typeMenuSections: withInvoices, savedSearchItems: []});
+            const sectionsWithoutInvoices = buildFlatNavSections({typeMenuSections: withoutInvoices, savedSearchItems: []});
+
+            // Then Invoices follows the menu, so a user who neither sends nor receives invoices gets no empty section
+            expect(getSection(sectionsWithInvoices, FLAT_NAV.SECTION.INVOICES)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.INVOICES]);
+            expect(getSection(sectionsWithoutInvoices, FLAT_NAV.SECTION.INVOICES)).toBeUndefined();
         });
 
         it('should show the Saved section when the Spend menu has it and there are saved searches', () => {
@@ -588,7 +610,7 @@ describe('FlatNavUtils', () => {
         });
 
         it('should return undefined for a search without a section', () => {
-            // Given an Insights key, and no key at all, as when an invoice search is open
+            // Given an Insights key, and no key at all, as when a chat or task search is open
             // When we resolve the active item
             // Then nothing is active
             expect(getActiveFlatNavItem(sections, SEARCH_KEYS.TOP_SPENDERS)).toBeUndefined();

@@ -2,6 +2,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
@@ -10,8 +11,9 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, doesQueryMatchSearchContext, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
-import {getLastSearchQuery} from '@libs/SearchUIUtils';
+import {getLastSearchQuery, isFlatNavOnlySearchKey} from '@libs/SearchUIUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
@@ -56,7 +58,11 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
-    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches);
+    const {isBetaEnabled} = usePermissions();
+
+    // Some searches, like Invoices, exist only for the flatNav beta. Without it such a search stays keyless, as it was
+    // before, so its last query and column widths are not stored under a search the user doesn't have.
+    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => !isFlatNavOnlySearchKey(searchKey) || isBetaEnabled(CONST.BETAS.FLAT_NAV));
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 
     const getSearchKeyForQuery = (queryJSON: SearchQueryJSON | undefined) => {
@@ -83,7 +89,8 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
             return savedSearchIDToSearchKey(savedSearchID);
         }
 
-        return getSearchKeyForDataType(queryJSON?.type);
+        const dataTypeSearchKey = getSearchKeyForDataType(queryJSON?.type);
+        return dataTypeSearchKey && suggestedSearchKeys.includes(dataTypeSearchKey) ? dataTypeSearchKey : undefined;
     };
 
     const getDefaultSearchQueryJSON = (searchKey: SearchKey | undefined) => {
