@@ -4648,6 +4648,27 @@ describe('ReportUtils', () => {
             const result = getReimbursementDeQueuedOrCanceledActionMessage(translateWithAdminMarker, formatPhoneNumber, reportAction, 780020, convertToDisplayString);
             expect(result).toBe('AdminCanceledMarker');
         });
+
+        it('does not blame the submitter when the payment provider refused the payment', () => {
+            // Given a payment the backend canceled because Wise refused it, as seen on staging for an IDR LinkAja recipient
+            const reportAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                reportActionID: '780041',
+                created: '2024-01-01 00:00:00',
+                originalMessage: {
+                    amount: 80000,
+                    currency: CONST.CURRENCY.USD,
+                    cancellationReason: CONST.REPORT.CANCEL_PAYMENT_REASONS.PAYMENT_FAILED,
+                },
+            });
+
+            // When the message for the canceled payment is built
+            const result = getReimbursementDeQueuedOrCanceledActionMessage(translateLocal, formatPhoneNumber, reportAction, 780020, convertToDisplayString);
+
+            // Then it says the payment was canceled, because the Expensify Wallet text would blame the submitter for something they did not do
+            expect(result).toBe(translateLocal('iou.adminCanceledRequest'));
+            expect(result).not.toContain('Expensify Wallet');
+        });
     });
 
     describe('requiresAttentionFromCurrentUser', () => {
