@@ -17,7 +17,6 @@ import colors from '@styles/theme/colors';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -45,8 +44,8 @@ export default function PriorityModeController() {
     const {orderedReportIDs} = useSidebarOrderedReportsState();
     const lhnReportCount = orderedReportIDs.length;
     const [isLoadingReportData] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
-    const [isInFocusMode, isInFocusModeMetadata] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE, {selector: isInFocusModeSelector});
-    const [hasTriedFocusMode, hasTriedFocusModeMetadata] = useOnyx(ONYXKEYS.NVP_TRY_FOCUS_MODE);
+    const [isInFocusMode] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE, {selector: isInFocusModeSelector});
+    const [hasTriedFocusMode] = useOnyx(ONYXKEYS.NVP_TRY_FOCUS_MODE);
     const currentRouteName = useCurrentRouteName();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -86,12 +85,7 @@ export default function PriorityModeController() {
     // Listen for state changes and trigger the #focus mode when appropriate
     useEffect(() => {
         // Wait for Onyx state to fully load
-        if (
-            isLoadingReportData !== false ||
-            isLoadingOnyxValue(isInFocusModeMetadata, hasTriedFocusModeMetadata) ||
-            typeof isInFocusMode !== 'boolean' ||
-            typeof hasTriedFocusMode !== 'boolean'
-        ) {
+        if (isLoadingReportData !== false || typeof isInFocusMode !== 'boolean' || typeof hasTriedFocusMode !== 'boolean') {
             return;
         }
 
@@ -115,7 +109,7 @@ export default function PriorityModeController() {
         updateChatPriorityMode(CONST.PRIORITY_MODE.GSD, true);
         requestAnimationFrame(handleShowModal);
         hasSwitched.current = true;
-    }, [currentRouteName, handleShowModal, hasTriedFocusMode, hasTriedFocusModeMetadata, isInFocusMode, isInFocusModeMetadata, isLoadingReportData, lhnReportCount]);
+    }, [currentRouteName, handleShowModal, hasTriedFocusMode, isInFocusMode, isLoadingReportData, lhnReportCount]);
 
     useEffect(() => {
         if (!isModalShown.current || currentRouteName !== SCREENS.SETTINGS.PREFERENCES.PRIORITY_MODE) {

@@ -164,6 +164,71 @@ describe('DateUtils', () => {
         expect(localDate.getTime()).not.toBeNaN();
     });
 
+    it.each(['constructor', '__proto__', 'toString'])('should fallback to current date for the timezone %p instead of throwing', (objectKeyTimezone) => {
+        // Given another user's timezone that matches a property every object has, which date-fns-tz finds in its caches
+        // and calls as a formatter
+        // When their current local time is read
+        const localDate = DateUtils.getLocalDateFromDatetime(LOCALE, objectKeyTimezone, undefined);
+
+        // Then a valid date is returned instead of a TypeError crashing the profile and the chat composer
+        expect(localDate.getTime()).not.toBeNaN();
+    });
+
+    it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])(
+        'getCurrentDateInTimezone should fall back to the current date for the timezone %p instead of throwing',
+        (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know
+            // When an admin opens a card page that reads the assignee's current date
+            const before = Date.now();
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const currentDate = DateUtils.getCurrentDateInTimezone(unknownTimezone as SelectedTimezone);
+
+            // Then the device's current date is returned instead of a TypeError crashing the page
+            expect(currentDate.getTime()).toBeGreaterThanOrEqual(before);
+            expect(currentDate.getTime()).toBeLessThanOrEqual(Date.now());
+        },
+    );
+
+    it('getCurrentDateInTimezone should return the device date when no timezone is given', () => {
+        // Given a card assignee with no timezone
+        const before = Date.now();
+
+        // When their current date is read
+        const currentDate = DateUtils.getCurrentDateInTimezone(undefined);
+
+        // Then the device's current date is used
+        expect(currentDate.getTime()).toBeGreaterThanOrEqual(before);
+        expect(currentDate.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
+    it('getCurrentDateInTimezone should return the wall clock of a supported timezone', () => {
+        // Given a fixed instant on a device in UTC, which is already the next day in Tokyo
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date('2024-01-15T20:00:00Z'));
+
+        try {
+            // When the current date is read for an assignee in Tokyo
+            const currentDate = DateUtils.getCurrentDateInTimezone('Asia/Tokyo');
+
+            // Then it is Tokyo's date and time, so the card's minimum date is the assignee's today
+            expect(format(currentDate, 'yyyy-MM-dd HH:mm')).toBe('2024-01-16 05:00');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('datetimeToCalendarTime should fall back to UTC for the timezone %p', (unknownTimezone) => {
+        // Given the current user's timezone is one the platform doesn't know
+        const today = setMinutes(setHours(new Date(), 14), 32).toString();
+
+        // When a message's time is shown
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        const calendarTime = DateUtils.datetimeToCalendarTime(LOCALE, today, unknownTimezone as SelectedTimezone);
+
+        // Then it is shown in UTC instead of throwing from the today/tomorrow/yesterday checks
+        expect(calendarTime).toBe('Today at 2:32 PM');
+    });
+
     it('should return the date in calendar time when calling datetimeToCalendarTime', () => {
         const today = setMinutes(setHours(new Date(), 14), 32).toString();
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -687,6 +752,37 @@ describe('DateUtils', () => {
             expect(DateUtils.getStatusUntilDate(translateLocal, undefined, '', inputTimeZoneNY, currentTimeZone)).toBe('');
         });
 
+        it.each(['tomorrow', '+1 day', 'not a date', '2025-13-45 99:99:99'])('returns empty string for the clear-after value %p', (clearAfter) => {
+            // Given a clear-after value the server accepts because PHP can parse it, but which is not a date here
+            // When another user's status with that value is shown
+            // Then nothing is shown instead of `format` throwing a RangeError that crashes the chat list
+            expect(DateUtils.getStatusUntilDate(translateLocal, undefined, clearAfter, inputTimeZoneNY, currentTimeZone)).toBe('');
+        });
+
+        it.each(['Not/AZone', '', 'constructor'])('returns empty string for the timezone %p', (unknownTimezone) => {
+            // Given a valid clear-after date and a timezone this platform doesn't know under any name, which another
+            // user's personal details can hold
+            const clearAfter = '2025-10-19 15:34:00';
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- other users' personal details can hold a timezone that isn't in the app's list
+            const statusTimezone = unknownTimezone as SelectedTimezone;
+
+            // When the status is shown with that timezone as the status owner's or the viewer's timezone
+            // Then no expiry is shown, since there is no reliable time to show, instead of the error crashing the chat list
+            expect(DateUtils.getStatusUntilDate(translateLocal, undefined, clearAfter, statusTimezone, currentTimeZone)).toBe('');
+            expect(DateUtils.getStatusUntilDate(translateLocal, undefined, clearAfter, inputTimeZoneNY, statusTimezone)).toBe('');
+        });
+
+        it('reads the UTC offset timezone "Z" as UTC', () => {
+            // Given a timezone that isn't in the app's list but that date-fns-tz reads as a UTC offset
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- other users' personal details can hold a timezone that isn't in the app's list
+            const utcOffsetTimezone = 'Z' as SelectedTimezone;
+
+            // When the status is shown with it as the status owner's or the viewer's timezone
+            // Then the expiry is converted from or to UTC, such as 15:34 UTC being 8:34 AM in Los Angeles in October
+            expect(DateUtils.getStatusUntilDate(translateLocal, undefined, '2025-10-19 15:34:00', utcOffsetTimezone, currentTimeZone)).toBe('Until 8:34 AM');
+            expect(DateUtils.getStatusUntilDate(translateLocal, undefined, '2025-10-19 15:34:00', inputTimeZoneNY, utcOffsetTimezone)).toBe('Until 7:34 PM');
+        });
+
         it('returns "Until h:mm a" when input and current timezone are same', () => {
             const nowInTZ = toZonedTime(new Date(), currentTimeZone);
             const targetTime = set(nowInTZ, {hours: 15, minutes: 34, seconds: 0, milliseconds: 0});
@@ -1036,6 +1132,16 @@ describe('DateUtils', () => {
             const result = DateUtils.normalizeDateToStartOfDay('2024-01-15', americaNewYork);
             expect(result).toBe('2024-01-15 05:00:00');
         });
+
+        it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('should fall back to UTC for the timezone %p instead of throwing', (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know
+            // When an admin saves the card's validity dates
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const result = DateUtils.normalizeDateToStartOfDay('2024-01-15', unknownTimezone as SelectedTimezone);
+
+            // Then the date is read as UTC, as when the assignee has no timezone, instead of throwing
+            expect(result).toBe('2024-01-15 00:00:00');
+        });
     });
 
     describe('normalizeDateToEndOfDay', () => {
@@ -1068,6 +1174,16 @@ describe('DateUtils', () => {
             const americaNewYork = 'America/New_York' as SelectedTimezone;
             const result = DateUtils.normalizeDateToEndOfDay('2024-01-15', americaNewYork);
             expect(result).toBe('2024-01-16 04:59:59');
+        });
+
+        it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('should fall back to UTC for the timezone %p instead of throwing', (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know
+            // When an admin saves the card's validity dates
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const result = DateUtils.normalizeDateToEndOfDay('2024-01-15', unknownTimezone as SelectedTimezone);
+
+            // Then the date is read as UTC, as when the assignee has no timezone, instead of throwing
+            expect(result).toBe('2024-01-15 23:59:59');
         });
     });
 
@@ -1647,6 +1763,21 @@ describe('DateUtils', () => {
             // Berlin in German and `JST` for Tokyo in Japanese
             expect(DateUtils.getZoneAbbreviation(SUMMER_INSTANT, BERLIN, de)).toBe('MESZ');
             expect(DateUtils.getZoneAbbreviation(SUMMER_INSTANT, TOKYO, ja)).toBe('JST');
+        });
+
+        it.each(['Not/AZone', 'Z', '', 'constructor'])('returns empty string for the timezone %p', (unknownTimezone) => {
+            // Given a timezone `Intl` doesn't know, which another user's personal details can hold
+            // When its abbreviation is shown on that user's profile
+            // Then nothing is shown, rather than the viewer's own abbreviation or a RangeError crashing the page
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- other users' personal details can hold a timezone that isn't in the app's list
+            expect(DateUtils.getZoneAbbreviation(SUMMER_INSTANT, unknownTimezone as SelectedTimezone, enUS)).toBe('');
+        });
+
+        it('returns empty string for a datetime that is not a date', () => {
+            // Given a datetime that cannot be parsed
+            // When its zone is named
+            // Then nothing is shown instead of a RangeError
+            expect(DateUtils.getZoneAbbreviation('tomorrow', NEW_YORK, enUS)).toBe('');
         });
     });
 

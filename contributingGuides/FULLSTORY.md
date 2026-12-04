@@ -13,6 +13,8 @@ Masked:
 - Business and identity data: tax IDs, registration numbers, beneficial owners and signers, ID documents
 - 2FA, magic and validate codes, and card PINs
 - Passwords, API keys and other credentials, such as the accounting integration secrets
+- Searches that take sensitive data, such as the company card searches, which accept full card numbers. Pass `forwardedFSClass` to `Table.FilterBar` or in a `SelectionList`'s `textInputOptions`
+- Screen reader announcements on web, which can repeat what the user typed. Their hidden live region is always masked
 
 Unmasked: everything else, including expenses, reports, Search (apart from the chat items of masked chats) and workspace settings. Displays that only show the last 4 digits of a card or account stay unmasked.
 
@@ -61,20 +63,26 @@ import FSClassView from '@components/FSClassView';
 </FSClassView>;
 ```
 
-`FSClassView` is a `View` that sets the class and hands it to the text inputs inside through `FSClassContext`, so they follow it instead of unmasking themselves by default. Use it instead of `<View fsClass>` around anything that contains an input. `FormProvider`, `ScreenWrapper`, `Modal` and `PopoverWithoutOverlay` provide the same context when you pass them `forwardedFSClass`, so masking a whole form is one prop:
+`FSClassView` is a `View` that sets the class and hands it to the text inputs inside through `FSClassContext`, so they follow it instead of unmasking themselves by default. Use it instead of `<View fsClass>` around anything that contains an input. `FormProvider`, `ScreenWrapper`, `Modal` and `PopoverWithoutOverlay` provide the same context when you pass them `forwardedFSClass`. Masking a whole form that way also masks its headings, descriptions and submit button, which makes the replay hard to follow, so wrap only the fields instead:
 
 ```tsx
-<FormProvider
-    formID={ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM}
-    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-    // ...
->
+<FormProvider formID={ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM} /* ... */>
+    <Text>{translate('privatePersonalDetails.basicDetails')}</Text>
+    <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+        <InputWrapper
+            InputComponent={TextInput}
+            inputID={INPUT_IDS.LEGAL_FIRST_NAME}
+        />
+    </FSClassView>
+</FormProvider>
 ```
+
+Mask the whole form only when its other text can hold sensitive data too.
 
 Limits:
 
 - An input that is passed its own `forwardedFSClass` keeps it, whatever the container says.
-- A `ScreenWrapper`, `Modal` or `PopoverWithoutOverlay` inside a masked container starts a new context that defaults to `UNMASK`, so a picker modal opened from a masked form isn't masked unless it's given the class too.
+- A `ScreenWrapper`, `Modal` or `PopoverWithoutOverlay` inside a masked container starts a new context that defaults to `UNMASK`, so a picker modal opened from a masked form isn't masked unless it's given the class too. Pass it the way `CalendarPicker` does: read the class from `FSClassContext` and hand it to the picker's `Modal` and `ScreenWrapper` as `forwardedFSClass`.
 
 ### How a text input picks its class
 
@@ -82,7 +90,7 @@ Limits:
 
 1. The `forwardedFSClass` passed to the input
 2. `MASK` when the input is declared with `secureTextEntry` (passwords, API keys), even after the eye toggle shows the value. `BaseTextInput` sets this from the declared prop (`getSecretInputFSClass`)
-3. `MASK` when its autofill hints mark it as sensitive (`isSensitiveInput`: card, birthdate, address, postal code, phone and one-time-code values of `autoComplete` or `textContentType`)
+3. `MASK` when its autofill hints mark it as sensitive (`isSensitiveInput`: card, birthdate, address, postal code, phone and one-time-code values of `autoComplete` or `textContentType`). Names aren't in that list, because `given-name` / `family-name` also appear in forms that aren't sensitive, so mask legal name fields explicitly
 4. The class of the closest `FSClassView` (or `FormProvider`, `ScreenWrapper`, `Modal`, `PopoverWithoutOverlay`)
 5. `UNMASK`
 
