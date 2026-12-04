@@ -45,7 +45,10 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
+
 import {getAllReports, getAllTransactions, getAllTransactionViolations} from '.';
+import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
 type RejectMoneyRequestData = {
     optimisticData: Array<
@@ -1057,6 +1060,7 @@ function rejectExpenseReport(
     isTrackIntentUser: boolean | undefined,
     delegateAccountID: number | undefined,
     rules: OnyxCollection<OnyxTypes.Rule>,
+    additionalOnyxData?: AdditionalPayOnyxData,
 ) {
     const {reportID} = report;
     const isRejectToSubmitter = targetAccountID === report.ownerAccountID;
@@ -1225,7 +1229,7 @@ function rejectExpenseReport(
         rejectedCommentReportActionID: optimisticCommentAction.reportActionID,
     };
 
-    API.write(WRITE_COMMANDS.REJECT_EXPENSE_REPORT, parameters, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.REJECT_EXPENSE_REPORT, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
 }
 
 export {dismissRejectUseExplanation, prepareRejectMoneyRequestData, rejectMoneyRequest, markRejectViolationAsResolved, rejectExpenseReport};
