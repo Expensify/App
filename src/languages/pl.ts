@@ -820,6 +820,16 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationPromptThisDevice: 'Na pewno? Będziesz potrzebować kodu zabezpieczającego przy następnym potwierdzeniu na tym urządzeniu.',
             confirmationPromptMultiple: 'Na pewno? Będziesz potrzebować kodu zabezpieczającego przy następnej weryfikacji na tych urządzeniach.',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: 'Czy rozpoznajesz tę transakcję?',
+            weDeclinedSuspiciousTransaction: 'Odrzuciliśmy podejrzaną transakcję na Twojej Karcie Expensify. Sprawdź szczegóły i daj nam znać, czy ją rozpoznajesz.',
+            unrecognizedButton: 'Nie, to nie ja',
+            recognizedButton: 'Tak, rozpoznaję',
+            tryAgain: 'Spróbuj ponownie',
+            giveItAnotherTry: 'Spróbuj jeszcze raz',
+            thankYouForConfirming: 'Dziękujemy za potwierdzenie, że to Twoja transakcja. Spróbuj ponownie u sprzedawcy.',
+            ifYouCloseWeWillFreezeCard: 'Jeśli zamkniesz ten ekran, będziemy musieli zamrozić Twoją kartę. Aby ponownie jej użyć, trzeba będzie ją odmrozić.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Nieobsługiwane urządzenie',
             pleaseDownloadMobileApp: `Ta akcja nie jest obsługiwana na Twoim urządzeniu. Pobierz aplikację Expensify z <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> lub <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Sklepu Google Play</a> i spróbuj ponownie.`,
@@ -1755,6 +1765,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Kwota łączna jest o ${amount} wyższa niż pierwotny wydatek.`,
         totalAmountLessThanOriginal: (amount: string) => `Kwota całkowita jest o ${amount} mniejsza niż pierwotny wydatek.`,
         splitExpenseZeroAmount: 'Wprowadź prawidłową kwotę przed kontynuowaniem.',
+        splitExpenseZeroDistance: 'Wprowadź prawidłową odległość przed kontynuowaniem.',
         splitExpenseOneMoreSplit: 'Nie dodano podziałów. Dodaj co najmniej jeden, aby zapisać.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Edytuj ${amount} dla ${merchant}`,
         removeSplit: 'Usuń podział',
@@ -2148,9 +2159,15 @@ const translations: TranslationDeepObject<typeof en> = {
                 many: `${count} raportów`,
                 other: `${count} raportu`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) => `Najwięcej, ile możesz zapłacić przez Wise, to ${limit}. Zapłać w inny sposób i oznacz raport jako opłacony.`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) => `Minimalna kwota płatności przez Wise to ${limit}. Zapłać w inny sposób i oznacz raport jako opłacony.`,
+            amountTooSmallForWise: 'Ta kwota jest za mała, żeby zapłacić przez Wise. Zapłać w inny sposób i oznacz raport jako opłacony.',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `Nie udało się skonfigurować tej płatności. Nasz partner płatniczy nie może w tej chwili wysłać pieniędzy na konto bankowe w ${currency}; otrzymaliśmy już powiadomienie. Aby zapłacić teraz, użyj innej metody płatności i oznacz raport jako opłacony.`,
             downloadReceipt: 'Pobierz paragon',
             paymentServicesProvidedByWise: 'Usługi płatnicze świadczone przez Wise',
             companyPaid: 'Opłacone przez firmę',
+            vet: 'VET (efektywny kurs)',
         },
         confirmPayAmount: 'Zapłać to, co nie jest wstrzymane, lub zapłać cały raport.',
         confirmPayAllHoldAmount: () => ({
@@ -2962,6 +2979,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Zablokuj konto',
         lockMyAccount: 'Zablokuj moje konto',
         unlockAccount: 'Odblokuj konto',
+        pendingUnlockRequest: 'Oczekujące żądanie odblokowania',
         findYourSituation: 'Większość problemów nie wymaga blokowania konta! Znajdź swoją sytuację poniżej:',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">Zgubiona karta lub nieznane obciążenia</a>: Anuluj swoją kartę i skontaktuj się z Concierge, żeby zakwestionować nieznane transakcje.',

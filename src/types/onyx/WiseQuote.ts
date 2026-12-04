@@ -1,3 +1,7 @@
+import type CONST from '@src/CONST';
+
+import type {ValueOf} from 'type-fest';
+
 /** Wise's price for paying a report through a global provider, held for 30 minutes. Amounts are in cents */
 type WiseQuote = {
     /** Wise's quote UUID, sent back with Pay */
@@ -49,5 +53,20 @@ type WiseQuoteRequest = {
     hasResponse?: boolean;
 };
 
+/** Why Wise refused to price the payment, sent by the server in place of a quote */
+type WiseQuoteError = {
+    /** Which of Wise's checks the payment failed */
+    code: ValueOf<typeof CONST.WISE.QUOTE_ERROR_CODE>;
+
+    /** Wise's maximum or minimum, in cents of `limitCurrency`. Missing when Wise gives no minimum */
+    limit?: number;
+
+    /** Sent exactly when `limit` is */
+    limitCurrency?: string;
+
+    /** Currency of the employee's bank account */
+    paymentCurrency: string;
+};
+
 export default WiseQuote;
-export type {WiseQuoteRequest};
+export type {WiseQuoteError, WiseQuoteRequest};

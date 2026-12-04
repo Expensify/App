@@ -18,6 +18,7 @@ import Growl from '@libs/Growl';
 import HttpUtils from '@libs/HttpUtils';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import * as NetworkStore from '@libs/Network/NetworkStore';
+import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import * as NetworkState from '@libs/NetworkState';
 import {setHasRadio} from '@libs/NetworkState';
 import PushNotification from '@libs/Notification/PushNotification';
@@ -157,6 +158,34 @@ describe('Session', () => {
 
             // Then attachment query parameters do not bypass the existing sign-in requirement
             expect(canAccess).toBe(false);
+        });
+    });
+
+    describe('MergeIntoAccountAndLogin', () => {
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('switches to the work account token before waiting for queued requests', async () => {
+            // Given queued requests that have not finished when the merge succeeds
+            const queueIdle = Promise.withResolvers<void>();
+            jest.spyOn(SequentialQueue, 'waitForIdle').mockReturnValue(queueIdle.promise);
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                authToken: 'workAuthToken',
+                encryptedAuthToken: 'workEncryptedAuthToken',
+            });
+            jest.spyOn(API, 'waitForWrites').mockResolvedValue(undefined);
+            NetworkStore.setAuthToken('personalAuthToken');
+
+            // When the user merges in their work account
+            const result = SessionUtil.MergeIntoAccountAndLogin('work@example.com', '123456', 1);
+            await waitForBatchedUpdates();
+
+            // Then the queued requests go out with the work account token
+            expect(NetworkStore.getAuthToken()).toBe('workAuthToken');
+            queueIdle.resolve();
+            await expect(result).resolves.toMatchObject({didMerge: true});
         });
     });
 
