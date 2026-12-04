@@ -9,6 +9,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {getCustomAgentParticipantAccountID, getReportParticipantAccountIDs} from '@selectors/AgentZeroChat';
+import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import type {GetChatFSClass, ShouldInitialize} from './types';
@@ -79,9 +80,14 @@ const getChatFSClass: GetChatFSClass = (report) => {
     return CONST.FULLSTORY.CLASS.UNMASK;
 };
 
-// TEMPORARY, revert before merge: records FullStory sessions for every user and environment, so the
-// @fullstory/react-native 1.11.0 bump can be checked in a session replay.
-const shouldInitializeFullstory: ShouldInitialize = () => true;
+const shouldInitializeFullstory: ShouldInitialize = (userMetadata, envName) => {
+    const isTestEmail = userMetadata.email !== undefined && userMetadata.email.startsWith('fullstory') && userMetadata.email.endsWith(CONST.EMAIL.QA_DOMAIN);
+    if ((CONST.ENVIRONMENT.PRODUCTION !== envName && !isTestEmail) || Str.extractEmailDomain(userMetadata.email ?? '') === CONST.EXPENSIFY_PARTNER_NAME) {
+        return false;
+    }
+
+    return true;
+};
 
 function normalizeFullstoryPropertiesForNative(
     properties: Record<string, FullstoryPropertyValue>,
