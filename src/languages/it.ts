@@ -10336,6 +10336,35 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             },
             travelBillingPayableAccount: {label: 'Conto passivo per fatturazione di viaggio consolidata'},
             missingSettlementAccount: (accountName: string) => `Le regolazioni non verranno sincronizzate finché non scegli ${accountName}.`,
+            exportToMultipleAccounts: "Configura l'esportazione su più conti",
+            cardProgramAccount: {
+                label: 'Conto del programma carte',
+                description: 'Sostituisci il conto della workspace per questi programmi carta.',
+                descriptionLevel2: 'Sostituisci il conto dell’area di lavoro per questo programma di carte.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Tutti i programmi usano il conto predefinito';
+                    }
+                    return {
+                        one: `${count} programma con conto personalizzato`,
+                        other: `${count} programmi con conti personalizzati`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Conto per carta',
+                description: 'Sostituisci il conto del programma per le singole carte.',
+                descriptionLevel2: 'Sostituisci il conto del programma per queste carte.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Tutte le carte usano conti del programma';
+                    }
+                    return {
+                        one: `${count} carta con conto personalizzato`,
+                        other: `${count} carte con conti personalizzati`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Configurazione Odoo',

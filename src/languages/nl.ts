@@ -10311,6 +10311,35 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             travelBillingSettlementAccount: {label: 'Verzamelafrekeningrekening voor zakelijke reizen', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in Digits.'},
             travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
             missingSettlementAccount: (accountName: string) => `Afrekeningen worden niet gesynchroniseerd totdat je de ${accountName} kiest.`,
+            exportToMultipleAccounts: 'Instellen van exporteren naar meerdere rekeningen',
+            cardProgramAccount: {
+                label: 'Kaartprogramma-account',
+                description: "Overschrijf de werkruimte-account voor deze kaartprogramma's.",
+                descriptionLevel2: 'Overschrijf de werkruimte-account voor dit kaartprogramma.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle programma’s gebruiken de standaardrekening';
+                    }
+                    return {
+                        one: `${count} programma met aangepaste rekening`,
+                        other: `${count} programma’s met aangepaste rekeningen`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Account per kaart',
+                description: 'Overschrijf de programma-account voor individuele kaarten.',
+                descriptionLevel2: 'Negeer de programma-rekening voor deze kaarten.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle kaarten gebruiken programma-accounts';
+                    }
+                    return {
+                        one: `${count} kaart met aangepaste rekening`,
+                        other: `${count} kaarten met aangepaste rekeningen`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo-configuratie',

@@ -10182,6 +10182,35 @@ ${reportName}`,
             travelBillingSettlementAccount: {label: '集中管理された出張請求の決済口座', description: '清算口座を選択すると、Digits で支払いを作成します。'},
             travelBillingPayableAccount: {label: '統合旅行請求支払勘定'},
             missingSettlementAccount: (accountName: string) => `${accountName} を選択するまで決済は同期されません。`,
+            exportToMultipleAccounts: '複数アカウントへのエクスポートを設定',
+            cardProgramAccount: {
+                label: 'カードプログラム口座',
+                description: 'これらのカードプログラムのワークスペースアカウントを上書きします。',
+                descriptionLevel2: 'このカードプログラムのワークスペース口座を上書きします。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'すべてのプログラムがデフォルト口座を使用します';
+                    }
+                    return {
+                        one: `カスタムアカウント付きプログラム ${count} 件`,
+                        other: `カスタムアカウント付きプログラムが ${count} 件あります`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'カードごとの口座',
+                description: '個々のカードに対してプログラム口座を上書きします。',
+                descriptionLevel2: 'これらのカードのプログラム口座を上書きします。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'すべてのカードはプログラムアカウントを使用します';
+                    }
+                    return {
+                        one: `カスタムアカウント付きカードが ${count} 件あります`,
+                        other: `カスタムアカウントのカードが ${count} 枚`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo 設定',
