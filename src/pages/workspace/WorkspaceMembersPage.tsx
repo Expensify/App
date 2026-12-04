@@ -151,7 +151,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const [ownerDetails] = usePersonalDetail(policy?.ownerAccountID);
     useWorkspaceDocumentTitle(policy?.name, 'common.members');
     const tableRef = useRef<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>>(null);
-    const icons = useMemoizedLazyExpensifyIcons(['Building', 'Download', 'Exit', 'Eye', 'FallbackAvatar', 'Location', 'Plus', 'RemoveMembers', 'Sync', 'Table', 'UserPencil']);
+    const icons = useMemoizedLazyExpensifyIcons(['Building', 'Download', 'Exit', 'Eye', 'FallbackAvatar', 'Location', 'Plus', 'RemoveMembers', 'Suitcase', 'Sync', 'Table', 'UserPencil']);
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const styles = useThemeStyles();
@@ -263,8 +263,12 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const canManageMembers = isGroupPolicy(policy);
     const isLoading = !isOfflineAndNoMemberDataAvailable && (!arePersonalDetailsReady || isEmptyObject(policy?.employeeList));
 
+    // Members who only manage travel can select members too, so they can change travel access in bulk
     const isProvisionedForTravel = isWorkspaceProvisionedForTravel(policy?.travelSettings);
-    const canSelectMultiple = canWriteMembers && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true);
+    const isTravelMemberAccessBetaEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
+    const canWriteTravel = isProvisionedForTravel && isTravelMemberAccessBetaEnabled && canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.TRAVEL);
+    const canSelectMembers = canWriteMembers || canWriteTravel;
+    const canSelectMultiple = canSelectMembers && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true);
 
     let confirmModalPrompt;
     const hiddenText = translate('common.hidden');
@@ -474,7 +478,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const shouldShowOfficeLocationColumn = !shouldUseNarrowLayout && shouldShowOfficeLocations;
     const officeLocations = getAssignableOfficeLocations(policy, translate, localeCompare);
     const shouldShowBankAccountColumn = !shouldUseNarrowLayout && !isMediumScreenWidth && shouldShowMemberBankAccounts;
-    const shouldShowTravelColumn = !shouldUseNarrowLayout && isProvisionedForTravel && isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
+    const shouldShowTravelColumn = !shouldUseNarrowLayout && isProvisionedForTravel && isTravelMemberAccessBetaEnabled;
 
     // Unlike the custom fields, this column applies to every workspace type, so it isn't gated on Control.
     const isApprovalsEnabled = areApprovalsEnabled(policy);
@@ -508,6 +512,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         });
         const isCurrentUser = accountID === session?.accountID;
         const isReimburser = isPolicyReimburser(policy, login);
+        const canChangeTravelAccess = canChangeMemberTravelAccess(policy, policyEmployee, isTravelMemberAccessBetaEnabled);
         const canEditRole =
             canAssignMemberRole &&
             !isSelectionModeActive &&
@@ -537,11 +542,11 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             hasBankAccount: !!memberBankAccounts?.[accountID],
             bankAccountLastFour: memberBankAccounts?.[accountID]?.bankAccountLastFour,
             isInteractive: !details.isOptimisticPersonalDetail,
+            // Members who only manage travel can select the members whose travel access they can change
             isSelectionDisabled:
-                !canWriteMembers ||
                 accountID === policy?.ownerAccountID ||
                 accountID === session?.accountID ||
-                !canMemberManageMemberWithRole(policy, currentUserLogin ?? '', policyEmployee.role),
+                !((canWriteMembers && canMemberManageMemberWithRole(policy, currentUserLogin ?? '', policyEmployee.role)) || canChangeTravelAccess),
             shouldShowEmployeeUserID: shouldShowCustomField1Column,
             shouldShowEmployeePayrollID: shouldShowCustomField2Column,
             errors: getLatestErrorMessageField({errors: {...policyEmployee.errorFields?.categoryVisibility, ...policyEmployee.errors}}),
@@ -551,11 +556,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             onChangeRole: (newRole) => changeMemberRole(login, accountID, policyEmployee.role, newRole),
             canUseTravel: shouldShowTravelColumn ? canMemberUseTravel(policy, login) : undefined,
             // A member without a loaded accountID would be sent to the server under an accountID it doesn't know
-            canEditTravelAccess:
-                canChangeMemberTravelAccess(policy, policyEmployee, isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS)) &&
-                !isSelectionModeActive &&
-                !isPendingDeleteOrError &&
-                hasKnownAccountID,
+            canEditTravelAccess: canChangeTravelAccess && !isSelectionModeActive && !isPendingDeleteOrError && hasKnownAccountID,
             onChangeTravelAccess: (canUseTravel) => setPolicyTravelMemberAccess(policy, [{email: login, accountID}], canUseTravel),
             // Note which secondary login was used to invite this primary login
             invitedSecondaryLogin: details?.login ? (invitedPrimaryToSecondaryLogins[details.login] ?? '') : '',
@@ -633,13 +634,15 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         const selectedEmployeesRoles = selectedEmployees.map((email) => {
             return policy?.employeeList?.[email]?.role;
         });
-        const canManageSelectedEmployees = selectedEmployeesRoles.every((role) => canMemberManageMemberWithRole(policy, currentUserLogin ?? '', role));
+        const canManageSelectedEmployees = canWriteMembers && selectedEmployeesRoles.every((role) => canMemberManageMemberWithRole(policy, currentUserLogin ?? '', role));
+        const canChangeSelectedTravelAccess =
+            canWriteTravel && selectedEmployees.every((email) => canChangeMemberTravelAccess(policy, policy?.employeeList?.[email], isTravelMemberAccessBetaEnabled));
         const options: Array<DropdownOption<WorkspaceMemberBulkActionType>> = [];
 
         // The Authorized Payer (reimburser) must stay a valid payer, so a selection holding them may only be moved to a role that can pay.
         const reimburserEmail = getReimburserEmail(policy);
         const hasAtLeastOnePayer = !!reimburserEmail && selectedEmployees.includes(reimburserEmail);
-        const selectableRoles = getSelectableRoles(policy, currentUserLogin ?? '', hasAtLeastOnePayer ? [...PAYER_ROLES] : undefined, isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS));
+        const selectableRoles = getSelectableRoles(policy, currentUserLogin ?? '', hasAtLeastOnePayer ? [...PAYER_ROLES] : undefined, isTravelMemberAccessBetaEnabled);
 
         if (isPaidGroupPolicy(policy) && canManageSelectedEmployees && selectableRoles.length > 0) {
             options.push({
@@ -655,7 +658,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             });
         }
 
-        if (isPaidGroupPolicy(policy) && shouldShowOfficeLocations) {
+        if (isPaidGroupPolicy(policy) && canWriteMembers && shouldShowOfficeLocations) {
             options.push({
                 text: translate('workspace.people.changeOfficeLocation'),
                 value: CONST.POLICY.MEMBERS_BULK_ACTION_TYPES.CHANGE_OFFICE_LOCATION,
@@ -667,6 +670,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
 
         if (
             isPaidGroupPolicy(policy) &&
+            canWriteMembers &&
             policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE &&
             isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS)
         ) {
@@ -686,6 +690,16 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                 sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.BULK_ACTIONS_EDIT_CATEGORY_VISIBILITY,
                 icon: icons.Eye,
                 onSelected: () => editSelectedEmployees(ROUTES.WORKSPACE_MEMBERS_BULK_CATEGORY_VISIBILITY.getRoute(policyID)),
+            });
+        }
+
+        if (canChangeSelectedTravelAccess) {
+            options.push({
+                text: translate('workspace.moreFeatures.travel.members.changeTravelAccess'),
+                value: CONST.POLICY.MEMBERS_BULK_ACTION_TYPES.CHANGE_TRAVEL_ACCESS,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.BULK_ACTIONS_CHANGE_TRAVEL_ACCESS,
+                icon: icons.Suitcase,
+                onSelected: () => editSelectedEmployees(ROUTES.WORKSPACE_MEMBERS_CHANGE_TRAVEL_ACCESS.getRoute(policyID)),
             });
         }
 
@@ -786,14 +800,16 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     }
 
     const getHeaderButtons = () => {
-        if (!canWriteMembers && !canLeave) {
+        // The wide layout offers bulk actions in the floating bar over the table instead, so its header keeps the
+        // page's own buttons no matter what is selected. Members who only manage travel get a header for their bulk actions
+        // or for leaving the workspace.
+        const shouldShowBulkActions = shouldUseNarrowLayout && canSelectMultiple;
+        if (!shouldShowBulkActions && !canWriteMembers && !canLeave) {
             return null;
         }
         const bulkActionOptions = getBulkActionsButtonOptions();
 
-        // The wide layout offers these actions in the floating bar over the table instead, so its header keeps the
-        // page's own buttons no matter what is selected.
-        return shouldUseNarrowLayout && canSelectMultiple ? (
+        return shouldShowBulkActions ? (
             <ButtonWithDropdownMenu<WorkspaceMemberBulkActionType>
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 shouldAlwaysShowDropdownMenu
@@ -897,7 +913,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                         ref={tableRef}
                         members={data}
                         policy={policy}
-                        canSelectMembers={canWriteMembers}
+                        canSelectMembers={canSelectMembers}
                         selectedKeys={selectedEmployees}
                         shouldShowCustomField1Column={shouldShowCustomField1Column}
                         shouldShowCustomField2Column={shouldShowCustomField2Column}
@@ -908,7 +924,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                         shouldShowTravelColumn={shouldShowTravelColumn}
                         onRowSelectionChange={setSelectedEmployees}
                         headerComponent={tableHeaderComponent}
-                        bulkActionOptions={canWriteMembers ? getBulkActionsButtonOptions() : undefined}
+                        bulkActionOptions={canSelectMembers ? getBulkActionsButtonOptions() : undefined}
                     />
                 </>
             )}
