@@ -2152,6 +2152,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Pobierz paragon',
             paymentServicesProvidedByWise: 'Usługi płatnicze świadczone przez Wise',
             companyPaid: 'Opłacone przez firmę',
+            vet: 'VET (efektywny kurs)',
         },
         confirmPayAmount: 'Zapłać to, co nie jest wstrzymane, lub zapłać cały raport.',
         confirmPayAllHoldAmount: () => ({
