@@ -60,7 +60,14 @@ function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFX
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
-                value: {wiseQuote: null, wiseQuoteError: null, wiseQuoteRequest: request, errorFields: {wiseQuote: null}},
+                value: {wiseQuote: null, wiseQuoteError: null, wiseQuoteRequest: {...request, hasResponse: false}, errorFields: {wiseQuote: null}},
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {wiseQuoteRequest: {hasResponse: true}},
             },
         ],
         failureData: [
