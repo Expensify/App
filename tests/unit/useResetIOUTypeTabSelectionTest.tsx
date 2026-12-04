@@ -47,9 +47,11 @@ function renderTabReset(overrides: Partial<ResetIOUProps> = {}) {
 }
 
 describe('useResetIOUType tab selection', () => {
+    let dismissKeyboardSpy: jest.SpiedFunction<typeof Keyboard.dismiss>;
+
     beforeEach(() => {
         jest.clearAllMocks();
-        jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+        dismissKeyboardSpy = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
     });
     afterEach(() => jest.restoreAllMocks());
 
@@ -61,12 +63,12 @@ describe('useResetIOUType tab selection', () => {
         act(() => result.current(tab));
 
         // Then the changed tab resets the draft, while only odometer names hydrate its fields.
-        expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
+        expect(dismissKeyboardSpy).toHaveBeenCalledTimes(1);
         expect(initMoneyRequest).toHaveBeenCalledWith(
             expect.objectContaining({newIouRequestType: tab, currentIouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL, defaultParticipants: mockParticipants, reportID: '1'}),
         );
         expect(setTransactionReport).toHaveBeenCalledWith(CONST.IOU.OPTIMISTIC_TRANSACTION_ID, {reportID: 'early-report'}, true);
-        const earlierCallOrder1 = jest.mocked(Keyboard.dismiss).mock.invocationCallOrder.at(0);
+        const earlierCallOrder1 = dismissKeyboardSpy.mock.invocationCallOrder.at(0);
         const laterCallOrder1 = jest.mocked(initMoneyRequest).mock.invocationCallOrder.at(0);
         if (earlierCallOrder1 === undefined || laterCallOrder1 === undefined) {
             throw new Error('Expected both invocation order values');
@@ -99,7 +101,7 @@ describe('useResetIOUType tab selection', () => {
         act(() => valid.result.current(CONST.IOU.REQUEST_TYPE.MANUAL));
 
         // Then equality precedes keyboard, initialization, destination and hydration effects.
-        expect(Keyboard.dismiss).not.toHaveBeenCalled();
+        expect(dismissKeyboardSpy).not.toHaveBeenCalled();
         expect(initMoneyRequest).not.toHaveBeenCalled();
         expect(setTransactionReport).not.toHaveBeenCalled();
         expect(hydrateOdometerDraftIntoTransaction).not.toHaveBeenCalled();
@@ -113,7 +115,7 @@ describe('useResetIOUType tab selection', () => {
         act(() => result.current(CONST.IOU.REQUEST_TYPE.PER_DIEM));
 
         // Then only keyboard dismissal is excluded, with the reset still observable.
-        expect(Keyboard.dismiss).not.toHaveBeenCalled();
+        expect(dismissKeyboardSpy).not.toHaveBeenCalled();
         expect(initMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({newIouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM}));
         expect(setTransactionReport).toHaveBeenCalledTimes(1);
         expect(hydrateOdometerDraftIntoTransaction).not.toHaveBeenCalled();

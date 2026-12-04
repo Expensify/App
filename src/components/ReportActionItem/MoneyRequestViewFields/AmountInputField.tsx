@@ -21,6 +21,7 @@ import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepC
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -92,7 +93,7 @@ function AmountInputField({
     const {translate, preferredLocale} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {updateAmount} = useUpdateTransactionAmount({transaction, updateParams, duplicates, policy, policyCategories});
-    const currencyButtonRef = useRef<View>(null);
+    const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
 
     const decimals = getCurrencyDecimals(currency);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
