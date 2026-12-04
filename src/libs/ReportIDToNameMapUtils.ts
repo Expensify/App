@@ -40,13 +40,13 @@ const MENTION_REPORT_ID_TAG_REGEX = /<mention-report reportID/i;
 const MENTIONED_ROOM_PLACEHOLDER = '#room';
 
 /** Whether the given HTML has a `<mention-report reportID="...">` tag. The tag survives JSON encoding, which only escapes the quotes around the reportID. */
-function hasMentionedReportIDs(html: string | undefined): html is string {
+function hasMentionedReportIDs(html: string | undefined): boolean {
     return !!html && MENTION_REPORT_ID_TAG_REGEX.test(html);
 }
 
 /** Returns the unique reportIDs of the `<mention-report reportID="...">` tags in the given HTML. */
 function getMentionedReportIDs(html: string | undefined): string[] {
-    if (!hasMentionedReportIDs(html)) {
+    if (!html || !hasMentionedReportIDs(html)) {
         return [];
     }
     return [...new Set(Array.from(html.matchAll(MENTION_REPORT_ID_REGEX), (match) => match[1]))];

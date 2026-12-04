@@ -276,6 +276,7 @@ import {
     sortIconsByName,
     sortOutstandingReportsBySelected,
     getMentionedReportIDsInDescriptions,
+    getPolicyDescriptionText,
     temporary_getMoneyRequestOptions,
     updateReportPreview,
 } from '@libs/ReportUtils';
@@ -34930,32 +34931,57 @@ describe('getReportFieldOptionExternalID', () => {
 });
 
 describe('getMentionedReportIDsInDescriptions', () => {
-    it('returns the rooms that a JSON room description and the workspace description mention by reportID, once each', () => {
-        // Given a room description stored as JSON, as the server sends it, and a workspace description that mentions one of the same rooms
-        const [sharedRoomID, roomOnlyID, workspaceOnlyID] = ['11', '12', '13'];
-        const report: Report = {
-            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM),
-            description: JSON.stringify({html: `<mention-report reportID="${sharedRoomID}"></mention-report> <mention-report reportID="${roomOnlyID}"></mention-report>`}),
-        };
-        const workspace: Policy = {
-            ...createRandomPolicy(1),
-            description: `<mention-report reportID="${sharedRoomID}"></mention-report> <mention-report reportID="${workspaceOnlyID}"></mention-report>`,
-        };
+    const roomDescription = JSON.stringify({
+        html: '<mention-report reportID="11"></mention-report> <mention-report reportID="12"></mention-report> <mention-report reportID="11"></mention-report>',
+    });
+    const workspace: Policy = {...createRandomPolicy(1), description: '<mention-report reportID="13"></mention-report>'};
+
+    it('returns the rooms a JSON room description mentions by reportID, once each, for a chat room', () => {
+        // Given a room stored with a JSON description, as the server sends it, in a workspace whose description mentions another room
+        const report: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM), description: roomDescription};
 
         // When reading the rooms the descriptions mention
-        const reportIDs = getMentionedReportIDsInDescriptions(report, workspace);
+        // Then only the room description counts, because a chat room shows its own description, and each room is looked up once
+        expect(getMentionedReportIDsInDescriptions(report, workspace)).toEqual(['11', '12']);
+    });
 
-        // Then the JSON description is parsed and each room is looked up once
-        expect(reportIDs).toEqual([sharedRoomID, roomOnlyID, workspaceOnlyID]);
+    it('returns the rooms the workspace description mentions for a workspace chat', () => {
+        // Given a workspace chat, which shows the workspace description, even if it carries a description of its own
+        const report: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT), description: roomDescription};
+
+        // When reading the rooms the descriptions mention
+        // Then only the workspace description counts
+        expect(getMentionedReportIDsInDescriptions(report, workspace)).toEqual(['13']);
+    });
+
+    it('returns nothing for chats that show no description', () => {
+        // Given a DM, which shows neither description
+        const report: Report = {...createRandomReport(1), description: roomDescription};
+
+        // When reading the rooms the descriptions mention
+        // Then nothing is looked up, so its LHN row subscribes to no extra rooms
+        expect(getMentionedReportIDsInDescriptions(report, workspace)).toEqual([]);
     });
 
     it('returns nothing for descriptions without a room mention by reportID', () => {
-        // Given plain descriptions, including one that names a room in the client form
+        // Given a plain description that names a room in the client form
         const report: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM), description: 'hello <mention-report>#admins</mention-report>'};
-        const workspace: Policy = {...createRandomPolicy(1), description: 'plain text'};
 
         // When reading the rooms the descriptions mention
         // Then nothing is looked up, so LHN rows skip parsing the description
         expect(getMentionedReportIDsInDescriptions(report, workspace)).toEqual([]);
+    });
+});
+
+describe('getPolicyDescriptionText', () => {
+    it('shows the name of a room the workspace description mentions by reportID', () => {
+        // Given a workspace description that mentions a room by reportID, and the name of that room
+        const workspaceWithMention: Policy = {...createRandomPolicy(1), description: 'Ask in <mention-report reportID="42"></mention-report>'};
+
+        // When converting the description to the text the header shows
+        const text = getPolicyDescriptionText(workspaceWithMention, {'42': '#announce'});
+
+        // Then the room shows by name instead of as a hidden room
+        expect(text).toBe('Ask in #announce');
     });
 });

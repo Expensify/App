@@ -60,7 +60,9 @@ function DebugReportActions({reportID}: DebugReportActionsProps) {
         selector: (allReportActions: OnyxEntry<ReportActions>): ReportAction[] => getSortedReportActionsForDisplay(allReportActions, ifUserCanPerformWriteAction, true, undefined, reportID),
     });
     // The list shows the text of every action, and the created action shows the welcome message, which is the room or workspace description
-    const reportIDToName = useReportIDToNameMapForReportIDs([...getMentionedReportIDsInReportActions(sortedAllReportActions ?? []), ...getMentionedReportIDsInDescriptions(report, policy)]);
+    const reportIDToName = useReportIDToNameMapForReportIDs([
+        ...new Set([...getMentionedReportIDsInReportActions(sortedAllReportActions ?? []), ...getMentionedReportIDsInDescriptions(report, policy)]),
+    ]);
     const participantAccountIDs = getParticipantsAccountIDsForDisplay(report, undefined, undefined, undefined, true);
     const participantPersonalDetailList = Object.values(getPersonalDetailsForAccountIDs(participantAccountIDs, personalDetails));
 

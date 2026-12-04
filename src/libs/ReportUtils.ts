@@ -8453,11 +8453,19 @@ function getReportDescription(report: OnyxEntry<Report>): string {
     }
 }
 
-/** Returns the unique reportIDs that the room description and the workspace description mention by reportID, which the welcome message and the header show. */
+/**
+ * Returns the unique reportIDs that the description shown for the report mentions by reportID.
+ * The welcome message and the header show the room description in chat rooms and the workspace description in workspace chats.
+ */
 function getMentionedReportIDsInDescriptions(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>): string[] {
-    // LHN rows call this on every render, and getReportDescription throws and catches for every description that isn't JSON, so only parse descriptions that mention a room
-    const reportDescription = hasMentionedReportIDs(report?.description) ? getReportDescription(report) : undefined;
-    return [...new Set([...getMentionedReportIDs(reportDescription), ...getMentionedReportIDs(policy?.description)])];
+    if (isChatRoom(report)) {
+        // LHN rows call this on every render, and getReportDescription throws and catches for every description that isn't JSON, so only parse descriptions that mention a room
+        return hasMentionedReportIDs(report?.description) ? getMentionedReportIDs(getReportDescription(report)) : [];
+    }
+    if (isPolicyExpenseChat(report)) {
+        return getMentionedReportIDs(policy?.description);
+    }
+    return [];
 }
 
 /**
