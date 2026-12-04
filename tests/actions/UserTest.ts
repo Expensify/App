@@ -547,6 +547,38 @@ describe('actions/User', () => {
         });
     });
 
+    describe('dismissContactMethodError', () => {
+        it('clears the error but keeps a pending request on the same field', async () => {
+            // Given a phone whose alert change failed while its removal is still waiting to be sent
+            const phone = '+15555551234@expensify.sms';
+            const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
+            const errorKey = 1;
+            await Onyx.set(ONYXKEYS.LOGINS, {
+                [phoneLoginKey]: {
+                    created: '2024-01-01',
+                    accountID: 1,
+                    partnerID: CONST.PARTNER_ID.EXPENSIFY,
+                    partnerUserID: phone,
+                    lastLogin: '2024-01-02',
+                    validatedDate: '2024-01-01',
+                    errorFields: {alertLogin: {[errorKey]: 'Error updating contact method. Please try again.'}, deletedLogin: {[errorKey]: 'Failed to delete contact method.'}},
+                    pendingFields: {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                },
+            });
+
+            // When the user dismisses the row's errors
+            UserActions.dismissContactMethodError(phone, 'alertLogin');
+            UserActions.dismissContactMethodError(phone, 'deletedLogin');
+            await waitForBatchedUpdates();
+
+            // Then the errors are gone, and the removal still shows as pending
+            const logins = await getOnyxValue(ONYXKEYS.LOGINS);
+            expect(logins?.[phoneLoginKey]?.errorFields?.alertLogin).toBeUndefined();
+            expect(logins?.[phoneLoginKey]?.errorFields?.deletedLogin).toBeUndefined();
+            expect(logins?.[phoneLoginKey]?.pendingFields?.deletedLogin).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        });
+    });
+
     describe('requestValidateCodeAction', () => {
         it('should set lastValidateCodeRequestedAt optimistically and clear it on failure', () => {
             // When requestValidateCodeAction is called

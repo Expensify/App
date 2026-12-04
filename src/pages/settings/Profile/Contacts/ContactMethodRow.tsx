@@ -19,7 +19,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUserSecurityGroup from '@hooks/useUserSecurityGroup';
 
-import {clearContactMethodErrors, deleteContactMethod} from '@libs/actions/User';
+import {dismissContactMethodError, deleteContactMethod} from '@libs/actions/User';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -201,7 +201,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             errorRowStyles={styles.ph5}
             onClose={() => {
                 for (const field of ROW_ACTION_ERROR_FIELDS) {
-                    clearContactMethodErrors(partnerUserID, field);
+                    dismissContactMethodError(partnerUserID, field);
                 }
             }}
         >

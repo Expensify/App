@@ -444,6 +444,19 @@ function clearContactMethodErrors(contactMethod: string, fieldName: string) {
 }
 
 /**
+ * Dismisses a contact method's error for one field, leaving any pending request on that field in place.
+ */
+function dismissContactMethodError(contactMethod: string, fieldName: string) {
+    Onyx.merge(ONYXKEYS.LOGINS, {
+        [getExpensifyLoginKey(contactMethod)]: {
+            errorFields: {
+                [fieldName]: null,
+            },
+        },
+    });
+}
+
+/**
  * Resets the state indicating whether a validation code has been sent to a specific contact method.
  *
  * @param contactMethod - The identifier of the contact method to reset.
@@ -2196,6 +2209,7 @@ export {
     requestEmailUnblock,
     deleteContactMethod,
     clearContactMethodErrors,
+    dismissContactMethodError,
     clearContactMethod,
     addNewContactMethod,
     validateSecondaryLogin,
