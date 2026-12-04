@@ -589,7 +589,7 @@ function useSelectedTransactionsActions({
             selectedTransactionsList.length === 1 &&
             report &&
             !(isExpenseSplit && hasMultipleSplits) &&
-            isSplitAction(report, [firstTransaction], originalTransaction, login ?? '', currentUserAccountID, rules, reportOwnerLogin, policy, parentReport);
+            isSplitAction(report, [firstTransaction], originalTransaction, login ?? '', currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, policy, parentReport);
 
         if (canSplitTransaction) {
             options.push({

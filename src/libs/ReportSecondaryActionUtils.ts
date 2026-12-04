@@ -141,6 +141,7 @@ function isSplitAction(
     currentUserAccountID: number,
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
+    reportManagerLogin: string | undefined,
     policy?: OnyxEntry<Policy>,
     parentReport?: OnyxEntry<Report>,
 ): boolean {
@@ -209,7 +210,7 @@ function isSplitAction(
 
     // Hide split option for the submitter if the report is forwarded. Admins and managers can always split, so they skip
     // isAwaitingFirstLevelApproval, which scans the approval rules and runs for each selected Search result.
-    return isAdmin || isManager || (isSubmitter && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin));
+    return isAdmin || isManager || (isSubmitter && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin));
 }
 
 function isSubmitAction({
@@ -845,7 +846,14 @@ function isReopenAction(report: Report, policy?: Policy): boolean {
 /**
  * Checks whether the supplied report supports merging transactions from it.
  */
-function isMergeAction(parentReport: Report, reportTransactions: Transaction[], rules: OnyxCollection<Rule>, parentReportOwnerLogin: string | undefined, policy?: Policy): boolean {
+function isMergeAction(
+    parentReport: Report,
+    reportTransactions: Transaction[],
+    rules: OnyxCollection<Rule>,
+    parentReportOwnerLogin: string | undefined,
+    parentReportManagerLogin: string | undefined,
+    policy?: Policy,
+): boolean {
     // Do not show merge action if there are more than 2 transactions
     if (reportTransactions.length > 2) {
         return false;
@@ -873,7 +881,7 @@ function isMergeAction(parentReport: Report, reportTransactions: Transaction[], 
 
     const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
 
-    return isMoneyRequestReportEligibleForMerge(parentReport.reportID, isAdmin, rules, parentReportOwnerLogin);
+    return isMoneyRequestReportEligibleForMerge(parentReport.reportID, isAdmin, rules, parentReportOwnerLogin, parentReportManagerLogin);
 }
 
 function isMergeActionForSelectedTransactions(
@@ -931,7 +939,13 @@ function isMergeActionForSelectedTransactions(
         if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(report.reportID)) {
             return false;
         }
-        return isMoneyRequestReportEligibleForMerge(report, policy?.role === CONST.POLICY.ROLE.ADMIN, rules, getLoginByAccountID(report.ownerAccountID, personalDetails));
+        return isMoneyRequestReportEligibleForMerge(
+            report,
+            policy?.role === CONST.POLICY.ROLE.ADMIN,
+            rules,
+            getLoginByAccountID(report.ownerAccountID, personalDetails),
+            getLoginByAccountID(report.managerID, personalDetails),
+        );
     });
 
     return allReportsEligible && (transactions.length === 1 || areTransactionsEligibleForMerge(transactions.at(0), transactions.at(1)));
@@ -1193,7 +1207,7 @@ function getSecondaryReportActions({
     }
 
     if (
-        isSplitAction(report, reportTransactions, originalTransaction, currentUserLogin, currentUserAccountID, policyApprovalRules, submitterLogin, policy, parentReport) &&
+        isSplitAction(report, reportTransactions, originalTransaction, currentUserLogin, currentUserAccountID, policyApprovalRules, submitterLogin, managerLogin, policy, parentReport) &&
         !shouldShowEditSplitInDeleteAction(
             report,
             reportTransactions,
@@ -1210,7 +1224,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.SPLIT);
     }
 
-    if (reportTransactions?.length === 1 && isMergeAction(report, reportTransactions, policyApprovalRules, submitterLogin, policy)) {
+    if (reportTransactions?.length === 1 && isMergeAction(report, reportTransactions, policyApprovalRules, submitterLogin, managerLogin, policy)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.MERGE);
     }
 
@@ -1400,7 +1414,18 @@ function getSecondaryTransactionThreadActions({
     const parentReportActionsList = Object.values(parentReportActions ?? {});
 
     if (
-        isSplitAction(parentReport, [reportTransaction], originalTransaction, currentUserLogin, currentUserAccountID, rules, parentReportOwnerLogin, policy, grandParentReport) &&
+        isSplitAction(
+            parentReport,
+            [reportTransaction],
+            originalTransaction,
+            currentUserLogin,
+            currentUserAccountID,
+            rules,
+            parentReportOwnerLogin,
+            parentReportManagerLogin,
+            policy,
+            grandParentReport,
+        ) &&
         !shouldShowEditSplitInDeleteAction(
             parentReport,
             [reportTransaction],
@@ -1417,7 +1442,7 @@ function getSecondaryTransactionThreadActions({
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
     }
 
-    if (isMergeAction(parentReport, [reportTransaction], rules, parentReportOwnerLogin, policy)) {
+    if (isMergeAction(parentReport, [reportTransaction], rules, parentReportOwnerLogin, parentReportManagerLogin, policy)) {
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MERGE);
     }
 

@@ -62,6 +62,7 @@ function useFrozenSplitTransactionIDs({
                 currentUserAccountID,
                 rules,
                 getLoginByAccountID(itemReport?.ownerAccountID, personalDetails),
+                getLoginByAccountID(itemReport?.managerID, personalDetails),
                 itemPolicy,
                 parentReport,
             );
