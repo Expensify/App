@@ -26,7 +26,6 @@ jest.mock('@hooks/usePrivateSubscription', () => () => undefined);
 jest.mock('@hooks/useSignOut', () => () => ({signOut: jest.fn(), signOutImmediately: jest.fn()}));
 jest.mock('@libs/actions/ExitSurvey', () => ({resetExitSurveyForm: jest.fn()}));
 jest.mock('@libs/actions/HybridApp', () => ({closeReactNativeApp: jest.fn()}));
-jest.mock('@libs/AgentUtils', () => ({hasAgentErrorsSelector: jest.fn()}));
 jest.mock('@libs/BankAccountUtils', () => ({hasPartiallySetupBankAccount: jest.fn(), hasPersonalBankAccountMissingInfo: jest.fn()}));
 jest.mock('@libs/CardUtils', () => ({
     hasCardPendingDigitalWalletApproval: jest.fn(),

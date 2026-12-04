@@ -91,7 +91,8 @@ function prepareNewAgentOnyxData(
             key: `${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`,
             value: {
                 prompt,
-                ownerAccountID: policy?.policyAccountID,
+                // A missing workspace account ID must not make a company agent appear personal.
+                ownerAccountID: policy ? policy.policyAccountID : currentUserAccountID,
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             },
         },
