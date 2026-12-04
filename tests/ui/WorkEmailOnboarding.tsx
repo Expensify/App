@@ -7,6 +7,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ValidateCodeForm from '@components/ValidateCodeActionModal/ValidateCodeForm';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
+import * as useOnyxModule from '@hooks/useOnyx';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
@@ -147,11 +148,11 @@ const renderOnboardingPrivateDomainPage = (
 const navigate = jest.spyOn(Navigation, 'navigate');
 const mockCompleteOnboarding = jest.mocked(completeOnboarding);
 
-function MergeIntoAccountAndLoginBlockMerge() {
+function MergeIntoAccountAndLoginBlockMerge(jsonCode = 501) {
     const originalXhr = HttpUtils.xhr;
     HttpUtils.xhr = jest.fn().mockImplementation(() => {
         const mockedResponse: OnyxResponse<typeof ONYXKEYS.NVP_ONBOARDING> = {
-            jsonCode: 501,
+            jsonCode,
             onyxData: [
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
@@ -265,13 +266,13 @@ function AddWorkEmailShouldValidate() {
     return waitForBatchedUpdates().then(() => (HttpUtils.xhr = originalXhr));
 }
 
-function AddWorkEmailWith2FAError() {
+function AddWorkEmailWith2FAError(message: string, title: string) {
     const originalXhr = HttpUtils.xhr;
     HttpUtils.xhr = jest.fn().mockImplementation(() => {
         const mockedResponse: OnyxResponse<typeof ONYXKEYS.NVP_ONBOARDING> = {
             jsonCode: CONST.JSON_CODE.EXP_ERROR,
-            message: `${workEmail} ${CONST.MERGE_ACCOUNT_2FA_ERROR}`,
-            title: '401 work account uses 2FA',
+            message,
+            title,
         };
 
         return Promise.resolve(mockedResponse);
@@ -404,6 +405,9 @@ describe('OnboardingWorkEmail Page', () => {
     });
 
     afterEach(async () => {
+        if (jest.isMockFunction(useOnyxModule.default)) {
+            jest.mocked(useOnyxModule.default).mockRestore();
+        }
         await act(async () => {
             await Onyx.clear();
         });
@@ -866,6 +870,88 @@ describe('OnboardingWorkEmail Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('should preserve merge guidance while onboarding loads and then resolves as blocked', async () => {
+        // Given a persisted explanation while the onboarding subscription is still loading
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        const useActualOnyx = useOnyxModule.default;
+        let isOnboardingLoading = true;
+        const useOnyxSpy = jest.spyOn(useOnyxModule, 'default').mockImplementation((key, options) => {
+            const result = useActualOnyx(key, options);
+            return key === ONYXKEYS.NVP_ONBOARDING && isOnboardingLoading ? [undefined, {status: 'loading'}] : result;
+        });
+        const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL);
+        await waitForBatchedUpdatesWithAct();
+
+        // When effects run before the blocked onboarding state is available
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        isOnboardingLoading = false;
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true, shouldValidate: false, isMergeAccountStepCompleted: true});
+        });
+
+        // Then the specific guidance survives hydration and completed-step cleanup without navigating away
+        await waitFor(() => {
+            expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', workEmail))).toBeOnTheScreen();
+        });
+        expect(navigate).not.toHaveBeenCalled();
+        unmount();
+        useOnyxSpy.mockRestore();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should clear stale merge guidance once onboarding loads without a merge block', async () => {
+        // Given stale guidance and a loading onboarding subscription
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, null);
+        await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        const useActualOnyx = useOnyxModule.default;
+        let isOnboardingLoading = true;
+        const useOnyxSpy = jest.spyOn(useOnyxModule, 'default').mockImplementation((key, options) => {
+            const result = useActualOnyx(key, options);
+            return key === ONYXKEYS.NVP_ONBOARDING && isOnboardingLoading ? [undefined, {status: 'loading'}] : result;
+        });
+        const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL);
+        await waitForBatchedUpdatesWithAct();
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+
+        // When onboarding finishes loading without a merge block
+        isOnboardingLoading = false;
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then normal cleanup resumes rather than keeping a stale explanation forever
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBeUndefined();
+        unmount();
+        useOnyxSpy.mockRestore();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should show merge guidance when a validated public-domain user submits regular onboarding', async () => {
+        // Given regular onboarding with no Concierge task report
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, isFromPublicDomain: true});
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, undefined);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the work email belongs to an existing account
+        await AddWorkEmailWithValidatedAccountError();
+
+        // Then the blocked screen explains how to merge with the entered email
+        await waitFor(() => {
+            expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', workEmail))).toBeOnTheScreen();
+        });
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('should show merge guidance when a validated public-domain user submits the Concierge task', async () => {
         const taskReportID = '123';
         const getTopmostReportId = jest.spyOn(Navigation, 'getTopmostReportId').mockReturnValue(taskReportID);
@@ -919,7 +1005,15 @@ describe('OnboardingWorkEmail Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should display correct error message when an existing work email is submitted with 2FA enabled', async () => {
+    it.each([
+        {message: `${workEmail} ${CONST.MERGE_ACCOUNT_2FA_ERROR}`, title: '401 work account uses 2FA', expectedKey: 'onboarding.workEmail2FAError'},
+        {
+            message: `${workEmail} is from a domain that requires Two-Factor Authentication (2FA).`,
+            title: '401 work domain requires 2FA',
+            expectedKey: 'onboarding.workEmail2FAError',
+        },
+    ] as const)('should display a single specific 2FA error for $title', async ({message, title, expectedKey}) => {
+        // Given an unvalidated signup account on the work-email form
         await TestHelper.signInWithTestUser();
 
         await act(async () => {
@@ -933,13 +1027,19 @@ describe('OnboardingWorkEmail Page', () => {
 
         await waitForBatchedUpdatesWithAct();
 
-        AddWorkEmailWith2FAError();
+        // When either the work account or its domain requires 2FA
+        await AddWorkEmailWith2FAError(message, title);
 
         await waitForBatchedUpdatesWithAct();
 
+        // Then the specific error appears once and the form remains available instead of a generic merge block
         await waitFor(() => {
-            expect(screen.getByText(TestHelper.translateLocal('onboarding.workEmail2FAError'))).toBeOnTheScreen();
+            expect(screen.getAllByText(TestHelper.translateLocal(expectedKey))).toHaveLength(1);
         });
+        expect(screen.getByText(TestHelper.translateLocal('onboarding.workEmail.title'))).toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('twoFactorAuth.twoFactorAuthIsRequiredCompany'))).not.toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).not.toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', workEmail))).not.toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -1284,7 +1384,8 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should display onboarding merge block screen content correctly', async () => {
+    it.each([501, CONST.JSON_CODE.EXP_ERROR])('should display merge guidance for a blocked merge with jsonCode %s', async (jsonCode) => {
+        // Given a user validating an existing work account during onboarding
         await TestHelper.signInWithTestUser();
 
         await act(async () => {
@@ -1301,13 +1402,16 @@ describe('OnboardingWorkEmailValidation Page', () => {
 
         await waitForBatchedUpdatesWithAct();
 
-        await MergeIntoAccountAndLoginBlockMerge();
+        // When the backend blocks merging through either response format
+        await MergeIntoAccountAndLoginBlockMerge(jsonCode);
 
         await waitForBatchedUpdatesWithAct();
 
+        // Then the guidance includes the work email and the merge navigation path
         await waitFor(() => {
-            expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).toBeOnTheScreen();
+            expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', workEmail))).toBeOnTheScreen();
         });
+        expect(navigate).not.toHaveBeenCalled();
 
         unmount();
         await waitForBatchedUpdatesWithAct();

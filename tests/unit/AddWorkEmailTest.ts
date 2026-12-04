@@ -1,6 +1,6 @@
 import {act} from '@testing-library/react-native';
 
-import {addWorkEmail} from '@libs/actions/Session';
+import {addWorkEmail, MergeIntoAccountAndLogin} from '@libs/actions/Session';
 import HttpUtils from '@libs/HttpUtils';
 
 import CONST from '@src/CONST';
@@ -51,21 +51,63 @@ describe('AddWorkEmail', () => {
     });
 
     describe('when onboarding submits the form', () => {
-        it('blocks the merge on a generic failure', async () => {
+        it('shows merge guidance for an existing account without a Concierge task', async () => {
+            // Given regular onboarding with no task report
+            // When the work email belongs to an existing account
             await mockAddWorkEmailResponse(forbiddenResponse);
 
+            // Then the blocked screen explains how to merge and stops loading
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
             expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
             expect((await getOnyxValue(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM))?.isLoading).toBe(false);
         });
 
-        it('surfaces the specific reason on the onboarding error key', async () => {
+        it('keeps the generic fallback for an unknown error', async () => {
+            // Given a previous specific error that must not survive a retry
+            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.workEmail2FAError');
+
+            // When the server rejects the addition for an unknown reason
+            await mockAddWorkEmailResponse({jsonCode: CONST.JSON_CODE.EXP_ERROR, message: 'Unknown error'});
+
+            // Then the blocked screen uses the generic fallback rather than merge instructions
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBeFalsy();
+            expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
+        });
+
+        it.each([
+            {message: `${workEmail} ${CONST.MERGE_ACCOUNT_2FA_ERROR}`, title: '401 work account uses 2FA', expectedKey: 'onboarding.workEmail2FAError'},
+            {
+                message: `${workEmail} is from a domain that requires Two-Factor Authentication (2FA).`,
+                title: '401 work domain requires 2FA',
+                expectedKey: 'onboarding.workEmail2FAError',
+            },
+            {message: undefined, title: '401 work domain requires 2FA', expectedKey: 'onboarding.workEmail2FAError'},
+            {message: '401 work domain requires 2FA', title: undefined, expectedKey: 'onboarding.workEmail2FAError'},
+        ])('surfaces the specific 2FA reason for $title / $message', async ({message, title, expectedKey}) => {
+            // Given a new, unvalidated signup account
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
+
+            // When adding the work email is rejected by account-level or domain-required 2FA
             await mockAddWorkEmailResponse({
                 jsonCode: CONST.JSON_CODE.EXP_ERROR,
-                message: `${workEmail} ${CONST.MERGE_ACCOUNT_2FA_ERROR}`,
-                title: '401 work account uses 2FA',
+                message,
+                title,
             });
 
-            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.workEmail2FAError');
+            // Then the form shows a specific security error instead of the generic blocked screen
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe(expectedKey);
+            expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBeFalsy();
+            expect((await getOnyxValue(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM))?.isLoading).toBe(false);
+        });
+
+        it('does not classify an unrelated 2FA message as a domain requirement', async () => {
+            // Given an unknown error that happens to mention 2FA
+            // When the response has no recognized account or domain error identifier
+            await mockAddWorkEmailResponse({jsonCode: CONST.JSON_CODE.EXP_ERROR, message: 'Unknown 2FA error'});
+
+            // Then the existing generic fallback is preserved
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBeFalsy();
+            expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
         });
 
         it('does not complete an onboarding task before an existing work account is merged', async () => {
@@ -90,5 +132,27 @@ describe('AddWorkEmail', () => {
 
             HttpUtils.xhr = originalXhr;
         });
+    });
+
+    it.each([
+        {message: 'Merge blocked', expectedKey: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', isBlocked: true},
+        {message: CONST.MERGE_ACCOUNT_2FA_ERROR, expectedKey: 'onboarding.workEmail2FAError', isBlocked: true},
+        {message: CONST.MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR, expectedKey: 'onboarding.singleSignOnError', isBlocked: true},
+        {message: CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR, expectedKey: 'contacts.genericFailureMessages.validateSecondaryLogin', isBlocked: false},
+    ])('handles merge rejection: $message', async ({message, expectedKey, isBlocked}) => {
+        // Given an existing work account and an error response without any onboarding updates
+        const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: CONST.JSON_CODE.EXP_ERROR, message});
+        try {
+            // When validation fails or the existing account cannot be merged
+            const result = await MergeIntoAccountAndLogin(workEmail, '123456', 1);
+            await waitForBatchedUpdates();
+
+            // Then security errors stay specific and an invalid code does not block the merge
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe(expectedKey);
+            expect(!!(await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(isBlocked);
+            expect(result.didMerge).toBe(false);
+        } finally {
+            xhrSpy.mockRestore();
+        }
     });
 });
