@@ -7,6 +7,7 @@ import ReportActionsSkeletonCover, {ReportActionsAnimatedSkeletonCover} from '@c
 import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
+import useHomeTodoReportContentSwap from '@hooks/useHomeTodoReportContentSwap';
 import {useIsAppLoadPending, useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useMarkOpenReportEndOnSkeleton from '@hooks/useMarkOpenReportEndOnSkeleton';
 import useNetwork from '@hooks/useNetwork';
@@ -53,6 +54,7 @@ import {useEffect} from 'react';
 // to interact with react-navigation components (e.g., CardContainer, interpolator), which also use Animated.
 // eslint-disable-next-line no-restricted-imports
 import {Animated, ScrollView, View} from 'react-native';
+import Reanimated from 'react-native-reanimated';
 
 import MoneyRequestReportActionsList from './MoneyRequestReportActionsList';
 
@@ -128,6 +130,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const reportID = report?.reportID;
     const isAppLoadPending = useIsAppLoadPending();
+    const homeTodoContentSwapStyle = useHomeTodoReportContentSwap(reportIDFromRoute);
     const {reportPendingAction, reportErrors: allReportErrors} = getReportOfflinePendingActionAndErrors(report);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
 
@@ -232,7 +235,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     }
 
     return (
-        <View style={styles.flex1}>
+        <Reanimated.View style={[styles.flex1, homeTodoContentSwapStyle]}>
             {/* Outermost, so its wrapper is a sibling of the list's and the sliding header can stack above the list. */}
             <CollapsibleReportHeader>
                 <OfflineWithFeedback
@@ -291,7 +294,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                     </AgentZeroStatusProvider>
                 </View>
             </OfflineWithFeedback>
-        </View>
+        </Reanimated.View>
     );
 }
 
