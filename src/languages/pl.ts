@@ -3033,6 +3033,9 @@ const translations: TranslationDeepObject<typeof en> = {
             <strong>Uwaga</strong>: Włączenie 2FA wyloguje cię ze wszystkich innych sesji.
         `),
         stepVerify: 'Zweryfikuj',
+        enterSecurityCode: (contactMethod: string) =>
+            `Wpisz kod bezpieczeństwa wysłany na ${contactMethod}, aby skonfigurować uwierzytelnianie dwuskładnikowe. Powinien dotrzeć w ciągu minuty lub dwóch.`,
+        securityCodeRejected: 'Ten kod zabezpieczający nie zadziałał, więc wysłaliśmy ci nowy.',
         scanCode: 'Zeskanuj kod QR za pomocą swojego',
         authenticatorApp: 'aplikacja uwierzytelniająca',
         addKey: 'Lub dodaj ten tajny klucz do swojej aplikacji uwierzytelniającej:',

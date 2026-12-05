@@ -2955,6 +2955,9 @@ const translations: TranslationDeepObject<typeof en> = {
             <strong>Hinweis</strong>: Durch das Aktivieren der 2FA werden Sie aus allen anderen Sitzungen abgemeldet.
         `),
         stepVerify: 'Bestätigen',
+        enterSecurityCode: (contactMethod: string) =>
+            `Bitte geben Sie den Sicherheitscode ein, der an ${contactMethod} gesendet wurde, um die Zwei-Faktor-Authentifizierung einzurichten. Er sollte innerhalb von ein bis zwei Minuten ankommen.`,
+        securityCodeRejected: 'Dieser Sicherheitscode hat nicht funktioniert, daher haben wir Ihnen einen neuen geschickt.',
         scanCode: 'Scanne den QR-Code mit deinem',
         authenticatorApp: 'Authentifizierungs-App',
         addKey: 'Oder füge diesen geheimen Schlüssel zu deiner Authentifizierungs-App hinzu:',
