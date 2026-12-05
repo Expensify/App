@@ -232,11 +232,8 @@ function useReportSelectionActions({
             ONYXKEYS.CARD_LIST,
             ONYXKEYS.NVP_INTRO_SELECTED,
         ]);
-        handleGoBack();
-        TransitionTracker.runAfterTransitions({
-            runImmediately: !shouldWriteAfterTransition,
-            waitForUpcomingTransition: true,
-            callback: () => {
+        Navigation.dismissToSuperWideRHP({
+            afterTransition: () => {
                 const policyTagList = personalPolicyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${personalPolicyID}`] : {};
                 changeTransactionsReport({
                     isVendorMatchingBetaEnabled,

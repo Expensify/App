@@ -40,12 +40,10 @@ function ReceiptAudit({notes, shouldShowAuditResult, hasReceiptUploadError = fal
     }
 
     return (
-        // With the receipt's 12px top margin this leaves the 16px gap every section heading has below it
-        <View style={[styles.ph5, styles.mb1]}>
+        <View style={[styles.ph5, styles.mbn1]}>
             <View style={[styles.flexRow, styles.alignItemsCenter]}>
                 <Text
-                    variant="labelStrong"
-                    style={styles.userSelectNone}
+                    style={[styles.textLabelSupporting, styles.userSelectNone]}
                     dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
                 >
                     {translate('common.receipt')}

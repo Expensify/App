@@ -236,7 +236,7 @@ function DropdownField({renderDropdown, shouldOpenInDropdown, onPress, onOpen, l
             <DropdownFieldRow
                 {...rowProps}
                 anchorRef={shouldOpenInDropdown ? anchorRef : undefined}
-                isExpanded={shouldOpenInDropdown && rowProps.isInteractive !== false ? isVisible : undefined}
+                isExpanded={shouldOpenInDropdown ? isVisible : undefined}
                 onPress={handlePress}
             />
             {hasEverOpened &&

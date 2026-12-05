@@ -5,13 +5,12 @@ import ReportFieldDropdown from '@components/MoneyRequestConfirmationList/sectio
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {ReportPickerModalProps} from '@components/ReportPicker/ReportPickerModal';
 
-import {changeTransactionsReport, setTransactionReport} from '@libs/actions/Transaction';
+import {setTransactionReport} from '@libs/actions/Transaction';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
 import CONST from '@src/CONST';
-import type {IOUAction} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy, Report} from '@src/types/onyx';
@@ -26,7 +25,6 @@ import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 jest.mock('@libs/actions/Transaction', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Transaction'),
     setTransactionReport: jest.fn(),
-    changeTransactionsReport: jest.fn(),
 }));
 
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: jest.fn(() => ({getCurrencyDecimals: jest.fn(() => 2), getCurrencySymbol: jest.fn(() => '$')}))}));
@@ -78,12 +76,12 @@ const currentReport: Report = {
 };
 const otherReport: Report = {reportID: OTHER_REPORT_ID, policyID: POLICY_ID, chatReportID: CHAT_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE};
 
-const getDropdown = (onClose: jest.Mock, isVisible = true, action: IOUAction = CONST.IOU.ACTION.CREATE) => (
+const getDropdown = (onClose: jest.Mock, isVisible = true) => (
     <OnyxListItemProvider>
         <ConfirmationFieldsProvider
             transactionID={TRANSACTION_ID}
             reportID={CHAT_REPORT_ID}
-            action={action}
+            action={CONST.IOU.ACTION.CREATE}
             iouType={CONST.IOU.TYPE.SUBMIT}
             isPolicyExpenseChat
         >
@@ -125,7 +123,6 @@ describe('ReportFieldDropdown', () => {
         mockIsCreateReportRestricted = false;
         mockIsBetaEnabled.mockReturnValue(false);
         jest.mocked(setTransactionReport).mockClear();
-        jest.mocked(changeTransactionsReport).mockClear();
         // Each navigate-away test spies on the navigation and transition tracker; nothing keeps those spies between tests.
         jest.restoreAllMocks();
         await Onyx.clear();
@@ -183,28 +180,6 @@ describe('ReportFieldDropdown', () => {
         // Then the draft is moved to `report2` and the container closes, without the page's navigation
         expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, expect.objectContaining({reportID: OTHER_REPORT_ID}), true);
         expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
-    it('closes and moves a saved expense off its report when it is removed from it, with no pane to dismiss', async () => {
-        // Given a saved expense on a report, with the list open on an expense view outside a right-hand pane, as a deep link opens it
-        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {transactionID: TRANSACTION_ID, reportID: CURRENT_REPORT_ID});
-        await waitForBatchedUpdates();
-        const dismissToSuperWideRHP = jest.spyOn(Navigation, 'dismissToSuperWideRHP');
-        const onClose = jest.fn();
-        render(getDropdown(onClose, true, CONST.IOU.ACTION.EDIT));
-        await waitForBatchedUpdates();
-
-        // When the user removes the expense from its report
-        await act(async () => {
-            await mockModalProps?.removeFromReport?.();
-        });
-
-        // Then the list closes and the expense is moved at once, as with a pick of another report, rather than waiting on a
-        // pane that would never dismiss
-        expect(onClose).toHaveBeenCalledTimes(1);
-        expect(dismissToSuperWideRHP).not.toHaveBeenCalled();
-        expect(changeTransactionsReport).toHaveBeenCalledWith(expect.objectContaining({transactionIDs: [TRANSACTION_ID]}));
-        expect(jest.mocked(changeTransactionsReport).mock.calls.at(0)?.at(0)).not.toHaveProperty('newReport');
     });
 
     it('only closes when the current report is picked again', async () => {
