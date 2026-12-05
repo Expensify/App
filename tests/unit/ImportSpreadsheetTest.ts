@@ -124,6 +124,21 @@ describe('ImportSpreadsheet', () => {
             ]);
         });
 
+        it('preserves data columns beyond a blank trailing header', async () => {
+            // Given SheetJS omits trailing blank header cells but retains the populated data cells.
+            const data = [
+                ['Date', 'Merchant'],
+                ['2026-11-30', 'Cafe', '12.34'],
+            ];
+
+            // When the rows are transposed for manual column mapping.
+            const spreadsheet = await importData(data);
+
+            // Then the unnamed amount column remains available rather than being silently discarded.
+            expect(spreadsheet?.data?.at(2)).toEqual(['', '12.34']);
+            expect(Object.keys(spreadsheet?.columns ?? {})).toHaveLength(3);
+        });
+
         it('rejects data that does not have at least a header and one row', async () => {
             await expect(setSpreadsheetData([['Date', 'Amount']], 'file://spreadsheet.csv', 'text/csv', 'spreadsheet.csv', false)).rejects.toThrow(
                 'Invalid data format: file must contain at least 2 rows',
