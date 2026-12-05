@@ -3,6 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
 import SearchQueryProvider from '@components/Search/SearchQueryProvider';
 
+import {setFlatNavSectionLastSearchKey} from '@libs/actions/FlatNav';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
@@ -21,7 +22,7 @@ import createRandomPolicy from '../../../utils/collections/policies';
 let mockAccountID = 1;
 let mockPolicies: OnyxCollection<Policy>;
 let mockRootState: unknown;
-let mockFocusedScreen: {name: string; params: {q: string; rawQuery?: string}} | undefined;
+let mockFocusedScreen: {name: string; params: {q: string; rawQuery?: string; searchKey?: string}} | undefined;
 const mockNavigationListeners = new Set<() => void>();
 
 jest.mock('@libs/Navigation/navigationRef', () => ({
@@ -62,9 +63,11 @@ jest.mock('@hooks/useOnyx', () => ({
 jest.mock('@hooks/useCardFeedsForDisplay', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useLoadSearchCategoryData', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useShouldReturnTripRooms', () => ({__esModule: true, default: () => false}));
+jest.mock('@libs/actions/FlatNav', () => ({setFlatNavSectionLastSearchKey: jest.fn()}));
+jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: () => ({isBetaEnabled: () => true})}));
 
-function setSearchRoute(q?: string, rawQuery?: string) {
-    mockFocusedScreen = q === undefined ? undefined : {name: SCREENS.SEARCH.ROOT, params: {q, rawQuery}};
+function setSearchRoute(q?: string, rawQuery?: string, searchKey?: string) {
+    mockFocusedScreen = q === undefined ? undefined : {name: SCREENS.SEARCH.ROOT, params: {q, rawQuery, searchKey}};
     mockRootState = {
         index: 0,
         routes: [
@@ -79,7 +82,7 @@ function setSearchRoute(q?: string, rawQuery?: string) {
                             : [
                                   {
                                       name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
-                                      state: {index: 0, routes: [{name: SCREENS.SEARCH.ROOT, params: {q, rawQuery}}]},
+                                      state: {index: 0, routes: [{name: SCREENS.SEARCH.ROOT, params: {q, rawQuery, searchKey}}]},
                                   },
                               ],
                 },
@@ -196,5 +199,44 @@ describe('SearchQueryProvider account-scoped retention', () => {
 
         // Then only that account's newly observed query is retained
         expect(result.current.currentSearchQueryJSON).toEqual(buildSearchQueryJSON(newQuery, newQuery));
+    });
+});
+
+describe('SearchQueryProvider flat nav sections', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockAccountID = 1;
+        mockPolicies = undefined;
+        mockNavigationListeners.clear();
+        mockRootState = undefined;
+    });
+
+    it('should record each search the user opens for the flat nav, and keep it after Search is left for another tab', () => {
+        // Given the user opened Needs approval, then Export
+        const suggestedSearches = getSuggestedSearches(mockAccountID);
+        const {APPROVE, EXPORT} = CONST.SEARCH.SEARCH_KEYS;
+        setSearchRoute(suggestedSearches[APPROVE].searchQuery, undefined, APPROVE);
+        const {rerender} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+        setSearchRoute(suggestedSearches[EXPORT].searchQuery, undefined, EXPORT);
+        rerender({});
+
+        // When they leave Search for another tab
+        setSearchRoute();
+        rerender({});
+
+        // Then both searches were recorded once and leaving Search records nothing, so Reports and Accounting each keep theirs
+        expect(jest.mocked(setFlatNavSectionLastSearchKey).mock.calls).toEqual([[APPROVE], [EXPORT]]);
+    });
+
+    it('should not record a search key guessed from the query', () => {
+        // Given a Search route without a search key, e.g. one typed in the search router, before its key is written back
+        const query = 'type:expense-report merchant:Amazon';
+        setSearchRoute(query, query);
+
+        // When the provider renders it
+        renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+
+        // Then the key derived from the data type is not recorded, so it cannot overwrite the search Reports remembers
+        expect(setFlatNavSectionLastSearchKey).not.toHaveBeenCalled();
     });
 });

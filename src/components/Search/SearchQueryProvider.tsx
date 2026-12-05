@@ -6,6 +6,7 @@ import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
+import useRememberFlatNavSectionSearch from '@libs/Navigation/FlatNav/useRememberFlatNavSectionSearch';
 import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
 
@@ -78,10 +79,12 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     const currentSearchHash = currentSearchQueryJSON?.hash ?? -1;
     const currentSimilarSearchHash = currentSearchQueryJSON?.similarSearchHash ?? -1;
 
-    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches);
+    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery, isSearchKeyConfirmed} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches);
     const currentDefaultSearchQueryFilterKeys = new Set(currentDefaultSearchQueryJSON?.flatFilters.map((filter) => filter.key));
 
     const [shouldResetSearchQuery, setShouldResetSearchQuery] = useState(false);
+
+    useRememberFlatNavSectionSearch(currentSearchKey, isSearchKeyConfirmed);
 
     const queryValue: SearchQueryContextValue = {
         currentSearchHash,

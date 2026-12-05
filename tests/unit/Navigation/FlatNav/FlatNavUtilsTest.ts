@@ -8,7 +8,7 @@ import {
     FLAT_NAV_SECTION_DEFINITIONS,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
-    getFlatNavSectionDefaultItem,
+    getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavMarkerTop,
     shouldShowFlatNavSectionSubnav,
@@ -596,7 +596,7 @@ describe('FlatNavUtils', () => {
         });
     });
 
-    describe('getFlatNavSectionDefaultItem', () => {
+    describe('getFlatNavSectionItemToOpen', () => {
         it('should return the first item of a section', () => {
             // Given the Reports section of an approver
             const sections = buildFlatNavSections({
@@ -606,7 +606,7 @@ describe('FlatNavUtils', () => {
             });
 
             // When we resolve what the section opens
-            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS));
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS));
 
             // Then it is the first item
             expect(defaultItem?.key).toBe(SEARCH_KEYS.REPORTS);
@@ -621,7 +621,7 @@ describe('FlatNavUtils', () => {
             });
 
             // When we resolve what the section opens
-            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, FLAT_NAV.SECTION.SAVED));
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.SAVED));
 
             // Then it is the first saved search that can be opened
             expect(defaultItem?.key).toBe(savedSearchIDToSearchKey('2'));
@@ -638,7 +638,39 @@ describe('FlatNavUtils', () => {
 
             // When we resolve what the section opens
             // Then there is nothing to open because pending delete items cannot be opened
-            expect(getFlatNavSectionDefaultItem(section)).toBeUndefined();
+            expect(getFlatNavSectionItemToOpen(section)).toBeUndefined();
+        });
+
+        it('should return the item the user last had open in the section', () => {
+            // Given the Reports section of an approver who last had Needs approval open
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE]),
+                savedSearchItems: [],
+            });
+
+            // When we resolve what the section opens
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS), SEARCH_KEYS.APPROVE);
+
+            // Then the user lands back on Needs approval instead of My reports
+            expect(defaultItem?.key).toBe(SEARCH_KEYS.APPROVE);
+        });
+
+        it.each([
+            ['no longer listed in the section', SEARCH_KEYS.PAY, [createSavedSearchItem('1')]],
+            ['a saved search pending delete', savedSearchIDToSearchKey('2'), [createSavedSearchItem('1'), createSavedSearchItem('2', {isDisabled: true})]],
+        ] as const)('should fall back to the first item when the last one is %s', (_, lastItemKey, savedSearchItems) => {
+            // Given a section whose remembered item cannot be opened anymore
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE], {hasSavedSearchesSection: true}),
+                savedSearchItems: [...savedSearchItems],
+            });
+            const sectionID = lastItemKey === SEARCH_KEYS.PAY ? FLAT_NAV.SECTION.REPORTS : FLAT_NAV.SECTION.SAVED;
+
+            // When we resolve what the section opens
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, sectionID), lastItemKey);
+
+            // Then it is the first item, as if nothing was remembered
+            expect(defaultItem?.key).toBe(getRequiredSection(sections, sectionID).items.at(0)?.key);
         });
     });
 

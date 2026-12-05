@@ -195,9 +195,21 @@ function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey |
     return {sectionID: section.id, itemKey: section.items.some((item) => item.key === searchKey) ? searchKey : undefined};
 }
 
-/** The item a section opens when its row is pressed: the first one that can be opened. */
-function getFlatNavSectionDefaultItem(section: FlatNavSection): FlatNavItem | undefined {
-    return section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
+/** Whether a row can open the item: a saved search pending delete cannot be opened. */
+function canOpenFlatNavItem(item: FlatNavItem): boolean {
+    return item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled;
+}
+
+/**
+ * The item a section opens when its row is pressed: the one the user last had open in it, or the first one that can be
+ * opened when that one is gone or pending delete.
+ */
+function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: SearchKey): FlatNavItem | undefined {
+    const lastItem = lastItemKey ? section.items.find((item) => item.key === lastItemKey) : undefined;
+    if (lastItem && canOpenFlatNavItem(lastItem)) {
+        return lastItem;
+    }
+    return section.items.find(canOpenFlatNavItem);
 }
 
 /**
@@ -291,11 +303,12 @@ export {
     applyFlatNavTodoCounts,
     buildFlatNavSavedSearchItems,
     buildFlatNavSections,
+    canOpenFlatNavItem,
     doesRouteOpenPreloadedSearch,
     FLAT_NAV_SECTION_DEFINITIONS,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
-    getFlatNavSectionDefaultItem,
+    getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,

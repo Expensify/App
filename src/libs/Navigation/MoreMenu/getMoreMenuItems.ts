@@ -4,7 +4,7 @@
  */
 import type {ExpensifyIconName} from '@components/Icon/ExpensifyIconLoader';
 
-import {getFlatNavSectionDefaultItem} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import {canOpenFlatNavItem} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSection} from '@libs/Navigation/FlatNav/types';
 import type FlatNavTabBarFocus from '@libs/Navigation/FlatNavTabBar/FlatNavTabBarFocus';
 
@@ -59,7 +59,7 @@ function getMoreMenuItems({sections, focusedTabRouteName, activeFlatNavSectionID
     for (const id of MORE_MENU.SECTION_ITEMS) {
         const section = sections.find((visibleSection) => visibleSection.id === id);
         // Offline, the Saved section stays visible while all its saved searches are pending delete, and none of them can be opened.
-        if (!section || !getFlatNavSectionDefaultItem(section)) {
+        if (!section?.items.some(canOpenFlatNavItem)) {
             continue;
         }
         items.push({
