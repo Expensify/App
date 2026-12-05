@@ -1803,6 +1803,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         rules,
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
+        currentUserPersonalDetails,
     } = requestMoneyInformation;
     const {payeeAccountID} = participantParams;
     const parsedComment = getParsedComment(transactionParams.comment ?? '');
@@ -1936,6 +1937,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         parentChatReportActions: undefined,
         participantChatReportActions: undefined,
         shouldDeferAutoSubmit,
+        currentUserPersonalDetails,
     });
     const activeReportID = isMoneyRequestReport ? report?.reportID : chatReport.reportID;
 
