@@ -147,6 +147,13 @@ function getABAWithdrawalAccount(policy: OnyxInputOrEntry<Policy>) {
 }
 
 /**
+ * Whether the workspace's AU withdrawal account was set up to pay with ABA files, so its members only need the ABA deposit account form
+ */
+function isPolicyPayingViaABA(policy: OnyxInputOrEntry<Policy>): boolean {
+    return !!getABAWithdrawalAccount(policy)?.additionalData?.isForABA;
+}
+
+/**
  * Whether the current user can pay the workspace's reports via ABA
  */
 function canPayViaABA(policy: OnyxInputOrEntry<Policy>, isPayViaABABetaEnabled: boolean): boolean {
@@ -215,6 +222,7 @@ export {
     isAutoPayApprovedReportsAvailable,
     getReimburserAccountID,
     getABAWithdrawalAccount,
+    isPolicyPayingViaABA,
     canPayViaABA,
     getReimbursementCountryISOs,
     getPolicyBankAccountCountry,

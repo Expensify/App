@@ -4802,9 +4802,11 @@ ${amount} para ${merchant} - ${date}`,
             deletePaymentBankAccount:
                 'Essa conta bancária não pode ser excluída porque é usada para pagamentos do Cartão Expensify. Se ainda assim quiser excluir essa conta, entre em contato com o Concierge.',
             sameDepositAndWithdrawalAccount: 'As contas de depósito e saque são as mesmas.',
+            bsbNumber: 'Insira um BSB válido, como 123-456',
         },
         unlockAlreadyRequestedTitle: 'Solicitação já enviada',
         unlockAlreadyRequestedDescription: 'Sua solicitação para desbloquear esta conta bancária já foi enviada. O Concierge vai entrar em contato se for necessário mais alguma coisa.',
+        bsbNumber: 'BSB',
     },
     listField: {
         editItem: ({name}: {name: string}) => `Editar ${name}`,
@@ -13811,11 +13813,10 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
     },
     abaWithdrawalDetailsStep: {
         title: 'Quais são os dados da sua conta?',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: 'Número de identificação do usuário do banco',
         companyName: 'Nome da empresa',
         includeSelfBalancingTransaction: 'Incluir transação autoequilibrada no arquivo ABA',
-        error: {bsbNumber: 'Insira um BSB válido, como 123-456', bankUserIdentificationNumber: 'Insira um número de identificação de usuário do banco válido, com até 6 dígitos'},
+        error: {bankUserIdentificationNumber: 'Insira um número de identificação de usuário do banco válido, com até 6 dígitos'},
     },
 };
 export default translations;

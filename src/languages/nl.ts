@@ -4804,9 +4804,11 @@ ${amount} voor ${merchant} - ${date}`,
             deletePaymentBankAccount:
                 'Deze bankrekening kan niet worden verwijderd omdat hij wordt gebruikt voor betalingen met de Expensify Kaart. Als je deze rekening toch wilt verwijderen, neem dan contact op met Concierge.',
             sameDepositAndWithdrawalAccount: 'De stortings- en opname­rekeningen zijn hetzelfde.',
+            bsbNumber: 'Voer een geldige BSB in, zoals 123-456',
         },
         unlockAlreadyRequestedTitle: 'Verzoek al ingediend',
         unlockAlreadyRequestedDescription: 'Je verzoek om deze bankrekening te deblokkeren is al verzonden. Concierge neemt contact met je op als er nog iets anders nodig is.',
+        bsbNumber: 'BSB',
     },
     listField: {
         editItem: ({name}: {name: string}) => `${name} bewerken`,
@@ -13811,11 +13813,10 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
     },
     abaWithdrawalDetailsStep: {
         title: 'Wat zijn je rekeninggegevens?',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: 'Identificatienummer bankgebruiker',
         companyName: 'Bedrijfsnaam',
         includeSelfBalancingTransaction: 'Zelf-balancerende transactie opnemen in het ABA-bestand',
-        error: {bsbNumber: 'Voer een geldige BSB in, zoals 123-456', bankUserIdentificationNumber: 'Voer een geldig bankgebruikersidentificatienummer in van maximaal 6 cijfers'},
+        error: {bankUserIdentificationNumber: 'Voer een geldig bankgebruikersidentificatienummer in van maximaal 6 cijfers'},
     },
 };
 export default translations;
