@@ -336,7 +336,6 @@ function Search({
         data: stableSortedData,
         chartData: sortedData,
         filteredData,
-        filteredDataLength,
         allDataLength,
         hasDeletedTransaction,
         columns: computedColumns,
@@ -557,7 +556,6 @@ function Search({
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals,
-            prevReportsLength: filteredDataLength,
             isLoading: !!searchResults?.search?.isLoading,
             shouldSaveRecentSearch: searchRequestOffset === 0 && !shouldUseLiveData,
         });
@@ -585,11 +583,9 @@ function Search({
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals: true,
-            prevReportsLength: filteredDataLength,
             isLoading: false,
         });
     }, [
-        filteredDataLength,
         handleSearch,
         shownQueryJSON,
         currentSearchKey,
@@ -866,10 +862,7 @@ function Search({
                 // in the report RHP can reference the correct result set.
                 saveLastSearchParams({
                     queryJSON: shownQueryJSON,
-                    offset,
                     searchKey: currentSearchKey,
-                    hasMoreResults: !!searchResults?.search?.hasMoreResults,
-                    allowPostSearchRecount: true,
                 });
 
                 const route = ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({
@@ -942,8 +935,6 @@ function Search({
             email,
             accountID,
             shownQueryJSON,
-            offset,
-            searchResults?.search?.hasMoreResults,
             currentSearchKey,
             seedCarouselForOpenedExpense,
             getCurrencyDecimals,
@@ -1148,7 +1139,6 @@ function Search({
                     searchKey: currentSearchKey,
                     offset: nextOffset,
                     shouldCalculateTotals: shouldCalculateNextPageTotals,
-                    prevReportsLength: filteredDataLength,
                     isLoading: false,
                 });
             }
@@ -1174,7 +1164,6 @@ function Search({
             searchKey: currentSearchKey,
             offset: nextOffset,
             shouldCalculateTotals: shouldCalculateNextPageTotals,
-            prevReportsLength: filteredDataLength,
             isLoading: false,
         });
         // offline path returned above, so we never arm with no request running
@@ -1201,7 +1190,6 @@ function Search({
         shownQueryJSON,
         currentSearchKey,
         shouldCalculateNextPageTotals,
-        filteredDataLength,
     ]);
 
     // Ask again for a page that never arrived, either because a search was still running when the list hit
@@ -1523,7 +1511,6 @@ function Search({
                 searchKey: currentSearchKey,
                 offset: 0,
                 shouldCalculateTotals: shouldCalculateTotalsOnRetry,
-                prevReportsLength: filteredDataLength,
                 isLoading: !!searchResults?.search?.isLoading,
                 // Must match the page-level request this retry triggers, or search() re-sends the query as an upgrade.
                 shouldSaveRecentSearch: true,
