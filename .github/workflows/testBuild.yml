@@ -2,6 +2,14 @@ name: Re.Pack release bundle benchmark
 
 on:
   workflow_dispatch:
+    inputs:
+      EXPERIMENT:
+        description: One setting to compare against the pinned configuration
+        type: choice
+        options:
+          - cache
+          - app-cjs-loader
+        required: true
 
 permissions:
   contents: read
@@ -45,6 +53,8 @@ jobs:
         run: npm ci --workspaces=false
 
       - name: Run serial cold replays
+        env:
+          EXPERIMENT: ${{ inputs.EXPERIMENT }}
         run: |
           cp .env.production .env
           bash "$GITHUB_WORKSPACE/benchmark-tools/.github/native-build-repack/run-ci.sh"

@@ -176,7 +176,8 @@ def run_pipeline(args, app, mobile, node, hermesc, rock, react_native, sentry, c
     output_overrides = {'REPACK_BUNDLE_FILENAME', 'REPACK_SOURCEMAP_FILENAME', 'REPACK_ASSETS_DEST'} & env.keys()
     if output_overrides:
         raise ValueError(f'Unset inherited Re.Pack output overrides: {", ".join(sorted(output_overrides))}')
-    for key in ('REPACK_BENCH_MARKS', 'REPACK_BENCH_TRACE_FILE', 'REPACK_BENCH_TRACE_FILTER', 'REPACK_BENCH_TRACE_LAYER', 'REPACK_BENCH_MEMORY_CACHE'):
+    for key in ('REPACK_BENCH_MARKS', 'REPACK_BENCH_TRACE_FILE', 'REPACK_BENCH_TRACE_FILTER', 'REPACK_BENCH_TRACE_LAYER',
+                'REPACK_BENCH_MEMORY_CACHE', 'REPACK_BENCH_APP_CJS_WORKER'):
         env.pop(key, None)
     env_fingerprint = {
         key: hashlib.sha256(value.encode()).hexdigest()
@@ -200,7 +201,7 @@ def run_pipeline(args, app, mobile, node, hermesc, rock, react_native, sentry, c
         'reset_cache': not args.reuse_cache, 'instrument': args.instrument, 'fixed_debug_id': args.fixed_debug_id,
         'trace_layer': args.trace_layer if args.instrument == 'trace' else None,
         'trace_filter': args.trace_filter if args.instrument == 'trace' else None,
-        'memory_cache': args.memory_cache,
+        'memory_cache': args.memory_cache, 'app_cjs_worker': args.app_cjs_worker,
         'worker_settings': {key: env.get(key) for key in
                             ('RAYON_NUM_THREADS', 'TOKIO_WORKER_THREADS', 'RSPACK_LOADER_WORKER_THREADS')},
     }
@@ -211,6 +212,10 @@ def run_pipeline(args, app, mobile, node, hermesc, rock, react_native, sentry, c
     rock_cmd = [node]
     if args.memory_cache:
         rock_env['REPACK_BENCH_MEMORY_CACHE'] = '1'
+    if args.app_cjs_worker:
+        rock_env['REPACK_BENCH_APP_CJS_WORKER'] = '1'
+    if args.profile_cpu:
+        rock_cmd += ['--cpu-prof', f'--cpu-prof-dir={evidence}']
     if args.instrument != 'off':
         rock_env['REPACK_BENCH_MARKS'] = str(evidence / 'rock-marks.jsonl')
         rock_cmd += ['--require', HARNESS / 'marks.cjs']
@@ -323,7 +328,10 @@ def main():
     run.add_argument('--reuse-cache', action='store_true')
     run.add_argument('--fixed-debug-id', action='store_true')
     run.add_argument('--rock-only', action='store_true')
-    run.add_argument('--memory-cache', action='store_true')
+    experiment = run.add_mutually_exclusive_group()
+    experiment.add_argument('--memory-cache', action='store_true')
+    experiment.add_argument('--app-cjs-worker', action='store_true')
+    run.add_argument('--profile-cpu', action='store_true')
     run.set_defaults(action=replay)
     parity = commands.add_parser('compare')
     parity.add_argument('baseline', type=run_name)
@@ -332,6 +340,8 @@ def main():
     args = parser.parse_args()
     if getattr(args, 'memory_cache', False) and (args.instrument == 'off' or args.reuse_cache):
         parser.error('--memory-cache requires the instrumented config and a cold replay')
+    if getattr(args, 'app_cjs_worker', False) and (args.instrument == 'off' or args.reuse_cache):
+        parser.error('--app-cjs-worker requires the instrumented config and a cold replay')
     try:
         args.action(args)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

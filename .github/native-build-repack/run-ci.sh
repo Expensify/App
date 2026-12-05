@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compare cold bundle cache policies without publishing bundle or map contents.
+# Compare a cold bundle setting without publishing bundle or map contents.
 set -euo pipefail
 
 APP="$PWD"
@@ -8,6 +8,23 @@ RESULTS="$RUNNER_TEMP/repack-results"
 NODE="$(command -v node)"
 HERMESC="$APP/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc"
 mkdir -p "$RESULTS"
+
+case "$EXPERIMENT" in
+    cache)
+        BASELINE=persistent
+        CANDIDATE=memory
+        CANDIDATE_ARG=--memory-cache
+        ;;
+    app-cjs-loader)
+        BASELINE=main-thread-cjs
+        CANDIDATE=worker-cjs
+        CANDIDATE_ARG=--app-cjs-worker
+        ;;
+    *)
+        echo "Unknown experiment" >&2
+        exit 1
+        ;;
+esac
 
 run_replay() {
     local target="$1" name="$2" status=0
@@ -21,12 +38,15 @@ run_replay() {
 }
 
 for target in android ios; do
-    run_replay "$target" "$target-persistent-1" --rock-only
-    run_replay "$target" "$target-memory-1" --rock-only --memory-cache
-    run_replay "$target" "$target-memory-2" --rock-only --memory-cache
-    run_replay "$target" "$target-persistent-2" --rock-only
-    run_replay "$target" "$target-persistent-parity" --fixed-debug-id
-    run_replay "$target" "$target-memory-parity" --fixed-debug-id --memory-cache
+    if [[ "$target" == android && "$EXPERIMENT" == app-cjs-loader ]]; then
+        run_replay "$target" "$target-profile" --rock-only --profile-cpu
+    fi
+    run_replay "$target" "$target-$BASELINE-1" --rock-only
+    run_replay "$target" "$target-$CANDIDATE-1" --rock-only "$CANDIDATE_ARG"
+    run_replay "$target" "$target-$CANDIDATE-2" --rock-only "$CANDIDATE_ARG"
+    run_replay "$target" "$target-$BASELINE-2" --rock-only
+    run_replay "$target" "$target-$BASELINE-parity" --fixed-debug-id
+    run_replay "$target" "$target-$CANDIDATE-parity" --fixed-debug-id "$CANDIDATE_ARG"
     printf '%s: ' "$target" | tee -a "$RESULTS/parity.txt"
-    python3 "$TOOLS/replay.py" compare "$target-persistent-parity" "$target-memory-parity" | tee -a "$RESULTS/parity.txt"
+    python3 "$TOOLS/replay.py" compare "$target-$BASELINE-parity" "$target-$CANDIDATE-parity" | tee -a "$RESULTS/parity.txt"
 done

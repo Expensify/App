@@ -89,6 +89,17 @@ export default async function configureRepackBenchmark(env, args) {
     if (process.env.REPACK_BENCH_MEMORY_CACHE === '1') {
         config.cache = {type: 'memory'};
     }
+    if (process.env.REPACK_BENCH_APP_CJS_WORKER === '1') {
+        // Only the App loader moves to a worker, so dependency loader settings and transform order stay fixed.
+        const appRule = config.module.rules.find((rule) => Array.isArray(rule.include) && rule.include.includes(path.join(appRoot, 'src')));
+        const cjsLoader = appRule?.use.find((use) => use.loader === path.join(appRoot, 'config/repack/cjs-inline-requires-loader.mjs'));
+        if (!cjsLoader) {
+            throw new Error('The App CJS loader was not found');
+        }
+        // Rspack uses the options object to identify the worker loader.
+        cjsLoader.options ??= {};
+        cjsLoader.parallel = true;
+    }
     let trace;
     if (process.env.REPACK_BENCH_TRACE_FILE) {
         const appRequire = createRequire(path.join(appRoot, 'package.json'));
