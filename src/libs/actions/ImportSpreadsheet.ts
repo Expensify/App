@@ -38,6 +38,7 @@ function setSpreadsheetData(
         return Promise.reject(new Error('Invalid data format: file must contain at least 2 rows'));
     }
 
+    // SheetJS can omit trailing blank headers while retaining data in those columns.
     const numColumns = data.reduce((max, row) => Math.max(max, row.length), 0);
 
     // Transpose data from row-major to column-major format
