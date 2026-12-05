@@ -58,7 +58,7 @@ type NextPageWait = {
     hasRequestSettled: boolean;
 
     /** The reports the snapshot held when Next was pressed, so the reports the requested page brought can be told apart from the ones already loaded */
-    snapshotReportIDs: string[];
+    snapshotReportIDs?: string[];
 };
 
 type SnapshotGuard = {
@@ -82,7 +82,11 @@ type SnapshotPaging = {
 
     /** Whether the last search on this snapshot failed. Its rows stay in place, but `offset` already moved to the failed page */
     didFail: boolean;
+
+    reportIDs: string[];
 };
+
+const EMPTY_REPORT_IDS: string[] = [];
 
 const EMPTY_PAGING: SnapshotPaging = {
     isLoading: false,
@@ -90,6 +94,7 @@ const EMPTY_PAGING: SnapshotPaging = {
     offset: 0,
     isPending: false,
     didFail: false,
+    reportIDs: EMPTY_REPORT_IDS,
 };
 
 const EMPTY_GUARD: SnapshotGuard = {
@@ -108,6 +113,14 @@ const selectSnapshotPaging = (snapshot: OnyxEntry<SearchResults>): SnapshotPagin
     isPending: isSearchPending(snapshot),
     // `errors` is written before the request settles, while the response code is only merged after it
     didFail: typeof snapshot?.search?.responseJsonCode === 'number' || Object.keys(snapshot?.errors ?? {}).length > 0,
+    reportIDs: EMPTY_REPORT_IDS,
+});
+
+const selectSnapshotPagingWithReportIDs = (snapshot: OnyxEntry<SearchResults>): SnapshotPaging => ({
+    ...selectSnapshotPaging(snapshot),
+    reportIDs: Object.keys(snapshot?.data ?? {})
+        .filter(isReportEntry)
+        .map((key) => key.slice(ONYXKEYS.COLLECTION.REPORT.length)),
 });
 
 /**
@@ -157,18 +170,6 @@ const keepReportInPlace = (liveReports: Array<string | undefined>, previousRepor
         }
     }
     return [reportID, ...liveReports];
-};
-
-const EMPTY_REPORT_IDS: string[] = [];
-
-const selectSnapshotReportIDs = (snapshot: OnyxEntry<SearchResults>): string[] => {
-    const data = snapshot?.data;
-    if (!data) {
-        return EMPTY_REPORT_IDS;
-    }
-    return Object.keys(data)
-        .filter(isReportEntry)
-        .map((key) => key.slice(ONYXKEYS.COLLECTION.REPORT.length));
 };
 
 const buildSnapshotGuardSelector =
@@ -229,8 +230,8 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     const session = useMoneyRequestReportNavigationSession(queryHash);
     const saveSession = useSaveMoneyRequestReportNavigationSession();
     const shouldReturnTripRooms = useShouldReturnTripRooms(lastSearchQuery?.queryJSON?.type);
-    const [paging = EMPTY_PAGING] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryHash}`, {selector: selectSnapshotPaging});
-    const [snapshotReportIDs = EMPTY_REPORT_IDS] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryHash}`, {selector: selectSnapshotReportIDs});
+    const [nextPageWait, setNextPageWait] = useState<NextPageWait>();
+    const [paging = EMPTY_PAGING] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryHash}`, {selector: nextPageWait ? selectSnapshotPagingWithReportIDs : selectSnapshotPaging});
     const isFirstPageRefreshing = useSyncExternalStore(subscribeToSearchPageRequests, () => isSearchPageInFlight(queryHash, 0));
 
     const hasUnconfirmedPage = paging.isPending || paging.didFail;
@@ -281,17 +282,19 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     const hidePrevButton = currentIndex === 0;
     const shouldDisplayNavigationArrows = effectiveAllReports.length > 1 && currentIndex !== -1 && !!lastSearchQuery?.queryJSON;
 
-    const [nextPageWait, setNextPageWait] = useState<NextPageWait>();
     if (nextPageWait && !isFocused) {
         setNextPageWait(undefined);
     }
     const isWaitingForNextPage = !!reportID && nextPageWait?.reportID === reportID;
+    if (isWaitingForNextPage && !nextPageWait.snapshotReportIDs) {
+        setNextPageWait({...nextPageWait, snapshotReportIDs: paging.reportIDs});
+    }
     if (isWaitingForNextPage && isNextPageRequestPending && !nextPageWait.hasRequestStarted) {
         setNextPageWait({...nextPageWait, hasRequestStarted: true});
     }
     const hasWaitedPageSettled = isWaitingForNextPage && (nextPageWait.hasRequestSettled || (nextPageWait.hasRequestStarted && !paging.isPending && paging.offset === nextPageWait.offset));
-    const reportIDsBeforePress = isWaitingForNextPage ? new Set(nextPageWait.snapshotReportIDs) : undefined;
-    const pageReportIDs = reportIDsBeforePress ? snapshotReportIDs.filter((id) => !reportIDsBeforePress.has(id)) : EMPTY_REPORT_IDS;
+    const reportIDsBeforePress = isWaitingForNextPage ? new Set(nextPageWait.snapshotReportIDs ?? paging.reportIDs) : undefined;
+    const pageReportIDs = reportIDsBeforePress ? paging.reportIDs.filter((id) => !reportIDsBeforePress.has(id)) : EMPTY_REPORT_IDS;
     // The press only opens a report its page brought, so a report another search adds later never opens without a press
     const pageNextReportID = nextReportID && pageReportIDs.includes(nextReportID) ? nextReportID : undefined;
     // The page's reports land together with the end of its request, but the lists the arrows read are derived from them a
@@ -345,7 +348,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
 
         if (!nextReportID) {
             if (shouldRequestNextPage && reportID) {
-                setNextPageWait({reportID, offset: nextPageOffset, hasRequestStarted: false, hasRequestSettled: false, snapshotReportIDs});
+                setNextPageWait({reportID, offset: nextPageOffset, hasRequestStarted: false, hasRequestSettled: false});
             }
             return;
         }
