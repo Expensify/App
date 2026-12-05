@@ -53,9 +53,9 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     const [inputError, setInputError] = useState('');
 
     // The saved description is HTML, so it is compared and edited as markdown.
-    const savedDescription = Parser.htmlToMarkdown(getDescription(transaction));
-    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
     const descriptionHTML = getDescription(transaction);
+    const savedDescription = Parser.htmlToMarkdown(descriptionHTML);
+    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
     const descriptionLabel = translate('common.description');
 
     const saveDescription = () => {
@@ -111,7 +111,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
                     <MenuItem.Root
                         onPress={() => setIsEditing(true)}
                         style={[styles.moneyRequestFieldRow, !!errorText && styles.borderColorDanger]}
-                        accessibilityLabel={[descriptionLabel, Parser.htmlToText(descriptionHTML)].filter(Boolean).join(', ')}
+                        accessibilityLabel={[descriptionLabel, Parser.htmlToText(descriptionHTML), Parser.htmlToText(hint ?? ''), errorText].filter(Boolean).join(', ')}
                         sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DESCRIPTION_FIELD}
                     >
                         <MenuItem.Row>
@@ -127,8 +127,9 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
                             </MenuItem.Content>
                         </MenuItem.Row>
                     </MenuItem.Root>
+                    {/* The input shows the error in place of the hint. The row does the same, so the field does not change when it is pressed. */}
                     {!!errorText && <FormHelpMessage message={errorText} />}
-                    {!!hint && (
+                    {!errorText && !!hint && (
                         <FormHelpMessage
                             message={hint}
                             isError={false}

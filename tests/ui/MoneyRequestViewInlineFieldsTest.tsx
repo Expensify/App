@@ -258,7 +258,7 @@ describe('saved expense inline fields', () => {
 
     describe('DescriptionInputField', () => {
         // A hint is rendered as HTML, which needs the HTML engine around the field
-        const descriptionField = (hint?: string, comment = 'Team lunch') => (
+        const descriptionField = (hint?: string, comment = 'Team lunch', errorText?: string) => (
             <Providers>
                 <HTMLEngineProvider>
                     <DescriptionInputField
@@ -266,6 +266,7 @@ describe('saved expense inline fields', () => {
                         updateParams={updateParams}
                         isReportInGroupPolicy
                         hint={hint}
+                        errorText={errorText}
                     />
                 </HTMLEngineProvider>
             </Providers>
@@ -446,6 +447,26 @@ describe('saved expense inline fields', () => {
             expect(screen.getByLabelText('Description').props.value).toBe('a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        it('shows the violation in place of the hint and reads both with the row, as the input does', async () => {
+            // Given a saved description with a category hint and a violation
+            const hint = 'Add the attendees';
+            const violation = 'Description is required';
+            const {rerender} = render(descriptionField(hint, undefined, violation));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the row shows only the violation, and its label carries the value, the hint, and the violation
+            expect(screen.getByText(violation)).toBeOnTheScreen();
+            expect(screen.queryByText(hint)).not.toBeOnTheScreen();
+            expect(screen.getByRole('button', {name: `Description, Team lunch, ${hint}, ${violation}`})).toBeOnTheScreen();
+
+            // When the violation is resolved
+            rerender(descriptionField(hint));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the hint shows under the row
+            expect(screen.getByText(hint)).toBeOnTheScreen();
         });
     });
     describe('AmountInputField', () => {
