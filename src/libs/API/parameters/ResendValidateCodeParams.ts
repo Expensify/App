@@ -41,6 +41,10 @@ type ResendValidateCodeForEnableTwoFactorAuthParams = {
     reasonCode: typeof CONST_APP.ENABLE_TWO_FACTOR_AUTH_VALIDATE_CODE_REASON;
 };
 
+type ResendValidateCodeForActivateCardParams = {
+    reasonCode: typeof CONST_APP.EXPENSIFY_CARD.ACTIVATE_CARD_VALIDATE_CODE_REASON;
+};
+
 type ResendValidateCodeForAddDelegateParams = {
     reasonCode: typeof CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE;
     reasonTargetEmail: string;
@@ -64,6 +68,7 @@ type ResendValidateCodeParams =
     | ResendValidateCodeForReportCardFraudParams
     | ResendValidateCodeForApproveDigitalWalletParams
     | ResendValidateCodeForEnableTwoFactorAuthParams
+    | ResendValidateCodeForActivateCardParams
     | ResendValidateCodeForAddDelegateParams
     | ResendValidateCodeForUpdateDelegateParams;
 

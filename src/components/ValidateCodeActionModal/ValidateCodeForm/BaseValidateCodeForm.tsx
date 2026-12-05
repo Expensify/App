@@ -75,6 +75,9 @@ type ValidateCodeFormProps = {
      * was opened to ask for a new one. */
     initialValidateCodeError?: TranslationPaths;
 
+    /** Send failures are displayed without marking the code input invalid. */
+    resendError?: Errors;
+
     handleSubmitForm: (validateCode: string) => void;
     buttonStyles?: StyleProp<ViewStyle>;
     clearError: () => void;
@@ -104,6 +107,7 @@ function BaseValidateCodeForm({
     validatePendingAction,
     validateError,
     initialValidateCodeError,
+    resendError,
     handleSubmitForm,
     clearError,
     sendValidateCode,
@@ -262,6 +266,7 @@ function BaseValidateCodeForm({
      * Request a validateCode be sent to verify this contact method
      */
     const resendValidateCode = () => {
+        setCanShowError(false);
         sendValidateCode();
         inputValidateCodeRef.current?.clear();
         countdownRef.current?.resetCountdown();
@@ -334,6 +339,7 @@ function BaseValidateCodeForm({
     // latestValidateCodeError only holds an error related to bad validateCode
     // while validateError holds flow-specific errors
     const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
+    const codeSendError = !isEmptyObject(resendError) ? resendError : defaultValidateCodeError;
     return (
         <>
             <ValidateCodeInput
@@ -396,7 +402,7 @@ function BaseValidateCodeForm({
             <OfflineWithFeedback
                 shouldDisplayErrorAbove
                 pendingAction={validatePendingAction}
-                errors={canShowError ? (finalValidateError ?? defaultValidateCodeError) : defaultValidateCodeError}
+                errors={canShowError && !isEmptyObject(finalValidateError) ? finalValidateError : codeSendError}
                 errorRowStyles={[styles.mt2, styles.textWrap]}
                 onClose={() => {
                     clearError();

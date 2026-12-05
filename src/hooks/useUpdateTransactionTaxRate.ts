@@ -1,4 +1,4 @@
-import {setMoneyRequestTaxRateValues} from '@libs/actions/IOU/MoneyRequest';
+import {setDraftHasUserEdits, setMoneyRequestTaxRateValues} from '@libs/actions/IOU/MoneyRequest';
 import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
@@ -107,7 +107,7 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
 
         if (shouldClearTax && isEditingSplit) {
             if (currentTransaction) {
-                setDraftSplitTransaction(transactionID, currentTransaction, {taxAmount: 0, taxCode: '', taxValue: ''}, getCurrencyDecimals, getCurrencySymbol);
+                setDraftSplitTransaction(translate, transactionID, currentTransaction, {taxAmount: 0, taxCode: '', taxValue: ''}, getCurrencyDecimals, getCurrencySymbol);
             }
             return;
         }
@@ -125,6 +125,7 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
 
         if (isEditingSplit) {
             setDraftSplitTransaction(
+                translate,
                 transactionID,
                 currentTransaction,
                 {taxAmount: convertToBackendAmount(taxAmount ?? 0), taxCode: taxes.code, taxValue},
@@ -145,6 +146,7 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
         }
 
         setMoneyRequestTaxRateValues(transactionID, {taxCode: taxes.code, taxAmount: convertToBackendAmount(taxAmount), taxValue});
+        setDraftHasUserEdits(transactionID);
     };
 
     return {updateTaxRate};

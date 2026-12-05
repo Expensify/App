@@ -25,6 +25,9 @@ type ValidateCodeActionFormProps = {
     /** Shown under the input when the form mounts, before the user has submitted it, e.g. when an earlier step rejected the code */
     initialValidateCodeError?: TranslationPaths;
 
+    /** Send failures are displayed without marking the code input invalid. */
+    resendError?: Errors;
+
     handleSubmitForm: (validateCode: string) => void;
     clearError: () => void;
 
