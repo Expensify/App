@@ -8834,6 +8834,78 @@ describe('actions/Policy', () => {
         });
     });
 
+    describe('setPolicyAutomaticJoiningEnabled', () => {
+        it.each([true, false])('should send the confirmed auto-joining command with enabled=%s and no lastModified', (enabled) => {
+            // Given the backend accepts only the confirmed command and requires no lastModified value
+            const policyID = '1';
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            try {
+                // When an admin changes automatic joining
+                Policy.setPolicyAutomaticJoiningEnabled(policyID, enabled, !enabled);
+
+                // Then the action sends the exact command and payload accepted by the backend
+                expect(apiWriteSpy).toHaveBeenCalledWith('Policy_SetAutoJoining', {policyID, enabled}, expect.anything());
+            } finally {
+                apiWriteSpy.mockRestore();
+            }
+        });
+
+        it('should enable automatic joining optimistically and clear only its own error on success', async () => {
+            // Given a policy with pre-approval disabled and errors for both this setting and an unrelated setting
+            const policyID = '1';
+            const unrelatedError = {existingError: 'An unrelated setting failed'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                id: policyID,
+                automaticJoiningEnabled: false,
+                errorFields: {
+                    automaticJoiningEnabled: {previousError: 'Pre-approval failed'},
+                    name: unrelatedError,
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // When the admin enables pre-approval while the request is in flight
+            mockFetch.pause();
+            Policy.setPolicyAutomaticJoiningEnabled(policyID, true, false);
+            await waitForBatchedUpdates();
+
+            // Then the saved value changes optimistically and is marked as pending
+            let updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When the request succeeds
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then only pre-approval's pending state and error are cleared, preserving unrelated errors
+            updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBeFalsy();
+            expect(updatedPolicy?.errorFields?.automaticJoiningEnabled).toBeFalsy();
+            expect(updatedPolicy?.errorFields?.name).toEqual(unrelatedError);
+        });
+
+        it('should revert automatic joining when the request fails', async () => {
+            // Given a policy with pre-approval enabled
+            const policyID = '1';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, automaticJoiningEnabled: true});
+            await waitForBatchedUpdates();
+
+            // When the admin disables pre-approval and the server rejects the request
+            mockFetch.fail();
+            Policy.setPolicyAutomaticJoiningEnabled(policyID, false, true);
+            await waitForBatchedUpdates();
+
+            // Then the previous value is restored with dismissible feedback and no pending update
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBeFalsy();
+            expect(updatedPolicy?.errorFields?.automaticJoiningEnabled).toBeDefined();
+        });
+    });
+
     describe('toggleCollectDepositAccounts', () => {
         it('should enable collecting deposit accounts optimistically without changing the reimbursement countries', async () => {
             // Given a policy that isn't collecting deposit accounts but already has a reimbursement country
