@@ -5142,7 +5142,7 @@ function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn
         case CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT:
             return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY, translationKey: 'common.currency'};
         case CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT:
-            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.PURCHASE_CURRENCY, translationKey: 'export.purchaseCurrency'};
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.PURCHASE_CURRENCY, translationKey: 'search.filters.purchaseCurrency'};
         case CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT:
             return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CONVERTED_CURRENCY, translationKey: 'export.convertedCurrency'};
         case CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT:
@@ -5160,7 +5160,7 @@ function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn
         case CONST.SEARCH.TABLE_COLUMNS.AMOUNT_REIMBURSED:
             return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REIMBURSED_CURRENCY, translationKey: 'export.reimbursedCurrency'};
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL:
-            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY, translationKey: 'export.groupCurrency'};
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY, translationKey: 'common.groupCurrency'};
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED:
             return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_DEBITED_CURRENCY, translationKey: 'export.debitedCurrency'};
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED:

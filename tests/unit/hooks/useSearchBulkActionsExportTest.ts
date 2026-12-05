@@ -2587,7 +2587,7 @@ describe('useSearchBulkActions - export options', () => {
         expect(columnLabels).toEqual({
             ...Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])),
             [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY]: 'common.currency',
-            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'export.groupCurrency',
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'common.groupCurrency',
         });
     });
 
@@ -2617,7 +2617,7 @@ describe('useSearchBulkActions - export options', () => {
         expect(columnLabels).toEqual({
             ...Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])),
             [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY]: 'common.currency',
-            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'export.groupCurrency',
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'common.groupCurrency',
         });
     });
 

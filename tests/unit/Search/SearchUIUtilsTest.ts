@@ -15498,10 +15498,10 @@ describe('SearchUIUtils', () => {
             // When asking which currency column follows each one in a Current view export
             // Then each gets a currency column that matches the key the backend writes, with its own header
             expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT)).toEqual({key: 'currency', translationKey: 'common.currency'});
-            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT)).toEqual({key: 'originalCurrency', translationKey: 'export.purchaseCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT)).toEqual({key: 'originalCurrency', translationKey: 'search.filters.purchaseCurrency'});
             expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT)).toEqual({key: 'convertedCurrency', translationKey: 'export.convertedCurrency'});
             expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.TOTAL)).toEqual({key: 'reportCurrency', translationKey: 'export.reportCurrency'});
-            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL)).toEqual({key: 'groupCurrency', translationKey: 'export.groupCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL)).toEqual({key: 'groupCurrency', translationKey: 'common.groupCurrency'});
             expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED)).toEqual({key: 'groupDebitedCurrency', translationKey: 'export.debitedCurrency'});
         });
 
