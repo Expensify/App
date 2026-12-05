@@ -43,17 +43,33 @@ printf '\nexport NODE_BINARY=%q\n' "$NATIVE_BENCH_TRACE/trace-node.sh" >> .xcode
     shasum -a 256 Podfile.lock Pods/Manifest.lock "$APP_ROOT/package-lock.json" "$NATIVE_BENCH_HERMES"
 } > "$NATIVE_BENCH_TRACE/manifest.txt"
 
+BUILD_COMMAND=(xcodebuild -workspace Expensify.xcworkspace -scheme "$SCHEME"
+    -configuration "$CONFIGURATION" -sdk iphoneos -destination 'generic/platform=iOS'
+    -showBuildTimingSummary CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+    HERMES_CLI_PATH="$HERMES_WRAPPER")
+
+if [[ -n "${MOBILE_SHA:-}" ]]; then
+    # Confirm the aggregate discards the Pods linker flags before timing the build.
+    if ! xcodebuild -project Expensify.xcodeproj -target 'React Native Bundle' \
+        -configuration "$CONFIGURATION" -sdk iphoneos -showBuildSettings -json |
+        jq -e 'map(select(.target == "React Native Bundle") | (.buildSettings.OTHER_LDFLAGS // "")) == [""]' \
+        > "$NATIVE_BENCH_TRACE/bundle-link-flags-check.txt"; then
+        echo "Could not verify empty linker flags in the bundle target" >&2
+        exit 1
+    fi
+fi
+
 RESULT="$RUNNER_TEMP/Benchmark.xcresult"
 BUILD_STATUS=0
-/usr/bin/time -lp -o "$NATIVE_BENCH_TRACE/build.time" \
-    xcodebuild -workspace Expensify.xcworkspace -scheme "$SCHEME" \
-    -configuration "$CONFIGURATION" -sdk iphoneos -destination 'generic/platform=iOS' \
-    -derivedDataPath "$RUNNER_TEMP/BenchmarkDerivedData" -resultBundlePath "$RESULT" \
-    -showBuildTimingSummary CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-    HERMES_CLI_PATH="$HERMES_WRAPPER" build \
+/usr/bin/time -lp -o "$NATIVE_BENCH_TRACE/build.time" "${BUILD_COMMAND[@]}" \
+    -derivedDataPath "$RUNNER_TEMP/BenchmarkDerivedData" -resultBundlePath "$RESULT" build \
     > "$RUNNER_TEMP/ios-build.log" 2>&1 || BUILD_STATUS=$?
 printf '%d\n' "$BUILD_STATUS" > "$NATIVE_BENCH_TRACE/exit-code.txt"
 
+if [[ -n "${MOBILE_SHA:-}" ]]; then
+    grep -F -m 1 -A 8 "Target 'React Native Bundle' in project 'Expensify'" "$RUNNER_TEMP/ios-build.log" \
+        > "$NATIVE_BENCH_TRACE/bundle-dependencies.txt" || true
+fi
 grep -A 45 'Build Timing Summary' "$RUNNER_TEMP/ios-build.log" > "$NATIVE_BENCH_TRACE/xcode-timing.txt" || true
 if [[ "$BUILD_STATUS" != 0 ]]; then
     grep -Em 35 '(^| )error:|^Sandbox:|^mkdir:|: unbound variable|Operation not permitted|^\*\* BUILD FAILED' \
