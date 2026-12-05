@@ -485,11 +485,11 @@ function splitBillAndOpenReport({
     rules,
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
-}: SplitBillActionsParams) {
+    existingTransactionDraft,
+}: SplitBillWithDraftParams) {
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
-        // The draft still comes from the deprecated Onyx.connect subscription until this flow is refactored, tracked in https://github.com/Expensify/App/issues/108339
-        existingTransactionDraft: getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
+        existingTransactionDraft,
         participants,
         currentUserLogin,
         currentUserAccountID,
