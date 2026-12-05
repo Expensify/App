@@ -203,6 +203,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
         rules,
     });
     const duplicateTargetPolicy = canDuplicateIntoSourceReport ? policy : defaultExpensePolicy;
+    const [duplicateTargetPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`);
     const duplicateTargetReport = canDuplicateIntoSourceReport ? moneyRequestReport : activePolicyExpenseChat;
 
     // Duplicate detection
@@ -332,6 +333,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 conciergeChat,
                 rules,
                 accountIDToName,
+                policyDraft: duplicateTargetPolicyDraft,
             });
         }
     };

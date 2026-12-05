@@ -169,7 +169,7 @@ type CreateDistanceRequestInformation = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
 
-    /** Draft of the chat's workspace, used when a split creates an expense report for a workspace that isn't saved yet. Optional because createExpenseByType and handleMoneyRequestStepDistanceNavigation do not pass it yet. */
+    /** Draft of the chat's workspace, used when a split creates an expense report for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
     policyDraft?: OnyxEntry<OnyxTypes.Policy>;
 
     /** Current "Reuse route" list value, so the just used route can be saved locally */
@@ -232,7 +232,7 @@ type CreateSplitsAndOnyxDataParams = {
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction */
     existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 
-    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet. Optional because splitBill and splitBillAndOpenReport do not pass it yet. */
+    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
     policyDraft?: OnyxEntry<OnyxTypes.Policy>;
 };
 
