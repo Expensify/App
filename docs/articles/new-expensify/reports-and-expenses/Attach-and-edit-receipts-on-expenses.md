@@ -9,7 +9,7 @@ internalScope: Audience is members, approvers, and workspace admins. Covers mana
 
 Each expense has one primary receipt, but additional receipts can be added as attachments. To change the primary receipt on an expense use **Replace**, or to attach an additional receipt to the same expense  use **Add additional receipt**. 
 
-This article explains how to add manage receipts on a single expense. To create separate expenses from multiple receipts, [scan multiple receipts on mobile](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-scan-multiple-receipts-mobile-only) or [bulk upload receipts on web](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-bulk-upload-multiple-receipts-web-only).
+This guide explains how to add manage receipts on a single expense. To create separate expenses from multiple receipts, [scan multiple receipts on mobile](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-scan-multiple-receipts-mobile-only) or [bulk upload receipts on web](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-bulk-upload-multiple-receipts-web-only).
 
 ## Who can attach or edit receipts on an expense
 
@@ -61,7 +61,7 @@ On mobile:
 
 The additional receipt appears as a comment on the expense. Only the primary receipt is included in exports and downloadable reports.
 
-![Insert alt text for accessibility here]({{site.url}}/assets/images/expense_add-image.png){:width="100%"}
+![Expense details pane with Add attachment highlighted]({{site.url}}/assets/images/expense_add-image.png){:width="100%"}
 
 ## How to crop or rotate a receipt
 
