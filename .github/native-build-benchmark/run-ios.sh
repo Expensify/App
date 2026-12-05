@@ -6,18 +6,28 @@ APP_ROOT="$PWD"
 export IS_HYBRID_APP=true RCT_NO_LAUNCH_PACKAGER=1 SENTRY_DISABLE_AUTO_UPLOAD=true
 export NATIVE_BENCH_TRACE="$RUNNER_TEMP/native-build-benchmark"
 export NATIVE_BENCH_HERMES="$APP_ROOT/node_modules/hermes-compiler/hermesc/osx-bin/hermesc"
-export ENVFILE="$APP_ROOT/Mobile-Expensify/.env.adhoc.hybridapp.ios"
 NATIVE_BENCH_NODE="$(command -v node)"
 export NATIVE_BENCH_NODE
 
-sed 's/ENVIRONMENT=staging/ENVIRONMENT=adhoc/' .env.staging > .env.adhoc
+if [[ "${RELEASE:-false}" == true ]]; then
+    CONFIGURATION=Release
+    SCHEME="Expensify"
+    export ENVFILE="$APP_ROOT/Mobile-Expensify/.env.production.hybridapp.ios"
+else
+    CONFIGURATION=AdHoc
+    SCHEME="Expensify AdHoc"
+    export ENVFILE="$APP_ROOT/Mobile-Expensify/.env.adhoc.hybridapp.ios"
+    sed 's/ENVIRONMENT=staging/ENVIRONMENT=adhoc/' .env.staging > .env.adhoc
+fi
 chmod +x "$NATIVE_BENCH_TRACE"/trace-{node,hermes}.sh
+
+# Keep the compiler on the prebuilt path so the candidate uses the same path
+# check it uses when compiling with the real Hermes binary.
+HERMES_WRAPPER="$NATIVE_BENCH_TRACE/node_modules/hermes-compiler/trace-hermes"
+mkdir -p "$(dirname "$HERMES_WRAPPER")"
+ln -s "$NATIVE_BENCH_TRACE/trace-hermes.sh" "$HERMES_WRAPPER"
 cd Mobile-Expensify/iOS
 printf '\nexport NODE_BINARY=%q\n' "$NATIVE_BENCH_TRACE/trace-node.sh" >> .xcode.env.local
-
-if [[ "${EARLY_BUNDLE:-false}" == true ]]; then
-    bundle exec ruby "$NATIVE_BENCH_TRACE/prepare-early-bundle.rb" Expensify.xcodeproj
-fi
 
 {
     date -u +%FT%TZ
@@ -36,18 +46,18 @@ fi
 RESULT="$RUNNER_TEMP/Benchmark.xcresult"
 BUILD_STATUS=0
 /usr/bin/time -lp -o "$NATIVE_BENCH_TRACE/build.time" \
-    xcodebuild -workspace Expensify.xcworkspace -scheme 'Expensify AdHoc' \
-    -configuration AdHoc -sdk iphoneos -destination 'generic/platform=iOS' \
+    xcodebuild -workspace Expensify.xcworkspace -scheme "$SCHEME" \
+    -configuration "$CONFIGURATION" -sdk iphoneos -destination 'generic/platform=iOS' \
     -derivedDataPath "$RUNNER_TEMP/BenchmarkDerivedData" -resultBundlePath "$RESULT" \
     -showBuildTimingSummary CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-    NATIVE_BENCH_BUNDLE_DIR="$RUNNER_TEMP/benchmark-bundle" \
-    HERMES_CLI_PATH="$NATIVE_BENCH_TRACE/trace-hermes.sh" build \
+    HERMES_CLI_PATH="$HERMES_WRAPPER" build \
     > "$RUNNER_TEMP/ios-build.log" 2>&1 || BUILD_STATUS=$?
 printf '%d\n' "$BUILD_STATUS" > "$NATIVE_BENCH_TRACE/exit-code.txt"
 
 grep -A 45 'Build Timing Summary' "$RUNNER_TEMP/ios-build.log" > "$NATIVE_BENCH_TRACE/xcode-timing.txt" || true
 if [[ "$BUILD_STATUS" != 0 ]]; then
-    grep -Em 35 '(^| )error:|^\*\* BUILD FAILED' "$RUNNER_TEMP/ios-build.log" | cut -c1-600 || true
+    grep -Em 35 '(^| )error:|^Sandbox:|^mkdir:|: unbound variable|Operation not permitted|^\*\* BUILD FAILED' \
+        "$RUNNER_TEMP/ios-build.log" | cut -c1-600 || true
 fi
 
 TRACE_STATUS=0
@@ -69,10 +79,10 @@ for ARTIFACT in repack.time hermes.time compose.time copy-debugid.time activity-
     fi
 done
 
-if [[ "${EARLY_BUNDLE:-false}" == true ]]; then
+if [[ -n "${MOBILE_SHA:-}" ]]; then
     python3 "$NATIVE_BENCH_TRACE/check-bundle.py" \
-        "$RUNNER_TEMP/benchmark-bundle/payload" \
-        "$RUNNER_TEMP/BenchmarkDerivedData/Build/Products/AdHoc-iphoneos" \
+        "$RUNNER_TEMP/BenchmarkDerivedData/Build/Intermediates.noindex/Expensify.build/$CONFIGURATION-iphoneos-react-native-bundle/payload" \
+        "$RUNNER_TEMP/BenchmarkDerivedData/Build/Products/$CONFIGURATION-iphoneos" \
         "$PWD/main.jsbundle" "$PWD/../main.jsbundle.map" \
         > "$NATIVE_BENCH_TRACE/bundle-verification.txt"
 fi
