@@ -1137,13 +1137,10 @@ export type {
     HasFilterValue,
     HasFilterValues,
     IsFilterValue,
-    IsFilterValues,
     ExpenseTypeValue,
-    ExpenseTypeValues,
     MerchantMatchType,
     ReceiptTypeValue,
     TransactionStatusValue,
-    SearchNegatableFilterKeys,
 };
 export default FILTER_KEYS;
 export {TEXT_FILTER_KEYS, DATE_FILTER_KEYS, ALLOWED_TYPE_FILTERS, AMOUNT_FILTER_KEYS, NEGATABLE_FILTERS};
