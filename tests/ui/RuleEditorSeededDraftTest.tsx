@@ -99,8 +99,7 @@ jest.mock('@components/MenuItemWithTopDescription', () => {
 jest.mock('@components/RequireFieldsRules/FieldRequirementSettingRow', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
     const {Text} = jest.requireActual<{Text: React.ComponentType<{children?: React.ReactNode}>}>('react-native');
-    return ({fieldKey, touchedFields}: {fieldKey: string; touchedFields: Set<string>}) =>
-        ReactModule.createElement(Text, null, `${fieldKey}: ${touchedFields.has(fieldKey) ? 'touched' : 'untouched'}`);
+    return ({fieldKey, setting}: {fieldKey: string; setting: string}) => ReactModule.createElement(Text, null, `${fieldKey}: ${setting}`);
 });
 jest.mock('@components/SpendRules/SpendRuleRestrictionTypeToggleRevamp', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
@@ -157,7 +156,7 @@ describe('Rule editors opened with a draft from the describe flow', () => {
         expect(screen.getByLabelText('common.category, Meals')).toBeOnTheScreen();
     });
 
-    it('keeps the seeded require fields draft and marks its settings as touched when the editor opens for a new rule', async () => {
+    it('keeps the seeded require fields draft and shows its settings when the editor opens for a new rule', async () => {
         // Given the describe flow seeded a require fields draft
         const draft = {category: 'Meals', receiptSetting: CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE};
         await seedDraft(ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM, draft);
@@ -171,10 +170,10 @@ describe('Rule editors opened with a draft from the describe flow', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
-        // Then the draft survives and only the seeded setting counts as touched, the same as when Concierge fills in the open editor
+        // Then the draft survives and only the seeded field reads as required, the same as when Concierge fills in the open editor
         expect(await getOnyxValue(ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM)).toEqual(draft);
-        expect(screen.getByText('receiptSetting: touched')).toBeOnTheScreen();
-        expect(screen.getByText('descriptionSetting: untouched')).toBeOnTheScreen();
+        expect(screen.getByText(`receiptSetting: ${CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE}`)).toBeOnTheScreen();
+        expect(screen.getByText(`descriptionSetting: ${CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE}`)).toBeOnTheScreen();
     });
 
     it('keeps merchant restrictions on when the seeded spend rule draft has merchants', async () => {

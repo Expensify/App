@@ -25,6 +25,8 @@ import {View} from 'react-native';
 
 type RequireFieldsRuleCategoryPageBaseProps = {
     policyID: string;
+    /** The rule being edited, which the back route returns to. Absent while creating. */
+    ruleID?: string;
     categoryName?: string;
 };
 
@@ -35,7 +37,7 @@ const SETTING_FIELD_KEYS = [
     INPUT_IDS.ITEMIZED_RECEIPT_SETTING,
 ] as const satisfies readonly RequireFieldsRuleSettingFieldKey[];
 
-function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFieldsRuleCategoryPageBaseProps) {
+function RequireFieldsRuleCategoryPageBase({policyID, ruleID, categoryName}: RequireFieldsRuleCategoryPageBaseProps) {
     const isEditing = !!categoryName;
     const policy = usePolicy(policyID);
     const {canWrite: canWriteRules} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
@@ -71,7 +73,7 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
         getRequireFieldsRuleBackToRoute({
             policyID,
             isEditing,
-            categoryName: isEditing ? categoryName : undefined,
+            ruleID: isEditing ? ruleID : undefined,
         });
 
     const onSave = (value?: string) => {
@@ -82,21 +84,12 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
 
         for (const fieldKey of SETTING_FIELD_KEYS) {
             if (isEditing) {
-                // Carry over whatever the row currently shows. Description and Attendees are boolean-backed,
-                // so they always resolve to a direction (Don't require when there is no override) and are
-                // always carried; the receipt fields keep their blank "no override" state and are skipped.
-                const displayedSetting = getRequireFieldsDisplayedSetting({
+                // Carry over whatever the row currently shows, so reassigning the category keeps the edits.
+                preservedSettings[fieldKey] = getRequireFieldsDisplayedSetting({
                     fieldKey,
                     category: selectedCategory,
                     effectiveForm,
-                    rawForm: form,
-                    originalCategoryName: categoryName,
-                    isEditing: true,
                 });
-
-                if (displayedSetting !== undefined) {
-                    preservedSettings[fieldKey] = displayedSetting;
-                }
                 continue;
             }
 

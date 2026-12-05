@@ -9,12 +9,19 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ApprovalWorkflowAction, ApprovalWorkflowRule} from '@src/types/onyx/ApprovalWorkflowRules';
 import type {ExpenseDefaultAction, ExpenseDefaultRule} from '@src/types/onyx/ExpenseDefaultRules';
+import type {RequireFieldAction, RequireFieldRule} from '@src/types/onyx/RequireFieldRules';
 import type Rule from '@src/types/onyx/Rule';
 import type {RuleFilterComparison, RuleFilterNode} from '@src/types/onyx/RuleFilters';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
 type ApprovalWorkflowRulesDiff = Record<string, ApprovalWorkflowRule | null>;
+
+/** A rule's action widened across every rule kind, which `name` tells apart. */
+type RuleAction = ApprovalWorkflowAction | ExpenseDefaultAction | RequireFieldAction;
+
+/** A rule's actions widened across every rule kind, so a predicate can read the `name` they share. */
+type RuleActionsByIndex = Record<string, RuleAction>;
 
 /**
  * The index-keyed object shape the rules API uses for lists (`['a', 'b']` becomes `{'1': 'a', '2': 'b'}`). The
@@ -62,14 +69,33 @@ function isExpenseDefaultRule(rule: Rule | undefined): rule is Rule & ExpenseDef
         return false;
     }
 
-    // A rule's actions are one kind or the other, so widen to the union before reading the shared name.
-    const actionsByIndex: Record<string, ExpenseDefaultAction | ApprovalWorkflowAction> | undefined = rule.actions;
+    // A rule's actions are all of one kind, so widen to the union before reading the shared name.
+    const actionsByIndex: RuleActionsByIndex | undefined = rule.actions;
     const actions = fromIndexMap(actionsByIndex);
     const hasCreateTransactionTrigger = getRuleTriggers(rule).some((trigger) => trigger === CONST.RULES.TRIGGERS.CREATE_TRANSACTION);
     const hasSetAction = actions.some((action) => action?.name === CONST.RULES.ACTIONS.SET);
     const hasCondition = getRuleFilterLeaves(rule.filters).length > 0;
 
     return hasCreateTransactionTrigger && hasCondition && hasSetAction;
+}
+
+/**
+ * A field requirement rule fires on transaction creation and makes at least one expense field mandatory.
+ *
+ * Unlike an expense default, it is not required to match on anything: a rule with no filters requires its field of
+ * every expense on the workspace. The `RequireField` action is what tells the two apart, since a rule carries
+ * actions of one kind only.
+ */
+function isRequireFieldRule(rule: Rule | undefined): rule is Rule & RequireFieldRule {
+    if (!rule) {
+        return false;
+    }
+
+    const actionsByIndex: RuleActionsByIndex | undefined = rule.actions;
+    const hasCreateTransactionTrigger = getRuleTriggers(rule).some((trigger) => trigger === CONST.RULES.TRIGGERS.CREATE_TRANSACTION);
+    const hasRequireFieldAction = fromIndexMap(actionsByIndex).some((action) => action?.name === CONST.RULES.ACTIONS.REQUIRE_FIELD);
+
+    return hasCreateTransactionTrigger && hasRequireFieldAction;
 }
 
 /** Whether an unknown value read off a rule is shaped like a node of its filter tree. */
@@ -166,8 +192,9 @@ export {
     groupRulesByPolicyID,
     isApprovalWorkflowRule,
     isExpenseDefaultRule,
+    isRequireFieldRule,
     isRuleFilterComparison,
     isRuleFilterNode,
     toIndexMap,
 };
-export type {ApprovalWorkflowRulesDiff};
+export type {ApprovalWorkflowRulesDiff, RuleAction, RuleActionsByIndex};

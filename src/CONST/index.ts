@@ -10420,6 +10420,7 @@ const CONST = {
             FORWARD_TO: 'ForwardTo',
             APPROVE_REPORT: 'ApproveReport',
             SET: 'Set',
+            REQUIRE_FIELD: 'RequireField',
         },
         APPROVAL_WORKFLOW: {
             /** A rule firing only on these is an approval workflow rather than an expense default. */
@@ -10469,6 +10470,15 @@ const CONST = {
             },
             /** Every expense default rule is created with the same priority, per the rules engine spec */
             PRIORITY: 10000,
+        },
+        REQUIRE_FIELD: {
+            /** Expense fields a `RequireField` action can make mandatory */
+            FIELD: {
+                COMMENT: 'comment',
+                RECEIPT: 'receipt',
+                ITEMIZED_RECEIPT: 'itemizedReceipt',
+                ATTENDEES: 'attendees',
+            },
         },
     },
 

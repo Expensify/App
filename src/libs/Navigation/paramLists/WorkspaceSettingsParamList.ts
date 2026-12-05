@@ -1851,7 +1851,7 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS_RULE_EDIT]: {
         policyID: string;
-        categoryName: string;
+        ruleID: string;
         /** When 'true', category field is locked (e.g. opened from category details RHP). */
         isCategoryLocked?: string;
     };
@@ -1860,7 +1860,7 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS_RULE_CATEGORY_EDIT]: {
         policyID: string;
-        categoryName: string;
+        ruleID: string;
     };
     [SCREENS.WORKSPACE.RULES_FLAG_FOR_REVIEW_RULE_NEW]: {
         policyID: string;
