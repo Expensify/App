@@ -50,8 +50,8 @@
     from that same compiler. A loopback endpoint lets Rock activate it on a running server.
     ```
 
-- Upstream PR/issue: No upstream proposal yet; remove when Rock supports startup during native builds.
-- E/App issue: https://github.com/Expensify/App/issues/109007
+- Upstream issue: https://github.com/callstack/repack/issues/1540
+- Upstream PR: https://github.com/callstack/repack/pull/1541
 - PR introducing patch: https://github.com/Expensify/App/pull/109008
 
 Removed on the bump to `@callstack/repack@5.4.1`:

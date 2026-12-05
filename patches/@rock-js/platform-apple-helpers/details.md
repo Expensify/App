@@ -25,6 +25,6 @@
     Rock starts the server.
     ```
 
-- Upstream PR/issue: No upstream proposal yet; remove when Rock supports startup during native builds.
-- E/App issue: https://github.com/Expensify/App/issues/109007
+- Upstream issue: https://github.com/callstackincubator/rock/issues/750
+- Upstream PR: https://github.com/callstackincubator/rock/pull/751
 - PR introducing patch: https://github.com/Expensify/App/pull/109008
