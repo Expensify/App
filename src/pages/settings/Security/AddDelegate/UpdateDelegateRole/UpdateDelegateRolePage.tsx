@@ -1,4 +1,5 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -84,25 +85,24 @@ function UpdateDelegateRolePageContent({route}: UpdateDelegateRolePageProps) {
             includeSafeAreaPaddingBottom={false}
             testID="UpdateDelegateRolePage"
         >
-            <HeaderWithBackButton
-                title={translate('delegate.accessLevel')}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
-            <SelectionList
-                alternateNumberOfSupportedLines={4}
-                initiallyFocusedItemKey={matchingRole}
-                shouldUpdateFocusedIndex
-                customListHeader={<UpdateDelegateRoleSelectionListHeader />}
-                onSelectRow={(option) => {
-                    if (!option.value || option.isSelected) {
-                        Navigation.dismissModal();
-                        return;
-                    }
-                    changeRole(option.value);
-                }}
-                data={roleOptions}
-                ListItem={SingleSelectListItem}
-            />
+            <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
+                <HeaderWithBackButtonAndTitle title={translate('delegate.accessLevel')} />
+                <SelectionList
+                    alternateNumberOfSupportedLines={4}
+                    initiallyFocusedItemKey={matchingRole}
+                    shouldUpdateFocusedIndex
+                    customListHeader={<UpdateDelegateRoleSelectionListHeader />}
+                    onSelectRow={(option) => {
+                        if (!option.value || option.isSelected) {
+                            Navigation.dismissModal();
+                            return;
+                        }
+                        changeRole(option.value);
+                    }}
+                    data={roleOptions}
+                    ListItem={SingleSelectListItem}
+                />
+            </DelegateNoAccessWrapper>
         </ScreenWrapper>
     );
 }

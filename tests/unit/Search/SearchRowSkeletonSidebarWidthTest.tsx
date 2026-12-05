@@ -6,7 +6,7 @@ import variables from '@styles/variables';
 
 import type {ReactNode} from 'react';
 
-type CapturedRect = {transform?: Array<Record<string, number>>; height?: number};
+type CapturedRect = {x?: number; y?: number; height?: number};
 
 let mockShouldUseFlatNavigationBar = false;
 let mockCapturedRects: CapturedRect[] = [];
@@ -16,22 +16,27 @@ jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBa
 jest.mock('@components/Navigation/FlatNavigationBar/useNavigationBarWidth', () => () => 72);
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: false, isLargeScreenWidth: true}));
 jest.mock('@hooks/useWindowDimensions', () => () => ({windowWidth: 1600, windowHeight: 900}));
-jest.mock('react-native-svg', () => ({Circle: () => null}));
 jest.mock(
     '@components/Skeletons/ItemListSkeletonView',
     () =>
         ({renderSkeletonItem}: {renderSkeletonItem: () => ReactNode}) =>
             renderSkeletonItem(),
 );
-jest.mock('@components/SkeletonRect', () => (props: CapturedRect) => {
-    mockCapturedRects.push(props);
-    return null;
-});
+jest.mock('@components/Skeleton', () => ({
+    __esModule: true,
+    default: Object.assign(() => null, {
+        Rect: (props: CapturedRect) => {
+            mockCapturedRects.push(props);
+            return null;
+        },
+        Circle: () => null,
+    }),
+}));
 
 /** The pill at the end of a row, which is aligned to the right edge of the page. It is the only 28px tall rect, matching the pill's height in SearchRowSkeleton. */
 function getTrailingPillOffset() {
-    const pill = mockCapturedRects.find((rect) => rect.height === 28);
-    return pill?.transform?.at(0)?.translateX;
+    const pill = mockCapturedRects.find((rect) => rect.y === 14 && rect.height === 28);
+    return pill?.x;
 }
 
 describe('SearchRowSkeleton', () => {

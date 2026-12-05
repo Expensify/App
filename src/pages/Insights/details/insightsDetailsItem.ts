@@ -23,6 +23,9 @@ type InsightsDetailsItem = {
 
     /** Search filter narrowing the chart's query to the item */
     filterQuery: string;
+
+    /** Whether to leave out View all, since Spend can't filter to the item's expenses */
+    shouldHideViewAll?: boolean;
 };
 
 type InsightsDetailsItemParams = {
@@ -150,7 +153,7 @@ function resolveInsightsDetailsItem({
             return {title: getViolationDisplayName(itemKey, translate), filterQuery: `${CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION}:${itemKey}`};
         case CONST.SEARCH.GROUP_BY.MERCHANT: {
             const isEmptyMerchant = !itemKey || itemKey === CONST.SEARCH.MERCHANT_EMPTY_VALUE || itemKey === CONST.TRANSACTION.UNKNOWN_MERCHANT || isInvalidMerchantValue(itemKey);
-            return {title: isEmptyMerchant ? translate('search.noMerchant') : itemKey, filterQuery: buildMerchantFilterQuery(itemKey)};
+            return {title: isEmptyMerchant ? translate('search.noMerchant') : itemKey, filterQuery: buildMerchantFilterQuery(itemKey), shouldHideViewAll: !itemKey};
         }
         case CONST.SEARCH.GROUP_BY.CATEGORY:
             return {

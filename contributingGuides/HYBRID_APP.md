@@ -153,12 +153,6 @@ In case you use VSCode and are having problems during `npm install` caused by pa
 
 The reason is that some Java extensions are constantly creating files inside `node_modules` libraries and thus messing up with `patch-package` logic, so it’s advisable to keep them disabled in order to avoid such problems.
 ## Android
-### Error: `Could not find method autolinkLibrariesFromCommandForPath()`
-
-This is an error that indicates, that patches from `./Mobile-Expensify/patches` were not applied. In this case:
-1. open a new terminal
-2. run `rm -rf node_modules && npm i`
-3. run `npm run android`
 ### Error: `A problem occurred starting process 'command 'node''`
 
 Android Studio for some reason sometimes is unable to find `node`, even though its terminal has correct access to all environment variables. According to StackOverflow's threads the problem started appearing in 2021. In some cases linking node worked (`sudo ln -s "$(which node)" /usr/local/bin/node`), but the easiest way is to open Android Studio directly from terminal:
