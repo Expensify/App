@@ -3844,7 +3844,9 @@ function getCardSections(
             }
 
             const card = cardList?.[cardGroup.cardID];
-            const companyCardNicknames = card?.fundID ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames : undefined;
+            // The group row's bank is a plain string from the backend. It can be a Plaid feed (plaid.ins_123), which the card feed types cannot represent, so no guard can prove it is a feed
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const cardFeed = cardGroup.bank as OnyxTypes.CompanyCardFeed;
             // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
             // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
             // there means the card is definitively NOT personal.
@@ -3860,9 +3862,9 @@ function getCardSections(
                     ? translate('cardTransactions.personalCard')
                     : getFeedNameForDisplay(
                           translate,
-                          cardGroup.bank,
+                          cardFeed,
                           cardFeeds,
-                          companyCardNicknames && hasKey(companyCardNicknames, cardGroup.bank) ? companyCardNicknames[cardGroup.bank] : undefined,
+                          card?.fundID ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames?.[cardFeed] : undefined,
                           true,
                           cardGroup?.feedCountry,
                       ),
@@ -4510,21 +4512,24 @@ function getSortedSections(
     }
 
     if (groupBy) {
-        if (data.every(isTransactionListItemType)) {
-            // The expense-creation overlay sorts its flat expense rows with the search's grouping. They share only the From and
-            // Merchant fields with the group rows, so those are the only group sorts that order them.
-            const isFromSort = groupBy === CONST.SEARCH.GROUP_BY.FROM && (sortBy === CONST.SEARCH.TABLE_COLUMNS.GROUP_FROM || sortBy === CONST.SEARCH.TABLE_COLUMNS.FROM);
-            const isMerchantSort = groupBy === CONST.SEARCH.GROUP_BY.MERCHANT && (sortBy === CONST.SEARCH.TABLE_COLUMNS.GROUP_MERCHANT || sortBy === CONST.SEARCH.TABLE_COLUMNS.MERCHANT);
-            if (!sortOrder || (!isFromSort && !isMerchantSort)) {
-                return data;
-            }
+        // The expense-creation overlay sorts its flat expense rows with the search's grouping. They share only the From and
+        // Merchant fields with the group rows, so the member and merchant sorts on those fields, or with no sort column, are
+        // the only group sorts that order them. The grouping and column are checked first, so other sorts never scan the rows.
+        const isFromSort =
+            groupBy === CONST.SEARCH.GROUP_BY.FROM && (!sortBy || !sortOrder || sortBy === CONST.SEARCH.TABLE_COLUMNS.GROUP_FROM || sortBy === CONST.SEARCH.TABLE_COLUMNS.FROM);
+        const isMerchantSort =
+            groupBy === CONST.SEARCH.GROUP_BY.MERCHANT && (!sortBy || !sortOrder || sortBy === CONST.SEARCH.TABLE_COLUMNS.GROUP_MERCHANT || sortBy === CONST.SEARCH.TABLE_COLUMNS.MERCHANT);
+        if ((isFromSort || isMerchantSort) && data.every(isTransactionListItemType)) {
             const flatSortingProperty = isFromSort ? 'formattedFrom' : 'formattedMerchant';
+            if (!sortBy || !sortOrder) {
+                return data.sort((a, b) => localeCompare(a[flatSortingProperty], b[flatSortingProperty]));
+            }
             return data.sort((a, b) => compareValues(a[flatSortingProperty], b[flatSortingProperty], sortOrder, flatSortingProperty, localeCompare));
         }
 
         const sortFunction = groupBySortFunction[groupBy];
         if (sortFunction) {
-            // The group sorters sort the rows in place
+            // The group sorters sort the rows in place; they skip rows that were not built for their grouping
             sortFunction(data, localeCompare, sortBy, sortOrder);
             return data;
         }

@@ -1147,9 +1147,9 @@ function getCustomOrFormattedFeedName(
 }
 
 /**
- * Check if a card feed exists in the card feeds collection. A feed found there is one of the collection's typed feed keys.
+ * Check if a card feed exists in the card feeds collection.
  */
-function doesCardFeedExist(feed: string | undefined, cardFeeds: OnyxCollection<CardFeeds> | undefined): feed is CompanyCardFeedWithNumber | typeof CONST.EXPENSIFY_CARD.BANK {
+function doesCardFeedExist(feed: CardFeed | undefined, cardFeeds: OnyxCollection<CardFeeds> | undefined): boolean {
     if (!feed || !cardFeeds) {
         return false;
     }
@@ -1193,8 +1193,7 @@ function getCustomFeedNameFromFeeds(cardFeeds: OnyxCollection<CardFeeds> | undef
  */
 function getFeedNameForDisplay(
     translate: LocaleContextProps['translate'],
-    // A search card group passes its bank, a plain string; doesCardFeedExist proves it is a feed before it is used
-    feed: string | undefined,
+    feed: CardFeed | undefined,
     cardFeeds: OnyxCollection<CardFeeds> | undefined,
     customFeedName?: string,
     shouldAddCardsSuffix = true,
@@ -1205,7 +1204,9 @@ function getFeedNameForDisplay(
         return '';
     }
 
-    if (!doesCardFeedExist(feed, cardFeeds)) {
+    const feedExists = doesCardFeedExist(feed, cardFeeds);
+
+    if (!feedExists) {
         return translate('workspace.companyCards.deletedFeed');
     }
 
