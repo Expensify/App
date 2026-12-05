@@ -11,6 +11,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import useMappedPolicies from './useMappedPolicies';
 import useOnyx from './useOnyx';
+import {usePersonalDetailsByIDs} from './usePersonalDetails';
 
 /** Maps a policy to its ID when the report owner can create expenses on it, and to null when they cannot. */
 const createEligiblePolicyIdMapper = (reportOwnerLogin: string | undefined) => (policy: OnyxEntry<Policy>) =>
@@ -37,6 +38,9 @@ export default function useOutstandingReports(
     const shouldUseAllPolicies = shouldListAllPolicies(selectedPolicyID, personalPolicyID, selectedReport);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [managersPersonalDetails] = usePersonalDetailsByIDs(
+        Object.values(outstandingReportsByPolicyID ?? {}).flatMap((reports) => Object.values(reports ?? {}).map((report) => report?.managerID)),
+    );
 
     // Early return if no reports are available to prevent useless loop
     if (!outstandingReportsByPolicyID || isEmptyObject(outstandingReportsByPolicyID)) {
@@ -51,7 +55,15 @@ export default function useOutstandingReports(
                 continue;
             }
 
-            const reports = getOutstandingReportsForUser(policyID, ownerAccountID, rules, reportNameValuePairs, outstandingReportsByPolicyID[policyID] ?? {}, isEditing);
+            const reports = getOutstandingReportsForUser(
+                policyID,
+                ownerAccountID,
+                rules,
+                managersPersonalDetails,
+                reportNameValuePairs,
+                outstandingReportsByPolicyID[policyID] ?? {},
+                isEditing,
+            );
             result.push(...reports);
         }
         return result;
@@ -70,6 +82,7 @@ export default function useOutstandingReports(
         selectedPolicyID,
         ownerAccountID,
         rules,
+        managersPersonalDetails,
         reportNameValuePairs,
         outstandingReportsByPolicyID?.[selectedPolicyID ?? CONST.DEFAULT_NUMBER_ID] ?? {},
         isEditing,
