@@ -1,81 +1,91 @@
-name: Build and deploy apps for testing
+name: Hybrid iOS CocoaPods benchmark
+# cspell:ignore roryabraham
 
 on:
   workflow_dispatch:
-    inputs:
-      # If not specified, only build iOS and Android apps from the main branch of Expensify/App
-      APP_PULL_REQUEST_URL:
-        description: The Expensify/App pull request URL (e.g., https://github.com/Expensify/App/pull/12345). Defaults to main.
-        type: string
-        required: false
-        default: ''
-      # Mobile-Expensify is resolved in this order: MOBILE_EXPENSIFY_PULL_REQUEST_URL, then MOBILE_EXPENSIFY_MAIN, then a MOBILE-EXPENSIFY entry in App's PR description (Mobile-Expensify main if that PR is already merged), then the commit pinned by the App submodule.
-      MOBILE_EXPENSIFY_PULL_REQUEST_URL:
-        description: The Expensify/Mobile-Expensify pull request URL. Defaults to the pinned submodule commit. Overrides MOBILE-EXPENSIFY set in App's PR description. Cannot be combined with MOBILE_EXPENSIFY_MAIN.
-        type: string
-        required: false
-        default: ''
-      REVIEWED_CODE:
-        description: '⚠️ DANGER: I reviewed this pull request and verified that it does not contain any malicious code.'
-        type: boolean
-        required: true
-        default: false
-      WEB:
-        description: Should build web app?
-        type: boolean
-        default: true
-      IOS:
-        description: Should build iOS app?
-        type: boolean
-        default: true
-      ANDROID:
-        description: Should build android app?
-        type: boolean
-        default: true
-      FORCE_NATIVE_BUILD:
-        description: Force a full native build, bypassing Rock remote cache
-        type: boolean
-        default: false
-      MOBILE_EXPENSIFY_MAIN:
-        description: Build against the tip of Mobile-Expensify main instead of the commit pinned by the submodule. Overrides MOBILE-EXPENSIFY set in App's PR description. Cannot be combined with MOBILE_EXPENSIFY_PULL_REQUEST_URL.
-        type: boolean
-        default: false
+
+permissions:
+  contents: read
+  packages: read
 
 jobs:
-  # Validates the actor and that they reviewed the PR before any token is used or untrusted code is checked out.
-  prep:
-    uses: ./.github/workflows/validateBuildRequest.yml
-    with:
-      REVIEWED_CODE: ${{ inputs.REVIEWED_CODE }}
-    secrets:
-      OS_BOTIFY_COMMIT_TOKEN: ${{ secrets.OS_BOTIFY_COMMIT_TOKEN }}
+  ios-pods:
+    if: github.ref == 'refs/heads/rory/native-build-pods-benchmark' && github.actor == 'roryabraham' && github.triggering_actor == 'roryabraham'
+    runs-on: blacksmith-12vcpu-macos-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sequence: [baseline, rock-only]
+        sandbox: [cold, seeded]
+    env:
+      RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS: '1'
+    steps:
+      - name: Check out benchmark tools
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
-  # Resolves the App head ref and the Mobile-Expensify ref from the provided PR URLs (or the App PR's MOBILE-EXPENSIFY entry).
-  # `needs: [prep]` gates this behind prep's actor validation before any token is used.
-  resolveRefs:
-    needs: [prep]
-    uses: ./.github/workflows/resolveBuildRefs.yml
-    with:
-      APP_PULL_REQUEST_URL: ${{ inputs.APP_PULL_REQUEST_URL }}
-      MOBILE_EXPENSIFY_PULL_REQUEST_URL: ${{ inputs.MOBILE_EXPENSIFY_PULL_REQUEST_URL }}
-      MOBILE_EXPENSIFY_MAIN: ${{ inputs.MOBILE_EXPENSIFY_MAIN }}
-    secrets:
-      OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}
+      # Keep the tools outside the workspace while the next checkout cleans it.
+      - name: Stage benchmark tools
+        run: cp .github/native-build-pods-benchmark/measure-pods.sh "$RUNNER_TEMP/"
 
-  buildApps:
-    needs: [prep, resolveRefs]
-    # Preserve the default token scopes while adding OIDC access for the called workflow
-    permissions: write-all
-    uses: ./.github/workflows/buildAdHoc.yml
-    with:
-      # Fall back to App main when nothing is resolved (test builds default to the latest NewDot).
-      APP_REF: ${{ needs.resolveRefs.outputs.APP_REF || 'main' }}
-      APP_PR_NUMBER: ${{ needs.resolveRefs.outputs.APP_PR_NUMBER }}
-      # resolveRefs returns an empty ref when MOBILE_EXPENSIFY_MAIN is set, so `main` is used then. Empty means the pinned submodule commit, so the fingerprint matches the builds `testBuildOnPush.yml` seeds the cache from.
-      MOBILE_EXPENSIFY_REF: ${{ needs.resolveRefs.outputs.MOBILE_EXPENSIFY_REF || (inputs.MOBILE_EXPENSIFY_MAIN && 'main' || '') }}
-      MOBILE_EXPENSIFY_PR: ${{ needs.resolveRefs.outputs.MOBILE_EXPENSIFY_PR }}
-      BUILD_WEB: ${{ inputs.WEB && 'true' || 'false' }}
-      BUILD_IOS: ${{ inputs.IOS && 'true' || 'false' }}
-      BUILD_ANDROID: ${{ inputs.ANDROID && 'true' || 'false' }}
-      FORCE_NATIVE_BUILD: ${{ inputs.FORCE_NATIVE_BUILD && 'true' || 'false' }}
-    secrets: inherit
+      - name: Check out pinned benchmark inputs
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: 561f0949e976c784788be55aaf2e0a6866778a88
+          submodules: true
+          token: ${{ secrets.OS_BOTIFY_TOKEN }}
+          persist-credentials: false
+
+      - name: Select Xcode
+        uses: ./.github/actions/composite/getXcodeVersion
+
+      - name: Configure Mapbox
+        env:
+          MAPBOX_SDK_DOWNLOAD_TOKEN: ${{ secrets.MAPBOX_SDK_DOWNLOAD_TOKEN }}
+        run: ./scripts/setup-mapbox-sdk.sh "$MAPBOX_SDK_DOWNLOAD_TOKEN"
+
+      - name: Install Node dependencies
+        uses: ./.github/actions/composite/setupNode
+        with:
+          IS_HYBRID_BUILD: 'true'
+
+      - name: Install Ruby dependencies
+        uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f # v1.310.0
+        with:
+          bundler-cache: true
+
+      - name: Install App gems
+        run: bundle install
+
+      - name: Record clean inputs
+        env:
+          IS_HYBRID_APP: 'true'
+        run: bash "$RUNNER_TEMP/measure-pods.sh" prepare
+
+      - name: Seed a matching Pods and artifact sandbox
+        if: matrix.sandbox == 'seeded'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          IS_HYBRID_APP: 'true'
+        run: bash "$RUNNER_TEMP/measure-pods.sh" seed
+
+      - name: Run baseline workflow pod install without package auth
+        if: matrix.sequence == 'baseline'
+        run: bash "$RUNNER_TEMP/measure-pods.sh" first-install
+
+      - name: Measure Rock dependency setup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          IS_HYBRID_APP: 'true'
+          BENCH_SEQUENCE: ${{ matrix.sequence }}
+        run: bash "$RUNNER_TEMP/measure-pods.sh" rock
+
+      - name: Upload measurements
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v7
+        with:
+          name: pods-${{ matrix.sequence }}-${{ matrix.sandbox }}
+          path: ${{ runner.temp }}/pods-results/
+          if-no-files-found: warn
