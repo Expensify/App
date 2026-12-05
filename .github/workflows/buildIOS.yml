@@ -102,7 +102,6 @@ jobs:
         run: ./scripts/setup-mapbox-sdk.sh "$MAPBOX_SDK_DOWNLOAD_TOKEN"
 
       - name: Setup Node
-        id: setup-node
         uses: ./.github/actions/composite/setupNode
         with:
           IS_HYBRID_BUILD: 'true'
@@ -148,24 +147,12 @@ jobs:
           key: ${{ runner.os }}-rn-artifacts-react-hybrid-${{ steps.resolve-rn-artifacts.outputs.VERSION }}-dsyms-${{ inputs.download-dsyms }}
 
       - name: Cache Pod dependencies
+        # Rock reconciles this sandbox and installs pods when its native artifact is missing.
         # v5.0.1
         uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
-        id: pods-cache
         with:
           path: Mobile-Expensify/iOS/Pods
           key: ${{ runner.os }}-pods-cache-${{ steps.xcodeVersion.outputs.version }}-${{ hashFiles('Mobile-Expensify/iOS/Podfile.lock', 'firebase.json') }}
-
-      - name: Compare Podfile.lock and Manifest.lock
-        id: compare-podfile-and-manifest
-        run: echo "IS_PODFILE_SAME_AS_MANIFEST=${{ hashFiles('Mobile-Expensify/iOS/Podfile.lock') == hashFiles('Mobile-Expensify/iOS/Pods/Manifest.lock') }}" >> "$GITHUB_OUTPUT"
-
-      - name: Install cocoapods
-        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
-        if: steps.pods-cache.outputs.cache-hit != 'true' || steps.compare-podfile-and-manifest.outputs.IS_PODFILE_SAME_AS_MANIFEST != 'true' || steps.setup-node.outputs.cache-hit != 'true'
-        with:
-          timeout_minutes: 10
-          max_attempts: 5
-          command: npm run pod-install
 
       - name: Setup 1Password CLI and certificates
         uses: Expensify/GitHub-Actions/setup-certificate-1p@main
