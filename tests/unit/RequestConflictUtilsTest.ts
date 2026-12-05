@@ -21,6 +21,17 @@ import type {OnyxKey} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 describe('RequestConflictUtils', () => {
+    it('does not replace a split recovery request and lose its targeted fetch or completion updates', () => {
+        // Given a split-details recovery is queued before the ordinary chat opens
+        const requests: AnyRequest[] = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1', reportActionID: '2'}, splitDetailsRecoveryID: 'recovery'}];
+
+        // When the chat requests the same report
+        const result = resolveOpenReportDuplicationConflictAction(requests, {reportID: '1'});
+
+        // Then both requests are retained, including the recovery's completion signal
+        expect(result).toEqual({conflictAction: {type: 'push'}});
+    });
+
     describe('resolveReplaceReceiptConflicts', () => {
         const replace = (transactionID: string, isRollback?: boolean): AnyRequest => ({command: WRITE_COMMANDS.REPLACE_RECEIPT, data: {transactionID}, isRollback});
         const detach = (transactionID: string): AnyRequest => ({command: WRITE_COMMANDS.DETACH_RECEIPT, data: {transactionID}});
