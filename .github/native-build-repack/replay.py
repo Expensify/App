@@ -177,7 +177,7 @@ def run_pipeline(args, app, mobile, node, hermesc, rock, react_native, sentry, c
     if output_overrides:
         raise ValueError(f'Unset inherited Re.Pack output overrides: {", ".join(sorted(output_overrides))}')
     for key in ('REPACK_BENCH_MARKS', 'REPACK_BENCH_TRACE_FILE', 'REPACK_BENCH_TRACE_FILTER', 'REPACK_BENCH_TRACE_LAYER',
-                'REPACK_BENCH_MEMORY_CACHE', 'REPACK_BENCH_APP_CJS_PLACEMENT', 'REPACK_BENCH_MODULE_DIGEST'):
+                'REPACK_BENCH_MEMORY_CACHE', 'REPACK_BENCH_APP_CJS_PLACEMENT', 'REPACK_BENCH_MODULE_DIGEST', 'REPACK_BENCH_NAMED_MODULE_IDS'):
         env.pop(key, None)
     env_fingerprint = {
         key: hashlib.sha256(value.encode()).hexdigest()
@@ -202,6 +202,7 @@ def run_pipeline(args, app, mobile, node, hermesc, rock, react_native, sentry, c
         'trace_layer': args.trace_layer if args.instrument == 'trace' else None,
         'trace_filter': args.trace_filter if args.instrument == 'trace' else None,
         'memory_cache': args.memory_cache, 'app_cjs_placement': args.app_cjs_placement,
+        'named_module_ids': args.named_module_ids,
         'worker_settings': {key: env.get(key) for key in
                             ('RAYON_NUM_THREADS', 'TOKIO_WORKER_THREADS', 'RSPACK_LOADER_WORKER_THREADS')},
     }
@@ -216,6 +217,8 @@ def run_pipeline(args, app, mobile, node, hermesc, rock, react_native, sentry, c
         rock_env['REPACK_BENCH_APP_CJS_PLACEMENT'] = args.app_cjs_placement
     if args.module_digest:
         rock_env['REPACK_BENCH_MODULE_DIGEST'] = str(evidence / 'module-digest.json')
+    if args.named_module_ids:
+        rock_env['REPACK_BENCH_NAMED_MODULE_IDS'] = '1'
     if args.profile_cpu:
         rock_cmd += ['--cpu-prof', f'--cpu-prof-dir={evidence}']
     if args.instrument != 'off':
@@ -296,7 +299,7 @@ def compare(args):
     before, after = [HARNESS / 'runs' / name for name in (args.baseline, args.candidate)]
     baseline, candidate = [read_json(path / 'run.json') for path in (before, after)]
     for key in ('app_rev', 'mobile_rev', 'platform', 'entry', 'app_root', 'lock_sha256', 'dotenv_sha256',
-                'node_sha256', 'hermesc_sha256', 'environment_hashes', 'reset_cache'):
+                'node_sha256', 'hermesc_sha256', 'environment_hashes', 'reset_cache', 'named_module_ids'):
         if baseline[key] != candidate[key]:
             raise ValueError(f'Inputs differ: {key}')
     if not (baseline['fixed_debug_id'] and candidate['fixed_debug_id']):
@@ -335,6 +338,7 @@ def main():
     experiment.add_argument('--app-cjs-placement', choices=['main', 'worker'])
     run.add_argument('--profile-cpu', action='store_true')
     run.add_argument('--module-digest', action='store_true')
+    run.add_argument('--named-module-ids', action='store_true')
     run.set_defaults(action=replay)
     parity = commands.add_parser('compare')
     parity.add_argument('baseline', type=run_name)
@@ -347,6 +351,8 @@ def main():
         parser.error('--app-cjs-placement requires the instrumented config and a cold replay')
     if getattr(args, 'module_digest', False) and args.instrument == 'off':
         parser.error('--module-digest requires the instrumented config')
+    if getattr(args, 'named_module_ids', False) and args.instrument == 'off':
+        parser.error('--named-module-ids requires the instrumented config')
     try:
         args.action(args)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

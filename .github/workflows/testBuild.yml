@@ -9,6 +9,7 @@ on:
         options:
           - cache
           - app-cjs-loader
+          - app-cjs-normalization
         required: true
 
 permissions:

@@ -13,6 +13,56 @@ mark('repack.config-import.end');
 
 const pluginName = 'RepackBench';
 
+function normalizeModuleIdentifier(identifier) {
+    return identifier.replace(/(cjs-inline-requires-loader\.mjs)\?\?[^!|]+/g, '$1');
+}
+
+function hashSortedRecords(records) {
+    const serialized = records.map((record) => JSON.stringify(record)).sort();
+    return createHash('sha256').update(serialized.join('\n')).digest('hex');
+}
+
+function measureModuleGraph(compilation) {
+    const dependencies = [];
+    const appSources = [];
+    const chunks = [];
+    for (const module of compilation.modules) {
+        const identifier = module.identifier();
+        const key = normalizeModuleIdentifier(identifier);
+        const outgoing = compilation.moduleGraph.getOutgoingConnections(module).map((connection) => {
+            const destination = connection.resolvedModule ?? connection.module;
+            const dependency = connection.dependency;
+            return [dependency.type, dependency.request ?? null, destination ? normalizeModuleIdentifier(destination.identifier()) : null];
+        });
+        dependencies.push([key, outgoing.map((edge) => JSON.stringify(edge)).sort()]);
+        if (identifier.includes('/config/repack/cjs-inline-requires-loader.mjs') && identifier.includes(`${appRoot}/src/`)) {
+            const source = module.originalSource()?.source();
+            if (source === undefined) {
+                throw new Error(`Missing source for App module: ${key}`);
+            }
+            appSources.push([key, createHash('sha256').update(source).digest('hex')]);
+        }
+    }
+    for (const chunk of compilation.chunks) {
+        const members = compilation.chunkGraph
+            .getChunkModules(chunk)
+            .map((module) => normalizeModuleIdentifier(module.identifier()))
+            .sort();
+        const entries = [...compilation.chunkGraph.getChunkEntryModulesIterable(chunk)].map((module) => normalizeModuleIdentifier(module.identifier()));
+        chunks.push([chunk.name ?? null, chunk.canBeInitial(), entries.sort(), members]);
+    }
+    if (!appSources.length) {
+        throw new Error('No App CJS modules to compare');
+    }
+    return {
+        app_module_count: appSources.length,
+        app_source_sha256: hashSortedRecords(appSources),
+        graph_module_count: dependencies.length,
+        graph_sha256: hashSortedRecords(dependencies),
+        chunks_sha256: hashSortedRecords(chunks),
+    };
+}
+
 function timeTap(hook, name, scope) {
     hook.intercept({
         register(tap) {
@@ -67,25 +117,7 @@ class RepackBenchPlugin {
         timeTap(compiler.hooks.done, 'RepackOutputPlugin', 'repack.copy-output');
         if (process.env.REPACK_BENCH_MODULE_DIGEST) {
             compiler.hooks.done.tap(pluginName, (stats) => {
-                const modules = [];
-                for (const module of stats.compilation.modules) {
-                    const identifier = module.identifier();
-                    if (!identifier.includes('/config/repack/cjs-inline-requires-loader.mjs') || !identifier.includes(`${appRoot}/src/`)) {
-                        continue;
-                    }
-                    // The loader options reference becomes part of Rspack's module identifier even when it is empty.
-                    const key = identifier.replace(/(cjs-inline-requires-loader\.mjs)\?\?[^!|]+/g, '$1');
-                    const original = module.originalSource()?.source();
-                    if (original === undefined) {
-                        throw new Error(`Missing source for App module: ${key}`);
-                    }
-                    modules.push([key, createHash('sha256').update(original).digest('hex')]);
-                }
-                if (!modules.length) {
-                    throw new Error('No App CJS modules to compare');
-                }
-                const sha256 = createHash('sha256').update(JSON.stringify(modules.sort())).digest('hex');
-                writeFileSync(process.env.REPACK_BENCH_MODULE_DIGEST, JSON.stringify({count: modules.length, sha256}));
+                writeFileSync(process.env.REPACK_BENCH_MODULE_DIGEST, JSON.stringify(measureModuleGraph(stats.compilation)));
             });
         }
 
@@ -124,6 +156,10 @@ export default async function configureRepackBenchmark(env, args) {
         // Use the same options reference on both sides so Rspack assigns identical module IDs.
         cjsLoader.options ??= {};
         cjsLoader.parallel = cjsPlacement === 'worker';
+    }
+    if (process.env.REPACK_BENCH_NAMED_MODULE_IDS === '1') {
+        // Stable source-based IDs let the diagnostic compare factory and map output across the options change.
+        config.optimization.moduleIds = 'named';
     }
     let trace;
     if (process.env.REPACK_BENCH_TRACE_FILE) {
