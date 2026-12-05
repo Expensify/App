@@ -53,9 +53,9 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     const [inputError, setInputError] = useState('');
 
     // The saved description is HTML, so it is compared and edited as markdown.
-    const descriptionHTML = getDescription(transaction);
-    const savedDescription = Parser.htmlToMarkdown(descriptionHTML);
+    const savedDescription = Parser.htmlToMarkdown(getDescription(transaction));
     const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
+    const descriptionHTML = getDescription(transaction);
     const descriptionLabel = translate('common.description');
 
     const saveDescription = () => {
