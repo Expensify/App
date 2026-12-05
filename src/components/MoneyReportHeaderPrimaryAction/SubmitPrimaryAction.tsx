@@ -194,6 +194,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                     currentUserAccountIDParam: accountID,
                     currentUserEmailParam: email ?? '',
                     hasViolations,
+                    allTransactionViolations,
                     isASAPSubmitBetaEnabled,
                     userBillingGracePeriodEnds,
                     amountOwed,

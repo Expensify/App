@@ -120,6 +120,9 @@ type SubmitReportFunctionParams = {
 
     /** Set when the user confirmed "Submit anyway" on a report with violations. */
     shouldResolveAcknowledgedViolations?: boolean;
+
+    /** Used to tell an auto-rejected sibling from one the current user still has to submit. Undefined is treated as no violations. */
+    allTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
 };
 
 /**
@@ -1035,6 +1038,7 @@ function submitReport({
     shouldResolveAcknowledgedViolations,
     isTrackIntentUser,
     getCurrencyDecimals,
+    allTransactionViolations,
 }: SubmitReportFunctionParams) {
     if (!expenseReport) {
         return;
@@ -1181,7 +1185,7 @@ function submitReport({
     // after the submitter submits one report and leaves an empty one behind.
     // Submit is not offered on an archived chat, and this function does not receive the archived flag.
     const siblingStillNeedsCurrentUser =
-        !!parentReport && hasOutstandingChildRequest(parentReport, expenseReport.reportID, currentUserEmailParam, currentUserAccountIDParam, undefined, undefined, false);
+        !!parentReport && hasOutstandingChildRequest(parentReport, expenseReport.reportID, currentUserEmailParam, currentUserAccountIDParam, allTransactionViolations, undefined, false);
     const submittedReportNeedsCurrentUser = isCurrentUserManager && !isSubmitterApproveBlockedOnSubmitWorkspace(policy, expenseReport.ownerAccountID, currentUserAccountIDParam);
     if (parentReport?.reportID) {
         optimisticData.push({
