@@ -60,7 +60,6 @@ function DatePicker({
     textInputContainerStyles,
     shouldShowLabelTooltipWhenTruncated,
     clearButtonSentryLabel = CONST.SENTRY_LABEL.DATE_PICKER.CLEAR_BUTTON,
-    sentryLabel,
 }: DateInputWithPickerProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Calendar']);
     const styles = useThemeStyles();
@@ -263,7 +262,6 @@ function DatePicker({
                     shouldHideClearButton={shouldHideClearButton}
                     onClearInput={handleClear}
                     clearButtonSentryLabel={clearButtonSentryLabel}
-                    sentryLabel={sentryLabel}
                     clearButtonStyle={[styles.mh0, {paddingHorizontal: iconPaddingHorizontal}]}
                     forwardedFSClass={forwardedFSClass}
                     autoComplete={autoComplete}

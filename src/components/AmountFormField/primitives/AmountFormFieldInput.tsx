@@ -26,7 +26,6 @@ function AmountFormFieldInput({
     label,
     onFocus,
     prefixContainerStyle,
-    sentryLabel,
     readOnly,
     shouldApplyPaddingToContainer,
     shouldUseDefaultLineHeightForPrefix,
@@ -49,7 +48,7 @@ function AmountFormFieldInput({
     return (
         <TextInput
             accessibilityLabel={accessibilityLabel}
-            sentryLabel={sentryLabel ?? CONST.SENTRY_LABEL.AMOUNT_FORM_FIELD.INPUT}
+            sentryLabel={CONST.SENTRY_LABEL.AMOUNT_FORM_FIELD.INPUT}
             // On android autoCapitalize="words" is necessary when keyboardType="decimal-pad" or inputMode="decimal" to prevent input lag.
             // See https://github.com/Expensify/App/issues/51868 for more information
             autoCapitalize="words"

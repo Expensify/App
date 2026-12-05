@@ -13,6 +13,7 @@ import {setCustomUnitID, setCustomUnitRateID, setDraftHasUserEdits} from '@libs/
 import {clearSubrates} from '@libs/actions/IOU/PerDiem';
 import {changeTransactionsReport, setTransactionReport} from '@libs/actions/Transaction';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getPerDiemCustomUnit} from '@libs/PolicyUtils';
 import {getReportOrDraftReport} from '@libs/ReportUtils';
@@ -232,11 +233,8 @@ function useReportSelectionActions({
             ONYXKEYS.CARD_LIST,
             ONYXKEYS.NVP_INTRO_SELECTED,
         ]);
-        handleGoBack();
-        TransitionTracker.runAfterTransitions({
-            runImmediately: !shouldWriteAfterTransition,
-            waitForUpcomingTransition: true,
-            callback: () => {
+        Navigation.dismissToSuperWideRHP({
+            afterTransition: () => {
                 const policyTagList = personalPolicyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${personalPolicyID}`] : {};
                 changeTransactionsReport({
                     isVendorMatchingBetaEnabled,
