@@ -2668,24 +2668,30 @@ function getTaskSections(
         // type of report that was sent as the parent
         .filter((key) => data[key].type === CONST.REPORT.TYPE.TASK)
         .map((key) => {
-            // Task rows come under report keys, so the data type types them like reports; checking every SearchTask field would mean a decoder
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            const taskItem = data[key] as SearchTask;
+            const taskItem = data[key];
             const personalDetails = data.personalDetailsList;
+            // Task rows carry their creator's accountID, a field the report type does not declare
+            const accountID = 'accountID' in taskItem && typeof taskItem.accountID === 'number' ? taskItem.accountID : CONST.DEFAULT_NUMBER_ID;
+            const managerID = taskItem.managerID ?? CONST.DEFAULT_NUMBER_ID;
 
-            const assignee = personalDetails?.[taskItem.managerID] ?? emptyPersonalDetails;
-            const createdBy = personalDetails?.[taskItem.accountID] ?? emptyPersonalDetails;
+            const assignee = personalDetails?.[managerID] ?? emptyPersonalDetails;
+            const createdBy = personalDetails?.[accountID] ?? emptyPersonalDetails;
             const formattedAssignee = temporaryGetDisplayNameOrDefault({passedPersonalDetails: assignee, translate, formatPhoneNumber});
             const formattedCreatedBy = temporaryGetDisplayNameOrDefault({passedPersonalDetails: createdBy, translate, formatPhoneNumber});
 
             const report = getReportOrDraftReport({reportID: taskItem.reportID}) ?? taskItem;
             const parentReport = getSearchRowReport(data, taskItem.parentReportID);
 
-            const reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.reportName, {accountIDToName}));
-            const description = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.description, {accountIDToName}));
+            const reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.reportName ?? '', {accountIDToName}));
+            const description = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.description ?? '', {accountIDToName}));
 
             const result: TaskListItemType = {
                 ...taskItem,
+                type: CONST.SEARCH.DATA_TYPES.TASK,
+                accountID,
+                managerID,
+                created: taskItem.created ?? '',
+                parentReportID: taskItem.parentReportID ?? '',
                 reportName,
                 description,
                 assignee,
@@ -2696,8 +2702,8 @@ function getTaskSections(
                 shouldShowYear: shouldShowYearCreated,
                 // The snapshot is not patched when a task is completed or reopened, so prefer the live report's status.
                 // Otherwise the row keeps rendering the Complete button instead of the Completed badge until a refetch.
-                statusNum: report.statusNum ?? taskItem.statusNum,
-                stateNum: report.stateNum ?? taskItem.stateNum,
+                statusNum: report.statusNum ?? taskItem.statusNum ?? CONST.REPORT.STATUS_NUM.OPEN,
+                stateNum: report.stateNum ?? taskItem.stateNum ?? CONST.REPORT.STATE_NUM.OPEN,
             };
 
             if (parentReport && personalDetails) {
@@ -3203,10 +3209,9 @@ function getReportSections({
                     allReportTransactions,
                 );
 
-                const fromDetails =
-                    mergedPersonalDetails?.[reportItem.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID] ??
-                    getPersonalDetailsForAccountID(reportItem.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID) ??
-                    emptyPersonalDetails;
+                const ownerAccountID = reportItem.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
+                // getPersonalDetailsForAccountID returns {} or an optimistic stub without an accountID when it has no details, so the owner's ID fills it in
+                const fromDetails = mergedPersonalDetails?.[ownerAccountID] ?? {...getPersonalDetailsForAccountID(ownerAccountID), accountID: ownerAccountID};
                 const toDetails = !shouldShowBlankTo && reportItem.managerID ? mergedPersonalDetails?.[reportItem.managerID] : emptyPersonalDetails;
 
                 // First approver/approved come from the earliest APPROVED/FORWARDED report action; blank when the report has no approval.
@@ -3262,9 +3267,7 @@ function getReportSections({
                     canReject: canRejectReportAction(reportItem, currentAccountID, policy),
                     keyForList: String(reportItem.reportID),
                     groupedBy: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
-                    // getPersonalDetailsForAccountID can return {} or an optimistic stub without accountID, and the row keeps that value
-                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-                    from: (fromDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
+                    from: fromDetails,
                     to: (toDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
                     exported: lastExportedActionByReportID.get(reportItem.reportID)?.created ?? '',
                     submitted: getSubmittedDate(reportItem, actions),
@@ -3826,14 +3829,11 @@ function getCardSections(
                     formattedCardName = cached;
                 } else {
                     formattedCardName = getCardDescriptionForSearchTable(
-                        // getCardDescriptionForSearchTable takes a full Card, but a card group row only has these four fields; it falls back when the others are missing
-                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
                         {
-                            cardID: cardGroup.cardID,
                             bank: cardGroup.bank,
                             cardName: cardGroup.cardName,
                             lastFourPAN: cardGroup.lastFourPAN,
-                        } as OnyxTypes.Card,
+                        },
                         translate,
                         personalDetails?.displayName,
                     );
@@ -4430,51 +4430,56 @@ function getSections({
 
 type GroupBySortFunction = (data: SearchListItem[], localeCompare: LocaleContextProps['localeCompare'], sortBy?: SearchSortBy, sortOrder?: SortOrder) => void;
 
-function createGroupSortFunction<T extends TransactionGroupListItemType>(
+function createGroupSortFunction<T extends TransactionGroupListItemType & {groupedBy: SearchGroupBy}>(
+    groupedBy: T['groupedBy'],
     columnMapping: ColumnSortMapping<T>,
     defaultComparator: (a: T, b: T, localeCompare: LocaleContextProps['localeCompare']) => number,
 ): GroupBySortFunction {
+    // Same check as the isTransaction...GroupListItemType guards: the row was built for this grouping
+    const isGroupRow = (item: SearchListItem): item is T => isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === groupedBy;
     return (data, localeCompare, sortBy, sortOrder) => {
-        // The rows are this grouping's group rows, or the flat expense rows of the expense-creation overlay; no guard covers both, and the cast keeps how the sorters treat fields an overlay row lacks
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        getSortedData(data as T[], localeCompare, columnMapping, (a, b) => defaultComparator(a, b, localeCompare), sortBy, sortOrder);
+        // The expense-creation overlay passes flat expense rows here, which have none of the group fields the sorters compare
+        if (!data.every(isGroupRow)) {
+            return;
+        }
+        getSortedData(data, localeCompare, columnMapping, (a, b) => defaultComparator(a, b, localeCompare), sortBy, sortOrder);
     };
 }
 
 const groupBySortFunction: Record<SearchGroupBy, GroupBySortFunction> = {
-    [CONST.SEARCH.GROUP_BY.FROM]: createGroupSortFunction<TransactionMemberGroupListItemType>(transactionMemberGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.FROM]: createGroupSortFunction<TransactionMemberGroupListItemType>(CONST.SEARCH.GROUP_BY.FROM, transactionMemberGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedFrom ?? '', b.formattedFrom ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.CARD]: createGroupSortFunction<TransactionCardGroupListItemType>(transactionCardGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.CARD]: createGroupSortFunction<TransactionCardGroupListItemType>(CONST.SEARCH.GROUP_BY.CARD, transactionCardGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedCardName ?? '', b.formattedCardName ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: createGroupSortFunction<TransactionWithdrawalIDGroupListItemType>(transactionWithdrawalIDGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: createGroupSortFunction<TransactionWithdrawalIDGroupListItemType>(CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID, transactionWithdrawalIDGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.debitPosted, b.debitPosted),
     ),
-    [CONST.SEARCH.GROUP_BY.CATEGORY]: createGroupSortFunction<TransactionCategoryGroupListItemType>(transactionCategoryGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.CATEGORY]: createGroupSortFunction<TransactionCategoryGroupListItemType>(CONST.SEARCH.GROUP_BY.CATEGORY, transactionCategoryGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedCategory ?? '', b.formattedCategory ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.MERCHANT]: createGroupSortFunction<TransactionMerchantGroupListItemType>(transactionMerchantGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.MERCHANT]: createGroupSortFunction<TransactionMerchantGroupListItemType>(CONST.SEARCH.GROUP_BY.MERCHANT, transactionMerchantGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedMerchant ?? '', b.formattedMerchant ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.TAG]: createGroupSortFunction<TransactionTagGroupListItemType>(transactionTagGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.TAG]: createGroupSortFunction<TransactionTagGroupListItemType>(CONST.SEARCH.GROUP_BY.TAG, transactionTagGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedTag ?? '', b.formattedTag ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.DAY]: createGroupSortFunction<TransactionDayGroupListItemType>(transactionDayGroupColumnNamesToSortingProperty, (a, b, lc) => lc(a.day, b.day)),
-    [CONST.SEARCH.GROUP_BY.MONTH]: createGroupSortFunction<TransactionMonthGroupListItemType>(transactionMonthGroupColumnNamesToSortingProperty, (a, b) => a.sortKey - b.sortKey),
-    [CONST.SEARCH.GROUP_BY.WEEK]: createGroupSortFunction<TransactionWeekGroupListItemType>(transactionWeekGroupColumnNamesToSortingProperty, (a, b, lc) => lc(a.week, b.week)),
-    [CONST.SEARCH.GROUP_BY.YEAR]: createGroupSortFunction<TransactionYearGroupListItemType>(transactionYearGroupColumnNamesToSortingProperty, (a, b) => a.year - b.year),
-    [CONST.SEARCH.GROUP_BY.QUARTER]: createGroupSortFunction<TransactionQuarterGroupListItemType>(transactionQuarterGroupColumnNamesToSortingProperty, (a, b) => a.sortKey - b.sortKey),
-    [CONST.SEARCH.GROUP_BY.APPROVER]: createGroupSortFunction<TransactionApproverGroupListItemType>(transactionApproverGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.DAY]: createGroupSortFunction<TransactionDayGroupListItemType>(CONST.SEARCH.GROUP_BY.DAY, transactionDayGroupColumnNamesToSortingProperty, (a, b, lc) => lc(a.day, b.day)),
+    [CONST.SEARCH.GROUP_BY.MONTH]: createGroupSortFunction<TransactionMonthGroupListItemType>(CONST.SEARCH.GROUP_BY.MONTH, transactionMonthGroupColumnNamesToSortingProperty, (a, b) => a.sortKey - b.sortKey),
+    [CONST.SEARCH.GROUP_BY.WEEK]: createGroupSortFunction<TransactionWeekGroupListItemType>(CONST.SEARCH.GROUP_BY.WEEK, transactionWeekGroupColumnNamesToSortingProperty, (a, b, lc) => lc(a.week, b.week)),
+    [CONST.SEARCH.GROUP_BY.YEAR]: createGroupSortFunction<TransactionYearGroupListItemType>(CONST.SEARCH.GROUP_BY.YEAR, transactionYearGroupColumnNamesToSortingProperty, (a, b) => a.year - b.year),
+    [CONST.SEARCH.GROUP_BY.QUARTER]: createGroupSortFunction<TransactionQuarterGroupListItemType>(CONST.SEARCH.GROUP_BY.QUARTER, transactionQuarterGroupColumnNamesToSortingProperty, (a, b) => a.sortKey - b.sortKey),
+    [CONST.SEARCH.GROUP_BY.APPROVER]: createGroupSortFunction<TransactionApproverGroupListItemType>(CONST.SEARCH.GROUP_BY.APPROVER, transactionApproverGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedApprover ?? '', b.formattedApprover ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.VIOLATION]: createGroupSortFunction<TransactionViolationGroupListItemType>(transactionViolationGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.VIOLATION]: createGroupSortFunction<TransactionViolationGroupListItemType>(CONST.SEARCH.GROUP_BY.VIOLATION, transactionViolationGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedViolation, b.formattedViolation),
     ),
-    [CONST.SEARCH.GROUP_BY.PAID_BY]: createGroupSortFunction<TransactionPaidByGroupListItemType>(transactionPaidByGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.PAID_BY]: createGroupSortFunction<TransactionPaidByGroupListItemType>(CONST.SEARCH.GROUP_BY.PAID_BY, transactionPaidByGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedPaidBy ?? '', b.formattedPaidBy ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: createGroupSortFunction<TransactionWorkflowStageGroupListItemType>(transactionWorkflowStageGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: createGroupSortFunction<TransactionWorkflowStageGroupListItemType>(CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE, transactionWorkflowStageGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedWorkflowStage, b.formattedWorkflowStage),
     ),
 };
@@ -4514,9 +4519,11 @@ function getSortedSections(
         }
     }
 
-    // The rows left here are flat expense rows from getSections, which keeps only rows with a transactionID; a guard would read every row even for a column with no local sort
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    return getSortedTransactionData(data as TransactionListItemType[], localeCompare, translate, sortBy, sortOrder, options);
+    // Nothing gets sorted without a column and an order, so the rows are only checked when they will be sorted
+    if (!sortBy || !sortOrder) {
+        return data;
+    }
+    return data.every(isTransactionListItemType) ? getSortedTransactionData(data, localeCompare, translate, sortBy, sortOrder, options) : data;
 }
 
 /**

@@ -259,11 +259,11 @@ function getCardDescription(card: Card | undefined, translate: LocalizedTranslat
 }
 
 /**
- * @param card
+ * @param card - only the fields this reads, because a search card group has no full card and its bank is a plain string
  * @param displayName
  * @returns string in format %<defaultOrCustomCardName> • <lastFourPAN>%.
  */
-function getCardDescriptionForSearchTable(card: Card, translate: LocalizedTranslate, displayName?: string) {
+function getCardDescriptionForSearchTable(card: Pick<Card, 'cardName' | 'lastFourPAN' | 'nameValuePairs'> & {bank?: string}, translate: LocalizedTranslate, displayName?: string) {
     if (isTravelCard(card)) {
         return translate('cardTransactions.travelBilling');
     }
@@ -2477,7 +2477,7 @@ function getBrokenConnectionUrlToFixPersonalCard(cards: Record<string, Card>, en
     return `${environmentURL}/${ROUTES.SETTINGS_WALLET}`;
 }
 
-function isTravelCard(card: Card | undefined): boolean {
+function isTravelCard(card: Pick<Card, 'nameValuePairs'> | undefined): boolean {
     return card?.nameValuePairs?.feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US;
 }
 
