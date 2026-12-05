@@ -3657,10 +3657,10 @@ describe('SearchUIUtils', () => {
         });
 
         it('should keep the From user empty when the report owner has no personal details', () => {
-            // Given a report whose owner is in neither the search personal details nor Onyx
+            // Given a report without expenses whose owner is in neither the search personal details nor Onyx. It has no expenses because an expense row resets the report's From user, which would hide the fallback
             const unknownOwnerAccountID = 999999;
             const localSearchResults: OnyxTypes.SearchResults['data'] = {
-                ...searchResults.data,
+                personalDetailsList: searchResults.data.personalDetailsList,
                 [`report_${reportID2}`]: {
                     ...searchResults.data[`report_${reportID2}`],
                     ownerAccountID: unknownOwnerAccountID,
