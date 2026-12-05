@@ -312,12 +312,12 @@ describe('DynamicWorkspaceOwnerChangeWrapperPage', () => {
         renderOwnerChangePage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the offline message replaces the spinner without changing the queued transfer behavior
+        // Then the offline message replaces the spinner without queuing another transfer
         expect(screen.getByText('You appear to be offline.')).toBeOnTheScreen();
         expect(screen.getByText('This feature requires an active internet connection.')).toBeOnTheScreen();
         expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
         expect(mockCheckBulkTransferPolicyBillingOwner).not.toHaveBeenCalled();
-        expect(requestWorkspaceOwnerChange).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CURRENT_USER_ACCOUNT_ID, 'admin@example.com');
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
 
         // When the user leaves the offline flow using the back button
         jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
@@ -328,23 +328,52 @@ describe('DynamicWorkspaceOwnerChangeWrapperPage', () => {
         expect(Navigation.goBack).toHaveBeenCalledWith('');
     });
 
-    it('resumes the pending transfer after reconnecting without requesting it again', async () => {
-        // Given an offline visit has already queued a transfer
+    it.each([false, true])('requests a transfer only after reconnecting (has other workspaces: %s)', async (hasOtherWorkspaces) => {
+        // Given an offline visit must not queue a transfer
         mockIsOffline = true;
-        await setPolicies(createOwnerPolicy('1', {isLoading: true}), createOwnerPolicy('2'));
+        await setPolicies(createOwnerPolicy('1'));
+        if (hasOtherWorkspaces) {
+            await setPolicies(createOwnerPolicy('2'));
+        }
         renderOwnerChangePage();
         await waitForBatchedUpdatesWithAct();
-        expect(requestWorkspaceOwnerChange).toHaveBeenCalledTimes(1);
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
 
-        // When connectivity returns and the pending transfer finishes with a confirmation step
+        // When connectivity returns while the user is still on the page
         mockIsOffline = false;
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {isLoading: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the deferred request starts exactly once, even when its result causes another render
+        expect(requestWorkspaceOwnerChange).toHaveBeenCalledTimes(1);
+        expect(requestWorkspaceOwnerChange).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CURRENT_USER_ACCOUNT_ID, 'admin@example.com');
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {isLoading: false, errorFields: {changeOwner: {[CONST.POLICY.OWNERSHIP_ERRORS.AMOUNT_OWED]: 'error'}}});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the server-provided step is visible without a duplicate transfer request
         expect(screen.queryByText('You appear to be offline.')).not.toBeOnTheScreen();
         expect(screen.getByText('Outstanding balance')).toBeOnTheScreen();
         expect(requestWorkspaceOwnerChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not request a transfer after leaving the offline page and reconnecting', async () => {
+        // Given the offline check would otherwise allow an automatic transfer
+        mockIsOffline = true;
+        await setPolicies(createOwnerPolicy('1'), createOwnerPolicy('2'));
+        const {unmount} = renderOwnerChangePage();
+        await waitForBatchedUpdatesWithAct();
+        expect(mockSkipBulkTransferPolicyBillingOwnerCheck).toHaveBeenCalled();
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+
+        // When the user leaves before connectivity returns
+        jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        fireEvent.press(screen.getByLabelText('Back'));
+        unmount();
+        mockIsOffline = false;
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {isLoading: false});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no ownership write was queued for reconnection to send
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
     });
 
     it('asks about all of the owner workspaces once the user saves a billing card', async () => {
