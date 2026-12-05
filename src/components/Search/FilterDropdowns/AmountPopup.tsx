@@ -1,4 +1,5 @@
 import MenuItem from '@components/MenuItem';
+import ScrollView from '@components/ScrollView';
 import AmountFilterInput from '@components/Search/FilterComponents/AmountFilterInput';
 import type {SearchAmountFilterKeys, SearchAmountValues} from '@components/Search/types';
 
@@ -72,6 +73,7 @@ function AmountInput({title, value, name, baseFilterKey, onSave, onBackButtonPre
 
 function AmountPopup({baseFilterKey, label, value, closeOverlay, updateFilterForm}: AmountPopupProps) {
     const {translate} = useLocalize();
+    const styles = useThemeStyles();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const [selectedModifier, setSelectedModifier] = useState<ValueOf<typeof CONST.SEARCH.AMOUNT_MODIFIERS> | null>(null);
@@ -160,29 +162,32 @@ function AmountPopup({baseFilterKey, label, value, closeOverlay, updateFilterFor
             label={label}
             onApply={applyChanges}
             applySentryLabel={FILTER_VIEW_MAP[baseFilterKey].applySentryLabel}
+            style={styles.flexShrink1}
         >
-            {modifierConfig.map((modifier) => {
-                const formattedAmount = formatAmount(amountValues[modifier]);
+            <ScrollView style={styles.flexShrink1}>
+                {modifierConfig.map((modifier) => {
+                    const formattedAmount = formatAmount(amountValues[modifier]);
 
-                return (
-                    <MenuItem.Root
-                        sentryLabel={CONST.SENTRY_LABEL.SEARCH.AMOUNT_MODIFIER_ITEM}
-                        key={modifier}
-                        onPress={callIfAuthenticated(() => setSelectedModifier(modifier), session)}
-                        isCompact
-                    >
-                        <MenuItem.Row>
-                            <MenuItem.Content>
-                                <MenuItem.Title>{title[modifier]}</MenuItem.Title>
-                                {!!formattedAmount && <MenuItem.Description>{formattedAmount}</MenuItem.Description>}
-                            </MenuItem.Content>
-                            <MenuItem.Trailing>
-                                <MenuItem.Chevron />
-                            </MenuItem.Trailing>
-                        </MenuItem.Row>
-                    </MenuItem.Root>
-                );
-            })}
+                    return (
+                        <MenuItem.Root
+                            sentryLabel={CONST.SENTRY_LABEL.SEARCH.AMOUNT_MODIFIER_ITEM}
+                            key={modifier}
+                            onPress={callIfAuthenticated(() => setSelectedModifier(modifier), session)}
+                            isCompact
+                        >
+                            <MenuItem.Row>
+                                <MenuItem.Content>
+                                    <MenuItem.Title>{title[modifier]}</MenuItem.Title>
+                                    {!!formattedAmount && <MenuItem.Description>{formattedAmount}</MenuItem.Description>}
+                                </MenuItem.Content>
+                                <MenuItem.Trailing>
+                                    <MenuItem.Chevron />
+                                </MenuItem.Trailing>
+                            </MenuItem.Row>
+                        </MenuItem.Root>
+                    );
+                })}
+            </ScrollView>
         </BasePopup>
     );
 }
