@@ -6467,6 +6467,29 @@ function resolveCanEditMoneyRequest(
     };
 }
 
+/**
+ * Returns the accountID of the first approver in the chain, other than the current user, who isn't in approvedAccountIDs,
+ * the way Auth picks the next receiver of a submitted report. Returns undefined when the current user is the final approver.
+ */
+function getFirstPendingApproverAccountID(
+    approvalChain: string[],
+    approvedAccountIDs: number[],
+    currentUserLogin: string,
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined,
+): number | undefined {
+    const allPersonalDetails = getAllPersonalDetails();
+    const approvedLogins = new Set(approvedAccountIDs.map((accountID) => getLoginByAccountID(accountID, allPersonalDetails)?.toLowerCase()));
+    const normalizedCurrentUserLogin = currentUserLogin.toLowerCase();
+    const nextApproverLogin = approvalChain.find((login) => {
+        const normalizedLogin = login.toLowerCase();
+        return normalizedLogin !== normalizedCurrentUserLogin && !approvedLogins.has(normalizedLogin);
+    });
+    if (!nextApproverLogin) {
+        return undefined;
+    }
+    return getAccountIDsByLogins([nextApproverLogin], personalDetailsByLogins).at(0);
+}
+
 // TODO: currentUserEmail will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
 function getNextApproverAccountID(
     report: OnyxEntry<Report>,
@@ -6502,6 +6525,14 @@ function getNextApproverAccountID(
         return submitToAccountID;
     }
 
+    // The chain can put an approver who hasn't approved yet ahead of the current user, such as a category rule
+    // approver added after the report was submitted. Auth's list of who is done with the report covers that, even
+    // when the report actions showing those approvals aren't loaded.
+    if (isProcessingReport(report) && Array.isArray(report?.approvedAccountIDs)) {
+        return getFirstPendingApproverAccountID(approvalChain, report.approvedAccountIDs, currentUserLogin, personalDetailsByLogins);
+    }
+
+    // Without Auth's list, approvers ahead of the current user in the chain are assumed to have approved already
     const currentUserIndex = approvalChain.indexOf(currentUserLogin);
     const nextApproverEmail = currentUserIndex === -1 ? approvalChain.at(0) : approvalChain.at(currentUserIndex + 1);
 
