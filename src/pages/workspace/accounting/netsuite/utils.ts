@@ -64,6 +64,43 @@ function shouldHideReimbursableDefaultVendor(isReimbursable: boolean, config?: N
     return destination !== CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL && destination !== CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE;
 }
 
+function shouldHideGuestReportExportEntity(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
+    const destination = config?.[exportExpensesDestinationSettingName(isReimbursable)];
+    if (!destination) {
+        return true;
+    }
+    if (isReimbursable) {
+        return (
+            destination !== CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT &&
+            destination !== CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL &&
+            destination !== CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY
+        );
+    }
+    return destination !== CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT && destination !== CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY;
+}
+
+function isGuestVendorExport(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
+    return isReimbursable && config?.reimbursableExpensesExportDestination === CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL;
+}
+
+function getGuestReportExportSettingName(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
+    return isGuestVendorExport(isReimbursable, config) ? CONST.NETSUITE_CONFIG.GUEST_VENDOR : CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE;
+}
+
+function isGuestReportExportEntityInactive(isReimbursable: boolean, policy?: OnyxEntry<Policy>) {
+    const config = policy?.connections?.netsuite?.options?.config;
+    const data = policy?.connections?.netsuite?.options?.data;
+    if (shouldHideGuestReportExportEntity(isReimbursable, config)) {
+        return false;
+    }
+    if (isGuestVendorExport(isReimbursable, config)) {
+        const guestVendor = config?.guestVendor;
+        return !!guestVendor && Array.isArray(data?.vendors) && !data.vendors.some(({id}) => id === guestVendor);
+    }
+    const guestEmployee = config?.guestEmployee;
+    return !!guestEmployee && Array.isArray(data?.employees) && !data.employees.some(({id}) => id === guestEmployee);
+}
+
 function shouldHideNonReimbursableCreditCardAccount(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
     return isReimbursable || !isNonReimbursableCreditCardChargeExport(config);
 }
@@ -206,6 +243,10 @@ export {
     shouldHideNonReimbursableJournalPostingAccount,
     shouldHideReimbursableJournalPostingAccount,
     shouldHideJournalPostingPreference,
+    shouldHideGuestReportExportEntity,
+    isGuestVendorExport,
+    getGuestReportExportSettingName,
+    isGuestReportExportEntityInactive,
     shouldShowInvoiceItemMenuItem,
     shouldHideProvincialTaxPostingAccountSelect,
     shouldHideTaxPostingAccountSelect,

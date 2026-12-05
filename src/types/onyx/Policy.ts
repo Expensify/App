@@ -935,6 +935,18 @@ type NetSuiteVendor = {
     email: string;
 };
 
+/** NetSuite Employee Model */
+type NetSuiteEmployee = {
+    /** ID of the employee in NetSuite */
+    id: string;
+
+    /** Name of the employee */
+    name: string;
+
+    /** E-mail of the employee */
+    email: string;
+};
+
 /** NetSuite Invoice Item Model */
 type InvoiceItem = {
     /** ID of the invoice item in NetSuite */
@@ -964,6 +976,7 @@ type NetSuiteConnectionData = {
 
     receivableList?: NetSuiteAccount[];
     vendors?: NetSuiteVendor[];
+    employees?: NetSuiteEmployee[];
     items?: InvoiceItem[];
     payableList: NetSuiteAccount[];
 
@@ -1183,6 +1196,12 @@ type NetSuiteConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** The default vendor to use for Transactions in NetSuite */
         defaultVendor?: string;
+
+        /** Pooled NetSuite employee ID used when exporting workspace Guest reports as expense reports or journal entries */
+        guestEmployee?: string | null;
+
+        /** Pooled NetSuite vendor ID used when exporting workspace Guest reimbursable reports as vendor bills */
+        guestVendor?: string | null;
 
         /** Credit card account used when exporting company card expenses as credit card charges */
         creditCardAccount?: string;

@@ -273,6 +273,8 @@ function updateNetSuiteSubsidiary(policyID: string, newSubsidiary: SubsidiaryPar
                                 config: {
                                     subsidiary: newSubsidiary.subsidiary,
                                     subsidiaryID: newSubsidiary.subsidiaryID,
+                                    guestEmployee: '',
+                                    guestVendor: '',
                                     pendingFields: {
                                         subsidiary: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                                     },
@@ -674,8 +676,41 @@ function updateNetSuiteReimbursableExpensesExportDestination(
     policyID: string,
     destination: ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION>,
     oldDestination: ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION>,
+    nonReimbursableDestination?: ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION>,
+    oldGuestEmployee?: string | null,
+    oldGuestVendor?: string | null,
 ) {
+    const usesEmployee =
+        destination === CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT ||
+        destination === CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY ||
+        nonReimbursableDestination === CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT ||
+        nonReimbursableDestination === CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY;
+    const shouldClearGuestEmployee = !usesEmployee && !!oldGuestEmployee;
+    const shouldClearGuestVendor = destination !== CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL && !!oldGuestVendor;
+
     const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.REIMBURSABLE_EXPENSES_EXPORT_DESTINATION, destination, oldDestination);
+    if (shouldClearGuestEmployee || shouldClearGuestVendor) {
+        const optimisticCleared: Record<string, string> = {};
+        const failureRestored: Record<string, string> = {};
+        if (shouldClearGuestEmployee) {
+            optimisticCleared[CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE] = '';
+            failureRestored[CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE] = oldGuestEmployee ?? '';
+        }
+        if (shouldClearGuestVendor) {
+            optimisticCleared[CONST.NETSUITE_CONFIG.GUEST_VENDOR] = '';
+            failureRestored[CONST.NETSUITE_CONFIG.GUEST_VENDOR] = oldGuestVendor ?? '';
+        }
+        onyxData.optimisticData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {connections: {netsuite: {options: {config: optimisticCleared}}}},
+        });
+        onyxData.failureData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {connections: {netsuite: {options: {config: failureRestored}}}},
+        });
+    }
 
     const parameters = {
         policyID,
@@ -688,8 +723,29 @@ function updateNetSuiteNonReimbursableExpensesExportDestination(
     policyID: string,
     destination: ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION>,
     oldDestination: ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION>,
+    reimbursableDestination?: ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION>,
+    oldGuestEmployee?: string | null,
 ) {
+    const usesEmployee =
+        destination === CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT ||
+        destination === CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY ||
+        reimbursableDestination === CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT ||
+        reimbursableDestination === CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY;
+    const shouldClearGuestEmployee = !usesEmployee && !!oldGuestEmployee;
+
     const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.NON_REIMBURSABLE_EXPENSES_EXPORT_DESTINATION, destination, oldDestination);
+    if (shouldClearGuestEmployee) {
+        onyxData.optimisticData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {connections: {netsuite: {options: {config: {[CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE]: ''}}}}},
+        });
+        onyxData.failureData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {connections: {netsuite: {options: {config: {[CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE]: oldGuestEmployee ?? ''}}}}},
+        });
+    }
 
     const parameters = {
         policyID,
@@ -706,6 +762,26 @@ function updateNetSuiteDefaultVendor(policyID: string, vendorID: string, oldVend
         vendorID,
     };
     API.write(WRITE_COMMANDS.UPDATE_NETSUITE_DEFAULT_VENDOR, parameters, onyxData);
+}
+
+function updateNetSuiteGuestEmployee(policyID: string, employeeID: string, oldEmployeeID?: string | null) {
+    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE, employeeID, oldEmployeeID ?? '');
+
+    const parameters = {
+        policyID,
+        employeeID,
+    };
+    API.write(WRITE_COMMANDS.UPDATE_NETSUITE_GUEST_EMPLOYEE, parameters, onyxData);
+}
+
+function updateNetSuiteGuestVendor(policyID: string, vendorID: string, oldVendorID?: string | null) {
+    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_VENDOR, vendorID, oldVendorID ?? '');
+
+    const parameters = {
+        policyID,
+        vendorID,
+    };
+    API.write(WRITE_COMMANDS.UPDATE_NETSUITE_GUEST_VENDOR, parameters, onyxData);
 }
 
 function updateNetSuiteCreditCardAccount(policyID: string, bankAccountID: string, oldBankAccountID?: string) {
@@ -1136,6 +1212,8 @@ export {
     updateNetSuiteReimbursableExpensesExportDestination,
     updateNetSuiteNonReimbursableExpensesExportDestination,
     updateNetSuiteDefaultVendor,
+    updateNetSuiteGuestEmployee,
+    updateNetSuiteGuestVendor,
     updateNetSuiteCreditCardAccount,
     updateNetSuiteReimbursablePayableAccount,
     updateNetSuitePayableAcct,
