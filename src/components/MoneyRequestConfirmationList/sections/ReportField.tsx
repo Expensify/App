@@ -6,13 +6,14 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useOutstandingReports from '@hooks/useOutstandingReports';
 import usePermissions from '@hooks/usePermissions';
-import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import {usePersonalDetail, usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
 
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
+import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
     canAddTransaction,
@@ -84,6 +85,11 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const iouReportIDFromMain = mainReport?.iouReportID;
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${iouReportIDFromMain}`);
 
+    const [managersPersonalDetails] = usePersonalDetailsByIDs([
+        transactionReportEntry?.managerID,
+        ...Object.values(outstandingReportsForPolicy ?? {}).map((outstandingReport) => outstandingReport?.managerID),
+    ]);
+
     const isUnreported = transactionReportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const isCreatingExpense = action === CONST.IOU.ACTION.CREATE;
     const isMovingTrackedExpense = isMovingTransactionFromTrackExpense(action);
@@ -93,14 +99,22 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
      * Also we need to check if transaction report exists in outstanding reports in order to show a correct report name.
      */
     const transactionReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionReportID}`];
-    const shouldUseTransactionReport = (!!transactionReportEntry && isReportOutstanding(transactionReportEntry, policyID, rules, transactionReportNameValuePair, false)) || isUnreported;
+    const transactionReportManagerLogin = getLoginByAccountID(transactionReportEntry?.managerID, managersPersonalDetails);
+    const shouldUseTransactionReport =
+        (!!transactionReportEntry && isReportOutstanding(transactionReportEntry, policyID, rules, transactionReportManagerLogin, transactionReportNameValuePair, false)) || isUnreported;
 
-    const availableOutstandingReports = getOutstandingReportsForUser(policyID, ownerAccountID, rules, reportNameValuePairs, outstandingReportsForPolicy ?? {}, false).sort(
-        (report1, report2) => sortOutstandingReportsBySelected(report1, report2, undefined, localeCompare),
-    );
+    const availableOutstandingReports = getOutstandingReportsForUser(
+        policyID,
+        ownerAccountID,
+        rules,
+        managersPersonalDetails,
+        reportNameValuePairs,
+        outstandingReportsForPolicy ?? {},
+        false,
+    ).sort((report1, report2) => sortOutstandingReportsBySelected(report1, report2, undefined, localeCompare));
 
     // Match the save path's automatic destination before checking eligibility, rather than falling back to a report it would not use.
-    const candidateReport = getMoneyRequestReportCandidate(iouReport, action, policyID, ownerAccountID, rules, reportNameValuePairs, outstandingReportsForPolicy);
+    const candidateReport = getMoneyRequestReportCandidate(iouReport, action, policyID, ownerAccountID, rules, managersPersonalDetails, reportNameValuePairs, outstandingReportsForPolicy);
     const defaultReport = candidateReport ?? (isSavedThroughMoneyRequestBuilder(action) ? undefined : availableOutstandingReports.at(0));
     const defaultReportID = getDefaultMoneyRequestReport(defaultReport, mainReport, isScanRequest, isBetaEnabled(CONST.BETAS.ASAP_SUBMIT), rules, action)?.reportID;
 
