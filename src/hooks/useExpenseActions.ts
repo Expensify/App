@@ -318,6 +318,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 targetPolicyCategories: activePolicyCategories,
                 targetReport: duplicateTargetReport,
                 existingTransactionDraft,
+                optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 personalDetails,
                 recentWaypoints,
                 targetPolicyTags,
