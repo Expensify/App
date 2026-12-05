@@ -13725,6 +13725,49 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
         const createdTransaction = Object.values(allTransactions ?? {}).at(0);
         expect(createdTransaction).toBeTruthy();
     });
+    it('plans a submitted expense report for a split in a workspace chat whose workspace draft has instant submit enabled', async () => {
+        // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
+        const policyID = 'distance_split_policy_draft';
+        const expenseChatReport: Report = {
+            reportID: rand64(),
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            policyID,
+            isOwnPolicyExpenseChat: true,
+            participants: {[RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseChatReport.reportID}`, expenseChatReport);
+        await waitForBatchedUpdates();
+        const policyDraft = createMock<Policy>({
+            id: policyID,
+            type: CONST.POLICY.TYPE.TEAM,
+            autoReporting: true,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+
+        // When a distance split is planned in that chat without the ASAP submit beta
+        const plan = planDistanceRequest({
+            ...getDefaultDistanceRequestParams(expenseChatReport, {amount: 1000}),
+            participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL, isPolicyExpenseChat: true, isOwnPolicyExpenseChat: true, policyID}],
+            iouType: CONST.IOU.TYPE.SPLIT,
+            policyDraft,
+        });
+
+        // Then the new expense report is submitted right away, because instant submit comes from the draft workspace settings
+        const expenseReportUpdate = plan.onyxData.optimisticData?.find(
+            (update) =>
+                update.key.startsWith(ONYXKEYS.COLLECTION.REPORT) &&
+                !!update.value &&
+                typeof update.value === 'object' &&
+                'type' in update.value &&
+                update.value.type === CONST.REPORT.TYPE.EXPENSE,
+        );
+        expect(expenseReportUpdate?.value).toMatchObject({
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+    });
 });
 
 describe('startSplitBill delegateAccountID forwarding', () => {

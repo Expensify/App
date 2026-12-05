@@ -453,6 +453,7 @@ describe('actions/IOU', () => {
                 transactionParamOverrides?: Partial<typeof baseTransactionParams>;
                 participantsPolicyTags?: Record<string, PolicyTagLists>;
                 existingTransactionDraft?: Transaction;
+                policyDraft?: Policy;
             } = {},
         ) => ({
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -479,6 +480,7 @@ describe('actions/IOU', () => {
             rules: undefined,
             isVendorMatchingBetaEnabled: false,
             existingTransactionDraft: overrides.existingTransactionDraft,
+            policyDraft: overrides.policyDraft,
         });
 
         it('merges the transaction draft into the optimistic split transaction', () => {
@@ -727,6 +729,61 @@ describe('actions/IOU', () => {
             const recentlyUsedTagsUpdate = result.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${policyID}`);
 
             expect(recentlyUsedTagsUpdate?.value).toMatchObject({[tagListName]: [tagName]});
+        });
+
+        it('creates a submitted expense report when the workspace draft has instant submit enabled', async () => {
+            // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
+            const policyID = 'test_policy_draft_1';
+            const existingExpenseChatID = rand64();
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, {
+                [`${ONYXKEYS.COLLECTION.REPORT}${existingExpenseChatID}`]: {
+                    reportID: existingExpenseChatID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    policyID,
+                    isOwnPolicyExpenseChat: true,
+                    participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT},
+                },
+            });
+            await waitForBatchedUpdates();
+            const policyDraft = createMock<Policy>({
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            });
+
+            // When splitting an expense inside that workspace chat without the ASAP submit beta
+            const result = createSplitsAndOnyxData(
+                buildParams({
+                    existingSplitChatReportID: existingExpenseChatID,
+                    participants: [
+                        {
+                            accountID: CARLOS_ACCOUNT_ID,
+                            login: CARLOS_EMAIL,
+                            isPolicyExpenseChat: true,
+                            isOwnPolicyExpenseChat: true,
+                            policyID,
+                        },
+                    ],
+                    policyDraft,
+                }),
+            );
+
+            // Then the new expense report is submitted right away, because instant submit comes from the draft workspace settings
+            const expenseReportUpdate = result.onyxData.optimisticData?.find(
+                (update) =>
+                    update.key.startsWith(ONYXKEYS.COLLECTION.REPORT) &&
+                    !!update.value &&
+                    typeof update.value === 'object' &&
+                    'type' in update.value &&
+                    update.value.type === CONST.REPORT.TYPE.EXPENSE,
+            );
+            expect(expenseReportUpdate?.value).toMatchObject({
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            });
         });
     });
 

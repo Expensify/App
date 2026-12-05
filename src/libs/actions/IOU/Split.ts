@@ -169,6 +169,9 @@ type CreateDistanceRequestInformation = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
 
+    /** Draft of the chat's workspace, used when a split creates an expense report for a workspace that isn't saved yet. Optional because createExpenseByType and handleMoneyRequestStepDistanceNavigation do not pass it yet. */
+    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
+
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: OnyxTypes.ReusableDistanceRoute[];
 
@@ -228,6 +231,9 @@ type CreateSplitsAndOnyxDataParams = {
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction */
     existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
+
+    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet. Optional because splitBill and splitBillAndOpenReport do not pass it yet. */
+    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
 };
 
 type StartSplitBilActionParams = {
@@ -1615,6 +1621,7 @@ function createSplitsAndOnyxData({
     rules,
     personalDetailsByLogins,
     existingTransactionDraft: existingTransaction,
+    policyDraft,
 }: CreateSplitsAndOnyxDataParams): SplitsAndOnyxData {
     const currentUserEmailForIOUSplit = addSMSDomainIfPhoneNumber(currentUserLogin);
     const participantAccountIDs = participants.map((participant) => Number(participant.accountID));
@@ -1937,6 +1944,7 @@ function createSplitsAndOnyxData({
                       isASAPSubmitBetaEnabled,
                       getCurrencyDecimals,
                       rules,
+                      policyDraft,
                   })
                 : buildOptimisticIOUReport(currentUserAccountID, accountID, splitAmount, oneOnOneChatReport.reportID, currency, getCurrencyDecimals);
         } else if (isOwnPolicyExpenseChat) {
@@ -2183,6 +2191,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         isVendorMatchingBetaEnabled,
         reusableDistanceRoutes,
         currentUserPersonalDetails,
+        policyDraft,
     } = distanceRequestInformation;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
     const parsedComment = getParsedComment(transactionParams.comment);
@@ -2277,6 +2286,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             rules,
             personalDetailsByLogins,
             isVendorMatchingBetaEnabled,
+            policyDraft,
         });
         onyxData = splitOnyxData;
 
