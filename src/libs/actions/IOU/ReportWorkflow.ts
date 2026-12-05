@@ -120,6 +120,9 @@ type SubmitReportFunctionParams = {
 
     /** Set when the user confirmed "Submit anyway" on a report with violations. */
     shouldResolveAcknowledgedViolations?: boolean;
+
+    /** Used to tell an auto-rejected sibling from one the current user still has to submit. Undefined is treated as no violations. */
+    allTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
 };
 
 /**
@@ -1035,6 +1038,7 @@ function submitReport({
     shouldResolveAcknowledgedViolations,
     isTrackIntentUser,
     getCurrencyDecimals,
+    allTransactionViolations,
 }: SubmitReportFunctionParams) {
     if (!expenseReport) {
         return;
@@ -1176,16 +1180,20 @@ function submitReport({
         });
     }
 
+    // A manager who submits still has to approve, except on a Submit workspace where they can't approve their own expense.
+    // A sibling the current user still has to add to or submit must keep the dot. Clearing it here drops the Add chip
+    // after the submitter submits one report and leaves an empty one behind.
+    // Submit is not offered on an archived chat, and this function does not receive the archived flag.
+    const siblingStillNeedsCurrentUser =
+        !!parentReport && hasOutstandingChildRequest(parentReport, expenseReport.reportID, currentUserEmailParam, currentUserAccountIDParam, allTransactionViolations, undefined, false);
+    const submittedReportNeedsCurrentUser = isCurrentUserManager && !isSubmitterApproveBlockedOnSubmitWorkspace(policy, expenseReport.ownerAccountID, currentUserAccountIDParam);
     if (parentReport?.reportID) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
             value: {
                 ...parentReport,
-                // In case its a manager who force submitted the report, they are the next user who needs to take an action.
-                // On a Submit workspace the submitter is also their own report manager but can't approve their own expense,
-                // so there's no outstanding action for them — keep the green dot off in that case.
-                hasOutstandingChildRequest: isCurrentUserManager && !isSubmitterApproveBlockedOnSubmitWorkspace(policy, expenseReport.ownerAccountID, currentUserAccountIDParam),
+                hasOutstandingChildRequest: siblingStillNeedsCurrentUser || submittedReportNeedsCurrentUser,
                 iouReportID: null,
             },
         });
