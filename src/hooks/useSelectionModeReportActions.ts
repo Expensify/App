@@ -267,9 +267,9 @@ function useSelectionModeReportActions({
     // Build report-level action menu
     const selectionModeReportLevelActions = (() => {
         const actions: Array<DropdownOption<string> & Pick<PopoverMenuItem, 'rightIcon'>> = [];
-        let idx = 0;
+        let index = 0;
         if (hasSubmitAction && !effectiveShouldBlockSubmit) {
-            actions[idx++] = {
+            actions[index++] = {
                 text: shouldShowMarkAsDone({policy, report, isTrackIntentUser, rules}) ? translate('common.markAsDone') : translate('common.submit'),
                 icon: expensifyIcons.Send,
                 value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
@@ -278,7 +278,7 @@ function useSelectionModeReportActions({
             };
         }
         if (hasApproveAction && !isBlockSubmitDueToPreventSelfApproval) {
-            actions[idx++] = {
+            actions[index++] = {
                 text: translate('iou.approve'),
                 icon: expensifyIcons.ThumbsUp,
                 value: CONST.REPORT.PRIMARY_ACTIONS.APPROVE,
@@ -292,7 +292,7 @@ function useSelectionModeReportActions({
             };
         }
         if (hasPayAction && !(isOffline && !canAllowSettlement)) {
-            actions[idx++] = {
+            actions[index++] = {
                 text: translate('iou.settlePayment', totalAmount),
                 icon: expensifyIcons.Cash,
                 value: CONST.REPORT.PRIMARY_ACTIONS.PAY,
@@ -304,7 +304,7 @@ function useSelectionModeReportActions({
             };
         }
         if (hasUnapproveAction) {
-            actions[idx++] = {...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], onSelected: () => handleUnapproveReport(true)};
+            actions[index++] = {...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], onSelected: () => handleUnapproveReport(true)};
         }
         return actions;
     })();
