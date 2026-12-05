@@ -13468,6 +13468,21 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Indien ingeschakeld betaalt de primaire contactpersoon voor alle werkruimtes die eigendom zijn van leden van <strong>${domainName}</strong> en ontvangt diegene alle factuurbewijzen.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Gefactureerde geconsolideerde domeinen konden niet worden gewijzigd. Probeer het later opnieuw.',
+            consolidatedDomainBillingLockedMessage:
+                'Alleen de primaire contactpersoon kan geconsolideerde domeinfacturering inschakelen. Om dit in te schakelen, maak eerst jezelf de primaire contactpersoon.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>Geconsolideerde domeinfacturatie is ingeschakeld, dus je kunt jezelf alleen als primaire contactpersoon instellen. De primaire contactpersoon betaalt voor alle werkruimtes die eigendom zijn van leden van <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Voer je betaalkaart in om de primaire contactpersoon te worden',
+            consolidatedBillingPaymentCardTitle: 'Voer je betaalkaart in om geconsolideerde domeinfacturatie in te schakelen',
+            paymentCardSuccessTitle: 'Yes! Helemaal klaar.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Je bent nu de primaire contactpersoon voor <strong>${domainName}</strong>. Jouw kaart betaalt voor alle werkruimtes die eigendom zijn van de leden.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Geconsolideerde domeinfacturatie is ingeschakeld voor <strong>${domainName}</strong>. Je kaart betaalt voor alle werkruimtes die eigendom zijn van de leden.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Om de primaire contactpersoon te worden met geconsolideerde domeinfacturatie ingeschakeld, voeg je eerst een betaalkaart toe. Je kunt in de mobiele app geen betaalkaart toevoegen.',
+            consolidatedBillingNoCardMobileMessage:
+                'Om geconsolideerde domeinfacturatie in te schakelen, voeg eerst een betaalkaart toe. Je kunt geen betaalkaart toevoegen in de mobiele app.',
             addAdmin: 'Beheerder toevoegen',
             addAdminError: 'Kan dit lid niet als beheerder toevoegen. Probeer het opnieuw.',
             requests: 'Verzoeken',

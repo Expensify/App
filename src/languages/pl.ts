@@ -13565,6 +13565,19 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Po włączeniu główny kontakt będzie opłacać wszystkie przestrzenie robocze należące do członków <strong>${domainName}</strong> i otrzymywać wszystkie potwierdzenia rozliczeń.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Nie można było zmienić zbiorczego rozliczania domeny. Spróbuj ponownie później.',
+            consolidatedDomainBillingLockedMessage: 'Tylko główny kontakt może włączyć zbiorcze rozliczanie dla domeny. Żeby je włączyć, najpierw ustaw siebie jako główny kontakt.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>Skonsolidowane rozliczanie domeny jest włączone, więc możesz ustawić siebie tylko jako główną osobę kontaktową. Główna osoba kontaktowa płaci za wszystkie przestrzenie robocze należące do członków <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Podaj swoją kartę płatniczą, żeby zostać główną osobą kontaktową',
+            consolidatedBillingPaymentCardTitle: 'Podaj swoją kartę płatniczą, aby włączyć zbiorcze rozliczanie domeny',
+            paymentCardSuccessTitle: 'Juhu! Wszystko gotowe.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Jesteś teraz główną osobą kontaktową dla <strong>${domainName}</strong>. Twoja karta będzie opłacać wszystkie przestrzenie robocze należące do jej członków.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Skonsolidowane rozliczanie dla domeny jest włączone dla <strong>${domainName}</strong>. Twoja karta będzie opłacać wszystkie przestrzenie robocze należące do jej członków.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Aby zostać główną osobą kontaktową przy włączonym zbiorczym rozliczaniu domeny, najpierw dodaj kartę płatniczą. Nie możesz dodać karty płatniczej w aplikacji mobilnej.',
+            consolidatedBillingNoCardMobileMessage: 'Aby włączyć łączone rozliczanie dla domeny, najpierw dodaj kartę płatniczą. Nie możesz dodać karty płatniczej w aplikacji mobilnej.',
             addAdmin: 'Dodaj administratora',
             addAdminError: 'Nie można dodać tego członka jako administratora. Spróbuj ponownie.',
             requests: 'Prośby',

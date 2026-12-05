@@ -13292,6 +13292,19 @@ ${reportName}`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>有効にすると、主な連絡先は <strong>${domainName}</strong> メンバーが所有するすべてのワークスペースの支払いを行い、すべての請求書の受領書を受け取ります。</muted-text-label></comment>`,
             consolidatedDomainBillingError: '統合ドメインの請求を変更できませんでした。後でもう一度お試しください。',
+            consolidatedDomainBillingLockedMessage: '統合ドメイン請求を有効にできるのは、プライマリ連絡先のみです。有効にするには、まずご自身をプライマリ連絡先に設定してください。',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>ドメインの一括請求が有効になっているため、ご自身だけを主な連絡先に指定できます。主な連絡先は、<strong>${domainName}</strong> メンバーが所有するすべてのワークスペースの支払いを行います。</muted-text>`,
+            primaryContactPaymentCardTitle: '支払いカードを入力して、主な連絡先になってください',
+            consolidatedBillingPaymentCardTitle: 'ドメイン一括請求を有効にするには、支払カードを入力してください',
+            paymentCardSuccessTitle: 'やった！これですべて完了です。',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>あなたは現在、<strong>${domainName}</strong> の主な連絡先です。あなたのカードで、そのメンバーが所有するすべてのワークスペースの支払いが行われます。</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text><strong>${domainName}</strong> の統合ドメイン請求が有効になっています。メンバーが所有するすべてのワークスペースの支払いは、お客様のカードで行われます。</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                '統合ドメインの請求を有効にした状態で自分を主な連絡先にするには、まず支払い用カードを追加する必要があります。モバイルアプリでは支払い用カードを追加できません。',
+            consolidatedBillingNoCardMobileMessage: '統合ドメイン請求を有効にするには、まず支払いカードを追加してください。モバイルアプリでは支払いカードを追加できません。',
             addAdmin: '管理者を追加',
             addAdminError: 'このメンバーを管理者として追加できませんでした。もう一度お試しください。',
             requests: 'リクエスト',
