@@ -1,8 +1,8 @@
 diff --git a/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js b/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js
-index 402a72c..478b15c 100644
+index 402a72c..43d42a1 100644
 --- a/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js
 +++ b/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js
-@@ -1,19 +1,52 @@
+@@ -1,19 +1,58 @@
  import commands from '@callstack/repack/commands/rspack';
 -import { colorLink, findDevServerPort, intro, logger, RockError, runHermes, spinner, } from '@rock-js/tools';
 +import { colorLink, findDevServerPort, intro, isDevServerRunning, logger, RockError, runHermes, spinner, } from '@rock-js/tools';
@@ -49,16 +49,22 @@ index 402a72c..478b15c 100644
 +        return start();
 +    }
 +    let installInteractions;
-+    const ready = start((setupInteractions) => {
++    const startup = start((setupInteractions) => {
 +        installInteractions = setupInteractions;
 +    });
-+    // The native run awaits readiness after the build, so observe early rejections here too.
-+    void ready.catch(() => {});
-+    return { port, ready, enableInteractions: () => installInteractions?.() };
++    return {
++        port,
++        // Let the native app launch even if dev server startup failed. Report that error after launch.
++        startupSettled: startup.catch(() => {}),
++        async finishStartup() {
++            await startup;
++            installInteractions?.();
++        },
++    };
  }
  export const pluginRepack = (pluginConfig = {}) => (api) => {
      if (!startCommand) {
-@@ -26,7 +59,7 @@ export const pluginRepack = (pluginConfig = {}) => (api) => {
+@@ -26,7 +65,7 @@ export const pluginRepack = (pluginConfig = {}) => (api) => {
          name: 'start',
          description: 'Starts Re.Pack dev server.',
          action: async (args) => {

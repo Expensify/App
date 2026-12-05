@@ -1,5 +1,5 @@
 diff --git a/node_modules/@rock-js/platform-android/dist/src/lib/commands/runAndroid/runAndroid.js b/node_modules/@rock-js/platform-android/dist/src/lib/commands/runAndroid/runAndroid.js
-index d47e502..923be70 100644
+index d47e502..7178b73 100644
 --- a/node_modules/@rock-js/platform-android/dist/src/lib/commands/runAndroid/runAndroid.js
 +++ b/node_modules/@rock-js/platform-android/dist/src/lib/commands/runAndroid/runAndroid.js
 @@ -17,7 +17,7 @@ export async function runAndroid(androidProject, args, projectRoot, remoteCacheP
@@ -39,9 +39,9 @@ index d47e502..923be70 100644
 -                await runGradle({ tasks, androidProject, args, artifactName });
 +                await runGradle({ tasks, androidProject, args, artifactName, env: buildEnv });
              }
-+            await devServer?.ready;
++            await devServer?.startupSettled;
              await runOnDevice({ device, androidProject, args, tasks, binaryPath });
-+            devServer?.enableInteractions();
++            await devServer?.finishStartup();
          }
      }
      else {
@@ -71,11 +71,11 @@ index d47e502..923be70 100644
 +        if (devServer && connectedTargets.length === 0) {
 +            throw new RockError('No Android device is connected for installation and launch.');
 +        }
-+        await devServer?.ready;
++        await devServer?.startupSettled;
 +        for (const target of connectedTargets) {
 +            await runOnDevice({ device: target, androidProject, args, tasks, binaryPath });
          }
-+        devServer?.enableInteractions();
++        await devServer?.finishStartup();
      }
 -    startDevServerHelper();
  }

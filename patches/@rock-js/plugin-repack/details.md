@@ -11,4 +11,4 @@
 
 - Upstream PR/issue: No upstream proposal yet; remove when Rock supports startup during native builds.
 - E/App issue: https://github.com/Expensify/App/issues/109007
-- PR introducing patch: Introduced in this PR.
+- PR introducing patch: https://github.com/Expensify/App/pull/109008

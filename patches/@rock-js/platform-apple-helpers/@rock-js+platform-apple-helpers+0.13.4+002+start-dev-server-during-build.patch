@@ -20,7 +20,7 @@ index c73997e..9103604 100644
      if (errorSummary) {
          if (!xcodeProject.isWorkspace) {
 diff --git a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/createRun.js b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/createRun.js
-index e40a3af..5a228a6 100644
+index e40a3af..2c5dba7 100644
 --- a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/createRun.js
 +++ b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/createRun.js
 @@ -11,10 +11,10 @@ import { runOnMac } from './runOnMac.js';
@@ -89,7 +89,7 @@ index e40a3af..5a228a6 100644
 +                    buildEnv,
                  }),
              ]);
-+            await devServer?.ready;
++            await devServer?.startupSettled;
              await runOnSimulator(device, appPath, infoPlistPath);
 -            startDevServerHelper();
          }
@@ -102,11 +102,11 @@ index e40a3af..5a228a6 100644
 +                beforeBuild,
 +                buildEnv,
              });
-+            await devServer?.ready;
++            await devServer?.startupSettled;
              await runOnDevice(device, appPath, projectConfig.sourceDir, bundleIdentifier);
 -            startDevServerHelper();
          }
-+        devServer?.enableInteractions();
++        await devServer?.finishStartup();
          return;
      }
      else {
@@ -118,7 +118,7 @@ index e40a3af..5a228a6 100644
 +                    buildEnv,
                  }),
              ]);
-+            await devServer?.ready;
++            await devServer?.startupSettled;
              if (bootedDevice.type === 'simulator') {
                  await runOnSimulator(bootedDevice, appPath, infoPlistPath);
              }
@@ -127,7 +127,7 @@ index e40a3af..5a228a6 100644
              }
          }
 -        startDevServerHelper();
-+        devServer?.enableInteractions();
++        await devServer?.finishStartup();
      }
  };
  async function selectDevice(devices, args) {

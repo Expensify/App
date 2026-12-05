@@ -212,7 +212,7 @@ describe.each(Object.entries(runners))('%s', (platform, run) => {
         expect(events).not.toContain('app launch');
     });
 
-    test('observes early server failures without launching the app', async () => {
+    test('reports an early server failure after launching the app', async () => {
         // Given Re.Pack rejects before the native build completes.
         const running = run({devServer: true});
         await nativeStarted.promise;
@@ -222,9 +222,9 @@ describe.each(Object.entries(runners))('%s', (platform, run) => {
         // When the build finishes.
         nativeFinished.resolve();
 
-        // Then Rock surfaces the startup error without installing keyboard shortcuts or launching the app.
+        // Then Rock still launches the app, surfaces the startup error, and leaves the keyboard available.
         await expect(running).rejects.toThrow('Server failed to listen');
-        expect(events).toEqual(['server initialization', 'native build']);
+        expect(events).toEqual(['server initialization', 'native build', 'app launch']);
     });
 
     test('propagates a native build failure without waiting for the server', async () => {
