@@ -1193,7 +1193,7 @@ function getCustomFeedNameFromFeeds(cardFeeds: OnyxCollection<CardFeeds> | undef
  */
 function getFeedNameForDisplay(
     translate: LocaleContextProps['translate'],
-    // A search card group passes its bank as a plain string; doesCardFeedExist proves it is a feed before it is used as one
+    // A search card group passes its bank, a plain string; doesCardFeedExist proves it is a feed before it is used
     feed: string | undefined,
     cardFeeds: OnyxCollection<CardFeeds> | undefined,
     customFeedName?: string,
