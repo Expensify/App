@@ -461,6 +461,29 @@ describe('saved expense inline fields', () => {
             expect(updateMoneyRequestDescription).toHaveBeenCalledTimes(1);
         });
 
+        it('saves the typed description once when its screen starts closing before the input loses focus', async () => {
+            // Given a description input with a new description typed in it
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Description');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Client dinner');
+
+            // When the screen starts closing, and the input's blur arrives while the screen is still animating out, as
+            // when Escape closes the panel on web
+            act(() => {
+                for (const listener of mockBeforeRemoveListeners) {
+                    listener();
+                }
+            });
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the description is sent only once, by the screen closing
+            expect(updateMoneyRequestDescription).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: 'Client dinner'}));
+        });
+
         it('does not save a description over the length limit when its screen closes', async () => {
             // Given a description input with a description longer than the limit typed in it
             const {unmount} = renderDescription();

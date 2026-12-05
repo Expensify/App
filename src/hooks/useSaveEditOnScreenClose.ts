@@ -4,7 +4,7 @@
  * and the screen is gone by the time the input's blur arrives, so the blur never runs the save.
  */
 import {useNavigation} from '@react-navigation/native';
-import {useEffect, useEffectEvent, useRef} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 
 /**
  * @param isEditing - Whether the input is focused, so its blur has not run the save yet
@@ -12,9 +12,9 @@ import {useEffect, useEffectEvent, useRef} from 'react';
  */
 function useSaveEditOnScreenClose(isEditing: boolean, save: () => void) {
     const navigation = useNavigation();
-    const isScreenClosingRef = useRef(false);
 
-    // An effect event reads the latest edit when it runs, which the cleanup of an effect that runs once would not see.
+    // An effect event reads the latest edit when navigation calls it, without registering the listener again on
+    // every keystroke.
     const saveIfEditing = useEffectEvent(() => {
         if (!isEditing) {
             return;
@@ -22,27 +22,9 @@ function useSaveEditOnScreenClose(isEditing: boolean, save: () => void) {
         save();
     });
 
-    // The save waits for the input to unmount instead of running as the screen starts to close, because a screen that
-    // animates out can still deliver the blur, which saves on its own and leaves nothing to save here.
-    useEffect(
-        () =>
-            navigation.addListener('beforeRemove', () => {
-                isScreenClosingRef.current = true;
-            }),
-        [navigation],
-    );
-
-    // An input also unmounts while its screen stays open, e.g. when the expense is deleted or turns read only, and an
-    // edit saved then would write to an expense that can no longer take it.
-    useEffect(
-        () => () => {
-            if (!isScreenClosingRef.current) {
-                return;
-            }
-            saveIfEditing();
-        },
-        [],
-    );
+    // Only a screen that closes runs the save. An input can also unmount while its screen stays open, e.g. when the
+    // expense is deleted or turns read only, and an edit saved then would write to an expense that can no longer take it.
+    useEffect(() => navigation.addListener('beforeRemove', () => saveIfEditing()), [navigation]);
 }
 
 export default useSaveEditOnScreenClose;
