@@ -9,7 +9,7 @@ import {cubicBezier, Easing} from 'react-native-reanimated';
 
 import type {AnimationIn, AnimationOut} from './types';
 
-// Control points of the modal easing curve, shared by the worklet easing and the CSS animation easing so both stay in sync
+// Control points of the modal easing curve, shared by the worklet easing, the CSS animation easing and the animations that move like the modals, so all stay in sync
 const EASING_CONTROL_POINTS = [0.76, 0.0, 0.24, 1.0] as const;
 
 const easing = Easing.bezier(...EASING_CONTROL_POINTS).factory();
@@ -114,4 +114,4 @@ function getModalOutAnimation(animationType: AnimationOut, fadeOpacity: number =
     }
 }
 
-export {getModalInAnimation, getModalOutAnimation, getModalInAnimationStyle, easing, cssEasing};
+export {getModalInAnimation, getModalOutAnimation, getModalInAnimationStyle, easing, cssEasing, EASING_CONTROL_POINTS};

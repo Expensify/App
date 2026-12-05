@@ -2200,6 +2200,18 @@ const staticStyles = (theme: ThemeColors) =>
             boxShadow: 'none',
         },
 
+        // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
+        moreMenuCardGlass: {
+            backgroundColor: 'transparent',
+            boxShadow: 'none',
+            borderRadius: variables.componentBorderRadiusXLarge,
+        },
+
+        // The More menu card grows out of the More item, which ends the bar, and shrinks back into it.
+        moreMenuCardTransformOrigin: {
+            transformOrigin: 'bottom right',
+        },
+
         floatingButtonGlass: {
             borderRadius: variables.componentBorderRadiusCircle,
         },
@@ -7436,6 +7448,25 @@ const dynamicStyles = (theme: ThemeColors) =>
                 fontSize: interpolate(scale.get(), [0, ACTIVE_LABEL_SCALE], [0, variables.fontSizeLabel]),
             } satisfies TextStyle;
         },
+
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
+        moreMenuArea: (bottom: number) =>
+            ({
+                ...StyleSheet.absoluteFill,
+                bottom,
+                zIndex: variables.moreMenuAreaZIndex,
+                justifyContent: 'flex-end',
+            }) satisfies ViewStyle,
+
+        moreMenuCard: (bottomOffset: number, leftInset: number, rightInset: number) =>
+            ({
+                marginLeft: Math.max(variables.floatingTabBarHorizontalInset, leftInset),
+                marginRight: Math.max(variables.floatingTabBarHorizontalInset, rightInset),
+                marginBottom: bottomOffset + variables.moreMenuCardGap,
+                borderRadius: variables.componentBorderRadiusCard,
+                backgroundColor: theme.componentBG,
+                boxShadow: theme.shadow,
+            }) satisfies ViewStyle,
 
         statusIndicatorColor: (backgroundColor: string = theme.danger) =>
             ({
