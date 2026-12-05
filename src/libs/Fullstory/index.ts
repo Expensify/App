@@ -12,6 +12,10 @@ import type {FSPageLike, Fullstory} from './types';
 
 import {getChatFSClass, shouldInitializeFullstory} from './common';
 
+// Keep the last identity dispatched without a synchronous throw, even across shutdowns, because FullStory remembers it.
+let identifiedAccountID: number | undefined;
+let latestIdentifyRequestID = 0;
+
 // Use connectWithoutView because it is only for fullstory initialization
 let fullstorySession: Session = {};
 Onyx.connectWithoutView({
@@ -63,6 +67,9 @@ const FS: Fullstory = {
     },
 
     consentAndIdentify: (userMetadata, session) => {
+        // Missing metadata must also cancel any identification that is still waiting.
+        const requestID = ++latestIdentifyRequestID;
+
         // On the first subscribe for UserMetadata, this function will be called. We need
         // to confirm that we actually have any value here before proceeding.
         if (!userMetadata?.accountID) {
@@ -74,6 +81,10 @@ const FS: Fullstory = {
             // after the init function since this function is also called on updates for
             // UserMetadata onyx key.
             getEnvironment().then((envName: string) => {
+                if (requestID !== latestIdentifyRequestID) {
+                    return;
+                }
+
                 if (!FS.shouldInitialize(userMetadata, envName, session)) {
                     // On web, if we started FS at some point in a browser, it will run forever. So let's shut it down if we don't want it to run.
                     if (isInitialized()) {
@@ -82,17 +93,30 @@ const FS: Fullstory = {
                     return;
                 }
 
-                // If Fullstory was already initialized, we might have shutdown the session. So let's
-                // restart it before identifying the user.
+                const hasSwitchedAccount = identifiedAccountID !== undefined && identifiedAccountID !== userMetadata.accountID;
+
                 if (isInitialized()) {
+                    // End the previous session explicitly to avoid the SDK's internal re-identification shutdown path.
+                    if (hasSwitchedAccount) {
+                        FullStory(CONST.FULLSTORY.OPERATION.SHUTDOWN);
+                    }
+
+                    // If Fullstory was already initialized, we might have shutdown the session. So let's
+                    // restart it before identifying the user.
                     FullStory(CONST.FULLSTORY.OPERATION.RESTART);
                 }
 
                 FS.onReady().then(() => {
+                    // A newer update may have changed accounts or shut down recording while this call waited.
+                    if (requestID !== latestIdentifyRequestID) {
+                        return;
+                    }
+
                     FS.consent(true);
                     const localMetadata = userMetadata;
                     localMetadata.environment = envName;
                     FS.identify(localMetadata);
+                    identifiedAccountID = userMetadata.accountID;
                 });
             });
         } catch (e) {
