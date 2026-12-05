@@ -39,6 +39,21 @@
 - E/App issue: https://github.com/Expensify/App/issues/105422
 - PR Introducing Patch: https://github.com/Expensify/App/pull/105612
 
+### [@callstack+repack+5.4.1+003+defer-dev-server-keyboard-input.patch](@callstack+repack+5.4.1+003+defer-dev-server-keyboard-input.patch)
+
+- Reason:
+
+    ```
+    Leave the terminal available for native prompts and cancellation until Rock finishes
+    installing and launching the app. Standalone Re.Pack startup still enables shortcuts
+    immediately. Rspack activates the requested platform's existing watcher and serves assets
+    from that same compiler. A loopback endpoint lets Rock activate it on a running server.
+    ```
+
+- Upstream PR/issue: No upstream proposal yet; remove when Rock supports startup during native builds.
+- E/App issue: https://github.com/Expensify/App/issues/109007
+- PR introducing patch: Introduced in this PR.
+
 Removed on the bump to `@callstack/repack@5.4.1`:
 
 - `002+lazy-platform-compilation` — upstream released the feature (`dist/commands/rspack/Compiler.js` now parks each child compiler until `getAsset` requests that platform). Was https://github.com/callstack/repack/pull/1430.

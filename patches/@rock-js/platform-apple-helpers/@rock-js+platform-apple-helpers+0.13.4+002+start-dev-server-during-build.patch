@@ -1,0 +1,201 @@
+diff --git a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/build/buildProject.js b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/build/buildProject.js
+index c73997e..9103604 100644
+--- a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/build/buildProject.js
++++ b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/build/buildProject.js
+@@ -3,7 +3,7 @@ import { color, logger, RockError } from '@rock-js/tools';
+ import { getBuildPaths } from '../../utils/getBuildPaths.js';
+ import { runXcodebuild } from '../../utils/runXcodebuild.js';
+ import { supportedPlatforms } from '../../utils/supportedPlatforms.js';
+-export const buildProject = async ({ xcodeProject, sourceDir, platformName, scheme, configuration, destinations, args, }) => {
++export const buildProject = async ({ xcodeProject, sourceDir, platformName, scheme, configuration, destinations, args, env, }) => {
+     if (!supportedPlatforms[platformName]) {
+         throw new RockError(`Unknown platform: ${platformName}. Please, use one of: ${Object.values(supportedPlatforms).join(', ')}.`);
+     }
+@@ -30,6 +30,7 @@ Scheme          ${color.bold(scheme)}
+ Configuration   ${color.bold(configuration)}`);
+     const { errorSummary } = await runXcodebuild(xcodebuildArgs, {
+         cwd: sourceDir,
++        env,
+     });
+     if (errorSummary) {
+         if (!xcodeProject.isWorkspace) {
+diff --git a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/createRun.js b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/createRun.js
+index e40a3af..5a228a6 100644
+--- a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/createRun.js
++++ b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/createRun.js
+@@ -11,10 +11,10 @@ import { runOnMac } from './runOnMac.js';
+ import { runOnMacCatalyst } from './runOnMacCatalyst.js';
+ import { launchSimulator, runOnSimulator } from './runOnSimulator.js';
+ export const createRun = async ({ platformName, projectConfig, args, projectRoot, remoteCacheProvider, fingerprintOptions, reactNativePath, reactNativeVersion, platforms, startDevServer, usePrebuiltRNCore, }) => {
+-    const startDevServerHelper = () => {
++    const startDevServerHelper = (duringNativeBuild) => {
+         if (args.devServer) {
+             logger.info('Starting dev server...');
+-            startDevServer({
++            return startDevServer({
+                 root: projectRoot,
+                 reactNativePath,
+                 reactNativeVersion,
+@@ -23,6 +23,8 @@ export const createRun = async ({ platformName, projectConfig, args, projectRoot
+                     interactive: isInteractive(),
+                     clientLogs: args.clientLogs ?? true,
+                     host: args.host,
++                    duringNativeBuild,
++                    warmupPlatform: duringNativeBuild ? platformName : undefined,
+                 },
+             });
+         }
+@@ -71,7 +73,7 @@ export const createRun = async ({ platformName, projectConfig, args, projectRoot
+             usePrebuiltRNCore,
+         });
+         await runOnMac(appPath);
+-        startDevServerHelper();
++        await startDevServerHelper();
+         return;
+     }
+     else if (args.catalyst) {
+@@ -91,7 +93,7 @@ export const createRun = async ({ platformName, projectConfig, args, projectRoot
+         });
+         if (scheme) {
+             await runOnMacCatalyst(appPath, scheme);
+-            startDevServerHelper();
++            await startDevServerHelper();
+             return;
+         }
+         else {
+@@ -104,6 +106,17 @@ export const createRun = async ({ platformName, projectConfig, args, projectRoot
+         throw new RockError(`No devices or simulators detected. Install simulators via Xcode or connect a physical ${readableName} device.`);
+     }
+     const device = await selectDevice(devices, args);
++    let devServer;
++    let devServerStarted = false;
++    // Re.Pack sets compiler environment variables in this process. Keep them out of Xcode.
++    const buildEnv = args.devServer ? { ...process.env } : undefined;
++    const beforeBuild = args.devServer ? async () => {
++        if (devServerStarted) {
++            return;
++        }
++        devServerStarted = true;
++        devServer = await startDevServerHelper(true);
++    } : undefined;
+     if (device) {
+         if (device.type !== deviceOrSimulator) {
+             throw new RockError(`Selected device "${device.name}" is not a ${deviceOrSimulator}.
+@@ -129,10 +142,12 @@ ${devices
+                     deviceOrSimulator,
+                     fingerprintOptions,
+                     usePrebuiltRNCore,
++                    beforeBuild,
++                    buildEnv,
+                 }),
+             ]);
++            await devServer?.ready;
+             await runOnSimulator(device, appPath, infoPlistPath);
+-            startDevServerHelper();
+         }
+         else if (device.type === 'device') {
+             const { appPath, bundleIdentifier } = await buildApp({
+@@ -147,10 +162,13 @@ ${devices
+                 deviceOrSimulator,
+                 fingerprintOptions,
+                 usePrebuiltRNCore,
++                beforeBuild,
++                buildEnv,
+             });
++            await devServer?.ready;
+             await runOnDevice(device, appPath, projectConfig.sourceDir, bundleIdentifier);
+-            startDevServerHelper();
+         }
++        devServer?.enableInteractions();
+         return;
+     }
+     else {
+@@ -188,8 +206,11 @@ ${devices
+                     deviceOrSimulator,
+                     fingerprintOptions,
+                     usePrebuiltRNCore,
++                    beforeBuild,
++                    buildEnv,
+                 }),
+             ]);
++            await devServer?.ready;
+             if (bootedDevice.type === 'simulator') {
+                 await runOnSimulator(bootedDevice, appPath, infoPlistPath);
+             }
+@@ -197,7 +218,7 @@ ${devices
+                 await runOnDevice(bootedDevice, appPath, projectConfig.sourceDir, bundleIdentifier);
+             }
+         }
+-        startDevServerHelper();
++        devServer?.enableInteractions();
+     }
+ };
+ async function selectDevice(devices, args) {
+diff --git a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/runOptions.js b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/runOptions.js
+index 9452279..184e483 100644
+--- a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/runOptions.js
++++ b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/runOptions.js
+@@ -23,7 +23,9 @@ export const getRunOptions = ({ platformName }) => {
+         },
+         {
+             name: '--dev-server',
+-            description: 'Automatically start a dev server (bundler) after building the app.',
++            description: platformName === 'macos'
++                ? 'Automatically start a dev server (bundler) after building the app.'
++                : 'Automatically start a dev server (bundler) while building the app.',
+         },
+         {
+             name: '--host <string>',
+diff --git a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/utils/buildApp.js b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/utils/buildApp.js
+index da88606..15625ab 100644
+--- a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/utils/buildApp.js
++++ b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/utils/buildApp.js
+@@ -8,12 +8,13 @@ import { getInfo } from './getInfo.js';
+ import { getScheme } from './getScheme.js';
+ import { getValidProjectConfig } from './getValidProjectConfig.js';
+ import { installPodsIfNeeded } from './pods.js';
+-export async function buildApp({ args, projectConfig, pluginConfig, platformName, udid, projectRoot, deviceName, reactNativePath, binaryPath, brownfield, artifactName, fingerprintOptions, deviceOrSimulator, usePrebuiltRNCore, skipCache, }) {
++export async function buildApp({ args, projectConfig, pluginConfig, platformName, udid, projectRoot, deviceName, reactNativePath, binaryPath, brownfield, artifactName, fingerprintOptions, deviceOrSimulator, usePrebuiltRNCore, skipCache, beforeBuild, buildEnv, }) {
+     if (binaryPath) {
+         // @todo Info.plist is hardcoded when reading from binaryPath
+         const infoPlistPath = path.join(binaryPath, 'Info.plist');
+         const infoPlistJson = await getInfoPlist(infoPlistPath);
+         const bundleIdentifier = infoPlistJson?.['CFBundleIdentifier'] ?? 'unknown';
++        await beforeBuild?.();
+         return {
+             appPath: binaryPath,
+             bundleIdentifier,
+@@ -65,6 +66,11 @@ export async function buildApp({ args, projectConfig, pluginConfig, platformName
+         udid,
+         deviceName,
+     });
++    await beforeBuild?.();
++    // Rock owns dev server startup for this run, including when Xcode reaches its packager phase first.
++    const buildArgs = beforeBuild
++        ? { ...args, extraParams: [...(args.extraParams ?? []), 'RCT_NO_LAUNCH_PACKAGER=1'] }
++        : args;
+     await buildProject({
+         xcodeProject,
+         sourceDir,
+@@ -72,7 +78,8 @@ export async function buildApp({ args, projectConfig, pluginConfig, platformName
+         scheme,
+         configuration,
+         destinations,
+-        args,
++        args: buildArgs,
++        env: buildEnv,
+     });
+     const buildSettings = await getBuildSettings({
+         xcodeProject,
+diff --git a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/utils/runXcodebuild.js b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/utils/runXcodebuild.js
+index edef784..bcb4aff 100644
+--- a/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/utils/runXcodebuild.js
++++ b/node_modules/@rock-js/platform-apple-helpers/dist/src/lib/utils/runXcodebuild.js
+@@ -190,6 +190,7 @@ export async function runXcodebuild(args, options = { reportProgress: true }) {
+     try {
+         const process = spawn('xcodebuild', args, {
+             cwd: options.cwd,
++            env: options.env,
+         });
+         for await (const chunk of process) {
+             processChunk(chunk);

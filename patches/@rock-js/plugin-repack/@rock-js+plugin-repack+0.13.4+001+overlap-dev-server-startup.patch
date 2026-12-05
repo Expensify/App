@@ -1,0 +1,69 @@
+diff --git a/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js b/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js
+index 402a72c..478b15c 100644
+--- a/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js
++++ b/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js
+@@ -1,19 +1,52 @@
+ import commands from '@callstack/repack/commands/rspack';
+-import { colorLink, findDevServerPort, intro, logger, RockError, runHermes, spinner, } from '@rock-js/tools';
++import { colorLink, findDevServerPort, intro, isDevServerRunning, logger, RockError, runHermes, spinner, } from '@rock-js/tools';
+ const startCommand = commands.find((command) => command.name === 'start');
+ const bundleCommand = commands.find((command) => command.name === 'bundle');
++const WARMUP_REQUEST_TIMEOUT_MS = 2000;
++async function warmRunningServer(port, platform) {
++    try {
++        const response = await fetch(`http://localhost:${port}/api/rock/warmup/${encodeURIComponent(platform)}`, {
++            method: 'POST',
++            signal: AbortSignal.timeout(WARMUP_REQUEST_TIMEOUT_MS),
++        });
++        await response.body?.cancel();
++        if (response.status !== 204) {
++            logger.warn(`The running dev server did not start the ${platform} bundle (${response.status}). It can still build on the first app request.`);
++        }
++    }
++    catch (error) {
++        logger.warn(`Could not warm up the ${platform} bundle on the running dev server: ${error.message}`);
++    }
++}
+ export async function startDevServer({ root, args, reactNativeVersion: _reactNativeVersion, reactNativePath, platforms, }, pluginConfig = {}) {
+     const { port, startDevServer } = await findDevServerPort(args.port ? Number(args.port) : 8081, root);
+     if (!startDevServer) {
++        if (args.warmupPlatform) {
++            // A declined port change also returns startDevServer: false. Only contact this project's server.
++            const server = await isDevServerRunning(port);
++            if (server.status === 'running' && server.root === root) {
++                void warmRunningServer(port, args.warmupPlatform);
++            }
++        }
+         return;
+     }
+     if (!startCommand) {
+         throw new RockError('Re.Pack "start" command not found.');
+     }
+     logger.info('Starting Re.Pack dev server...');
+-    startCommand.func([], 
++    const start = (deferInteractions) => startCommand.func([],
+     // @ts-expect-error TODO fix getPlatforms type
+-    { reactNativePath, root, platforms, ...pluginConfig }, { ...args, port });
++    { reactNativePath, root, platforms, ...pluginConfig }, { ...args, port, deferInteractions });
++    if (!args.duringNativeBuild) {
++        return start();
++    }
++    let installInteractions;
++    const ready = start((setupInteractions) => {
++        installInteractions = setupInteractions;
++    });
++    // The native run awaits readiness after the build, so observe early rejections here too.
++    void ready.catch(() => {});
++    return { port, ready, enableInteractions: () => installInteractions?.() };
+ }
+ export const pluginRepack = (pluginConfig = {}) => (api) => {
+     if (!startCommand) {
+@@ -26,7 +59,7 @@ export const pluginRepack = (pluginConfig = {}) => (api) => {
+         name: 'start',
+         description: 'Starts Re.Pack dev server.',
+         action: async (args) => {
+-            startDevServer({
++            return startDevServer({
+                 root: api.getProjectRoot(),
+                 reactNativeVersion: api.getReactNativeVersion(),
+                 reactNativePath: api.getReactNativePath(),
