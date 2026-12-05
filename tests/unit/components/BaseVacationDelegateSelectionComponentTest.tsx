@@ -8,6 +8,9 @@ import {render} from '@testing-library/react-native';
 import BaseVacationDelegateSelectionComponent from '@components/BaseVacationDelegateSelectionComponent';
 
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
+import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelector';
+
+import type {OptionData} from '@libs/PersonalDetailOptionsListUtils/types';
 
 import CONST from '@src/CONST';
 import type {PersonalDetails} from '@src/types/onyx';
@@ -162,13 +165,14 @@ describe('BaseVacationDelegateSelectionComponent', () => {
         mockUsePersonalDetailByLogin.mockReturnValue(undefined);
     });
 
-    function renderComponent(delegate: string | undefined) {
+    function renderComponent(delegate: string | undefined, vacationerLogin = 'vacationer@example.com') {
         return render(
             <BaseVacationDelegateSelectionComponent
                 vacationDelegate={delegate ? {delegate} : undefined}
                 onSelectRow={jest.fn()}
                 headerTitle="Vacation delegate"
                 cannotSetDelegateMessage="cannot"
+                vacationerLogin={vacationerLogin}
             />,
         );
     }
@@ -264,5 +268,95 @@ describe('BaseVacationDelegateSelectionComponent', () => {
 
         const row = lastCurrentSelectionRow();
         expect(row).toBeUndefined();
+    });
+
+    describe('Expensify team accounts', () => {
+        const CUSTOMER_LOGIN = 'customer@example.com';
+        const TEAMMATE_LOGIN = 'teammate@example.com';
+        const SUPPORT_REP_LOGIN = 'support.rep@team.expensify.com';
+        const EMPLOYEE_LOGIN = 'employee@expensify.com';
+
+        function buildOption(login: string, accountID: number): OptionData {
+            return {login, text: login, accountID, keyForList: login};
+        }
+
+        const RECENT_OPTIONS = [buildOption(SUPPORT_REP_LOGIN, 1), buildOption(TEAMMATE_LOGIN, 2)];
+        const CONTACT_OPTIONS = [buildOption(EMPLOYEE_LOGIN, 3), buildOption(CUSTOMER_LOGIN, 4)];
+
+        function buildSearchSelector(recentOptions: OptionData[], personalDetails: OptionData[], userToInvite: OptionData | null = null): ReturnType<typeof usePersonalDetailSearchSelector> {
+            return {
+                setSearchTerm: jest.fn(),
+                searchTerm: '',
+                debouncedSearchTerm: '',
+                availableOptions: {
+                    selectedOptions: [],
+                    recentOptions,
+                    personalDetails,
+                    userToInvite,
+                    extraOptions: [],
+                    currentUserOption: null,
+                },
+                selectedOptions: [],
+                selectedNonExistingOptions: [],
+                totalOptionsCount: 0,
+                toggleSelection: jest.fn(),
+                resetSelection: jest.fn(),
+                areOptionsInitialized: true,
+            };
+        }
+
+        function getListedLogins() {
+            return (capturedSectionsList.at(-1) ?? []).flatMap((section) => section.data ?? []).map((row) => row.login);
+        }
+
+        afterEach(() => {
+            jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(buildSearchSelector([], []));
+        });
+
+        it('hides Expensify team accounts from a vacationer who is not on the Expensify team', () => {
+            // Given a customer whose recents and contacts include Expensify team accounts, like the support rep on their ticket
+            jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(buildSearchSelector(RECENT_OPTIONS, CONTACT_OPTIONS));
+
+            // When the customer opens the vacation delegate picker
+            renderComponent(undefined, CUSTOMER_LOGIN);
+
+            // Then only accounts outside the Expensify team are offered, because Auth rejects an Expensify team delegate for them
+            expect(getListedLogins()).toEqual([TEAMMATE_LOGIN, CUSTOMER_LOGIN]);
+        });
+
+        it('hides a typed Expensify team email from a vacationer who is not on the Expensify team', () => {
+            // Given a customer who types the email of an Expensify team account
+            jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(buildSearchSelector(RECENT_OPTIONS, CONTACT_OPTIONS, buildOption(SUPPORT_REP_LOGIN, 5)));
+
+            // When the picker builds the invite row for that email
+            renderComponent(undefined, CUSTOMER_LOGIN);
+
+            // Then the invite row is not offered, so the customer can't pick the account by typing its email either
+            expect(getListedLogins()).not.toContain(SUPPORT_REP_LOGIN);
+        });
+
+        it('offers Expensify team accounts to a vacationer on the Expensify team', () => {
+            // Given an Expensify team member whose recents and contacts include other team members
+            jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(buildSearchSelector(RECENT_OPTIONS, CONTACT_OPTIONS));
+
+            // When they open the vacation delegate picker
+            renderComponent(undefined, 'teammate@team.expensify.com');
+
+            // Then every account is offered, because Expensify team members can delegate to each other
+            expect(getListedLogins()).toEqual([SUPPORT_REP_LOGIN, TEAMMATE_LOGIN, EMPLOYEE_LOGIN, CUSTOMER_LOGIN]);
+        });
+
+        it('keeps showing an Expensify team account that is already the vacation delegate', () => {
+            // Given a customer whose current vacation delegate is an Expensify team account, set before the picker hid them
+            jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(buildSearchSelector(RECENT_OPTIONS, CONTACT_OPTIONS));
+
+            // When the customer opens the vacation delegate picker
+            renderComponent(SUPPORT_REP_LOGIN, CUSTOMER_LOGIN);
+
+            // Then the current delegate stays pinned and selected, so the customer can still see and replace it
+            const row = lastCurrentSelectionRow();
+            expect(row?.login).toBe(SUPPORT_REP_LOGIN);
+            expect(row?.isSelected).toBe(true);
+        });
     });
 });
