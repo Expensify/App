@@ -15127,7 +15127,7 @@ describe('actions/Report', () => {
             const mergedReportsAction = Object.values(destinationActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS);
             expect(mergedReportsAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
             expect(mergedReportsAction?.actorAccountID).toBe(currentUserAccountID);
-            expect(mergedReportsAction?.originalMessage).toEqual({
+            expect(getOriginalMessage(mergedReportsAction)).toEqual({
                 sourceReports: [
                     {reportID: SOURCE_REPORT_1_ID, reportName: sourceReport1.reportName},
                     {reportID: SOURCE_REPORT_2_ID, reportName: sourceReport2.reportName},
