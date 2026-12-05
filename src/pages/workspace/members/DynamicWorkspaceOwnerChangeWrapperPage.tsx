@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -133,11 +134,11 @@ function DynamicWorkspaceOwnerChangeWrapperPage({route, policy, isLoadingPolicy}
     }, [checkID, isCheckAnswered, isLoadingPolicy, isOffline, otherOwnerPolicyIDs, policyID]);
 
     useEffect(() => {
-        if (isLoadingPolicy || !shouldTakeOverThisWorkspaceOnly || hasRequestedOwnerChangeRef.current) {
+        if (isOffline || isLoadingPolicy || !shouldTakeOverThisWorkspaceOnly || hasRequestedOwnerChangeRef.current) {
             return;
         }
         requestThisWorkspaceOwnerChange();
-    }, [isLoadingPolicy, requestThisWorkspaceOwnerChange, shouldTakeOverThisWorkspaceOnly]);
+    }, [isLoadingPolicy, isOffline, requestThisWorkspaceOwnerChange, shouldTakeOverThisWorkspaceOnly]);
 
     useEffect(() => {
         if (!policy) {
@@ -187,35 +188,37 @@ function DynamicWorkspaceOwnerChangeWrapperPage({route, policy, isLoadingPolicy}
                         Navigation.goBack(backPath);
                     }}
                 />
-                <View style={[styles.containerWithSpaceBetween, shouldShowPaymentCardForm ? styles.ph0 : styles.ph5, styles.pb0]}>
-                    {isLoading && (
-                        <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading]}>
-                            <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
-                        </View>
-                    )}
-                    {shouldShowPaymentCardForm && (
-                        <WorkspaceOwnerPaymentCardForm
-                            policy={policy}
-                            onAddPaymentCard={otherOwnerPolicyIDs.length > 0 ? addPaymentCardAndCheckAllWorkspaces : undefined}
-                        />
-                    )}
-                    {!isLoading && !shouldShowPaymentCardForm && shouldShowAllWorkspacesCheck && (
-                        <WorkspaceOwnerChangeAllWorkspacesCheck
-                            policy={policy}
-                            policyIDs={transferablePolicyIDs}
-                            subscriptionTransfer={subscriptionTransfer}
-                            onTakeOverAllWorkspaces={takeOverAllWorkspaces}
-                            onTakeOverThisWorkspace={takeOverThisWorkspace}
-                        />
-                    )}
-                    {!isLoading && !shouldShowPaymentCardForm && !shouldShowAllWorkspacesCheck && (
-                        <WorkspaceOwnerChangeCheck
-                            policy={policy}
-                            accountID={accountID}
-                            error={error}
-                        />
-                    )}
-                </View>
+                <FullPageOfflineBlockingView>
+                    <View style={[styles.containerWithSpaceBetween, shouldShowPaymentCardForm ? styles.ph0 : styles.ph5, styles.pb0]}>
+                        {isLoading && (
+                            <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading]}>
+                                <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+                            </View>
+                        )}
+                        {shouldShowPaymentCardForm && (
+                            <WorkspaceOwnerPaymentCardForm
+                                policy={policy}
+                                onAddPaymentCard={otherOwnerPolicyIDs.length > 0 ? addPaymentCardAndCheckAllWorkspaces : undefined}
+                            />
+                        )}
+                        {!isLoading && !shouldShowPaymentCardForm && shouldShowAllWorkspacesCheck && (
+                            <WorkspaceOwnerChangeAllWorkspacesCheck
+                                policy={policy}
+                                policyIDs={transferablePolicyIDs}
+                                subscriptionTransfer={subscriptionTransfer}
+                                onTakeOverAllWorkspaces={takeOverAllWorkspaces}
+                                onTakeOverThisWorkspace={takeOverThisWorkspace}
+                            />
+                        )}
+                        {!isLoading && !shouldShowPaymentCardForm && !shouldShowAllWorkspacesCheck && (
+                            <WorkspaceOwnerChangeCheck
+                                policy={policy}
+                                accountID={accountID}
+                                error={error}
+                            />
+                        )}
+                    </View>
+                </FullPageOfflineBlockingView>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );
