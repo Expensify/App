@@ -9981,6 +9981,7 @@ function mergeReports({
         allSourceReport.map((sourceReport) => ({reportID: sourceReport.reportID, reportName: sourceReport.reportName ?? ''})),
         transactionIDsToMove.length,
         currentUserPersonalDetails,
+        delegateAccountID,
     );
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,

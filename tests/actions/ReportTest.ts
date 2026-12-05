@@ -15158,6 +15158,49 @@ describe('actions/Report', () => {
             expect(parentActionsAfterSuccess?.[REPORT_PREVIEW_ACTION_2_ID]).toBeFalsy();
         });
 
+        it('stores the copilot on the optimistic MERGED_REPORTS action', async () => {
+            // Given a copilot merging reports on behalf of the current user
+            const delegateAccountID = 999;
+            mockFetch.pause();
+
+            // When the reports are merged
+            Report.mergeReports({
+                isChatReportArchived: false,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                cardList: undefined,
+                destinationReportID: DESTINATION_REPORT_ID,
+                sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                isASAPSubmitBetaEnabled: false,
+                accountID: currentUserAccountID,
+                email: currentUserEmail,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, email: currentUserEmail},
+                policy,
+                policyTagList: {},
+                allReports,
+                allReportActions,
+                allReportsTransactions,
+                bankAccountList: undefined,
+                isTrackIntentUser: false,
+                personalPolicyOutputCurrency: undefined,
+                selfDMReportActions: undefined,
+                delegateAccountID,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+                personalDetailsByLogins,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the pending action carries the copilot, so it shows the "on behalf of" attribution before the server responds
+            const destinationActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsAction = Object.values(destinationActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS);
+            expect(mergedReportsAction?.actorAccountID).toBe(currentUserAccountID);
+            expect(mergedReportsAction?.delegateAccountID).toBe(delegateAccountID);
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
         it('handles failure case: rolls back transaction moves, restores source reports, and restores parent preview actions in Onyx', async () => {
             mockFetch.pause();
 
