@@ -10121,6 +10121,20 @@ describe('SearchUIUtils', () => {
             ).toStrictEqual(transactionMemberGroupListItemsSorted);
         });
 
+        it('should keep flat expense rows in their order when they are sorted with a grouping', () => {
+            // Given flat expense rows, which the expense-creation overlay sorts with the search's groupBy
+            const rows = createMock<TransactionListItemType[]>([
+                {transactionID: 'zed', keyForList: 'zed', formattedFrom: 'Zed'},
+                {transactionID: 'amy', keyForList: 'amy', formattedFrom: 'Amy'},
+            ]);
+
+            // When they are sorted with the member grouping
+            const sorted = SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE, [...rows], localeCompare, translateLocal, undefined, undefined, CONST.SEARCH.GROUP_BY.FROM);
+
+            // Then the member sorter, which compares group rows only, leaves them in their order
+            expect(sorted.map((row) => row.keyForList)).toStrictEqual(['zed', 'amy']);
+        });
+
         it('should sort card group data when type is EXPENSE and groupBy is card', () => {
             expect(
                 SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE, transactionCardGroupListItems, localeCompare, translateLocal, 'date', 'asc', CONST.SEARCH.GROUP_BY.CARD),
