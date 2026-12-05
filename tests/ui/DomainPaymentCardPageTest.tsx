@@ -156,4 +156,19 @@ describe('DomainPaymentCardPage', () => {
         });
         expect(setPrimaryContact).not.toHaveBeenCalled();
     });
+
+    it('does not change the domain when the card setup finished before the page opened', async () => {
+        // Given a finished setup left in the card form by an earlier card add, as when its response arrives after that form closes.
+        await setCardSetupComplete(true);
+
+        // When a primary contact opens the page to turn on consolidated domain billing.
+        const entryPath = ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(DOMAIN_ACCOUNT_ID);
+        await renderPage(CONST.DOMAIN.PAYMENT_CARD_FLOW.CONSOLIDATED_BILLING, entryPath, false);
+
+        // Then the page keeps asking for a card and leaves the domain unchanged, because only a setup that finishes while the page is open counts.
+        expect(screen.getByText('domain.admins.consolidatedBillingPaymentCardTitle')).toBeOnTheScreen();
+        expect(toggleConsolidatedDomainBilling).not.toHaveBeenCalled();
+        expect(setPrimaryContact).not.toHaveBeenCalled();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
 });
