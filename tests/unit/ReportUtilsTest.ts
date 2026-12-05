@@ -2142,12 +2142,12 @@ describe('ReportUtils', () => {
 
         test('should show the translation path for a saved pronouns key that has no translation', () => {
             // Given a participant whose saved pronouns key is not in the translations
-            const personalDetails: PersonalDetailsList = {
+            const personalDetailsWithUnknownPronouns: PersonalDetailsList = {
                 3: {accountID: 3, login: 'lagertha@vikings.net', displayName: 'Lagertha Lothbrok', pronouns: `${CONST.PRONOUNS.PREFIX}notAPronounsKey`},
             };
 
             // When the tooltips are built
-            const participants = getDisplayNamesWithTooltips(personalDetails, false, localeCompare, formatPhoneNumber, translateLocal);
+            const participants = getDisplayNamesWithTooltips(personalDetailsWithUnknownPronouns, false, localeCompare, formatPhoneNumber, translateLocal);
 
             // Then the pronouns show the translation path, which production showed before for a missing phrase, instead of throwing
             expect(participants.at(0)?.pronouns).toBe('pronouns.notAPronounsKey');
