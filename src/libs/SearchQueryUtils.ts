@@ -20,6 +20,7 @@ import type {
     SearchGroupBy,
     SearchQueryJSON,
     SearchQueryString,
+    SearchQueryTextKey,
     SearchSortBy,
     SearchWithdrawalType,
     SelectedTransactions,
@@ -275,7 +276,7 @@ const SYNTAX_FILTER_KEY_VALUES = Object.values(CONST.SEARCH.SYNTAX_FILTER_KEYS);
 
 // Create reverse lookup maps for O(1) performance
 const createKeyToUserFriendlyMap = () => {
-    const map = new Map<string, string>();
+    const map = new Map<string, UserFriendlyKey>();
 
     // Map SYNTAX_FILTER_KEYS values to their user-friendly names
     for (const [keyName, keyValue] of Object.entries(CONST.SEARCH.SYNTAX_FILTER_KEYS)) {
@@ -307,16 +308,14 @@ const keyToUserFriendlyMap = createKeyToUserFriendlyMap();
  */
 function getUserFriendlyKey(
     keyName: SearchFilterKey | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT,
-): UserFriendlyKey {
+): SearchQueryTextKey {
     const isReportField = keyName.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX);
-    const userFriendlyKey = isReportField
-        ? keyName.replace(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX, CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.REPORT_FIELD)
-        : (keyToUserFriendlyMap.get(keyName) ?? keyName);
 
-    // Not every result is a UserFriendlyKey: report fields become `report-field-<name>`, and keys with no user-friendly
-    // spelling (such as `mcc` or `tagLevel`) come back unchanged. Typing that truthfully would change the callers' types.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    return userFriendlyKey as UserFriendlyKey;
+    if (isReportField) {
+        return `${CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.REPORT_FIELD}${keyName.slice(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX.length)}`;
+    }
+
+    return keyToUserFriendlyMap.get(keyName) ?? keyName;
 }
 
 /** Checks whether a value has a user-friendly spelling, ignoring inherited keys like `constructor` */
@@ -1111,6 +1110,16 @@ function getUpdatedFilterValue(filterName: SyntaxFilterKey, filterValue: string 
  */
 const customCollator = getCollator(CONST.LOCALES.EN);
 
+/**
+ * Runs the generated search parser. Its result holds the parsed fields only: inputQuery, flatFilters and the hashes are
+ * filled in by getCachedSearchQueryJSON, and filters is null for an empty query.
+ */
+function parseSearchQueryJSON(query: SearchQueryString): SearchQueryJSON {
+    // The parser is generated JavaScript with no types, and nothing checks the shape of its output at runtime.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return parseSearchQuery(query) as SearchQueryJSON;
+}
+
 let defaultSearchQueryJSON: SearchQueryJSON | undefined;
 
 function getDefaultSearchQueryJSON() {
@@ -1118,9 +1127,7 @@ function getDefaultSearchQueryJSON() {
         return defaultSearchQueryJSON;
     }
 
-    // The search parser is generated JavaScript with no types; only the default view is read from this result.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    defaultSearchQueryJSON = parseSearchQuery('') as SearchQueryJSON;
+    defaultSearchQueryJSON = parseSearchQueryJSON('');
     return defaultSearchQueryJSON;
 }
 
@@ -1344,9 +1351,7 @@ function isFilterSupported(filter: SearchAdvancedFiltersKey | typeof CONST.SEARC
  */
 function getRawFilterListFromQuery(rawQuery: SearchQueryString) {
     try {
-        // The search parser is generated JavaScript with no types; only rawFilterList is read from its output here.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const rawResult = parseSearchQuery(rawQuery) as SearchQueryJSON;
+        const rawResult = parseSearchQueryJSON(rawQuery);
         const sanitizedFilters = getSanitizedRawFilters(rawResult);
         return sanitizedFilters;
     } catch (error) {
@@ -1375,9 +1380,7 @@ function getCachedSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQue
     }
 
     try {
-        // The search parser is generated JavaScript with no types; the fields it does not return are added below.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const result = parseSearchQuery(query) as SearchQueryJSON;
+        const result = parseSearchQueryJSON(query);
         const flatFilters = getFilters(result);
         const rawFilterList = rawQuery ? getRawFilterListFromQuery(rawQuery) : result.rawFilterList;
 
@@ -2926,7 +2929,7 @@ function formatDefaultRawFilterSegment(rawFilter: RawQueryFilter, policies: Onyx
         return;
     }
 
-    let userFriendlyKey: UserFriendlyKey;
+    let userFriendlyKey: SearchQueryTextKey;
     switch (rawFilter.key) {
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE:
             userFriendlyKey = getUserFriendlyKey(CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE);
