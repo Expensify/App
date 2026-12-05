@@ -17,6 +17,7 @@ import type {ThemeColors} from '@styles/theme/types';
 
 import type {IOUAction, IOUType, OnboardingAccounting} from '@src/CONST';
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import type {ParentNavigationSummaryParams} from '@src/languages/params';
 import type {TranslationPaths} from '@src/languages/types';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -62,13 +63,7 @@ import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';
 import type {ErrorFields, Errors, Icon, PendingAction} from '@src/types/onyx/OnyxCommon';
-import type {
-    OriginalMessageChangePolicy,
-    OriginalMessageExportIntegration,
-    OriginalMessageModifiedExpense,
-    OriginalMessageMovedTransaction,
-    PaymentMethodType,
-} from '@src/types/onyx/OriginalMessage';
+import type {OriginalMessageModifiedExpense, PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {Status, Timezone} from '@src/types/onyx/PersonalDetails';
 import type {AllConnectionName, ConnectionName} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
@@ -102,7 +97,6 @@ import type {GuidedSetupData, TaskForParameters} from './actions/Report';
 import type {AddCommentOrAttachmentParams} from './API/parameters';
 import type {OnboardingCompanySize, OnboardingMessage, OnboardingPurpose, OnboardingTaskLinks} from './buildOnboardingMessages';
 import type {FormulaContext, compute as computeFormula, computeWithMetadata as computeFormulaWithMetadata} from './Formula';
-import type {MoneyRequestNavigatorParamList, ReportsSplitNavigatorParamList} from './Navigation/types';
 import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
 import type {PolicyPaymentAttribution} from './PolicyPaymentUtils';
 import type {LastVisibleMessage} from './ReportActionsUtils';
@@ -139,6 +133,7 @@ import linkingPrefixes from './Navigation/linkingConfig/prefixes';
 import Navigation, {navigationRef} from './Navigation/Navigation';
 import {getDBTimeWithSkew, getServerAnchoredDBTime} from './NetworkState';
 import {rand64} from './NumberUtils';
+import {getObjectKeys, hasKey, isRecord} from './ObjectUtils';
 import {isTrackOnboardingChoice} from './OnboardingUtils';
 import Parser from './Parser';
 import {getParsedMessageWithShortMentions} from './ParsingUtils';
@@ -242,6 +237,7 @@ import {
     isOlderReportAction,
     isPayAction,
     isPendingRemove,
+    isPolicyCopyReportAction,
     isReopenedAction,
     isReportActionUnread,
     isReportActionVisible,
@@ -349,8 +345,6 @@ import addTrailingForwardSlash from './UrlUtils';
 import {getDefaultAvatarURL} from './UserAvatarUtils';
 import {generateAccountID} from './UserUtils';
 import ViolationsUtils from './Violations/ViolationsUtils';
-
-type AvatarRange = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18;
 
 type SpendBreakdown = {
     nonReimbursableSpend: number;
@@ -536,6 +530,9 @@ type PartialReportAction =
     | undefined;
 
 type EditRequestField = ValueOf<typeof CONST.EDIT_REQUEST_FIELD>;
+
+/** The expense types a report offers. REQUEST and SEND are old names of SUBMIT and PAY, and CREATE and SPLIT_EXPENSE are never offered here */
+type MoneyRequestOption = Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND | typeof CONST.IOU.TYPE.CREATE | typeof CONST.IOU.TYPE.SPLIT_EXPENSE>;
 
 type ReportRouteParams = {
     reportID: string;
@@ -4316,10 +4313,9 @@ function getDefaultWorkspaceAvatar(workspaceName?: string): React.FC<SvgProps> {
         .replaceAll(/[^0-9a-z]/gi, '')
         .toUpperCase();
 
-    const workspace = `Workspace${alphaNumeric[0]}` as keyof typeof defaultWorkspaceAvatars;
-    const defaultWorkspaceAvatar = defaultWorkspaceAvatars[workspace];
+    const workspace = `Workspace${alphaNumeric[0]}`;
 
-    return !alphaNumeric ? defaultWorkspaceAvatars.WorkspaceBuilding : defaultWorkspaceAvatar;
+    return hasKey(defaultWorkspaceAvatars, workspace) ? defaultWorkspaceAvatars[workspace] : defaultWorkspaceAvatars.WorkspaceBuilding;
 }
 
 /**
@@ -4346,8 +4342,10 @@ function getDefaultGroupAvatar(reportID?: string): IconAsset {
     if (!reportID) {
         return defaultGroupAvatars.Avatar1;
     }
-    const reportIDHashBucket: AvatarRange = ((Number(reportID) % CONST.DEFAULT_GROUP_AVATAR_COUNT) + 1) as AvatarRange;
-    return defaultGroupAvatars[`Avatar${reportIDHashBucket}`];
+    const avatarName = `Avatar${(Number(reportID) % CONST.DEFAULT_GROUP_AVATAR_COUNT) + 1}`;
+
+    // A reportID without a numbered avatar (not a whole positive number) gets the avatar of a missing reportID
+    return hasKey(defaultGroupAvatars, avatarName) ? defaultGroupAvatars[avatarName] : defaultGroupAvatars.Avatar1;
 }
 
 /**
@@ -5136,8 +5134,9 @@ function getDisplayNamesWithTooltips(
 
             let pronouns = user?.pronouns ?? undefined;
             if (pronouns?.startsWith(CONST.PRONOUNS.PREFIX)) {
-                const pronounTranslationKey = pronouns.replace(CONST.PRONOUNS.PREFIX, '');
-                pronouns = translate(`pronouns.${pronounTranslationKey}` as TranslationPaths);
+                const pronounsTranslationPath = `pronouns.${pronouns.replace(CONST.PRONOUNS.PREFIX, '')}`;
+                // A saved key with no translation shows its path, like translate() does for a missing phrase in production
+                pronouns = IntlStore.hasTranslation(pronounsTranslationPath) ? translate(pronounsTranslationPath) : pronounsTranslationPath;
             }
 
             return {
@@ -6185,7 +6184,7 @@ function getAvailableReportFields(report: OnyxEntry<Report>, policyReportFields:
         return null;
     });
 
-    return fields.filter(Boolean) as PolicyReportField[];
+    return fields.filter((field) => field !== null);
 }
 
 function isTransactionFromExpenseReport(
@@ -6794,7 +6793,7 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
     isDeleteAction: boolean;
 }): RuleDependent<boolean> {
     const iouReportID = moneyRequestAction?.reportID ?? (isActionlessReportedExpense ? transaction?.reportID : undefined);
-    const moneyRequestReport = report ?? (iouReportID ? (getReport(iouReportID, deprecatedAllReports) ?? ({} as Report)) : ({} as Report));
+    const moneyRequestReport = report ?? (iouReportID ? getReport(iouReportID, deprecatedAllReports) : undefined);
 
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
     const reportPolicy = policy ?? getPolicy(moneyRequestReport?.policyID);
@@ -6865,6 +6864,10 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
         }
 
         return (rules) => {
+            // A missing report is never outstanding, so isReportOutstanding below would return false for it too
+            if (!moneyRequestReport) {
+                return false;
+            }
             const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
             if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, moneyRequestReportNameValuePair)) {
                 return false;
@@ -7208,7 +7211,7 @@ function getTransactionReportName({
     const isFromExpenseReport = !isEmptyObject(report) && isExpenseOrBillReport(report);
 
     if (isSentMoneyReportAction(reportAction)) {
-        return getIOUReportActionDisplayMessage(translate, reportAction as ReportAction, convertToDisplayString, undefined, linkedTransaction);
+        return getIOUReportActionDisplayMessage(translate, reportAction, convertToDisplayString, undefined, linkedTransaction);
     }
 
     const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
@@ -8091,6 +8094,7 @@ function navigateOnDeleteExpense(backToRoute: Route, afterTransition?: () => voi
     const rootState = navigationRef.getRootState();
     const focusedRoute = findFocusedRoute(rootState);
     if (focusedRoute?.params && 'backTo' in focusedRoute.params) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- backTo is a route path stored on the focused route; nothing checks a string against Route at runtime
         Navigation.goBack(focusedRoute.params.backTo as Route, {afterTransition});
         return;
     }
@@ -8444,8 +8448,8 @@ function getReportDescription(report: OnyxEntry<Report>): string {
     }
     try {
         const reportDescription = report?.description;
-        const objectDescription = JSON.parse(reportDescription) as {html: string};
-        return objectDescription.html ?? reportDescription ?? '';
+        const objectDescription: unknown = JSON.parse(reportDescription);
+        return isRecord(objectDescription) && typeof objectDescription.html === 'string' ? objectDescription.html : reportDescription;
     } catch (error) {
         return report?.description ?? '';
     }
@@ -8756,7 +8760,7 @@ function buildOptimisticIOUReport(
 }
 
 function getHumanReadableStatus(statusNum: number): string {
-    const status = Object.keys(CONST.REPORT.STATUS_NUM).find((key) => CONST.REPORT.STATUS_NUM[key as keyof typeof CONST.REPORT.STATUS_NUM] === statusNum);
+    const status = getObjectKeys(CONST.REPORT.STATUS_NUM).find((key) => CONST.REPORT.STATUS_NUM[key] === statusNum);
     return status ? `${status.charAt(0)}${status.slice(1).toLowerCase()}` : '';
 }
 
@@ -8841,6 +8845,7 @@ function computeOptimisticReportNameWithMetadata(
     };
 
     // Runtime require breaks the value-level circular; the `typeof` casts keep drift a compile error.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- require() returns any, and a static import would bring back the import cycle with Formula
     const Formula = require('./Formula') as {compute: typeof computeFormula; computeWithMetadata: typeof computeFormulaWithMetadata};
 
     // If there is no title field, use "New Report" as default (matches OldDot behavior)
@@ -9090,13 +9095,15 @@ function buildOptimisticEmptyReport({
 }
 
 function getWorkspaceNameUpdatedMessage(translate: LocalizedTranslate, action: ReportAction) {
-    const {oldName, newName} = getOriginalMessage(action as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_NAME>) ?? {};
+    const originalMessage = getOriginalMessage(action);
+    const oldName = originalMessage && 'oldName' in originalMessage ? originalMessage.oldName : undefined;
+    const newName = originalMessage && 'newName' in originalMessage ? originalMessage.newName : undefined;
     const message = oldName && newName ? translate('workspaceActions.renamedWorkspaceNameAction', oldName, newName) : getReportActionText(action);
     return Str.htmlEncode(message);
 }
 
 function getDeletedTransactionMessage(translate: LocalizedTranslate, action: ReportAction, convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString']) {
-    const deletedTransactionOriginalMessage = getOriginalMessage(action as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION>) ?? {};
+    const deletedTransactionOriginalMessage = (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION) ? getOriginalMessage(action) : undefined) ?? {};
     const amount = -(deletedTransactionOriginalMessage.amount ?? 0);
     const currency = deletedTransactionOriginalMessage.currency ?? '';
     const formattedAmount = convertToDisplayString(amount, currency) ?? '';
@@ -9105,8 +9112,10 @@ function getDeletedTransactionMessage(translate: LocalizedTranslate, action: Rep
 }
 
 function parseMovedTransactionReportIDs(action: ReportAction): {fromReportID: string | undefined; toReportID: string | undefined; displayReportID: string | undefined} {
-    const movedTransactionOriginalMessage = getOriginalMessage(action) ?? {};
-    const {toReportID, fromReportID} = movedTransactionOriginalMessage as OriginalMessageMovedTransaction;
+    // Called for any action, so read the fields only where the message has them
+    const originalMessage = getOriginalMessage(action);
+    const toReportID = originalMessage && 'toReportID' in originalMessage ? originalMessage.toReportID : undefined;
+    const fromReportID = originalMessage && 'fromReportID' in originalMessage ? originalMessage.fromReportID : undefined;
     return {toReportID, fromReportID, displayReportID: fromReportID ?? toReportID};
 }
 
@@ -9196,8 +9205,8 @@ function getMovedActionMessage(translate: LocalizedTranslate, action: ReportActi
 }
 
 function getPolicyChangeMessage(translate: LocalizedTranslate, action: ReportAction) {
-    const PolicyChangeOriginalMessage = getOriginalMessage(action as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CHANGE_POLICY>) ?? {};
-    const {fromPolicy: fromPolicyID, toPolicy: toPolicyID} = PolicyChangeOriginalMessage as OriginalMessageChangePolicy;
+    const PolicyChangeOriginalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CHANGE_POLICY) ? getOriginalMessage(action) : undefined;
+    const {fromPolicy: fromPolicyID, toPolicy: toPolicyID} = PolicyChangeOriginalMessage ?? {};
     const toPolicyName = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${toPolicyID}`]?.name ?? '';
     const fromPolicyName = fromPolicyID ? (allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${fromPolicyID}`]?.name ?? '') : undefined;
     const message = translate('report.actions.type.changeReportPolicy', toPolicyName, fromPolicyName);
@@ -9217,7 +9226,7 @@ function getUpdateEmployeeDisplayNameMessage(translate: LocalizedTranslate, acti
 }
 
 function getPolicyChangeLogCopyMessage(translate: LocalizedTranslate, action: ReportAction) {
-    const PolicyChangeLogCopyOriginalMessage = getOriginalMessage(action as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.COPY_OVERVIEW>) ?? {};
+    const PolicyChangeLogCopyOriginalMessage = (isPolicyCopyReportAction(action) ? getOriginalMessage(action) : undefined) ?? {};
     const {sourcePolicyID, quantity} = PolicyChangeLogCopyOriginalMessage;
     // The name is interpolated into an <a> tag and rendered as HTML, so it must be encoded to avoid markup in the name being parsed as HTML.
     const sourcePolicyName = Str.htmlEncode(allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicyID}`]?.name ?? '');
@@ -10808,10 +10817,12 @@ function buildOptimisticDismissedViolationReportAction(
     originalMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION>['originalMessage'],
 ): OptimisticDismissedViolationReportAction {
     let text = '';
-    if (originalMessage) {
-        const violationName = originalMessage.violationName as keyof typeof CONST.VIOLATION_DISMISSAL;
-        const reason = originalMessage.reason as keyof (typeof CONST.VIOLATION_DISMISSAL)[typeof violationName];
-        text = CONST.VIOLATION_DISMISSAL[violationName][reason];
+    // An unknown violation or reason gets empty text instead of throwing; Object.hasOwn keeps inherited names like toString out
+    if (originalMessage && Object.hasOwn(CONST.VIOLATION_DISMISSAL, originalMessage.violationName) && hasKey(CONST.VIOLATION_DISMISSAL, originalMessage.violationName)) {
+        const reasonTexts = CONST.VIOLATION_DISMISSAL[originalMessage.violationName];
+        if (Object.hasOwn(reasonTexts, originalMessage.reason) && hasKey(reasonTexts, originalMessage.reason)) {
+            text = reasonTexts[originalMessage.reason];
+        }
     }
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION,
@@ -12542,10 +12553,10 @@ function parseReportRouteParams(route: string): ReportRouteParams {
         return {reportID: '', isSubReportPageRoute: false};
     }
 
-    const state = getStateFromPath(parsingRoute as Route);
+    const state = getStateFromPath(parsingRoute);
     const focusedRoute = findFocusedRoute(state);
 
-    const reportID = focusedRoute?.params && 'reportID' in focusedRoute.params ? (focusedRoute?.params?.reportID as string) : '';
+    const reportID = focusedRoute?.params && 'reportID' in focusedRoute.params && typeof focusedRoute.params.reportID === 'string' ? focusedRoute.params.reportID : '';
 
     if (!reportID) {
         return {reportID: '', isSubReportPageRoute: false};
@@ -12682,11 +12693,10 @@ function getMoneyRequestOptions(
     policy: OnyxEntry<Policy>,
     reportParticipants: number[],
     rules: OnyxCollection<Rule>,
-    filterDeprecatedTypes = false,
     isReportArchived = false,
     isRestrictedToPreferredPolicy = false,
     currentUserAccountID?: number,
-): IOUType[] {
+): MoneyRequestOption[] {
     const isTeachersUniteReportValue = isTeachersUniteReport(report);
 
     // In any thread, task report or trip room, we do not allow any new expenses.
@@ -12722,7 +12732,7 @@ function getMoneyRequestOptions(
     }
 
     const hasSingleParticipantInReport = otherParticipants.length === 1;
-    let options: IOUType[] = [];
+    let options: MoneyRequestOption[] = [];
 
     if (isSelfDM(report)) {
         options = [CONST.IOU.TYPE.TRACK];
@@ -12731,9 +12741,6 @@ function getMoneyRequestOptions(
     if (canRequestMoney(report, policy, otherParticipants, rules, currentUserAccountID)) {
         if (!isTeachersUniteReportValue) {
             options = [...options, CONST.IOU.TYPE.SUBMIT];
-            if (!filterDeprecatedTypes) {
-                options = [...options, CONST.IOU.TYPE.REQUEST];
-            }
 
             // If the user can request money from the workspace report, they can also track expenses
             if (isPolicyExpenseChat(report) || isExpenseReport(report)) {
@@ -12759,21 +12766,18 @@ function getMoneyRequestOptions(
     // Pay someone option should be visible only in 1:1 DMs
     if (isDM(report) && hasSingleParticipantInReport) {
         options = [...options, CONST.IOU.TYPE.PAY];
-        if (!filterDeprecatedTypes) {
-            options = [...options, CONST.IOU.TYPE.SEND];
-        }
     }
 
     // Apply preferred workspace restrictions if enabled
     if (isRestrictedToPreferredPolicy) {
         options = options.filter((option) => {
-            // Remove PAY/SEND options for DMs
-            if (option === CONST.IOU.TYPE.PAY || option === CONST.IOU.TYPE.SEND) {
+            // Remove the PAY option for DMs
+            if (option === CONST.IOU.TYPE.PAY) {
                 return !isDM(report);
             }
 
-            // Remove SUBMIT/REQUEST/SPLIT options for DMs, group chats, user-created chat rooms, and IOU reports
-            if (option === CONST.IOU.TYPE.SUBMIT || option === CONST.IOU.TYPE.REQUEST || option === CONST.IOU.TYPE.SPLIT) {
+            // Remove SUBMIT/SPLIT options for DMs, group chats, user-created chat rooms, and IOU reports
+            if (option === CONST.IOU.TYPE.SUBMIT || option === CONST.IOU.TYPE.SPLIT) {
                 return !isDM(report) && !isGroupChat(report) && !isUserCreatedPolicyRoom(report) && !isIOUReport(report);
             }
 
@@ -12799,10 +12803,8 @@ function temporary_getMoneyRequestOptions(
     isReportArchived = false,
     isRestrictedToPreferredPolicy = false,
     currentUserAccountID?: number,
-): Array<Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND | typeof CONST.IOU.TYPE.CREATE | typeof CONST.IOU.TYPE.SPLIT_EXPENSE>> {
-    return getMoneyRequestOptions(report, policy, reportParticipants, rules, true, isReportArchived, isRestrictedToPreferredPolicy, currentUserAccountID) as Array<
-        Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND | typeof CONST.IOU.TYPE.CREATE | typeof CONST.IOU.TYPE.SPLIT_EXPENSE>
-    >;
+): MoneyRequestOption[] {
+    return getMoneyRequestOptions(report, policy, reportParticipants, rules, isReportArchived, isRestrictedToPreferredPolicy, currentUserAccountID);
 }
 
 /**
@@ -13062,9 +13064,16 @@ function canCreateRequest(
         return false;
     }
 
-    const requestOptions = getMoneyRequestOptions(report, policy, participantAccountIDs, rules, false, isReportArchived, isRestrictedToPreferredPolicy);
+    const requestOptions: IOUType[] = getMoneyRequestOptions(report, policy, participantAccountIDs, rules, isReportArchived, isRestrictedToPreferredPolicy);
     requestOptions.push(CONST.IOU.TYPE.CREATE);
 
+    // REQUEST and SEND are the old names of SUBMIT and PAY, so they are allowed wherever the new type is
+    if (iouType === CONST.IOU.TYPE.REQUEST) {
+        return requestOptions.includes(CONST.IOU.TYPE.SUBMIT);
+    }
+    if (iouType === CONST.IOU.TYPE.SEND) {
+        return requestOptions.includes(CONST.IOU.TYPE.PAY);
+    }
     return requestOptions.includes(iouType);
 }
 
@@ -13846,7 +13855,6 @@ function canBeAutoReimbursed(report: OnyxInputOrEntry<Report>, policy: OnyxInput
     if (isEmptyObject(policy)) {
         return false;
     }
-    type CurrencyType = TupleToUnion<typeof CONST.DIRECT_REIMBURSEMENT_CURRENCIES>;
     const reimbursableTotal = getMoneyRequestSpendBreakdown(report).totalDisplaySpend;
     const autoReimbursementLimit = policy?.autoReimbursement?.limit ?? policy?.autoReimbursementLimit ?? 0;
     const isAutoReimbursable =
@@ -13854,7 +13862,7 @@ function canBeAutoReimbursed(report: OnyxInputOrEntry<Report>, policy: OnyxInput
         getReimbursementChoice(policy) === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES &&
         autoReimbursementLimit >= reimbursableTotal &&
         reimbursableTotal > 0 &&
-        CONST.DIRECT_REIMBURSEMENT_CURRENCIES.includes(report?.currency as CurrencyType);
+        CONST.DIRECT_REIMBURSEMENT_CURRENCIES.some((currency) => currency === report?.currency);
     return isAutoReimbursable;
 }
 
@@ -14223,9 +14231,10 @@ function isReportOutstanding(
         return false;
     }
 
-    const currentRoute = navigationRef.getCurrentRoute();
-    const params = currentRoute?.params as MoneyRequestNavigatorParamList[typeof SCREENS.MONEY_REQUEST.STEP_CONFIRMATION] | ReportsSplitNavigatorParamList[typeof SCREENS.REPORT];
-    const activeReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${params?.reportID}`];
+    // The current route can be any screen, so its params are checked before reportID is read
+    const currentRouteParams: unknown = navigationRef.getCurrentRoute()?.params;
+    const activeReportID = isRecord(currentRouteParams) && typeof currentRouteParams.reportID === 'string' ? currentRouteParams.reportID : undefined;
+    const activeReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${activeReportID}`];
     if (allowSubmitted || isProcessingReport(activeReport) || canAddTransaction(iouReport, rules, false, false)) {
         return iouReport.stateNum <= CONST.REPORT.STATE_NUM.SUBMITTED && iouReport.statusNum <= CONST.REPORT.STATE_NUM.SUBMITTED;
     }
@@ -14524,9 +14533,11 @@ function prepareOnboardingOnyxData({
         return;
     }
 
-    const integrationName = userReportedIntegration
-        ? (CONST.ONBOARDING_ACCOUNTING_MAPPING[userReportedIntegration as keyof typeof CONST.ONBOARDING_ACCOUNTING_MAPPING] ?? userReportedIntegration)
-        : '';
+    const mappedIntegrationName =
+        userReportedIntegration && Object.hasOwn(CONST.ONBOARDING_ACCOUNTING_MAPPING, userReportedIntegration) && hasKey(CONST.ONBOARDING_ACCOUNTING_MAPPING, userReportedIntegration)
+            ? CONST.ONBOARDING_ACCOUNTING_MAPPING[userReportedIntegration]
+            : undefined;
+    const integrationName = mappedIntegrationName ?? userReportedIntegration ?? '';
     const assignedGuideEmail = getPolicy(targetChatPolicyID)?.assignedGuide?.email ?? CONST.EMAIL.QA_GUIDE;
     const assignedGuidePersonalDetail = getPersonalDetailByEmail(assignedGuideEmail);
     let assignedGuideAccountID: number;
@@ -14809,7 +14820,7 @@ function prepareOnboardingOnyxData({
                 value: {
                     [taskReportAction.reportAction.reportActionID]: {
                         errors: getMicroSecondOnyxErrorWithTranslationKey('report.genericAddCommentFailureMessage'),
-                    } as ReportAction,
+                    },
                 },
             },
             {
@@ -15013,7 +15024,7 @@ function prepareOnboardingOnyxData({
             value: {
                 [textCommentAction.reportActionID]: {
                     errors: getMicroSecondOnyxErrorWithTranslationKey('report.genericAddCommentFailureMessage'),
-                } as ReportAction,
+                },
             },
         });
     }
@@ -15179,7 +15190,7 @@ function prepareOnboardingOnyxData({
                 value: {
                     [welcomeSignOffCommentAction.reportActionID]: {
                         errors: getMicroSecondOnyxErrorWithTranslationKey('report.genericAddCommentFailureMessage'),
-                    } as ReportAction,
+                    },
                 },
             });
         }
@@ -15210,13 +15221,14 @@ function isChatUsedForOnboarding(
     if (onboardingValue && !isEmptyObject(onboardingValue) && onboardingValue.chatReportID) {
         return onboardingValue.chatReportID === optionOrReport?.reportID;
     }
+    const isConciergeChat = optionOrReport && 'isConciergeChat' in optionOrReport ? optionOrReport.isConciergeChat : undefined;
     if (isEmptyObject(onboardingValue)) {
-        return (optionOrReport as OptionData)?.isConciergeChat ?? isConciergeChatReport(optionOrReport, conciergeReportID);
+        return isConciergeChat ?? isConciergeChatReport(optionOrReport, conciergeReportID);
     }
 
     return isPostingTasksInAdminsRoom(onboardingPurposeSelected)
         ? isAdminRoom(optionOrReport) && !isChatThread(optionOrReport)
-        : ((optionOrReport as OptionData)?.isConciergeChat ?? isConciergeChatReport(optionOrReport, conciergeReportID));
+        : (isConciergeChat ?? isConciergeChatReport(optionOrReport, conciergeReportID));
 }
 
 /**
@@ -15448,9 +15460,7 @@ function getIntegrationNameFromExportMessage(reportActions: OnyxEntry<ReportActi
             return null;
         }
 
-        const originalMessage = (getOriginalMessage(exportIntegrationAction) ?? {}) as OriginalMessageExportIntegration;
-        const {label} = originalMessage;
-        return label ?? null;
+        return getOriginalMessage(exportIntegrationAction)?.label ?? null;
     }
 }
 

@@ -54,6 +54,7 @@ import {hasErrorInPrivateNotes} from '@userActions/Report';
 import {callIfAuthenticated, isAnonymousUser as isAnonymousUserSession} from '@userActions/Session';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -161,8 +162,9 @@ function ProfilePage({route}: ProfilePageProps) {
     const shouldShowLocalTime = shouldShowLocalTimeUtil({accountID, timezone, isCustomAgent, isValidated: isParticipantValidated});
     let pronouns = details?.pronouns ?? '';
     if (pronouns?.startsWith(CONST.PRONOUNS.PREFIX)) {
-        const localeKey = pronouns.replace(CONST.PRONOUNS.PREFIX, '');
-        pronouns = translate(`pronouns.${localeKey}` as TranslationPaths);
+        const pronounsTranslationPath = `pronouns.${pronouns.replace(CONST.PRONOUNS.PREFIX, '')}`;
+        // A saved key with no translation shows its path, like translate() does for a missing phrase in production
+        pronouns = IntlStore.hasTranslation(pronounsTranslationPath) ? translate(pronounsTranslationPath) : pronounsTranslationPath;
     }
 
     const isSMSLogin = Str.isSMSLogin(login);
