@@ -15122,8 +15122,27 @@ describe('actions/Report', () => {
             expect(parentActions?.[REPORT_PREVIEW_ACTION_1_ID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
             expect(parentActions?.[REPORT_PREVIEW_ACTION_2_ID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
+            // The destination report gets a pending MERGED_REPORTS action that names both source reports, since they are about to be deleted
+            const destinationActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsAction = Object.values(destinationActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS);
+            expect(mergedReportsAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+            expect(mergedReportsAction?.actorAccountID).toBe(currentUserAccountID);
+            expect(getOriginalMessage(mergedReportsAction)).toEqual({
+                sourceReports: [
+                    {reportID: SOURCE_REPORT_1_ID, reportName: sourceReport1.reportName},
+                    {reportID: SOURCE_REPORT_2_ID, reportName: sourceReport2.reportName},
+                ],
+                movedTransactionCount: 2,
+            });
+
             await mockFetch.resume();
             await waitForBatchedUpdates();
+
+            // The MERGED_REPORTS action is no longer pending once the merge succeeds
+            const destinationActionsAfterSuccess = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsActionAfterSuccess = Object.values(destinationActionsAfterSuccess ?? {}).find((action) => action?.reportActionID === mergedReportsAction?.reportActionID);
+            expect(mergedReportsActionAfterSuccess).toBeDefined();
+            expect(mergedReportsActionAfterSuccess?.pendingAction).toBeFalsy();
 
             // Verify success state in Onyx
             // Source reports deleted (null)
@@ -15137,6 +15156,49 @@ describe('actions/Report', () => {
             const parentActionsAfterSuccess = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_REPORT_ID}`);
             expect(parentActionsAfterSuccess?.[REPORT_PREVIEW_ACTION_1_ID]).toBeFalsy();
             expect(parentActionsAfterSuccess?.[REPORT_PREVIEW_ACTION_2_ID]).toBeFalsy();
+        });
+
+        it('stores the copilot on the optimistic MERGED_REPORTS action', async () => {
+            // Given a copilot merging reports on behalf of the current user
+            const delegateAccountID = 999;
+            mockFetch.pause();
+
+            // When the reports are merged
+            Report.mergeReports({
+                isChatReportArchived: false,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                cardList: undefined,
+                destinationReportID: DESTINATION_REPORT_ID,
+                sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                isASAPSubmitBetaEnabled: false,
+                accountID: currentUserAccountID,
+                email: currentUserEmail,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, email: currentUserEmail},
+                policy,
+                policyTagList: {},
+                allReports,
+                allReportActions,
+                allReportsTransactions,
+                bankAccountList: undefined,
+                isTrackIntentUser: false,
+                personalPolicyOutputCurrency: undefined,
+                selfDMReportActions: undefined,
+                delegateAccountID,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+                personalDetailsByLogins,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the pending action carries the copilot, so it shows the "on behalf of" attribution before the server responds
+            const destinationActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsAction = Object.values(destinationActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS);
+            expect(mergedReportsAction?.actorAccountID).toBe(currentUserAccountID);
+            expect(mergedReportsAction?.delegateAccountID).toBe(delegateAccountID);
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
         });
 
         it('handles failure case: rolls back transaction moves, restores source reports, and restores parent preview actions in Onyx', async () => {
@@ -15169,9 +15231,19 @@ describe('actions/Report', () => {
             });
             await waitForBatchedUpdates();
 
+            const destinationActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsActionID = Object.values(destinationActions ?? {}).find(
+                (action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS && action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            )?.reportActionID;
+            expect(mergedReportsActionID).toBeDefined();
+
             mockFetch.fail();
             await mockFetch.resume();
             await waitForBatchedUpdates();
+
+            // A failed merge removes its optimistic MERGED_REPORTS action, because no merge happened
+            const destinationActionsAfterFailure = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            expect(Object.values(destinationActionsAfterFailure ?? {}).some((action) => action?.reportActionID === mergedReportsActionID)).toBe(false);
 
             // Verify failure state in Onyx
             // Transactions rolled back to source reports

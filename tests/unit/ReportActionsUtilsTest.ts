@@ -58,6 +58,7 @@ import {
     getMccGroupCategoryMessage,
     getModerationFlagState,
     getOneTransactionThreadReportID,
+    getMergedReportsMessage,
     getOriginalMessage,
     getOverLimitForwardsToUpdateMessage,
     getPolicyChangeLogMaxExpenseAgeMessage,
@@ -2869,6 +2870,21 @@ describe('ReportActionsUtils', () => {
                 reportActionID: '1',
                 created: '1',
             };
+            expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
+        });
+
+        it('should return false for a MERGED_REPORTS action whose message is an empty array', () => {
+            // Given a merged reports action as OpenReport returns it, with no message fragments
+            const reportAction: ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                originalMessage: {sourceReports: [{reportID: '1', reportName: 'Taxi'}], movedTransactionCount: 1},
+                message: [],
+                reportActionID: '1',
+                created: '1',
+            };
+
+            // When it is checked for deletion
+            // Then it is not deleted, because its text comes from originalMessage and the history must keep showing it
             expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
         });
 
@@ -10518,6 +10534,40 @@ describe('ReportActionsUtils', () => {
                 // Then it is hidden as before, so the new rule only brings back previews that have something to say
                 expect(result).toBe(false);
             });
+        });
+    });
+
+    describe('getMergedReportsMessage', () => {
+        const buildMergedReportsAction = (sourceReports: Array<{reportID: string; reportName: string}>): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS> => ({
+            reportActionID: '1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+            created: '2025-01-01 00:00:00',
+            originalMessage: {sourceReports, movedTransactionCount: 3},
+        });
+
+        it('names the single merged report', () => {
+            // Given an action for a merge of one report
+            const action = buildMergedReportsAction([{reportID: '1', reportName: 'Taxi'}]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then it names that report, since the merge deleted it and there is nothing to link to
+            expect(message).toBe('merged Taxi into this report');
+        });
+
+        it('counts and lists several merged reports', () => {
+            // Given an action for a merge of two reports
+            const action = buildMergedReportsAction([
+                {reportID: '1', reportName: 'Lunch with client'},
+                {reportID: '2', reportName: 'Taxi'},
+            ]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then it gives the count and lists every report name, so the history shows where the expenses came from
+            expect(message).toBe('merged 2 reports into this report: Lunch with client, Taxi');
         });
     });
 
