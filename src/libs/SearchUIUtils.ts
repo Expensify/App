@@ -4435,7 +4435,7 @@ function createGroupSortFunction<T extends TransactionGroupListItemType & {group
     columnMapping: ColumnSortMapping<T>,
     defaultComparator: (a: T, b: T, localeCompare: LocaleContextProps['localeCompare']) => number,
 ): GroupBySortFunction {
-    // Same check as the isTransaction...GroupListItemType guards: the row was built for this grouping
+    // The isTransaction...GroupListItemType guards use this check too: the row was built for this grouping
     const isGroupRow = (item: SearchListItem): item is T => isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === groupedBy;
     return (data, localeCompare, sortBy, sortOrder) => {
         // The expense-creation overlay passes flat expense rows here, which have none of the group fields the sorters compare
