@@ -21,7 +21,7 @@ function getBankIconAsset(bankNameKey: BankNameKey, isCard: boolean): IconAsset 
     // This maps bank names to their respective icon paths.
     // The purpose is to avoid importing these at the app startup stage.
     // Depending on whether 'isCard' is true, it selects either a card icon or a bank icon.
-    const iconMappings = {
+    const iconMappings: Record<BankName, unknown> = {
         [CONST.BANK_NAMES.EXPENSIFY]: isCard ? require('@assets/images/cardicons/expensify-card-dark.svg') : require('@assets/images/bank-icons/expensify.svg'),
         [CONST.BANK_NAMES.AMERICAN_EXPRESS]: isCard ? require('@assets/images/cardicons/american-express.svg') : require('@assets/images/bank-icons/american-express.svg'),
         [CONST.BANK_NAMES.BANK_OF_AMERICA]: isCard ? require('@assets/images/cardicons/bank-of-america.svg') : require('@assets/images/bank-icons/bank-of-america.svg'),
@@ -45,7 +45,7 @@ function getBankIconAsset(bankNameKey: BankNameKey, isCard: boolean): IconAsset 
         [CONST.BANK_NAMES.TD_BANK]: isCard ? require('@assets/images/cardicons/td-bank.svg') : require('@assets/images/bank-icons/td-bank.svg'),
         [CONST.BANK_NAMES.US_BANK]: isCard ? require('@assets/images/cardicons/us-bank.svg') : require('@assets/images/bank-icons/us-bank.svg'),
         [CONST.BANK_NAMES.USAA]: isCard ? require('@assets/images/cardicons/usaa.svg') : require('@assets/images/bank-icons/usaa.svg'),
-    } as const;
+    };
 
     // Fallback to generic bank/card icon
     const iconModule: unknown =
