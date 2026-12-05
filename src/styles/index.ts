@@ -4218,6 +4218,10 @@ const staticStyles = (theme: ThemeColors) =>
             zIndex: 1,
         },
 
+        zIndex0: {
+            zIndex: 0,
+        },
+
         searchListHeaderContainerStyle: {
             flexDirection: 'row',
             alignItems: 'center',
