@@ -19,6 +19,17 @@ function getNetSuiteVendorOptions(policy: Policy | undefined, selectedVendorId: 
     }));
 }
 
+function getNetSuiteEmployeeOptions(policy: Policy | undefined, selectedEmployeeId: string | undefined): SelectorType[] {
+    const employees = policy?.connections?.netsuite?.options.data.employees;
+
+    return (employees ?? []).map(({id, name}) => ({
+        value: id,
+        text: name,
+        keyForList: id,
+        isSelected: id === selectedEmployeeId,
+    }));
+}
+
 function getNetSuitePayableAccountOptions(policy: Policy | undefined, selectedBankAccountId: string | undefined): SelectorType[] {
     const payableAccounts = policy?.connections?.netsuite?.options.data.payableList;
 
@@ -222,6 +233,7 @@ export {
     getNetSuiteExpenseAccountOptions,
     getNetSuiteInvoiceItemOptions,
     getNetSuiteTaxAccountOptions,
+    getNetSuiteEmployeeOptions,
     canUseTaxNetSuite,
     canUseProvincialTaxNetSuite,
     getFilteredReimbursableAccountOptions,
