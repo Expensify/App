@@ -969,6 +969,7 @@ const SENTRY_LABEL = {
         },
         DETAILS_TOP_EXPENSE: 'Insights-DetailsTopExpense',
         DETAILS_TOP_EXPENSES_VIEW_ALL: 'Insights-DetailsTopExpensesViewAll',
+        DETAILS_EDIT_RULE: 'Insights-DetailsEditRule',
         DETAILS_RECENT_HISTORY_VIEW_ALL: 'Insights-DetailsRecentHistoryViewAll',
         FUTURE_EXPENSES_VIEW: 'Insights-FutureExpensesView',
     },

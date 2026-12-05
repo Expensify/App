@@ -48,6 +48,7 @@ import {getInsightsDetailsSectionState} from './insightsDetailsSectionState';
 import InsightsRecentHistory from './InsightsRecentHistory';
 import InsightsSummary from './InsightsSummary';
 import InsightsTopExpenses from './InsightsTopExpenses';
+import InsightsViolationRule from './InsightsViolationRule';
 import useRequestInsightsDetails from './useRequestInsightsDetails';
 
 type InsightsDetailsPageProps = PlatformStackScreenProps<InsightsDetailsParamList, typeof SCREENS.INSIGHTS_DETAILS>;
@@ -210,6 +211,12 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     itemTitle={item.title}
                                     viewAllQuery={!item.shouldHideViewAll && recentHistoryQueryJSON ? buildSearchQueryString(recentHistoryQueryJSON) : undefined}
                                     currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
+                                />
+                            )}
+                            {graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS && (
+                                <InsightsViolationRule
+                                    policyIDs={filters.policyIDs}
+                                    violation={itemKey}
                                 />
                             )}
                             {!!topExpensesQueryJSON && (!isTopSpenders || !!detailsQuery) && (
