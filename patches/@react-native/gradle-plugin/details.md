@@ -14,4 +14,4 @@
 
 - Upstream PR/issue: Not opened yet; the build scheduling change is being validated on Hybrid Adhoc.
 - E/App issue: Not assigned yet.
-- PR introducing patch: Local draft; the PR has not been opened.
+- PR introducing patch: https://github.com/Expensify/App/pull/108985
