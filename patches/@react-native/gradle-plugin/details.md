@@ -12,6 +12,6 @@
     resolves Hermes only after bundling and keeps the original output paths.
     ```
 
-- Upstream PR/issue: Not opened yet; the build scheduling change is being validated on Hybrid Adhoc.
-- E/App issue: Not assigned yet.
+- Upstream issue: https://github.com/react/react-native/issues/60600
+- Upstream PR: https://github.com/react/react-native/pull/60601
 - PR introducing patch: https://github.com/Expensify/App/pull/108985
