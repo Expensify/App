@@ -36,7 +36,7 @@ jest.mock(
 );
 jest.mock('@components/BlockingViews/FullPageNotFoundView', () => jest.fn(() => null));
 jest.mock('@pages/Insights/details/InsightsTopExpenses', () => jest.fn(() => null));
-jest.mock('@pages/Insights/details/useRequestInsightsDetails', () => jest.fn());
+jest.mock('@pages/Insights/details/useRequestInsightsDetails', () => jest.fn(() => ({requestDetails: jest.fn(), requestBiggestChanges: jest.fn()})));
 
 const member = {
     ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),

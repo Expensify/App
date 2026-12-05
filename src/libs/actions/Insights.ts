@@ -9,7 +9,7 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey} from '@src/types/onyx';
 import type {InsightsTagLevel} from '@src/types/onyx/InsightsDashboard';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -155,7 +155,7 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
-            value: {errors: null, responseJsonCode: null},
+            value: {errors: null, biggestChangesErrors: null, responseJsonCode: null},
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -186,6 +186,35 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
     requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
 }
 
+/** Fetches only the Details panel's Biggest changes and persists the section's grouping */
+function getInsightsBiggestChanges(hash: number, jsonQuery: string) {
+    const key = `${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${hash}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {biggestChangesErrors: null, responseJsonCode: null},
+        },
+    ];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                responseJsonCode: CONST.JSON_CODE.NO_RESPONSE,
+                biggestChangesErrors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+            },
+        },
+    ];
+
+    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, failureData}, []);
+}
+
+/** Saves what Biggest changes groups by, which the next Details request fetches and sends to the backend */
+function setInsightsBiggestChangesGroupBy(groupBy: InsightsBiggestChangesGroupBy) {
+    Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, groupBy);
+}
+
 function setInsightsFilters(searchKey: InsightsSearchKey, query: SearchQueryString) {
     Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[searchKey]: {query}});
 }
@@ -212,4 +241,4 @@ function saveInsightsExclusions(searchKey: InsightsExclusionsSearchKey, excluded
     saveSearchFilters(searchKey, JSON.stringify(excludedItemKeys));
 }
 
-export {getInsights, getInsightsDetails, preloadInsightsExplanation, saveInsightsExclusions, setInsightsFilters};
+export {getInsights, getInsightsBiggestChanges, getInsightsDetails, preloadInsightsExplanation, saveInsightsExclusions, setInsightsBiggestChangesGroupBy, setInsightsFilters};

@@ -22,7 +22,7 @@ import {getInsightsDetailsSectionState, INSIGHTS_DETAILS_SECTION_STATE} from './
 type TopExpenses = {
     expenses: TransactionListItemType[];
 
-    /** Labels of each expense's violations by transaction ID, undefined unless the query is narrowed to expenses with violations */
+    /** Labels of each expense's violations by transaction ID, when the query is narrowed to expenses with violations */
     violationsByTransactionID: Record<string, string[]> | undefined;
 
     state: InsightsDetailsSectionState;
@@ -39,6 +39,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`);
     useShowSearchSnapshots([queryJSON.hash]);
 
+    // Whether the snapshot is ready, still loading, failed, or can't load offline
     const isLoaded = isSearchDataLoaded(snapshot, queryJSON);
     const hasErrors = !isEmptyObject(snapshot?.errors);
 
@@ -48,6 +49,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
         return {expenses: [], violationsByTransactionID: undefined, state};
     }
 
+    // The snapshot's expenses as Spend rows, largest first
     const [sections] = getSections({
         dateFnsLocale,
         type: queryJSON.type,
@@ -73,6 +75,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
         .filter((item): item is TransactionListItemType => !!item && 'transactionID' in item && item.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
         .slice(0, queryJSON.limit);
 
+    // Each expense's violations, for a query narrowed to expenses with violations
     const hasFilterValues = getPositiveHasFilterValues(queryJSON);
     if (!hasValuesIncludeViolationFilter(hasFilterValues)) {
         return {expenses, violationsByTransactionID: undefined, state};
