@@ -11995,6 +11995,13 @@ const translations = {
             // cspell:disable
             editMultipleDescription: 'Changes will be set for all selected expenses and will override any previously set values.',
             approve: 'Approve',
+            unapprove: 'Unapprove',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 of these reports has already been exported to an accounting integration. Changing it may lead to data discrepancies. Are you sure you want to unapprove it?',
+                other: `${count} of these reports have already been exported to an accounting integration. Changing them may lead to data discrepancies. Are you sure you want to unapprove them?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Some of these reports may have already been exported to an accounting integration. Changing them may lead to data discrepancies. Are you sure you want to unapprove them?',
             pay: 'Pay',
             delete: 'Delete',
             hold: 'Hold',
@@ -13863,6 +13870,7 @@ const translations = {
     },
     bulkAction: {
         approvingTitle: 'Approving reports...',
+        unapprovingTitle: 'Unapproving reports...',
         submittingTitle: 'Submitting reports...',
         payingTitle: 'Marking reports as paid...',
         payingWithBankTitle: 'Paying reports...',
@@ -13880,6 +13888,10 @@ const translations = {
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Approved ${doneCount} of ${count} report`,
             other: `Approved ${doneCount} of ${count} reports`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Unapproved ${doneCount} of ${count} report`,
+            other: `Unapproved ${doneCount} of ${count} reports`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Submitted ${doneCount} of ${count} report`,
@@ -13922,6 +13934,10 @@ const translations = {
         notApprovedBody: ({count}: {count: number}) => ({
             one: "1 report couldn't be approved.",
             other: `${count} reports couldn't be approved.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: "1 report couldn't be unapproved.",
+            other: `${count} reports couldn't be unapproved.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: "1 report couldn't be submitted.",
