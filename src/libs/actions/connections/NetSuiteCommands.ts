@@ -273,8 +273,8 @@ function updateNetSuiteSubsidiary(policyID: string, newSubsidiary: SubsidiaryPar
                                 config: {
                                     subsidiary: newSubsidiary.subsidiary,
                                     subsidiaryID: newSubsidiary.subsidiaryID,
-                                    guestEmployee: '',
-                                    guestVendor: '',
+                                    guestExportPoolEmployee: '',
+                                    guestExportPoolVendor: '',
                                     pendingFields: {
                                         subsidiary: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                                     },
@@ -693,12 +693,12 @@ function updateNetSuiteReimbursableExpensesExportDestination(
         const optimisticCleared: Record<string, string> = {};
         const failureRestored: Record<string, string> = {};
         if (shouldClearGuestEmployee) {
-            optimisticCleared[CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE] = '';
-            failureRestored[CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE] = oldGuestEmployee ?? '';
+            optimisticCleared[CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_EMPLOYEE] = '';
+            failureRestored[CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_EMPLOYEE] = oldGuestEmployee ?? '';
         }
         if (shouldClearGuestVendor) {
-            optimisticCleared[CONST.NETSUITE_CONFIG.GUEST_VENDOR] = '';
-            failureRestored[CONST.NETSUITE_CONFIG.GUEST_VENDOR] = oldGuestVendor ?? '';
+            optimisticCleared[CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_VENDOR] = '';
+            failureRestored[CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_VENDOR] = oldGuestVendor ?? '';
         }
         onyxData.optimisticData?.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -738,12 +738,12 @@ function updateNetSuiteNonReimbursableExpensesExportDestination(
         onyxData.optimisticData?.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {connections: {netsuite: {options: {config: {[CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE]: ''}}}}},
+            value: {connections: {netsuite: {options: {config: {[CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_EMPLOYEE]: ''}}}}},
         });
         onyxData.failureData?.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {connections: {netsuite: {options: {config: {[CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE]: oldGuestEmployee ?? ''}}}}},
+            value: {connections: {netsuite: {options: {config: {[CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_EMPLOYEE]: oldGuestEmployee ?? ''}}}}},
         });
     }
 
@@ -764,24 +764,24 @@ function updateNetSuiteDefaultVendor(policyID: string, vendorID: string, oldVend
     API.write(WRITE_COMMANDS.UPDATE_NETSUITE_DEFAULT_VENDOR, parameters, onyxData);
 }
 
-function updateNetSuiteGuestEmployee(policyID: string, employeeID: string, oldEmployeeID?: string | null) {
-    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE, employeeID, oldEmployeeID ?? '');
+function updateNetSuiteGuestExportPoolEmployee(policyID: string, employeeID: string, oldEmployeeID?: string | null) {
+    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_EMPLOYEE, employeeID, oldEmployeeID ?? '');
 
     const parameters = {
         policyID,
         employeeID,
     };
-    API.write(WRITE_COMMANDS.UPDATE_NETSUITE_GUEST_EMPLOYEE, parameters, onyxData);
+    API.write(WRITE_COMMANDS.UPDATE_NETSUITE_GUEST_EXPORT_POOL_EMPLOYEE, parameters, onyxData);
 }
 
-function updateNetSuiteGuestVendor(policyID: string, vendorID: string, oldVendorID?: string | null) {
-    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_VENDOR, vendorID, oldVendorID ?? '');
+function updateNetSuiteGuestExportPoolVendor(policyID: string, vendorID: string, oldVendorID?: string | null) {
+    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_VENDOR, vendorID, oldVendorID ?? '');
 
     const parameters = {
         policyID,
         vendorID,
     };
-    API.write(WRITE_COMMANDS.UPDATE_NETSUITE_GUEST_VENDOR, parameters, onyxData);
+    API.write(WRITE_COMMANDS.UPDATE_NETSUITE_GUEST_EXPORT_POOL_VENDOR, parameters, onyxData);
 }
 
 function updateNetSuiteCreditCardAccount(policyID: string, bankAccountID: string, oldBankAccountID?: string) {
@@ -1212,8 +1212,8 @@ export {
     updateNetSuiteReimbursableExpensesExportDestination,
     updateNetSuiteNonReimbursableExpensesExportDestination,
     updateNetSuiteDefaultVendor,
-    updateNetSuiteGuestEmployee,
-    updateNetSuiteGuestVendor,
+    updateNetSuiteGuestExportPoolEmployee,
+    updateNetSuiteGuestExportPoolVendor,
     updateNetSuiteCreditCardAccount,
     updateNetSuiteReimbursablePayableAccount,
     updateNetSuitePayableAcct,

@@ -1198,10 +1198,10 @@ type NetSuiteConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         defaultVendor?: string;
 
         /** Pooled NetSuite employee ID used when exporting workspace Guest reports as expense reports or journal entries */
-        guestEmployee?: string | null;
+        guestExportPoolEmployee?: string | null;
 
         /** Pooled NetSuite vendor ID used when exporting workspace Guest reimbursable reports as vendor bills */
-        guestVendor?: string | null;
+        guestExportPoolVendor?: string | null;
 
         /** Credit card account used when exporting company card expenses as credit card charges */
         creditCardAccount?: string;

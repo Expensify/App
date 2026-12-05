@@ -8,7 +8,7 @@ import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {updateNetSuiteGuestEmployee, updateNetSuiteGuestVendor} from '@libs/actions/connections/NetSuiteCommands';
+import {updateNetSuiteGuestExportPoolEmployee, updateNetSuiteGuestExportPoolVendor} from '@libs/actions/connections/NetSuiteCommands';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -46,7 +46,7 @@ function DynamicNetSuiteExportExpensesGuestEntitySelectPage({policy}: WithPolicy
     const config = policy?.connections?.netsuite?.options.config;
     const isVendor = isGuestVendorExport(isReimbursable, config);
     const settingName = getGuestReportExportSettingName(isReimbursable, config);
-    const selectedID = isVendor ? (config?.guestVendor ?? undefined) : (config?.guestEmployee ?? undefined);
+    const selectedID = isVendor ? (config?.guestExportPoolVendor ?? undefined) : (config?.guestExportPoolEmployee ?? undefined);
 
     const entityOptions: SelectorType[] = isVendor ? getNetSuiteVendorOptions(policy ?? undefined, selectedID) : getNetSuiteEmployeeOptions(policy ?? undefined, selectedID);
 
@@ -72,9 +72,9 @@ function DynamicNetSuiteExportExpensesGuestEntitySelectPage({policy}: WithPolicy
         }
         if (policyID) {
             if (isVendor) {
-                updateNetSuiteGuestVendor(policyID, value, selectedID);
+                updateNetSuiteGuestExportPoolVendor(policyID, value, selectedID);
             } else {
-                updateNetSuiteGuestEmployee(policyID, value, selectedID);
+                updateNetSuiteGuestExportPoolEmployee(policyID, value, selectedID);
             }
         }
         goBack();

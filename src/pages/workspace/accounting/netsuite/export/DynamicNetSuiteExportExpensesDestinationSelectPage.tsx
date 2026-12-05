@@ -80,8 +80,8 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
                 value,
                 currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT,
                 config?.nonreimbursableExpensesExportDestination,
-                config?.guestEmployee,
-                config?.guestVendor,
+                config?.guestExportPoolEmployee,
+                config?.guestExportPoolVendor,
             );
         } else {
             updateNetSuiteNonReimbursableExpensesExportDestination(
@@ -89,7 +89,7 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
                 value,
                 currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL,
                 config?.reimbursableExpensesExportDestination,
-                config?.guestEmployee,
+                config?.guestExportPoolEmployee,
             );
         }
         goBack();

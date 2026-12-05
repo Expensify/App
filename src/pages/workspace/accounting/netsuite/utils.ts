@@ -84,7 +84,7 @@ function isGuestVendorExport(isReimbursable: boolean, config?: NetSuiteConnectio
 }
 
 function getGuestReportExportSettingName(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
-    return isGuestVendorExport(isReimbursable, config) ? CONST.NETSUITE_CONFIG.GUEST_VENDOR : CONST.NETSUITE_CONFIG.GUEST_EMPLOYEE;
+    return isGuestVendorExport(isReimbursable, config) ? CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_VENDOR : CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_EMPLOYEE;
 }
 
 function isGuestReportExportEntityInactive(isReimbursable: boolean, policy?: OnyxEntry<Policy>) {
@@ -94,11 +94,11 @@ function isGuestReportExportEntityInactive(isReimbursable: boolean, policy?: Ony
         return false;
     }
     if (isGuestVendorExport(isReimbursable, config)) {
-        const guestVendor = config?.guestVendor;
-        return !!guestVendor && Array.isArray(data?.vendors) && !data.vendors.some(({id}) => id === guestVendor);
+        const guestExportPoolVendor = config?.guestExportPoolVendor;
+        return !!guestExportPoolVendor && Array.isArray(data?.vendors) && !data.vendors.some(({id}) => id === guestExportPoolVendor);
     }
-    const guestEmployee = config?.guestEmployee;
-    return !!guestEmployee && Array.isArray(data?.employees) && !data.employees.some(({id}) => id === guestEmployee);
+    const guestExportPoolEmployee = config?.guestExportPoolEmployee;
+    return !!guestExportPoolEmployee && Array.isArray(data?.employees) && !data.employees.some(({id}) => id === guestExportPoolEmployee);
 }
 
 function shouldHideNonReimbursableCreditCardAccount(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {

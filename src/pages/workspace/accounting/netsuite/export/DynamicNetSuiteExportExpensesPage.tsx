@@ -66,7 +66,7 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
 
     const isGuestVendor = isGuestVendorExport(isReimbursable, config);
     const guestSettingName = getGuestReportExportSettingName(isReimbursable, config);
-    const selectedGuestID = isGuestVendor ? config?.guestVendor : config?.guestEmployee;
+    const selectedGuestID = isGuestVendor ? config?.guestExportPoolVendor : config?.guestExportPoolEmployee;
     const selectedGuestEntity = isGuestVendor ? vendors?.find(({id}) => id === selectedGuestID) : employees?.find(({id}) => id === selectedGuestID);
     const isGuestEntityInactive = isGuestReportExportEntityInactive(isReimbursable, policy);
     let guestEntityValue = translate('workspace.netsuite.matchEmail');
