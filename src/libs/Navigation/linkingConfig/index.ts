@@ -8,7 +8,7 @@ import type {RootNavigatorParamList} from '@libs/Navigation/types';
 import type {LinkingOptions} from '@react-navigation/native';
 
 import {config} from './config';
-import isNativeOAuthCallbackURL from './isNativeOAuthCallbackURL';
+import isNativeAuthCallbackURL from './isNativeAuthCallbackURL';
 import prefixes from './prefixes';
 import subscribe from './subscribe';
 
@@ -20,11 +20,11 @@ const linkingConfig: LinkingOptions<RootNavigatorParamList> = {
     config,
     subscribe,
     // Native only: react-navigation reads `filter` in useLinking.native, not on web. There it covers both the
-    // initial URL and later `url` events. The native OAuth callback is consumed by the auth session that opened
-    // it, so routing it would only land on NotFound and tear down the returning screen. The signed-out path goes
+    // initial URL and later `url` events. Native auth callbacks belong to the sessions that opened them.
+    // Routing them would land on NotFound and tear down the returning screen. The signed-out path goes
     // through openReportFromDeepLink instead, which has its own guard.
     // A native share that has to wait for onboarding is parked by openReportFromDeepLink, so it is not routed here (#101425).
-    filter: (url) => !isNativeOAuthCallbackURL(url) && !(isNativeShareLink(url) && shouldParkNativeShare(hasAuthToken())),
+    filter: (url) => !isNativeAuthCallbackURL(url) && !(isNativeShareLink(url) && shouldParkNativeShare(hasAuthToken())),
 };
 
 // eslint-disable-next-line import/prefer-default-export
