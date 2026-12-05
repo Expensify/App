@@ -50,7 +50,7 @@ import {clearAgentAvatarUpdateError} from '@userActions/Agent';
 import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
@@ -92,7 +92,12 @@ function ProfilePage() {
     const isAppLoadPending = useIsAppLoadPending();
     const getPronouns = (): string => {
         const pronounsKey = currentUserPersonalDetails?.pronouns?.replace(CONST.PRONOUNS.PREFIX, '') ?? '';
-        return pronounsKey ? translate(`pronouns.${pronounsKey}` as TranslationPaths) : translate('profilePage.selectYourPronouns');
+        if (!pronounsKey) {
+            return translate('profilePage.selectYourPronouns');
+        }
+        const pronounsTranslationPath = `pronouns.${pronounsKey}`;
+        // A saved key with no translation shows its path, like translate() does for a missing phrase in production
+        return IntlStore.hasTranslation(pronounsTranslationPath) ? translate(pronounsTranslationPath) : pronounsTranslationPath;
     };
     const logins = getContactMethodsOptions(translate, formatPhoneNumber, loginList, session?.email);
 
