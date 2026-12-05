@@ -74,6 +74,12 @@ type InsightsViolationStage = ValueOf<typeof CONST.INSIGHTS.VIOLATION_STAGE>;
 /** Violation stage the user picked on each chart that offers one */
 type InsightsViolationStages = Partial<Record<InsightsGraphKey, InsightsViolationStage>>;
 
+/** The workflow stage a Handled by chart splits between people, AI agents and rules */
+type InsightsHandledByStage = ValueOf<typeof CONST.INSIGHTS.HANDLED_BY_STAGE>;
+
+/** Handled by stage the user picked on each chart that offers one */
+type InsightsHandledByStages = Partial<Record<InsightsGraphKey, InsightsHandledByStage>>;
+
 /** What a ranking chart ranks, which names its items when the user excludes some */
 type InsightsRankedItems = ValueOf<typeof CONST.INSIGHTS.RANKED_ITEMS>;
 
@@ -115,6 +121,9 @@ type InsightsChartSpec = {
     /** Stage whose violations a chart without a stage control counts, which Explain names */
     violationStage?: InsightsViolationStage;
 
+    /** Lets the user switch the chart between the approve and submit stages. The chart's own `workflowStage` and `dateFilterKey` are the approve stage's. */
+    hasHandledByStageControl?: boolean;
+
     /** Lets the user exclude individual items from a ranking chart, naming what it ranks. Left out by charts that show a whole or a fixed split of it. */
     rankedItems?: InsightsRankedItems;
 
@@ -145,6 +154,20 @@ const VIOLATION_HAS_VALUES: HasFilterValues = [CONST.SEARCH.HAS_VALUES.SUBMITTED
 const VIOLATION_STAGE_FILTERS: Record<InsightsViolationStage, Required<Pick<InsightsChartSpec, 'has' | 'dateFilterKey'>>> = {
     [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: {has: [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION], dateFilterKey: CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION},
     [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: {has: [CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION], dateFilterKey: CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL},
+};
+
+/** The workflow stage each Handled by stage counts, the action date that finishes it, so a report counts in the period it finished the stage, and the title shown when the stage has nothing to plot */
+const HANDLED_BY_STAGE_FILTERS: Record<InsightsHandledByStage, Required<Pick<InsightsChartSpec, 'workflowStage' | 'dateFilterKey' | 'emptyTitleKey'>>> = {
+    [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: {
+        workflowStage: CONST.SEARCH.WORKFLOW_STAGES.SUBMITTED_APPROVED,
+        dateFilterKey: CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
+        emptyTitleKey: 'insightsPage.chartEmptyState.noApprovedReports',
+    },
+    [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: {
+        workflowStage: CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED,
+        dateFilterKey: CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
+        emptyTitleKey: 'insightsPage.chartEmptyState.noSubmittedReports',
+    },
 };
 
 type InsightsDashboardSpec = {
@@ -198,6 +221,9 @@ type InsightsScopeEligibility = {
 
     /** Workspaces in scope the user could upgrade to Control, empty for a dashboard that doesn't need Control */
     upgradeablePolicyIDs: string[];
+
+    /** Handled by stages the workspaces in scope offer, empty for a dashboard without a Handled by chart */
+    handledByStageOptions: InsightsHandledByStage[];
 
     /** Workspaces in scope the Compliance charts count, which their Spend links are limited to. Undefined on other dashboards. */
     compliancePolicyIDs: string[] | undefined;
@@ -286,6 +312,18 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             stages: WORKFLOW_STAGES,
         },
         supportingCharts: [
+            {
+                graphKey: CONST.INSIGHTS.GRAPH.HANDLED_BY,
+                titleKey: 'insightsPage.handledBy.title',
+                ...HANDLED_BY_STAGE_FILTERS[CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE],
+                hasHandledByStageControl: true,
+                view: CONST.SEARCH.VIEW.TABLE,
+                isFullWidth: true,
+                groupBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+                metric: CONST.SEARCH.CHART_METRIC.COUNT,
+                sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
+                sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.AVERAGE_PROCESSING_TIME,
                 titleKey: 'insightsPage.averageProcessingTime',
@@ -539,6 +577,7 @@ function getScopeEligibility(dashboardID: InsightsDashboardID, policies: OnyxCol
         enabledStages,
         // Only a dashboard that needs Control shows the upsell, so the others leave the list empty and don't render when it changes
         upgradeablePolicyIDs: requiresControlPlan ? getUpgradeablePolicyIDsInScope(policiesInScope, login) : [],
+        handledByStageOptions: supportingCharts.some((chart) => chart.hasHandledByStageControl) ? getHandledByStageOptions(policiesInScope) : [],
         compliancePolicyIDs: dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? getEligiblePolicyIDs(dashboardID, policiesInScope, login) : undefined,
     };
 }
@@ -581,8 +620,34 @@ function getViolationStage(chart: InsightsChartSpec, violationStages: InsightsVi
     return violationStages[chart.graphKey] ?? CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED;
 }
 
+/** Returns the Handled by stages the workspaces in scope can show. Approve needs a workspace with approvals on, and comes first since it's the default. */
+function getHandledByStageOptions(policiesInScope: Policy[]): InsightsHandledByStage[] {
+    const canApprove = policiesInScope.some((policy) => areApprovalsEnabled(policy));
+    return canApprove ? [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE, CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT] : [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT];
+}
+
+/** Returns the stage a chart with a Handled by stage control counts: the user's pick while the workspaces in scope offer it, otherwise the first stage they offer. Other charts have none. */
+function getHandledByStage(chart: InsightsChartSpec, handledByStages: InsightsHandledByStages, stageOptions: InsightsHandledByStage[]): InsightsHandledByStage | undefined {
+    if (!chart.hasHandledByStageControl) {
+        return undefined;
+    }
+    const pickedStage = handledByStages[chart.graphKey];
+    return pickedStage && stageOptions.includes(pickedStage) ? pickedStage : stageOptions.at(0);
+}
+
+/** Points a chart with a Handled by stage control at the given stage. Other charts keep the chart as declared. */
+function applyHandledByStage(chart: InsightsChartSpec, stage: InsightsHandledByStage | undefined): InsightsChartSpec {
+    if (!chart.hasHandledByStageControl || !stage) {
+        return chart;
+    }
+    return {...chart, ...HANDLED_BY_STAGE_FILTERS[stage]};
+}
+
 export {
+    applyHandledByStage,
     applyViolationStage,
+    getHandledByStage,
+    getHandledByStageOptions,
     getAccessibleDashboards,
     getChartSpec,
     getControlPlanCoverage,
@@ -599,5 +664,15 @@ export {
     shouldUpsellControlPlan,
     VIOLATION_HAS_VALUES,
 };
-export type {InsightsChartSpec, InsightsChartStage, InsightsDateFilterKey, InsightsDetailsSection, InsightsRankedItems, InsightsViolationStage, InsightsViolationStages};
+export type {
+    InsightsChartSpec,
+    InsightsChartStage,
+    InsightsDateFilterKey,
+    InsightsDetailsSection,
+    InsightsHandledByStage,
+    InsightsHandledByStages,
+    InsightsRankedItems,
+    InsightsViolationStage,
+    InsightsViolationStages,
+};
 export default INSIGHTS_DASHBOARD_SPECS;

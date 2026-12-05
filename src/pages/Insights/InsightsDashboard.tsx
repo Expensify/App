@@ -45,7 +45,7 @@ import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut} from 'react-native-reanimated';
 
-import type {InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
+import type {InsightsHandledByStage, InsightsHandledByStages, InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsCaptureRef} from './exportInsightsDashboard/types';
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsChartQuery} from './insightsQueries';
@@ -56,12 +56,15 @@ import InsightsAICardRow from './ai/InsightsAICardRow';
 import useShownAIInsights from './ai/useShownAIInsights';
 import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
+import InsightsHandledByStageControl from './controls/InsightsHandledByStageControl';
 import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
 import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
 import INSIGHTS_DASHBOARD_SPECS, {
+    applyHandledByStage,
     applyViolationStage,
     getControlPlanCoverage,
+    getHandledByStage,
     getPoliciesInScope,
     getScopeEligibility,
     getViolationStage,
@@ -124,6 +127,15 @@ type InsightsDashboardContentProps = {
     /** Stores the stage picked on the given chart, which only charts with a violation stage control call */
     onViolationStageChange: (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => void;
 
+    /** Stage each Handled by chart counts, resolved against the stages the workspaces in scope offer */
+    handledByStages: InsightsHandledByStages;
+
+    /** Handled by stages the workspaces in scope offer */
+    handledByStageOptions: InsightsHandledByStage[];
+
+    /** Stores the Handled by stage picked on the given chart */
+    onHandledByStageChange: (graphKey: InsightsGraphKey, stage: InsightsHandledByStage) => void;
+
     /** Ref on the scrolling dashboard content so the export includes cards below the fold */
     captureRef: InsightsCaptureRef;
 
@@ -166,6 +178,9 @@ function InsightsDashboardContent({
     onGroupByChange,
     violationStages,
     onViolationStageChange,
+    handledByStages,
+    handledByStageOptions,
+    onHandledByStageChange,
     tagLevelOptions,
     isWorkspaceControlShown,
     captureRef,
@@ -327,6 +342,7 @@ function InsightsDashboardContent({
             onGroupByChange={isHeadline ? onGroupByChange : undefined}
             violationStage={getViolationStage(chart, violationStages)}
             onViolationStageChange={(stage) => onViolationStageChange(chart.graphKey, stage)}
+            handledByStage={handledByStages[chart.graphKey]}
             asOfDate={asOfDate}
             isWorkspaceControlShown={isWorkspaceControlShown}
         >
@@ -337,6 +353,15 @@ function InsightsDashboardContent({
                         label={tagLevelName}
                         options={tagLevelOptions}
                         onChange={onGroupByChange}
+                    />
+                </InsightsChartWidget.Controls>
+            )}
+            {!!chart.hasHandledByStageControl && !!handledByStages[chart.graphKey] && handledByStageOptions.length > 1 && (
+                <InsightsChartWidget.Controls>
+                    <InsightsHandledByStageControl
+                        stage={handledByStages[chart.graphKey] ?? CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE}
+                        options={handledByStageOptions}
+                        onChange={(stage) => onHandledByStageChange(chart.graphKey, stage)}
                     />
                 </InsightsChartWidget.Controls>
             )}
@@ -446,17 +471,26 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     };
     // Kept on screen only, since GetInsights doesn't save it with the dashboard's filters. The dashboard's hash includes it, so each stage keeps its own entry.
     const [violationStages, setViolationStages] = useState<InsightsViolationStages>({});
+    // Kept on screen only, like the violation stages. The pick is resolved against the stages the workspaces in scope offer before it reaches the query.
+    const [pickedHandledByStages, setPickedHandledByStages] = useState<InsightsHandledByStages>({});
     const {headlineChart: headlineSpec, supportingCharts: supportingSpecs, isPolicyEligible: isDashboardPolicyEligible, queryType} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
     const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
+    const {handledByStageOptions} = scopeEligibility;
+    const handledByStages: InsightsHandledByStages = Object.fromEntries(
+        supportingSpecs.flatMap((chart) => {
+            const stage = getHandledByStage(chart, pickedHandledByStages, handledByStageOptions);
+            return stage ? [[chart.graphKey, stage]] : [];
+        }),
+    );
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
     const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
     // Covers every ranking chart of the dashboard, even one hidden for the workspaces in scope, because the backend skips AI cards about any excluded item
     const rankingGraphKeys = [headlineSpec, ...supportingSpecs].filter((chart) => !!chart.rankedItems).map((chart) => chart.graphKey);
     const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, rankingGraphKeys)});
-    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions) : undefined;
+    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages) : undefined;
     const hash = query?.hash;
     const snapshotHashes = query?.snapshotHashes.join(',');
     // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
@@ -469,6 +503,12 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
             ...currentStages,
             [graphKey]: stage,
         }));
+    };
+    const updateHandledByStage = (graphKey: InsightsGraphKey, stage: InsightsHandledByStage) => {
+        if (isExporting) {
+            return;
+        }
+        setPickedHandledByStages((currentStages) => ({...currentStages, [graphKey]: stage}));
     };
     // The bucket actually queried, which Running total resolves to a real day/month bucket. Toggling Running total alone leaves this unchanged, so it stays a client-side transform with no refetch.
     const queryGroupBy = getQueryGroupBy(filters);
@@ -502,7 +542,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const visibleChartQueries = query
         ? [query.headlineChart, ...query.supportingCharts]
         : [headlineSpec, ...eligibleCharts].map((chart): InsightsChartQuery => ({
-              chart: applyViolationStage(chart, violationStages[chart.graphKey]),
+              chart: applyHandledByStage(applyViolationStage(chart, violationStages[chart.graphKey]), handledByStages[chart.graphKey]),
               queryJSON: undefined,
           }));
     const snapshots = useMultipleSnapshots(
@@ -671,6 +711,9 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             onGroupByChange={updateFilters}
                             violationStages={violationStages}
                             onViolationStageChange={updateViolationStage}
+                            handledByStages={handledByStages}
+                            handledByStageOptions={handledByStageOptions}
+                            onHandledByStageChange={updateHandledByStage}
                             tagLevelOptions={tagLevelOptions}
                             isWorkspaceControlShown={shouldShowWorkspaceControl}
                             captureRef={contentRef}

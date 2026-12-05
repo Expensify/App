@@ -29,7 +29,7 @@ import {buildSearchQueryJSON, getDateFilterRange} from '@libs/SearchQueryUtils';
 import InsightsExplainButton from '@pages/Insights/ai/InsightsExplainButton';
 import buildInsightsChartCSV from '@pages/Insights/buildInsightsChartCSV';
 import InsightsGroupByDropdown from '@pages/Insights/controls/InsightsGroupByDropdown';
-import type {InsightsChartSpec, InsightsChartStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsChartSpec, InsightsChartStage, InsightsHandledByStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS, {isStackedChart} from '@pages/Insights/dashboardSpecs';
 import {getInsightsDetailsItemParams} from '@pages/Insights/details/insightsDetailsItem';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
@@ -62,9 +62,11 @@ import InsightsChartMenu from './InsightsChartMenu';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable from './InsightsDataTable';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
+import InsightsHandledByTable from './InsightsHandledByTable';
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
 import InsightsRankingTable from './InsightsRankingTable';
 import InsightsTrackedFromNote from './InsightsTrackedFromNote';
+import useHandledBySetupRows from './useHandledBySetupRows';
 
 type InsightsChartWidgetProps = {
     dashboardID: InsightsDashboardID;
@@ -131,6 +133,9 @@ type InsightsChartWidgetProps = {
     /** Shows the violation stage control in the header of a chart that offers one */
     onViolationStageChange?: (stage: InsightsViolationStage) => void;
 
+    /** Stage a Handled by chart counts, left out by other charts */
+    handledByStage?: InsightsHandledByStage;
+
     /** Last day GetInsights counted expenses through, as a yyyy-MM-dd string, which the chart and its Details panel treat as today so they stop where the data stops */
     asOfDate?: string;
 
@@ -171,6 +176,7 @@ function InsightsChartWidget({
     onGroupByChange,
     violationStage,
     onViolationStageChange,
+    handledByStage,
     asOfDate,
     isWorkspaceControlShown,
     children,
@@ -181,6 +187,7 @@ function InsightsChartWidget({
     const {cardPaddingHorizontal, cardPaddingBottom} = useLayoutSpacing();
     const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Table', 'EyeDisabled']);
     const {getCurrencyDecimals} = useCurrencyListActions();
+    const {setupRows: handledBySetupRows} = useHandledBySetupRows(filters.policyIDs, handledByStage);
     const controls: React.ReactNode[] = [];
     const notes: React.ReactNode[] = [];
     for (const child of React.Children.toArray(children)) {
@@ -316,6 +323,9 @@ function InsightsChartWidget({
     }
 
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
+    // An empty stage still lists its setup rows, which are what a workspace without automation needs
+    const shouldShowHandledByTable =
+        !!handledByStage && (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY || (state === INSIGHTS_CHART_STATE.EMPTY && handledBySetupRows.length > 0));
     const shownMenuActions = canUseMenuActions ? [...menuActions] : [];
     // Exclude stays reachable while the chart has exclusions, even when they leave nothing to show, so they can be removed
     if (rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)) {
@@ -401,7 +411,7 @@ function InsightsChartWidget({
                         onEditExclusions={openExcludePanel}
                     />
                 )}
-                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && (
+                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && !shouldShowHandledByTable && (
                     <ChartEmptyState
                         testID={`insightsChartEmptyState-${chart.graphKey}`}
                         title={translate(chart.emptyTitleKey)}
@@ -420,7 +430,19 @@ function InsightsChartWidget({
                         shouldShowChange={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && !!comparison}
                     />
                 )}
-                {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
+                {shouldShowHandledByTable && (
+                    <InsightsHandledByTable
+                        title={translate(chart.titleKey)}
+                        data={data}
+                        comparison={comparison}
+                        isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                        stage={handledByStage}
+                        policyIDs={filters.policyIDs}
+                        isLoading={isLoading}
+                    />
+                )}
+                {!handledByStage &&
+                    (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
                     (view === CONST.SEARCH.VIEW.TABLE ? (
                         <InsightsRankingTable
                             title={translate(chart.titleKey)}
