@@ -3,16 +3,16 @@
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
 import CONST from '@src/CONST';
-import type {Policy, TravelSettings} from '@src/types/onyx';
+import type {Policy, PolicyEmployee, TravelSettings} from '@src/types/onyx';
 import type {WorkspaceTravelSettings} from '@src/types/onyx/TravelSettings';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {getAdminsPrivateEmailDomains} from './domains';
-import {canMemberWrite} from './permissions';
+import {getPolicyRole, isPolicyAdmin} from './permissions';
 import {getActivePolicies} from './policy';
-import {isPaidGroupPolicy} from './policyType';
+import {isControlPolicy, isPaidGroupPolicy} from './policyType';
 
 type TravelStep = ValueOf<typeof CONST.TRAVEL.STEPS>;
 
@@ -45,25 +45,26 @@ function canMemberUseTravel(policy: OnyxEntry<Policy>, login: string | undefined
 }
 
 /**
- * Whether a member can change another member's travel access. Workspace admins and travel admins can, but only full workspace
- * admins can change it for the workspace owner and other workspace admins, matching Auth. A member still being added has an
- * optimistic accountID the server doesn't know yet.
+ * Whether the current user can change a member's travel access. Workspace admins can change anyone's, and travel admins
+ * can change everyone's except the workspace owner's and workspace admins', matching Auth. A member still being added has
+ * an optimistic accountID the server doesn't know yet.
  */
-function canChangeMemberTravelAccess(policy: OnyxEntry<Policy>, login: string, targetLogin: string, isTravelMemberAccessBetaEnabled: boolean): boolean {
-    const targetEmployee = policy?.employeeList?.[targetLogin];
-    if (
-        !isTravelMemberAccessBetaEnabled ||
-        !isWorkspaceProvisionedForTravel(policy?.travelSettings) ||
-        !targetEmployee ||
-        targetEmployee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD ||
-        !canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.TRAVEL)
-    ) {
+function canChangeMemberTravelAccess(policy: OnyxEntry<Policy>, employee: PolicyEmployee | undefined, isTravelMemberAccessBetaEnabled: boolean): boolean {
+    if (!isTravelMemberAccessBetaEnabled || !isWorkspaceProvisionedForTravel(policy?.travelSettings) || !employee || employee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
         return false;
     }
-    if (canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.ASSIGN_ELEVATED_ROLES)) {
+    if (isPolicyAdmin(policy)) {
         return true;
     }
-    return policy?.owner !== targetLogin && targetEmployee.role !== CONST.POLICY.ROLE.ADMIN;
+
+    // The owner is recognized by the entry's email, since callers pass the employee rather than their login
+    return (
+        getPolicyRole(policy) === CONST.POLICY.ROLE.TRAVEL_ADMIN &&
+        isControlPolicy(policy) &&
+        !!employee.email &&
+        employee.email !== policy?.owner &&
+        employee.role !== CONST.POLICY.ROLE.ADMIN
+    );
 }
 
 function isNonUSDPolicy(policy: OnyxEntry<Policy>): boolean {

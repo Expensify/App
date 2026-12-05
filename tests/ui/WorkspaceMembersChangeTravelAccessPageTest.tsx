@@ -3,6 +3,7 @@ import {act, render} from '@testing-library/react-native';
 import SelectionList from '@components/SelectionList';
 
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 
 import {clearWorkspaceMembersSelectedForBulkEdit} from '@libs/actions/Policy/Member';
 import {setPolicyTravelMemberAccess} from '@libs/actions/Policy/Travel';
@@ -32,6 +33,7 @@ jest.mock('@components/SelectionList/ListItem/SingleSelectListItem', () => jest.
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({login: 'admin@example.com'})));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useOnyx', () => jest.fn());
+jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetailsByIDs: jest.fn()}));
 jest.mock('@hooks/usePermissions', () => jest.fn(() => ({isBetaEnabled: () => true})));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => new Proxy({}, {get: () => ({})})));
 jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn(), isNavigationReady: jest.fn(() => Promise.resolve())}));
@@ -47,7 +49,6 @@ jest.mock('@pages/workspace/withPolicyAndFullscreenLoading', () => (Component: R
 
 type WorkspaceMembersChangeTravelAccessPageTestProps = React.ComponentProps<typeof WorkspaceMembersChangeTravelAccessPage> & {
     policy: Policy;
-    personalDetails: PersonalDetailsList;
 };
 
 describe('WorkspaceMembersChangeTravelAccessPage', () => {
@@ -71,6 +72,7 @@ describe('WorkspaceMembersChangeTravelAccessPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.mocked(canChangeMemberTravelAccess).mockReturnValue(true);
+        jest.mocked(usePersonalDetailsByIDs).mockReturnValue([createMock<PersonalDetailsList>(personalDetails), {status: 'loaded'}]);
         jest.mocked(useOnyx).mockReturnValue([{policyID, accountIDs: [memberAccountID, adminAccountID]}, {status: 'loaded'}]);
     });
 
@@ -84,7 +86,6 @@ describe('WorkspaceMembersChangeTravelAccessPage', () => {
         };
         const props = createMock<WorkspaceMembersChangeTravelAccessPageTestProps>({
             policy: createMock<Policy>(policy),
-            personalDetails,
             route: {params: {policyID}},
         });
         // The HOC mock exposes the wrapped screen directly, which accepts the policy prop that the production HOC normally injects.
@@ -118,7 +119,7 @@ describe('WorkspaceMembersChangeTravelAccessPage', () => {
 
     it('leaves out members whose travel access the current member cannot change', () => {
         // Given a travel admin, who can't change a workspace admin's travel access
-        jest.mocked(canChangeMemberTravelAccess).mockImplementation((_policy, _login, targetLogin) => targetLogin !== adminLogin);
+        jest.mocked(canChangeMemberTravelAccess).mockImplementation((_policy, employee) => employee?.email !== adminLogin);
         const policy = renderPage();
 
         // When travel is turned off for the selection

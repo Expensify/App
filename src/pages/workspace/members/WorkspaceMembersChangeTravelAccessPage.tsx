@@ -11,6 +11,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useRedirectToWorkspaceMembersWithoutSelection from '@hooks/useRedirectToWorkspaceMembersWithoutSelection';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -21,7 +22,6 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {canChangeMemberTravelAccess, canMemberWrite, isWorkspaceProvisionedForTravel} from '@libs/PolicyUtils';
-import {getMemberLoginByAccountID} from '@libs/WorkArrangementUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -31,9 +31,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {PersonalDetailsList} from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -46,11 +43,9 @@ type TravelBulkActionOption = ListItem & {
 };
 
 type WorkspaceMembersChangeTravelAccessPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> &
-    PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBERS_CHANGE_TRAVEL_ACCESS> & {
-        personalDetails: OnyxEntry<PersonalDetailsList>;
-    };
+    PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBERS_CHANGE_TRAVEL_ACCESS>;
 
-function WorkspaceMembersChangeTravelAccessPage({policy, personalDetails, route}: WorkspaceMembersChangeTravelAccessPageProps) {
+function WorkspaceMembersChangeTravelAccessPage({policy, route}: WorkspaceMembersChangeTravelAccessPageProps) {
     const policyID = route.params.policyID;
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -61,6 +56,7 @@ function WorkspaceMembersChangeTravelAccessPage({policy, personalDetails, route}
 
     // Members picked on another workspace's member list are left out, even when they also belong to this one
     const selectedAccountIDs = selection?.policyID === policyID ? selection.accountIDs : undefined;
+    const [personalDetails] = usePersonalDetailsByIDs(selectedAccountIDs);
 
     useRedirectToWorkspaceMembersWithoutSelection({
         policyID,
@@ -73,8 +69,8 @@ function WorkspaceMembersChangeTravelAccessPage({policy, personalDetails, route}
     // Anyone whose travel access this member can't change is left out, including members still being added, whose optimistic
     // accountID the server doesn't know yet. Members without a loaded accountID never reach the selection.
     const selectedMembers: TravelMemberAccessTarget[] = (selectedAccountIDs ?? []).flatMap((accountID) => {
-        const email = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
-        if (!email || !canChangeMemberTravelAccess(policy, currentUserLogin, email, isTravelMemberAccessBetaEnabled)) {
+        const email = personalDetails?.[accountID]?.login;
+        if (!email || !canChangeMemberTravelAccess(policy, policy?.employeeList?.[email], isTravelMemberAccessBetaEnabled)) {
             return [];
         }
         return [{email, accountID}];
@@ -89,7 +85,7 @@ function WorkspaceMembersChangeTravelAccessPage({policy, personalDetails, route}
             return;
         }
 
-        // Every selected member can drop out of the list, for example by becoming an admin while this page is open
+        // All selected members can drop out of the list, for example by becoming an admin while this page is open
         if (selectedMembers.length === 0) {
             navigateBackToMembers();
             return;

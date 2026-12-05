@@ -1,6 +1,5 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import HttpsError from '@libs/Errors/HttpsError';
 import fileURIToPath from '@libs/fileURIToPath';
 
 import CONST from '@src/CONST';
@@ -12,7 +11,7 @@ import RNFS from 'react-native-fs';
 
 import type {FileDownload} from './types';
 
-import {appendTimeToFileName, getFileName, isErrorResponseForFileDownload, rejectWithFileDownloadError, showGeneralErrorAlert, showPermissionErrorAlert, showSuccessAlert} from './FileUtils';
+import {appendTimeToFileName, getFileName, isErrorResponseForFileDownload, readBlobAsBase64, showGeneralErrorAlert, showPermissionErrorAlert, showSuccessAlert} from './FileUtils';
 import hasGalleryWritePermission from './hasGalleryWritePermission';
 import saveLocalFileToGallery from './saveLocalFileToGallery';
 
@@ -40,10 +39,12 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
             fetchedAttachment = RNFetchBlob.config({
                 fileCache: true,
                 path: `${path}/${attachmentName}`,
-                addAndroidDownloads: {
-                    useDownloadManager: true,
-                    notification: false,
-                    path: `${path}/Expensify/${attachmentName}`,
+                android: {
+                    downloadManager: {
+                        useDownloadManager: true,
+                        notification: false,
+                        path: `${path}/Expensify/${attachmentName}`,
+                    },
                 },
             }).fetch('GET', url);
         }
@@ -56,7 +57,7 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
                 }
 
                 if (!isLocalFile) {
-                    attachmentPath = (attachment as FetchBlobResponse).path();
+                    attachmentPath = (attachment as FetchBlobResponse).path() ?? undefined;
                 }
 
                 return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName);
@@ -74,14 +75,7 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
     });
 }
 
-const postDownloadFile = (
-    translate: LocalizedTranslate,
-    url: string,
-    fileName?: string,
-    formData?: FormData,
-    onDownloadFailed?: (error?: HttpsError) => void,
-    appendTimestamp = true,
-): Promise<void> => {
+const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true): Promise<void> => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
@@ -94,26 +88,26 @@ const postDownloadFile = (
             }
             const contentType = response.headers.get('content-type');
             if (isErrorResponseForFileDownload(contentType, fileName)) {
-                return rejectWithFileDownloadError(response);
+                throw new Error();
             }
-            return response.text();
+            return response.blob().then(readBlobAsBase64);
         })
         .then((fileData) => {
             const resolvedFileName = fileName ?? 'Expensify';
             const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
             const downloadPath = `${RNFS.DownloadDirectoryPath}/${finalFileName}`;
-            return RNFS.writeFile(downloadPath, fileData, 'utf8').then(() => downloadPath);
+            return RNFS.writeFile(downloadPath, fileData, 'base64').then(() => downloadPath);
         })
         .then((downloadPath) => saveLocalFileToGallery(downloadPath, getFileName(downloadPath)).then(() => downloadPath))
         .then((downloadPath) => {
             RNFetchBlob.fs.unlink(downloadPath);
             showSuccessAlert(translate);
         })
-        .catch((error: unknown) => {
+        .catch(() => {
             if (!onDownloadFailed) {
                 showGeneralErrorAlert(translate);
             }
-            onDownloadFailed?.(error instanceof HttpsError ? error : undefined);
+            onDownloadFailed?.();
         });
 };
 
