@@ -45,6 +45,7 @@ import {
     buildOptimisticClosedReportAction,
     buildOptimisticCreatedReportAction,
     buildOptimisticCreatedReportForUnapprovedAction,
+    buildOptimisticDismissedViolationReportAction,
     buildOptimisticEmptyReport,
     buildOptimisticExpenseReport,
     buildOptimisticGroupChatReport,
@@ -161,6 +162,7 @@ import {
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
     getReportActionWithSmartscanError,
+    getReportDescription,
     getReportFieldMaps,
     getReportFieldOptionExternalID,
     getReportFieldsByPolicyID,
@@ -33850,6 +33852,44 @@ describe('ReportUtils', () => {
                 // Then it is rejected, because admin-only merges must not be granted on the basis of absent data
                 expect(result).toBe(false);
             });
+        });
+    });
+
+    describe('getDefaultGroupAvatar', () => {
+        it.each(['notANumber', '-1', '1.5'])('uses the avatar of a missing reportID when the reportID %s has no avatar bucket', (reportID) => {
+            // Given a reportID that does not map to one of the numbered group avatars
+            // When the default group avatar is read for it
+            const avatar = getDefaultGroupAvatar(reportID);
+
+            // Then the chat still gets an avatar, the same one a chat without a reportID gets
+            expect(avatar).toBe(getDefaultGroupAvatar(undefined));
+        });
+    });
+
+    describe('buildOptimisticDismissedViolationReportAction', () => {
+        it.each([
+            ['an unknown violation', {violationName: 'unknownViolation', reason: 'manual'}],
+            ['an unknown reason', {violationName: CONST.VIOLATIONS.RTER, reason: 'unknownReason'}],
+        ])('builds the action with empty text for %s', (_, originalMessage) => {
+            // Given a dismissed violation that has no dismissal text
+            // When the optimistic action is built
+            const action = buildOptimisticDismissedViolationReportAction(originalMessage);
+
+            // Then it is built instead of throwing, so the dismissal can still be saved, and its text is empty rather than undefined
+            expect(action.message).toEqual([expect.objectContaining({text: ''})]);
+        });
+    });
+
+    describe('getReportDescription', () => {
+        it('returns the stored description when its JSON html is not a string', () => {
+            // Given a report whose description is JSON with an html value that is not text
+            const report: Report = {reportID: '1', description: '{"html":7}'};
+
+            // When the description is read
+            const description = getReportDescription(report);
+
+            // Then the stored description is shown, because a number is not a description
+            expect(description).toBe('{"html":7}');
         });
     });
 });
