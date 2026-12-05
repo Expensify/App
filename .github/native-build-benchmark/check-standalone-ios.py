@@ -25,7 +25,7 @@ with Path(tasksPath).open(newline='') as taskFile:
 
 if variant == 'candidate':
     # Read only the dependency lines immediately following a target's graph entry.
-    targetLine = r"^ {4}Target '{}' in project '{}'"
+    targetLine = r"^    Target '{}' in project '{}'"
     dependencyLines = r'(?: {8}[^\n]*\n)*'
     log = Path(logPath).read_text(errors='replace')
     stage = re.search(targetLine.format(BUNDLE_TARGET, PROJECT) + r' \(no dependencies\)$', log, re.MULTILINE)
