@@ -72,7 +72,7 @@ done
 if [[ "${EARLY_BUNDLE:-false}" == true ]]; then
     python3 "$NATIVE_BENCH_TRACE/check-bundle.py" \
         "$RUNNER_TEMP/benchmark-bundle/payload" \
-        "$RUNNER_TEMP/BenchmarkDerivedData/Build/Products/AdHoc-iphoneos/Expensify.app" \
+        "$RUNNER_TEMP/BenchmarkDerivedData/Build/Products/AdHoc-iphoneos" \
         "$PWD/main.jsbundle" "$PWD/../main.jsbundle.map" \
         > "$NATIVE_BENCH_TRACE/bundle-verification.txt"
 fi

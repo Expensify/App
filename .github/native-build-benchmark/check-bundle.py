@@ -6,7 +6,11 @@ import re
 import sys
 from pathlib import Path
 
-staged, app, javascript, map_file = (Path(value) for value in sys.argv[1:])
+staged, products, javascript, map_file = (Path(value) for value in sys.argv[1:])
+apps = list(products.glob("*.app"))
+if len(apps) != 1:
+    raise SystemExit(f"Expected one packaged app in {products}, found {len(apps)}")
+app = apps[0]
 files = [path for path in staged.rglob("*") if path.is_file()]
 if not files or staged / "main.jsbundle" not in files:
     raise SystemExit("The staged Hermes bundle is missing")
