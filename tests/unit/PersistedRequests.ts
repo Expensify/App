@@ -3,6 +3,7 @@ import {init as initActiveClientManager} from '@libs/ActiveClientManager';
 import type {OnyxInput, OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+import OnyxCache from 'react-native-onyx/dist/OnyxCache';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
 import type Request from '../../src/types/onyx/Request';
@@ -139,6 +140,7 @@ describe('PersistedRequests', () => {
             };
 
             PersistedRequests.updateOngoingRequest(newRequest);
+            expect(PersistedRequests.getOngoingRequest()).toEqual(newRequest);
             await waitForBatchedUpdates();
 
             expect(PersistedRequests.getOngoingRequest()).toEqual(newRequest);
@@ -256,6 +258,112 @@ describe('PersistedRequests persistence guarantees', () => {
             expect(PersistedRequests.getOngoingRequest()).toEqual(requestWithFile);
             expect((await OnyxUtils.get(ONYXKEYS.PERSISTED_ONGOING_REQUESTS)) == null).toBe(true);
         } finally {
+            global.File = originalFile;
+        }
+    });
+
+    it('processNextRequest should not leave ongoingRequest null synchronously when clearing a previously indexed ongoing key', async () => {
+        // Given a clean queue and an indexed PERSISTED_ONGOING_REQUESTS key (e.g. from storage hydration)
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+        OnyxCache.addKey(ONYXKEYS.PERSISTED_ONGOING_REQUESTS);
+
+        const originalFile = global.File;
+        global.File = MockFile;
+
+        try {
+            const mockFile = new MockFile();
+            const requestWithFile: Request<'reportMetadata_1' | 'reportMetadata_2'> = {
+                command: 'OpenReport',
+                successData: [{key: 'reportMetadata_1', onyxMethod: 'merge', value: {}}],
+                failureData: [{key: 'reportMetadata_2', onyxMethod: 'merge', value: {}}],
+                requestIndex: 31,
+                data: {file: mockFile},
+            };
+
+            PersistedRequests.save(requestWithFile);
+            await waitForBatchedUpdates();
+
+            // When processNextRequest promotes the File request and clears the persisted ongoing key
+            const nextRequest = PersistedRequests.processNextRequest();
+
+            // Then ongoingRequest must stay populated synchronously so callers never observe a null window
+            expect(nextRequest).toEqual(requestWithFile);
+            expect(PersistedRequests.getOngoingRequest()).toEqual(requestWithFile);
+
+            await waitForBatchedUpdates();
+            expect(PersistedRequests.getOngoingRequest()).toEqual(requestWithFile);
+        } finally {
+            global.File = originalFile;
+        }
+    });
+
+    it('processNextRequest should not resurrect ongoingRequest if it completes, rolls back, or clears before Onyx.multiSet settles', async () => {
+        // Given a queued File request and a controlled Onyx.multiSet promise simulating slow IndexedDB writes
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+
+        const originalFile = global.File;
+        global.File = MockFile;
+
+        const originalMultiSet = Onyx.multiSet.bind(Onyx);
+        const pendingMultiSets: Array<() => Promise<void>> = [];
+        const multiSetMock = jest.spyOn(Onyx, 'multiSet').mockImplementation((data) => {
+            if (ONYXKEYS.PERSISTED_ONGOING_REQUESTS in data && data[ONYXKEYS.PERSISTED_ONGOING_REQUESTS] === null) {
+                return new Promise<void>((resolve) => {
+                    pendingMultiSets.push(() => originalMultiSet(data).then(resolve));
+                });
+            }
+            return originalMultiSet(data);
+        });
+
+        try {
+            const makeFileRequest = (requestIndex: number): Request<'reportMetadata_1' | 'reportMetadata_2'> => ({
+                command: 'OpenReport',
+                successData: [{key: 'reportMetadata_1', onyxMethod: 'merge', value: {}}],
+                failureData: [{key: 'reportMetadata_2', onyxMethod: 'merge', value: {}}],
+                requestIndex,
+                data: {file: new MockFile()},
+            });
+
+            // When the request finishes before the processNextRequest multiSet resolves
+            const completedRequest = makeFileRequest(32);
+            PersistedRequests.save(completedRequest);
+            await waitForBatchedUpdates();
+            PersistedRequests.processNextRequest();
+            PersistedRequests.endRequestAndRemoveFromQueue(completedRequest);
+            await pendingMultiSets.shift()?.();
+            await pendingMultiSets.shift()?.();
+            await waitForBatchedUpdates();
+
+            // Then ongoingRequest stays null instead of being resurrected to cause a duplicate upload
+            expect(PersistedRequests.getOngoingRequest()).toBeNull();
+
+            // When the request rolls back before the processNextRequest multiSet resolves
+            const rolledBackRequest = makeFileRequest(33);
+            PersistedRequests.save(rolledBackRequest);
+            await waitForBatchedUpdates();
+            PersistedRequests.processNextRequest();
+            PersistedRequests.rollbackOngoingRequest();
+            await pendingMultiSets.shift()?.();
+            await pendingMultiSets.shift()?.();
+            await waitForBatchedUpdates();
+
+            // Then ongoingRequest stays null and only the rolled-back copy remains queued
+            expect(PersistedRequests.getOngoingRequest()).toBeNull();
+            expect(PersistedRequests.getAll()).toEqual([{...rolledBackRequest, isRollback: true}]);
+
+            // When the queue is cleared (e.g. on sign-out) before the processNextRequest multiSet resolves
+            PersistedRequests.processNextRequest();
+            PersistedRequests.clear();
+            await pendingMultiSets.shift()?.();
+            await waitForBatchedUpdates();
+
+            // Then ongoingRequest stays null instead of leaking the cleared request
+            expect(PersistedRequests.getOngoingRequest()).toBeNull();
+            expect(PersistedRequests.getAll()).toHaveLength(0);
+        } finally {
+            multiSetMock.mockRestore();
             global.File = originalFile;
         }
     });
