@@ -18,6 +18,7 @@ import type {
     CompanyCardFeed,
     CurrencyList,
     Domain,
+    ExpensifyCardManualBilling,
     ExpensifyCardSettings,
     ExpensifyCardSettingsBase,
     NestedExpensifyCardSettings,
@@ -2002,6 +2003,25 @@ function getCardProgramKey(cardSettings: OnyxEntry<ExpensifyCardSettings>): Card
     });
 }
 
+type QueuedExpensifyCardSettlement = {
+    /** Whether anything is queued */
+    isQueued: boolean;
+
+    /** Whether the queued settlement is partial */
+    isPartial: boolean;
+
+    /** The partial amount, in cents */
+    amount?: number;
+};
+
+/** Reads what is queued for the next billing run: "true" for a full settlement or a partial settlement object. */
+function getQueuedExpensifyCardSettlement(manualBilling: OnyxEntry<ExpensifyCardManualBilling>): QueuedExpensifyCardSettlement {
+    if (manualBilling && typeof manualBilling === 'object') {
+        return {isQueued: true, isPartial: manualBilling.type === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: manualBilling.amount};
+    }
+    return {isQueued: manualBilling === 'true', isPartial: false};
+}
+
 function getCardSettings(cardSettings: OnyxEntry<ExpensifyCardSettings>, programKey?: CardProgramKey): NestedExpensifyCardSettings | undefined {
     if (!cardSettings) {
         return undefined;
@@ -2806,6 +2826,7 @@ export {
     getCardSettings,
     getSettlementAccountErrors,
     getCardProgramKey,
+    getQueuedExpensifyCardSettlement,
     getExpensifyCardFeedIDs,
     getLinkedPolicyIDsFromExpensifyCardSettings,
     getPolicyLinkedExpensifyCardFeedIDs,

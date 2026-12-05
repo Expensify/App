@@ -7350,11 +7350,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             limit: 'Limite',
             currentBalance: 'Saldo attuale',
             currentBalanceDescription: 'Il saldo attuale è la somma di tutte le transazioni contabilizzate della Carta Expensify che si sono verificate dalla data dell’ultima liquidazione.',
-            balanceWillBeSettledOn: (settlementDate: string) => `Il saldo sarà regolato il ${settlementDate}`,
             settleBalance: 'Saldo da saldare',
-            settleBalanceConfirmationTitle: 'Saldare il saldo?',
-            settleBalanceConfirmationPrompt:
-                'Questa operazione salderà il tuo saldo attuale il giorno lavorativo successivo. Una volta completata, l’importo verrà aggiunto nuovamente al tuo limite rimanente.',
             cardLimit: 'Limite carta',
             remaining: 'Rimanente',
             remainingLimit: 'Limite rimanente',
@@ -7428,6 +7424,32 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Nessun feed carta disponibile',
             noCardFeedsAvailableDescription: 'Non sono disponibili flussi di carte per questo spazio di lavoro.',
+            fullBalanceWillBeSettledOn: (settlementDate: string) => `L’intero saldo sarà saldato il ${settlementDate}`,
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} verrà saldato il ${settlementDate}`,
+            settleBalanceDescription: 'Scegli come vuoi saldare il saldo della tua Carta Expensify.',
+            settleCurrentBalance: 'Saldo attuale da regolare',
+            settlePartialBalance: 'Regola saldo parziale',
+            settlePartialBalanceAmount: 'Importo',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Inserisci un importo fino a ${maximum}`,
+            settlePartialBalanceConfirmation: (amount: string) =>
+                `Questo salderà ${amount} il prossimo giorno lavorativo. Una volta completata l’operazione, l’importo verrà aggiunto nuovamente al tuo limite disponibile.`,
+            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
+                `Abbiamo arrotondato ${requestedAmount} a ${roundedAmount} così che il saldo corrisponda a transazioni intere.`,
+            settlePartialBalanceExact: 'Non è stato necessario alcun arrotondamento. Questo importo corrisponde a transazioni intere.',
+            settlePartialBalanceEverything: 'Questo copre tutto ciò che può essere saldato in questo momento.',
+            settleBalanceError: 'Non siamo riusciti a mettere in coda il regolamento. Riprova.',
+            settleBalanceFailedSettlementError: 'Non puoi saldare un saldo parziale mentre una precedente chiusura è non riuscita.',
+            settleBalanceAlreadyQueuedError: 'Una liquidazione è già in coda per questo spazio di lavoro.',
+            settlementFrequencyPartialWarningTitle: 'Salvare il saldo attuale?',
+            settlementFrequencyPartialWarningPrompt:
+                'Cambiare la frequenza di regolamento salderà per intero il saldo attuale nel giorno lavorativo. Tutti i regolamenti parziali in coda verranno ignorati.',
+            settlePartialBalanceAmountHint: 'L’importo parziale verrà arrotondato per eccesso all’importo più vicino che corrisponde a un numero intero di transazioni contabilizzate.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `L'importo parziale deve essere maggiore di ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: "L'importo parziale non può superare il saldo attuale",
+            settleCurrentBalanceExplanation:
+                'Questo salderà il tuo saldo attuale nel giorno lavorativo successivo. Una volta completata l’operazione, l’importo verrà riaggiunto al tuo limite residuo.',
+            settlePartialBalanceExplanation:
+                'Questo salderà una parte del tuo saldo attuale nel giorno lavorativo successivo. Una volta completata l’operazione, l’importo verrà aggiunto di nuovo al tuo limite residuo.',
         },
         categories: {
             deleteCategories: 'Elimina categorie',

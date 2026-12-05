@@ -7350,11 +7350,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             limit: 'Limiet',
             currentBalance: 'Huidige saldo',
             currentBalanceDescription: 'Het huidige saldo is de som van alle geboekte Expensify Kaart-transacties die hebben plaatsgevonden sinds de laatste afwikkelingsdatum.',
-            balanceWillBeSettledOn: (settlementDate: string) => `Saldo wordt vereffend op ${settlementDate}`,
             settleBalance: 'Saldo vereffenen',
-            settleBalanceConfirmationTitle: 'Saldo vereffenen?',
-            settleBalanceConfirmationPrompt:
-                'Hiermee wordt je huidige saldo op de volgende werkdag vereffend. Zodra dit is gelukt, wordt het bedrag weer aan je resterende limiet toegevoegd.',
             cardLimit: 'Kaartlimiet',
             remaining: 'Resterend',
             remainingLimit: 'Resterende limiet',
@@ -7426,6 +7422,32 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             csvColumnLimit: 'Limiet',
             noCardFeedsAvailable: 'Geen kaartfeeds beschikbaar',
             noCardFeedsAvailableDescription: 'Er zijn geen kaartfeeds beschikbaar voor deze workspace.',
+            fullBalanceWillBeSettledOn: (settlementDate: string) => `Volledig saldo wordt verrekend op ${settlementDate}`,
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} wordt verrekend op ${settlementDate}`,
+            settleBalanceDescription: 'Kies hoe je het saldo van je Expensify Kaart wilt vereffenen.',
+            settleCurrentBalance: 'Huidig saldo vereffenen',
+            settlePartialBalance: 'Deel van saldo vereffenen',
+            settlePartialBalanceAmount: 'Bedrag',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Voer een bedrag in tot maximaal ${maximum}`,
+            settlePartialBalanceConfirmation: (amount: string) =>
+                `Dit zal ${amount} binnen de volgende werkdag vereffenen. Zodra dit is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.`,
+            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
+                `We hebben ${requestedAmount} naar boven afgerond op ${roundedAmount}, zodat de afrekening overeenkomt met hele transacties.`,
+            settlePartialBalanceExact: 'Afronding was niet nodig. Dit bedrag komt overeen met volledige transacties.',
+            settlePartialBalanceEverything: 'Dit dekt alles wat nu kan worden vereffend.',
+            settleBalanceError: 'We konden de afwikkeling niet in de wachtrij zetten. Probeer het opnieuw.',
+            settleBalanceFailedSettlementError: 'Je kunt geen gedeeltelijk saldo afrekenen zolang een eerdere afrekening is mislukt.',
+            settleBalanceAlreadyQueuedError: 'Er staat al een vereffening in de wachtrij voor deze werkruimte.',
+            settlementFrequencyPartialWarningTitle: 'Huidig saldo vereffenen?',
+            settlementFrequencyPartialWarningPrompt:
+                'Als je je aflossingsfrequentie wijzigt, wordt je huidige saldo volledig vereffend op de eerstvolgende werkdag. Eventuele geplande gedeeltelijke aflossingen worden genegeerd.',
+            settlePartialBalanceAmountHint: 'Een gedeeltelijk bedrag wordt naar boven afgerond op het dichtstbijzijnde bedrag dat overeenkomt met een geheel aantal vereffende transacties.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Gedeeltelijk bedrag moet groter zijn dan ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Gedeeltelijk bedrag mag het huidige saldo niet overschrijden',
+            settleCurrentBalanceExplanation:
+                'Dit zorgt ervoor dat je huidige saldo op de volgende werkdag wordt vereffend. Zodra dit is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.',
+            settlePartialBalanceExplanation:
+                'Dit zal een deel van je huidige saldo op de volgende werkdag aflossen. Zodra dat is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.',
         },
         categories: {
             deleteCategories: 'Categorieën verwijderen',
