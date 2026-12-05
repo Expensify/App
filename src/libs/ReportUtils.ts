@@ -14230,8 +14230,9 @@ function isReportOutstanding(
         return false;
     }
 
-    const currentRoute = navigationRef.getCurrentRoute();
-    const activeReportID = currentRoute?.params && 'reportID' in currentRoute.params && typeof currentRoute.params.reportID === 'string' ? currentRoute.params.reportID : undefined;
+    // The current route can be any screen, so its params are checked before reportID is read
+    const currentRouteParams: unknown = navigationRef.getCurrentRoute()?.params;
+    const activeReportID = isRecord(currentRouteParams) && typeof currentRouteParams.reportID === 'string' ? currentRouteParams.reportID : undefined;
     const activeReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${activeReportID}`];
     if (allowSubmitted || isProcessingReport(activeReport) || canAddTransaction(iouReport, rules, false, false)) {
         return iouReport.stateNum <= CONST.REPORT.STATE_NUM.SUBMITTED && iouReport.statusNum <= CONST.REPORT.STATE_NUM.SUBMITTED;
