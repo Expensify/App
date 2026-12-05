@@ -25,7 +25,7 @@ Once your card arrives, you can manage your PIN — including revealing, changin
 1. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
 2. Select **Wallet > Expensify Card**.
 3. Complete the task labeled **Activate your Expensify Card**.
-4. Enter the last 4 digits of your physical card to activate it.
+4. Enter the last 4 digits of your physical card. If your admin provided the shipping address, complete your missing personal details and select **Activate physical card** if prompted. If you enter a new phone number, confirm the request using the security code sent to your primary contact method.
 
 Until you activate your physical card, it shows a **Pending** status under **Cards** in **Wallet**. Once activated, the status changes to **Active** and your card is ready to use!
 
