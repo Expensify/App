@@ -10812,11 +10812,12 @@ function buildOptimisticDismissedViolationReportAction(
     originalMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION>['originalMessage'],
 ): OptimisticDismissedViolationReportAction {
     let text = '';
-    if (originalMessage) {
-        // An unknown violation or reason gets empty text instead of throwing; Object.entries reads only the constant's own keys
-        const reasonTexts = Object.entries(CONST.VIOLATION_DISMISSAL).find(([violationName]) => violationName === originalMessage.violationName)?.[1];
-        const reasonText = reasonTexts ? Object.entries(reasonTexts).find(([reason]) => reason === originalMessage.reason)?.[1] : undefined;
-        text = reasonText ?? '';
+    // An unknown violation or reason gets empty text instead of throwing; Object.hasOwn keeps inherited names like toString out
+    if (originalMessage && Object.hasOwn(CONST.VIOLATION_DISMISSAL, originalMessage.violationName) && hasKey(CONST.VIOLATION_DISMISSAL, originalMessage.violationName)) {
+        const reasonTexts = CONST.VIOLATION_DISMISSAL[originalMessage.violationName];
+        if (Object.hasOwn(reasonTexts, originalMessage.reason) && hasKey(reasonTexts, originalMessage.reason)) {
+            text = reasonTexts[originalMessage.reason];
+        }
     }
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION,
@@ -14530,7 +14531,9 @@ function prepareOnboardingOnyxData({
     }
 
     const mappedIntegrationName =
-        userReportedIntegration && hasKey(CONST.ONBOARDING_ACCOUNTING_MAPPING, userReportedIntegration) ? CONST.ONBOARDING_ACCOUNTING_MAPPING[userReportedIntegration] : undefined;
+        userReportedIntegration && Object.hasOwn(CONST.ONBOARDING_ACCOUNTING_MAPPING, userReportedIntegration) && hasKey(CONST.ONBOARDING_ACCOUNTING_MAPPING, userReportedIntegration)
+            ? CONST.ONBOARDING_ACCOUNTING_MAPPING[userReportedIntegration]
+            : undefined;
     const integrationName = mappedIntegrationName ?? userReportedIntegration ?? '';
     const assignedGuideEmail = getPolicy(targetChatPolicyID)?.assignedGuide?.email ?? CONST.EMAIL.QA_GUIDE;
     const assignedGuidePersonalDetail = getPersonalDetailByEmail(assignedGuideEmail);
