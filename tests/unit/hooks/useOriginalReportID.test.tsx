@@ -198,7 +198,6 @@ describe('useOriginalReportID', () => {
         expect(result.current.threadReportID).toBeUndefined();
     });
 
-
     it('should return the parentReportID for the parent action of a thread report', async () => {
         // Given a thread report whose parent action lives in its parent report
         const reportID = '1';
