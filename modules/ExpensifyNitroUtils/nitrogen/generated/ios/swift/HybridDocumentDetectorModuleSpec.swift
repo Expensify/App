@@ -20,6 +20,8 @@ public protocol HybridDocumentDetectorModuleSpec_protocol: HybridObject {
   func release(owner: Double) throws -> Void
   func detectInImage(image: (any HybridImageSpec)) throws -> Promise<DetectedDocument?>
   func warpImage(image: (any HybridImageSpec), quad: [DocumentCorner], maxLongSide: Double) throws -> Promise<(any HybridImageSpec)>
+  func evenLighting(image: (any HybridImageSpec)) throws -> Promise<(any HybridImageSpec)>
+  func enhanceTones(image: (any HybridImageSpec)) throws -> Promise<(any HybridImageSpec)>
 }
 
 public extension HybridDocumentDetectorModuleSpec_protocol {

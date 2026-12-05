@@ -1,0 +1,373 @@
+package com.margelo.nitro.utils
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.util.Log
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+object ReceiptLighting {
+    private const val TAG = "ReceiptLighting"
+
+    private const val CELL_SHARE = 1.0 / 40
+    private const val MIN_CELL_SIZE = 12
+
+    private const val BLOCKS_PER_CELL_SIDE = 3
+
+    private const val SMOOTHING_PASSES = 1
+
+    const val LIT_PAPER_PERCENTILE = 0.9
+
+    const val CLIPPED_LEVEL = 250f
+
+    const val MIN_LIT_PAPER = 1f
+
+    private const val MAX_GAIN = 2.5f
+
+    private const val UNCHANGED_SHARE = 0.04f
+
+    private const val PAPER_CHROMA = 40
+    private const val TABLE_CHROMA = 70
+
+    private const val BLOWN_OUT_LEVEL = 250
+    private const val BLOWN_OUT_FADE = 10
+
+    private const val LUMA_RED = 77
+    private const val LUMA_GREEN = 150
+    private const val LUMA_BLUE = 29
+
+    private const val GAIN_ONE = 256
+    private const val GAIN_SHIFT = 8
+
+    private val THREAD_COUNT = min(4, Runtime.getRuntime().availableProcessors())
+    private val workers by lazy { Executors.newFixedThreadPool(THREAD_COUNT) }
+
+    private const val TABLE_SHARE = 0.55f
+    private const val PAPER_SHARE = 0.8f
+
+    private const val SMOOTHING_RANGE = 0.15f
+
+    private const val MIN_TINT = 0.8f
+    private const val MAX_TINT = 1.25f
+    private const val CHANNELS = 3
+
+    private const val MAX_CHANNEL = 255
+
+    fun even(source: Bitmap): Bitmap {
+        val startedAt = SystemClock.elapsedRealtime()
+        val width = source.width
+        val height = source.height
+        val pixels = ReceiptWarp.readPixels(source)
+
+        val luma = IntArray(pixels.size)
+        forEachRowBand(height) { firstRow, endRow ->
+            for (index in firstRow * width until endRow * width) {
+                val pixel = pixels[index]
+                luma[index] = ((pixel shr 16 and 0xFF) * LUMA_RED + (pixel shr 8 and 0xFF) * LUMA_GREEN + (pixel and 0xFF) * LUMA_BLUE) shr GAIN_SHIFT
+            }
+            0
+        }
+
+        val cellSize = max(MIN_CELL_SIZE, (min(width, height) * CELL_SHARE).roundToInt())
+        val gridWidth = ceil(width.toDouble() / cellSize).toInt()
+        val gridHeight = ceil(height.toDouble() / cellSize).toInt()
+        val brightestColor = FloatArray(gridWidth * gridHeight * CHANNELS)
+        val brightestBlocks = estimatePaper(luma, pixels, brightestColor, width, height, cellSize, gridWidth, gridHeight)
+        val paperColor = FloatArray(brightestColor.size)
+        val paper = smoothPaper(brightestBlocks, brightestColor, paperColor, gridWidth, gridHeight)
+        val litPaper = getLitPaper(paper, gridWidth, gridHeight)
+        if (litPaper < MIN_LIT_PAPER) {
+            throw IllegalStateException("evenLighting found no lit paper")
+        }
+        val paperConfidence = getPaperConfidence(brightestBlocks, litPaper, gridWidth, gridHeight)
+        val gain = getCellGains(paper, paperConfidence, litPaper)
+        val glare = getCellGlare(paper, paperConfidence, litPaper)
+        val tint = getCellTints(paper, paperColor, gain, paperConfidence, litPaper, gridWidth, gridHeight)
+        val maxGain = gain.maxOrNull() ?: 1f
+        val maxGlare = glare.maxOrNull() ?: 0f
+        // No pixel is lifted above the lit paper's brightness. The gain is blended between cells, so beside a shadow's hard
+        // edge the lit side gets part of the shadow's gain, and without this cap it would turn white.
+        val ceiling = litPaper.roundToInt()
+
+        val changedCount = if (maxGain <= 1f && maxGlare <= 0f) {
+            0
+        } else {
+            val fixedGain = IntArray(gain.size) { (gain[it] * GAIN_ONE).roundToInt() }
+            val fixedGlare = IntArray(glare.size) { (glare[it] * GAIN_ONE).roundToInt() }
+            val fixedTint = IntArray(tint.size) { (tint[it] * GAIN_ONE).roundToInt() }
+            val leftCell = IntArray(width)
+            val rightShare = IntArray(width)
+            for (x in 0 until width) {
+                val gridX = ((x + 0.5f) / cellSize - 0.5f).coerceIn(0f, (gridWidth - 1).toFloat())
+                leftCell[x] = min(gridX.toInt(), gridWidth - 2).coerceAtLeast(0)
+                rightShare[x] = ((gridX - leftCell[x]) * GAIN_ONE).roundToInt().coerceIn(0, GAIN_ONE)
+            }
+            forEachRowBand(height) { firstRow, endRow ->
+                val rowGain = IntArray(gridWidth + 1)
+                val rowGlare = IntArray(gridWidth + 1)
+                val rowTint = IntArray((gridWidth + 1) * CHANNELS)
+                val pixelTint = IntArray(CHANNELS)
+                var count = 0
+                for (y in firstRow until endRow) {
+                    val gridY = ((y + 0.5f) / cellSize - 0.5f).coerceIn(0f, (gridHeight - 1).toFloat())
+                    val topRow = gridY.toInt() * gridWidth
+                    val bottomRow = min(gridY.toInt() + 1, gridHeight - 1) * gridWidth
+                    val bottomShare = ((gridY - gridY.toInt()) * GAIN_ONE).roundToInt()
+                    var isRowChanged = false
+                    for (cellX in 0 until gridWidth) {
+                        val top = fixedGain[topRow + cellX]
+                        rowGain[cellX] = top + (((fixedGain[bottomRow + cellX] - top) * bottomShare) shr GAIN_SHIFT)
+                        val topGlare = fixedGlare[topRow + cellX]
+                        rowGlare[cellX] = topGlare + (((fixedGlare[bottomRow + cellX] - topGlare) * bottomShare) shr GAIN_SHIFT)
+                        for (channel in 0 until CHANNELS) {
+                            val topTint = fixedTint[(topRow + cellX) * CHANNELS + channel]
+                            rowTint[cellX * CHANNELS + channel] = topTint + (((fixedTint[(bottomRow + cellX) * CHANNELS + channel] - topTint) * bottomShare) shr GAIN_SHIFT)
+                        }
+                        isRowChanged = isRowChanged || rowGain[cellX] > GAIN_ONE || rowGlare[cellX] > 0
+                    }
+                    // One extra column copies the last cell, so blending towards the right neighbor also works at the right edge.
+                    rowGain[gridWidth] = rowGain[gridWidth - 1]
+                    rowGlare[gridWidth] = rowGlare[gridWidth - 1]
+                    for (channel in 0 until CHANNELS) {
+                        rowTint[gridWidth * CHANNELS + channel] = rowTint[(gridWidth - 1) * CHANNELS + channel]
+                    }
+                    if (!isRowChanged) {
+                        continue
+                    }
+                    val rowStart = y * width
+                    for (x in 0 until width) {
+                        val left = rowGain[leftCell[x]]
+                        val pixelGain = left + (((rowGain[leftCell[x] + 1] - left) * rightShare[x]) shr GAIN_SHIFT)
+                        val leftGlare = rowGlare[leftCell[x]]
+                        val pixelGlare = leftGlare + (((rowGlare[leftCell[x] + 1] - leftGlare) * rightShare[x]) shr GAIN_SHIFT)
+                        if (pixelGain <= GAIN_ONE && pixelGlare <= 0) {
+                            continue
+                        }
+                        val index = rowStart + x
+                        val pixel = pixels[index]
+                        val red = pixel shr 16 and 0xFF
+                        val green = pixel shr 8 and 0xFF
+                        val blue = pixel and 0xFF
+                        val chroma = max(red, max(green, blue)) - min(red, min(green, blue))
+                        // Strongly colored pixels are the table showing through the paper's edge, such as wood, so they keep their value.
+                        if (chroma >= TABLE_CHROMA) {
+                            continue
+                        }
+                        val paperShare = if (chroma <= PAPER_CHROMA) GAIN_ONE else (TABLE_CHROMA - chroma) * GAIN_ONE / (TABLE_CHROMA - PAPER_CHROMA)
+                        val brightest = max(red, max(green, blue))
+                        // Nothing is left under a blown-out pixel, so glare is taken off less the closer a pixel is to blown out.
+                        val visibleShare = ((BLOWN_OUT_LEVEL - brightest) * GAIN_ONE / BLOWN_OUT_FADE).coerceIn(0, GAIN_ONE)
+                        val dimming = (((pixelGlare * paperShare) shr GAIN_SHIFT) * visibleShare) shr (2 * GAIN_SHIFT)
+                        val pixelLuma = luma[index]
+                        val cappedGain = if (pixelLuma >= ceiling) GAIN_ONE else if (pixelLuma == 0) pixelGain else min(pixelGain, ceiling * GAIN_ONE / pixelLuma)
+                        val addedLight = (pixelLuma * ((max(GAIN_ONE, cappedGain) - GAIN_ONE) * paperShare shr GAIN_SHIFT)) shr GAIN_SHIFT
+                        val leftTint = leftCell[x] * CHANNELS
+                        for (channel in 0 until CHANNELS) {
+                            val left = rowTint[leftTint + channel]
+                            val cellTint = left + (((rowTint[leftTint + CHANNELS + channel] - left) * rightShare[x]) shr GAIN_SHIFT)
+                            pixelTint[channel] = GAIN_ONE + (((cellTint - GAIN_ONE) * paperShare) shr GAIN_SHIFT)
+                        }
+                        count++
+                        pixels[index] = (pixel and -0x1000000) or
+                            (max(0, lift(red + addedLight, pixelTint[0]) - dimming) shl 16) or
+                            (max(0, lift(green + addedLight, pixelTint[1]) - dimming) shl 8) or
+                            max(0, lift(blue + addedLight, pixelTint[2]) - dimming)
+                    }
+                }
+                count
+            }
+        }
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        output.setPixels(pixels, 0, width, 0, 0, width, height)
+        Log.i(TAG, "evened ${width}x$height, changed ${changedCount * 100L / pixels.size}% of pixels, max gain $maxGain, max glare $maxGlare in ${SystemClock.elapsedRealtime() - startedAt}ms")
+        return output
+    }
+
+    private fun lift(channel: Int, gain: Int): Int = min(MAX_CHANNEL, (channel * gain + GAIN_ONE / 2) shr GAIN_SHIFT)
+
+    fun forEachRowBand(height: Int, work: (firstRow: Int, endRow: Int) -> Int): Int {
+        val bandHeight = (height + THREAD_COUNT - 1) / THREAD_COUNT
+        val bands = (0 until height step bandHeight).map { firstRow -> Callable { work(firstRow, min(height, firstRow + bandHeight)) } }
+        return workers.invokeAll(bands).sumOf { it.get() }
+    }
+
+    private fun estimatePaper(
+        luma: IntArray,
+        pixels: IntArray,
+        color: FloatArray,
+        width: Int,
+        height: Int,
+        cellSize: Int,
+        gridWidth: Int,
+        gridHeight: Int,
+    ): FloatArray {
+        val blockSize = max(1, cellSize / BLOCKS_PER_CELL_SIDE)
+        val paper = FloatArray(gridWidth * gridHeight)
+        for (cellY in 0 until gridHeight) {
+            for (cellX in 0 until gridWidth) {
+                val cell = cellY * gridWidth + cellX
+                var brightest = 0f
+                var blockY = cellY * cellSize
+                while (blockY < min(height, (cellY + 1) * cellSize)) {
+                    var blockX = cellX * cellSize
+                    while (blockX < min(width, (cellX + 1) * cellSize)) {
+                        var sum = 0
+                        var redSum = 0
+                        var greenSum = 0
+                        var blueSum = 0
+                        var count = 0
+                        for (y in blockY until min(height, blockY + blockSize)) {
+                            val rowStart = y * width
+                            for (x in blockX until min(width, blockX + blockSize)) {
+                                val pixel = pixels[rowStart + x]
+                                sum += luma[rowStart + x]
+                                redSum += pixel shr 16 and 0xFF
+                                greenSum += pixel shr 8 and 0xFF
+                                blueSum += pixel and 0xFF
+                                count++
+                            }
+                        }
+                        if (count > 0 && sum.toFloat() / count > brightest) {
+                            brightest = sum.toFloat() / count
+                            color[cell * CHANNELS] = redSum.toFloat() / count
+                            color[cell * CHANNELS + 1] = greenSum.toFloat() / count
+                            color[cell * CHANNELS + 2] = blueSum.toFloat() / count
+                        }
+                        blockX += blockSize
+                    }
+                    blockY += blockSize
+                }
+                paper[cell] = brightest
+            }
+        }
+        return paper
+    }
+
+    private fun getPaperConfidence(paper: FloatArray, litPaper: Float, gridWidth: Int, gridHeight: Int): FloatArray {
+        val tableLevel = TABLE_SHARE * litPaper
+        val paperLevel = PAPER_SHARE * litPaper
+        val darkness = { index: Int -> ((paper[index] - tableLevel) / (paperLevel - tableLevel)).coerceIn(0f, 1f) }
+        // Dark cells on the grid's edge are the table around the receipt. A cell beside one may hold table too where the
+        // paper's edge is crumpled, so it is weighted by its own darkness; cells further in count fully as paper.
+        val edge = FloatArray(paper.size) { index -> if (isEdgeCell(index, gridWidth, gridHeight)) darkness(index) else 1f }
+        return FloatArray(paper.size) { index ->
+            val cellX = index % gridWidth
+            val cellY = index / gridWidth
+            var touchesTable = false
+            for (neighborY in max(0, cellY - 1)..min(gridHeight - 1, cellY + 1)) {
+                for (neighborX in max(0, cellX - 1)..min(gridWidth - 1, cellX + 1)) {
+                    touchesTable = touchesTable || edge[neighborY * gridWidth + neighborX] < 1f
+                }
+            }
+            if (isEdgeCell(index, gridWidth, gridHeight) || !touchesTable) edge[index] else darkness(index)
+        }
+    }
+
+    private fun smoothPaper(brightestBlocks: FloatArray, color: FloatArray, smoothedColor: FloatArray, gridWidth: Int, gridHeight: Int): FloatArray {
+        var paper = brightestBlocks
+        var paperColor = color
+        repeat(SMOOTHING_PASSES) {
+            val smoothed = FloatArray(paper.size)
+            val smoothedPass = FloatArray(paperColor.size)
+            for (cellY in 0 until gridHeight) {
+                for (cellX in 0 until gridWidth) {
+                    val cell = cellY * gridWidth + cellX
+                    val own = paper[cell]
+                    var sum = 0f
+                    var count = 0
+                    for (neighborY in max(0, cellY - 1)..min(gridHeight - 1, cellY + 1)) {
+                        for (neighborX in max(0, cellX - 1)..min(gridWidth - 1, cellX + 1)) {
+                            val neighborCell = neighborY * gridWidth + neighborX
+                            val neighbor = paper[neighborCell]
+                            if (abs(neighbor - own) <= SMOOTHING_RANGE * own) {
+                                sum += neighbor
+                                for (channel in 0 until CHANNELS) {
+                                    smoothedPass[cell * CHANNELS + channel] += paperColor[neighborCell * CHANNELS + channel]
+                                }
+                                count++
+                            }
+                        }
+                    }
+                    smoothed[cell] = sum / count
+                    for (channel in 0 until CHANNELS) {
+                        smoothedPass[cell * CHANNELS + channel] /= count
+                    }
+                }
+            }
+            paper = smoothed
+            paperColor = smoothedPass
+        }
+        paperColor.copyInto(smoothedColor)
+        return paper
+    }
+
+    private fun isEdgeCell(index: Int, gridWidth: Int, gridHeight: Int): Boolean {
+        val cellX = index % gridWidth
+        val cellY = index / gridWidth
+        return cellX == 0 || cellY == 0 || cellX == gridWidth - 1 || cellY == gridHeight - 1
+    }
+
+    private fun isAwayFromEdge(index: Int, hasInterior: Boolean, gridWidth: Int, gridHeight: Int): Boolean =
+        !hasInterior || !isEdgeCell(index, gridWidth, gridHeight)
+
+    private fun getLitPaper(paper: FloatArray, gridWidth: Int, gridHeight: Int): Float {
+        val hasInterior = gridWidth > 2 && gridHeight > 2
+        val litCandidates = paper.indices
+            .filter { isAwayFromEdge(it, hasInterior, gridWidth, gridHeight) && paper[it] < CLIPPED_LEVEL }
+            .map { paper[it] }
+            .sorted()
+        if (litCandidates.isEmpty()) {
+            return MAX_CHANNEL.toFloat()
+        }
+        return litCandidates[min(litCandidates.size - 1, (litCandidates.size * LIT_PAPER_PERCENTILE).toInt())]
+    }
+
+    private fun getCellGlare(paper: FloatArray, paperConfidence: FloatArray, litPaper: Float): FloatArray =
+        FloatArray(paper.size) { index ->
+            // Glare is taken off only above the same unchanged band as the lift, fully from twice its width.
+            val dimShare = ((paper[index] / litPaper - 1f - UNCHANGED_SHARE) / UNCHANGED_SHARE).coerceIn(0f, 1f)
+            max(0f, paper[index] - litPaper) * dimShare * paperConfidence[index]
+        }
+
+    private fun getCellTints(paper: FloatArray, color: FloatArray, gain: FloatArray, paperConfidence: FloatArray, litPaper: Float, gridWidth: Int, gridHeight: Int): FloatArray {
+        val hasInterior = gridWidth > 2 && gridHeight > 2
+        val litColor = FloatArray(CHANNELS)
+        var litCount = 0
+        for (index in paper.indices) {
+            val isLit = paper[index] >= (1f - UNCHANGED_SHARE) * litPaper && paper[index] < CLIPPED_LEVEL
+            if (isLit && isAwayFromEdge(index, hasInterior, gridWidth, gridHeight)) {
+                for (channel in 0 until CHANNELS) {
+                    litColor[channel] += color[index * CHANNELS + channel] / max(1f, paper[index])
+                }
+                litCount++
+            }
+        }
+        val tint = FloatArray(paper.size * CHANNELS) { 1f }
+        if (litCount == 0) {
+            return tint
+        }
+        for (index in paper.indices) {
+            val liftShare = getLiftShare(paper[index], litPaper) * paperConfidence[index]
+            val liftedBrightness = max(1f, paper[index] * gain[index])
+            for (channel in 0 until CHANNELS) {
+                val cellShare = (color[index * CHANNELS + channel] + paper[index] * (gain[index] - 1f)) / liftedBrightness
+                val fullTint = ((litColor[channel] / litCount) / max(0.01f, cellShare)).coerceIn(MIN_TINT, MAX_TINT)
+                tint[index * CHANNELS + channel] = 1f + (fullTint - 1f) * liftShare
+            }
+        }
+        return tint
+    }
+
+    private fun getCellGains(paper: FloatArray, paperConfidence: FloatArray, litPaper: Float): FloatArray =
+        FloatArray(paper.size) { index ->
+            val fullGain = (litPaper / max(1f, paper[index])).coerceIn(1f, MAX_GAIN)
+            1f + (fullGain - 1f) * getLiftShare(paper[index], litPaper) * paperConfidence[index]
+        }
+
+    private fun getLiftShare(paper: Float, litPaper: Float): Float = ((1f - UNCHANGED_SHARE - paper / litPaper) / UNCHANGED_SHARE).coerceIn(0f, 1f)
+}

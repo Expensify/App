@@ -7,20 +7,32 @@ import type {Image} from 'react-native-nitro-image';
 
 const mockDetectInImage = jest.fn<Promise<DetectedDocument | undefined>, [Image]>();
 const mockWarpImage = jest.fn<Promise<Image>, [Image, DocumentCorner[], number]>();
+const mockEvenLighting = jest.fn<Promise<Image>, [Image]>();
+const mockEnhanceTones = jest.fn<Promise<Image>, [Image]>();
 let mockIsDetectorAvailable = true;
 
 jest.mock('@expensify/nitro-utils', () => ({
-    getDocumentDetectorNitroModule: () => (mockIsDetectorAvailable ? {detectInImage: mockDetectInImage, warpImage: mockWarpImage} : null),
+    getDocumentDetectorNitroModule: () =>
+        mockIsDetectorAvailable ? {detectInImage: mockDetectInImage, warpImage: mockWarpImage, evenLighting: mockEvenLighting, enhanceTones: mockEnhanceTones} : null,
 }));
 
 const MIN_CONFIDENCE = 0.5;
 
+const disposeMocks = new WeakMap<Image, jest.Mock>();
+
 function createImage(width: number, height: number): Image {
+    const dispose = jest.fn();
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The mock only implements the members enhanceReceipt uses
-    return {width, height, dispose: jest.fn()} as unknown as Image;
+    const image = {width, height, dispose} as unknown as Image;
+    disposeMocks.set(image, dispose);
+    return image;
 }
 
-const CENTRED_RECEIPT: DetectedDocument = {
+function getDisposeMock(image: Image): jest.Mock | undefined {
+    return disposeMocks.get(image);
+}
+
+const CENTERED_RECEIPT: DetectedDocument = {
     corners: [
         {x: 0.2, y: 0.1},
         {x: 0.8, y: 0.1},
@@ -35,29 +47,177 @@ describe('enhanceReceipt', () => {
         mockIsDetectorAvailable = true;
         mockDetectInImage.mockReset();
         mockWarpImage.mockReset();
+        mockEvenLighting.mockReset();
+        mockEvenLighting.mockImplementation((image) => Promise.resolve(createImage(image.width, image.height)));
+        mockEnhanceTones.mockReset();
+        mockEnhanceTones.mockImplementation((image) => Promise.resolve(createImage(image.width, image.height)));
     });
 
     afterEach(() => {
         jest.useRealTimers();
     });
 
-    it('returns the straightened receipt when a receipt is found', async () => {
-        // Given a capture with a receipt in the middle, and a warp that hands back a new image
+    it('returns the straightened receipt with even lighting and enhanced tones when a receipt is found', async () => {
+        // Given a capture with a receipt in the middle, and a warp, a lighting step and a tone step that each hand back a new image
         const capture = createImage(1000, 1000);
         const warped = createImage(640, 850);
-        mockDetectInImage.mockResolvedValue(CENTRED_RECEIPT);
+        const evened = createImage(640, 850);
+        const toned = createImage(640, 850);
+        mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
         mockWarpImage.mockResolvedValue(warped);
+        mockEvenLighting.mockResolvedValue(evened);
+        mockEnhanceTones.mockResolvedValue(toned);
 
         // When the capture is enhanced
         const result = await enhanceReceipt(capture, MIN_CONFIDENCE);
 
-        // Then the warped image is the one to save, warped from pixel corners within the upload size, since that is the
-        // receipt SmartScan reads and the expense shows
-        expect(result.image).toBe(warped);
+        // Then the toned crop is the one to save, warped from pixel corners within the upload size, since that is the
+        // receipt SmartScan reads and the expense shows, and the images in between are freed because nothing else will save them
+        expect(result.image).toBe(toned);
         expect(result.outcome).toBe(CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED);
+        expect(result.lightingOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.APPLIED);
+        expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.APPLIED);
+        expect(mockEvenLighting).toHaveBeenCalledWith(warped);
+        expect(mockEnhanceTones).toHaveBeenCalledWith(evened);
+        expect(getDisposeMock(warped)).toHaveBeenCalled();
+        expect(getDisposeMock(evened)).toHaveBeenCalled();
         const [, quad, maxLongSide] = mockWarpImage.mock.calls.at(0) ?? [];
         expect(quad?.at(0)?.x).toBeLessThan(200);
         expect(maxLongSide).toBe(CONST.RECEIPT_CAMERA.PHOTO_WIDTH);
+    });
+
+    it('keeps the crop when evening the lighting fails', async () => {
+        // Given a receipt that is cropped, and a lighting step that throws, as an out-of-memory bitmap would
+        const capture = createImage(1000, 1000);
+        const warped = createImage(640, 850);
+        mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+        mockWarpImage.mockResolvedValue(warped);
+        mockEvenLighting.mockRejectedValue(new Error('out of memory'));
+
+        // When the capture is enhanced
+        const result = await enhanceReceipt(capture, MIN_CONFIDENCE);
+
+        // Then the crop is still saved, since the spec keeps the best result so far when a later step fails, and the tones
+        // are not enhanced, because one mapping for the whole receipt is wrong while a shadow is still on it
+        expect(result.image).toBe(warped);
+        expect(result.outcome).toBe(CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED);
+        expect(result.lightingOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.FAILED);
+        expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.SKIPPED);
+        expect(mockEnhanceTones).not.toHaveBeenCalled();
+        expect(getDisposeMock(warped)).not.toHaveBeenCalled();
+    });
+
+    it('keeps the evened crop when enhancing the tones fails', async () => {
+        // Given a receipt that is cropped and evened, and a tone step that throws, as an out-of-memory bitmap would
+        const capture = createImage(1000, 1000);
+        const evened = createImage(640, 850);
+        mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+        mockWarpImage.mockResolvedValue(createImage(640, 850));
+        mockEvenLighting.mockResolvedValue(evened);
+        mockEnhanceTones.mockRejectedValue(new Error('out of memory'));
+
+        // When the capture is enhanced
+        const result = await enhanceReceipt(capture, MIN_CONFIDENCE);
+
+        // Then the evened crop is saved, since a failed step keeps the best result so far
+        expect(result.image).toBe(evened);
+        expect(result.lightingOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.APPLIED);
+        expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.FAILED);
+        expect(getDisposeMock(evened)).not.toHaveBeenCalled();
+    });
+
+    it('keeps the evened crop, and releases the late result, when enhancing the tones takes too long', async () => {
+        // Given a receipt that is cropped and evened in time, and a tone step that finishes only after the time limit
+        jest.useFakeTimers();
+        const capture = createImage(1000, 1000);
+        const evened = createImage(640, 850);
+        const lateToned = createImage(640, 850);
+        let finishTones: (image: Image) => void = () => {};
+        mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+        mockWarpImage.mockResolvedValue(createImage(640, 850));
+        mockEvenLighting.mockResolvedValue(evened);
+        mockEnhanceTones.mockReturnValue(
+            new Promise<Image>((resolve) => {
+                finishTones = resolve;
+            }),
+        );
+
+        // When the time limit passes before the tone step finishes, and the step then lands
+        const pending = enhanceReceipt(capture, MIN_CONFIDENCE);
+        await jest.advanceTimersByTimeAsync(ENHANCE_TIMEOUT_MS);
+        const result = await pending;
+        let isImageReleased = false;
+        result.imageReleased.then(() => {
+            isImageReleased = true;
+        });
+        await Promise.resolve();
+        const wasReleasedBeforeTones = isImageReleased;
+        finishTones(lateToned);
+        await jest.runAllTimersAsync();
+
+        // Then the evened crop is saved without waiting, it counts as released only once the tone step stops reading it,
+        // and the toned image nobody will save is freed
+        expect(result.image).toBe(evened);
+        expect(result.lightingOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.APPLIED);
+        expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.TIMED_OUT);
+        expect(getDisposeMock(evened)).not.toHaveBeenCalled();
+        expect(wasReleasedBeforeTones).toBe(false);
+        expect(isImageReleased).toBe(true);
+        expect(getDisposeMock(lateToned)).toHaveBeenCalled();
+    });
+
+    it('keeps the crop, and releases the late result, when evening the lighting takes too long', async () => {
+        // Given a receipt that is cropped in time, and a lighting step that finishes only after the time limit
+        jest.useFakeTimers();
+        const capture = createImage(1000, 1000);
+        const warped = createImage(640, 850);
+        const lateEvened = createImage(640, 850);
+        let finishLighting: (image: Image) => void = () => {};
+        mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+        mockWarpImage.mockResolvedValue(warped);
+        mockEvenLighting.mockReturnValue(
+            new Promise<Image>((resolve) => {
+                finishLighting = resolve;
+            }),
+        );
+
+        // When the time limit passes before the lighting step finishes, and the step then lands
+        const pending = enhanceReceipt(capture, MIN_CONFIDENCE);
+        await jest.advanceTimersByTimeAsync(ENHANCE_TIMEOUT_MS);
+        const result = await pending;
+        let isImageReleased = false;
+        result.imageReleased.then(() => {
+            isImageReleased = true;
+        });
+        await Promise.resolve();
+        const wasReleasedBeforeLighting = isImageReleased;
+        finishLighting(lateEvened);
+        await jest.runAllTimersAsync();
+
+        // Then the crop is saved without waiting, the tones count as skipped since they never start, the crop counts as
+        // released only once the step stops reading it, and the evened image nobody will save is freed
+        expect(result.image).toBe(warped);
+        expect(result.outcome).toBe(CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED);
+        expect(result.lightingOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.TIMED_OUT);
+        expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.SKIPPED);
+        expect(mockEnhanceTones).not.toHaveBeenCalled();
+        expect(getDisposeMock(warped)).not.toHaveBeenCalled();
+        expect(wasReleasedBeforeLighting).toBe(false);
+        expect(isImageReleased).toBe(true);
+        expect(getDisposeMock(lateEvened)).toHaveBeenCalled();
+    });
+
+    it('does not even the lighting or enhance the tones of a capture that was not cropped', async () => {
+        // Given a capture the detector finds no receipt in
+        const capture = createImage(1000, 1000);
+        mockDetectInImage.mockResolvedValue(undefined);
+
+        // When the capture is enhanced
+        await enhanceReceipt(capture, MIN_CONFIDENCE);
+
+        // Then neither the lighting nor the tone step runs, because without the crop the table around the receipt would be read as paper
+        expect(mockEvenLighting).not.toHaveBeenCalled();
+        expect(mockEnhanceTones).not.toHaveBeenCalled();
     });
 
     it('keeps the full frame when no receipt is found', async () => {
@@ -77,7 +237,7 @@ describe('enhanceReceipt', () => {
     it('keeps the full frame when the detection is too unsure to crop to', async () => {
         // Given a receipt found with less confidence than the platform shows the outline for
         const capture = createImage(1000, 1000);
-        mockDetectInImage.mockResolvedValue({...CENTRED_RECEIPT, confidence: MIN_CONFIDENCE - 0.1});
+        mockDetectInImage.mockResolvedValue({...CENTERED_RECEIPT, confidence: MIN_CONFIDENCE - 0.1});
 
         // When the capture is enhanced
         const result = await enhanceReceipt(capture, MIN_CONFIDENCE);
@@ -91,7 +251,7 @@ describe('enhanceReceipt', () => {
     it('keeps the full frame when the native module fails', async () => {
         // Given a warp that throws, as an out-of-memory bitmap would
         const capture = createImage(1000, 1000);
-        mockDetectInImage.mockResolvedValue(CENTRED_RECEIPT);
+        mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
         mockWarpImage.mockRejectedValue(new Error('out of memory'));
 
         // When the capture is enhanced
@@ -123,7 +283,7 @@ describe('enhanceReceipt', () => {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The mock only implements the members enhanceReceipt uses
         const lateWarp = {width: 640, height: 850, dispose: lateWarpDispose} as unknown as Image;
         let finishWarp: (image: Image) => void = () => {};
-        mockDetectInImage.mockResolvedValue(CENTRED_RECEIPT);
+        mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
         mockWarpImage.mockReturnValue(
             new Promise<Image>((resolve) => {
                 finishWarp = resolve;
@@ -164,7 +324,7 @@ describe('enhanceReceipt', () => {
         });
         await Promise.resolve();
         const wasReleasedBeforeDetect = isReleased;
-        finishDetect(CENTRED_RECEIPT);
+        finishDetect(CENTERED_RECEIPT);
         await jest.runAllTimersAsync();
 
         // Then nobody waits for a crop that will not be saved, and the capture counts as released only once the detector is done

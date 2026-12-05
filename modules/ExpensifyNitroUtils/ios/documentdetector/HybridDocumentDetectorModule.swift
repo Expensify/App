@@ -409,6 +409,24 @@ final class HybridDocumentDetectorModule: HybridDocumentDetectorModuleSpec {
         }
     }
 
+    func evenLighting(image: (any HybridImageSpec)) throws -> Promise<(any HybridImageSpec)> {
+        guard let uiImage = (image as? NativeImage)?.uiImage else {
+            throw RuntimeError.error(withMessage: "evenLighting needs an Image from react-native-nitro-image")
+        }
+        return Promise.async(.userInitiated) {
+            return ReceiptImage(uiImage: try ReceiptLighting.even(uiImage))
+        }
+    }
+
+    func enhanceTones(image: (any HybridImageSpec)) throws -> Promise<(any HybridImageSpec)> {
+        guard let uiImage = (image as? NativeImage)?.uiImage else {
+            throw RuntimeError.error(withMessage: "enhanceTones needs an Image from react-native-nitro-image")
+        }
+        return Promise.async(.userInitiated) {
+            return ReceiptImage(uiImage: try ReceiptTones.enhance(uiImage))
+        }
+    }
+
     // Vision's quad keeps to the flat part of a crumpled receipt, so its sides run inside the paper. Each side is moved onto
     // the paper's edge and the corners are taken where those lines meet.
     private static func snapCorners(corners: [CGPoint], mask: MaskReader, luma: LumaReader, frameWidth: Double, frameHeight: Double, isStill: Bool = false) -> [CGPoint] {

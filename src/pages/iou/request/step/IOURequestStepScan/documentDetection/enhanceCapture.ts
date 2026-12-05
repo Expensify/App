@@ -12,7 +12,7 @@ import enhanceReceipt, {UPGRADE_ENHANCE_TIMEOUT_MS} from './enhanceReceipt';
 import documentReader from './readDocument';
 
 function toTransformedImage(result: EnhancedReceipt): TransformedImage {
-    return {image: result.outcome === CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED ? result.image : undefined, sourceReleased: result.sourceReleased};
+    return {image: result.outcome === CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED ? result.image : undefined, sourceReleased: result.sourceReleased, imageReleased: result.imageReleased};
 }
 
 function enhanceCapture(image: Image): Promise<TransformedImage> {
@@ -28,6 +28,10 @@ function enhanceCapture(image: Image): Promise<TransformedImage> {
             [CONST.TELEMETRY.ATTRIBUTE_ENHANCE_OUTCOME]: result.outcome,
             [CONST.TELEMETRY.ATTRIBUTE_DETECT_DURATION_MS]: result.detectDurationMs,
             [CONST.TELEMETRY.ATTRIBUTE_WARP_DURATION_MS]: result.warpDurationMs,
+            [CONST.TELEMETRY.ATTRIBUTE_LIGHTING_OUTCOME]: result.lightingOutcome,
+            [CONST.TELEMETRY.ATTRIBUTE_LIGHTING_DURATION_MS]: result.lightingDurationMs,
+            [CONST.TELEMETRY.ATTRIBUTE_TONES_OUTCOME]: result.tonesOutcome,
+            [CONST.TELEMETRY.ATTRIBUTE_TONES_DURATION_MS]: result.tonesDurationMs,
         });
         parentSpan?.setAttributes({[CONST.TELEMETRY.ATTRIBUTE_RECEIPT_ENHANCED]: result.outcome === CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED});
         return toTransformedImage(result);

@@ -105,6 +105,18 @@ class HybridDocumentDetectorModule : HybridDocumentDetectorModuleSpec() {
             HybridImage(ReceiptWarp.warp(source, quad, maxLongSide))
         }
 
+    override fun evenLighting(image: HybridImageSpec): Promise<HybridImageSpec> =
+        Promise.async {
+            val source = (image as? HybridImage)?.bitmap ?: throw IllegalArgumentException("evenLighting needs an Image from react-native-nitro-image")
+            HybridImage(ReceiptLighting.even(source))
+        }
+
+    override fun enhanceTones(image: HybridImageSpec): Promise<HybridImageSpec> =
+        Promise.async {
+            val source = (image as? HybridImage)?.bitmap ?: throw IllegalArgumentException("enhanceTones needs an Image from react-native-nitro-image")
+            HybridImage(ReceiptTones.enhance(source))
+        }
+
     override fun detectInImage(image: HybridImageSpec): Promise<DetectedDocument?> {
         val bitmap = (image as? HybridImage)?.bitmap ?: throw IllegalArgumentException("detectInImage needs an Image from react-native-nitro-image")
         return Promise.async {
