@@ -764,8 +764,8 @@ function updateNetSuiteDefaultVendor(policyID: string, vendorID: string, oldVend
     API.write(WRITE_COMMANDS.UPDATE_NETSUITE_DEFAULT_VENDOR, parameters, onyxData);
 }
 
-function updateNetSuiteGuestExportPoolEmployee(policyID: string, employeeID: string, oldEmployeeID?: string | null) {
-    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_EMPLOYEE, employeeID, oldEmployeeID ?? '');
+function updateNetSuiteGuestExportPoolEmployee(policyID: string, employeeID: string, oldEmployeeID?: string) {
+    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_EMPLOYEE, employeeID, oldEmployeeID);
 
     const parameters = {
         policyID,
@@ -774,8 +774,8 @@ function updateNetSuiteGuestExportPoolEmployee(policyID: string, employeeID: str
     API.write(WRITE_COMMANDS.UPDATE_NETSUITE_GUEST_EXPORT_POOL_EMPLOYEE, parameters, onyxData);
 }
 
-function updateNetSuiteGuestExportPoolVendor(policyID: string, vendorID: string, oldVendorID?: string | null) {
-    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_VENDOR, vendorID, oldVendorID ?? '');
+function updateNetSuiteGuestExportPoolVendor(policyID: string, vendorID: string, oldVendorID?: string) {
+    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_VENDOR, vendorID, oldVendorID);
 
     const parameters = {
         policyID,
