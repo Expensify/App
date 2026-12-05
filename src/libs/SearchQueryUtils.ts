@@ -1536,7 +1536,7 @@ function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, def
     };
 
     // The filters UI pairs the violation grouping with a violation has value (see useUpdateFilterQuery), so resetting
-    // the Has pill away also drops the grouping, along with the sorting and columns that only exist for it.
+    // the Has pill away also drops the grouping, along with the sorting, columns and group currency that only exist for it.
     if (
         currentQueryJSON.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION &&
         queryHasHasFilter(currentQueryJSON, VIOLATION_HAS_VALUES) &&
@@ -1544,6 +1544,7 @@ function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, def
     ) {
         return buildSearchQueryString({
             ...resetQueryJSON,
+            flatFilters: resetQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY),
             groupBy: undefined,
             sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
             sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
