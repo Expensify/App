@@ -4,12 +4,14 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import Navigation from '@libs/Navigation/Navigation';
 import {convertPolicyEmployeesToApprovalWorkflows, INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
 
 import WorkspaceWorkflowsApprovalsCreatePage from '@pages/workspace/workflows/approvals/WorkspaceWorkflowsApprovalsCreatePage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 
@@ -48,6 +50,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     getActiveRoute: jest.fn(() => ''),
     isNavigationReady: jest.fn(() => Promise.resolve()),
     dismissModal: jest.fn(),
+    navigate: jest.fn(),
 }));
 
 /** A workspace where everyone submits to Alice, the default approver. */
@@ -116,6 +119,7 @@ describe('WorkspaceWorkflowsApprovalsCreatePage', () => {
     });
 
     beforeEach(async () => {
+        jest.clearAllMocks();
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
@@ -180,6 +184,38 @@ describe('WorkspaceWorkflowsApprovalsCreatePage', () => {
 
         // Then initialization does not replace the in-progress selections
         expect(screen.getByText(translateLocal('workflowsCreateApprovalsPage.submitButton'))).toBeTruthy();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+    });
+
+    it.each([
+        [CONST.POLICY.TYPE.TEAM, false],
+        [CONST.POLICY.TYPE.TEAM, true],
+        [CONST.POLICY.TYPE.SUBMIT, false],
+        [CONST.POLICY.TYPE.SUBMIT, true],
+    ] as const)('redirects a %s workspace to upgrade with an existing draft: %s', async (type, hasDraft) => {
+        // Given a non-Control workspace with permission to write workflows
+        const draft = hasDraft ? {...INITIAL_APPROVAL_WORKFLOW, members: [{email: CAROL_EMAIL, displayName: 'carol'}]} : undefined;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {type});
+            if (draft) {
+                await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
+            }
+        });
+
+        // When the confirmation route is opened directly, bypassing the plan check on the Workflows page
+        await renderCreatePage();
+
+        // Then the appropriate upgrade replaces the route without exposing the form or changing the draft
+        const isSubmit = type === CONST.POLICY.TYPE.SUBMIT;
+        expect(Navigation.navigate).toHaveBeenCalledWith(
+            ROUTES.WORKSPACE_UPGRADE.getRoute(
+                POLICY_ID,
+                isSubmit ? CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvalSubmit.alias : CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias,
+                isSubmit ? ROUTES.WORKSPACE_WORKFLOWS.getRoute(POLICY_ID) : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(POLICY_ID),
+            ),
+            {forceReplace: true},
+        );
+        expect(screen.queryByText(translateLocal('workflowsCreateApprovalsPage.submitButton'))).toBeNull();
         expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
     });
 
