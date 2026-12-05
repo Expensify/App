@@ -51,14 +51,18 @@ type SearchTableSizing = {
 
     /** Width of the area the table renders into, reserved width included. */
     measuredTableWidth: number;
+
+    /** Width the columns are sized to, without the reserved width. */
+    tableWidth: number;
 };
 
 function useSearchTableSizing<TRow>({reservedWidth = 0, columnResizingID, storedTableColumnWidths, ...params}: UseSearchTableSizingParams<TRow>): SearchTableSizing {
     const {tableWidthRef, tableWidth: measuredTableWidth, onTableLayout} = useSearchTableWidth();
+    const tableWidth = Math.max(measuredTableWidth - reservedWidth, 0);
 
     const {columnWidths, resizableLayout} = useSearchColumnWidths({
         ...params,
-        tableWidth: Math.max(measuredTableWidth - reservedWidth, 0),
+        tableWidth,
         isColumnResizingEnabled: !!columnResizingID,
         storedTableColumnWidths,
     });
@@ -73,6 +77,7 @@ function useSearchTableSizing<TRow>({reservedWidth = 0, columnResizingID, stored
         tableWidthRef,
         onTableLayout,
         measuredTableWidth,
+        tableWidth,
     };
 }
 

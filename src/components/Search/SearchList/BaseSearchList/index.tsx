@@ -4,11 +4,13 @@ import {useIsListScrollingBothAxes, useListScroller} from '@components/Search/pr
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 import SearchListScrollLockContext, {useSearchListScrollLockStyle} from '@components/Search/SearchListScrollLockContext';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
+import {TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY} from '@components/Table/columnResize/columnWidthExpressions';
 import FullWidthTableRowCell from '@components/Table/columnResize/FullWidthTableRowCell';
 
 import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useOnyx from '@hooks/useOnyx';
 import useStableIndexedHandler from '@hooks/useStableIndexedHandler';
 import {isSyncFocusInProgress} from '@hooks/useSyncFocus/useSyncFocusImplementation';
@@ -70,6 +72,7 @@ function BaseSearchList({
     const tabRootScrollProps = useTabRootScrollProps(contentContainerStyle);
     const isListScrollingBothAxes = useIsListScrollingBothAxes();
     const listScroller = useListScroller();
+    const {pageGutterMarginLeft, pageGutterEdgeToEdgeLeft} = useLayoutSpacing();
     // Chrome ends a drag at the first scroller with `overscroll-behavior` set even when that scroller can't move,
     // so a list shorter than its viewport would keep a pull on its rows from reaching the outer scroller that brings the header back.
     const isUnderScrollAwayHeader = useContext(SearchListScrollLockContext) !== undefined;
@@ -200,8 +203,11 @@ function BaseSearchList({
 
     const getOverrideProps = () => {
         if (isListScrollingBothAxes) {
-            // Reserves the scrollbar's width up front, before the columns are sized.
-            return {style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable], dataSet: listScroller?.scrollerDataSet};
+            // Reserves the scrollbar's width up front, before the columns are sized. Starts after the page margin, so rows are cut off at the table's edge.
+            return {
+                style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable, pageGutterMarginLeft],
+                dataSet: {...listScroller?.scrollerDataSet, [TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY]: pageGutterMarginLeft.marginLeft},
+            };
         }
         return scrollLockStyle ? {style: scrollLockStyle} : undefined;
     };
@@ -230,8 +236,10 @@ function BaseSearchList({
                 removeClippedSubviews
                 drawDistance={250}
                 {...tabRootScrollProps}
-                // Absolutely positioned rows don't widen the scroller's content, so it's held at the table's width.
-                contentContainerStyle={isListScrollingBothAxes ? [tabRootScrollProps.contentContainerStyle, listScroller?.contentWidthStyle] : tabRootScrollProps.contentContainerStyle}
+                // Absolutely positioned rows don't widen the scroller's content, so it's held at the table's width. Negative margin cancels the scroller's page margin.
+                contentContainerStyle={
+                    isListScrollingBothAxes ? [tabRootScrollProps.contentContainerStyle, listScroller?.contentWidthStyle, pageGutterEdgeToEdgeLeft] : tabRootScrollProps.contentContainerStyle
+                }
                 maintainVisibleContentPosition={{disabled: true}}
                 stickyHeaderIndices={stickyHeaderIndices}
                 stickyHeaderConfig={stickyHeaderConfig}
