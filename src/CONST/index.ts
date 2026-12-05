@@ -8689,9 +8689,18 @@ const CONST = {
 
     EXPERIENCE_COOKIE,
 
+    LEGACY_HOST_HOP: {
+        // A tab that came back to New Expensify's own host within this time is not moved again. It matches the router's brake cookie lifetime.
+        TAB_GUARD_DURATION_MS: 10 * 60 * 1000,
+
+        // Startup waits at most this long for the request queue and the short-lived token before staying on this host
+        TIMEOUT_MS: 10 * 1000,
+    },
+
     SESSION_STORAGE_KEYS: {
         INITIAL_URL: 'INITIAL_URL',
         RETRY_LAZY_REFRESHED: 'RETRY_LAZY_REFRESHED',
+        SHARED_HOST_HOP: 'SHARED_HOST_HOP',
         EXPERIENCE_COOKIE_REPAIR: 'EXPERIENCE_COOKIE_REPAIR',
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',

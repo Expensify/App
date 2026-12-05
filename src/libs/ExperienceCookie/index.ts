@@ -28,6 +28,13 @@ function getExperienceCookieDomain(): string {
 }
 
 /**
+ * The origin of the host that serves both products, for example `https://expensify.com` in production.
+ */
+function getSharedProductOrigin(): string | undefined {
+    return __SHARED_PRODUCT_HOST__ ? `https://${__SHARED_PRODUCT_HOST__}` : undefined;
+}
+
+/**
  * New Expensify on its own hosts (new.expensify.com, dev.new.expensify.com) doesn't use the cookie, so the host has to match exactly.
  * The cookie domain check stops a build with a mismatched EXPENSIFY_URL from writing a cookie for a different environment's domain.
  */
@@ -79,18 +86,29 @@ const clearExperienceCookie: ClearExperienceCookie = () => {
     return true;
 };
 
+function readCookie(name: string): string | undefined {
+    const prefix = `${name}=`;
+    return document.cookie
+        .split(';')
+        .map((cookie) => cookie.trim())
+        .find((cookie) => cookie.startsWith(prefix))
+        ?.slice(prefix.length);
+}
+
 function isExperienceCookieValue(value: string | undefined): value is ExperienceCookieValue {
     return Object.values<string | undefined>(CONST.EXPERIENCE_COOKIE.VALUES).includes(value);
 }
 
 const readExperienceCookie: ReadExperienceCookie = () => {
-    const prefix = `${CONST.EXPERIENCE_COOKIE.NAME}=`;
-    const value = document.cookie
-        .split(';')
-        .map((cookie) => cookie.trim())
-        .find((cookie) => cookie.startsWith(prefix))
-        ?.slice(prefix.length);
+    const value = readCookie(CONST.EXPERIENCE_COOKIE.NAME);
     return isExperienceCookieValue(value) ? value : undefined;
 };
 
-export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost};
+/**
+ * Whether the router has asked this browser to stay off the shared host for now.
+ */
+function hasSharedHostBrake(): boolean {
+    return !!readCookie(CONST.EXPERIENCE_COOKIE.BRAKE_NAME);
+}
+
+export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost, hasSharedHostBrake, getSharedProductOrigin};
