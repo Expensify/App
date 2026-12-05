@@ -5,6 +5,7 @@ import {CurrencyListContextProvider} from '@components/CurrencyListContextProvid
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -254,6 +255,33 @@ describe('WorkspaceSettleBalancePage', () => {
         // Then the admin stays on the page and sees the reason
         expect(screen.getByText('You can’t settle a partial balance while a previous settlement has failed.')).toBeTruthy();
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('starts clean when an earlier visit left an error or an unfinished request on the saved form', async () => {
+        // Given a workspace on monthly settlement and a saved form with a backend error, a maximum error under the amount and a
+        // preview that never finished, as a closed pane or a reload can leave behind
+        await act(async () => {
+            await Onyx.merge(cardSettingsKey, monthlyCardSettings);
+            await Onyx.set(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {
+                isLoading: true,
+                errors: getMicroSecondOnyxErrorWithMessage('A settlement is already queued for this workspace.'),
+                errorFields: {amount: getMicroSecondOnyxErrorWithMessage('Enter an amount up to $12.00')},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the page opens and partial is picked
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Settle partial balance'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then none of the old errors show under the empty amount, and Next is no longer loading
+        expect(screen.queryByText('A settlement is already queued for this workspace.')).toBeNull();
+        expect(screen.queryByText('Enter an amount up to $12.00')).toBeNull();
+        const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
+        expect(form?.isLoading).toBe(false);
+        expect(screen.getByRole('button', {name: 'Next'})).toBeEnabled();
     });
 
     it('does not let a partial settlement be previewed offline, since the rounded amount comes from the backend', async () => {

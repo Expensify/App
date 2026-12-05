@@ -1892,24 +1892,29 @@ function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCoun
     const parameters: CalculateExpensifyCardPartialSettlementParams = {domainAccountID, feedCountry, amount};
 
     // eslint-disable-next-line rulesdir/no-api-side-effects-method -- the rounded amount is shown to the admin before anything is written, so the response has to come back to the caller
-    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters).then((response) => {
-        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
-            let errorKey: TranslationPaths = 'common.genericErrorMessage';
-            if (response?.jsonCode === CONST.JSON_CODE.PAYMENT_REQUIRED) {
-                errorKey = 'workspace.expensifyCard.settleBalanceFailedSettlementError';
-            } else if (response?.jsonCode === CONST.JSON_CODE.CONFLICT) {
-                errorKey = 'workspace.expensifyCard.settleBalanceAlreadyQueuedError';
+    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters)
+        .then((response) => {
+            if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+                let errorKey: TranslationPaths = 'common.genericErrorMessage';
+                if (response?.jsonCode === CONST.JSON_CODE.PAYMENT_REQUIRED) {
+                    errorKey = 'workspace.expensifyCard.settleBalanceFailedSettlementError';
+                } else if (response?.jsonCode === CONST.JSON_CODE.CONFLICT) {
+                    errorKey = 'workspace.expensifyCard.settleBalanceAlreadyQueuedError';
+                }
+                Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false, errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey(errorKey)});
+                return {isReady: false};
             }
-            Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false, errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey(errorKey)});
+            Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false});
+            if (response.isAboveMaximum) {
+                return {isReady: false, maximumAmount: response.maximumAmount};
+            }
+            Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {roundedAmount: response.roundedAmount, isEverythingEligible: response.isEverythingEligible});
+            return {isReady: true};
+        })
+        .catch(() => {
+            Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false, errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')});
             return {isReady: false};
-        }
-        Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false});
-        if (response.isAboveMaximum) {
-            return {isReady: false, maximumAmount: response.maximumAmount};
-        }
-        Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {roundedAmount: response.roundedAmount, isEverythingEligible: response.isEverythingEligible});
-        return {isReady: true};
-    });
+        });
 }
 
 function setExpensifyCardRule(domainAccountID: number, cardRuleID: string, spendRuleValues: SpendRuleForm, existingRule?: ExpensifyCardRule) {

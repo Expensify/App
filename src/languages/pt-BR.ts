@@ -7418,7 +7418,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             settlePartialBalanceAmount: 'Valor',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Insira um valor de até ${maximum}`,
             settlePartialBalanceConfirmation: (amount: string) =>
-                `Isso liquidará ${amount} no próximo dia útil. Quando for bem-sucedido, o valor será adicionado de volta ao seu limite restante.`,
+                `Isso liquidará ${amount} no próximo dia útil. Se for bem-sucedida, a quantia será adicionada de volta ao seu limite restante.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Arredondamos ${requestedAmount} para cima para ${roundedAmount} para que a liquidação corresponda a transações inteiras.`,
             settlePartialBalanceExact: 'Nenhum arredondamento foi necessário. Este valor corresponde a transações inteiras.',

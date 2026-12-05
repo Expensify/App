@@ -16,7 +16,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {previewExpensifyCardPartialSettlement, setExpensifyCardSettlementPreviewForFullBalance} from '@libs/actions/Card';
-import {setErrorFields} from '@libs/actions/FormActions';
+import {clearErrorFields, clearErrors, setErrorFields, setIsLoading} from '@libs/actions/FormActions';
 import {getCardProgramKey, getCardSettings, getQueuedExpensifyCardSettlement} from '@libs/CardUtils';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
@@ -36,7 +36,7 @@ import INPUT_IDS from '@src/types/form/SettleExpensifyCardBalanceForm';
 
 import type {ValueOf} from 'type-fest';
 
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 type SettlementType = ValueOf<typeof CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE>;
@@ -61,6 +61,13 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
 
     const [settlementType, setSettlementType] = useState<SettlementType>(CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL);
     const isPartial = settlementType === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL;
+
+    // The form is saved to disk, so an error or a request cut off on an earlier visit must not carry over to a new one
+    useEffect(() => {
+        clearErrors(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
+        clearErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
+        setIsLoading(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, false);
+    }, []);
 
     const settlementTypeItems = [
         {value: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL, label: translate('workspace.expensifyCard.settleCurrentBalance'), keyForList: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL},

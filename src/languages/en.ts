@@ -8126,7 +8126,7 @@ const translations = {
             settlePartialBalanceExplanation:
                 'This will settle a portion of your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
             settlePartialBalanceConfirmation: (amount: string) =>
-                `This will settle ${amount} on the next business day. Once successful, the amount will be added back to your remaining limit.`,
+                `This will settle ${amount} in the next business day. Once successful, the amount will be added back to your remaining limit.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `We rounded ${requestedAmount} up to ${roundedAmount} so the settlement matches whole transactions.`,
             settlePartialBalanceExact: 'No rounding was needed. This amount matches whole transactions.',

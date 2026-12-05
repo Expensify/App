@@ -7490,7 +7490,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             settlePartialBalanceAmount: 'Kwota',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Wpisz kwotę do ${maximum}`,
             settlePartialBalanceConfirmation: (amount: string) =>
-                `Kwota ${amount} zostanie rozliczona w następnym dniu roboczym. Po pomyślnym zakończeniu transakcji kwota ta zostanie dodana z powrotem do twojego pozostałego limitu.`,
+                `Ta operacja rozliczy ${amount} w następnym dniu roboczym. Po pomyślnym zakończeniu kwota zostanie dodana z powrotem do twojego pozostałego limitu.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Zaokrągliliśmy ${requestedAmount} w górę do ${roundedAmount}, żeby rozliczenie pasowało do pełnych transakcji.`,
             settlePartialBalanceExact: 'Zaokrąglenie nie było potrzebne. Ta kwota odpowiada pełnym transakcjom.',

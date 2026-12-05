@@ -7468,7 +7468,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             settlePartialBalanceAmount: 'Betrag',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Geben Sie einen Betrag bis zu ${maximum} ein`,
             settlePartialBalanceConfirmation: (amount: string) =>
-                `Dies wird ${amount} am nächsten Werktag ausgleichen. Sobald dies erfolgreich war, wird der Betrag wieder zu Ihrem verbleibenden Limit hinzugefügt.`,
+                `Dies wird ${amount} am nächsten Geschäftstag ausgleichen. Sobald dies erfolgreich war, wird der Betrag wieder zu Ihrem verbleibenden Limit hinzugefügt.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Wir haben ${requestedAmount} auf ${roundedAmount} aufgerundet, damit der Ausgleich ganzen Transaktionen entspricht.`,
             settlePartialBalanceExact: 'Es war keine Rundung erforderlich. Dieser Betrag entspricht ganzen Transaktionen.',

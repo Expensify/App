@@ -7412,7 +7412,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             settlePartialBalanceAmount: 'Importo',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Inserisci un importo fino a ${maximum}`,
             settlePartialBalanceConfirmation: (amount: string) =>
-                `Questo salderà ${amount} il giorno lavorativo successivo. Una volta riuscita l’operazione, l’importo verrà aggiunto nuovamente al tuo limite residuo.`,
+                `Questo salderà ${amount} il prossimo giorno lavorativo. Una volta completata l’operazione, l’importo verrà aggiunto nuovamente al tuo limite disponibile.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Abbiamo arrotondato ${requestedAmount} a ${roundedAmount} così che il saldo corrisponda a transazioni intere.`,
             settlePartialBalanceExact: 'Non è stato necessario alcun arrotondamento. Questo importo corrisponde a transazioni intere.',

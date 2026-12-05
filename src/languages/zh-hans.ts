@@ -7141,7 +7141,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             settlePartialBalance: '结清部分余额',
             settlePartialBalanceAmount: '金额',
             settleBalanceAmountAboveMaximum: (maximum: string) => `输入金额，最高可达 ${maximum}`,
-            settlePartialBalanceConfirmation: (amount: string) => `此操作将在下一个工作日结算 ${amount}。成功后，该金额将被加回到你的剩余额度中。`,
+            settlePartialBalanceConfirmation: (amount: string) => `这将在下一个工作日结算 ${amount}。成功后，该金额将重新计入你的剩余额度。`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) => `我们已将 ${requestedAmount} 向上取整为 ${roundedAmount}，以便结算金额与整笔交易相匹配。`,
             settlePartialBalanceExact: '无需进行四舍五入。此金额与完整交易金额一致。',
             settlePartialBalanceEverything: '这涵盖了当前可以结清的所有内容。',

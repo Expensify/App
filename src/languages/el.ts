@@ -7571,7 +7571,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             settlePartialBalanceAmount: 'Ποσό',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Εισαγάγετε ένα ποσό έως ${maximum}`,
             settlePartialBalanceConfirmation: (amount: string) =>
-                `Αυτό θα τακτοποιήσει ${amount} την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο υπόλοιπο ορίου σας.`,
+                `Αυτό θα εκκαθαριστεί σε ${amount} την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο υπόλοιπο ορίου σας.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Στρογγυλοποιήσαμε το ποσό ${requestedAmount} προς τα πάνω σε ${roundedAmount} ώστε ο διακανονισμός να αντιστοιχεί σε ακέραιες συναλλαγές.`,
             settlePartialBalanceExact: 'Δεν απαιτήθηκε στρογγυλοποίηση. Αυτό το ποσό ταιριάζει με ολόκληρες συναλλαγές.',

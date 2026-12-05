@@ -7478,7 +7478,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             settlePartialBalanceAmount: 'Montant',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Saisissez un montant jusqu’à ${maximum}`,
             settlePartialBalanceConfirmation: (amount: string) =>
-                `Ce montant de ${amount} sera réglé le prochain jour ouvrable. Une fois l'opération réussie, le montant sera rajouté à votre plafond restant.`,
+                `Cela réglera ${amount} le jour ouvrable suivant. Une fois l’opération réussie, le montant sera réintégré à votre plafond restant.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Nous avons arrondi ${requestedAmount} à ${roundedAmount} pour que le règlement corresponde à des transactions entières.`,
             settlePartialBalanceExact: 'Aucun arrondissement n’a été nécessaire. Ce montant correspond à des transactions entières.',

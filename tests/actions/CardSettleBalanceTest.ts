@@ -1,3 +1,5 @@
+import * as API from '@libs/API';
+
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import {previewExpensifyCardPartialSettlement, queueExpensifyCardForBilling} from '@src/libs/actions/Card';
@@ -149,6 +151,21 @@ describe('actions/Card', () => {
             const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
             expect(form?.isLoading).toBe(false);
             expect(Object.values(form?.errors ?? {}).at(0)).toBe('You can’t settle a partial balance while a previous settlement has failed.');
+        });
+
+        it('stops loading and shows a generic error when the preview request itself fails', async () => {
+            // Given a connection that drops while the preview is in flight, so the request rejects instead of answering
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockRejectedValueOnce(new Error('Network request failed'));
+
+            // When an amount is previewed
+            const result = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
+            await waitForBatchedUpdates();
+
+            // Then the flow stops, and the saved form is not left loading, which would keep Next spinning even after a reload
+            expect(result).toEqual({isReady: false});
+            const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
+            expect(form?.isLoading).toBe(false);
+            expect(Object.values(form?.errors ?? {}).at(0)).toBe('Oops... something went wrong and your request could not be completed. Please try again later.');
         });
     });
 });

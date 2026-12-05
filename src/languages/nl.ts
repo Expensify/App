@@ -7408,7 +7408,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             settlePartialBalanceAmount: 'Bedrag',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Voer een bedrag in tot maximaal ${maximum}`,
             settlePartialBalanceConfirmation: (amount: string) =>
-                `Dit verwerkt ${amount} op de volgende werkdag. Zodra dit is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.`,
+                `Dit zal ${amount} binnen de volgende werkdag vereffenen. Zodra dit is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `We hebben ${requestedAmount} naar boven afgerond op ${roundedAmount}, zodat de afrekening overeenkomt met hele transacties.`,
             settlePartialBalanceExact: 'Afronding was niet nodig. Dit bedrag komt overeen met volledige transacties.',
