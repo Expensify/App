@@ -12,6 +12,7 @@ import usePermissions from '@hooks/usePermissions';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 
 import {removePolicyConnection} from '@libs/actions/connections';
+import {isMergeConnectionName} from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isControlPolicy} from '@libs/PolicyUtils';
 
@@ -24,6 +25,7 @@ import {enablePolicyFeatureForConnection} from '@userActions/Policy/Policy';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import {getReusableMergeConnectionKey, reusableMergeConnectionKeysSelector} from '@src/selectors/Merge';
 import type {Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -56,6 +58,9 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
     const icons = useMemoizedLazyExpensifyIcons(['GustoSquare', 'TriNetSquare', 'Download']);
+    const [reusableMergeConnectionKeys] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => (policyID ? reusableMergeConnectionKeysSelector(policies, policyID) : []),
+    });
 
     if (!policyID) {
         return [];
@@ -98,6 +103,14 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
 
         // At most one provider of a category can be connected to a workspace at a time
         const connectedCard = categoryCards.find((categoryCard) => categoryCard.isConnected);
+
+        // Sharing another workspace's connection keeps Merge billing one Linked Account for both
+        const mergeConnectionName = isMergeConnectionName(card.connectionName) ? card.connectionName : undefined;
+        if (!connectedCard && mergeConnectionName && card.mergeSlug && reusableMergeConnectionKeys?.includes(getReusableMergeConnectionKey(mergeConnectionName, card.mergeSlug))) {
+            Navigation.navigate(ROUTES.WORKSPACE_CONNECTIONS_MERGE_EXISTING.getRoute(policyID, mergeConnectionName, card.mergeSlug));
+            return;
+        }
+
         if (!connectedCard) {
             startSetup();
             return;

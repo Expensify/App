@@ -5,6 +5,8 @@ import type {HRConnectionName} from '@libs/merge/HRUtils';
 import type {RecruitingConnectionName} from '@libs/merge/RecruitingUtils';
 
 import type CONST from '@src/CONST';
+import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
+import type {MergeHRProviderSlug} from '@src/CONST/MERGE_HR_PROVIDERS';
 import type {Route} from '@src/ROUTES';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {PolicyConnectionSyncStage} from '@src/types/onyx/Policy';
@@ -62,6 +64,9 @@ type MergeProviderCardDescriptor = {
 
     /** The Onyx connection name that identifies this provider. */
     connectionName: HRConnectionName | RecruitingConnectionName;
+
+    /** Merge provider slug, used to find other workspaces connected to the same provider. Absent for the providers integrated directly. */
+    mergeSlug?: MergeHRProviderSlug | MergeATSProviderSlug;
 
     /** Human-readable provider name shown in the UI (e.g. "Gusto", "Greenhouse"). */
     displayName: string;
