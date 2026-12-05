@@ -124,7 +124,7 @@
     "@react-native-firebase/app": "^22.2.1",
     "@react-native-google-signin/google-signin": "^10.0.1",
     "@react-native-picker/picker": "2.13.0",
-    "@react-native/assets-registry": "0.88.0",
+    "@react-native/assets-registry": "0.88.1",
     "@react-navigation/bottom-tabs": "7.19.2",
     "@react-navigation/core": "7.22.1",
     "@react-navigation/material-top-tabs": "7.7.2",
@@ -188,7 +188,7 @@
     "react-freeze": "1.0.3",
     "react-is": "^18.3.1",
     "react-map-gl": "^8.1.1",
-    "react-native": "0.88.0",
+    "react-native": "0.88.1",
     "react-native-advanced-input-mask": "1.4.6",
     "react-native-app-logs": "0.3.1",
     "react-native-blob-util": "1.1.1",
@@ -274,7 +274,7 @@
     "@react-native-community/cli": "20.1.0",
     "@react-native-community/cli-platform-android": "20.1.0",
     "@react-native-community/cli-platform-ios": "20.1.0",
-    "@react-native/babel-preset": "0.88.0",
+    "@react-native/babel-preset": "0.88.1",
     "@react-navigation/devtools": "7.1.15",
     "@rock-js/platform-android": "0.13.4",
     "@rock-js/platform-ios": "0.13.4",
@@ -410,7 +410,7 @@
     "elliptic": "6.5.7",
     "fast-json-patch": "3.1.1",
     "image-size": "2.0.4",
-    "hermes-compiler": "260318099.0.4",
+    "hermes-compiler": "260318099.0.5",
     "webpack": "^5.108.4",
     "esbuild": "^0.28.1",
     "@blakeembrey/template": "1.2.0",
@@ -453,7 +453,7 @@
     "expo-modules-core": {
       "react-native-worklets": "0.13.0"
     },
-    "@react-native/codegen": "0.88.0",
+    "@react-native/codegen": "0.88.1",
     "react-native-google-places-autocomplete": {
       "qs": "^6.16.1"
     }
