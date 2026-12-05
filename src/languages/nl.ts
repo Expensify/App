@@ -1389,6 +1389,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Fiatteurs',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `${chartTitle} uitleggen`,
+        moreForChart: (chartTitle: string) => `Meer opties voor ${chartTitle}`,
         recentHistory: {
             title: 'Recente geschiedenis',
             dayAverageFor: (count: number, item: string) => `${count}-daags gemiddelde voor ${item}`,
@@ -12145,6 +12147,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         selectAllMembers: 'Alle leden selecteren',
         selectAllValues: 'Selecteer alle waarden',
         selectAllRules: 'Selecteer alle regels',
+        openConciergeActionsMenu: 'Actiemenu Concierge openen',
         chatDetails: (chatName: string) => `Details van ${chatName}`,
     },
     parentReportAction: {

@@ -1431,6 +1431,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Zatwierdzający',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `Wyjaśnij: ${chartTitle}`,
+        moreForChart: (chartTitle: string) => `Więcej opcji dla ${chartTitle}`,
         recentHistory: {
             title: 'Ostatnia historia',
             dayAverageFor: (count: number, item: string) => `Średnia z ${count} dni dla ${item}`,
@@ -12236,6 +12238,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         selectAllMembers: 'Zaznacz wszystkich członków',
         selectAllValues: 'Zaznacz wszystkie wartości',
         selectAllRules: 'Zaznacz wszystkie reguły',
+        openConciergeActionsMenu: 'Otwórz menu działań Concierge',
         chatDetails: (chatName: string) => `Szczegóły: ${chatName}`,
     },
     parentReportAction: {

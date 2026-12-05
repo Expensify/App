@@ -1391,6 +1391,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Genehmigende',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `${chartTitle} erläutern`,
+        moreForChart: (chartTitle: string) => `Weitere Optionen für ${chartTitle}`,
         recentHistory: {
             title: 'Letzte Aktivitäten',
             dayAverageFor: (count: number, item: string) => `${count}-Tage-Durchschnitt für ${item}`,
@@ -12234,6 +12236,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         selectAllMembers: 'Alle Mitglieder auswählen',
         selectAllValues: 'Alle Werte auswählen',
         selectAllRules: 'Alle Regeln auswählen',
+        openConciergeActionsMenu: 'Concierge-Aktionsmenü öffnen',
         chatDetails: (chatName: string) => `${chatName}-Details`,
     },
     parentReportAction: {

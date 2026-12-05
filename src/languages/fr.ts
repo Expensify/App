@@ -1397,6 +1397,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Approbateurs',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `Expliquer ${chartTitle}`,
+        moreForChart: (chartTitle: string) => `Plus d’options pour ${chartTitle}`,
         recentHistory: {
             title: 'Historique récent',
             dayAverageFor: (count: number, item: string) => `Moyenne sur ${count} jour(s) pour ${item}`,
@@ -12261,6 +12263,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         selectAllMembers: 'Sélectionner tous les membres',
         selectAllValues: 'Sélectionner toutes les valeurs',
         selectAllRules: 'Sélectionner toutes les règles',
+        openConciergeActionsMenu: 'Ouvrir le menu des actions de Concierge',
         chatDetails: (chatName: string) => `Détails de ${chatName}`,
     },
     parentReportAction: {

@@ -1378,6 +1378,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: '承認者',
             chartTitle: (title: string, stage: string) => `${title}（${stage}）`,
         },
+        explainChart: (chartTitle: string) => `${chartTitle} を説明`,
+        moreForChart: (chartTitle: string) => `${chartTitle} のその他のオプション`,
         recentHistory: {
             title: '最近の履歴',
             dayAverageFor: (count: number, item: string) => `${count} 日間の${item}の平均`,
@@ -11979,6 +11981,7 @@ ${reportName}`,
         selectAllMembers: 'すべてのメンバーを選択',
         selectAllValues: 'すべての値を選択',
         selectAllRules: 'すべてのルールを選択',
+        openConciergeActionsMenu: 'Concierge のアクションメニューを開きます',
         chatDetails: (chatName: string) => `${chatName}の詳細`,
     },
     parentReportAction: {

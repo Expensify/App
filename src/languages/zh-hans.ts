@@ -1344,6 +1344,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: '审批人',
             chartTitle: (title: string, stage: string) => `${title}（${stage}）`,
         },
+        explainChart: (chartTitle: string) => `解释 ${chartTitle}`,
+        moreForChart: (chartTitle: string) => `${chartTitle} 的更多选项`,
         recentHistory: {
             title: '最近记录',
             dayAverageFor: (count: number, item: string) => `${item} 的 ${count} 日平均值`,
@@ -11667,6 +11669,7 @@ ${reportName}`,
         selectAllMembers: '全选所有成员',
         selectAllValues: '选择所有值',
         selectAllRules: '选择所有规则',
+        openConciergeActionsMenu: '打开 Concierge 操作菜单',
         chatDetails: (chatName: string) => `${chatName} 详情`,
     },
     parentReportAction: {

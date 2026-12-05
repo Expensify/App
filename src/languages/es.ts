@@ -1384,6 +1384,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Aprobadores',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `Explicar ${chartTitle}`,
+        moreForChart: (chartTitle: string) => `Más opciones para ${chartTitle}`,
         recentHistory: {
             title: 'Historial reciente',
             dayAverageFor: (count: number, item: string) => `Promedio de ${count} días para ${item}`,
@@ -12570,6 +12572,7 @@ ${reportName}`,
         selectAllMembers: 'Seleccionar todos los miembros',
         selectAllValues: 'Seleccionar todos los valores',
         selectAllRules: 'Seleccionar todas las reglas',
+        openConciergeActionsMenu: 'Abrir menú de acciones de Concierge',
         chatDetails: (chatName: string) => `Detalles de ${chatName}`,
     },
     parentReportAction: {

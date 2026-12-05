@@ -1433,6 +1433,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Εγκριτές',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `Επεξήγηση για το ${chartTitle}`,
+        moreForChart: (chartTitle: string) => `Περισσότερες επιλογές για το ${chartTitle}`,
         recentHistory: {
             title: 'Πρόσφατο ιστορικό',
             dayAverageFor: (count: number, item: string) => `${count}ήμερος μέσος όρος για ${item}`,
@@ -12421,6 +12423,7 @@ ${reportName}`,
         selectAllMembers: 'Επιλέξτε όλα τα μέλη',
         selectAllValues: 'Επιλέξτε όλες τις τιμές',
         selectAllRules: 'Επιλέξτε όλους τους κανόνες',
+        openConciergeActionsMenu: 'Άνοιγμα μενού ενεργειών του Concierge',
         chatDetails: (chatName: string) => `Λεπτομέρειες ${chatName}`,
     },
     parentReportAction: {

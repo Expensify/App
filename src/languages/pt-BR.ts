@@ -1392,6 +1392,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Aprovadores',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `Explicar ${chartTitle}`,
+        moreForChart: (chartTitle: string) => `Mais opções para ${chartTitle}`,
         recentHistory: {
             title: 'Histórico recente',
             dayAverageFor: (count: number, item: string) => `Média de ${count} dias para ${item}`,
@@ -12151,6 +12153,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         selectAllMembers: 'Selecionar todos os membros',
         selectAllValues: 'Selecionar todos os valores',
         selectAllRules: 'Selecionar todas as regras',
+        openConciergeActionsMenu: 'Abrir menu de ações do Concierge',
         chatDetails: (chatName: string) => `Detalhes de ${chatName}`,
     },
     parentReportAction: {
