@@ -1,4 +1,4 @@
-import {getTodosReportsAndTransactions, sortTodoReportsBySearchOrder} from '@libs/TodosUtils';
+import {getTodosReportsAndTransactions, isEmptySubmitReport, sortTodoReportsBySearchOrder} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import type {Report} from '@src/types/onyx';
@@ -55,7 +55,9 @@ function useTodoCounts(enabled = true, shouldExcludeEmptySubmitReports = false):
     }
 
     const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID} = getTodosReportsAndTransactions(todoClassificationParams);
-    const submitReports = shouldExcludeEmptySubmitReports ? reportsToSubmit.filter((report) => (transactionsByReportID[report.reportID]?.length ?? 0) > 0) : reportsToSubmit;
+    const submitReports = shouldExcludeEmptySubmitReports
+        ? reportsToSubmit.filter((report) => !isEmptySubmitReport(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report.reportID, transactionsByReportID))
+        : reportsToSubmit;
 
     const counts: TodoCounts = {
         [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: submitReports.length,

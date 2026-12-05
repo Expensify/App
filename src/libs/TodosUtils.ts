@@ -324,6 +324,11 @@ function getTodoReportsForSearchKey(searchKey: SearchKey, params: CreateTodosRep
     return {reports, transactionsByReportID};
 }
 
+/** Home submission tasks require expenses, even though Spend keeps empty drafts discoverable. */
+function isEmptySubmitReport(searchKey: SearchKey, reportID: string, transactionsByReportID: Record<string, Transaction[]>): boolean {
+    return searchKey === CONST.SEARCH.SEARCH_KEYS.SUBMIT && (transactionsByReportID[reportID]?.length ?? 0) === 0;
+}
+
 /**
  * Keeps the reports from `reportIDs` that still belong in the `searchKey` to-do bucket, in the same order. Lets a
  * Home to-do review skip reports that left the row after it started, such as one another approver already approved.
@@ -335,7 +340,7 @@ function filterReportIDsNeedingTodoAction(searchKey: SearchKey, reportIDs: strin
         if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
             return false;
         }
-        if (searchKey === CONST.SEARCH.SEARCH_KEYS.SUBMIT && (transactionsByReportID[reportID]?.length ?? 0) === 0) {
+        if (isEmptySubmitReport(searchKey, reportID, transactionsByReportID)) {
             return false;
         }
         return reportMatchesTodoBucket(searchKey, report, buildTodoBucketContext(report, transactionsByReportID, params));
@@ -361,6 +366,7 @@ export {
     filterReportIDsNeedingTodoAction,
     getTodoReportsForSearchKey,
     getTodosReportsAndTransactions,
+    isEmptySubmitReport,
     peekTodosReportsAndTransactions,
     sortTodoReportsBySearchOrder,
 };
