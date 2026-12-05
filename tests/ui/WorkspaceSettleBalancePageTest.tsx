@@ -149,7 +149,8 @@ describe('WorkspaceSettleBalancePage', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
         expect(screen.getByText('Settle current balance')).toBeTruthy();
-        expect(screen.queryByText('Amount to settle')).toBeNull();
+        expect(screen.getByText('This will settle your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.')).toBeTruthy();
+        expect(screen.queryByLabelText('Amount')).toBeNull();
         fireEvent.press(screen.getByText('Next'));
         await waitForBatchedUpdatesWithAct();
 
@@ -158,7 +159,7 @@ describe('WorkspaceSettleBalancePage', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE_CONFIRMATION.getRoute(POLICY_ID));
     });
 
-    it('reveals the amount input for a partial settlement and refuses an amount above the balance', async () => {
+    it('reveals the amount input for a partial settlement and refuses a zero amount or one above the balance', async () => {
         // Given a workspace on monthly settlement with $17.00 outstanding
         await act(async () => {
             await Onyx.merge(cardSettingsKey, monthlyCardSettings);
@@ -167,16 +168,30 @@ describe('WorkspaceSettleBalancePage', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // When partial is picked, which reveals the amount input, and more than the balance is entered
+        // When partial is picked, which reveals the amount input with the rounding hint and the partial explanation
         fireEvent.press(screen.getByText('Settle partial balance'));
         await waitForBatchedUpdatesWithAct();
-        const amountInput = screen.getByLabelText('Amount to settle');
+        expect(screen.getByText('Partial amount will be rounded up to the nearest amount that matches a whole number of settled transactions.')).toBeTruthy();
+        expect(
+            screen.getByText('This will settle a portion of your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.'),
+        ).toBeTruthy();
+
+        // When zero is entered
+        const amountInput = screen.getByLabelText('Amount');
+        fireEvent.changeText(amountInput, '0');
+        fireEvent.press(screen.getByText('Next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the admin is told the amount has to be above zero
+        expect(screen.getByText('Partial amount must be greater than $0.00')).toBeTruthy();
+
+        // When more than the balance is entered
         fireEvent.changeText(amountInput, '50');
         fireEvent.press(screen.getByText('Next'));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the admin is told how much can be settled and the backend is not asked for a preview
-        expect(screen.getByText('Enter an amount up to $17.00')).toBeTruthy();
+        // Then the admin is told it cannot exceed the balance, and the backend is not asked for a preview
+        expect(screen.getByText('Partial amount cannot exceed current balance')).toBeTruthy();
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
@@ -200,7 +215,7 @@ describe('WorkspaceSettleBalancePage', () => {
         // When a partial amount within the balance is previewed and the backend answers with a lower maximum
         fireEvent.press(screen.getByText('Settle partial balance'));
         await waitForBatchedUpdatesWithAct();
-        const amountInput = screen.getByLabelText('Amount to settle');
+        const amountInput = screen.getByLabelText('Amount');
         fireEvent.changeText(amountInput, '15');
         fireEvent.press(screen.getByText('Next'));
         await waitForBatchedUpdatesWithAct();
@@ -219,6 +234,28 @@ describe('WorkspaceSettleBalancePage', () => {
         expect(screen.queryByText('Enter an amount up to $12.00')).toBeNull();
     });
 
+    it('explains why the backend refused to preview the amount', async () => {
+        // Given a workspace on monthly settlement with a failed settlement outstanding, which the backend answers with 402
+        await act(async () => {
+            await Onyx.merge(cardSettingsKey, monthlyCardSettings);
+            await waitForBatchedUpdatesWithAct();
+        });
+        mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, () => ({jsonCode: CONST.JSON_CODE.PAYMENT_REQUIRED}));
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When a partial amount is previewed
+        fireEvent.press(screen.getByText('Settle partial balance'));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(screen.getByLabelText('Amount'), '4');
+        fireEvent.press(screen.getByText('Next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the admin stays on the page and sees the reason
+        expect(screen.getByText('You can’t settle a partial balance while a previous settlement has failed.')).toBeTruthy();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
     it('does not let a partial settlement be previewed offline, since the rounded amount comes from the backend', async () => {
         // Given an admin who is offline on a workspace on monthly settlement
         await act(async () => {
@@ -232,7 +269,7 @@ describe('WorkspaceSettleBalancePage', () => {
         // When partial is picked and an amount is entered
         fireEvent.press(screen.getByText('Settle partial balance'));
         await waitForBatchedUpdatesWithAct();
-        fireEvent.changeText(screen.getByLabelText('Amount to settle'), '4');
+        fireEvent.changeText(screen.getByLabelText('Amount'), '4');
         await waitForBatchedUpdatesWithAct();
 
         // Then Next stays disabled, as forms do offline, instead of leaving a preview request waiting for the connection

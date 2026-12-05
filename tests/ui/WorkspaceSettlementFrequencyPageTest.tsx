@@ -202,10 +202,12 @@ describe('WorkspaceSettlementFrequencyPage', () => {
         fireEvent.press(screen.getByText('Save'));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the warning names the queued amount, because daily settlement bills the full balance instead
+        // Then the warning explains that the full balance is settled instead, because daily settlement has no partial amount
+        expect(getShowConfirmModalOption('title')).toBe('Settle current balance?');
         expect(getShowConfirmModalOption('prompt')).toBe(
-            'You queued a partial settlement of $4.00. Switching to daily settlement will settle your full balance on the next daily run instead.',
+            'Changing your settlement frequency will settle your current balance in full in the business day. Any queued partial settlements will be disregarded.',
         );
+        expect(getShowConfirmModalOption('confirmText')).toBe('Settle balance');
 
         // When the admin cancels the warning
         await act(async () => {

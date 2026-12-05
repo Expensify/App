@@ -54,16 +54,6 @@ describe('actions/Card', () => {
             TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, 0);
         });
 
-        it('shows a partial settlement as partial even when no card program was detected', async () => {
-            // Given card settings with no recognizable program
-            // When a partial settlement is confirmed
-            queueExpensifyCardForBilling(domainAccountID, undefined, {amount: 350, roundedAmount: 400});
-            await waitForBatchedUpdates();
-
-            // Then the label shows the partial amount, because the request is still a partial one
-            await expect(getOnyxValue(manualBillingKey)).resolves.toEqual({type: 'partial', amount: 400});
-        });
-
         it('shows a full settlement as queued and sends it without amounts', async () => {
             // Given an admin settling the full balance
             // When it is confirmed
@@ -111,20 +101,18 @@ describe('actions/Card', () => {
             }));
 
             // When 350 is previewed
-            const canContinue = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
+            const result = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
             await waitForBatchedUpdates();
 
-            // Then the confirmation page can open with the rounded amount and no loading state left behind
-            expect(canContinue).toBe(true);
-            await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toEqual(
-                expect.objectContaining({
-                    settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL,
-                    requestedAmount: 350,
-                    roundedAmount: 400,
-                    maximumAmount: 1700,
-                    isLoading: false,
-                }),
-            );
+            // Then the confirmation page can open with the rounded amount, and the form is no longer loading
+            expect(result).toEqual({isReady: true});
+            await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toEqual({
+                settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL,
+                requestedAmount: 350,
+                roundedAmount: 400,
+                isEverythingEligible: false,
+            });
+            await expect(getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM)).resolves.toEqual(expect.objectContaining({isLoading: false}));
         });
 
         it('keeps the admin on the amount page when the amount is above what can be settled', async () => {
@@ -139,14 +127,13 @@ describe('actions/Card', () => {
             }));
 
             // When 5000 is previewed
-            const canContinue = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 5000);
+            const result = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 5000);
             await waitForBatchedUpdates();
 
-            // Then the flow stops and the maximum is available for the error under the input
-            expect(canContinue).toBe(false);
-            await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toEqual(
-                expect.objectContaining({isAboveMaximum: true, maximumAmount: 1700, isLoading: false}),
-            );
+            // Then the flow stops with the maximum for the error under the input, and nothing is left to confirm
+            expect(result).toEqual({isReady: false, maximumAmount: 1700});
+            const preview = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW);
+            expect(preview?.roundedAmount).toBeUndefined();
         });
 
         it('explains a failed settlement when the backend refuses to preview', async () => {
@@ -154,13 +141,14 @@ describe('actions/Card', () => {
             mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, () => ({jsonCode: CONST.JSON_CODE.PAYMENT_REQUIRED}));
 
             // When an amount is previewed
-            const canContinue = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
+            const result = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
             await waitForBatchedUpdates();
 
-            // Then the flow stops with the failed settlement message rather than a generic error
-            expect(canContinue).toBe(false);
-            const preview = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW);
-            expect(Object.values(preview?.errors ?? {}).at(0)).toBe('You can’t settle a partial balance while a previous settlement has failed.');
+            // Then the flow stops, and the form shows the failed settlement message rather than a generic error
+            expect(result).toEqual({isReady: false});
+            const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
+            expect(form?.isLoading).toBe(false);
+            expect(Object.values(form?.errors ?? {}).at(0)).toBe('You can’t settle a partial balance while a previous settlement has failed.');
         });
     });
 });

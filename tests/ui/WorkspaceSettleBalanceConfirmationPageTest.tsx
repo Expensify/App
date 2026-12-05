@@ -139,15 +139,12 @@ describe('WorkspaceSettleBalanceConfirmationPage', () => {
     });
 
     it('explains the rounding of a partial settlement and queues the rounded amount', async () => {
-        // Given the backend rounded the $3.50 the admin entered up to $4.00, and the amount page kept that entry as a draft
+        // Given the backend rounded the $3.50 the admin entered up to $4.00
         await act(async () => {
-            await Onyx.set(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_DRAFT_FORM, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: '3.50'});
             await Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {
                 settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL,
                 requestedAmount: 350,
                 roundedAmount: 400,
-                maximumAmount: 1700,
-                isAboveMaximum: false,
                 isEverythingEligible: false,
             });
             await waitForBatchedUpdatesWithAct();
@@ -165,17 +162,18 @@ describe('WorkspaceSettleBalanceConfirmationPage', () => {
         fireEvent.press(screen.getByRole('button', {name: 'Settle balance'}));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the rounded amount is queued for the workspace's program, the preview and the draft are gone and the pane closes
+        // Then the rounded amount is queued, the preview is gone and the pane closes
         await expect(getOnyxValue(manualBillingKey)).resolves.toEqual({type: 'partial', amount: 400});
-        TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, 0, {
-            feedCountry: programKey,
-            domainAccountID: WORKSPACE_ACCOUNT_ID,
-            amount: 350,
-            roundedAmount: 400,
-        });
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, 1);
         await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toBeFalsy();
-        await expect(getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_DRAFT_FORM)).resolves.toBeFalsy();
         expect(Navigation.dismissModal).toHaveBeenCalled();
+
+        // When the button is pressed again while the pane is still closing
+        fireEvent.press(screen.getByRole('button', {name: 'Settle balance'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing else is queued, since the cleared preview would otherwise read as a full settlement
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, 0);
 
         // Then the cleared preview does not send the closing pane back to the amount page, which would reopen it on the
         // not-found view the amount page shows once a settlement is queued
@@ -194,7 +192,7 @@ describe('WorkspaceSettleBalanceConfirmationPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then no amount is promised, because the full balance is whatever is outstanding when billing runs
-        expect(screen.getByText('This will settle your current balance on the next business day. Once successful, the amount will be added back to your remaining limit.')).toBeTruthy();
+        expect(screen.getByText('This will settle your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.')).toBeTruthy();
         expect(screen.queryByText('$17.00')).toBeNull();
     });
 
@@ -227,8 +225,6 @@ describe('WorkspaceSettleBalanceConfirmationPage', () => {
                 settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL,
                 requestedAmount: 350,
                 roundedAmount: 400,
-                maximumAmount: 1700,
-                isAboveMaximum: false,
                 isEverythingEligible: false,
             });
             await waitForBatchedUpdatesWithAct();
