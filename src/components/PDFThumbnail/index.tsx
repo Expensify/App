@@ -1,20 +1,17 @@
 import LoadingIndicator from '@components/LoadingIndicator';
 
+import usePDFWorker from '@hooks/usePDFWorker';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PDFDocumentProxy} from 'pdfjs-dist';
 
-// eslint-disable-next-line import/extensions
-import pdfWorkerSource from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs';
 import React, {useState} from 'react';
 import {View} from 'react-native';
-import {Document, pdfjs, Thumbnail} from 'react-pdf';
+import {Document, Thumbnail} from 'react-pdf';
 
 import type PDFThumbnailProps from './types';
 
 import PDFThumbnailError from './PDFThumbnailError';
-
-pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([pdfWorkerSource], {type: 'text/javascript'}));
 
 // Use a root-relative URL so the CMap files (needed to render non-Latin fonts) resolve against
 // the server root instead of the current deep route. Shared by every react-pdf <Document> in the app.
@@ -26,6 +23,14 @@ const PDF_DOCUMENT_OPTIONS = {
 function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLoadError, onLoadSuccess}: PDFThumbnailProps) {
     const styles = useThemeStyles();
     const [failedToLoad, setFailedToLoad] = useState(false);
+
+    const handleLoadError = () => {
+        if (onLoadError) {
+            onLoadError();
+        }
+        setFailedToLoad(true);
+    };
+    const pdfWorkerStatus = usePDFWorker(previewSourceURL, handleLoadError);
 
     const thumbnail = (
         <Document
@@ -43,12 +48,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
                 }
                 onLoadSuccess(pdf.numPages);
             }}
-            onLoadError={() => {
-                if (onLoadError) {
-                    onLoadError();
-                }
-                setFailedToLoad(true);
-            }}
+            onLoadError={handleLoadError}
             error={() => null}
         >
             <View pointerEvents="none">
@@ -69,7 +69,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
                     },
                 ]}
             >
-                {enabled && !failedToLoad && thumbnail}
+                {enabled && !failedToLoad && (pdfWorkerStatus === 'ready' ? thumbnail : <LoadingIndicator />)}
                 {failedToLoad && <PDFThumbnailError />}
             </View>
         </View>
@@ -80,7 +80,7 @@ PDFThumbnail.displayName = 'PDFThumbnail';
 
 export default PDFThumbnail;
 
-// Re-exported so other PDF-rendering components reuse this file's worker setup
-// instead of importing pdfjs-dist/react-pdf directly.
+// Re-exported so other PDF-rendering components import react-pdf from one place instead of importing
+// pdfjs-dist/react-pdf directly. Render them only once usePDFWorker returns `ready`.
 export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS};
 export type {PDFDocumentProxy};
