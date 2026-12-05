@@ -262,6 +262,64 @@ describe('DynamicContactMethodDetailsPage', () => {
         }
     });
 
+    it('disables resend while the server rejects new codes for the contact method', async () => {
+        // Given an unverified contact method that the server stopped sending codes to for the next minute
+        Onyx.merge(ONYXKEYS.SESSION, {email: 'primary@gmail.com'});
+        Onyx.merge(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
+        Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${fakeEmail}`]: {partnerID: 1, partnerUserID: fakeEmail, validatedDate: '', validateCodeRetryAt: Date.now() + 60 * 1000},
+        });
+        await waitForBatchedUpdates();
+
+        // When the page opens and its automatic code request is rejected again
+        mockFetch.fail();
+        render(<ContactMethodDetailsPageRenderer />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user can't request another code that would only be rejected
+        expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).toBeNull();
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+    });
+
+    it('keeps resend disabled until the server accepts a new code again', async () => {
+        // Given the server rejected the last code request and accepts a new one in about a second
+        const retryDelayMs = 1000;
+        const sendValidateCode = jest.fn();
+        render(
+            <NavigationContainer>
+                <HTMLProviderWrapper>
+                    <BaseValidateCodeForm
+                        validateCodeActionErrorField="validateLogin"
+                        hasValidateCodeBeenSent={false}
+                        resendAvailableAt={Date.now() + retryDelayMs}
+                        sendValidateCode={sendValidateCode}
+                        clearError={jest.fn()}
+                        handleSubmitForm={jest.fn()}
+                    />
+                </HTMLProviderWrapper>
+            </NavigationContainer>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the countdown is replaced by a disabled resend link, since a resend would only fail again
+        expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).toBeNull();
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+
+        // When the retry time passes
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, retryDelayMs + 100);
+            });
+        });
+
+        // Then the user can request a new code right away, without waiting for another countdown
+        const resendLink = screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE});
+        expect(resendLink.props.disabled).toBe(false);
+        fireEvent.press(resendLink);
+        expect(sendValidateCode).toHaveBeenCalledTimes(1);
+        expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).not.toBeNull();
+    });
+
     it('goes back to the contact methods list when the screen is refocused after being validated under another screen', async () => {
         // Given an unvalidated contact method, opened from the contact methods list
         const detailsPath = `settings/profile/contact-methods/${encodeURIComponent(fakeEmail)}/details`;

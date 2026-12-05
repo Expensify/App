@@ -375,6 +375,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
                         handleSubmitForm={(validateCode) => validateSecondaryLogin(contactMethod, validateCode)}
                         validateError={validateLoginError}
                         resendError={getLatestErrorField(loginData, 'validateCodeSent')}
+                        resendAvailableAt={loginData.validateCodeRetryAt}
                         clearError={() => {
                             // When removing unverified contact methods, the ValidateCodeActionForm unmounts and triggers clearError.
                             // This causes loginData to become an object, which makes sendValidateCode trigger, so we add this check to prevent clearing the error.

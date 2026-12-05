@@ -83,6 +83,7 @@ function expensifyLoginsSelector(logins: OnyxEntry<Logins>): LoginList | undefin
             partnerUserID: login.partnerUserID,
             validatedDate: login.validatedDate ?? undefined,
             validateCodeSent: login.validateCodeSent,
+            validateCodeRetryAt: login.validateCodeRetryAt,
             errorFields: login.errorFields,
             pendingFields: login.pendingFields,
             pendingAction: login.pendingAction,

@@ -16,6 +16,7 @@ function ValidateCodeActionForm({
     validatePendingAction,
     validateError,
     resendError,
+    resendAvailableAt,
     hasValidateCodeBeenSent,
     handleSubmitForm,
     clearError,
@@ -59,6 +60,7 @@ function ValidateCodeActionForm({
                 validateCodeActionErrorField="validateLogin"
                 validateError={validateError}
                 resendError={resendError}
+                resendAvailableAt={resendAvailableAt}
                 handleSubmitForm={handleSubmitForm}
                 sendValidateCode={sendValidateCode}
                 clearError={clearError}
