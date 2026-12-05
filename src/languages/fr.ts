@@ -7472,25 +7472,29 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             noCardFeedsAvailableDescription: 'Aucun flux de carte n’est disponible pour cet espace de travail.',
             fullBalanceWillBeSettledOn: (settlementDate: string) => `Le solde total sera réglé le ${settlementDate}`,
             partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} sera réglé le ${settlementDate}`,
-            settleBalanceDescription: 'Choisissez le montant de votre solde actuel à régler le prochain jour ouvrable.',
+            settleBalanceDescription: 'Choisissez comment vous souhaitez régler le solde de votre Carte Expensify.',
             settleCurrentBalance: 'Régler le solde actuel',
             settlePartialBalance: 'Régler une partie du solde',
-            settlePartialBalanceAmount: 'Montant à régler',
+            settlePartialBalanceAmount: 'Montant',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Saisissez un montant jusqu’à ${maximum}`,
-            settleFullBalanceConfirmation:
-                'Cela réglera votre solde actuel le jour ouvrable suivant. Une fois l’opération effectuée avec succès, le montant sera réintégré à votre limite restante.',
             settlePartialBalanceConfirmation: (amount: string) =>
                 `Ce montant de ${amount} sera réglé le prochain jour ouvrable. Une fois l'opération réussie, le montant sera rajouté à votre plafond restant.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Nous avons arrondi ${requestedAmount} à ${roundedAmount} pour que le règlement corresponde à des transactions entières.`,
-            settlePartialBalanceExact: 'Aucun arrondissement n’a été nécessaire, ce montant correspond à des transactions entières.',
+            settlePartialBalanceExact: 'Aucun arrondissement n’a été nécessaire. Ce montant correspond à des transactions entières.',
             settlePartialBalanceEverything: 'Cela couvre tout ce qui peut être réglé maintenant.',
             settleBalanceError: 'Nous n’avons pas pu mettre le règlement en file d’attente. Veuillez réessayer.',
             settleBalanceFailedSettlementError: 'Vous ne pouvez pas régler un solde partiel tant qu’un règlement précédent a échoué.',
             settleBalanceAlreadyQueuedError: 'Un règlement est déjà en attente pour cet espace de travail.',
-            settlementFrequencyPartialWarningTitle: 'Passer au règlement quotidien ?',
-            settlementFrequencyPartialWarningPrompt: (amount: string) =>
-                `Vous avez mis en file d’attente un règlement partiel de ${amount}. Passer au règlement quotidien réglera plutôt votre solde total lors de la prochaine exécution quotidienne.`,
+            settlementFrequencyPartialWarningTitle: 'Régler le solde actuel ?',
+            settlementFrequencyPartialWarningPrompt:
+                'La modification de votre fréquence de règlement soldera intégralement votre solde actuel au cours du jour ouvrable. Tout règlement partiel en file d’attente sera ignoré.',
+            settlePartialBalanceAmountHint: 'Le montant partiel sera arrondi à la hausse jusqu’au montant le plus proche correspondant à un nombre entier de transactions réglées.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Le montant partiel doit être supérieur à ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Le montant partiel ne peut pas dépasser le solde actuel',
+            settleCurrentBalanceExplanation: 'Cela réglera votre solde actuel le jour ouvrable suivant. Une fois l’opération réussie, le montant sera réintégré à votre plafond restant.',
+            settlePartialBalanceExplanation:
+                'Cela réglera une partie de votre solde actuel le jour ouvrable suivant. Une fois l’opération réussie, le montant sera réintégré à votre limite restante.',
         },
         categories: {
             deleteCategories: 'Supprimer des catégories',

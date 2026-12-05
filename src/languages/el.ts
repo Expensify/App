@@ -7565,25 +7565,30 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             noCardFeedsAvailableDescription: 'Δεν υπάρχουν διαθέσιμες ροές καρτών για αυτόν τον χώρο εργασίας.',
             fullBalanceWillBeSettledOn: (settlementDate: string) => `Το πλήρες υπόλοιπο θα εξοφληθεί στις ${settlementDate}`,
             partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} θα εκκαθαριστεί στις ${settlementDate}`,
-            settleBalanceDescription: 'Επιλέξτε πόσο από το τρέχον υπόλοιπό σας θα εξοφλήσετε την επόμενη εργάσιμη ημέρα.',
+            settleBalanceDescription: 'Επιλέξτε πώς θέλετε να εξοφλείτε το υπόλοιπο της Κάρτας Expensify.',
             settleCurrentBalance: 'Εξοφλήστε το τρέχον υπόλοιπο',
             settlePartialBalance: 'Εξόφληση μερικού υπολοίπου',
-            settlePartialBalanceAmount: 'Ποσό προς εκκαθάριση',
+            settlePartialBalanceAmount: 'Ποσό',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Εισαγάγετε ένα ποσό έως ${maximum}`,
-            settleFullBalanceConfirmation:
-                'Αυτό θα εξοφλήσει το τρέχον υπόλοιπό σας την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο διαθέσιμο όριό σας.',
             settlePartialBalanceConfirmation: (amount: string) =>
                 `Αυτό θα τακτοποιήσει ${amount} την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο υπόλοιπο ορίου σας.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Στρογγυλοποιήσαμε το ποσό ${requestedAmount} προς τα πάνω σε ${roundedAmount} ώστε ο διακανονισμός να αντιστοιχεί σε ακέραιες συναλλαγές.`,
-            settlePartialBalanceExact: 'Δεν απαιτήθηκε στρογγυλοποίηση, αυτό το ποσό αντιστοιχεί σε ολόκληρες συναλλαγές.',
+            settlePartialBalanceExact: 'Δεν απαιτήθηκε στρογγυλοποίηση. Αυτό το ποσό ταιριάζει με ολόκληρες συναλλαγές.',
             settlePartialBalanceEverything: 'Αυτό καλύπτει όλα όσα μπορούν να τακτοποιηθούν τώρα.',
             settleBalanceError: 'Δεν μπορέσαμε να προγραμματίσουμε τον διακανονισμό. Παρακαλούμε δοκιμάστε ξανά.',
             settleBalanceFailedSettlementError: 'Δεν μπορείτε να εξοφλήσετε μερικό υπόλοιπο όσο μια προηγούμενη εκκαθάριση έχει αποτύχει.',
             settleBalanceAlreadyQueuedError: 'Μια τακτοποίηση είναι ήδη σε αναμονή για αυτόν τον χώρο εργασίας.',
-            settlementFrequencyPartialWarningTitle: 'Αλλαγή σε ημερήσιο διακανονισμό;',
-            settlementFrequencyPartialWarningPrompt: (amount: string) =>
-                `Έχετε προγραμματίσει μια μερική εκκαθάριση ποσού ${amount}. Αν αλλάξετε σε ημερήσια εκκαθάριση, το πλήρες υπόλοιπό σας θα εκκαθαριστεί στην επόμενη ημερήσια εκτέλεση.`,
+            settlementFrequencyPartialWarningTitle: 'Εξόφληση τρέχοντος υπολοίπου;',
+            settlementFrequencyPartialWarningPrompt:
+                'Η αλλαγή της συχνότητας εκκαθάρισης θα εκκαθαρίσει πλήρως το τρέχον υπόλοιπό σας εντός της εργάσιμης ημέρας. Τυχόν προγραμματισμένες μερικές εκκαθαρίσεις θα αγνοηθούν.',
+            settlePartialBalanceAmountHint: 'Το μερικό ποσό θα στρογγυλοποιηθεί προς τα πάνω στο πλησιέστερο ποσό που αντιστοιχεί σε ακέραιο αριθμό εξοφλημένων συναλλαγών.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Το μερικό ποσό πρέπει να είναι μεγαλύτερο από ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Το μερικό ποσό δεν μπορεί να υπερβαίνει το τρέχον υπόλοιπο',
+            settleCurrentBalanceExplanation:
+                'Αυτό θα εξοφλήσει το τρέχον υπόλοιπό σας την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο διαθέσιμο όριό σας.',
+            settlePartialBalanceExplanation:
+                'Αυτό θα εξοφλήσει ένα μέρος του τρέχοντος υπολοίπου σας την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο εναπομείναν όριό σας.',
         },
         categories: {
             deleteCategories: 'Διαγραφή κατηγοριών',

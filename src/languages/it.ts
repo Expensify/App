@@ -7406,25 +7406,30 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             noCardFeedsAvailableDescription: 'Non sono disponibili flussi di carte per questo spazio di lavoro.',
             fullBalanceWillBeSettledOn: (settlementDate: string) => `L’intero saldo sarà saldato il ${settlementDate}`,
             partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} verrà saldato il ${settlementDate}`,
-            settleBalanceDescription: 'Scegli quanto del tuo saldo attuale saldare il prossimo giorno lavorativo.',
+            settleBalanceDescription: 'Scegli come vuoi saldare il saldo della tua Carta Expensify.',
             settleCurrentBalance: 'Saldo attuale da regolare',
             settlePartialBalance: 'Regola saldo parziale',
-            settlePartialBalanceAmount: 'Importo da saldare',
+            settlePartialBalanceAmount: 'Importo',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Inserisci un importo fino a ${maximum}`,
-            settleFullBalanceConfirmation:
-                'Questo estinguerà il tuo saldo attuale nel giorno lavorativo successivo. Una volta completata l’operazione, l’importo verrà riaggiunto al tuo limite residuo.',
             settlePartialBalanceConfirmation: (amount: string) =>
                 `Questo salderà ${amount} il giorno lavorativo successivo. Una volta riuscita l’operazione, l’importo verrà aggiunto nuovamente al tuo limite residuo.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Abbiamo arrotondato ${requestedAmount} a ${roundedAmount} così che il saldo corrisponda a transazioni intere.`,
-            settlePartialBalanceExact: 'Non è stato necessario alcun arrotondamento, questo importo corrisponde interamente alle transazioni.',
+            settlePartialBalanceExact: 'Non è stato necessario alcun arrotondamento. Questo importo corrisponde a transazioni intere.',
             settlePartialBalanceEverything: 'Questo copre tutto ciò che può essere saldato in questo momento.',
             settleBalanceError: 'Non siamo riusciti a mettere in coda il regolamento. Riprova.',
             settleBalanceFailedSettlementError: 'Non puoi saldare un saldo parziale mentre una precedente chiusura è non riuscita.',
             settleBalanceAlreadyQueuedError: 'Una liquidazione è già in coda per questo spazio di lavoro.',
-            settlementFrequencyPartialWarningTitle: 'Passare alla liquidazione giornaliera?',
-            settlementFrequencyPartialWarningPrompt: (amount: string) =>
-                `Hai messo in coda un regolamento parziale di ${amount}. Passando al regolamento giornaliero, il tuo saldo completo verrà regolato nella prossima esecuzione giornaliera.`,
+            settlementFrequencyPartialWarningTitle: 'Salvare il saldo attuale?',
+            settlementFrequencyPartialWarningPrompt:
+                'Cambiare la frequenza di regolamento salderà per intero il saldo attuale nel giorno lavorativo. Tutti i regolamenti parziali in coda verranno ignorati.',
+            settlePartialBalanceAmountHint: 'L’importo parziale verrà arrotondato per eccesso all’importo più vicino che corrisponde a un numero intero di transazioni contabilizzate.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `L'importo parziale deve essere maggiore di ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: "L'importo parziale non può superare il saldo attuale",
+            settleCurrentBalanceExplanation:
+                'Questo salderà il tuo saldo attuale nel giorno lavorativo successivo. Una volta completata l’operazione, l’importo verrà riaggiunto al tuo limite residuo.',
+            settlePartialBalanceExplanation:
+                'Questo salderà una parte del tuo saldo attuale nel giorno lavorativo successivo. Una volta completata l’operazione, l’importo verrà aggiunto di nuovo al tuo limite residuo.',
         },
         categories: {
             deleteCategories: 'Elimina categorie',

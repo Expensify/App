@@ -6,8 +6,6 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import Text from '@components/Text';
 
 import useConfirmModal from '@hooks/useConfirmModal';
-import useCurrencyForExpensifyCard from '@hooks/useCurrencyForExpensifyCard';
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDefaultFundID from '@hooks/useDefaultFundID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -41,8 +39,6 @@ function WorkspaceSettlementFrequencyPage({route}: WorkspaceSettlementFrequencyP
     const defaultFundID = useDefaultFundID(policyID);
 
     const {showConfirmModal} = useConfirmModal();
-    const {convertToDisplayString} = useCurrencyListActions();
-    const currency = useCurrencyForExpensifyCard({policyID, fundID: defaultFundID});
 
     const [cardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${defaultFundID}`);
     const [cardManualBilling] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING}${defaultFundID}`);
@@ -88,7 +84,6 @@ function WorkspaceSettlementFrequencyPage({route}: WorkspaceSettlementFrequencyP
     };
 
     const confirmSettlementFrequency = () => {
-        // Daily settlement has no notion of a partial amount, so a queued partial settlement turns into a full one on the next run
         const isSwitchingToDailyWithQueuedPartialSettlement =
             currentFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY && selectedFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.MONTHLY && queuedSettlement.isPartial;
         if (!isSwitchingToDailyWithQueuedPartialSettlement) {
@@ -97,10 +92,9 @@ function WorkspaceSettlementFrequencyPage({route}: WorkspaceSettlementFrequencyP
         }
         showConfirmModal({
             title: translate('workspace.expensifyCard.settlementFrequencyPartialWarningTitle'),
-            prompt: translate('workspace.expensifyCard.settlementFrequencyPartialWarningPrompt', convertToDisplayString(queuedSettlement.amount, currency)),
-            confirmText: translate('common.save'),
+            prompt: translate('workspace.expensifyCard.settlementFrequencyPartialWarningPrompt'),
+            confirmText: translate('workspace.expensifyCard.settleBalance'),
             cancelText: translate('common.cancel'),
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
             shouldEnableNewFocusManagement: true,
         }).then(({action}) => {
             if (action !== ModalActions.CONFIRM) {

@@ -1,12 +1,8 @@
-/**
- * First page of the Expensify Card Settle balance flow. The admin chooses the current balance or a partial amount, and a
- * partial amount is sent to the backend, which rounds it up to whole transactions before the confirmation page opens.
- */
+/** First page of the Expensify Card Settle balance flow, where the admin picks the current balance or a partial amount. */
 import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
@@ -19,10 +15,11 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {clearExpensifyCardSettlementPreview, previewExpensifyCardPartialSettlement, setExpensifyCardSettlementPreviewForFullBalance} from '@libs/actions/Card';
+import {previewExpensifyCardPartialSettlement, setExpensifyCardSettlementPreviewForFullBalance} from '@libs/actions/Card';
+import {setErrorFields} from '@libs/actions/FormActions';
 import {getCardProgramKey, getCardSettings, getQueuedExpensifyCardSettlement} from '@libs/CardUtils';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
-import {getLatestErrorMessage} from '@libs/ErrorUtils';
+import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
@@ -39,7 +36,7 @@ import INPUT_IDS from '@src/types/form/SettleExpensifyCardBalanceForm';
 
 import type {ValueOf} from 'type-fest';
 
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type SettlementType = ValueOf<typeof CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE>;
@@ -56,40 +53,19 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
 
     const [cardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${defaultFundID}`);
     const [cardManualBilling] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING}${defaultFundID}`);
-    const [preview] = useOnyx(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW);
-    const [draftForm] = useOnyx(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_DRAFT_FORM);
     const programKey = getCardProgramKey(cardSettings);
     const settings = getCardSettings(cardSettings, programKey);
     const currentBalance = settings?.currentBalance ?? 0;
-
-    // The flow only exists on monthly settlement, and a queued settlement cannot be changed until it is processed
     const isOnMonthlySettlement = !!settings?.monthlySettlementDate;
     const isSettlementQueued = getQueuedExpensifyCardSettlement(cardManualBilling).isQueued;
 
-    // The saved draft can load after the first render, so it stays the fallback until the admin picks an option
-    const [selectedSettlementType, setSelectedSettlementType] = useState<SettlementType>();
-    const settlementType = selectedSettlementType ?? draftForm?.[INPUT_IDS.SETTLEMENT_TYPE] ?? CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL;
+    const [settlementType, setSettlementType] = useState<SettlementType>(CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL);
     const isPartial = settlementType === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL;
-
-    // A preview left over from an earlier visit must not be shown as if it were the answer to what the admin enters now
-    useEffect(() => {
-        clearExpensifyCardSettlementPreview();
-    }, []);
 
     const settlementTypeItems = [
         {value: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL, label: translate('workspace.expensifyCard.settleCurrentBalance'), keyForList: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL},
         {value: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, label: translate('workspace.expensifyCard.settlePartialBalance'), keyForList: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL},
     ];
-
-    // The preview answers the amount it was asked for, so its error only applies while that amount is still the one in the input
-    const isPreviewForEnteredAmount = preview?.requestedAmount === convertToBackendAmount(Number(draftForm?.[INPUT_IDS.AMOUNT]));
-    let previewErrorMessage = '';
-    if (isPreviewForEnteredAmount && preview?.isAboveMaximum) {
-        previewErrorMessage = translate('workspace.expensifyCard.settleBalanceAmountAboveMaximum', convertToDisplayString(preview.maximumAmount, currency));
-    }
-    if (isPreviewForEnteredAmount && !previewErrorMessage) {
-        previewErrorMessage = getLatestErrorMessage(preview);
-    }
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM> => {
         if (values[INPUT_IDS.SETTLEMENT_TYPE] !== CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL) {
@@ -101,9 +77,9 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
         }
         const amount = Number(values[INPUT_IDS.AMOUNT]);
         if (!amount || amount <= 0) {
-            errors[INPUT_IDS.AMOUNT] = translate('iou.error.invalidAmount');
+            errors[INPUT_IDS.AMOUNT] = translate('workspace.expensifyCard.settlePartialBalanceAmountTooLow', convertToDisplayString(0, currency));
         } else if (convertToBackendAmount(amount) > currentBalance) {
-            errors[INPUT_IDS.AMOUNT] = translate('workspace.expensifyCard.settleBalanceAmountAboveMaximum', convertToDisplayString(currentBalance, currency));
+            errors[INPUT_IDS.AMOUNT] = translate('workspace.expensifyCard.settlePartialBalanceAmountAboveBalance');
         }
         return errors;
     };
@@ -116,11 +92,17 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
             return;
         }
 
-        previewExpensifyCardPartialSettlement(defaultFundID, programKey, convertToBackendAmount(Number(values[INPUT_IDS.AMOUNT]))).then((canContinue) => {
-            if (!canContinue) {
+        previewExpensifyCardPartialSettlement(defaultFundID, programKey, convertToBackendAmount(Number(values[INPUT_IDS.AMOUNT]))).then(({isReady, maximumAmount}) => {
+            if (isReady) {
+                Navigation.navigate(confirmationRoute);
                 return;
             }
-            Navigation.navigate(confirmationRoute);
+            if (maximumAmount === undefined) {
+                return;
+            }
+            setErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {
+                [INPUT_IDS.AMOUNT]: getMicroSecondOnyxErrorWithMessage(translate('workspace.expensifyCard.settleBalanceAmountAboveMaximum', convertToDisplayString(maximumAmount, currency))),
+            });
         });
     };
 
@@ -150,10 +132,15 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
                     validate={validate}
                     style={styles.flex1}
                     submitButtonStyles={[styles.mh5, styles.mt0]}
-                    isLoading={!!preview?.isLoading}
                     shouldHideFixErrorsAlert
                     // The rounded amount comes from the backend, so only a full settlement can be queued offline
                     enabledWhenOffline={!isPartial}
+                    footerContent={
+                        <Text style={[styles.mutedNormalTextLabel, styles.mb3]}>
+                            {translate(isPartial ? 'workspace.expensifyCard.settlePartialBalanceExplanation' : 'workspace.expensifyCard.settleCurrentBalanceExplanation')}
+                        </Text>
+                    }
+                    shouldRenderFooterAboveAlert
                     addBottomSafeAreaPadding
                 >
                     <Text style={[styles.textSupporting, styles.ph5, styles.mv3]}>{translate('workspace.expensifyCard.settleBalanceDescription')}</Text>
@@ -162,15 +149,13 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
                         inputID={INPUT_IDS.SETTLEMENT_TYPE}
                         label={translate('workspace.expensifyCard.settleBalance')}
                         value={settlementType}
-                        defaultValue={settlementType}
                         items={settlementTypeItems}
                         onValueChange={(value) => {
-                            setSelectedSettlementType(
+                            setSettlementType(
                                 value === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL ? CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL : CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL,
                             );
                         }}
                         shouldShowModal={false}
-                        shouldSaveDraft
                         addBottomSafeAreaPadding={false}
                         disableKeyboardShortcuts
                     />
@@ -180,17 +165,9 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
                                 InputComponent={AmountFormInline}
                                 inputID={INPUT_IDS.AMOUNT}
                                 label={translate('workspace.expensifyCard.settlePartialBalanceAmount')}
-                                defaultValue={draftForm?.[INPUT_IDS.AMOUNT]}
                                 currency={currency}
-                                shouldSaveDraft
                             />
-                            {!!previewErrorMessage && (
-                                <FormHelpMessage
-                                    isError
-                                    message={previewErrorMessage}
-                                    style={styles.mt2}
-                                />
-                            )}
+                            <Text style={[styles.mutedNormalTextLabel, styles.mt2]}>{translate('workspace.expensifyCard.settlePartialBalanceAmountHint')}</Text>
                         </View>
                     )}
                 </FormProvider>

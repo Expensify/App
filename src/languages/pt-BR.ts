@@ -7412,24 +7412,29 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             noCardFeedsAvailableDescription: 'Não há feeds de cartão disponíveis para este workspace.',
             fullBalanceWillBeSettledOn: (settlementDate: string) => `O saldo total será quitado em ${settlementDate}`,
             partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} será liquidado em ${settlementDate}`,
-            settleBalanceDescription: 'Escolha quanto do seu saldo atual você quer quitar no próximo dia útil.',
+            settleBalanceDescription: 'Escolha como você quer quitar o saldo do seu Cartão Expensify.',
             settleCurrentBalance: 'Quitar saldo atual',
             settlePartialBalance: 'Quitar parte do saldo',
-            settlePartialBalanceAmount: 'Valor a quitar',
+            settlePartialBalanceAmount: 'Valor',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Insira um valor de até ${maximum}`,
-            settleFullBalanceConfirmation: 'Isso quitará seu saldo atual no próximo dia útil. Quando for concluído com sucesso, o valor será adicionado de volta ao seu limite disponível.',
             settlePartialBalanceConfirmation: (amount: string) =>
                 `Isso liquidará ${amount} no próximo dia útil. Quando for bem-sucedido, o valor será adicionado de volta ao seu limite restante.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
                 `Arredondamos ${requestedAmount} para cima para ${roundedAmount} para que a liquidação corresponda a transações inteiras.`,
-            settlePartialBalanceExact: 'Não foi necessário arredondar, esse valor corresponde a transações integrais.',
+            settlePartialBalanceExact: 'Nenhum arredondamento foi necessário. Este valor corresponde a transações inteiras.',
             settlePartialBalanceEverything: 'Isso cobre tudo o que pode ser liquidado agora.',
             settleBalanceError: 'Não foi possível colocar a liquidação na fila. Tente novamente.',
             settleBalanceFailedSettlementError: 'Você não pode quitar um saldo parcial enquanto uma liquidação anterior tiver falhado.',
             settleBalanceAlreadyQueuedError: 'Um acerto já está na fila para este workspace.',
-            settlementFrequencyPartialWarningTitle: 'Mudar para liquidação diária?',
-            settlementFrequencyPartialWarningPrompt: (amount: string) =>
-                `Você colocou em fila uma liquidação parcial de ${amount}. Ao mudar para liquidação diária, o seu saldo total será liquidado na próxima execução diária.`,
+            settlementFrequencyPartialWarningTitle: 'Quitar saldo atual?',
+            settlementFrequencyPartialWarningPrompt:
+                'Alterar sua frequência de liquidação vai liquidar seu saldo atual integralmente no próximo dia útil. Quaisquer liquidações parciais na fila serão desconsideradas.',
+            settlePartialBalanceAmountHint: 'O valor parcial será arredondado para cima até o valor mais próximo que corresponda a um número inteiro de transações liquidadas.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `O valor parcial deve ser maior que ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'O valor parcial não pode exceder o saldo atual',
+            settleCurrentBalanceExplanation: 'Isso vai quitar seu saldo atual no próximo dia útil. Se der certo, o valor será adicionado de volta ao seu limite disponível.',
+            settlePartialBalanceExplanation:
+                'Isso vai liquidar uma parte do seu saldo atual no próximo dia útil. Quando for concluída com sucesso, a quantia será adicionada de volta ao seu limite disponível.',
         },
         categories: {
             deleteCategories: 'Excluir categorias',

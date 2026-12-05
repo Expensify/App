@@ -111,9 +111,6 @@ type Response<TKey extends OnyxKey> = {
     /** The support reason derived for a supportal login, empty when the agent has to supply one */
     reason?: string;
 
-    /** The amount the admin asked a partial card settlement preview for, in cents */
-    requestedAmount?: number;
-
     /** The partial card settlement amount rounded up to whole transactions, in cents */
     roundedAmount?: number;
 

@@ -1,8 +1,6 @@
-import type {CardProgramKey} from '@libs/CardUtils';
-
 type CalculateExpensifyCardPartialSettlementParams = {
     domainAccountID: number;
-    feedCountry?: CardProgramKey;
+    feedCountry?: string;
 
     /** The amount the admin entered, in cents */
     amount: number;

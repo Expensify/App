@@ -1,7 +1,6 @@
-type QueueExpensifyCardPartialSettlementParams = {
-    feedCountry?: string;
-    domainAccountID: number;
+import type QueueExpensifyCardForBillingParams from './QueueExpensifyCardForBillingParams';
 
+type QueueExpensifyCardPartialSettlementParams = QueueExpensifyCardForBillingParams & {
     /** The amount the admin entered, in cents */
     amount: number;
 

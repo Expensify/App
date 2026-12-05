@@ -11,6 +11,7 @@ import type {
     FreezeCardParams,
     OpenCardDetailsPageParams,
     OpenIssueNewCardShippingAddressStepParams,
+    QueueExpensifyCardPartialSettlementParams,
     ReportVirtualExpensifyCardFraudParams,
     RequestReplacementExpensifyCardParams,
     ResolveFraudAlertParams,
@@ -1821,20 +1822,15 @@ function updateSelectedExpensifyCardFeed(feed: number, policyID: string | undefi
     ]);
 }
 
-type PartialExpensifyCardSettlement = {
-    /** The amount the admin entered, in cents */
-    amount: number;
-
-    /** The rounded amount the admin confirmed, in cents */
-    roundedAmount: number;
-};
-
 /** Queues the full balance, or the previewed partial settlement when one is given, for the next billing run. */
-function queueExpensifyCardForBilling(domainAccountID: number, feedCountry?: CardProgramKey, partialSettlement?: PartialExpensifyCardSettlement) {
+function queueExpensifyCardForBilling(
+    domainAccountID: number,
+    feedCountry?: CardProgramKey,
+    partialSettlement?: Pick<QueueExpensifyCardPartialSettlementParams, 'amount' | 'roundedAmount'>,
+) {
     const manualBillingKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING}${domainAccountID}` as const;
     const cardSettingsKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${domainAccountID}` as const;
 
-    // The backend answers with the same shape, so the label can switch to the queued message before the request lands
     const queuedValue: ExpensifyCardManualBilling = partialSettlement ? {type: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: partialSettlement.roundedAmount} : 'true';
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING | typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS>> = [
@@ -1869,9 +1865,6 @@ function queueExpensifyCardForBilling(domainAccountID: number, feedCountry?: Car
     API.write(command, parameters, {optimisticData, failureData});
 }
 
-/**
- * Records that the admin chose to settle the full balance, so the confirmation page knows what it is confirming.
- */
 function setExpensifyCardSettlementPreviewForFullBalance() {
     Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL});
 }
@@ -1880,17 +1873,25 @@ function clearExpensifyCardSettlementPreview() {
     Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, null);
 }
 
+type PartialSettlementPreviewResult = {
+    /** Whether the rounded amount is ready to confirm */
+    isReady: boolean;
+
+    /** The most that can be settled early, in cents, when the entered amount is above it */
+    maximumAmount?: number;
+};
+
 /**
- * Asks the backend how much a partial settlement of the entered amount will really bill, rounded up to whole
- * transactions. Resolves to whether the preview can be shown; the result lands in the preview Onyx key.
+ * Asks the backend how much a partial settlement of the entered amount will bill once rounded up to whole transactions.
+ * The rounded amount lands in the preview key, and a refusal lands on the settle balance form.
  */
-function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCountry: CardProgramKey | undefined, amount: number): Promise<boolean> {
-    Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, requestedAmount: amount, isLoading: true});
+function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCountry: CardProgramKey | undefined, amount: number): Promise<PartialSettlementPreviewResult> {
+    Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, requestedAmount: amount});
+    Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: true});
 
     const parameters: CalculateExpensifyCardPartialSettlementParams = {domainAccountID, feedCountry, amount};
 
-    // The rounded amount is shown to the admin before anything is written, so the response has to come back to the caller
-    // eslint-disable-next-line rulesdir/no-api-side-effects-method
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method -- the rounded amount is shown to the admin before anything is written, so the response has to come back to the caller
     return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters).then((response) => {
         if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
             let errorKey: TranslationPaths = 'common.genericErrorMessage';
@@ -1899,18 +1900,15 @@ function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCoun
             } else if (response?.jsonCode === CONST.JSON_CODE.CONFLICT) {
                 errorKey = 'workspace.expensifyCard.settleBalanceAlreadyQueuedError';
             }
-            Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {isLoading: false, errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey(errorKey)});
-            return false;
+            Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false, errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey(errorKey)});
+            return {isReady: false};
         }
-        Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {
-            isLoading: false,
-            errors: null,
-            roundedAmount: response.roundedAmount,
-            maximumAmount: response.maximumAmount,
-            isAboveMaximum: response.isAboveMaximum,
-            isEverythingEligible: response.isEverythingEligible,
-        });
-        return !response.isAboveMaximum;
+        Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false});
+        if (response.isAboveMaximum) {
+            return {isReady: false, maximumAmount: response.maximumAmount};
+        }
+        Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {roundedAmount: response.roundedAmount, isEverythingEligible: response.isEverythingEligible});
+        return {isReady: true};
     });
 }
 
