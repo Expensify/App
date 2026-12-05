@@ -283,6 +283,8 @@ const emptyChangePolicyExpenseData = {
     isVendorMatchingBetaEnabled: false,
 };
 
+const emptyMoveIOUReportExpenseData = {...emptyChangePolicyExpenseData, getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal};
+
 /**
  * Seeds a report with an older comment, a newer whisper aimed at `whisperTargetAccountID`, and the actionable whisper
  * built by `buildActionableWhisper`, so the resolve tests can check which of the first two the resolving user sees last.
@@ -6224,7 +6226,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             // When moving iou to a workspace
-            Report.moveIOUReportToPolicy(iouReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined);
+            Report.moveIOUReportToPolicy(iouReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData);
             await waitForBatchedUpdates();
 
             // Then MOVED report action should be added to the expense report
@@ -6246,7 +6248,7 @@ describe('actions/Report', () => {
                 type: CONST.REPORT.TYPE.EXPENSE,
             };
             const policy: OnyxTypes.Policy = {...createRandomPolicy(1), role: CONST.POLICY.ROLE.ADMIN};
-            const result = Report.moveIOUReportToPolicy(expenseReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined);
+            const result = Report.moveIOUReportToPolicy(expenseReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData);
             expect(result).toBeUndefined();
         });
 
@@ -6271,7 +6273,7 @@ describe('actions/Report', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`, {[iouReportAction.reportActionID]: iouReportAction});
             await waitForBatchedUpdates();
 
-            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined, false);
+            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData, false);
             expect(result).toBeUndefined();
         });
 
@@ -6308,7 +6310,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // When isFromSettlementButton is true, it should proceed despite hasRequestFromCurrentAccount being true
-            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined, true);
+            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData, true);
             expect(result).toBeDefined();
             expect(result?.policyExpenseChatReportID).toBeDefined();
         });
@@ -6344,8 +6346,10 @@ describe('actions/Report', () => {
                     policyID,
                     'expenseChat123',
                     undefined,
-                    TestHelper.getCurrencyDecimalsLocal,
+                    CONST.DEFAULT_NUMBER_ID,
                     undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
                     [],
                 );
 
@@ -6385,8 +6389,10 @@ describe('actions/Report', () => {
                     policyID,
                     'expenseChat124',
                     undefined,
-                    TestHelper.getCurrencyDecimalsLocal,
+                    CONST.DEFAULT_NUMBER_ID,
                     undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
                     [],
                 );
 
@@ -6423,7 +6429,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat302', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat302',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then every total column flips sign together with `total`
                 const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
@@ -6467,7 +6484,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat303', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat303',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then only `total` is negated. Writing the missing siblings as -0 would make `getReimbursableTotal`
                 // return -0 instead of falling back to `total`, and the Total would render as $0.00.
@@ -6511,7 +6539,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat305', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat305',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then the expense report is open, because Auth always reopens a moved IOU so the workspace's approval workflow can run on it
                 const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
@@ -6555,7 +6594,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat304', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat304',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then the unheld columns flip on their own value rather than tracking `total`
                 const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
@@ -6596,7 +6646,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             // When moving iou to a workspace and invite the submitter
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData);
             await waitForBatchedUpdates();
 
             // Then MOVED report action should be added to the expense report
@@ -6661,7 +6711,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Call moveIOUReportToPolicyAndInviteSubmitter
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData);
             await waitForBatchedUpdates();
 
             // Simulate network failure
@@ -6719,9 +6769,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
 
             // When moving IOU to a workspace with reportTransactions
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined, [
-                transaction,
-            ]);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData, [transaction]);
             await waitForBatchedUpdates();
 
             // Then the transaction amounts should be negated optimistically
@@ -6767,9 +6815,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
 
             // When moving IOU to a workspace with transactions
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined, [
-                transaction,
-            ]);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData, [transaction]);
             await waitForBatchedUpdates();
 
             // Then the report should be converted to an expense report with the new policyID
@@ -6797,7 +6843,7 @@ describe('actions/Report', () => {
 
         it('should return undefined when iouReport is missing', () => {
             const policy: OnyxTypes.Policy = {...createRandomPolicy(1), role: CONST.POLICY.ROLE.ADMIN};
-            const result = Report.moveIOUReportToPolicyAndInviteSubmitter(undefined, policy, {}, undefined, TEST_USER_ACCOUNT_ID, '', false, TestHelper.getCurrencyDecimalsLocal, undefined);
+            const result = Report.moveIOUReportToPolicyAndInviteSubmitter(undefined, policy, {}, undefined, TEST_USER_ACCOUNT_ID, '', false, undefined, emptyMoveIOUReportExpenseData);
             expect(result).toBeUndefined();
         });
     });

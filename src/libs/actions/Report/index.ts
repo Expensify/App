@@ -8185,8 +8185,10 @@ function moveIOUReportToPolicy(
     iouReport: OnyxEntry<Report>,
     policy: Policy,
     reportPreviewAction: OnyxEntry<ReportAction>,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    currentUserAccountID: number,
+    submitterLogin: string | undefined,
     rules: OnyxCollection<Rule>,
+    expenseData: MoveIOUReportExpenseData,
     isFromSettlementButton?: boolean,
     reportTransactions: Transaction[] = [],
 ): {policyExpenseChatReportID?: string; useTemporaryOptimisticExpenseChatReportID: boolean} | undefined {
@@ -8208,16 +8210,19 @@ function moveIOUReportToPolicy(
     const useTemporaryOptimisticExpenseChatReportID = !expenseChatReportId;
     const optimisticExpenseChatReportID = expenseChatReportId ?? generateReportID();
 
-    const {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction} = convertIOUReportToExpenseReport(
-        iouReport,
-        policy,
-        policyID,
-        optimisticExpenseChatReportID,
-        reportPreviewAction,
-        getCurrencyDecimals,
-        rules,
-        reportTransactions,
-    );
+    const {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction, distanceRateUpdatedReportActionID, transactionIDToReportActionAndThreadData} =
+        convertIOUReportToExpenseReport(
+            iouReport,
+            policy,
+            policyID,
+            optimisticExpenseChatReportID,
+            reportPreviewAction,
+            currentUserAccountID,
+            submitterLogin,
+            rules,
+            expenseData,
+            reportTransactions,
+        );
 
     const parameters: MoveIOUReportToExistingPolicyParams = {
         iouReportID,
@@ -8225,6 +8230,8 @@ function moveIOUReportToPolicy(
         changePolicyReportActionID: movedExpenseReportAction.reportActionID,
         dmMovedReportActionID: movedReportAction.reportActionID,
         optimisticReportID: optimisticExpenseChatReportID,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData: JSON.stringify(transactionIDToReportActionAndThreadData),
     };
 
     API.write(WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY, parameters, {optimisticData, successData, failureData});
@@ -8242,8 +8249,8 @@ function moveIOUReportToPolicyAndInviteSubmitter(
     currentUserAccountID: number,
     submitterLogin: string | undefined,
     doesSubmitterPersonalDetailExist: boolean,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     rules: OnyxCollection<Rule>,
+    expenseData: MoveIOUReportExpenseData,
     reportTransactions: Transaction[] = [],
 ): {policyExpenseChatReportID?: string} | undefined {
     if (!policy || !iouReport) {
@@ -8275,11 +8282,18 @@ function moveIOUReportToPolicyAndInviteSubmitter(
               | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
               | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
               | typeof ONYXKEYS.COLLECTION.TRANSACTION
+              | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [];
     const successData: Array<
-        | OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>
+        | OnyxUpdate<
+              | typeof ONYXKEYS.COLLECTION.POLICY
+              | typeof ONYXKEYS.COLLECTION.REPORT
+              | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
+              | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
+              | typeof ONYXKEYS.COLLECTION.TRANSACTION
+          >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [];
     const failureData: Array<
@@ -8291,6 +8305,7 @@ function moveIOUReportToPolicyAndInviteSubmitter(
             | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
             | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
             | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
         >
     > = [];
 
@@ -8371,7 +8386,20 @@ function moveIOUReportToPolicyAndInviteSubmitter(
         failureData: convertedFailureData,
         movedExpenseReportAction,
         movedReportAction,
-    } = convertIOUReportToExpenseReport(iouReport, policy, policyID, optimisticPolicyExpenseChatReportID, reportPreviewAction, getCurrencyDecimals, rules, reportTransactions);
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+    } = convertIOUReportToExpenseReport(
+        iouReport,
+        policy,
+        policyID,
+        optimisticPolicyExpenseChatReportID,
+        reportPreviewAction,
+        currentUserAccountID,
+        submitterLogin,
+        rules,
+        expenseData,
+        reportTransactions,
+    );
 
     optimisticData.push(...convertedOptimisticData);
     successData.push(...convertedSuccessData);
@@ -8384,6 +8412,8 @@ function moveIOUReportToPolicyAndInviteSubmitter(
         policyExpenseCreatedReportActionID: optimisticPolicyExpenseChatCreatedReportActionID ?? String(CONST.DEFAULT_NUMBER_ID),
         changePolicyReportActionID: movedExpenseReportAction.reportActionID,
         dmMovedReportActionID: movedReportAction.reportActionID,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData: JSON.stringify(transactionIDToReportActionAndThreadData),
     };
 
     API.write(WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER, parameters, {optimisticData, successData, failureData});
@@ -8396,13 +8426,19 @@ function convertIOUReportToExpenseReport(
     policyID: string,
     optimisticPolicyExpenseChatReportID: string,
     reportPreviewAction: OnyxEntry<ReportAction>,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    currentUserAccountID: number,
+    submitterLogin: string | undefined,
     rules: OnyxCollection<Rule>,
+    expenseData: MoveIOUReportExpenseData,
     reportTransactions: Transaction[] = [],
 ) {
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
+    const optimisticData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
+    > = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    const failureData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
+    > = [];
 
     const expenseReport = {
         ...iouReport,
@@ -8423,6 +8459,50 @@ function convertIOUReportToExpenseReport(
         expenseReport.managerID = nextApproverAccountID;
     }
 
+    const reportID = iouReport.reportID;
+
+    // Create MOVED report action and add it to the expense report which indicates to the user where the report has been moved
+    const movedExpenseReportAction = buildOptimisticMovedReportAction(iouReport.policyID, policyID, optimisticPolicyExpenseChatReportID, reportID, policy.name, true);
+
+    // Queued deletions retain their report ID, but moving the report must not revive or count them.
+    const negatedTransactions = reportTransactions
+        .filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+        .map((transaction) => getNegatedAmountTransaction(transaction));
+    const {
+        optimisticData: distanceRateOptimisticData,
+        successData: distanceRateSuccessData,
+        failureData: distanceRateFailureData,
+        updatedTransactions,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+    } = buildDistanceRatePolicyChangeData({
+        ...expenseData,
+        report: expenseReport,
+        policy,
+        transactions: negatedTransactions,
+        // Auth reprices the distance expenses of every moved IOU report, whatever its status.
+        shouldMigrateDistanceRates: true,
+        movedReportActionCreated: movedExpenseReportAction.created,
+        currentUserAccountID,
+        ownerLogin: submitterLogin,
+        rules,
+        // IOU expenses keep their P2P rate on the transaction, so there is no workspace rate to match.
+        sourcePolicy: undefined,
+        policies: undefined,
+    });
+
+    // Auth recalculates the total after repricing. Expenses in another currency need a conversion, so only same-currency differences apply here.
+    for (const [index, transaction] of negatedTransactions.entries()) {
+        const updatedTransaction = updatedTransactions.at(index);
+        if (!updatedTransaction || getCurrency(transaction) !== iouReport.currency || getCurrency(updatedTransaction) !== iouReport.currency) {
+            continue;
+        }
+        const difference = getAmount(transaction, true) - getAmount(updatedTransaction, true);
+        if (difference) {
+            Object.assign(expenseReport, addTransactionAmountToReportTotals(expenseReport, updatedTransaction, difference));
+        }
+    }
+
     // Convert transactions array to Record<string, Transaction> for computeOptimisticReportName
     const transactionsRecord: Record<string, Transaction> = {};
     for (const transaction of reportTransactions) {
@@ -8431,13 +8511,11 @@ function convertIOUReportToExpenseReport(
         }
     }
 
-    // Compute optimistic report name if applicable
-    const computedName = computeOptimisticReportName(expenseReport, policy, policyID, transactionsRecord, getCurrencyDecimals);
+    // Compute the optimistic report name after repricing, since a title formula can use the total
+    const computedName = computeOptimisticReportName(expenseReport, policy, policyID, transactionsRecord, expenseData.getCurrencyDecimals);
     if (computedName !== null) {
         expenseReport.reportName = computedName;
     }
-
-    const reportID = iouReport.reportID;
 
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,
@@ -8464,6 +8542,11 @@ function convertIOUReportToExpenseReport(
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}`,
         value: transactionsOptimisticData,
     });
+    // The repriced values apply on top of the negated amounts.
+    optimisticData.push(...distanceRateOptimisticData);
+    successData.push(...distanceRateSuccessData);
+    // The rollback restores the original IOU transactions last, because the repricing rollback holds negated amounts.
+    failureData.push(...distanceRateFailureData);
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}`,
@@ -8498,8 +8581,6 @@ function convertIOUReportToExpenseReport(
         });
     }
 
-    // Create MOVED report action and add it to the expense report which indicates to the user where the report has been moved
-    const movedExpenseReportAction = buildOptimisticMovedReportAction(iouReport.policyID, policyID, optimisticPolicyExpenseChatReportID, reportID, policy.name, true);
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
@@ -8557,7 +8638,7 @@ function convertIOUReportToExpenseReport(
         value: {[movedReportAction.reportActionID]: null},
     });
 
-    return {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction};
+    return {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction, distanceRateUpdatedReportActionID, transactionIDToReportActionAndThreadData};
 }
 
 /**
@@ -8669,7 +8750,29 @@ type ChangePolicyExpenseData = {
     isVendorMatchingBetaEnabled: boolean;
 };
 
+/** Data for repricing and violations when an IOU report moves to a workspace. `reportActions` holds the IOU report's actions. */
+type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | 'policies'> & {
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+};
+
 type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
+
+type ReportTotals = Pick<Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'unheldReimbursableTotal' | 'unheldNonReimbursableTotal'>;
+
+/** Adds a signed amount to each report total that counts the transaction. Totals that aren't cached stay unknown. */
+function addTransactionAmountToReportTotals(totals: ReportTotals, transaction: Transaction, amount: number): ReportTotals {
+    const isUnheld = !isOnHold(transaction);
+    const isReimbursable = !!transaction.reimbursable;
+    const add = (value: number | undefined, isCounted: boolean) => (value !== undefined && isCounted ? value + amount : value);
+    return {
+        total: add(totals.total, true),
+        unheldTotal: add(totals.unheldTotal, isUnheld),
+        reimbursableTotal: add(totals.reimbursableTotal, isReimbursable),
+        unheldReimbursableTotal: add(totals.unheldReimbursableTotal, isReimbursable && isUnheld),
+        nonReimbursableTotal: add(totals.nonReimbursableTotal, !isReimbursable),
+        unheldNonReimbursableTotal: add(totals.unheldNonReimbursableTotal, !isReimbursable && isUnheld),
+    };
+}
 
 /**
  * Builds the distance rate, violation and Concierge updates that Auth makes when a report's expenses move to another workspace.
@@ -8717,7 +8820,7 @@ function buildDistanceRatePolicyChangeData({
     const modifiedExpenseActionCreated = DateUtils.subtractMillisecondsFromDateTime(movedReportActionCreated, 1);
     const distanceRateUpdatedActionCreated = DateUtils.addMillisecondsFromDateTime(movedReportActionCreated, 1);
     const transactionIDToReportActionAndThreadData: Record<string, DistanceRateThreadData> = {};
-    const expenseActions = Object.values(reportActions ?? {});
+    const iouActionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(reportActions);
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
     let hasFallbackDistanceRate = false;
     let hasRepricedTransaction = false;
@@ -8796,7 +8899,7 @@ function buildDistanceRatePolicyChangeData({
         if (!repricedTransaction) {
             return updatedTransaction;
         }
-        const iouAction = ReportActionsUtils.getIOUActionForTransactionID(expenseActions, transaction.transactionID);
+        const iouAction = iouActionsByTransactionID.get(transaction.transactionID);
         // Legacy expenses can store '0' instead of a real thread ID on either link.
         const iouThreadReportID = iouAction?.childReportID === '0' ? undefined : iouAction?.childReportID;
         const expenseThreadReportID = transaction.transactionThreadReportID === '0' ? undefined : transaction.transactionThreadReportID;
@@ -9389,12 +9492,16 @@ function buildOptimisticChangePolicyData({
         // Unknown FX may already be included in cached totals, or excluded for an expense added offline.
         // Apply only known differences to that baseline and leave absent subtotals unknown.
         const shouldAdjustCachedTotals = isReportCurrencyUnchanged && hasUnvaluedTransaction;
-        let newTotal = shouldAdjustCachedTotals ? report.total : 0;
-        let newUnheldTotal = shouldAdjustCachedTotals ? report.unheldTotal : 0;
-        let newNonReimbursableTotal = shouldAdjustCachedTotals ? report.nonReimbursableTotal : 0;
-        let newUnheldNonReimbursableTotal = shouldAdjustCachedTotals ? report.unheldNonReimbursableTotal : 0;
-        let newReimbursableTotal = shouldAdjustCachedTotals ? report.reimbursableTotal : 0;
-        let newUnheldReimbursableTotal = shouldAdjustCachedTotals ? report.unheldReimbursableTotal : 0;
+        let newTotals: ReportTotals = shouldAdjustCachedTotals
+            ? {
+                  total: report.total,
+                  unheldTotal: report.unheldTotal,
+                  nonReimbursableTotal: report.nonReimbursableTotal,
+                  unheldNonReimbursableTotal: report.unheldNonReimbursableTotal,
+                  reimbursableTotal: report.reimbursableTotal,
+                  unheldReimbursableTotal: report.unheldReimbursableTotal,
+              }
+            : {total: 0, unheldTotal: 0, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0, reimbursableTotal: 0, unheldReimbursableTotal: 0};
 
         for (const [index, transaction] of updatedReportTransactions.entries()) {
             const originalTransaction = activeReportTransactions[index];
@@ -9415,29 +9522,17 @@ function buildOptimisticChangePolicyData({
                 continue;
             }
 
-            if (newTotal !== undefined) {
-                newTotal -= transactionAmount;
-            }
             // Keep the signed hold and reimbursement subtotals in step with the same contribution or delta.
-            if (!isOnHold(transaction) && newUnheldTotal !== undefined) {
-                newUnheldTotal -= transactionAmount;
-            }
-            if (!transaction.reimbursable) {
-                if (newNonReimbursableTotal !== undefined) {
-                    newNonReimbursableTotal -= transactionAmount;
-                }
-                if (!isOnHold(transaction) && newUnheldNonReimbursableTotal !== undefined) {
-                    newUnheldNonReimbursableTotal -= transactionAmount;
-                }
-            } else {
-                if (newReimbursableTotal !== undefined) {
-                    newReimbursableTotal -= transactionAmount;
-                }
-                if (!isOnHold(transaction) && newUnheldReimbursableTotal !== undefined) {
-                    newUnheldReimbursableTotal -= transactionAmount;
-                }
-            }
+            newTotals = addTransactionAmountToReportTotals(newTotals, transaction, -transactionAmount);
         }
+        const {
+            total: newTotal,
+            unheldTotal: newUnheldTotal,
+            nonReimbursableTotal: newNonReimbursableTotal,
+            unheldNonReimbursableTotal: newUnheldNonReimbursableTotal,
+            reimbursableTotal: newReimbursableTotal,
+            unheldReimbursableTotal: newUnheldReimbursableTotal,
+        } = newTotals;
 
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
