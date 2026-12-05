@@ -46,6 +46,7 @@ import type {CreateTransactionParams, SubmissionHandle} from './types';
 import type {TransactionTaxValues} from './utils/getTransactionTaxValues';
 
 import useGpsCapture from './useGpsCapture';
+import useSubmissionChatReportActions from './useSubmissionChatReportActions';
 import useSubmissionOnboardingIntent from './useSubmissionOnboardingIntent';
 import useSubmissionRecentlyUsedData from './useSubmissionRecentlyUsedData';
 import useSubmissionViolations from './useSubmissionViolations';
@@ -140,6 +141,7 @@ function useRequestMoneySubmission({
     });
 
     const [storedTransactions] = useTransactionsByID(transactions?.map((tx) => tx.transactionID));
+    const {parentChatReportActions, participantChatReportActions} = useSubmissionChatReportActions(report, selectedParticipants.at(0), currentUserPersonalDetails.accountID);
 
     const {
         taskReport: viewTourTaskReport,
@@ -327,6 +329,8 @@ function useRequestMoneySubmission({
                 formatPhoneNumber,
                 rules,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
+                parentChatReportActions,
+                participantChatReportActions,
             });
             if (requestMoneyPlan) {
                 commitRequestMoney(requestMoneyPlan, writeBarrier);
