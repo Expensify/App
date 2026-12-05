@@ -3844,9 +3844,7 @@ function getCardSections(
             }
 
             const card = cardList?.[cardGroup.cardID];
-            // The group row's bank is a plain string from the backend; no guard proves it is a known feed, and the raw value keeps the deleted-feed and Travel Billing labels
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            const cardFeed = cardGroup.bank as OnyxTypes.CompanyCardFeed;
+            const companyCardNicknames = card?.fundID ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames : undefined;
             // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
             // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
             // there means the card is definitively NOT personal.
@@ -3862,9 +3860,9 @@ function getCardSections(
                     ? translate('cardTransactions.personalCard')
                     : getFeedNameForDisplay(
                           translate,
-                          cardFeed,
+                          cardGroup.bank,
                           cardFeeds,
-                          card?.fundID ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames?.[cardFeed] : undefined,
+                          companyCardNicknames && hasKey(companyCardNicknames, cardGroup.bank) ? companyCardNicknames[cardGroup.bank] : undefined,
                           true,
                           cardGroup?.feedCountry,
                       ),
@@ -4430,15 +4428,16 @@ function getSections({
 
 type GroupBySortFunction = (data: SearchListItem[], localeCompare: LocaleContextProps['localeCompare'], sortBy?: SearchSortBy, sortOrder?: SortOrder) => void;
 
-function createGroupSortFunction<T extends TransactionGroupListItemType & {groupedBy: SearchGroupBy}>(
-    groupedBy: T['groupedBy'],
-    columnMapping: ColumnSortMapping<T>,
-    defaultComparator: (a: T, b: T, localeCompare: LocaleContextProps['localeCompare']) => number,
+type GroupRow<G extends SearchGroupBy> = Extract<GroupedItem, {groupedBy: G}>;
+
+function createGroupSortFunction<G extends SearchGroupBy>(
+    groupedBy: G,
+    columnMapping: ColumnSortMapping<GroupRow<G>>,
+    defaultComparator: (a: GroupRow<G>, b: GroupRow<G>, localeCompare: LocaleContextProps['localeCompare']) => number,
 ): GroupBySortFunction {
-    // The isTransaction...GroupListItemType guards use this check too: the row was built for this grouping
-    const isGroupRow = (item: SearchListItem): item is T => isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === groupedBy;
+    // The isTransaction...GroupListItemType guards use this check too: a row built for this grouping carries its groupedBy
+    const isGroupRow = (item: SearchListItem): item is GroupRow<G> => isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === groupedBy;
     return (data, localeCompare, sortBy, sortOrder) => {
-        // The expense-creation overlay passes flat expense rows here, which have none of the group fields the sorters compare
         if (!data.every(isGroupRow)) {
             return;
         }
@@ -4447,70 +4446,40 @@ function createGroupSortFunction<T extends TransactionGroupListItemType & {group
 }
 
 const groupBySortFunction: Record<SearchGroupBy, GroupBySortFunction> = {
-    [CONST.SEARCH.GROUP_BY.FROM]: createGroupSortFunction<TransactionMemberGroupListItemType>(CONST.SEARCH.GROUP_BY.FROM, transactionMemberGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.FROM]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.FROM, transactionMemberGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedFrom ?? '', b.formattedFrom ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.CARD]: createGroupSortFunction<TransactionCardGroupListItemType>(CONST.SEARCH.GROUP_BY.CARD, transactionCardGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.CARD]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.CARD, transactionCardGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedCardName ?? '', b.formattedCardName ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: createGroupSortFunction<TransactionWithdrawalIDGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
-        transactionWithdrawalIDGroupColumnNamesToSortingProperty,
-        (a, b, lc) => lc(a.debitPosted, b.debitPosted),
+    [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID, transactionWithdrawalIDGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.debitPosted, b.debitPosted),
     ),
-    [CONST.SEARCH.GROUP_BY.CATEGORY]: createGroupSortFunction<TransactionCategoryGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.CATEGORY,
-        transactionCategoryGroupColumnNamesToSortingProperty,
-        (a, b, lc) => lc(a.formattedCategory ?? '', b.formattedCategory ?? ''),
+    [CONST.SEARCH.GROUP_BY.CATEGORY]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.CATEGORY, transactionCategoryGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.formattedCategory ?? '', b.formattedCategory ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.MERCHANT]: createGroupSortFunction<TransactionMerchantGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.MERCHANT,
-        transactionMerchantGroupColumnNamesToSortingProperty,
-        (a, b, lc) => lc(a.formattedMerchant ?? '', b.formattedMerchant ?? ''),
+    [CONST.SEARCH.GROUP_BY.MERCHANT]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.MERCHANT, transactionMerchantGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.formattedMerchant ?? '', b.formattedMerchant ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.TAG]: createGroupSortFunction<TransactionTagGroupListItemType>(CONST.SEARCH.GROUP_BY.TAG, transactionTagGroupColumnNamesToSortingProperty, (a, b, lc) =>
+    [CONST.SEARCH.GROUP_BY.TAG]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.TAG, transactionTagGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedTag ?? '', b.formattedTag ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.DAY]: createGroupSortFunction<TransactionDayGroupListItemType>(CONST.SEARCH.GROUP_BY.DAY, transactionDayGroupColumnNamesToSortingProperty, (a, b, lc) =>
-        lc(a.day, b.day),
+    [CONST.SEARCH.GROUP_BY.DAY]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.DAY, transactionDayGroupColumnNamesToSortingProperty, (a, b, lc) => lc(a.day, b.day)),
+    [CONST.SEARCH.GROUP_BY.MONTH]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.MONTH, transactionMonthGroupColumnNamesToSortingProperty, (a, b) => a.sortKey - b.sortKey),
+    [CONST.SEARCH.GROUP_BY.WEEK]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.WEEK, transactionWeekGroupColumnNamesToSortingProperty, (a, b, lc) => lc(a.week, b.week)),
+    [CONST.SEARCH.GROUP_BY.YEAR]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.YEAR, transactionYearGroupColumnNamesToSortingProperty, (a, b) => a.year - b.year),
+    [CONST.SEARCH.GROUP_BY.QUARTER]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.QUARTER, transactionQuarterGroupColumnNamesToSortingProperty, (a, b) => a.sortKey - b.sortKey),
+    [CONST.SEARCH.GROUP_BY.APPROVER]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.APPROVER, transactionApproverGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.formattedApprover ?? '', b.formattedApprover ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.MONTH]: createGroupSortFunction<TransactionMonthGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.MONTH,
-        transactionMonthGroupColumnNamesToSortingProperty,
-        (a, b) => a.sortKey - b.sortKey,
+    [CONST.SEARCH.GROUP_BY.VIOLATION]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.VIOLATION, transactionViolationGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.formattedViolation, b.formattedViolation),
     ),
-    [CONST.SEARCH.GROUP_BY.WEEK]: createGroupSortFunction<TransactionWeekGroupListItemType>(CONST.SEARCH.GROUP_BY.WEEK, transactionWeekGroupColumnNamesToSortingProperty, (a, b, lc) =>
-        lc(a.week, b.week),
+    [CONST.SEARCH.GROUP_BY.PAID_BY]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.PAID_BY, transactionPaidByGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.formattedPaidBy ?? '', b.formattedPaidBy ?? ''),
     ),
-    [CONST.SEARCH.GROUP_BY.YEAR]: createGroupSortFunction<TransactionYearGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.YEAR,
-        transactionYearGroupColumnNamesToSortingProperty,
-        (a, b) => a.year - b.year,
-    ),
-    [CONST.SEARCH.GROUP_BY.QUARTER]: createGroupSortFunction<TransactionQuarterGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.QUARTER,
-        transactionQuarterGroupColumnNamesToSortingProperty,
-        (a, b) => a.sortKey - b.sortKey,
-    ),
-    [CONST.SEARCH.GROUP_BY.APPROVER]: createGroupSortFunction<TransactionApproverGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.APPROVER,
-        transactionApproverGroupColumnNamesToSortingProperty,
-        (a, b, lc) => lc(a.formattedApprover ?? '', b.formattedApprover ?? ''),
-    ),
-    [CONST.SEARCH.GROUP_BY.VIOLATION]: createGroupSortFunction<TransactionViolationGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.VIOLATION,
-        transactionViolationGroupColumnNamesToSortingProperty,
-        (a, b, lc) => lc(a.formattedViolation, b.formattedViolation),
-    ),
-    [CONST.SEARCH.GROUP_BY.PAID_BY]: createGroupSortFunction<TransactionPaidByGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.PAID_BY,
-        transactionPaidByGroupColumnNamesToSortingProperty,
-        (a, b, lc) => lc(a.formattedPaidBy ?? '', b.formattedPaidBy ?? ''),
-    ),
-    [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: createGroupSortFunction<TransactionWorkflowStageGroupListItemType>(
-        CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE,
-        transactionWorkflowStageGroupColumnNamesToSortingProperty,
-        (a, b, lc) => lc(a.formattedWorkflowStage, b.formattedWorkflowStage),
+    [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE, transactionWorkflowStageGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.formattedWorkflowStage, b.formattedWorkflowStage),
     ),
 };
 
@@ -4541,6 +4510,18 @@ function getSortedSections(
     }
 
     if (groupBy) {
+        if (data.every(isTransactionListItemType)) {
+            // The expense-creation overlay sorts its flat expense rows with the search's grouping. They share only the From and
+            // Merchant fields with the group rows, so those are the only group sorts that order them.
+            const isFromSort = groupBy === CONST.SEARCH.GROUP_BY.FROM && (sortBy === CONST.SEARCH.TABLE_COLUMNS.GROUP_FROM || sortBy === CONST.SEARCH.TABLE_COLUMNS.FROM);
+            const isMerchantSort = groupBy === CONST.SEARCH.GROUP_BY.MERCHANT && (sortBy === CONST.SEARCH.TABLE_COLUMNS.GROUP_MERCHANT || sortBy === CONST.SEARCH.TABLE_COLUMNS.MERCHANT);
+            if (!sortOrder || (!isFromSort && !isMerchantSort)) {
+                return data;
+            }
+            const flatSortingProperty = isFromSort ? 'formattedFrom' : 'formattedMerchant';
+            return data.sort((a, b) => compareValues(a[flatSortingProperty], b[flatSortingProperty], sortOrder, flatSortingProperty, localeCompare));
+        }
+
         const sortFunction = groupBySortFunction[groupBy];
         if (sortFunction) {
             // The group sorters sort the rows in place
