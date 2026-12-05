@@ -12891,6 +12891,7 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
         recentWaypoints: Awaited<ReturnType<typeof getOnyxValue<typeof ONYXKEYS.NVP_RECENT_WAYPOINTS>>> = [],
     ): CreateDistanceRequestInformation {
         return {
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: distanceMockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -13019,6 +13020,33 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
         // Then the request carries the parsed comment while the caller keeps what the user typed, so the same information can be planned again
         expect(plan.parameters.comment).toBe(getParsedComment('**Client visit**'));
         expect(distanceRequestInformation.transactionParams.comment).toBe('**Client visit**');
+    });
+
+    it('merges the distance draft transaction into the optimistic transaction of a split distance request', async () => {
+        // Given a split distance request and a distance draft transaction
+        const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+        const existingTransactionDraft: Transaction = {
+            transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+            reportID: '123',
+            amount: 1000,
+            currency: CONST.CURRENCY.USD,
+            created: '',
+            merchant: '',
+            comment: {},
+            iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+        };
+
+        // When the split distance request is planned with that draft
+        const plan = planDistanceRequest({
+            ...getDefaultDistanceRequestParams({reportID: '123'}, {amount: 1000}, recentWaypoints),
+            iouType: CONST.IOU.TYPE.SPLIT,
+            existingTransactionDraft,
+        });
+
+        // Then the optimistic split transaction is a distance request with its waypoints pending
+        const splitTransactionUpdate = plan.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${plan.parameters.transactionID}`);
+        expect(splitTransactionUpdate?.value).toHaveProperty('iouRequestType', CONST.IOU.REQUEST_TYPE.DISTANCE);
+        expect(splitTransactionUpdate?.value).toHaveProperty(['pendingFields', 'waypoints'], CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
     });
 
     it('does not trigger notifyNewAction when creating distance request in an expense report', async () => {
