@@ -2,15 +2,15 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import useOnyx from '@hooks/useOnyx';
 
-import {navigateToFlatNavItem, navigateToFlatNavSection} from '@libs/SearchNavigationUtils';
+import {getFlatNavSectionRoute, navigateToFlatNavItem, navigateToFlatNavSection} from '@libs/SearchNavigationUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {FlatNavItem, FlatNavSection} from './types';
 
 /**
- * Handlers that open a flat nav item or section on the query the user last left it with. Anonymous-user interception
- * and navigation spans stay with the caller.
+ * Handlers that open a flat nav item or section on the query the user last left it with, and the route a section row
+ * links to. Anonymous-user interception and navigation spans stay with the caller.
  */
 function useFlatNavNavigation() {
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
@@ -18,8 +18,9 @@ function useFlatNavNavigation() {
 
     const navigateToItem = (item: FlatNavItem) => navigateToFlatNavItem(item, searchFilters, clearSelectedTransactions);
     const navigateToSection = (section: FlatNavSection) => navigateToFlatNavSection(section, searchFilters, clearSelectedTransactions);
+    const getSectionRoute = (section: FlatNavSection) => getFlatNavSectionRoute(section, searchFilters);
 
-    return {navigateToItem, navigateToSection};
+    return {navigateToItem, navigateToSection, getSectionRoute};
 }
 
 export default useFlatNavNavigation;

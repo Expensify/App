@@ -16,9 +16,9 @@ import React from 'react';
 function SidePanelResizeHandle() {
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {sidePanelWidth, sidePanelWidthBounds, isSidePanelResizable} = useSidePanelState();
+    const {sidePanelWidth, sidePanelWidthBounds} = useSidePanelState();
 
-    if (!isSidePanelResizable || shouldUseNarrowLayout) {
+    if (shouldUseNarrowLayout) {
         return null;
     }
 
@@ -27,7 +27,7 @@ function SidePanelResizeHandle() {
             onyxKey={ONYXKEYS.SIDE_PANEL_WIDTH}
             width={sidePanelWidth}
             bounds={sidePanelWidthBounds}
-            defaultWidth={variables.resizableSidePanelDefaultWidth}
+            defaultWidth={variables.sidePanelDefaultWidth}
             liveWidth={sidePanelWidthVariable}
             style={styles.sidePanelResizeHandle}
         />
