@@ -228,6 +228,9 @@ type RequestMoneyInformation = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin | undefined;
     isVendorMatchingBetaEnabled: boolean | undefined;
+
+    /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
+    currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
 
 type MoneyRequestInformationParams = {
@@ -289,7 +292,7 @@ type MoneyRequestInformationParams = {
     /** Keeps a newly created optimistic expense report open when auto-submit is deferred for a batch item. */
     shouldDeferAutoSubmit?: boolean;
 
-    /** The current user, shown as the sender of the new expense in search results. Optional because requestMoney, convertBulkTrackedExpensesToIOU and updateSplitTransactions do not pass it yet. */
+    /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
 
