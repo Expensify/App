@@ -1340,6 +1340,7 @@ describe('split expense', () => {
             sessionEmail: RORY_EMAIL,
             formatPhoneNumber,
             rules: undefined,
+            policyDraft: undefined,
         });
 
         await waitForBatchedUpdates();
@@ -1418,6 +1419,7 @@ describe('split expense', () => {
             sessionEmail: RORY_EMAIL,
             formatPhoneNumber,
             rules: undefined,
+            policyDraft: undefined,
         });
 
         await waitForBatchedUpdates();
@@ -1869,6 +1871,7 @@ describe('split expense', () => {
             sessionEmail: RORY_EMAIL,
             formatPhoneNumber,
             rules: undefined,
+            policyDraft: undefined,
         });
 
         await waitForBatchedUpdates();

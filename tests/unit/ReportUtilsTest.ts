@@ -22962,6 +22962,58 @@ describe('ReportUtils', () => {
             // Then the report name should be the default expense report name
             expect(expenseReport.reportName).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
         });
+
+        it('should create a submitted report when the draft policy has instant submit enabled', () => {
+            // Given a draft workspace with instant submit and approvals, and no saved workspace with the same ID
+            const policyID = '202';
+            const policyDraft: Policy = {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+
+            // When an expense report is built for that workspace without the ASAP submit beta
+            const expenseReport = buildOptimisticExpenseReport({
+                rules: undefined,
+                chatReportID: undefined,
+                policyID,
+                policyDraft,
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then the report is submitted right away, because instant submit comes from the draft workspace settings
+            expect(expenseReport.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(expenseReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+        });
+
+        it('should create an open report when neither a saved nor a draft policy exists', () => {
+            // Given a workspace ID with no saved workspace and no draft workspace
+            const policyID = '203';
+
+            // When an expense report is built for that workspace without the ASAP submit beta
+            const expenseReport = buildOptimisticExpenseReport({
+                rules: undefined,
+                chatReportID: undefined,
+                policyID,
+                policyDraft: undefined,
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then the report stays open, because there are no workspace settings that would submit it
+            expect(expenseReport.stateNum).toBe(CONST.REPORT.STATE_NUM.OPEN);
+            expect(expenseReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.OPEN);
+        });
     });
 
     describe('shouldCreateNewMoneyRequestReport', () => {

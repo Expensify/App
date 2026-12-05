@@ -284,6 +284,8 @@ type CompleteSplitBillActionParams = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
     accountIDToName?: Record<string, string>;
+    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
 type SplitBillActionsParams = {
@@ -995,6 +997,7 @@ function completeSplitBill({
     rules,
     personalDetailsByLogins,
     accountIDToName,
+    policyDraft,
 }: CompleteSplitBillActionParams) {
     if (!reportAction) {
         return;
@@ -1154,6 +1157,7 @@ function completeSplitBill({
                       isASAPSubmitBetaEnabled,
                       getCurrencyDecimals,
                       rules,
+                      policyDraft,
                   })
                 : buildOptimisticIOUReport(
                       sessionAccountID,
