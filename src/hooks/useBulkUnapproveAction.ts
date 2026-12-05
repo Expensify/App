@@ -1,7 +1,4 @@
-/**
- * Unapprove bulk action for Search. Decides which selected reports the user can unapprove and unapproves them,
- * one request per loaded report or one backend job for every report matching the search when "Select all" is checked.
- */
+/** Search's bulk Unapprove action. */
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -51,6 +48,10 @@ type UseBulkUnapproveActionParams = {
     policies: OnyxCollection<Policy>;
 };
 
+/**
+ * Unapprove bulk action for Search. Decides which selected reports the user can unapprove and unapproves them,
+ * one request per loaded report or one backend job for every report matching the search when "Select all" is checked.
+ */
 function useBulkUnapproveAction({
     queryJSON,
     selectedReports,
