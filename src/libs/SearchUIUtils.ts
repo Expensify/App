@@ -89,14 +89,10 @@ import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import type {
     ListItemDataType,
-    SearchCardGroup,
-    SearchCategoryGroup,
     SearchDataTypes,
     SearchGroupBase,
     SearchDayGroup,
     SearchGroup,
-    SearchMemberGroup,
-    SearchMerchantGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
     SearchResultDataType,
@@ -148,7 +144,7 @@ import isTransactionGroupListItemType from './isTransactionGroupListItemType';
 import memoize from './memoize';
 import isSearchTopmostFullScreenRoute from './Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from './Navigation/Navigation';
-import {hasKey} from './ObjectUtils';
+import {getObjectKeys, hasKey} from './ObjectUtils';
 import Parser from './Parser';
 import {getLoginByAccountID, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {isMapOrGPSRequired} from './PolicyDistanceRatesUtils';
@@ -302,7 +298,7 @@ import shouldShowTransactionPostedYear from './TransactionUtils/shouldShowTransa
 import {isInvalidMerchantValue} from './ValidationUtils';
 import {filterReceiptViolations} from './Violations/ViolationsUtils';
 
-type ColumnSortMapping<T> = Partial<Record<SearchSortBy, keyof T | null>>;
+type ColumnSortMapping<T> = Partial<Record<SearchSortBy, Extract<keyof T, string> | null>>;
 type ColumnVisibility = Partial<Record<SearchColumnType, boolean>>;
 type PolicyCategoriesLookup = OnyxEntry<OnyxTypes.PolicyCategories> | OnyxCollection<OnyxTypes.PolicyCategories>;
 type PolicyTagsLookup = OnyxEntry<OnyxTypes.PolicyTagLists> | OnyxCollection<OnyxTypes.PolicyTagLists>;
@@ -1133,8 +1129,7 @@ function isGroupedItemArray(data: ListItem[]): data is GroupedItem[] {
  * Type guard that checks if something is a TransactionListItemType
  */
 function isTransactionListItemType(item: SearchListItem): item is TransactionListItemType {
-    const transactionListItem = item as TransactionListItemType;
-    return transactionListItem.transactionID !== undefined;
+    return 'transactionID' in item && item.transactionID !== undefined;
 }
 
 /**
@@ -1155,8 +1150,7 @@ function isTripListItemType(item: SearchListItem): item is TripListItemType {
  * Type guard that checks if something is a ReportActionListItemType
  */
 function isReportActionListItemType(item: SearchListItem): item is ReportActionListItemType {
-    const reportActionListItem = item as ReportActionListItemType;
-    return reportActionListItem.reportActionID !== undefined;
+    return 'reportActionID' in item && item.reportActionID !== undefined;
 }
 
 function isAmountTooLong(amount: number, maxLength = 8): boolean {
@@ -2672,8 +2666,10 @@ function getTaskSections(
         .filter(isReportEntry)
         // Ensure that the reports that were passed are tasks, and not some other
         // type of report that was sent as the parent
-        .filter((key) => isTaskListItemType(data[key] as SearchListItem))
+        .filter((key) => data[key].type === CONST.REPORT.TYPE.TASK)
         .map((key) => {
+            // Task rows come under report keys, so the data type types them like reports; checking every SearchTask field would mean a decoder
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const taskItem = data[key] as SearchTask;
             const personalDetails = data.personalDetailsList;
 
@@ -2846,7 +2842,7 @@ function createAndOpenSearchTransactionThread({
         const shouldPassTransactionData = !reportActionID || isFromSelfDM;
         const transaction = shouldPassTransactionData ? getTransactionFromTransactionListItem(item) : undefined;
         const transactionViolations = shouldPassTransactionData ? item.violations : undefined;
-        const reportActionToPass = iouReportAction ?? item.reportAction ?? ({reportActionID} as OnyxTypes.ReportAction);
+        const reportActionToPass = iouReportAction ?? item.reportAction;
         // A transaction list item's reportID is the expense report holding it, so there is no draft to resolve.
         const iouReport = getReportOrDraftReport({reportID: item.reportID, reportDraft: {}}) ?? item.report;
         transactionThreadReport = createTransactionThreadReport({
@@ -2932,6 +2928,8 @@ function getReportActionsSections(
                     continue;
                 }
 
+                // A report action's errors can be nested ErrorFields, while the list row type only allows flat Errors
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
                 reportActionItems.push({
                     ...reportAction,
                     reportID,
@@ -3264,6 +3262,8 @@ function getReportSections({
                     canReject: canRejectReportAction(reportItem, currentAccountID, policy),
                     keyForList: String(reportItem.reportID),
                     groupedBy: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                    // getPersonalDetailsForAccountID can return {} or an optimistic stub without accountID, and the row keeps that value
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
                     from: (fromDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
                     to: (toDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
                     exported: lastExportedActionByReportID.get(reportItem.reportID)?.created ?? '',
@@ -3310,7 +3310,7 @@ function getReportSections({
         } else if (isTransactionEntry(key)) {
             const transactionItem = {...data[key]};
             const reportAction = moneyRequestReportActionsByTransactionID.get(transactionItem.transactionID);
-            const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${transactionItem.reportID}`;
+            const reportKey: ReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transactionItem.reportID}`;
             const report = getSearchRowReport(data, transactionItem.reportID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
@@ -3394,7 +3394,7 @@ function getReportSections({
                 const reportSection = reportIDToTransactions[reportKey];
                 const hadTransactions = reportSection.transactions.length > 0;
                 reportSection.transactions.push(transaction);
-                reportSection.from = data?.personalDetailsList?.[data?.[reportKey as ReportKey]?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID] ?? emptyPersonalDetails;
+                reportSection.from = data?.personalDetailsList?.[data?.[reportKey]?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID] ?? emptyPersonalDetails;
                 reportSection.isAllScanning = hadTransactions ? !!reportSection.isAllScanning && isScanning(transaction) : isScanning(transaction);
             }
         }
@@ -3707,7 +3707,10 @@ function getMemberSections(
 
     for (const key in data) {
         if (isGroupEntry(key)) {
-            const memberGroup = data[key] as SearchMemberGroup;
+            const memberGroup = data[key];
+            if (!('accountID' in memberGroup)) {
+                continue;
+            }
 
             const personalDetails = data.personalDetailsList?.[memberGroup.accountID] ?? onyxPersonalDetailsList?.[memberGroup.accountID] ?? emptyPersonalDetails;
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, groupBy, memberGroup);
@@ -3809,11 +3812,11 @@ function getCardSections(
 
     for (const key in data) {
         if (isGroupEntry(key)) {
-            const cardGroup = data[key] as SearchCardGroup;
-            const personalDetails = data.personalDetailsList?.[cardGroup.accountID] ?? emptyPersonalDetails;
-            if (!cardGroup.cardID) {
+            const cardGroup = data[key];
+            if (!('cardID' in cardGroup) || !cardGroup.cardID) {
                 continue;
             }
+            const personalDetails = data.personalDetailsList?.[cardGroup.accountID] ?? emptyPersonalDetails;
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
             let formattedCardName = customCardNames?.[cardGroup.cardID];
@@ -3823,6 +3826,8 @@ function getCardSections(
                     formattedCardName = cached;
                 } else {
                     formattedCardName = getCardDescriptionForSearchTable(
+                        // getCardDescriptionForSearchTable takes a full Card, but a card group row only has these four fields; it falls back when the others are missing
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
                         {
                             cardID: cardGroup.cardID,
                             bank: cardGroup.bank,
@@ -3839,6 +3844,9 @@ function getCardSections(
             }
 
             const card = cardList?.[cardGroup.cardID];
+            // The group row's bank is a plain string from the backend; no guard proves it is a known feed, and the raw value keeps the deleted-feed and Travel Billing labels
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const cardFeed = cardGroup.bank as OnyxTypes.CompanyCardFeed;
             // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
             // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
             // there means the card is definitively NOT personal.
@@ -3854,13 +3862,9 @@ function getCardSections(
                     ? translate('cardTransactions.personalCard')
                     : getFeedNameForDisplay(
                           translate,
-                          cardGroup.bank as OnyxTypes.CompanyCardFeed,
+                          cardFeed,
                           cardFeeds,
-                          card?.fundID
-                              ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames?.[
-                                    cardGroup.bank as OnyxTypes.CompanyCardFeed
-                                ]
-                              : undefined,
+                          card?.fundID ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames?.[cardFeed] : undefined,
                           true,
                           cardGroup?.feedCountry,
                       ),
@@ -3888,8 +3892,8 @@ function getWithdrawalIDSections(data: OnyxTypes.SearchResults['data'], queryJSO
 
     for (const key in data) {
         if (isGroupEntry(key)) {
-            const withdrawalIDGroup = data[key] as SearchWithdrawalIDGroup;
-            if (!withdrawalIDGroup.accountNumber) {
+            const withdrawalIDGroup = data[key];
+            if (!('accountNumber' in withdrawalIDGroup) || !withdrawalIDGroup.accountNumber) {
                 continue;
             }
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID, withdrawalIDGroup);
@@ -3922,7 +3926,10 @@ function getCategorySections(data: OnyxTypes.SearchResults['data'], queryJSON: S
 
     for (const key in data) {
         if (isGroupEntry(key)) {
-            const categoryGroup = data[key] as SearchCategoryGroup;
+            const categoryGroup = data[key];
+            if (!('category' in categoryGroup)) {
+                continue;
+            }
 
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CATEGORY, categoryGroup);
 
@@ -3960,7 +3967,10 @@ function getMerchantSections(
 
     for (const key in data) {
         if (isGroupEntry(key)) {
-            const merchantGroup = data[key] as SearchMerchantGroup;
+            const merchantGroup = data[key];
+            if (!('merchant' in merchantGroup)) {
+                continue;
+            }
 
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.MERCHANT, merchantGroup);
 
@@ -4012,7 +4022,10 @@ function getTagSections(data: OnyxTypes.SearchResults['data'], queryJSON: Search
 
     for (const key in data) {
         if (isGroupEntry(key)) {
-            const tagGroup = data[key] as SearchTagGroup;
+            const tagGroup = data[key];
+            if (!('tag' in tagGroup)) {
+                continue;
+            }
 
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.TAG, tagGroup);
 
@@ -4415,18 +4428,17 @@ function getSections({
     });
 }
 
-type GroupBySortFunction = (
-    data: TransactionGroupListItemType[],
-    localeCompare: LocaleContextProps['localeCompare'],
-    sortBy?: SearchSortBy,
-    sortOrder?: SortOrder,
-) => TransactionGroupListItemType[];
+type GroupBySortFunction = (data: SearchListItem[], localeCompare: LocaleContextProps['localeCompare'], sortBy?: SearchSortBy, sortOrder?: SortOrder) => void;
 
 function createGroupSortFunction<T extends TransactionGroupListItemType>(
     columnMapping: ColumnSortMapping<T>,
     defaultComparator: (a: T, b: T, localeCompare: LocaleContextProps['localeCompare']) => number,
 ): GroupBySortFunction {
-    return (data, localeCompare, sortBy, sortOrder) => getSortedData(data as T[], localeCompare, columnMapping, (a, b) => defaultComparator(a, b, localeCompare), sortBy, sortOrder);
+    return (data, localeCompare, sortBy, sortOrder) => {
+        // The rows are this grouping's group rows, or the flat expense rows of the expense-creation overlay, which carry the same sort fields; no guard covers both
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        getSortedData(data as T[], localeCompare, columnMapping, (a, b) => defaultComparator(a, b, localeCompare), sortBy, sortOrder);
+    };
 }
 
 const groupBySortFunction: Record<SearchGroupBy, GroupBySortFunction> = {
@@ -4481,13 +4493,13 @@ function getSortedSections(
     options?: SortSectionsOptions,
 ) {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
-        return getSortedReportActionData(data as ReportActionListItemType[], localeCompare);
+        return data.every(isReportActionListItemType) ? getSortedReportActionData(data, localeCompare) : data;
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
-        return getSortedTaskData(data as TaskListItemType[], localeCompare, sortBy, sortOrder);
+        return getSortedTaskData(data, localeCompare, sortBy, sortOrder);
     }
     if (type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
-        return getSortedReportData(data as TransactionReportGroupListItemType[], localeCompare, translate, sortBy, sortOrder);
+        return data.every(isTransactionReportGroupListItemType) ? getSortedReportData(data, localeCompare, translate, sortBy, sortOrder) : data;
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && options?.shouldReturnTripRooms) {
         return getSortedTripData(data, localeCompare, sortBy, sortOrder);
@@ -4496,11 +4508,16 @@ function getSortedSections(
     if (groupBy) {
         const sortFunction = groupBySortFunction[groupBy];
         if (sortFunction) {
-            return sortFunction(data as TransactionGroupListItemType[], localeCompare, sortBy, sortOrder);
+            // The group sorters sort the rows in place
+            sortFunction(data, localeCompare, sortBy, sortOrder);
+            return data;
         }
     }
 
-    return getSortedTransactionData(data as TransactionListItemType[], localeCompare, translate, sortBy, sortOrder, options);
+    if (!sortBy || !sortOrder) {
+        return data;
+    }
+    return data.every(isTransactionListItemType) ? getSortedTransactionData(data, localeCompare, translate, sortBy, sortOrder, options) : data;
 }
 
 /**
@@ -4549,7 +4566,7 @@ function compareValues(a: unknown, b: unknown, sortOrder: SortOrder, sortBy: str
  * Gets the value to use for sorting a transaction by a given property.
  * Handles special cases like comments and boolean fields (reimbursable, billable, held, declined).
  */
-function getTransactionSortValue(transaction: TransactionListItemType, sortingProperty: string): unknown {
+function getTransactionSortValue(transaction: TransactionListItemType, sortingProperty: keyof TransactionListItemType | typeof CONST.SEARCH.TABLE_COLUMNS.HELD): unknown {
     if (sortingProperty === 'comment') {
         return transaction.comment?.comment;
     }
@@ -4562,7 +4579,7 @@ function getTransactionSortValue(transaction: TransactionListItemType, sortingPr
         return isOnHold(transaction) ? CONST.SEARCH.BOOLEAN.YES : CONST.SEARCH.BOOLEAN.NO;
     }
 
-    return transaction[sortingProperty as keyof TransactionListItemType];
+    return transaction[sortingProperty];
 }
 
 function getTransactionPolicyID(
@@ -4799,7 +4816,7 @@ function getSortedTransactionData(
     });
 }
 
-function getSortedTaskData(data: TaskListItemType[], localeCompare: LocaleContextProps['localeCompare'], sortBy?: SearchSortBy, sortOrder?: SortOrder) {
+function getSortedTaskData(data: SearchListItem[], localeCompare: LocaleContextProps['localeCompare'], sortBy?: SearchSortBy, sortOrder?: SortOrder) {
     if (!sortBy || !sortOrder) {
         return data;
     }
@@ -4808,6 +4825,10 @@ function getSortedTaskData(data: TaskListItemType[], localeCompare: LocaleContex
         sortBy === CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE || sortBy === CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE ? undefined : taskColumnNamesToSortingProperty[sortBy];
 
     if (!sortingProperty) {
+        return data;
+    }
+
+    if (!data.every(isTaskListItemType)) {
         return data;
     }
 
@@ -4972,7 +4993,7 @@ function getSortedData<T extends TransactionGroupListItemType>(
         const aValue = a[sortingProperty];
         const bValue = b[sortingProperty];
 
-        return compareValues(aValue, bValue, sortOrder, sortingProperty as string, localeCompare);
+        return compareValues(aValue, bValue, sortOrder, sortingProperty, localeCompare);
     });
 }
 
@@ -5002,16 +5023,10 @@ function isSearchResultsEmpty(searchResults: SearchResults, groupBy?: SearchGrou
     }
 
     if (searchResults?.search?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
-        return !Object.keys(searchResults?.data).some(
-            (key) => isReportEntry(key) && (searchResults?.data[key as keyof typeof searchResults.data] as OnyxTypes.Report)?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-        );
+        return !Object.keys(searchResults?.data).some((key) => isReportEntry(key) && searchResults?.data[key]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
     }
 
-    return !Object.keys(searchResults?.data).some(
-        (key) =>
-            key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) &&
-            (searchResults?.data[key as keyof typeof searchResults.data] as OnyxTypes.Transaction)?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-    );
+    return !Object.keys(searchResults?.data).some((key) => isTransactionEntry(key) && searchResults?.data[key]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 }
 
 /**
@@ -6968,7 +6983,7 @@ function getReportFieldDisplayValue(form: Partial<SearchAdvancedFiltersForm>, tr
     const values: string[] = [];
 
     for (const [fieldKey, fieldValue] of Object.entries(form)) {
-        if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.NOT_PREFIX) || !fieldValue || !fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX)) {
+        if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.NOT_PREFIX) || typeof fieldValue !== 'string' || !fieldValue || !fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX)) {
             continue;
         }
 
@@ -6983,32 +6998,30 @@ function getReportFieldDisplayValue(form: Partial<SearchAdvancedFiltersForm>, tr
             .join(' ');
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.ON_PREFIX)) {
-            const dateString = isSearchDatePreset(fieldValue as string)
-                ? translate(`search.filters.date.presets.${fieldValue as SearchDatePreset}`)
-                : translate('search.filters.date.on', fieldValue as string);
+            const dateString = isSearchDatePreset(fieldValue) ? translate(`search.filters.date.presets.${fieldValue}`) : translate('search.filters.date.on', fieldValue);
 
             values.push(translate('search.filters.reportField', fieldName, dateString.toLowerCase()));
         }
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX)) {
-            const dateString = translate('search.filters.date.after', fieldValue as string).toLowerCase();
+            const dateString = translate('search.filters.date.after', fieldValue).toLowerCase();
             values.push(translate('search.filters.reportField', fieldName, dateString.toLowerCase()));
         }
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX)) {
-            const dateString = translate('search.filters.date.before', fieldValue as string).toLowerCase();
+            const dateString = translate('search.filters.date.before', fieldValue).toLowerCase();
             values.push(translate('search.filters.reportField', fieldName, dateString.toLowerCase()));
         }
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX)) {
-            const rangeDisplay = getDateRangeDisplayValueFromFormValue(dateFnsLocale, fieldValue as string, undefined, undefined, true);
+            const rangeDisplay = getDateRangeDisplayValueFromFormValue(dateFnsLocale, fieldValue, undefined, undefined, true);
             if (rangeDisplay) {
                 values.push(translate('search.filters.reportField', fieldName, `${translate('common.range')}: ${rangeDisplay}`.toLowerCase()));
             }
         }
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX)) {
-            const valueString = translate('search.filters.reportField', fieldName, fieldValue as string);
+            const valueString = translate('search.filters.reportField', fieldName, fieldValue);
             values.push(valueString);
         }
     }
@@ -7248,11 +7261,11 @@ function isTextFilterKey(key: string): key is SearchTextFilterKeys {
 }
 
 function isAmountFilterKey(key: string): key is SearchAmountFilterKeys {
-    return AMOUNT_FILTER_KEYS.includes(key as SearchAmountFilterKeys);
+    return AMOUNT_FILTER_KEYS.some((amountFilterKey) => amountFilterKey === key);
 }
 
 function isDateFilterKey(key: string): key is Exclude<SearchDateFilterKeys, ReportFieldTextKey> {
-    return DATE_FILTER_KEYS.includes(key as SearchDateFilterKeys);
+    return DATE_FILTER_KEYS.some((dateFilterKey) => dateFilterKey === key);
 }
 
 function isReportFieldKey(key: string): key is ReportFieldKey {
@@ -7342,9 +7355,9 @@ function mapFiltersFormToLabelValueList(
     const addedGroups = new Set<SearchDateFilterKeys | SearchAmountFilterKeys | typeof CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX>();
     const type = searchAdvancedFiltersForm.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
 
-    for (const filterKey of Object.keys(searchAdvancedFiltersForm)) {
-        const key = filterKey as SearchAdvancedFiltersKey;
-        if (!shouldShowFilter(skipFilters, key, searchAdvancedFiltersForm[key], type)) {
+    for (const key of getObjectKeys(searchAdvancedFiltersForm)) {
+        // The form's own fields are not filters
+        if (key === 'isLoading' || key === 'errors' || key === 'errorFields' || !shouldShowFilter(skipFilters, key, searchAdvancedFiltersForm[key], type)) {
             continue;
         }
 
@@ -7660,7 +7673,7 @@ function getColumnsToShow({
 
         // If there are no visible columns, everything should be visible
         const filteredVisibleColumns = visibleColumns.filter((column) => {
-            return Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE_REPORT).includes(column as ValueOf<typeof CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE_REPORT>);
+            return Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE_REPORT).some((customColumn) => customColumn === column);
         });
 
         if (!filteredVisibleColumns.length) {
@@ -7672,7 +7685,7 @@ function getColumnsToShow({
         const result: SearchColumnType[] = [];
 
         for (const col of requiredColumns) {
-            if (!filteredVisibleColumns.includes(col as SearchCustomColumnIds)) {
+            if (!filteredVisibleColumns.some((visibleColumn) => visibleColumn === col)) {
                 result.push(col);
             }
         }
@@ -7766,7 +7779,7 @@ function getColumnsToShow({
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.WORKFLOW_STAGE,
         }[groupBy];
 
-        const filteredVisibleColumns = customColumns ? visibleColumns.filter((column) => Object.values(customColumns).includes(column as ValueOf<typeof customColumns>)) : [];
+        const filteredVisibleColumns = customColumns ? visibleColumns.filter((column) => Object.values(customColumns).some((customColumn) => customColumn === column)) : [];
         const columnsToShow: SearchColumnType[] = filteredVisibleColumns.length ? filteredVisibleColumns : (defaultCustomColumns ?? []);
 
         const requiredCols = groupByRequiredColumns[groupBy];
@@ -7775,7 +7788,7 @@ function getColumnsToShow({
             const result: SearchColumnType[] = [];
 
             for (const col of requiredColumnsSet) {
-                if (!columnsToShow.includes(col as SearchCustomColumnIds)) {
+                if (!columnsToShow.includes(col)) {
                     result.push(col);
                 }
             }
@@ -8081,7 +8094,7 @@ function getColumnsToShow({
         return availableColumns;
     }
 
-    return (Object.keys(columns) as SearchColumnType[]).filter((col) => columns[col]);
+    return getObjectKeys(columns).filter((col) => columns[col]);
 }
 
 /**
@@ -8705,47 +8718,49 @@ function splitGroupsIntoPairs(data: SearchListItem[]): {splitData: SearchListIte
  */
 function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, groupItem: SearchListItem, groupBy: SearchGroupBy | undefined): boolean {
     if (groupBy === CONST.SEARCH.GROUP_BY.CARD) {
-        return transaction.cardID === (groupItem as TransactionCardGroupListItemType).cardID;
+        return transaction.cardID === ('cardID' in groupItem ? groupItem.cardID : undefined);
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.FROM) {
         return !!transaction.transactionID;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.CATEGORY) {
-        return (transaction.category ?? '') === ((groupItem as TransactionCategoryGroupListItemType).category ?? '');
+        return (transaction.category ?? '') === ('category' in groupItem ? (groupItem.category ?? '') : '');
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.MERCHANT) {
-        return (transaction.merchant ?? '') === ((groupItem as TransactionMerchantGroupListItemType).merchant ?? '');
+        return (transaction.merchant ?? '') === ('merchant' in groupItem ? (groupItem.merchant ?? '') : '');
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.DAY) {
         const transactionDateString = getTransactionCreatedDate(transaction);
         return isTransactionDayGroupListItemType(groupItem) && transactionDateString.substring(0, 10) === groupItem.day;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.MONTH) {
-        const monthGroup = groupItem as TransactionMonthGroupListItemType;
+        if (!('year' in groupItem) || !('month' in groupItem) || typeof groupItem.year !== 'number' || typeof groupItem.month !== 'number') {
+            return false;
+        }
         const transactionDateString = transaction.modifiedCreated ?? transaction.created ?? '';
-        return DateUtils.isDateStringInMonth(transactionDateString, monthGroup.year, monthGroup.month);
+        return DateUtils.isDateStringInMonth(transactionDateString, groupItem.year, groupItem.month);
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.WEEK) {
-        const weekGroup = groupItem as TransactionWeekGroupListItemType;
+        if (!('week' in groupItem) || typeof groupItem.week !== 'string') {
+            return false;
+        }
         const transactionDateString = transaction.modifiedCreated ?? transaction.created ?? '';
         const datePart = transactionDateString.substring(0, 10);
-        const {start: weekStart, end: weekEnd} = DateUtils.getWeekDateRange(weekGroup.week);
+        const {start: weekStart, end: weekEnd} = DateUtils.getWeekDateRange(groupItem.week);
         return datePart >= weekStart && datePart <= weekEnd;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.YEAR) {
-        const yearGroup = groupItem as TransactionYearGroupListItemType;
         const transactionDateString = transaction.modifiedCreated ?? transaction.created ?? '';
         const transactionYear = parseInt(transactionDateString.substring(0, 4), 10);
-        return transactionYear === yearGroup.year;
+        return 'year' in groupItem && transactionYear === groupItem.year;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.QUARTER) {
-        const quarterGroup = groupItem as TransactionQuarterGroupListItemType;
         const transactionDateString = transaction.modifiedCreated ?? transaction.created ?? '';
         const transactionYear = parseInt(transactionDateString.substring(0, 4), 10);
         const transactionMonth = parseInt(transactionDateString.substring(5, 7), 10);
         // Calculate which quarter the transaction belongs to (1-4)
         const transactionQuarter = Math.floor((transactionMonth - 1) / 3) + 1;
-        return transactionYear === quarterGroup.year && transactionQuarter === quarterGroup.quarter;
+        return 'year' in groupItem && 'quarter' in groupItem && transactionYear === groupItem.year && transactionQuarter === groupItem.quarter;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.APPROVER) {
         return !!transaction.transactionID;

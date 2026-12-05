@@ -4309,6 +4309,40 @@ describe('SearchUIUtils', () => {
             expect(result.some((item) => item.category === CONST.SEARCH.CATEGORY_EMPTY_VALUE)).toBe(true);
         });
 
+        it.each([
+            {groupBy: CONST.SEARCH.GROUP_BY.FROM, validGroup: {accountID: 0, count: 2, currency: 'USD', total: 50}},
+            {groupBy: CONST.SEARCH.GROUP_BY.CATEGORY, validGroup: {category: '', count: 2, currency: 'USD', total: 50}},
+            {groupBy: CONST.SEARCH.GROUP_BY.MERCHANT, validGroup: {merchant: '', count: 2, currency: 'USD', total: 50}},
+            {groupBy: CONST.SEARCH.GROUP_BY.TAG, validGroup: {tag: '', count: 2, currency: 'USD', total: 50}},
+        ])('should skip a group without the field it is grouped by when grouping by $groupBy', ({groupBy, validGroup}) => {
+            // Given a group of the right shape, with an empty or zero value, and a day group that has no field to group it by
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}valid` as const]: validGroup,
+                [`${CONST.SEARCH.GROUP_PREFIX}day` as const]: {day: '2026-01-01', count: 1, currency: 'USD', total: 25},
+            };
+
+            // When the sections are built
+            const [sections] = SearchUIUtils.getSections({
+                dateFnsLocale: undefined,
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                data,
+                currentAccountID: 2074551,
+                currentUserEmail: '',
+                translate: translateLocal,
+                formatPhoneNumber,
+                bankAccountList: {},
+                approvalRulesByPolicyID: undefined,
+                groupBy,
+                conciergeReportID: undefined,
+                convertToDisplayString,
+                reportAttributesDerivedValue: {},
+            });
+
+            // Then only the group of the right shape gets a section, because the other one cannot be labelled or opened
+            expect(sections.map((item) => item.keyForList)).toEqual([`${CONST.SEARCH.GROUP_PREFIX}valid`]);
+        });
+
         it('should return isTransactionCategoryGroupListItemType true for category group items', () => {
             const categoryItem: TransactionCategoryGroupListItemType = {
                 category: 'Travel',
