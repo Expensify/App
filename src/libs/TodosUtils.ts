@@ -194,7 +194,7 @@ function reportMatchesTodoBucket(
                 return false;
             }
 
-            // Empty drafts can't be submitted, but they still belong in the Drafts tab and to-do so users can find and clean them up.
+            // Empty drafts still belong in the Drafts tab so users can find and clean them up. Home excludes them from submission to-dos.
             // Gate on areTransactionsLoaded since unloaded transactions look identical to zero transactions.
             if (reportTransactions.length === 0) {
                 return areTransactionsLoaded && isOpenReport(report) && isGroupPolicy(policy) && !isArchivedReport(reportNameValuePair);
@@ -333,6 +333,9 @@ function filterReportIDsNeedingTodoAction(searchKey: SearchKey, reportIDs: strin
     return reportIDs.filter((reportID) => {
         const report = params.allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
         if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
+            return false;
+        }
+        if (searchKey === CONST.SEARCH.SEARCH_KEYS.SUBMIT && (transactionsByReportID[reportID]?.length ?? 0) === 0) {
             return false;
         }
         return reportMatchesTodoBucket(searchKey, report, buildTodoBucketContext(report, transactionsByReportID, params));
