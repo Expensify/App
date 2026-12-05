@@ -86,6 +86,48 @@ describe('InlineSelectionListAdapter', () => {
         expect(onInputChange).toHaveBeenCalledWith('SERVICES');
     });
 
+    it('moves the answer the page opened with to the top of a searchable list and keeps it there', () => {
+        // Given a searchable list whose field already holds Services, the last option, which the keyboard could hide
+        const {rerender} = render(
+            <InlineSelectionListAdapter
+                items={items}
+                isSearchable
+                value="SERVICES"
+            />,
+        );
+
+        // When the list opens, and when the answer then changes to Retail while the page stays open
+        const keysOnOpen = mockedSelectionList.mock.lastCall?.[0]?.data.map((item) => item.keyForList);
+        rerender(
+            <InlineSelectionListAdapter
+                items={items}
+                isSearchable
+                value="RETAIL"
+            />,
+        );
+        const keysAfterChange = mockedSelectionList.mock.lastCall?.[0]?.data.map((item) => item.keyForList);
+
+        // Then Services is first on open, and the order stays the same after the change so rows do not move under the user's finger
+        expect(keysOnOpen).toEqual(['SERVICES', 'RETAIL']);
+        expect(keysAfterChange).toEqual(['SERVICES', 'RETAIL']);
+    });
+
+    it('keeps the given order when the list has no search input', () => {
+        // Given a list without a search input, so no keyboard opens over it, whose field already holds Services
+        render(
+            <InlineSelectionListAdapter
+                items={items}
+                value="SERVICES"
+            />,
+        );
+
+        // When it renders
+        const keys = mockedSelectionList.mock.lastCall?.[0]?.data.map((item) => item.keyForList);
+
+        // Then the options stay in the order the form gave them, since every option is already visible
+        expect(keys).toEqual(['RETAIL', 'SERVICES']);
+    });
+
     it('masks the options in session recordings', () => {
         // Given a list whose picked option must stay out of session recordings
         const forwardedFSClass = CONST.FULLSTORY.CLASS.MASK;

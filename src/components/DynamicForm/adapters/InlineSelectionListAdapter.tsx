@@ -7,10 +7,12 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 
 import useDebouncedState from '@hooks/useDebouncedState';
+import useInitialValue from '@hooks/useInitialValue';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import searchOptions from '@libs/searchOptions';
+import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 import StringUtils from '@libs/StringUtils';
 import toggleArrayItem from '@libs/toggleArrayItem';
 
@@ -79,7 +81,11 @@ function InlineSelectionListAdapter(props: InlineSelectionListAdapterProps) {
         isSelected: selectedKeys.includes(item.value),
         searchValue: StringUtils.sanitizeString(item.label),
     }));
-    const data: ListItem[] = isSearchable ? searchOptions(debouncedSearchValue, options) : options;
+    // The search input takes focus when the page opens, so the keyboard can hide an answer the field already holds.
+    // The answer the page opened with moves to the top, and it is not updated afterwards so tapping a row does not reorder the list.
+    // A searchable list always opens with the keyboard up, so the answer moves whatever the length of the list.
+    const initialSelectedKeys = useInitialValue(() => selectedKeys);
+    const data: ListItem[] = isSearchable ? searchOptions(debouncedSearchValue, moveInitialSelectionToTop(options, initialSelectedKeys, 1)) : options;
 
     const selectItem = (item: ListItem) => {
         const key = item.keyForList;

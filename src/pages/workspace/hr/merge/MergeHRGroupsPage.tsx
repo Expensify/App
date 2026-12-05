@@ -19,6 +19,7 @@ import {isMergeConnected} from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -59,13 +60,19 @@ function MergeHRGroupsPage({
     const selectedIds = manualSelection ?? new Set(getValidMergeHRGroupIDs(policy));
     const [searchText, setSearchText] = useState('');
 
+    // The saved groups are captured once the policy has loaded and then left alone, so checking a row does not reorder the list.
+    const [initialSelectedGroupIDs, setInitialSelectedGroupIDs] = useState<string[]>();
+    if (initialSelectedGroupIDs === undefined && policy) {
+        setInitialSelectedGroupIDs(getValidMergeHRGroupIDs(policy));
+    }
+
     const filteredGroups = tokenizedSearch(availableGroups, searchText, (group) => [group.name, group.type]);
 
     // Groups the HR system still has but that Merge sent back without a name or type are labelled with their ID,
     // so that ID is the only thing there is to search them by.
     const filteredNonRenderableGroupIDs = tokenizedSearch(nonRenderableGroupIDs, searchText, (groupID) => [groupID]);
 
-    const listData: GroupListItem[] = [
+    const filteredListData: GroupListItem[] = [
         ...filteredGroups.map((group) => ({
             text: group.name,
             alternateText: group.type.charAt(0).toUpperCase() + group.type.slice(1).toLowerCase(),
@@ -82,6 +89,12 @@ function MergeHRGroupsPage({
             itemStyle: styles.pv4,
         })),
     ];
+    // The search input is focused on open, so the keyboard can hide the saved groups. They move to the top when the
+    // full list is long enough, which keeps them first in the search results too.
+    const listData =
+        shouldMoveInitialSelectionToTop(availableGroups.length + nonRenderableGroupIDs.length) && initialSelectedGroupIDs
+            ? moveInitialSelectionToTop(filteredListData, initialSelectedGroupIDs, 0)
+            : filteredListData;
     const visibleGroupIDs = [...filteredGroups.map((group) => group.id), ...filteredNonRenderableGroupIDs];
 
     const toggleItem = (item: GroupListItem) => {
