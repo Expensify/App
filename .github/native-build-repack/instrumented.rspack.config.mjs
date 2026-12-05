@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -63,6 +65,29 @@ class RepackBenchPlugin {
             timeTap(compilation.hooks.processAssets, 'SentryDebugIdPlugin', 'repack.sentry-stamp-map');
         });
         timeTap(compiler.hooks.done, 'RepackOutputPlugin', 'repack.copy-output');
+        if (process.env.REPACK_BENCH_MODULE_DIGEST) {
+            compiler.hooks.done.tap(pluginName, (stats) => {
+                const modules = [];
+                for (const module of stats.compilation.modules) {
+                    const identifier = module.identifier();
+                    if (!identifier.includes('/config/repack/cjs-inline-requires-loader.mjs') || !identifier.includes(`${appRoot}/src/`)) {
+                        continue;
+                    }
+                    // The loader options reference becomes part of Rspack's module identifier even when it is empty.
+                    const key = identifier.replace(/(cjs-inline-requires-loader\.mjs)\?\?[^!|]+/g, '$1');
+                    const original = module.originalSource()?.source();
+                    if (original === undefined) {
+                        throw new Error(`Missing source for App module: ${key}`);
+                    }
+                    modules.push([key, createHash('sha256').update(original).digest('hex')]);
+                }
+                if (!modules.length) {
+                    throw new Error('No App CJS modules to compare');
+                }
+                const sha256 = createHash('sha256').update(JSON.stringify(modules.sort())).digest('hex');
+                writeFileSync(process.env.REPACK_BENCH_MODULE_DIGEST, JSON.stringify({count: modules.length, sha256}));
+            });
+        }
 
         const close = compiler.close.bind(compiler);
         compiler.close = (callback) => {
@@ -89,16 +114,16 @@ export default async function configureRepackBenchmark(env, args) {
     if (process.env.REPACK_BENCH_MEMORY_CACHE === '1') {
         config.cache = {type: 'memory'};
     }
-    if (process.env.REPACK_BENCH_APP_CJS_WORKER === '1') {
-        // Only the App loader moves to a worker, so dependency loader settings and transform order stay fixed.
+    const cjsPlacement = process.env.REPACK_BENCH_APP_CJS_PLACEMENT;
+    if (cjsPlacement) {
         const appRule = config.module.rules.find((rule) => Array.isArray(rule.include) && rule.include.includes(path.join(appRoot, 'src')));
         const cjsLoader = appRule?.use.find((use) => use.loader === path.join(appRoot, 'config/repack/cjs-inline-requires-loader.mjs'));
         if (!cjsLoader) {
             throw new Error('The App CJS loader was not found');
         }
-        // Rspack uses the options object to identify the worker loader.
+        // Use the same options reference on both sides so Rspack assigns identical module IDs.
         cjsLoader.options ??= {};
-        cjsLoader.parallel = true;
+        cjsLoader.parallel = cjsPlacement === 'worker';
     }
     let trace;
     if (process.env.REPACK_BENCH_TRACE_FILE) {

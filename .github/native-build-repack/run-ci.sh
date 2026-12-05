@@ -13,12 +13,14 @@ case "$EXPERIMENT" in
     cache)
         BASELINE=persistent
         CANDIDATE=memory
-        CANDIDATE_ARG=--memory-cache
+        BASELINE_ARGS=()
+        CANDIDATE_ARGS=(--memory-cache)
         ;;
     app-cjs-loader)
         BASELINE=main-thread-cjs
         CANDIDATE=worker-cjs
-        CANDIDATE_ARG=--app-cjs-worker
+        BASELINE_ARGS=(--app-cjs-placement main)
+        CANDIDATE_ARGS=(--app-cjs-placement worker)
         ;;
     *)
         echo "Unknown experiment" >&2
@@ -37,16 +39,28 @@ run_replay() {
     return "$status"
 }
 
+status=0
 for target in android ios; do
-    if [[ "$target" == android && "$EXPERIMENT" == app-cjs-loader ]]; then
-        run_replay "$target" "$target-profile" --rock-only --profile-cpu
+    run_replay "$target" "$target-$BASELINE-1" --rock-only "${BASELINE_ARGS[@]}"
+    run_replay "$target" "$target-$CANDIDATE-1" --rock-only "${CANDIDATE_ARGS[@]}"
+    run_replay "$target" "$target-$CANDIDATE-2" --rock-only "${CANDIDATE_ARGS[@]}"
+    run_replay "$target" "$target-$BASELINE-2" --rock-only "${BASELINE_ARGS[@]}"
+    PARITY_ARGS=()
+    if [[ "$EXPERIMENT" == app-cjs-loader ]]; then
+        run_replay "$target" "$target-original" --rock-only --module-digest
+        PARITY_ARGS+=(--module-digest)
     fi
-    run_replay "$target" "$target-$BASELINE-1" --rock-only
-    run_replay "$target" "$target-$CANDIDATE-1" --rock-only "$CANDIDATE_ARG"
-    run_replay "$target" "$target-$CANDIDATE-2" --rock-only "$CANDIDATE_ARG"
-    run_replay "$target" "$target-$BASELINE-2" --rock-only
-    run_replay "$target" "$target-$BASELINE-parity" --fixed-debug-id
-    run_replay "$target" "$target-$CANDIDATE-parity" --fixed-debug-id "$CANDIDATE_ARG"
+    run_replay "$target" "$target-$BASELINE-parity" --fixed-debug-id "${PARITY_ARGS[@]}" "${BASELINE_ARGS[@]}"
+    if [[ "$EXPERIMENT" == app-cjs-loader ]]; then
+        if cmp -s "$TOOLS/runs/$target-original/module-digest.json" "$TOOLS/runs/$target-$BASELINE-parity/module-digest.json"; then
+            echo "$target: App module source digest matches the unchanged control." | tee -a "$RESULTS/parity.txt"
+        else
+            echo "$target: Original and matched main-thread control have different App module output." | tee -a "$RESULTS/parity.txt"
+            status=1
+        fi
+    fi
+    run_replay "$target" "$target-$CANDIDATE-parity" --fixed-debug-id "${CANDIDATE_ARGS[@]}"
     printf '%s: ' "$target" | tee -a "$RESULTS/parity.txt"
-    python3 "$TOOLS/replay.py" compare "$target-$BASELINE-parity" "$target-$CANDIDATE-parity" | tee -a "$RESULTS/parity.txt"
+    python3 "$TOOLS/replay.py" compare "$target-$BASELINE-parity" "$target-$CANDIDATE-parity" 2>&1 | tee -a "$RESULTS/parity.txt" || status=1
 done
+exit "$status"
