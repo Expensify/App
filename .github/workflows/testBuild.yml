@@ -7,6 +7,10 @@ on:
         description: Full SHA of the trusted App revision to benchmark
         type: string
         required: true
+      EARLY_BUNDLE:
+        description: Build the bundle in a separate target
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,6 +70,8 @@ jobs:
           test -f Mobile-Expensify/iOS/Pods/ReactNativeCore-artifacts/.artifacts-version
 
       - name: Build and trace iOS
+        env:
+          EARLY_BUNDLE: ${{ inputs.EARLY_BUNDLE }}
         run: bash "$RUNNER_TEMP/native-build-benchmark/run-ios.sh"
 
       - name: Upload measurements
