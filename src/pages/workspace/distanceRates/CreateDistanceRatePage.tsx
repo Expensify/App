@@ -23,6 +23,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -97,6 +98,7 @@ function CreateDistanceRatePage({
     const distanceUnit = customUnit?.attributes?.unit ?? CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
     const customUnitRateID = generateCustomUnitID();
     const {inputCallbackRef} = useAutoFocusInput();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const isDistanceRateUpgrade = transactionID && reportID;
     const {isBetaEnabled} = usePermissions();
     const shouldShowCountryAndKind = !isDistanceRateUpgrade && isBetaEnabled(CONST.BETAS.MILEAGE_UI);
@@ -214,7 +216,7 @@ function CreateDistanceRatePage({
             ...(values.endDate && {endDate: values.endDate}),
         };
 
-        createPolicyDistanceRate(policyID, customUnitID, newRate);
+        createPolicyDistanceRate(policyID, customUnitID, newRate, getReviewWorkspaceSettingsTaskCompletion());
         if (isDistanceRateUpgrade) {
             const isEdit = action === CONST.IOU.ACTION.EDIT;
             const transactionDraft = await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(transactionID)}`);

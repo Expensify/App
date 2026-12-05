@@ -6047,6 +6047,7 @@ function enableDistanceRequestTax(
     attributes: Attributes,
     currentAttributes: Attributes | undefined,
     governmentMileageRates: GovernmentMileageRate[] | undefined,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const policyID = policy.id;
     const customUnit = policy.customUnits?.[customUnitID];
@@ -6128,8 +6129,9 @@ function enableDistanceRequestTax(
             attributes,
         }),
         ...(governmentRateData && Object.keys(governmentRateData.optimisticRateIDs).length > 0 ? {optimisticRateIDs: JSON.stringify(governmentRateData.optimisticRateIDs)} : {}),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
-    API.write(WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX, params, onyxData);
+    API.write(WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX, params, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 function enablePolicyInvoicing(policyID: string, enabled: boolean) {
