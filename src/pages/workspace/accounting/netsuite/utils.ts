@@ -66,17 +66,10 @@ function shouldHideReimbursableDefaultVendor(isReimbursable: boolean, config?: N
 
 function shouldHideGuestReportExportEntity(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
     const destination = config?.[exportExpensesDestinationSettingName(isReimbursable)];
-    if (!destination) {
-        return true;
+    if (destination === CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT || destination === CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY) {
+        return false;
     }
-    if (isReimbursable) {
-        return (
-            destination !== CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT &&
-            destination !== CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL &&
-            destination !== CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY
-        );
-    }
-    return destination !== CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT && destination !== CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY;
+    return !isReimbursable || destination !== CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL;
 }
 
 function isGuestVendorExport(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
