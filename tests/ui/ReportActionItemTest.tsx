@@ -4464,8 +4464,11 @@ describe('ReportActionItem', () => {
         it.each([CONST.MODERATION.MODERATOR_DECISION_APPROVED, CONST.MODERATION.MODERATOR_DECISION_PENDING, CONST.MODERATION.MODERATOR_DECISION_PENDING_REMOVE, undefined])(
             'keeps a comment visible when the moderation decision is %s',
             async (decision) => {
-                // Given a comment that moderation does not hide
-                render(<ModeratedReportActionItem action={createModeratedComment(decision)} />);
+                // Given approved, pending, pending-remove, and an absent decision are not hide decisions
+                const action = createModeratedComment(decision);
+
+                // When the row mounts, because these decisions must stay visible from the first render
+                render(<ModeratedReportActionItem action={action} />);
                 await waitForBatchedUpdatesWithAct();
 
                 // Then the comment stays visible and offers no reveal control
