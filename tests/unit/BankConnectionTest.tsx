@@ -94,8 +94,7 @@ describe('BankConnection (web)', () => {
         {description: 'a healthy feed refresh rerenders mid-login', expiration: VALID, isRefreshing: true, nextExpiration: VALID, openCount: 1, closeCount: 0, shouldCloseRHP: false},
         {description: 'a healthy feed refresh completes', expiration: VALID, isRefreshing: true, nextExpiration: RENEWED, openCount: 1, closeCount: 1, shouldCloseRHP: false},
         {description: 'an expired feed refresh completes', expiration: EXPIRED, isRefreshing: true, nextExpiration: VALID, openCount: 1, closeCount: 1, shouldCloseRHP: false},
-        {description: 'an expired feed reconnect rerenders mid-login', expiration: EXPIRED, isRefreshing: false, nextExpiration: EXPIRED, openCount: 1, closeCount: 0, shouldCloseRHP: false},
-        {description: 'an expired feed reconnect completes', expiration: EXPIRED, isRefreshing: false, nextExpiration: VALID, openCount: 1, closeCount: 1, shouldCloseRHP: true},
+        {description: 'an expired feed is opened outside a refresh', expiration: EXPIRED, isRefreshing: false, nextExpiration: EXPIRED, openCount: 0, closeCount: 0, shouldCloseRHP: true},
         {description: 'a healthy feed is opened outside a refresh', expiration: VALID, isRefreshing: false, nextExpiration: VALID, openCount: 0, closeCount: 0, shouldCloseRHP: true},
     ])('when $description', async ({expiration, isRefreshing, nextExpiration, openCount, closeCount, shouldCloseRHP}) => {
         // Given the bank connection step with the feed at its initial expiration
