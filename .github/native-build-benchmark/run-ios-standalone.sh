@@ -42,7 +42,7 @@ if [[ -d "$RESULT" ]]; then
         python3 "$MEASUREMENTS/summarize-xcode.py" "$MEASUREMENTS" || TRACE_STATUS=$?
 fi
 if [[ "$BUILD_STATUS" != 0 ]]; then
-    grep -Em 35 '(^| )error:|^Sandbox:|^mkdir:|: unbound variable|Operation not permitted|^\*\* BUILD FAILED' "$LOG" \
+    grep -Em 35 '^error:|^[^[:space:]].*:[[:digit:]]+: error:|^Sandbox:|^mkdir:|: unbound variable|^\*\* BUILD FAILED' "$LOG" \
         | cut -c1-600 || true
     exit "$BUILD_STATUS"
 fi

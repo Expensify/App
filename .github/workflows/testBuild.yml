@@ -69,6 +69,16 @@ jobs:
         with:
           bundler-cache: true
 
+      - name: Align the Live Activity extension ID for this benchmark
+        run: |
+          project=ios/NewExpensify.xcodeproj/project.pbxproj
+          # Xcode checks the extension ID prefix even for unsigned builds.
+          sed -i '' \
+            '/6E13A7F02F519F9000B2FA13 .* = {/,/name = ReleaseAdHoc;/s/com\.expensify\.chat\.dev\.LiveActivity/com.expensify.chat.adhoc.LiveActivity/' \
+            "$project"
+          [[ "$(git diff --numstat -- "$project")" == $'1\t1\t'"$project" ]]
+          git diff -- "$project" > "$RUNNER_TEMP/native-build-benchmark/runner-adjustment.txt"
+
       - name: Install iOS dependencies
         env:
           GITHUB_TOKEN: ${{ github.token }}
