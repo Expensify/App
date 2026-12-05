@@ -358,8 +358,8 @@ describe('MoneyRequestView edit fields', () => {
         expect(screen.queryByTestId('animated-bg')).not.toBeOnTheScreen();
     });
 
-    it('keeps the merchant of a receipt being scanned as a field that opens its page', async () => {
-        // Given an open expense whose receipt is still being scanned, so its merchant is not known yet
+    it('edits the amount and merchant of a receipt being scanned in place, starting from empty inputs', async () => {
+        // Given an open expense whose receipt is still being scanned, so its amount and merchant are not known yet
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
             parentReportID: expenseReportID,
@@ -379,12 +379,102 @@ describe('MoneyRequestView edit fields', () => {
         renderMoneyRequestView(threadReport);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the merchant shows the scan's status in a field that can still be pressed to open the merchant page, as it
-        // could before, instead of an input that would invite typing over a value the scan is about to fill in
+        // Then both are inputs the user can type in before the scan finishes, like the other fields, and both start empty
+        // rather than show a zero amount or the placeholder merchant the scan replaces
         await waitFor(() => {
-            expect(screen.getByRole('button', {name: fieldLabel('common.merchant')})).toHaveTextContent(/iou\.receiptStatusTitle$/);
+            expect(screen.getByLabelText('common.merchant').props.value).toBe('');
         });
-        expect(screen.queryByDisplayValue('iou.receiptStatusTitle')).not.toBeOnTheScreen();
+        expect(screen.getByLabelText(amountLabel).props.value).toBe('');
+        expect(screen.queryByRole('button', {name: fieldLabel('common.merchant')})).not.toBeOnTheScreen();
+        expect(screen.queryByRole('button', {name: amountLabel})).not.toBeOnTheScreen();
+        // Picking a currency saves it with the amount, which would save a zero amount the user never typed
+        expect(screen.queryByLabelText(/^common\.selectCurrency/)).not.toBeOnTheScreen();
+    });
+
+    it('keeps the amount of a receipt being scanned empty after its merchant is edited', async () => {
+        // Given an open expense whose receipt is still being scanned, and whose merchant the user already typed in.
+        // An edited merchant ends the scan's status on the expense, while SmartScan is still filling in the amount.
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                amount: 0,
+                merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+                modifiedMerchant: 'Coffee Shop',
+                receipt: {state: CONST.IOU.RECEIPT_STATE.SCANNING, source: 'receipt.jpg'},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense view renders
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the amount still starts empty with no currency button, so picking a currency can't save a zero amount
+        // over the one SmartScan is about to fill in
+        await waitFor(() => {
+            expect(screen.getByLabelText(amountLabel).props.value).toBe('');
+        });
+        expect(screen.queryByLabelText(/^common\.selectCurrency/)).not.toBeOnTheScreen();
+    });
+
+    it('edits the amount of a receipt whose scan failed in place, starting from an empty input', async () => {
+        // Given an open expense whose receipt scan failed, so it still has no amount
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                amount: 0,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED, source: 'receipt.jpg'},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense view renders
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the amount is an empty input the user can type the amount into, instead of a row that opens the amount page
+        await waitFor(() => {
+            expect(screen.getByLabelText(amountLabel).props.value).toBe('');
+        });
+        expect(screen.queryByRole('button', {name: amountLabel})).not.toBeOnTheScreen();
+    });
+
+    it('opens the report list in place for a per diem expense', async () => {
+        // Given an open per diem expense on a workspace with per diem rates, which can only move to reports on
+        // workspaces that take its rates
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        const perDiemPolicy = {customUnits: {perDiem: {customUnitID: 'perDiem', name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL, enabled: true}}};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, perDiemPolicy);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense view renders
+        renderMoneyRequestView(threadReport, perDiemPolicy);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then its report is a field that reports a closed list, like a manual expense's, since the list keeps to the
+        // same workspaces the report page does
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.report')).props.accessibilityState).toMatchObject({expanded: false});
+        });
     });
 
     it('locks the fields of a settled expense', async () => {

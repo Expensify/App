@@ -6,6 +6,7 @@
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
+import useSaveEditOnScreenClose from '@hooks/useSaveEditOnScreenClose';
 
 import {convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import {getBackendAmountFromInput} from '@libs/MoneyRequestUtils';
@@ -17,6 +18,9 @@ import {useRef, useState} from 'react';
 type UseSavedAmountInputParams = {
     /** Saved amount, signed and in the smallest currency unit */
     amount: number;
+
+    /** Whether `amount` is only a zero kept until the expense gets one, which the input shows as empty */
+    isAmountUnset?: boolean;
 
     /** Currency of the amount. An edit in progress is dropped when it changes, since what was typed was an amount in the old one */
     currency: string;
@@ -57,8 +61,8 @@ type UseSavedAmountInputResult = {
     blurInput: () => void;
 };
 
-function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave}: UseSavedAmountInputParams): UseSavedAmountInputResult {
-    const savedValue = `${amount < 0 ? '-' : ''}${convertToFrontendAmountAsString(Math.abs(amount), decimals)}`;
+function useSavedAmountInput({amount, isAmountUnset = false, currency, decimals, getAmountError, onSave}: UseSavedAmountInputParams): UseSavedAmountInputResult {
+    const savedValue = isAmountUnset ? '' : `${amount < 0 ? '-' : ''}${convertToFrontendAmountAsString(Math.abs(amount), decimals)}`;
     const {inputValue, setInputValue, isFocused, startEditing, finishEditing} = useMirroredInputValue(savedValue);
     const [inputError, setInputError] = useState('');
     const [shownSavedValue, setShownSavedValue] = useState(savedValue);
@@ -102,7 +106,9 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
             return;
         }
         setInputError('');
-        if (newAmount === amount) {
+        // An expense with no amount yet takes a typed zero too, the way the amount page confirms a zero amount for a
+        // failed scan. Otherwise its missing amount error could not be cleared when the receipt really was for nothing.
+        if (newAmount === amount && !isAmountUnset) {
             showSavedAmount();
             return;
         }
@@ -121,6 +127,7 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
         }
         saveAmount(typedAmount);
     };
+    useSaveEditOnScreenClose(isFocused, saveTypedAmount);
 
     const applyTypedAmount = (typedAmount: string) => {
         if (isFocused) {

@@ -48,6 +48,9 @@ type AmountInputFieldProps = {
     /** Saved amount as the expense displays it, signed and in the smallest currency unit */
     amount: number;
 
+    /** Whether `amount` is only a zero kept until the expense gets one, e.g. while its receipt scans, so the input starts empty */
+    isAmountUnset?: boolean;
+
     /** Saved currency of the expense */
     currency: string;
 
@@ -79,6 +82,7 @@ function AmountInputField({
     policy,
     policyCategories,
     amount,
+    isAmountUnset = false,
     currency,
     label,
     iouType,
@@ -100,6 +104,7 @@ function AmountInputField({
     const getAmountError = (newAmount: number) => (isValidMoneyRequestAmount(newAmount, iouType, allowNegative, isP2P) ? '' : translate('iou.error.invalidAmount'));
     const {inputValue, inputError, inputKey, startEditing, applyTypedAmount, saveTypedAmount, inputRef, blurInput} = useSavedAmountInput({
         amount,
+        isAmountUnset,
         currency,
         decimals,
         getAmountError,

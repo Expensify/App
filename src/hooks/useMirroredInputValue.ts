@@ -52,6 +52,11 @@ function useMirroredInputValue(storedValue: string, onStoredValueShown?: () => v
     };
 
     const finishEditing = () => {
+        // An input whose edit already ended holds nothing to save, e.g. when its screen closing saved the edit and the
+        // input's blur arrives afterwards.
+        if (!isFocused) {
+            return undefined;
+        }
         setIsFocused(false);
         if (inputValue !== valueAtFocus) {
             return inputValue;
