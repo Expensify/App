@@ -5128,6 +5128,48 @@ function getCustomColumnDefault(value?: SearchDataTypes | SearchGroupBy): Search
     }
 }
 
+type ExportCurrencyColumn = {
+    key: ValueOf<typeof CONST.SEARCH.EXPORT_CURRENCY_COLUMNS>;
+    translationKey: TranslationPaths;
+};
+
+/**
+ * Returns the column a Current view export adds right after an amount column to hold the amount's currency code,
+ * or undefined when the column is not an amount.
+ */
+function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn | undefined {
+    switch (column) {
+        case CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY, translationKey: 'common.currency'};
+        case CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.PURCHASE_CURRENCY, translationKey: 'search.filters.purchaseCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CONVERTED_CURRENCY, translationKey: 'export.convertedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.TAX_CURRENCY, translationKey: 'export.taxCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.TOTAL_PER_ATTENDEE_CURRENCY, translationKey: 'export.totalPerAttendeeCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REPORT_CURRENCY, translationKey: 'export.reportCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE_TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REIMBURSABLE_CURRENCY, translationKey: 'export.reimbursableCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.NON_REIMBURSABLE_CURRENCY, translationKey: 'export.nonReimbursableCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.AMOUNT_DEBITED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.DEBITED_CURRENCY, translationKey: 'export.debitedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.AMOUNT_REIMBURSED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REIMBURSED_CURRENCY, translationKey: 'export.reimbursedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY, translationKey: 'common.groupCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_DEBITED_CURRENCY, translationKey: 'export.debitedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_REIMBURSED_CURRENCY, translationKey: 'export.reimbursedCurrency'};
+        default:
+            return undefined;
+    }
+}
+
 /** Expense reports and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
 function isCreatedDateType(type?: SearchDataTypes): boolean {
     return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.TASK;
@@ -8853,6 +8895,7 @@ export {
     getSettlementStatus,
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,
+    getExportCurrencyColumn,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
     getTableMinWidth,

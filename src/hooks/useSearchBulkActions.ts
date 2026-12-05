@@ -120,6 +120,7 @@ import {
     getAllMatchingExpenseActionQuery,
     getAllMatchingExportQueryAndExclusions,
     getColumnsToShow,
+    getExportCurrencyColumn,
     getSearchColumnTranslationKey,
     getSelectedGroupFilterEntry,
     getTransactionsByReportID,
@@ -1240,9 +1241,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const exportableColumns = getExportableColumns(columnsToExport);
             const exportableGroupColumns = getExportableColumns(groupColumnsToExport);
 
-            const exportColumnLabels: Partial<Record<SearchColumnType, string>> = {};
+            const exportColumnLabels: Partial<Record<SearchColumnType | ValueOf<typeof CONST.SEARCH.EXPORT_CURRENCY_COLUMNS>, string>> = {};
             for (const column of [...exportableColumns, ...exportableGroupColumns]) {
                 exportColumnLabels[column] = translate(getSearchColumnTranslationKey(column, exportSearchType));
+
+                // The backend exports amounts as plain numbers, each followed by a column with its currency code, so those columns need headers too.
+                const currencyColumn = getExportCurrencyColumn(column);
+                if (currencyColumn) {
+                    exportColumnLabels[currencyColumn.key] = translate(currencyColumn.translationKey);
+                }
             }
 
             // searchKey changes what the backend query matches (e.g. reconciliation includes Expensify Card cash back),
