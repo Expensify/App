@@ -29,6 +29,19 @@ describe('getAccountingExportRoute', () => {
         expect(route).toBe(expectedRoute);
     });
 
+    it('anchors dynamic export routes to backTo when provided', () => {
+        // Given a Vendors origin route to return to
+        const vendorsRoute = ROUTES.WORKSPACE_VENDORS.getRoute(POLICY_ID);
+
+        // When resolving dynamic accounting export routes with backTo
+        const qboRoute = getAccountingExportRoute(POLICY_ID, CONST.POLICY.CONNECTIONS.NAME.QBO, vendorsRoute);
+        const intacctRoute = getAccountingExportRoute(POLICY_ID, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, vendorsRoute);
+
+        // Then the dynamic export routes are anchored to the Vendors origin
+        expect(qboRoute).toBe(`${vendorsRoute}/quickbooks-online/export`);
+        expect(intacctRoute).toBe(`${vendorsRoute}/sage-intacct/export`);
+    });
+
     it('falls back to the workspace accounting connections route when connectionName is undefined', () => {
         // Given a workspace with no known accounting connection name
         // When resolving the accounting export settings route

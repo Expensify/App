@@ -23,6 +23,7 @@ type InteractiveTooltipStateContextValue = {
 type InteractiveTooltipActionsContextValue = {
     onTooltipElementChange?: (element: HTMLElement | null) => void;
     registerTrigger: (element: ComponentRef<typeof View> | null) => void;
+    remeasureTrigger: () => void;
     openTooltip: () => void;
     closeTooltip: () => void;
     enterTriggerHover: () => void;
