@@ -231,6 +231,7 @@ jest.mock('@libs/SearchUIUtils', () => {
         getAllMatchingExpenseActionQuery,
         getAllMatchingExportQueryAndExclusions,
         getColumnsToShow,
+        getExportCurrencyColumn,
         getTransactionsByReportID,
         replaceIncludedFilterValues,
     } = jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils');
@@ -244,6 +245,7 @@ jest.mock('@libs/SearchUIUtils', () => {
         isGroupEntry: (key: string) => key.startsWith(actualCONSTForSearchUIUtils.SEARCH.GROUP_PREFIX),
         navigateToSearchRHP: jest.fn(),
         getSearchColumnTranslationKey: jest.fn((column: string) => column),
+        getExportCurrencyColumn,
         canChangeWorkspaceOfSearchReport,
         canPolicyAdminChangeApprover,
         getColumnsToShow,
@@ -2580,8 +2582,13 @@ describe('useSearchBulkActions - export options', () => {
         expect(query).toEqual(expect.objectContaining({columns: expectedColumns, groupColumns: expectedGroupColumns}));
 
         // translate and the column translation key are both mocked as the identity here, so every column
-        // carries a label of its own name - what matters is that a label is sent for each one.
-        expect(columnLabels).toEqual(Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])));
+        // carries a label of its own name - what matters is that a label is sent for each one. The amount and the
+        // group total are exported as plain numbers, so the currency columns that follow them get labels too.
+        expect(columnLabels).toEqual({
+            ...Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])),
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY]: 'common.currency',
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'export.groupCurrency',
+        });
     });
 
     it('exports Violations on a grouped search that filters by submitted-violation even without saved columns', async () => {
@@ -2607,7 +2614,11 @@ describe('useSearchBulkActions - export options', () => {
         const {isBasicExport, query, columnLabels} = getLastCSVExportParameters();
         expect(isBasicExport).toBe(false);
         expect(query).toEqual(expect.objectContaining({columns: expectedColumns, groupColumns: expectedGroupColumns}));
-        expect(columnLabels).toEqual(Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])));
+        expect(columnLabels).toEqual({
+            ...Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])),
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY]: 'common.currency',
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'export.groupCurrency',
+        });
     });
 
     it('exports Violations on a grouped submitted-violation search even when saved columns omit it', async () => {
