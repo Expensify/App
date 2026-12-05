@@ -6,7 +6,7 @@ import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import SectionSubtitleHTML from '@components/SectionSubtitleHTML';
-import type {DomainMemberRowData} from '@components/Tables/DomainMembersTable';
+import type {DomainMemberRowData, DomainMembersMergeRequestRowData} from '@components/Tables/DomainMembersTable';
 
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
 import useClearSelectedDomainMembersOnMoveComplete from '@hooks/useClearSelectedDomainMembersOnMoveComplete';
@@ -19,10 +19,12 @@ import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchBackPress from '@hooks/useSearchBackPress';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDomainMemberError, closeUserAccount, exportMembersToCSV, setDomainMembersSelectedForMove} from '@libs/actions/Domain';
@@ -39,6 +41,7 @@ import BaseDomainMembersPage from '@pages/domain/BaseDomainMembersPage';
 import DomainNotFoundPageWrapper from '@pages/domain/DomainNotFoundPageWrapper';
 
 import colors from '@styles/theme/colors';
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -46,7 +49,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {domainNameSelector, domainValidatedSelector, memberAccountIDsSelector, memberPendingActionSelector, selectSecurityGroupForAccount} from '@selectors/Domain';
-import React, {useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -56,8 +59,9 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const {domainAccountID} = route.params;
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
+    const theme = useTheme();
     const illustrations = useMemoizedLazyIllustrations(['LaptopWithMembers', 'LockClosed', 'BuildingCross', 'Encryption']);
-    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Gear', 'DotIndicator', 'RemoveMembers', 'Download', 'Transfer']);
+    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Gear', 'DotIndicator', 'RemoveMembers', 'Download', 'Transfer', 'Exclamation']);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
     const clearSelectedMembers = () => {
@@ -81,9 +85,46 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const [memberIDs] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
         selector: memberAccountIDsSelector,
     });
-    const [personalDetails] = usePersonalDetailsByIDs(memberIDs);
+
+    const {isBetaEnabled} = usePermissions();
+    const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
+
+    const [mergeRequestsToReviewFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
+    const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
+
+    // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
+    const personalDetailsAccountIDs = useMemo(
+        () => [
+            ...(memberIDs ?? []),
+            ...Object.values(mergeRequestsToReview ?? {})
+                .filter((request): request is NonNullable<typeof request> => !!request)
+                .flatMap((request) => [request.sourceAccountID, request.targetAccountID]),
+        ],
+        [memberIDs, mergeRequestsToReview],
+    );
+    const [personalDetails] = usePersonalDetailsByIDs(personalDetailsAccountIDs);
 
     const {filterConfig, isItemInFilter, shouldShowGroupFilter, shouldShowGroupColumn, groups} = useDomainGroupFilter(domainAccountID);
+
+    const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
+        .filter((request): request is NonNullable<typeof request> => !!request)
+        .map((request) => {
+            const sourceDetails = personalDetails?.[request.sourceAccountID];
+            const sourceEmail = formatPhoneNumber(sourceDetails?.login ?? '');
+            const targetEmail = formatPhoneNumber(personalDetails?.[request.targetAccountID]?.login ?? '');
+
+            return {
+                keyForList: request.requestID,
+                rowType: CONST.DOMAIN.MEMBERS.ROW_TYPE.MERGE_REQUEST,
+                groupOrder: CONST.DOMAIN.MEMBERS.GROUP_ORDER.MERGE_REQUESTS,
+                accountID: request.sourceAccountID,
+                name: temporaryGetDisplayNameOrDefault({passedPersonalDetails: sourceDetails, translate, formatPhoneNumber}),
+                email: `${sourceEmail} → ${targetEmail}`,
+                approve: () => {},
+                deny: () => {},
+                dismissError: () => {},
+            };
+        });
 
     const members: DomainMemberRowData[] = (memberIDs ?? [])
         .filter((accountID) => {
@@ -112,6 +153,11 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
             };
         });
 
+    // Merge-request rows share the table's selection, but the bulk actions only apply to members, so split out the selected members
+    const memberKeys = new Set(members.map((member) => member.keyForList));
+    const selectedMemberIDs = selectedMembers.filter((key) => memberKeys.has(key));
+    const areAllSelectedRowsMembers = selectedMembers.length > 0 && selectedMemberIDs.length === selectedMembers.length;
+
     useClearSelectedDomainMembersOnMoveComplete(clearSelectedMembers);
     useCleanupSelectedOptions(clearSelectedMembers);
 
@@ -121,13 +167,13 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     });
 
     const showCloseAccountModal = async () => {
-        const shouldForceCloseAccount = await showCloseDomainAccountModal(selectedMembers.length);
+        const shouldForceCloseAccount = await showCloseDomainAccountModal(selectedMemberIDs.length);
         if (shouldForceCloseAccount === undefined) {
             return;
         }
 
         const domain = await Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`);
-        for (const accountIDString of selectedMembers) {
+        for (const accountIDString of selectedMemberIDs) {
             const accountID = Number(accountIDString);
             const memberLogin = personalDetails?.[accountID]?.login;
             if (!memberLogin || !domainName) {
@@ -140,28 +186,47 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         clearSelectedMembers();
     };
 
-    const getBulkActionsButtonOptions: () => Array<DropdownOption<DomainMemberBulkActionType>> = () => [
-        {
-            text: translate('domain.members.closeAccount', {count: selectedMembers.length}),
-            value: CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT,
-            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_MENU_CLOSE_ACCOUNT,
-            icon: icons.RemoveMembers,
-            shouldSkipFocusRestore: true,
-            onSelected: () => {
-                showCloseAccountModal();
+    const getBulkActionsButtonOptions: () => Array<DropdownOption<DomainMemberBulkActionType>> = () => {
+        if (!areAllSelectedRowsMembers) {
+            return [
+                {
+                    text: translate('domain.members.noBulkActionsAvailable'),
+                    value: undefined,
+                    sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_NO_OPTIONS_AVAILABLE,
+                    icon: icons.Exclamation,
+                    interactive: false,
+                    iconFill: theme.icon,
+                    iconHeight: variables.iconSizeLarge,
+                    iconWidth: variables.iconSizeLarge,
+                    numberOfLinesTitle: 2,
+                    titleStyle: {...styles.colorMuted, ...styles.fontWeightNormal, ...styles.textWrap},
+                },
+            ];
+        }
+
+        return [
+            {
+                text: translate('domain.members.closeAccount', {count: selectedMemberIDs.length}),
+                value: CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT,
+                sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_MENU_CLOSE_ACCOUNT,
+                icon: icons.RemoveMembers,
+                shouldSkipFocusRestore: true,
+                onSelected: () => {
+                    showCloseAccountModal();
+                },
             },
-        },
-        {
-            text: translate('domain.members.moveToGroup'),
-            value: CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.MOVE_TO_GROUP,
-            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_MENU_MOVE_TO_GROUP,
-            icon: icons.Transfer,
-            onSelected: () => {
-                setDomainMembersSelectedForMove(selectedMembers);
-                Navigation.navigate(ROUTES.DOMAIN_MEMBERS_MOVE_TO_GROUP.getRoute(domainAccountID));
+            {
+                text: translate('domain.members.moveToGroup'),
+                value: CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.MOVE_TO_GROUP,
+                sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_MENU_MOVE_TO_GROUP,
+                icon: icons.Transfer,
+                onSelected: () => {
+                    setDomainMembersSelectedForMove(selectedMemberIDs);
+                    Navigation.navigate(ROUTES.DOMAIN_MEMBERS_MOVE_TO_GROUP.getRoute(domainAccountID));
+                },
             },
-        },
-    ];
+        ];
+    };
 
     const onDownloadCSV = () => {
         if (isOffline) {
@@ -300,6 +365,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         <BaseDomainMembersPage
             domainAccountID={domainAccountID}
             members={members}
+            mergeRequests={mergeRequests}
             headerTitle={translate('domain.members.title')}
             headerContent={getHeaderButtons()}
             selectedMembers={selectedMembers}
