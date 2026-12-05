@@ -7,9 +7,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Transaction} from '@src/types/onyx';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 
 type UsePolicyForTransactionParams = {
@@ -44,9 +45,11 @@ function usePolicyForTransaction({
     policyDraft: policyDraftProp,
     isPerDiemRequest,
 }: UsePolicyForTransactionParams): UsePolicyForTransactionResult {
-    const {policyForMovingExpenses} = usePolicyForMovingExpenses();
+    const isUnreportedExpense = isExpenseUnreported(transaction);
+    const isCreatingTrackExpense = action === CONST.IOU.ACTION.CREATE && iouType === CONST.IOU.TYPE.TRACK;
+    const shouldUseSelfDMPolicy = isUnreportedExpense || isCreatingTrackExpense;
 
-    const [customUnitPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies: OnyxCollection<Policy>) => getPolicyByCustomUnitID(transaction, policies)});
+    const {policyForMovingExpenses} = usePolicyForMovingExpenses(undefined, undefined, undefined, undefined, shouldUseSelfDMPolicy && !isPerDiemRequest);
 
     // The route report can lag behind the workspace the user actually picked. The in-place "To" picker on the
     // confirmation page rewrites the transaction participants but leaves the route on the report the flow started
@@ -61,13 +64,13 @@ function usePolicyForTransaction({
     const [policyDraftFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${resolvedPolicyID}`);
     const policyDraft = policyDraftProp ?? policyDraftFromOnyx;
 
-    const isUnreportedExpense = isExpenseUnreported(transaction);
-    const isCreatingTrackExpense = action === CONST.IOU.ACTION.CREATE && iouType === CONST.IOU.TYPE.TRACK;
+    const shouldFindCustomUnitPolicy = !!isPerDiemRequest && (shouldUseSelfDMPolicy || (!reportPolicy && !policyDraft));
+    const customUnitPolicy = useOnyxState((state) => (shouldFindCustomUnitPolicy ? getPolicyByCustomUnitID(transaction, state[ONYXKEYS.COLLECTION.POLICY]) : undefined));
 
     const policyForSelfDMExpense = isPerDiemRequest ? customUnitPolicy : policyForMovingExpenses;
     // A per diem draft started from global create has no workspace on its route report, but its custom unit belongs to one.
     const fallbackPolicy = isPerDiemRequest ? customUnitPolicy : undefined;
-    const policy = isUnreportedExpense || isCreatingTrackExpense ? policyForSelfDMExpense : (reportPolicy ?? policyDraft ?? fallbackPolicy);
+    const policy = shouldUseSelfDMPolicy ? policyForSelfDMExpense : (reportPolicy ?? policyDraft ?? fallbackPolicy);
 
     return {policy};
 }

@@ -12,6 +12,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 
 // TODO: temporary util - if we don't have employeeList object we don't check for the pending delete
 function checkForUserPendingDelete(login: string, policy: OnyxEntry<Policy>) {
@@ -87,7 +88,13 @@ type PolicyForMovingExpenses = {
     shouldNavigateToUpgradePath: boolean;
 };
 
-function usePolicyForMovingExpenses(isPerDiemRequest?: boolean, isTimeRequest?: boolean, expensePolicyID?: string, isUnreportedManagedCardTransaction?: boolean): PolicyForMovingExpenses {
+function usePolicyForMovingExpenses(
+    isPerDiemRequest?: boolean,
+    isTimeRequest?: boolean,
+    expensePolicyID?: string,
+    isUnreportedManagedCardTransaction?: boolean,
+    shouldResolve = true,
+): PolicyForMovingExpenses {
     const {activePolicyID, activePolicy} = useActivePolicyContext();
 
     const session = useSession();
@@ -95,9 +102,11 @@ function usePolicyForMovingExpenses(isPerDiemRequest?: boolean, isTimeRequest?: 
 
     // Contextual selector — captures login/flags from closure.
     // Returns only IDs + flags (stable output) to prevent re-renders when unrelated policies change.
-    const policyQualificationSelector = (policies: OnyxCollection<Policy>) => getPolicyQualificationResult(policies, login, isPerDiemRequest, isTimeRequest, expensePolicyID);
-    const [qualificationResult] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: policyQualificationSelector,
+    const qualificationResult = useOnyxState((state) => {
+        if (!shouldResolve) {
+            return undefined;
+        }
+        return getPolicyQualificationResult(state[ONYXKEYS.COLLECTION.POLICY], login, isPerDiemRequest, isTimeRequest, expensePolicyID);
     });
 
     const {singlePolicyID, isMemberOfMoreThanOnePolicy, validExpensePolicyID} = qualificationResult ?? {};
@@ -105,6 +114,10 @@ function usePolicyForMovingExpenses(isPerDiemRequest?: boolean, isTimeRequest?: 
     // Per-key lookup for the resolved policy (only fires when that specific policy changes)
     const resolvedPolicyID = validExpensePolicyID ?? singlePolicyID;
     const [resolvedPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${resolvedPolicyID}`);
+
+    if (!shouldResolve) {
+        return {policyForMovingExpensesID: undefined, policyForMovingExpenses: undefined, shouldSelectPolicy: false, shouldNavigateToUpgradePath: false};
+    }
 
     // If this is an employee's card transaction that we manage, then we should report it to their default policy
     // which we don't know. Sending an empty `policyID` instructs the backend to auto-select the preferred policy.
