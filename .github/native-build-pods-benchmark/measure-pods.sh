@@ -50,7 +50,9 @@ JS
 
 write_firebase_fixture() {
     # Model Release ordering without accessing the private Firebase file.
-    printf '%s\n' '{"react-native":{"analytics_auto_collection_enabled":false}}' > firebase.json
+    if [[ "$RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS" == 1 ]]; then
+        printf '%s\n' '{"react-native":{"analytics_auto_collection_enabled":false}}' > firebase.json
+    fi
 }
 
 case "$1" in
@@ -58,6 +60,9 @@ case "$1" in
         test ! -e "$SANDBOX/Pods"
         test ! -e .rock/cache/project.json
         test ! -e firebase.json
+        if [[ "$RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS" == 0 ]]; then
+            sed 's/ENVIRONMENT=staging/ENVIRONMENT=adhoc/' .env.staging > .env.adhoc
+        fi
         record_fingerprint clean
         {
             git rev-parse HEAD
@@ -75,7 +80,9 @@ case "$1" in
         write_firebase_fixture
         timed_install seed npm run pod-install
         test -s "$ARTIFACT_DIR/.artifacts-version"
-        mv firebase.json "$RUNNER_TEMP/benchmark-firebase-fixture.json"
+        if [[ -f firebase.json ]]; then
+            mv firebase.json "$RUNNER_TEMP/benchmark-firebase-fixture.json"
+        fi
         for file in Podfile.lock Expensify.xcodeproj/project.pbxproj; do
             cp "$RUNNER_TEMP/$(basename "$file").checkout" "$SANDBOX/$file"
         done
@@ -105,8 +112,16 @@ case "$1" in
         export -f run_rock_install
         timed_install rock bash -c run_rock_install
         cmp "$SANDBOX/Podfile.lock" "$SANDBOX/Pods/Manifest.lock"
-        grep -Eq '^0\.88\.1-[0-9]+\+dsym$' "$ARTIFACT_DIR/.artifacts-version"
-        grep -Fq 'Using firebase.json from' "$RESULTS_DIR/rock.txt"
+        if [[ "$RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS" == 1 ]]; then
+            grep -Eq '^0\.88\.1-[0-9]+\+dsym$' "$ARTIFACT_DIR/.artifacts-version"
+            grep -Fq 'Using firebase.json from' "$RESULTS_DIR/rock.txt"
+        else
+            grep -Eq '^0\.88\.1-[0-9]+$' "$ARTIFACT_DIR/.artifacts-version"
+            if grep -Fq 'Using firebase.json from' "$RESULTS_DIR/rock.txt"; then
+                printf 'AdHoc unexpectedly used Firebase configuration.\n' >&2
+                exit 1
+            fi
+        fi
         grep -Fq 'sync-prebuilt-rncore.sh' "$SANDBOX/Pods/Pods.xcodeproj/project.pbxproj"
         test -s "$SANDBOX/build/generated/ios/ReactAppDependencyProvider/RCTAppDependencyProvider.mm"
         {

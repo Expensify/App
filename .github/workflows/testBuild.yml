@@ -3,6 +3,12 @@ name: Hybrid iOS CocoaPods benchmark
 
 on:
   workflow_dispatch:
+    inputs:
+      variant:
+        description: Match the Release or AdHoc dependency environment
+        type: choice
+        options: [Release, AdHoc]
+        default: Release
 
 permissions:
   contents: read
@@ -19,7 +25,7 @@ jobs:
         sequence: [baseline, rock-only]
         sandbox: [cold, seeded]
     env:
-      RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS: '1'
+      RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS: ${{ inputs.variant == 'AdHoc' && '0' || '1' }}
     steps:
       - name: Check out benchmark tools
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
