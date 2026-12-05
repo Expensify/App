@@ -9823,6 +9823,7 @@ function buildOptimisticMergedReportsAction(
     currentUserPersonalDetails: CurrentUserPersonalDetails,
 ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS> {
     const reportNames = getMergedReportNames(sourceReports);
+    // The App builds the text from originalMessage, so this text is only used by OldDot.
     const messageText = sourceReports.length === 1 ? `merged ${reportNames} into this report` : `merged ${sourceReports.length} reports into this report: ${reportNames}`;
 
     return {
