@@ -150,6 +150,7 @@ import {
     canMemberRead as canMemberReadPolicyUtils,
     canMemberWrite as canMemberWritePolicyUtils,
     canCreateExpensesOnPolicy,
+    canCreateReportOnPolicy,
     canSendInvoiceFromWorkspace,
     canSubmitOwnReportOnPolicy,
     canSubmitPerDiemExpenseFromWorkspace,
@@ -178,9 +179,7 @@ import {
     isGroupPolicyByType,
     isInstantSubmitEnabled,
     isPaidGroupPolicyByType,
-    isPendingDeletePolicy,
     isPerDiemEnabled,
-    isPolicyAccessible,
     isPolicyAdmin as isPolicyAdminPolicyUtils,
     isPolicyAuditor,
     isPolicyGuest,
@@ -13985,13 +13984,9 @@ function canDuplicateExpenseIntoSourceReport({
     isASAPSubmitBetaEnabled,
     rules,
 }: CanDuplicateExpenseIntoSourceReportParams): boolean {
-    if (!isExpenseReport(sourceReport) || isSourceReportArchived || !chatReport || isChatReportArchived || !isPolicyAccessible(policy, currentUserLogin)) {
-        return false;
-    }
-
-    // Duplicating always creates a new expense, so members who cannot create expenses on the
-    // source policy, like approve-only members, copy into their default workspace instead
-    if (!canCreateExpensesOnPolicy(policy, currentUserLogin)) {
+    // Duplicating always creates a new expense, so a source workspace that can't take one (archived, approve-only
+    // members, Teachers Unite) makes the copy go to the default workspace instead
+    if (!isExpenseReport(sourceReport) || isSourceReportArchived || !chatReport || isChatReportArchived || !canCreateReportOnPolicy(policy, currentUserLogin)) {
         return false;
     }
 
@@ -15607,7 +15602,7 @@ function isWorkspaceEligibleForReportChange(submitterEmail: string | undefined, 
     if (!canCreateExpensesOnPolicy(newPolicy, submitterEmail)) {
         return false;
     }
-    return !!newPolicy.role && !isPendingDeletePolicy(newPolicy);
+    return !!newPolicy.role && !newPolicy.isJoinRequestPending && !isArchivedOrPendingDeletePolicy(newPolicy);
 }
 
 /**
