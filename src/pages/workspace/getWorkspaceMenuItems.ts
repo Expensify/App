@@ -75,6 +75,8 @@ type WorkspaceTopLevelScreens = keyof typeof WORKSPACE_TO_RHP;
 
 /** Data needed to render and navigate from a Workspace menu item. */
 type WorkspaceMenuItem = WithRequiredSentryLabel & {
+    /** Absent for Overview and for every row on non-group policies. */
+    sectionTranslationKey?: TranslationPaths;
     translationKey: TranslationPaths;
     icon: IconAsset;
     getRoute: () => Route;
@@ -440,7 +442,42 @@ function getWorkspaceMenuItems({
         }
     }
 
-    return items;
+    if (!isGroupPolicy(policy)) {
+        return items;
+    }
+
+    // Apply presentation order after eligibility so reordering never changes feature access.
+    const sections: Array<{title?: TranslationPaths; screens: WorkspaceTopLevelScreens[]}> = [
+        {screens: [SCREENS.WORKSPACE.PROFILE]},
+        {
+            title: 'workspace.moreFeatures.organizeSection.title',
+            screens: [SCREENS.WORKSPACE.REPORTS, SCREENS.WORKSPACE.CATEGORIES, SCREENS.WORKSPACE.TAGS, SCREENS.WORKSPACE.CONNECTIONS, SCREENS.WORKSPACE.TAXES, SCREENS.WORKSPACE.VENDORS],
+        },
+        {
+            title: 'workspace.moreFeatures.manageSection.title',
+            screens: [SCREENS.WORKSPACE.MEMBERS, SCREENS.WORKSPACE.WORKFLOWS, SCREENS.WORKSPACE.RULES, SCREENS.WORKSPACE.AGENTS, SCREENS.WORKSPACE.ROOMS],
+        },
+        {
+            title: 'workspace.moreFeatures.spendSection.title',
+            screens: [
+                SCREENS.WORKSPACE.EXPENSIFY_CARD,
+                SCREENS.WORKSPACE.COMPANY_CARDS,
+                SCREENS.WORKSPACE.TRAVEL,
+                SCREENS.WORKSPACE.DISTANCE_RATES,
+                SCREENS.WORKSPACE.PER_DIEM,
+                SCREENS.WORKSPACE.TIME_TRACKING,
+            ],
+        },
+        {title: 'workspace.moreFeatures.earnSection.title', screens: [SCREENS.WORKSPACE.INVOICES]},
+        {title: 'workspace.connections.configure', screens: [SCREENS.WORKSPACE.MORE_FEATURES]},
+    ];
+    const itemsByScreen = new Map(items.map((item) => [item.screenName, item]));
+    return sections.flatMap(({title, screens}) =>
+        screens.flatMap((screen) => {
+            const item = itemsByScreen.get(screen);
+            return item ? [{...item, sectionTranslationKey: title}] : [];
+        }),
+    );
 }
 
 export default getWorkspaceMenuItems;

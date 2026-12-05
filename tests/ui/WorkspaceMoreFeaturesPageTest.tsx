@@ -17,7 +17,9 @@ import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
+import getWorkspaceMenuItems from '@pages/workspace/getWorkspaceMenuItems';
 import WorkspaceMoreFeaturesPage from '@pages/workspace/WorkspaceMoreFeaturesPage';
+import MoreFeatureToggle from '@pages/workspace/WorkspaceMoreFeaturesPage/MoreFeatureToggle';
 
 import * as PolicyActions from '@userActions/Policy/Policy';
 import * as ReportActions from '@userActions/Report';
@@ -164,6 +166,60 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+    });
+
+    it('keeps More features and workspace navigation in the same relative order', async () => {
+        // Given a Control workspace with all toggleable features enabled, including loaded vendors
+        await TestHelper.signInWithTestUser();
+        const policy = buildPolicy(
+            createMock<ReturnType<typeof buildPolicy>>({
+                id: POLICY_ID,
+                areCategoriesEnabled: true,
+                areTagsEnabled: true,
+                tax: {trackingEnabled: true},
+                areWorkflowsEnabled: true,
+                areRulesEnabled: true,
+                areExpensifyCardsEnabled: true,
+                areCompanyCardsEnabled: true,
+                isTravelEnabled: true,
+                areDistanceRatesEnabled: true,
+                arePerDiemRatesEnabled: true,
+                units: {time: {enabled: true}},
+                areInvoicesEnabled: true,
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.XERO]: {
+                        config: {isConfigured: true},
+                        data: {contacts: {vendor1: {id: 'vendor1', name: 'Vendor', email: 'vendor@example.com'}}},
+                    },
+                },
+            }),
+        );
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+        });
+
+        // When More features renders, read its real row destinations rather than a shared ordering config
+        renderPage({policyID: POLICY_ID});
+        await waitForBatchedUpdatesWithAct();
+        const toggles = screen.UNSAFE_getAllByType(MoreFeatureToggle);
+        const toggleRoutes = toggles.map((toggle) => {
+            navigateSpy.mockClear();
+            fireEvent(toggle, 'onPress');
+            return navigateSpy.mock.calls.at(-1)?.[0];
+        });
+        const toggleRouteSet = new Set(toggleRoutes);
+        const navigationRoutes = getWorkspaceMenuItems({
+            policy,
+            policyID: POLICY_ID,
+            currentUserLogin: TEST_USER_LOGIN,
+            icons: createMock<Parameters<typeof getWorkspaceMenuItems>[0]['icons']>({}),
+            convertToDisplayString: () => '',
+        }).map((item) => item.getRoute());
+
+        // Then all thirteen toggles appear in exactly the same relative order as the matching nav rows
+        expect(toggleRoutes).toHaveLength(13);
+        expect(toggleRoutes).not.toContain(undefined);
+        expect(navigationRoutes.filter((route) => toggleRouteSet.has(route))).toEqual(toggleRoutes);
     });
 
     describe('Distance rates toggle', () => {
