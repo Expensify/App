@@ -2691,7 +2691,6 @@ function getTaskSections(
                 accountID,
                 managerID,
                 created: taskItem.created ?? '',
-                parentReportID: taskItem.parentReportID ?? '',
                 reportName,
                 description,
                 assignee,
@@ -4438,7 +4437,7 @@ function createGroupSortFunction<G extends SearchGroupBy>(
     defaultComparator: (a: GroupRow<G>, b: GroupRow<G>, localeCompare: LocaleContextProps['localeCompare']) => number,
 ): GroupBySortFunction {
     // The isTransaction...GroupListItemType guards use this check too: a row built for this grouping carries its groupedBy
-    const isGroupRow = (item: SearchListItem): item is GroupRow<G> => isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === groupedBy;
+    const isGroupRow = (item: ListItem): item is GroupRow<G> => isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === groupedBy;
     return (data, localeCompare, sortBy, sortOrder) => {
         if (!data.every(isGroupRow)) {
             return;
