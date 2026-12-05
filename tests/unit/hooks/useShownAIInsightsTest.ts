@@ -12,6 +12,8 @@ type HookProps = {
     dashboardID: InsightsDashboardID;
     filters: InsightsFilters;
     insights: AIInsight[] | undefined;
+    scopeHash?: string;
+    resultScopeHash?: string;
 };
 
 const FILTERS: InsightsFilters = {
@@ -40,7 +42,11 @@ const THIS_YEAR_FILTERS: InsightsFilters = {...FILTERS, date: {preset: CONST.SEA
 const INSIGHTS = [buildInsight('1', 'Travel spike')];
 
 function renderShownAIInsights(initialProps: HookProps) {
-    return renderHook(({dashboardID, filters, insights}: HookProps) => useShownAIInsights(dashboardID, filters, insights), {initialProps});
+    return renderHook(
+        ({dashboardID, filters, insights, scopeHash, resultScopeHash}: HookProps) =>
+            useShownAIInsights(dashboardID, filters, {aiInsights: insights, aiInsightsScopeHash: scopeHash, aiInsightsResultScopeHash: resultScopeHash}),
+        {initialProps},
+    );
 }
 
 describe('useShownAIInsights', () => {
@@ -202,5 +208,33 @@ describe('useShownAIInsights', () => {
         // Then the new cards show with the new scope
         expect(result.current.insights).toBe(newInsights);
         expect(result.current.scope.groupCurrency).toBe('EUR');
+    });
+    it('hides cards written for another scope than the requested one', () => {
+        // Given an entry whose cards were written before the exclusions changed
+        const props: HookProps = {dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, filters: FILTERS, insights: INSIGHTS, scopeHash: 'withExclusions', resultScopeHash: 'withoutExclusions'};
+
+        // When the hook picks the cards to show
+        const {result} = renderShownAIInsights(props);
+
+        // Then no cards show, since they may be about an excluded item
+        expect(result.current.insights).toBeUndefined();
+    });
+
+    it('drops the shown cards once the requested scope changes, and keeps them while the new entry loads', () => {
+        // Given cards shown for one scope
+        const initialProps: HookProps = {dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, filters: FILTERS, insights: INSIGHTS, scopeHash: 'a', resultScopeHash: 'a'};
+        const {result, rerender} = renderShownAIInsights(initialProps);
+
+        // When the next entry hasn't loaded yet, so it names no scope
+        rerender({...initialProps, insights: undefined, scopeHash: undefined, resultScopeHash: undefined});
+
+        // Then the shown cards stay
+        expect(result.current.insights).toBe(INSIGHTS);
+
+        // When the entry loads for another scope, with its cards not written yet
+        rerender({...initialProps, insights: undefined, scopeHash: 'b', resultScopeHash: undefined});
+
+        // Then the old cards are gone, since they were written for the other scope
+        expect(result.current.insights).toBeUndefined();
     });
 });

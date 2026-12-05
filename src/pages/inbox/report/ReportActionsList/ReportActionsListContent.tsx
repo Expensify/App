@@ -66,6 +66,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         report,
         hasOnceLoadedReportActions,
         isWaitingForOlderActions,
+        hasReportLoadFinished,
         hasNewerActions,
         oldestUnreadReportAction,
         transactionThreadReport,
@@ -150,6 +151,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
+        hasReportLoadFinished,
     });
 
     const reportActionsListData = useReportActionsListData({
