@@ -13681,6 +13681,7 @@ ${reportName}`,
         conciergeWillSend: 'Concierge te enviará el archivo en breve.',
         currentView: 'Vista actual',
         currentViewGroupsOnly: 'Vista actual (solo grupos)',
+        expensifyCardSettlements: 'Liquidaciones de la Tarjeta Expensify',
     },
     exportDownload: {
         preparingTitle: 'Preparando descarga...',

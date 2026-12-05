@@ -332,6 +332,68 @@ describe('SearchActions', () => {
             expect(mockWrite.mock.calls.at(-1)?.at(1)).not.toHaveProperty('excludedTransactionIDList');
         });
 
+        it('forwards the settlement export mode, entry IDs and feed scope to the queued export', () => {
+            // Given an Expensify Card settlement export
+            // When it is queued
+            queueExportSearchItemsToCSV({
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                isBasicExport: false,
+                exportColumnLabels: '{}',
+                exportName: 'Expensify Card Settlements',
+                exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS,
+                entryIDs: [123, 456],
+                feedCountry: 'US',
+                policyID: 'policy1',
+            });
+
+            // Then the worker receives the explicit settlement scope instead of an all-matching query export.
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_ITEMS_TO_CSV,
+                expect.objectContaining({exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS, entryIDs: [123, 456], feedCountry: 'US', policyID: 'policy1'}),
+                expect.any(Object),
+            );
+        });
+
+        it('omits the settlement scope when exporting the whole settlement (no workspace filter)', () => {
+            // Given a whole-settlement export with no workspace filter (no policyID or feedCountry)
+            // When it is queued
+            queueExportSearchItemsToCSV({
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                isBasicExport: false,
+                exportColumnLabels: '{}',
+                exportName: 'Expensify Card Settlements',
+                exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS,
+                entryIDs: [123],
+            });
+
+            // Then the settlement mode and entry IDs are forwarded, but no feed scope is attached
+            const queuedParameters = mockWrite.mock.calls.at(-1)?.at(1);
+            expect(queuedParameters).toEqual(expect.objectContaining({exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS, entryIDs: [123]}));
+            expect(queuedParameters).not.toHaveProperty('policyID');
+            expect(queuedParameters).not.toHaveProperty('feedCountry');
+        });
+
+        it('does not add the settlement fields to a normal queued export', () => {
+            // Given a normal basic export with no settlement fields
+            // When it is queued
+            queueExportSearchItemsToCSV({
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: ['tx1'],
+                isBasicExport: true,
+                exportColumnLabels: '{}',
+                exportName: 'Basic export',
+            });
+
+            // Then no settlement-only fields leak into the queued request
+            expect(mockWrite.mock.calls.at(-1)?.at(1)).not.toHaveProperty('exportMode');
+            expect(mockWrite.mock.calls.at(-1)?.at(1)).not.toHaveProperty('entryIDs');
+        });
+
         it('leaves the session to the queue instead of baking an authToken into the persisted request', () => {
             // Given a basic CSV export
             // When it is queued
@@ -397,6 +459,63 @@ describe('SearchActions', () => {
 
             expect(appendSpy).toHaveBeenCalledWith('excludedTransactionIDList', 'tx2');
             expect(mockFileDownload).toHaveBeenCalled();
+            appendSpy.mockRestore();
+        });
+
+        it('forwards the settlement export mode, entry IDs and feed scope in the direct CSV form payload', () => {
+            // Given a settlement export scoped to a single feed
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When it is exported directly to CSV
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: [],
+                    isBasicExport: false,
+                    exportColumnLabels: '{}',
+                    exportName: 'Expensify Card Settlements',
+                    exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS,
+                    entryIDs: [123, 456],
+                    feedCountry: 'US',
+                    policyID: 'policy1',
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then the form payload carries the settlement mode, entry IDs and feed scope
+            expect(appendSpy).toHaveBeenCalledWith('exportMode', CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS);
+            expect(appendSpy).toHaveBeenCalledWith('entryIDs', '123,456');
+            expect(appendSpy).toHaveBeenCalledWith('feedCountry', 'US');
+            expect(appendSpy).toHaveBeenCalledWith('policyID', 'policy1');
+            appendSpy.mockRestore();
+        });
+
+        it('does not add the settlement fields to a normal direct CSV export', () => {
+            // Given a normal basic export with no settlement fields
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When it is exported directly to CSV
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: ['tx1'],
+                    isBasicExport: true,
+                    exportColumnLabels: '{}',
+                    exportName: 'Basic export',
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then no settlement-only fields are appended to the form payload
+            const appendedKeys = appendSpy.mock.calls.map((call) => call.at(0));
+            expect(appendedKeys).not.toContain('exportMode');
+            expect(appendedKeys).not.toContain('entryIDs');
             appendSpy.mockRestore();
         });
 
