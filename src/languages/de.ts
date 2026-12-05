@@ -13559,18 +13559,21 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Wenn diese Option aktiviert ist, bezahlt die primäre Kontaktperson alle Workspaces, die Mitgliedern von <strong>${domainName}</strong> gehören, und erhält alle Abrechnungsbelege.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Die konsolidierte Domain-Abrechnung konnte nicht geändert werden. Bitte versuchen Sie es später noch einmal.',
-            consolidatedDomainBillingLockedMessage: 'Only the primary contact can turn on consolidated domain billing. To turn it on, make yourself the primary contact first.',
+            consolidatedDomainBillingLockedMessage:
+                'Nur die Hauptansprechperson kann die konsolidierte Domain-Abrechnung aktivieren. Machen Sie sich zuerst selbst zur Hauptansprechperson, um sie zu aktivieren.',
             primaryContactConsolidatedBillingMessage: (domainName: string) =>
-                `<muted-text>Consolidated domain billing is on, so you can only make yourself the primary contact. The primary contact pays for all workspaces owned by <strong>${domainName}</strong> members.</muted-text>`,
-            primaryContactPaymentCardTitle: 'Enter your payment card to become the primary contact',
-            consolidatedBillingPaymentCardTitle: 'Enter your payment card to turn on consolidated domain billing',
-            paymentCardSuccessTitle: 'Woohoo! All set.',
+                `<muted-text>Konsolidierte Domain-Abrechnung ist aktiviert, daher können Sie nur sich selbst als Hauptansprechpartner festlegen. Der Hauptansprechpartner bezahlt für alle Workspaces, die Mitgliedern von <strong>${domainName}</strong> gehören.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Geben Sie Ihre Zahlungskarte ein, um Hauptansprechpartner zu werden',
+            consolidatedBillingPaymentCardTitle: 'Geben Sie Ihre Zahlungskarte ein, um die konsolidierte Domain-Abrechnung zu aktivieren',
+            paymentCardSuccessTitle: 'Juhu! Alles erledigt.',
             primaryContactSuccessMessage: (domainName: string) =>
-                `<muted-text><centered-text>You're now the primary contact for <strong>${domainName}</strong>. Your card will pay for all workspaces owned by its members.</centered-text></muted-text>`,
+                `<muted-text><centered-text>Sie sind jetzt die Hauptkontaktperson für <strong>${domainName}</strong>. Ihre Karte zahlt für alle Workspaces, die den Mitgliedern gehören.</centered-text></muted-text>`,
             consolidatedBillingSuccessMessage: (domainName: string) =>
-                `<muted-text><centered-text>Consolidated domain billing is on for <strong>${domainName}</strong>. Your card will pay for all workspaces owned by its members.</centered-text></muted-text>`,
-            primaryContactNoCardMobileMessage: 'To become the primary contact with consolidated domain billing on, first add a payment card. You can’t add a payment card in the mobile app.',
-            consolidatedBillingNoCardMobileMessage: 'To turn on consolidated domain billing, first add a payment card. You can’t add a payment card in the mobile app.',
+                `<muted-text><centered-text>Die konsolidierte Domain-Abrechnung ist für <strong>${domainName}</strong> aktiviert. Ihre Karte bezahlt alle Workspaces, die ihren Mitgliedern gehören.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Um die primäre Kontaktperson mit aktivierter konsolidierter Domain-Abrechnung zu werden, fügen Sie zuerst eine Zahlungskarte hinzu. Sie können in der mobilen App keine Zahlungskarte hinzufügen.',
+            consolidatedBillingNoCardMobileMessage:
+                'Um die konsolidierte Domain-Abrechnung zu aktivieren, fügen Sie zuerst eine Zahlungskarte hinzu. Sie können in der mobilen App keine Zahlungskarte hinzufügen.',
             addAdmin: 'Admin hinzufügen',
             addAdminError: 'Dieses Mitglied kann nicht als Admin hinzugefügt werden. Bitte versuche es erneut.',
             requests: 'Anfragen',

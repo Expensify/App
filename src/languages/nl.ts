@@ -13463,18 +13463,21 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Indien ingeschakeld betaalt de primaire contactpersoon voor alle werkruimtes die eigendom zijn van leden van <strong>${domainName}</strong> en ontvangt diegene alle factuurbewijzen.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Gefactureerde geconsolideerde domeinen konden niet worden gewijzigd. Probeer het later opnieuw.',
-            consolidatedDomainBillingLockedMessage: 'Only the primary contact can turn on consolidated domain billing. To turn it on, make yourself the primary contact first.',
+            consolidatedDomainBillingLockedMessage:
+                'Alleen de primaire contactpersoon kan geconsolideerde domeinfacturering inschakelen. Om dit in te schakelen, maak eerst jezelf de primaire contactpersoon.',
             primaryContactConsolidatedBillingMessage: (domainName: string) =>
-                `<muted-text>Consolidated domain billing is on, so you can only make yourself the primary contact. The primary contact pays for all workspaces owned by <strong>${domainName}</strong> members.</muted-text>`,
-            primaryContactPaymentCardTitle: 'Enter your payment card to become the primary contact',
-            consolidatedBillingPaymentCardTitle: 'Enter your payment card to turn on consolidated domain billing',
-            paymentCardSuccessTitle: 'Woohoo! All set.',
+                `<muted-text>Geconsolideerde domeinfacturatie is ingeschakeld, dus je kunt jezelf alleen als primaire contactpersoon instellen. De primaire contactpersoon betaalt voor alle werkruimtes die eigendom zijn van leden van <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Voer je betaalkaart in om de primaire contactpersoon te worden',
+            consolidatedBillingPaymentCardTitle: 'Voer je betaalkaart in om geconsolideerde domeinfacturatie in te schakelen',
+            paymentCardSuccessTitle: 'Yes! Helemaal klaar.',
             primaryContactSuccessMessage: (domainName: string) =>
-                `<muted-text><centered-text>You're now the primary contact for <strong>${domainName}</strong>. Your card will pay for all workspaces owned by its members.</centered-text></muted-text>`,
+                `<muted-text><centered-text>Je bent nu de primaire contactpersoon voor <strong>${domainName}</strong>. Jouw kaart betaalt voor alle werkruimtes die eigendom zijn van de leden.</centered-text></muted-text>`,
             consolidatedBillingSuccessMessage: (domainName: string) =>
-                `<muted-text><centered-text>Consolidated domain billing is on for <strong>${domainName}</strong>. Your card will pay for all workspaces owned by its members.</centered-text></muted-text>`,
-            primaryContactNoCardMobileMessage: 'To become the primary contact with consolidated domain billing on, first add a payment card. You can’t add a payment card in the mobile app.',
-            consolidatedBillingNoCardMobileMessage: 'To turn on consolidated domain billing, first add a payment card. You can’t add a payment card in the mobile app.',
+                `<muted-text><centered-text>Geconsolideerde domeinfacturatie is ingeschakeld voor <strong>${domainName}</strong>. Je kaart betaalt voor alle werkruimtes die eigendom zijn van de leden.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Om de primaire contactpersoon te worden met geconsolideerde domeinfacturatie ingeschakeld, voeg je eerst een betaalkaart toe. Je kunt in de mobiele app geen betaalkaart toevoegen.',
+            consolidatedBillingNoCardMobileMessage:
+                'Om geconsolideerde domeinfacturatie in te schakelen, voeg eerst een betaalkaart toe. Je kunt geen betaalkaart toevoegen in de mobiele app.',
             addAdmin: 'Beheerder toevoegen',
             addAdminError: 'Kan dit lid niet als beheerder toevoegen. Probeer het opnieuw.',
             requests: 'Verzoeken',
