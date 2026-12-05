@@ -43,10 +43,21 @@ jest.mock('@userActions/IOU/UpdateMoneyRequest', () => ({
     updateMoneyRequestDate: jest.fn(),
     updateMoneyRequestTaxAmount: jest.fn(),
 }));
-// The amount input asks the navigator whether its screen is focused, and these fields render outside one.
+// The amount input asks the navigator whether its screen is focused, and these fields render outside one. The fields
+// also listen for their screen closing, so the listeners are kept for a test to close the screen with.
+const mockBeforeRemoveListeners = new Set<() => void>();
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useIsFocused: jest.fn(() => true),
+    useNavigation: jest.fn(() => ({
+        addListener: jest.fn((event: string, listener: () => void) => {
+            if (event !== 'beforeRemove') {
+                return () => {};
+            }
+            mockBeforeRemoveListeners.add(listener);
+            return () => mockBeforeRemoveListeners.delete(listener);
+        }),
+    })),
 }));
 // The test renderer counts as a touch device; a test turns this off to stand in for a hardware keyboard.
 let mockCanUseTouchScreen = true;
@@ -103,6 +114,14 @@ function Providers({children}: {children: React.ReactNode}) {
 }
 
 const renderField = (field: React.ReactElement) => render(<Providers>{field}</Providers>);
+
+/** Closes the screen the way navigation does: it announces the removal first, then the screen unmounts */
+const closeScreen = (unmount: () => void) => {
+    for (const listener of mockBeforeRemoveListeners) {
+        listener();
+    }
+    unmount();
+};
 
 describe('saved expense inline fields', () => {
     // What each field saves with, read the way the expense view reads it and hands it down
@@ -389,6 +408,74 @@ describe('saved expense inline fields', () => {
             expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
+
+        it('saves the typed description when its screen closes before the input loses focus', async () => {
+            // Given a description input with a new description typed in it
+            const {unmount} = renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Description');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Client dinner');
+
+            // When the screen closes while the input is still focused, as the back button does on iOS and Android,
+            // where the input's blur only arrives after the screen is gone
+            closeScreen(unmount);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the typed description is still saved, as it is when the input loses focus
+            expect(updateMoneyRequestDescription).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({transactionID: TRANSACTION_ID, comment: 'Client dinner'}));
+        });
+
+        it('does not save the typed description when the input goes away while its screen stays open', async () => {
+            // Given a description input with a new description typed in it
+            const {unmount} = renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Description');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Client dinner');
+
+            // When the input unmounts without its screen closing, as it does when the expense is deleted on another device
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is sent, since a save would write the old expense back after it was deleted
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        it('saves the typed description once when the input loses focus before its screen closes', async () => {
+            // Given a description input with a new description typed in it
+            const {unmount} = renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Description');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Client dinner');
+
+            // When the input loses focus, as it does on web when the back button is pressed, and the screen then closes
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+            closeScreen(unmount);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the description is sent only once, by the blur
+            expect(updateMoneyRequestDescription).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not save a description over the length limit when its screen closes', async () => {
+            // Given a description input with a description longer than the limit typed in it
+            const {unmount} = renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Description');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
+
+            // When the screen closes while the input is still focused
+            closeScreen(unmount);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is sent, since the description page would refuse that description too
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
     });
     describe('AmountInputField', () => {
         const policy: Policy = {
@@ -399,7 +486,7 @@ describe('saved expense inline fields', () => {
             owner: 'owner@test.com',
             outputCurrency: CONST.CURRENCY.USD,
         };
-        const amountField = (amount = 5000, currency: string = CONST.CURRENCY.USD) => (
+        const amountField = (amount = 5000, currency: string = CONST.CURRENCY.USD, isAmountUnset = false) => (
             <Providers>
                 <AmountInputField
                     transaction={transaction}
@@ -408,6 +495,7 @@ describe('saved expense inline fields', () => {
                     policy={policy}
                     policyCategories={undefined}
                     amount={amount}
+                    isAmountUnset={isAmountUnset}
                     currency={currency}
                     label="Amount"
                     iouType={CONST.IOU.TYPE.SUBMIT}
@@ -544,6 +632,78 @@ describe('saved expense inline fields', () => {
             // Then the field reports it under the input and the expense keeps its amount
             expect(screen.getByText('Please enter a valid amount before continuing')).toBeOnTheScreen();
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+        });
+
+        it('saves the typed amount when its screen closes before the input loses focus', async () => {
+            // Given an amount input with a new amount typed in it
+            const {unmount} = renderAmount();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, '72.5');
+
+            // When the screen closes while the input is still focused, as the back button does on iOS and Android
+            closeScreen(unmount);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the typed amount is still saved, as it is when the input loses focus
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledWith(expect.objectContaining({transactionID: TRANSACTION_ID, amount: 7250}));
+        });
+
+        it('starts empty for an expense with no amount yet and saves the amount typed into it', async () => {
+            // Given an expense whose receipt is still scanning, so its amount is only a zero kept until it gets one
+            render(amountField(0, CONST.CURRENCY.USD, true));
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Amount');
+
+            // When the input shows
+            // Then it is empty, as the amount page is for such an expense, rather than show 0.00 as if that were the amount
+            expect(input.props.value).toBe('');
+
+            // When an amount is typed and the input is left
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, '12');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then that amount is saved to the expense
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledWith(expect.objectContaining({transactionID: TRANSACTION_ID, amount: 1200}));
+        });
+
+        it('saves a typed zero for an expense with no amount yet', async () => {
+            // Given a workspace expense whose receipt scan failed, so its amount is only a zero kept until it gets one
+            renderField(
+                <AmountInputField
+                    transaction={transaction}
+                    updateParams={updateParams}
+                    duplicates={NO_DUPLICATES}
+                    policy={policy}
+                    policyCategories={undefined}
+                    amount={0}
+                    isAmountUnset
+                    currency={CONST.CURRENCY.USD}
+                    label="Amount"
+                    iouType={CONST.IOU.TYPE.SUBMIT}
+                    allowNegative={false}
+                    isP2P={false}
+                    isCurrencyEditable={false}
+                />,
+            );
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Amount');
+
+            // When zero is typed and the input is left
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, '0');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the zero is saved, as the amount page saves it for a failed scan, since that is how the user confirms
+            // the receipt was for nothing and clears its missing amount error
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledWith(expect.objectContaining({transactionID: TRANSACTION_ID, amount: 0}));
         });
     });
 
