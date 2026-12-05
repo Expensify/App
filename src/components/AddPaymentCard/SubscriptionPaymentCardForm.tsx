@@ -38,7 +38,7 @@ type SubscriptionPaymentCardFormProps = {
     /** Heading above the card fields */
     headerText: string;
 
-    /** Called after the card is sent to the server, before its setup finishes */
+    /** Called when the user submits the card, before it is sent to the server */
     onSubmit?: () => void;
 };
 
