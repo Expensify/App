@@ -200,7 +200,7 @@ function EmptySearchViewContent({
         });
     };
 
-    const {createReport, isVisible: isCreateReportVisible} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: handleCreateWorkspaceReport,
     });
 
@@ -321,16 +321,12 @@ function EmptySearchViewContent({
                                       },
                                   ]
                                 : []),
-                            ...(isCreateReportVisible
-                                ? [
-                                      {
-                                          buttonText: translate('quickAction.createReport'),
-                                          sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_REPORT,
-                                          buttonAction: createReport,
-                                          buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
-                                      },
-                                  ]
-                                : []),
+                            {
+                                buttonText: translate('quickAction.createReport'),
+                                sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_REPORT,
+                                buttonAction: createReport,
+                                buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
+                            },
                         ],
                     };
                 }
