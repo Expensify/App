@@ -12,7 +12,6 @@ import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {OnboardingModalNavigatorParamList} from '@libs/Navigation/types';
-import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
 import OnboardingWorkspaces from '@pages/OnboardingWorkspaces';
 
@@ -1152,6 +1151,7 @@ describe('OnboardingWorkspaces Page', () => {
                 hasCompletedGuidedSetupFlow: false,
             });
             await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.EMPLOYER);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'concierge-report-id');
         });
 
         const {unmount} = renderOnboardingWorkspacesPage(SCREENS.ONBOARDING.WORKSPACES, {backTo: ''});
@@ -1187,20 +1187,17 @@ describe('OnboardingWorkspaces Page', () => {
             );
         });
 
+        // Then skipping lands on the Concierge DM, where the Submit welcome is posted, and doesn't open the side panel
         await waitFor(() => {
-            expect(navigate).toHaveBeenCalledWith(
-                ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE}), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}),
-            );
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
         });
-
-        // Then skipping still lands on Expenses, but onboarding doesn't open the side panel next to it
         expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.open).toBeFalsy();
 
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should not set RHP_ADMINS_ROOM when joining a Submit workspace with the Join Workspace intent', async () => {
+    it('should send no join message and land on Concierge when auto-joining a Submit workspace with the Join Workspace intent', async () => {
         jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
         jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
 
@@ -1227,6 +1224,7 @@ describe('OnboardingWorkspaces Page', () => {
                     policyType: CONST.POLICY.TYPE.SUBMIT,
                 },
             });
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'concierge-report-id');
         });
 
         const onyxSetSpy = jest.spyOn(Onyx, 'set');
@@ -1243,29 +1241,85 @@ describe('OnboardingWorkspaces Page', () => {
             expect(mockJoinAccessiblePolicy.mock.calls.at(0)?.at(0)).toBe('submit-policy-id');
         });
 
-        // Then onboarding completes with JOIN_WORKSPACE but does not set the RHP_ADMINS_ROOM variant
+        // Then onboarding completes with JOIN_WORKSPACE but posts no message, because the server sends the Submit welcome in Concierge
         await waitFor(() => {
             expect(mockCompleteOnboarding).toHaveBeenCalledWith(
                 expect.objectContaining({
                     engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+                    onboardingMessage: {message: '', tasks: []},
+                    shouldSkipConciergeOnboarding: true,
                 }),
             );
         });
 
-        const rhpVariantCalls = onyxSetSpy.mock.calls.filter(([key]) => key === ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT);
-        expect(rhpVariantCalls).not.toContainEqual([ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT, CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM]);
-
-        // Then navigation does not go to the Expenses search route
-        expect(navigate).not.toHaveBeenCalledWith(
-            ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE}), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}),
-        );
+        // And the user lands on the Concierge DM without the RHP_ADMINS_ROOM variant
+        await waitFor(() => {
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
+        });
+        expect(onyxSetSpy).not.toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT, CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
 
         onyxSetSpy.mockRestore();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should complete onboarding without passing the joined workspace policyID and open Spend > Expenses with the side panel closed', async () => {
+    it('should keep the generic join message when asking to join a Submit workspace with the Join Workspace intent', async () => {
+        jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
+        jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
+
+        await TestHelper.signInWithTestUser();
+
+        // Given a Submit workspace that requires approval to join, with the JOIN_WORKSPACE purpose
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
+                hasCompletedGuidedSetupFlow: false,
+            });
+            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE);
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM, {
+                firstName: 'Test',
+                lastName: 'User',
+            });
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'concierge-report-id');
+            await Onyx.set(ONYXKEYS.JOINABLE_POLICIES, {
+                submitPolicyID: {
+                    policyID: 'submit-policy-id',
+                    policyName: 'Submit Workspace',
+                    policyOwner: 'owner@test.com',
+                    employeeCount: 4,
+                    hasPendingAccess: false,
+                    automaticJoiningEnabled: false,
+                    policyType: CONST.POLICY.TYPE.SUBMIT,
+                },
+            });
+        });
+
+        const {unmount} = renderOnboardingWorkspacesPage(SCREENS.ONBOARDING.WORKSPACES, {backTo: ''});
+
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses "Ask to join"
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.workspaceList.askToJoin')));
+
+        // Then onboarding still posts the join-workspace message, because the user is not a member until an admin approves
+        await waitFor(() => {
+            expect(mockCompleteOnboarding).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+                    shouldSkipConciergeOnboarding: false,
+                }),
+            );
+        });
+        const lastCompleteOnboardingArgs = mockCompleteOnboarding.mock.calls.at(-1)?.[0];
+        expect(lastCompleteOnboardingArgs?.onboardingMessage.message).not.toBe('');
+
+        // And the user does not land on the Concierge DM through the Submit flow
+        expect(navigate).not.toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should complete onboarding without passing the joined workspace policyID and land on Concierge with the side panel closed', async () => {
         jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
         jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
 
@@ -1291,6 +1345,7 @@ describe('OnboardingWorkspaces Page', () => {
                     policyType: CONST.POLICY.TYPE.SUBMIT,
                 },
             });
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'concierge-report-id');
         });
 
         const onyxSetSpy = jest.spyOn(Onyx, 'set');
@@ -1310,21 +1365,20 @@ describe('OnboardingWorkspaces Page', () => {
             expect(mockCompleteOnboarding).toHaveBeenCalledWith(
                 expect.objectContaining({
                     engagementChoice: CONST.ONBOARDING_CHOICES.EMPLOYER,
+                    onboardingMessage: {message: '', tasks: []},
+                    shouldSkipConciergeOnboarding: true,
                 }),
             );
         });
         const lastCompleteOnboardingArgs = mockCompleteOnboarding.mock.calls.at(-1)?.[0] as Record<string, unknown> | undefined;
         expect(lastCompleteOnboardingArgs).not.toHaveProperty('onboardingPolicyID');
 
+        // Then auto-joining a Submit workspace lands on the Concierge DM, where the Submit welcome is posted,
+        // without the rhpAdminsRoom variant and without opening the side panel
         await waitFor(() => {
-            expect(onyxSetSpy).toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT, CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
-            expect(navigate).toHaveBeenCalledWith(
-                ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE}), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}),
-            );
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
         });
-
-        // Then auto-joining a Submit workspace still lands on Expenses and stores the rhpAdminsRoom variant,
-        // but onboarding doesn't open the side panel
+        expect(onyxSetSpy).not.toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT, CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
         expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.open).toBeFalsy();
 
         onyxSetSpy.mockRestore();

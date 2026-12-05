@@ -10,7 +10,6 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import {setDisableDismissOnEscape} from './actions/Modal';
-import {setOnboardingRHPVariant} from './actions/Welcome';
 import Log from './Log';
 import isReportTopmostSplitNavigator from './Navigation/helpers/isReportTopmostSplitNavigator';
 import dismissOnboardingModalBeforeExit from './Navigation/helpers/OnboardingNavigationUtils';
@@ -18,7 +17,6 @@ import {openPendingNativeShare} from './Navigation/helpers/pendingNativeShare';
 import shouldOpenOnAdminRoom from './Navigation/helpers/shouldOpenOnAdminRoom';
 import Navigation from './Navigation/Navigation';
 import {findLastAccessedReport} from './ReportUtils';
-import {buildCannedSearchQuery} from './SearchQueryUtils';
 import {registerSessionCleanupCallback} from './SessionCleanup';
 
 let onboardingRHPVariant: OnyxEntry<OnboardingRHPVariant>;
@@ -199,10 +197,11 @@ function navigateAfterOnboardingWithMicrotaskQueue(
 }
 
 /**
- * After creating or joining a Submit workspace, navigate to Spend > Expenses with the side panel closed.
+ * After creating or joining a Submit workspace, navigate to the Concierge DM, where the Submit welcome with suggested responses is posted.
+ * #admins stays hidden until a second member joins, so it is not a landing.
  * This covers onboarding, the Submit plan welcome modal and the `intent=submit` deeplink, so new and existing Employer users get the same experience.
  */
-function navigateToSubmitWorkspaceAfterOnboarding(policyID?: string) {
+function navigateToSubmitWorkspaceAfterOnboarding(policyID?: string, conciergeReportID?: string) {
     setDisableDismissOnEscape(false);
 
     if (consumeDeepLinkToOpenAfterOnboarding()) {
@@ -214,14 +213,13 @@ function navigateToSubmitWorkspaceAfterOnboarding(policyID?: string) {
         return;
     }
 
-    setOnboardingRHPVariant(CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
-    Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE}), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+    Navigation.navigate(conciergeReportID ? ROUTES.REPORT_WITH_ID.getRoute(conciergeReportID) : ROUTES.CONCIERGE);
 }
 
-function navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyID?: string) {
+function navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyID?: string, conciergeReportID?: string) {
     dismissOnboardingModalBeforeExit(() => {
         Navigation.setNavigationActionToMicrotaskQueue(() => {
-            navigateToSubmitWorkspaceAfterOnboarding(policyID);
+            navigateToSubmitWorkspaceAfterOnboarding(policyID, conciergeReportID);
             openPendingNativeShare({afterOnboarding: true});
         });
     });

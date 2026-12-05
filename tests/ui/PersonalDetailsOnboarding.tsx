@@ -11,7 +11,6 @@ import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
-import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
 import type {OnboardingModalNavigatorParamList} from '@navigation/types';
 
@@ -231,6 +230,7 @@ describe('OnboardingPersonalDetails Page', () => {
                 hasAccessibleDomainPolicies: false,
             });
             await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.EMPLOYER);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'concierge-report-id');
         });
 
         const {unmount} = renderOnboardingPersonalDetailsPage(SCREENS.ONBOARDING.PERSONAL_DETAILS, {backTo: ''});
@@ -256,10 +256,9 @@ describe('OnboardingPersonalDetails Page', () => {
             );
         });
 
+        // Then the user lands on the Concierge DM, where the Submit welcome is posted
         await waitFor(() => {
-            expect(navigate).toHaveBeenCalledWith(
-                ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE}), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}),
-            );
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
         });
 
         unmount();
@@ -335,6 +334,68 @@ describe('OnboardingPersonalDetails Page', () => {
         const completionParams = mockCompleteOnboarding.mock.calls.at(-1)?.[0];
         expect(completionParams).not.toHaveProperty('onboardingPolicyID');
         expect(completionParams?.onboardingMessage.tasks).toHaveLength(0);
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should send no join message and land on Concierge after auto-joining a Submit workspace with the Join Workspace intent', async () => {
+        jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
+        jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
+
+        const policyID = 'submit-policy-id';
+        const testEmail = 'test@user.com';
+        await TestHelper.signInWithTestUser(1, testEmail);
+
+        // Given a user who picked "Join workspace" and auto-joined a Submit workspace from the list before entering their name
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isFromPublicDomain: false, hasAccessibleDomainPolicies: true});
+            await Onyx.merge(ONYXKEYS.LOGINS, {
+                [`1_${testEmail}`]: {
+                    partnerID: 1,
+                    partnerUserID: testEmail,
+                    validatedDate: 'fake-validatedDate',
+                },
+            });
+            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE);
+            await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, policyID);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'concierge-report-id');
+            await Onyx.set(ONYXKEYS.JOINABLE_POLICIES, {
+                [policyID]: {
+                    policyID,
+                    policyName: 'Submit workspace',
+                    policyOwner: 'owner@user.com',
+                    employeeCount: 2,
+                    hasPendingAccess: false,
+                    automaticJoiningEnabled: true,
+                    policyType: CONST.POLICY.TYPE.SUBMIT,
+                },
+            });
+        });
+
+        const {unmount} = renderOnboardingPersonalDetailsPage(SCREENS.ONBOARDING.PERSONAL_DETAILS, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they submit their name
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.firstName')), 'Test');
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.lastName')), 'User');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.continue')));
+
+        // Then onboarding posts no join-workspace message, because the server sends the Submit welcome in Concierge
+        await waitFor(() => {
+            expect(mockCompleteOnboarding).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+                    onboardingMessage: {message: '', tasks: []},
+                    shouldSkipConciergeOnboarding: true,
+                }),
+            );
+        });
+
+        // And the user lands on the Concierge DM
+        await waitFor(() => {
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
+        });
 
         unmount();
         await waitForBatchedUpdatesWithAct();

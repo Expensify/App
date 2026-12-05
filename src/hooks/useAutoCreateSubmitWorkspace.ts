@@ -94,9 +94,9 @@ function useAutoCreateSubmitWorkspace() {
                     introSelected,
                     isSelfTourViewed,
                     conciergeChat,
-                    // Creating a Submit workspace posts a Concierge welcome with suggested responses in its
-                    // #admins room, so a Concierge DM checklist on top of that is a competing second onboarding
-                    // experience. Without a new workspace there is no #admins welcome, so the checklist stays.
+                    // Creating a Submit workspace posts a Concierge welcome with suggested responses in the
+                    // Concierge DM, so the checklist in that same DM would be a competing second onboarding
+                    // experience. Without a new workspace there is no welcome, so the checklist stays.
                     shouldSkipConciergeOnboarding: shouldCreateWorkspace,
                     currentUserAccountID,
                     delegateAccountID,
@@ -121,7 +121,7 @@ function useAutoCreateSubmitWorkspace() {
             policyIDForNavigation = existingSubmitPolicyID;
         }
 
-        navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyIDForNavigation);
+        navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyIDForNavigation, conciergeReportID);
     };
 
     return autoCreateSubmitWorkspace;
