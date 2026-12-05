@@ -2,12 +2,14 @@
 title: Import Merchant Rules using a spreadsheet
 description: Learn how to bulk-create Merchant Rules by importing a spreadsheet, and how Tag values are interpreted for single-level and multi-level tags.
 keywords: [New Expensify, import merchant rules, merchant rules spreadsheet, bulk merchant rules, import rules CSV, workspace rules, multi-level tags import]
-internalScope: Audience is Workspace Admins on the Control plan with Rules enabled. Covers bulk-creating Merchant Rules by importing a spreadsheet and how Tag cells are interpreted for single-level and multi-level tags. Does not cover creating Merchant Rules manually, personal expense rules, or importing tags themselves.
+internalScope: Audience is workspace admins on the Control plan with Rules enabled. Covers bulk-creating merchant rules by importing a spreadsheet and how tag cells are interpreted for single-level and multi-level tags. Does not cover creating merchant rules manually, personal expense rules, importing tags themselves, or importing bank rules exported from QuickBooks Online.
 ---
 
 # Import Merchant Rules using a spreadsheet
 
 Importing a spreadsheet lets Workspace Admins create many Merchant Rules at once instead of adding them one at a time. Map each column in your file to a merchant rule field, and Expensify creates a rule for every row so matching expenses are automatically coded.
+
+If your workspace is connected to QuickBooks Online, you can import the bank rules file QuickBooks Online exports without mapping any columns. Learn how to [import QuickBooks Online rules as merchant rules](/articles/new-expensify/connections/quickbooks-online/Import-QuickBooks-Online-Rules-as-Merchant-Rules).
 
 ---
 
@@ -18,7 +20,7 @@ To import Merchant Rules, you must be:
 - A Workspace Admin.
 - On a workspace with **Rules** enabled (available on the Control plan).
 
-If **Rules** is not enabled, [learn how to enable Workspace Rules](/articles/new-expensify/workspaces/Workspace-Rules#how-to-enable-workspace-rules).
+If **Rules** is not enabled, [learn how to enable Rules on a workspace](/articles/new-expensify/workspaces/Workspace-Rules#how-to-enable-rules-on-a-workspace).
 
 ---
 
