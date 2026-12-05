@@ -7,6 +7,7 @@ import useOnyx from '@hooks/useOnyx';
 import useSubPage from '@hooks/useSubPage';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {hasInProgressVBBA} from '@libs/ReimbursementAccountUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import type NonUSDPageProps from '@pages/ReimbursementAccount/NonUSD/types';
@@ -52,8 +53,15 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
     const values = getBankInfoStepValues(inputKeys, reimbursementAccountDraft, reimbursementAccount);
     const startFrom = getInitialSubStepForBankInfoStep(values, corpayFields);
     const isSubmittingRef = useRef(false);
+    // Corpay has no update call, so the bank details can't change once the account exists
+    const isBankAccountCreated = hasInProgressVBBA(reimbursementAccount?.achData, true, policyID);
 
     const submit = () => {
+        if (isBankAccountCreated) {
+            onSubmit();
+            return;
+        }
+
         const {formFields, isLoading, isSuccess, ...corpayData} = corpayFields ?? {};
 
         isSubmittingRef.current = true;
@@ -115,7 +123,8 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
             return;
         }
 
-        if (pageIndex === 0) {
+        // The earlier sub pages edit details that can't be sent anymore, so leave the step instead
+        if (pageIndex === 0 || isBankAccountCreated) {
             onBackButtonPress();
         } else {
             prevPage();
@@ -144,6 +153,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
                 onMove={moveTo}
                 currentPageName={currentPageName}
                 corpayFields={corpayFields}
+                policyID={policyID}
             />
         </InteractiveStepWrapper>
     );
