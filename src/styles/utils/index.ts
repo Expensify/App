@@ -41,6 +41,7 @@ import type {
 } from './types';
 
 import shouldPreventScrollOnAutoCompleteSuggestion from './autoCompleteSuggestion';
+import getAutoGrowHeightInputContainerStyles from './autoGrowHeightInputContainerStyles';
 import getCardStyles from './cardStyles';
 import containerComposeStyles from './containerComposeStyles';
 import flex from './flex';
@@ -1594,6 +1595,7 @@ const staticStyleUtils = {
     getNavigationModalCardStyle,
     getCardStyles,
     getSearchPageNarrowHeaderStyles,
+    getAutoGrowHeightInputContainerStyles,
     splitPercentageInputStyles,
     getOpacityStyle,
     getMultiGestureCanvasContainerStyle,
