@@ -3,6 +3,7 @@ import CountrySelector from '@components/CountrySelector';
 import DatePicker from '@components/DatePicker';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
+import FormFields from '@components/Form/FormFields';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -239,215 +240,192 @@ function PrivatePersonalDetailsPage() {
                     submitButtonText={translate('common.save')}
                 >
                     <Text style={[styles.textStrong, styles.mb2]}>{translate('privatePersonalDetails.basicDetails')}</Text>
-                    <FSClassView
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                        style={styles.mb4}
-                    >
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.LEGAL_FIRST_NAME}
-                            label={translate('privatePersonalDetails.legalFirstName')}
-                            aria-label={translate('privatePersonalDetails.legalFirstName')}
-                            role={CONST.ROLE.PRESENTATION}
-                            defaultValue={legalFirstName}
-                            shouldSaveDraft
-                            spellCheck={false}
-                            autoCapitalize="words"
-                            autoComplete="given-name"
-                            autoFocus={fieldToFocus === INPUT_IDS.LEGAL_FIRST_NAME}
-                        />
-                    </FSClassView>
-                    <FSClassView
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                        style={styles.mb4}
-                    >
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.LEGAL_LAST_NAME}
-                            label={translate('privatePersonalDetails.legalLastName')}
-                            aria-label={translate('privatePersonalDetails.legalLastName')}
-                            role={CONST.ROLE.PRESENTATION}
-                            defaultValue={legalLastName}
-                            shouldSaveDraft
-                            spellCheck={false}
-                            autoCapitalize="words"
-                            autoComplete="family-name"
-                            autoFocus={fieldToFocus === INPUT_IDS.LEGAL_LAST_NAME}
-                        />
-                    </FSClassView>
-                    <FSClassView
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                        style={styles.mb4}
-                    >
-                        <InputWrapper
-                            InputComponent={DatePicker}
-                            inputID={INPUT_IDS.DATE_OF_BIRTH}
-                            label={translate('common.date')}
-                            defaultValue={dob}
-                            shouldSaveDraft
-                            minDate={subYears(new Date(), CONST.DATE_BIRTH.MAX_AGE)}
-                            maxDate={subYears(new Date(), CONST.DATE_BIRTH.MIN_AGE_FOR_PAYMENT)}
-                            autoComplete="birthdate-full"
-                            autoFocus={fieldToFocus === INPUT_IDS.DATE_OF_BIRTH}
-                        />
-                    </FSClassView>
-                    <FSClassView
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                        style={styles.mb4}
-                    >
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.PHONE_NUMBER}
-                            label={translate('common.phoneNumber')}
-                            aria-label={translate('common.phoneNumber')}
-                            role={CONST.ROLE.PRESENTATION}
-                            defaultValue={phoneNumber}
-                            shouldSaveDraft
-                            spellCheck={false}
-                            inputMode={CONST.INPUT_MODE.TEL}
-                            autoComplete="tel"
-                            autoFocus={fieldToFocus === INPUT_IDS.PHONE_NUMBER}
-                        />
-                    </FSClassView>
-                    <Text style={[styles.textStrong, styles.mb2]}>{translate('privatePersonalDetails.address')}</Text>
-                    <FSClassView
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                        style={styles.mb4}
-                    >
-                        <InputWrapper
-                            InputComponent={AddressSearch}
-                            inputID={INPUT_IDS.ADDRESS_LINE_1}
-                            label={translate('common.addressLine', 1)}
-                            defaultValue={initialStreet1}
-                            shouldSaveDraft
-                            autoComplete="address-line1"
-                            autoFocus={fieldToFocus === INPUT_IDS.ADDRESS_LINE_1}
-                            renamedInputKeys={{
-                                street: INPUT_IDS.ADDRESS_LINE_1,
-                                street2: INPUT_IDS.ADDRESS_LINE_2,
-                                city: INPUT_IDS.CITY,
-                                state: INPUT_IDS.STATE,
-                                zipCode: INPUT_IDS.ZIP_POST_CODE,
-                                country: INPUT_IDS.COUNTRY,
-                            }}
-                            onValueChange={(value: unknown, key: unknown) => {
-                                const stringValue = typeof value === 'string' ? value : '';
-                                if (key === INPUT_IDS.COUNTRY) {
-                                    setSelectedCountry(isCountryCode(stringValue) ? stringValue : '');
-                                } else if (key === INPUT_IDS.STATE) {
-                                    setSelectedState(stringValue);
-                                }
-                            }}
-                        />
-                    </FSClassView>
-                    <FSClassView
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                        style={styles.mb4}
-                    >
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.ADDRESS_LINE_2}
-                            label={translate('common.addressLine', 2)}
-                            aria-label={translate('common.addressLine', 2)}
-                            role={CONST.ROLE.PRESENTATION}
-                            defaultValue={initialStreet2}
-                            shouldSaveDraft
-                            spellCheck={false}
-                            autoComplete="address-line2"
-                        />
-                    </FSClassView>
-                    <FSClassView
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                        style={styles.mb4}
-                    >
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.CITY}
-                            label={translate('common.city')}
-                            aria-label={translate('common.city')}
-                            role={CONST.ROLE.PRESENTATION}
-                            defaultValue={city}
-                            shouldSaveDraft
-                            spellCheck={false}
-                            autoComplete="street-address"
-                        />
-                    </FSClassView>
-                    {selectedCountry === CONST.COUNTRY.US ? (
-                        <FSClassView
-                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                            style={[styles.mhn5, styles.mb4]}
-                        >
-                            <InputWrapper
-                                InputComponent={StateSelector}
-                                inputID={INPUT_IDS.STATE}
-                                value={selectedState}
-                                onValueChange={(value: unknown) => setSelectedState(typeof value === 'string' ? value : '')}
-                                shouldSaveDraft
-                            />
-                        </FSClassView>
-                    ) : (
-                        <FSClassView
-                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                            style={styles.mb4}
-                        >
+                    <FormFields style={styles.mb4}>
+                        <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
                             <InputWrapper
                                 InputComponent={TextInput}
-                                inputID={INPUT_IDS.STATE}
-                                label={translate('common.stateOrProvince')}
-                                aria-label={translate('common.stateOrProvince')}
+                                inputID={INPUT_IDS.LEGAL_FIRST_NAME}
+                                label={translate('privatePersonalDetails.legalFirstName')}
+                                aria-label={translate('privatePersonalDetails.legalFirstName')}
                                 role={CONST.ROLE.PRESENTATION}
-                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.ADDRESS_STATE_OR_PROVINCE}
-                                value={selectedState}
-                                onValueChange={(value: unknown) => setSelectedState(typeof value === 'string' ? value : '')}
+                                defaultValue={legalFirstName}
                                 shouldSaveDraft
                                 spellCheck={false}
+                                autoCapitalize="words"
+                                autoComplete="given-name"
+                                autoFocus={fieldToFocus === INPUT_IDS.LEGAL_FIRST_NAME}
                             />
                         </FSClassView>
-                    )}
-                    <FSClassView
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                        style={styles.mb4}
-                    >
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.ZIP_POST_CODE}
-                            label={translate('common.zipPostCode')}
-                            aria-label={translate('common.zipPostCode')}
-                            role={CONST.ROLE.PRESENTATION}
-                            defaultValue={zip}
-                            shouldSaveDraft
-                            spellCheck={false}
-                            autoComplete="postal-code"
-                        />
-                    </FSClassView>
-                    <FSClassView
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                        style={styles.mhn5}
-                    >
-                        <InputWrapper
-                            InputComponent={CountrySelector}
-                            inputID={INPUT_IDS.COUNTRY}
-                            value={selectedCountry}
-                            onValueChange={(value: unknown) => {
-                                const newCountry = typeof value === 'string' && isCountryCode(value) ? value : '';
-                                if (newCountry === selectedCountry) {
-                                    return;
-                                }
-                                setSelectedCountry(newCountry);
-                                if (newCountry === CONST.COUNTRY.US) {
-                                    const resolved = resolveStateCode(selectedState);
-                                    const validState = Object.hasOwn(COMMON_CONST.STATES, resolved) ? resolved : '';
-                                    setSelectedState(validState);
-                                    setDraftValues(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, {[INPUT_IDS.STATE]: validState});
-                                    return;
-                                }
-                                // A previously selected US state (or another country's value) does not apply to the new country.
-                                setSelectedState('');
-                                setDraftValues(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, {[INPUT_IDS.STATE]: ''});
-                            }}
-                            shouldSaveDraft
-                        />
-                    </FSClassView>
+                        <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                inputID={INPUT_IDS.LEGAL_LAST_NAME}
+                                label={translate('privatePersonalDetails.legalLastName')}
+                                aria-label={translate('privatePersonalDetails.legalLastName')}
+                                role={CONST.ROLE.PRESENTATION}
+                                defaultValue={legalLastName}
+                                shouldSaveDraft
+                                spellCheck={false}
+                                autoCapitalize="words"
+                                autoComplete="family-name"
+                                autoFocus={fieldToFocus === INPUT_IDS.LEGAL_LAST_NAME}
+                            />
+                        </FSClassView>
+                        <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                            <InputWrapper
+                                InputComponent={DatePicker}
+                                inputID={INPUT_IDS.DATE_OF_BIRTH}
+                                label={translate('common.date')}
+                                defaultValue={dob}
+                                shouldSaveDraft
+                                minDate={subYears(new Date(), CONST.DATE_BIRTH.MAX_AGE)}
+                                maxDate={subYears(new Date(), CONST.DATE_BIRTH.MIN_AGE_FOR_PAYMENT)}
+                                autoComplete="birthdate-full"
+                                autoFocus={fieldToFocus === INPUT_IDS.DATE_OF_BIRTH}
+                            />
+                        </FSClassView>
+                        <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                inputID={INPUT_IDS.PHONE_NUMBER}
+                                label={translate('common.phoneNumber')}
+                                aria-label={translate('common.phoneNumber')}
+                                role={CONST.ROLE.PRESENTATION}
+                                defaultValue={phoneNumber}
+                                shouldSaveDraft
+                                spellCheck={false}
+                                inputMode={CONST.INPUT_MODE.TEL}
+                                autoComplete="tel"
+                                autoFocus={fieldToFocus === INPUT_IDS.PHONE_NUMBER}
+                            />
+                        </FSClassView>
+                    </FormFields>
+                    <Text style={[styles.textStrong, styles.mb2]}>{translate('privatePersonalDetails.address')}</Text>
+                    <FormFields>
+                        <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                            <InputWrapper
+                                InputComponent={AddressSearch}
+                                inputID={INPUT_IDS.ADDRESS_LINE_1}
+                                label={translate('common.addressLine', 1)}
+                                defaultValue={initialStreet1}
+                                shouldSaveDraft
+                                autoComplete="address-line1"
+                                autoFocus={fieldToFocus === INPUT_IDS.ADDRESS_LINE_1}
+                                renamedInputKeys={{
+                                    street: INPUT_IDS.ADDRESS_LINE_1,
+                                    street2: INPUT_IDS.ADDRESS_LINE_2,
+                                    city: INPUT_IDS.CITY,
+                                    state: INPUT_IDS.STATE,
+                                    zipCode: INPUT_IDS.ZIP_POST_CODE,
+                                    country: INPUT_IDS.COUNTRY,
+                                }}
+                                onValueChange={(value: unknown, key: unknown) => {
+                                    const stringValue = typeof value === 'string' ? value : '';
+                                    if (key === INPUT_IDS.COUNTRY) {
+                                        setSelectedCountry(isCountryCode(stringValue) ? stringValue : '');
+                                    } else if (key === INPUT_IDS.STATE) {
+                                        setSelectedState(stringValue);
+                                    }
+                                }}
+                            />
+                        </FSClassView>
+                        <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                inputID={INPUT_IDS.ADDRESS_LINE_2}
+                                label={translate('common.addressLine', 2)}
+                                aria-label={translate('common.addressLine', 2)}
+                                role={CONST.ROLE.PRESENTATION}
+                                defaultValue={initialStreet2}
+                                shouldSaveDraft
+                                spellCheck={false}
+                                autoComplete="address-line2"
+                            />
+                        </FSClassView>
+                        <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                inputID={INPUT_IDS.CITY}
+                                label={translate('common.city')}
+                                aria-label={translate('common.city')}
+                                role={CONST.ROLE.PRESENTATION}
+                                defaultValue={city}
+                                shouldSaveDraft
+                                spellCheck={false}
+                                autoComplete="street-address"
+                            />
+                        </FSClassView>
+                        {selectedCountry === CONST.COUNTRY.US ? (
+                            <FSClassView
+                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                style={styles.mhn5}
+                            >
+                                <InputWrapper
+                                    InputComponent={StateSelector}
+                                    inputID={INPUT_IDS.STATE}
+                                    value={selectedState}
+                                    onValueChange={(value: unknown) => setSelectedState(typeof value === 'string' ? value : '')}
+                                    shouldSaveDraft
+                                />
+                            </FSClassView>
+                        ) : (
+                            <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                                <InputWrapper
+                                    InputComponent={TextInput}
+                                    inputID={INPUT_IDS.STATE}
+                                    label={translate('common.stateOrProvince')}
+                                    aria-label={translate('common.stateOrProvince')}
+                                    role={CONST.ROLE.PRESENTATION}
+                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.ADDRESS_STATE_OR_PROVINCE}
+                                    value={selectedState}
+                                    onValueChange={(value: unknown) => setSelectedState(typeof value === 'string' ? value : '')}
+                                    shouldSaveDraft
+                                    spellCheck={false}
+                                />
+                            </FSClassView>
+                        )}
+                        <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                inputID={INPUT_IDS.ZIP_POST_CODE}
+                                label={translate('common.zipPostCode')}
+                                aria-label={translate('common.zipPostCode')}
+                                role={CONST.ROLE.PRESENTATION}
+                                defaultValue={zip}
+                                shouldSaveDraft
+                                spellCheck={false}
+                                autoComplete="postal-code"
+                            />
+                        </FSClassView>
+                        <FSClassView
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                            style={styles.mhn5}
+                        >
+                            <InputWrapper
+                                InputComponent={CountrySelector}
+                                inputID={INPUT_IDS.COUNTRY}
+                                value={selectedCountry}
+                                onValueChange={(value: unknown) => {
+                                    const newCountry = typeof value === 'string' && isCountryCode(value) ? value : '';
+                                    if (newCountry === selectedCountry) {
+                                        return;
+                                    }
+                                    setSelectedCountry(newCountry);
+                                    if (newCountry === CONST.COUNTRY.US) {
+                                        const resolved = resolveStateCode(selectedState);
+                                        const validState = Object.hasOwn(COMMON_CONST.STATES, resolved) ? resolved : '';
+                                        setSelectedState(validState);
+                                        setDraftValues(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, {[INPUT_IDS.STATE]: validState});
+                                        return;
+                                    }
+                                    // A previously selected US state (or another country's value) does not apply to the new country.
+                                    setSelectedState('');
+                                    setDraftValues(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, {[INPUT_IDS.STATE]: ''});
+                                }}
+                                shouldSaveDraft
+                            />
+                        </FSClassView>
+                    </FormFields>
                 </FormProvider>
             </DelegateNoAccessWrapper>
         </ScreenWrapper>
