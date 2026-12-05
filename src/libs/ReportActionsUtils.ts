@@ -8,7 +8,6 @@ import {doesReportContainRequestsFromMultipleUsers, getDisplayNameForParticipant
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -3560,9 +3559,12 @@ function getAgentPromptUpdatedMessageHTML(translate: LocalizedTranslate, reportA
 function getDismissedViolationMessageText(translate: LocalizedTranslate, originalMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION>['originalMessage']): string {
     const reason = originalMessage?.reason;
     const violationName = originalMessage?.violationName;
-    // The server picks the violation and reason, and there is no fallback text for a pair the app does not know
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    return translate(`violationDismissal.${violationName}.${reason}` as TranslationPaths);
+    if (reason === 'manual' && (violationName === CONST.VIOLATIONS.RTER || violationName === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)) {
+        return translate(`violationDismissal.${violationName}.${reason}`);
+    }
+
+    // There is no text for any other pair, so return the key path that production showed before
+    return `violationDismissal.${violationName}.${reason}`;
 }
 
 function getMentionedAccountIDsFromAction(reportAction: OnyxInputOrEntry<ReportAction>) {
