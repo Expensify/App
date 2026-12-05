@@ -1,17 +1,62 @@
-import {createDigitalGoogleWallet} from '@libs/actions/Wallet';
+import {createDigitalGoogleWallet, createGoogleOpaquePaymentCard} from '@libs/actions/Wallet';
+import {isUkEuExpensifyCard} from '@libs/CardUtils';
 import {getErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
 import type {Card} from '@src/types/onyx';
 
-import type {CardStatus, TokenizationStatus} from '@expensify/react-native-wallet';
+import type {AndroidPaymentCredentialsResponse, AndroidWalletData, CardStatus, onPaymentCredentialsRequestPayload, TokenizationStatus} from '@expensify/react-native-wallet';
 
 import {addCardToGoogleWallet, checkWalletAvailability, getCardStatusBySuffix, getSecureWalletInfo, listTokens, resumeAddCardToGoogleWallet} from '@expensify/react-native-wallet';
 
 import type {AddCardToWalletOptions} from './types';
 
 import isCardStatusInWallet from './isCardStatusInWallet';
+
+// The backend accepts a token requestor ID of up to 15 digits
+const TOKEN_REQUESTOR_ID_REGEX = /^\d{1,15}$/;
+
+/** Google only asks for the Google OPC when isGoogleOpaquePaymentCardSupported is set, so this guards the handler the library requires */
+function rejectPaymentCredentials(): Promise<AndroidPaymentCredentialsResponse> {
+    return Promise.reject(new Error('Google OPC is not supported for this card'));
+}
+
+/** Answers Google's request for the Google OPC with a second CreateDigitalWallet call tied to Google's server session */
+function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletData, signal?: AbortSignal, walletProvisioningToken?: string) {
+    // Hermes resolves the first await in an async arrow with destructured params as undefined, so destructure in the body
+    return async (request: onPaymentCredentialsRequestPayload): Promise<AndroidPaymentCredentialsResponse> => {
+        const {serverSessionId, walletId, tokenRequestorId} = request;
+        try {
+            if (signal?.aborted) {
+                throw new Error('Wallet attempt canceled');
+            }
+            const isTokenRequestorIDSupported = !!tokenRequestorId && TOKEN_REQUESTOR_ID_REGEX.test(tokenRequestorId);
+
+            // The backend tracks token requestor IDs it can't accept through this log, the ID itself is left out
+            if (tokenRequestorId && !isTokenRequestorIDSupported) {
+                Log.info('[GoogleUPP] Dropped an unsupported tokenRequestorID', false, {length: tokenRequestorId.length});
+            }
+            const credentials = await createGoogleOpaquePaymentCard({
+                cardID: card.cardID,
+                serverSessionID: serverSessionId,
+                ...(isTokenRequestorIDSupported ? {tokenRequestorID: tokenRequestorId} : {}),
+                ...walletData,
+
+                // Google's wallet ID identifies the device the card is added to, on phones it matches the first call.
+                // A UK/EU token is bound to the first call's wallet account ID, so it has to be sent unchanged.
+                ...(walletProvisioningToken ? {walletProvisioningToken} : {walletAccountID: walletId}),
+            });
+            if (signal?.aborted) {
+                throw new Error('Wallet attempt canceled');
+            }
+            return credentials;
+        } catch (error) {
+            Log.warn(`createPaymentCredentialsHandler error: ${getErrorMessage(error)}`);
+            throw error;
+        }
+    };
+}
 
 function checkIfWalletIsAvailable(): Promise<boolean> {
     return checkWalletAvailability();
@@ -45,7 +90,7 @@ async function getTokenReferenceIDAwaitingVerification(card: Card): Promise<stri
 }
 
 async function handleAddCardToWallet(card: Card, cardHolderName: string, _cardDescription: string, options: AddCardToWalletOptions = {}): Promise<TokenizationStatus> {
-    const {authentication, signal} = options;
+    const {authentication, signal, isUnifiedPushProvisioningEnabled = false} = options;
     if (signal?.aborted) {
         return 'canceled';
     }
@@ -62,11 +107,22 @@ async function handleAddCardToWallet(card: Card, cardHolderName: string, _cardDe
     if (signal?.aborted) {
         return 'canceled';
     }
-    const cardData = await createDigitalGoogleWallet({cardID: card.cardID, cardHolderName, ...walletData}, authentication);
+    const isUkEuCard = isUkEuExpensifyCard(card);
+    const {cardData, walletProvisioningToken} = await createDigitalGoogleWallet(
+        {cardID: card.cardID, cardHolderName, ...walletData},
+        authentication,
+        isUkEuCard && isUnifiedPushProvisioningEnabled,
+    );
     if (signal?.aborted) {
         return 'canceled';
     }
-    return addCardToGoogleWallet(cardData);
+
+    // A UK/EU card can only answer Google with the token from the verified call, without one it stays on the legacy flow
+    const isGoogleOpaquePaymentCardSupported = isUkEuCard ? !!walletProvisioningToken : isUnifiedPushProvisioningEnabled;
+    return addCardToGoogleWallet(
+        {...cardData, isGoogleOpaquePaymentCardSupported},
+        isGoogleOpaquePaymentCardSupported ? createPaymentCredentialsHandler(card, walletData, signal, walletProvisioningToken) : rejectPaymentCredentials,
+    );
 }
 
 function isCardInWallet(card: Card): Promise<boolean> {

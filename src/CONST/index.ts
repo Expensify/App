@@ -1684,6 +1684,8 @@ const CONST = {
         MILEAGE_UI: 'mileageUI',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
+        US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
+        UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
