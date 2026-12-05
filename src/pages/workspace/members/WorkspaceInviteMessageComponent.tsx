@@ -1,5 +1,6 @@
 import MultiAccountAvatar from '@components/Avatar/connected/MultiAccountAvatar';
 import {AvatarTooltipsProvider} from '@components/Avatar/tooltips/AvatarTooltipContext';
+import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors} from '@components/Form/types';
@@ -53,7 +54,9 @@ import {
     goBackFromInvalidPolicy,
     hasDynamicExternalWorkflow,
     isControlPolicy,
+    isPolicyAdmin,
     isSubmitPolicy,
+    isWorkspaceProvisionedForTravel,
     shouldHideDynamicExternalWorkflowPeople,
     tryNavigateToSubmitWorkspaceUpgrade,
 } from '@libs/PolicyUtils';
@@ -206,6 +209,12 @@ function WorkspaceInviteMessageComponent({
     // Invitees have no office of their own yet, so office-based ones commute to the primary office
     const defaultOfficeLabel = selectedHasOfficeWorkArrangement && officeLocations.length > 1 ? getMemberOfficeLocation(officeLocations, undefined)?.name : undefined;
 
+    const shouldShowTravelCheckbox = isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS) && isWorkspaceProvisionedForTravel(policy?.travelSettings) && isPolicyAdmin(policy, currentUserLogin);
+    // Invitees follow the workspace's new member travel setting, which counts as on until an admin turns it off
+    const shouldTurnOnTravelByDefault = policy?.travelSettings?.autoEnableNewMembers !== false;
+    const [travelChoice, setTravelChoice] = useState<boolean>();
+    const shouldTurnOnTravel = travelChoice ?? shouldTurnOnTravelByDefault;
+
     const isApproverValid = !!workspaceInviteApproverDraft && workspaceInviteApproverDraft in (policy?.employeeList ?? {});
     const validatedApprover = isApproverValid ? workspaceInviteApproverDraft : undefined;
 
@@ -315,6 +324,7 @@ function WorkspaceInviteMessageComponent({
                 policyCategories,
                 categoryNames,
                 categoryVisibilityMemberAccountIDs,
+                canUseTravel: shouldShowTravelCheckbox && shouldTurnOnTravel !== shouldTurnOnTravelByDefault ? shouldTurnOnTravel : undefined,
             },
         );
         setWorkspaceInviteMessageDraft(policyID, welcomeNote ?? null);
@@ -529,6 +539,15 @@ function WorkspaceInviteMessageComponent({
                                 />
                             )}
                         </View>
+                        {shouldShowTravelCheckbox && (
+                            <CheckboxWithLabel
+                                style={styles.mb5}
+                                label={translate('workspace.inviteMessage.turnOnTravel')}
+                                accessibilityLabel={translate('workspace.inviteMessage.turnOnTravel')}
+                                value={shouldTurnOnTravel}
+                                onInputChange={(isChecked) => setTravelChoice(!!isChecked)}
+                            />
+                        )}
                         <View style={[styles.mb3]}>
                             <Text style={[styles.textSupportingNormal]}>{translate('workspace.inviteMessage.inviteMessagePrompt')}</Text>
                         </View>
