@@ -1,4 +1,3 @@
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
 import WidgetContainer from '@components/WidgetContainer';
 import WidgetHeaderMenu from '@components/WidgetHeaderMenu';
@@ -9,10 +8,12 @@ import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
@@ -26,12 +27,13 @@ import {useIsFocused} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Policy';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
-import type {RecentlyAddedExpense} from './useRecentlyAddedData';
+import type {RecentlyAddedItem} from './useRecentlyAddedData';
 
 import RecentlyAddedPlaceholder from './RecentlyAddedPlaceholder';
 import RecentlyAddedRow from './RecentlyAddedRow';
-import {useRecentlyAddedData} from './useRecentlyAddedData';
+import {buildRecentlyAddedExpense, useRecentlyAddedData} from './useRecentlyAddedData';
 
 function RecentlyAddedSection() {
     const {transactions, isAwaitingFirstResult} = useRecentlyAddedData();
@@ -45,7 +47,10 @@ function RecentlyAddedSection() {
     const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
     const {markReportRHPWidth} = useWideRHPActions();
     const {email: currentUserEmail, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const personalDetails = usePersonalDetails();
+    const [personalDetails] = usePersonalDetailsByIDs([
+        currentUserAccountID,
+        ...transactions.flatMap((transaction) => [transaction.reportAction?.actorAccountID, transaction.snapshotReport?.ownerAccountID]),
+    ]);
     const isAnonymousUser = useIsAnonymousUser();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
@@ -56,7 +61,29 @@ function RecentlyAddedSection() {
     const hasExpenses = transactions.length > 0;
     const listBottomPadding = shouldUseNarrowLayout ? styles.pb2 : styles.pb5;
 
-    const openExpense = (expense: RecentlyAddedExpense) => {
+    const openExpense = async (item: RecentlyAddedItem) => {
+        // Rows read their own live data, so the full siblings are read only now, on press.
+        let localTransactions;
+        let localReports;
+        try {
+            [localTransactions, localReports] = await Promise.all([
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Home is never inside a Search scope, so the rows read live data too
+                Onyx.multiGet(transactions.map((sibling) => `${ONYXKEYS.COLLECTION.TRANSACTION}${sibling.transactionID}` as const)),
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Home is never inside a Search scope, so the rows read live data too
+                Onyx.multiGet(transactions.map((sibling) => `${ONYXKEYS.COLLECTION.REPORT}${sibling.reportID}` as const)),
+            ]);
+        } catch (error) {
+            Log.warn('[RecentlyAddedSection] Failed to read the expenses to open', {error});
+            return;
+        }
+        const resolvedSiblings = transactions
+            .map((sibling, index) => buildRecentlyAddedExpense(sibling, localTransactions.at(index), localReports.at(index), translate))
+            .filter((sibling) => !!sibling);
+        const expense = resolvedSiblings.find((sibling) => sibling.transactionID === item.transactionID);
+        if (!expense) {
+            return;
+        }
+
         // Resolve only the tapped expense now. getReportIDToOpenForExpense may create a transaction thread, so
         // resolving every sibling up front would create a thread for each multi-expense sibling on a single tap.
         // Instead, seed the cheap snapshot-derived descriptors and let the carousel resolve each sibling lazily,
@@ -77,7 +104,7 @@ function RecentlyAddedSection() {
         // pending and re-adds it if the delete rolls back, both from its live transaction. A descriptor would keep
         // it in the arrows after the delete syncs and its live copy is gone, landing the arrow on "not here".
         const siblingTransactionIDs = transactions.map((sibling) => sibling.transactionID);
-        const navigableSiblings = transactions.filter((sibling) => sibling.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        const navigableSiblings = resolvedSiblings.filter((sibling) => sibling.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
         const siblingDescriptorsByTransactionID = navigableSiblings.reduce<Record<string, TransactionThreadNavigationDescriptor>>((map, sibling) => {
             // eslint-disable-next-line no-param-reassign
             map[sibling.transactionID] = {
@@ -141,11 +168,13 @@ function RecentlyAddedSection() {
             containerStyles={hasExpenses || isAwaitingFirstResult ? listBottomPadding : undefined}
         >
             {hasExpenses ? (
-                transactions.map((expense, index) => (
+                transactions.map((item, index) => (
                     <RecentlyAddedRow
-                        key={expense.transactionID}
-                        expense={expense}
-                        onPress={() => openExpense(expense)}
+                        key={item.transactionID}
+                        item={item}
+                        onPress={() => {
+                            openExpense(item);
+                        }}
                         shouldShowSeparator={index < transactions.length - 1}
                         shouldShowReceiptPreview={isFocused}
                         rowStyle={cardPaddingHorizontal}

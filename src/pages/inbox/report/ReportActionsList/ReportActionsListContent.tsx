@@ -66,6 +66,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         report,
         hasOnceLoadedReportActions,
         isWaitingForOlderActions,
+        hasReportLoadFinished,
         hasNewerActions,
         oldestUnreadReportAction,
         transactionThreadReport,
@@ -149,6 +150,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
+        oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
+        hasReportLoadFinished,
     });
 
     const reportActionsListData = useReportActionsListData({
@@ -279,7 +282,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 <InvertedFlashList
                     {...listProps}
                     accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
-                    testID="report-actions-list"
+                    testID={CONST.TEST_ID.REPORT_ACTIONS_LIST}
                     style={styles.overscrollBehaviorContain}
                     data={listData}
                     renderItem={renderItem}

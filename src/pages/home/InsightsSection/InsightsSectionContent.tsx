@@ -18,8 +18,8 @@ import Navigation from '@libs/Navigation/Navigation';
 import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 
+import useShouldShowInsightsWorkspaceControl from '@pages/Insights/controls/useShouldShowInsightsWorkspaceControl';
 import getInsightsDateLabel from '@pages/Insights/getInsightsDateLabel';
-import InsightsTagPolicyLoader from '@pages/Insights/InsightsTagPolicyLoader';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -39,12 +39,13 @@ function InsightsSectionContent() {
     const {translate, dateFnsLocale} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Expand']);
 
-    const {configs: insightConfigs, date, isResolved: isConfigResolved, shouldShowRunningTotal, tagPolicyIDs} = useHomeInsightConfigs();
-    const [selectedKey, selectedKeyMetadata] = useOnyx(ONYXKEYS.NVP_HOME_SELECTED_INSIGHT);
+    const {configs: insightConfigs, date, shouldShowRunningTotal} = useHomeInsightConfigs();
+    const [selectedKey] = useOnyx(ONYXKEYS.NVP_HOME_SELECTED_INSIGHT);
 
     // The persisted key can name an insight the user is no longer eligible for, so fall back to the first option.
     const config = insightConfigs.find((insightConfig) => insightConfig.key === selectedKey) ?? insightConfigs.at(0);
-    const {queryJSON, groupBy, view, data, state, retry} = useInsightData(config, isConfigResolved && selectedKeyMetadata.status === 'loaded');
+    const {queryJSON, groupBy, view, data, state, retry} = useInsightData(config);
+    const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl();
 
     const onSelectInsight = (key: SearchKey) => {
         if (key === config?.key) {
@@ -54,7 +55,7 @@ function InsightsSectionContent() {
     };
 
     if (!config || !queryJSON || !groupBy) {
-        return <InsightsTagPolicyLoader policyIDs={tagPolicyIDs} />;
+        return null;
     }
 
     const navigateToInsights = () => Navigation.navigate(ROUTES.INSIGHTS.getRoute(CONST.INSIGHTS.DASHBOARD.SPEND));
@@ -98,7 +99,13 @@ function InsightsSectionContent() {
             }
         >
             {state === INSIGHTS_CHART_STATE.OFFLINE && <ChartOfflineState />}
-            {state === INSIGHTS_CHART_STATE.EMPTY && <ChartEmptyState testID="insightsSectionEmptyState" />}
+            {state === INSIGHTS_CHART_STATE.EMPTY && (
+                <ChartEmptyState
+                    testID="insightsSectionEmptyState"
+                    title={translate(config.emptyTitleKey)}
+                    description={translate(shouldShowWorkspaceControl ? 'insightsPage.chartEmptyState.tryDifferentDateOrWorkspace' : 'insightsPage.chartEmptyState.tryDifferentDate')}
+                />
+            )}
             {state === INSIGHTS_CHART_STATE.ERROR && <ChartErrorState onRetry={retry} />}
             {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) && (
                 <View style={chartPaddingStyle}>
@@ -119,12 +126,7 @@ function InsightsSectionContent() {
     );
 
     if (canUseTouchScreen()) {
-        return (
-            <>
-                <InsightsTagPolicyLoader policyIDs={tagPolicyIDs} />
-                {widget}
-            </>
-        );
+        return widget;
     }
 
     return (
@@ -133,7 +135,6 @@ function InsightsSectionContent() {
             onPress={navigateToInsights}
             sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.INSIGHTS_WIDGET}
         >
-            <InsightsTagPolicyLoader policyIDs={tagPolicyIDs} />
             {widget}
         </PressableWithoutFeedback>
     );

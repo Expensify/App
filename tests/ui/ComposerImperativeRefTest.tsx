@@ -94,6 +94,10 @@ jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/usePersonalDetails', () => ({
     ...jest.requireActual<typeof UsePersonalDetailsModule>('@hooks/usePersonalDetails'),
     useAllPersonalDetails: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => [selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList],
+    // Mention names resolve against the live list, so the composer's name map reads this one
+    useAllPersonalDetailsWithoutSnapshots: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => [
+        selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList,
+    ],
 }));
 jest.mock('@hooks/useHtmlPaste', () => jest.requireActual<typeof UseHtmlPasteModule>('@hooks/useHtmlPaste/index.ts'));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
@@ -573,7 +577,7 @@ describe('Composer imperative refs', () => {
         jest.mocked(isMobileChrome).mockReturnValue(mobile);
         const onKeyPress = jest.fn<ReturnType<NonNullable<ComposerProps['onKeyPress']>>, Parameters<NonNullable<ComposerProps['onKeyPress']>>>();
         render(<WebComposer onKeyPress={onKeyPress} />, {createNodeMock: () => mockMarkdownInput});
-        const event = createMock<TextInputKeyPressEvent>({nativeEvent: new KeyboardEvent('keydown', {key: 'Enter', isComposing, keyCode})});
+        const event = Object.assign(createMock<TextInputKeyPressEvent>({}), {nativeEvent: new KeyboardEvent('keydown', {key: 'Enter', isComposing, keyCode})});
 
         // When Enter is delivered through the actual web Composer handler and unchanged IME helper.
         act(() => markdownProps().onKeyPress?.(event));

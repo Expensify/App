@@ -21,6 +21,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     getIOURequestPolicyID,
+    setDraftHasUserEdits,
     setLastSelectedDistanceRate,
     setMoneyRequestDistanceRate,
     setMoneyRequestTaxAmount,
@@ -80,6 +81,7 @@ function DynamicIOURequestStepDistanceRate({
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
 
     const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
+    const [transactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const personalPolicy = usePersonalPolicy();
     const [currentTransactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(transaction?.transactionID)}`);
@@ -223,6 +225,7 @@ function DynamicIOURequestStepDistanceRate({
             // In the split flow, when editing we use SPLIT_TRANSACTION_DRAFT to save draft value
             if (isEditingSplit && transaction) {
                 setDraftSplitTransaction(
+                    translate,
                     transaction.transactionID,
                     currentTransaction,
                     {customUnitRateID},
@@ -248,6 +251,7 @@ function DynamicIOURequestStepDistanceRate({
                 // Persist preference so the default stays in sync across the workspace (the same way as in the setMoneyRequestDistanceRate)
                 setLastSelectedDistanceRate(policy, customUnitRateID);
                 updateMoneyRequestDistanceRate({
+                    translate,
                     isVendorMatchingBetaEnabled,
                     transaction,
                     transactionThreadReport: report,
@@ -275,7 +279,10 @@ function DynamicIOURequestStepDistanceRate({
                     parentReportNameValuePairs,
                 });
             } else {
-                setMoneyRequestDistanceRate(transaction, customUnitRateID, policy, shouldUseTransactionDraft(action));
+                setMoneyRequestDistanceRate(transaction, customUnitRateID, policy, shouldUseTransactionDraft(action), transactionDraft);
+                if (shouldUseTransactionDraft(action)) {
+                    setDraftHasUserEdits(transactionID);
+                }
             }
         }
 

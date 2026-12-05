@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -6,7 +6,6 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
-import Text from '@components/Text';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsList from '@hooks/useCardsList';
@@ -19,7 +18,7 @@ import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
-import {deleteWorkspaceCompanyCardFeed, setAddNewCompanyCardStepAndData, setWorkspaceCompanyCardTransactionLiability} from '@libs/actions/CompanyCards';
+import {clearErrorField, deleteWorkspaceCompanyCardFeed, setAddNewCompanyCardStepAndData, setWorkspaceCompanyCardTransactionLiability} from '@libs/actions/CompanyCards';
 import {
     getCompanyCardFeed,
     getCompanyFeeds,
@@ -139,6 +138,7 @@ function WorkspaceCompanyCardsSettingsPage({
             policyID,
             feed,
             isOn ? CONST.COMPANY_CARDS.DELETE_TRANSACTIONS.ALLOW : CONST.COMPANY_CARDS.DELETE_TRANSACTIONS.RESTRICT,
+            liabilityType,
         );
     };
 
@@ -154,11 +154,11 @@ function WorkspaceCompanyCardsSettingsPage({
                 style={styles.defaultModalContainer}
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
+                <HeaderWithBackButtonAndTitle title={translate('common.settings')} />
                 <ScrollView
                     contentContainerStyle={styles.flexGrow1}
                     addBottomSafeAreaPadding
                 >
-                    <HeaderWithBackButton title={translate('common.settings')} />
                     <View style={styles.flex1}>
                         <MenuItemField
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.SETTINGS_FEED_NAME}
@@ -189,13 +189,23 @@ function WorkspaceCompanyCardsSettingsPage({
                         <View style={[styles.mv3, styles.mh5]}>
                             <ToggleSettingOptionRow
                                 title={translate('workspace.moreFeatures.companyCards.personal')}
+                                subtitle={translate('workspace.moreFeatures.companyCards.setTransactionLiabilityDescription')}
+                                subtitleStyle={[styles.mutedTextLabel, styles.mt2]}
+                                shouldPlaceSubtitleBelowSwitch
                                 switchAccessibilityLabel={translate('workspace.moreFeatures.companyCards.personal')}
                                 switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.PERSONAL_LIABILITY_SWITCH}
                                 onToggle={onToggleLiability}
                                 isActive={isPersonal}
                                 disabled={isPending}
+                                pendingAction={selectedFeedData?.pendingFields?.liabilityType}
+                                errors={selectedFeedData?.errorFields?.liabilityType ?? undefined}
+                                onCloseError={() => {
+                                    if (!feed) {
+                                        return;
+                                    }
+                                    clearErrorField(feed, domainOrWorkspaceAccountID, 'liabilityType');
+                                }}
                             />
-                            <Text style={[styles.mutedTextLabel, styles.mt2]}>{translate('workspace.moreFeatures.companyCards.setTransactionLiabilityDescription')}</Text>
                         </View>
                         {isDirectFeedType && (
                             <MenuItem.Root

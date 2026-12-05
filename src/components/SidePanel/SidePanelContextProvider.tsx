@@ -43,14 +43,12 @@ type SidePanelStateContextProps = {
     /** How far the panel can be dragged in this window, beside whatever RHP is open. */
     sidePanelWidthBounds: PaneWidthBounds;
 
-    /** Whether the user's beta lets them drag the panel's width. */
-    isSidePanelResizable: boolean;
     sidePanelNVP?: SidePanel;
     sessionStartTime: string | null;
 };
 
 type SidePanelActionsContextProps = {
-    openSidePanel: (options?: {forceConcierge?: boolean; reportID?: string}) => void;
+    openSidePanel: (options?: {forceConcierge?: boolean; reportID?: string; reportActionID?: string}) => void;
     closeSidePanel: (options?: {afterTransition?: () => void}) => void;
 };
 
@@ -63,9 +61,8 @@ const SidePanelStateContext = createContext<SidePanelStateContextProps>({
     shouldHideToolTip: false,
     sidePanelOffset: {current: new Animated.Value(0)},
     sidePanelTranslateX: {current: new Animated.Value(0)},
-    sidePanelWidth: variables.sidePanelWidth,
-    sidePanelWidthBounds: {min: variables.sidePanelWidth, max: variables.sidePanelWidth},
-    isSidePanelResizable: false,
+    sidePanelWidth: variables.sidePanelDefaultWidth,
+    sidePanelWidthBounds: {min: variables.sidePanelMinWidth, max: variables.sidePanelDefaultWidth},
     sessionStartTime: null,
 });
 
@@ -82,7 +79,7 @@ const SidePanelActionsContext = createContext<SidePanelActionsContextProps>({
 function SidePanelContextProvider({children}: PropsWithChildren) {
     const {isExtraLargeScreenWidth, shouldUseNarrowLayout} = useResponsiveLayout();
     const {windowWidth} = useWindowDimensions();
-    const {width: dockedSidePanelWidth, bounds: sidePanelWidthBounds, isResizable: isSidePanelResizable} = useSidePanelWidth();
+    const {width: dockedSidePanelWidth, bounds: sidePanelWidthBounds} = useSidePanelWidth();
     const sidePanelWidth = shouldUseNarrowLayout ? windowWidth : dockedSidePanelWidth;
 
     const [isSidePanelTransitionEnded, setIsSidePanelTransitionEnded] = useState(true);
@@ -188,9 +185,9 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
         focusComposerWithDelay(ReportActionComposeFocusManager.composerRef.current, CONST.SIDE_PANEL_ANIMATED_TRANSITION + CONST.COMPOSER_FOCUS_DELAY)(true);
     };
 
-    const openSidePanel = (options?: {forceConcierge?: boolean; reportID?: string}) => {
+    const openSidePanel = (options?: {forceConcierge?: boolean; reportID?: string; reportActionID?: string}) => {
         setSessionStartTime(getServerAnchoredDBTime());
-        SidePanelActions.openSidePanel(!isExtraLargeScreenWidth, options?.forceConcierge, options?.reportID);
+        SidePanelActions.openSidePanel(!isExtraLargeScreenWidth, options?.forceConcierge, options?.reportID, options?.reportActionID);
     };
 
     // Because of the React Compiler we don't need to memoize it manually
@@ -206,7 +203,6 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
         sidePanelTranslateX,
         sidePanelWidth: dockedSidePanelWidth,
         sidePanelWidthBounds,
-        isSidePanelResizable,
         sidePanelNVP,
         sessionStartTime,
     };

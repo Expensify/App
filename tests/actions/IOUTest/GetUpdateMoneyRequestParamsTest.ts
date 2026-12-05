@@ -5,12 +5,14 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyTagLists, RecentlyUsedTags, Report, Transaction} from '@src/types/onyx';
+import type {Policy, PolicyTagLists, RecentlyUsedTags, Report, ReportNameValuePairs, Transaction} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
-import {getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../../utils/TestHelper';
+import {getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@src/libs/Navigation/Navigation', () => ({
@@ -106,6 +108,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
 
         // When updating a field other than tag
         const {onyxData} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -148,6 +151,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
 
         // When updating the tag field
         const {onyxData} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -194,6 +198,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
 
         // When updating the tag to tag2 while tag1 is already in recently used
         const {onyxData} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -242,6 +247,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
 
         // When updating the tag to tag1 which already exists in recently used
         const {onyxData} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -280,6 +286,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
 
         // When updating the tag with policyTagList: undefined
         const {onyxData: withUndefined} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -303,6 +310,7 @@ describe('getUpdateMoneyRequestParams — policyTagList', () => {
 
         // When updating the tag with policyTagList: {} (empty)
         const {onyxData: withEmpty} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -372,6 +380,7 @@ describe('getUpdateMoneyRequestParams — distance rate change with pending wayp
 
     function getParamsForRateChange(transaction: Transaction) {
         return getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -431,9 +440,9 @@ describe('getUpdateMoneyRequestParams — distance rate change with pending wayp
         expect(params.reportActionID).toBeUndefined();
     });
 
-    it('should NOT build an optimistic MODIFIED_EXPENSE when the pending waypoint edit zeroed the amount, leaving a stale distance', async () => {
-        // Given a distance expense whose waypoints were just edited: the amount was zeroed while the server
-        // recomputes the route, so the leftover quantity/routes from the pre-edit route are stale
+    it('should NOT build an optimistic MODIFIED_EXPENSE when the pending waypoint edit zeroed the amount and cleared the distance', async () => {
+        // Given a distance expense whose waypoints were just edited: the amount was zeroed and the prior route's
+        // quantity/routes were cleared too, since the server hasn't recomputed the new route yet
         const transaction = buildDistanceTransaction({
             amount: 0,
             modifiedAmount: 0,
@@ -443,21 +452,10 @@ describe('getUpdateMoneyRequestParams — distance rate change with pending wayp
                     name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
                     customUnitRateID: 'rate1',
                     distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    quantity: 10,
+                    quantity: null,
                 },
             },
-            routes: {
-                route0: {
-                    distance: 16093,
-                    geometry: {
-                        coordinates: [
-                            [0, 0],
-                            [1, 1],
-                        ],
-                        type: 'LineString',
-                    },
-                },
-            },
+            routes: undefined,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
         await waitForBatchedUpdates();
@@ -465,7 +463,7 @@ describe('getUpdateMoneyRequestParams — distance rate change with pending wayp
         // When changing the distance rate
         const {params} = getParamsForRateChange(transaction);
 
-        // Then the stale distance is not used to build an optimistic report action
+        // Then there is no local distance left to build an optimistic report action from
         expect(params.reportActionID).toBeUndefined();
     });
 });
@@ -492,6 +490,7 @@ describe('getUpdateMoneyRequestParams — receipt page count', () => {
 
     function getOptimisticPageCountForDistanceChange(transaction: Transaction) {
         const {onyxData} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -585,6 +584,7 @@ describe('getUpdateMoneyRequestParams — next step of a submitted report', () =
 
     function hasOptimisticNextStep(report: Report, policy: Policy, transactionChanges: Parameters<typeof getUpdateMoneyRequestParams>[0]['transactionChanges']): boolean {
         const {onyxData} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -697,8 +697,9 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
         merchant: 'Merchant',
     };
 
-    function getOptimisticReportName(iouReportNameValuePairs: Parameters<typeof getUpdateMoneyRequestParams>[0]['iouReportNameValuePairs']): unknown {
+    function getOptimisticReportName(iouReportNameValuePairs: OnyxEntry<ReportNameValuePairs>): string | undefined {
         const {onyxData} = getUpdateMoneyRequestParams({
+            translate: translateLocal,
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             iouReportOwnerLogin: undefined,
@@ -723,7 +724,8 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
 
         const reportUpdate = onyxData.optimisticData?.find((entry) => entry.key === `${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}` && isRecord(entry.value) && 'reportName' in entry.value);
         const reportUpdateValue: unknown = reportUpdate?.value;
-        return isRecord(reportUpdateValue) ? reportUpdateValue.reportName : undefined;
+        const reportName = isRecord(reportUpdateValue) ? reportUpdateValue.reportName : undefined;
+        return typeof reportName === 'string' ? reportName : undefined;
     }
 
     beforeEach(async () => {
