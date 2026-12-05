@@ -13420,7 +13420,7 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
     it('keeps the selected rate on the optimistic transaction for a split distance request', async () => {
         const customUnitRateID = 'splitDistanceRate';
-        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {
+        const existingTransactionDraft: Transaction = {
             transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
             reportID: CONST.REPORT.SPLIT_REPORT_ID,
             amount: 3000,
@@ -13429,13 +13429,13 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
             merchant: '',
             iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
             comment: {customUnit: {customUnitRateID, quantity: 30, name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
-        });
-        await waitForBatchedUpdates();
+        };
         const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
         const result = planAndCommitDistanceRequest({
             ...getDefaultDistanceRequestParams(undefined, {amount: 3000, distance: 30, customUnitRateID}, recentWaypoints),
             iouType: CONST.IOU.TYPE.SPLIT,
+            existingTransactionDraft,
             participants: [
                 {accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL},
                 {accountID: VIT_ACCOUNT_ID, login: VIT_EMAIL},
