@@ -1,3 +1,5 @@
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
@@ -90,6 +92,8 @@ function AddPersonalBankAccountPage() {
 
     const [plaidData] = useOnyx(ONYXKEYS.PLAID_DATA);
     const kycWallRef = useContext(KYCWallContext);
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
+    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
 
     const shouldShowSuccess = fullPersonalBankAccount?.shouldShowSuccess ?? false;
     const exitReportID = fullPersonalBankAccount?.exitReportID;
@@ -100,11 +104,16 @@ function AddPersonalBankAccountPage() {
     });
     const openReport = useOpenReport();
 
-    const phoneNumber = formatE164PhoneNumber(personalBankAccount?.phoneNumber ?? privatePersonalDetails?.phoneNumber ?? '', countryCode);
+    const savedPhoneNumber = privatePersonalDetails?.phoneNumber ?? '';
+    const formattedSavedPhoneNumber = formatE164PhoneNumber(savedPhoneNumber, countryCode);
+    const formattedPhoneNumber = formatE164PhoneNumber(personalBankAccount?.phoneNumber ?? savedPhoneNumber, countryCode);
+
+    // A Limited Copilot using the saved phone number shouldn't be asked to verify a formatting change.
+    const phoneNumber = isDelegateAccessRestricted && formattedPhoneNumber === formattedSavedPhoneNumber ? savedPhoneNumber : formattedPhoneNumber;
 
     // Saving a changed phone number to the user's private personal details requires a magic code, because it is used to verify Expensify Card transactions. The backend compares
     // the submitted phone number with the saved one as stored, so a saved phone number that isn't in E.164 format is replaced by the formatted one and needs a code too.
-    const hasPhoneNumberChange = (phoneNumber ?? '') !== (privatePersonalDetails?.phoneNumber ?? '');
+    const hasPhoneNumberChange = (phoneNumber ?? '') !== savedPhoneNumber;
 
     const exit = () => {
         const topmostFullScreenRoute = navigationRef.current?.getRootState()?.routes.findLast((rootRoute) => isFullScreenName(rootRoute.name));
@@ -205,6 +214,10 @@ function AddPersonalBankAccountPage() {
         // only shown once the request succeeds (see the effect below).
         if (currentPageName === SUB_PAGE_NAMES.CONFIRMATION) {
             if (hasPhoneNumberChange) {
+                if (isDelegateAccessRestricted) {
+                    showDelegateNoAccessModal();
+                    return;
+                }
                 // The error belongs to the previous submission, so the magic code page doesn't show it
                 clearPersonalBankAccountErrors();
                 nextPage();
@@ -333,12 +346,17 @@ function AddPersonalBankAccountPage() {
     // The magic code page renders its own screen and header
     if (currentPageName === SUB_PAGE_NAMES.VALIDATE_CODE) {
         return (
-            <CurrentPage
-                isEditing={isEditing}
-                onNext={handleNext}
-                onMove={moveTo}
-                prevPage={prevPage}
-            />
+            <DelegateNoAccessWrapper
+                accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.SUBMITTER]}
+                onBackButtonPress={prevPage}
+            >
+                <CurrentPage
+                    isEditing={isEditing}
+                    onNext={handleNext}
+                    onMove={moveTo}
+                    prevPage={prevPage}
+                />
+            </DelegateNoAccessWrapper>
         );
     }
 
