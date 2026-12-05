@@ -1,4 +1,5 @@
-name: Native build benchmark
+name: Standalone iOS build benchmark
+run-name: Standalone iOS ${{ inputs.VARIANT }} (${{ inputs.SOURCE_SHA }})
 
 on:
   workflow_dispatch:
@@ -7,14 +8,13 @@ on:
         description: Full SHA of the trusted App revision to benchmark
         type: string
         required: true
-      MOBILE_SHA:
-        description: Optional full SHA of the trusted Mobile-Expensify candidate
-        type: string
-        default: ''
-      RELEASE:
-        description: Use the Release configuration instead of AdHoc
-        type: boolean
-        default: false
+      VARIANT:
+        description: Build graph to validate
+        type: choice
+        options:
+          - baseline
+          - candidate
+        required: true
 
 permissions:
   contents: read
@@ -22,11 +22,12 @@ permissions:
 
 jobs:
   ios:
-    if: github.ref == 'refs/heads/rory/native-build-benchmark' && github.actor == 'roryabraham' && github.triggering_actor == 'roryabraham'
+    if: github.ref == 'refs/heads/rory/native-build-standalone-benchmark' && github.actor == 'roryabraham' && github.triggering_actor == 'roryabraham'
     runs-on: blacksmith-12vcpu-macos-27
     timeout-minutes: 60
     env:
       RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS: '1'
+      STANDALONE_NEW_DOT: 'true'
     steps:
       - name: Check out benchmark tools
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -41,44 +42,27 @@ jobs:
             echo "SOURCE_SHA must be a full commit SHA" >&2
             exit 1
           fi
-          cp -R .github/native-build-benchmark "$RUNNER_TEMP/"
+          mkdir -p "$RUNNER_TEMP/native-build-benchmark"
+          cp .github/native-build-benchmark/{run-ios-standalone.sh,summarize-xcode.py,check-standalone-ios.py} "$RUNNER_TEMP/native-build-benchmark/"
 
       - name: Check out benchmark inputs
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ inputs.SOURCE_SHA }}
-          submodules: true
-          token: ${{ secrets.OS_BOTIFY_TOKEN }}
+          submodules: false
           persist-credentials: false
-
-      - name: Check out the Mobile-Expensify candidate
-        if: inputs.MOBILE_SHA != ''
-        env:
-          MOBILE_SHA: ${{ inputs.MOBILE_SHA }}
-          OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}
-        run: |
-          if [[ ! "$MOBILE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "MOBILE_SHA must be a full commit SHA" >&2
-            exit 1
-          fi
-          AUTH_VALUE="$(printf 'x-access-token:%s' "$OS_BOTIFY_TOKEN" | base64 | tr -d '\n')"
-          printf '::add-mask::%s\n' "$AUTH_VALUE"
-          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH_VALUE" \
-            git -C Mobile-Expensify fetch https://github.com/Expensify/Mobile-Expensify.git "$MOBILE_SHA"
-          git -C Mobile-Expensify checkout --detach "$MOBILE_SHA"
 
       - name: Select Xcode
         uses: ./.github/actions/composite/getXcodeVersion
 
-      - name: Configure Mapbox
-        env:
-          MAPBOX_SDK_DOWNLOAD_TOKEN: ${{ secrets.MAPBOX_SDK_DOWNLOAD_TOKEN }}
-        run: ./scripts/setup-mapbox-sdk.sh "$MAPBOX_SDK_DOWNLOAD_TOKEN"
+      - name: Verify toolchain and checkout
+        run: |
+          xcodebuild -version | grep -Fx 'Xcode 27.1'
+          xcrun --sdk iphoneos --show-sdk-version
+          test ! -e Mobile-Expensify/.git
 
       - name: Install Node dependencies
         uses: ./.github/actions/composite/setupNode
-        with:
-          IS_HYBRID_BUILD: 'true'
 
       - name: Install Ruby dependencies
         uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f # v1.310.0
@@ -88,23 +72,28 @@ jobs:
       - name: Install iOS dependencies
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          MAPBOX_SDK_DOWNLOAD_TOKEN: ${{ secrets.MAPBOX_SDK_DOWNLOAD_TOKEN }}
         run: |
-          /usr/bin/time -lp -o "$RUNNER_TEMP/native-build-benchmark/pods.time" npm run pod-install
-          test -f Mobile-Expensify/iOS/Pods/ReactNativeCore-artifacts/.artifacts-version
+          test ! -e "$HOME/.netrc"
+          trap 'rm -f "$HOME/.netrc"' EXIT
+          (umask 077; printf 'machine api.mapbox.com\nlogin mapbox\npassword %s\n' "$MAPBOX_SDK_DOWNLOAD_TOKEN" > "$HOME/.netrc")
+          unset MAPBOX_SDK_DOWNLOAD_TOKEN
+          /usr/bin/time -lp -o "$RUNNER_TEMP/native-build-benchmark/pods.time" npm run pod-install-standalone
+          test -f ios/Pods/ReactNativeCore-artifacts/.artifacts-version
 
       - name: Build and trace iOS
         env:
-          MOBILE_SHA: ${{ inputs.MOBILE_SHA }}
-          RELEASE: ${{ inputs.RELEASE }}
-        run: bash "$RUNNER_TEMP/native-build-benchmark/run-ios.sh"
+          VARIANT: ${{ inputs.VARIANT }}
+        run: bash "$RUNNER_TEMP/native-build-benchmark/run-ios-standalone.sh"
 
       - name: Upload measurements
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v7
         with:
-          name: ios-build-measurements
+          name: standalone-ios-${{ inputs.VARIANT }}-measurements
           path: |
             ${{ runner.temp }}/native-build-benchmark/*.time
             ${{ runner.temp }}/native-build-benchmark/*.txt
             ${{ runner.temp }}/native-build-benchmark/tasks.csv
             ${{ runner.temp }}/native-build-benchmark/activity-summary.json
+          retention-days: 7
