@@ -4435,7 +4435,7 @@ function createGroupSortFunction<T extends TransactionGroupListItemType>(
     defaultComparator: (a: T, b: T, localeCompare: LocaleContextProps['localeCompare']) => number,
 ): GroupBySortFunction {
     return (data, localeCompare, sortBy, sortOrder) => {
-        // The rows are this grouping's group rows, or the flat expense rows of the expense-creation overlay, which carry the same sort fields; no guard covers both
+        // The rows are this grouping's group rows, or the flat expense rows of the expense-creation overlay; no guard covers both, and the cast keeps how the sorters treat fields an overlay row lacks
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         getSortedData(data as T[], localeCompare, columnMapping, (a, b) => defaultComparator(a, b, localeCompare), sortBy, sortOrder);
     };
@@ -4514,10 +4514,9 @@ function getSortedSections(
         }
     }
 
-    if (!sortBy || !sortOrder) {
-        return data;
-    }
-    return data.every(isTransactionListItemType) ? getSortedTransactionData(data, localeCompare, translate, sortBy, sortOrder, options) : data;
+    // The rows left here are flat expense rows from getSections, which keeps only rows with a transactionID; a guard would read every row even for a column with no local sort
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return getSortedTransactionData(data as TransactionListItemType[], localeCompare, translate, sortBy, sortOrder, options);
 }
 
 /**
