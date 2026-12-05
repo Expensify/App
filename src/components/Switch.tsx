@@ -48,9 +48,10 @@ type SwitchProps = {
     focusable?: boolean;
 };
 
+// ON is the switchTrack width (50) minus the switchThumb width (22) minus its left inset (3) on both sides, so the thumb sits 3px from every edge.
 const OFFSET_X = {
     OFF: 0,
-    ON: 20,
+    ON: 22,
 };
 
 function Switch({
@@ -69,6 +70,7 @@ function Switch({
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const offsetX = useSharedValue(isOn ? OFFSET_X.ON : OFFSET_X.OFF);
+    const isHovered = useSharedValue(false);
     const theme = useTheme();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Lock']);
 
@@ -120,9 +122,16 @@ function Switch({
         transform: [{translateX: offsetX.get()}],
     }));
 
-    const animatedSwitchTrackStyle = useAnimatedStyle(() => ({
-        backgroundColor: interpolateColor(offsetX.get(), [OFFSET_X.OFF, OFFSET_X.ON], [theme.icon, theme.success]),
-    }));
+    // While hovered, the track uses one shade stronger (textSupporting instead of icon when off, successHover instead of success when on), unless the switch can't be toggled.
+    const isInteractive = !disabled && !pending;
+    const animatedSwitchTrackStyle = useAnimatedStyle(() => {
+        const shouldShowHover = isInteractive && isHovered.get();
+        const offColor = shouldShowHover ? theme.textSupporting : theme.icon;
+        const onColor = shouldShowHover ? theme.successHover : theme.success;
+        return {
+            backgroundColor: interpolateColor(offsetX.get(), [OFFSET_X.OFF, OFFSET_X.ON], [offColor, onColor]),
+        };
+    });
 
     // Announce the locked state whenever the switch is disabled or shows the lock icon (e.g. a pressable switch that routes to an upgrade)
     const isLocked = !!disabled || !!showLockIcon;
@@ -143,6 +152,8 @@ function Switch({
                 e.stopPropagation();
             }}
             onLongPress={handleSwitchPress}
+            onHoverIn={() => isHovered.set(true)}
+            onHoverOut={() => isHovered.set(false)}
             role={CONST.ROLE.SWITCH}
             aria-checked={isOn}
             aria-busy={pending}
