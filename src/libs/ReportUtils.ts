@@ -12807,10 +12807,10 @@ function temporary_getMoneyRequestOptions(
     isRestrictedToPreferredPolicy = false,
     currentUserAccountID?: number,
 ): Array<Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND | typeof CONST.IOU.TYPE.CREATE | typeof CONST.IOU.TYPE.SPLIT_EXPENSE>> {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- filterDeprecatedTypes=true means getMoneyRequestOptions never adds these types
-    return getMoneyRequestOptions(report, policy, reportParticipants, rules, true, isReportArchived, isRestrictedToPreferredPolicy, currentUserAccountID) as Array<
-        Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND | typeof CONST.IOU.TYPE.CREATE | typeof CONST.IOU.TYPE.SPLIT_EXPENSE>
-    >;
+    // filterDeprecatedTypes already leaves these types out; the filter lets TypeScript see that from the values
+    return getMoneyRequestOptions(report, policy, reportParticipants, rules, true, isReportArchived, isRestrictedToPreferredPolicy, currentUserAccountID).filter(
+        (type) => type !== CONST.IOU.TYPE.REQUEST && type !== CONST.IOU.TYPE.SEND && type !== CONST.IOU.TYPE.CREATE && type !== CONST.IOU.TYPE.SPLIT_EXPENSE,
+    );
 }
 
 /**
