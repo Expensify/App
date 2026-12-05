@@ -1025,7 +1025,7 @@ function hasCompanyCardFeeds(cardFeeds: OnyxEntry<CombinedCardFeeds>): boolean {
     return Object.keys(getCompanyFeeds(cardFeeds, true, true)).length > 0;
 }
 
-function getBankName(feedType: CardFeedWithNumber | CardFeedWithDomainID): string {
+function getBankName(feedType: string): string {
     const cacheKey = feedType ?? '';
     const cached = getBankNameCache.get(cacheKey);
     if (cached !== undefined) {
@@ -1091,8 +1091,8 @@ const COMMERCIAL_FEED_DISPLAY_BASES = [
     {base: 'vcfhsbchierarchy', displayName: 'HSBC Visa Hierarchy', shouldHideOne: false},
 ].sort((a, b) => b.base.length - a.base.length);
 
-function getDefaultCommercialFeedDisplayName(feed: CardFeedWithNumber | CardFeedWithDomainID | undefined): string | undefined {
-    const feedName = getCompanyCardFeed(feed);
+function getDefaultCommercialFeedDisplayName(feed: string | undefined): string | undefined {
+    const feedName = feed ? getCardFeedWithoutDomainID(feed) : '';
     const displayBase = COMMERCIAL_FEED_DISPLAY_BASES.find(({base}) => feedName.startsWith(base));
     if (!displayBase) {
         return;
@@ -1126,7 +1126,8 @@ const getBankCardDetailsImage = (bank: BankName, illustrations: IllustrationsTyp
 
 function getCustomOrFormattedFeedName(
     translate: LocalizedTranslate,
-    feed?: CardFeedWithNumber | CardFeedWithDomainID,
+    // Feed keys include Plaid feeds (plaid.ins_123) that the feed types cannot represent, and only string operations read them
+    feed?: string,
     customFeedName?: string,
     shouldAddCardsSuffix = true,
 ): string | undefined {
@@ -1149,7 +1150,7 @@ function getCustomOrFormattedFeedName(
 /**
  * Check if a card feed exists in the card feeds collection.
  */
-function doesCardFeedExist(feed: CardFeed | undefined, cardFeeds: OnyxCollection<CardFeeds> | undefined): boolean {
+function doesCardFeedExist(feed: string | undefined, cardFeeds: OnyxCollection<CardFeeds> | undefined): boolean {
     if (!feed || !cardFeeds) {
         return false;
     }
@@ -1172,13 +1173,15 @@ function doesCardFeedExist(feed: CardFeed | undefined, cardFeeds: OnyxCollection
 /**
  * Retrieve the custom nickname for a feed from the card feeds collection.
  */
-function getCustomFeedNameFromFeeds(cardFeeds: OnyxCollection<CardFeeds> | undefined, feed: CompanyCardFeed | undefined): string | undefined {
+function getCustomFeedNameFromFeeds(cardFeeds: OnyxCollection<CardFeeds> | undefined, feed: string | undefined): string | undefined {
     if (!feed || !cardFeeds) {
         return undefined;
     }
 
     for (const feedData of Object.values(cardFeeds)) {
-        const nickname = feedData?.settings?.companyCardNicknames?.[feed];
+        // Read by the raw feed key, which can be a Plaid feed outside the typed nickname keys
+        const nicknames: Readonly<Record<string, string | undefined>> | undefined = feedData?.settings?.companyCardNicknames;
+        const nickname = nicknames?.[feed];
         if (nickname) {
             return nickname;
         }
@@ -1193,7 +1196,7 @@ function getCustomFeedNameFromFeeds(cardFeeds: OnyxCollection<CardFeeds> | undef
  */
 function getFeedNameForDisplay(
     translate: LocaleContextProps['translate'],
-    feed: CardFeed | undefined,
+    feed: string | undefined,
     cardFeeds: OnyxCollection<CardFeeds> | undefined,
     customFeedName?: string,
     shouldAddCardsSuffix = true,
@@ -1215,7 +1218,7 @@ function getFeedNameForDisplay(
         return translate('search.filters.card.travelBilling');
     }
 
-    const customName = customFeedName ?? getCustomFeedNameFromFeeds(cardFeeds, feed as CompanyCardFeed);
+    const customName = customFeedName ?? getCustomFeedNameFromFeeds(cardFeeds, feed);
 
     return getCustomOrFormattedFeedName(translate, feed, customName, shouldAddCardsSuffix) ?? '';
 }

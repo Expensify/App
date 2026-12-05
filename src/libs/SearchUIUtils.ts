@@ -3209,8 +3209,8 @@ function getReportSections({
                 );
 
                 const ownerAccountID = reportItem.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
-                // getPersonalDetailsForAccountID returns {} or an optimistic stub without an accountID when it has no details, so the owner's ID fills it in
-                const fromDetails = mergedPersonalDetails?.[ownerAccountID] ?? {...getPersonalDetailsForAccountID(ownerAccountID), accountID: ownerAccountID};
+                // getPersonalDetailsForAccountID returns {} or an optimistic stub without an accountID when it has no details. The default ID keeps such a row's From cell blank, since the cells treat a falsy accountID as no user
+                const fromDetails = mergedPersonalDetails?.[ownerAccountID] ?? {accountID: CONST.DEFAULT_NUMBER_ID, ...getPersonalDetailsForAccountID(ownerAccountID)};
                 const toDetails = !shouldShowBlankTo && reportItem.managerID ? mergedPersonalDetails?.[reportItem.managerID] : emptyPersonalDetails;
 
                 // First approver/approved come from the earliest APPROVED/FORWARDED report action; blank when the report has no approval.
@@ -3843,9 +3843,10 @@ function getCardSections(
             }
 
             const card = cardList?.[cardGroup.cardID];
-            // The group row's bank is a plain string from the backend. It can be a Plaid feed (plaid.ins_123), which the card feed types cannot represent, so no guard can prove it is a feed
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            const cardFeed = cardGroup.bank as OnyxTypes.CompanyCardFeed;
+            // Read by the group's raw bank, which can be a Plaid feed (plaid.ins_123) outside the typed nickname keys
+            const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
+                ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
+                : undefined;
             // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
             // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
             // there means the card is definitively NOT personal.
@@ -3859,14 +3860,7 @@ function getCardSections(
                 formattedCardName,
                 formattedFeedName: isPersonal
                     ? translate('cardTransactions.personalCard')
-                    : getFeedNameForDisplay(
-                          translate,
-                          cardFeed,
-                          cardFeeds,
-                          card?.fundID ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames?.[cardFeed] : undefined,
-                          true,
-                          cardGroup?.feedCountry,
-                      ),
+                    : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup?.feedCountry),
                 keyForList: key,
             };
         }

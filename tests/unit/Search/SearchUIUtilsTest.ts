@@ -3656,6 +3656,40 @@ describe('SearchUIUtils', () => {
             expect(result.find((item) => item.reportID === reportID2)?.reportName).toBe("A & B 'C'");
         });
 
+        it('should keep the From user empty when the report owner has no personal details', () => {
+            // Given a report whose owner is in neither the search personal details nor Onyx
+            const unknownOwnerAccountID = 999999;
+            const localSearchResults: OnyxTypes.SearchResults['data'] = {
+                ...searchResults.data,
+                [`report_${reportID2}`]: {
+                    ...searchResults.data[`report_${reportID2}`],
+                    ownerAccountID: unknownOwnerAccountID,
+                },
+            };
+
+            // When the expense report rows are built
+            const result = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                    data: localSearchResults,
+                    currentAccountID: 2074551,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: {},
+                }),
+                SearchUIUtils.isTransactionReportGroupListItemType,
+            )[0];
+
+            // Then the row's From user has the default ID, because the From cell shows no user for a falsy accountID instead of a placeholder avatar
+            expect(result.find((item) => item.reportID === reportID2)?.from?.accountID).toBe(CONST.DEFAULT_NUMBER_ID);
+        });
+
         it('should use custom avatar from onyxPersonalDetailsList when search API personalDetailsList is absent', () => {
             // Reproduce the bug: the search API response does not include the report owner in
             // personalDetailsList (data.personalDetailsList is empty/undefined), so without the
