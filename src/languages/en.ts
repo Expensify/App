@@ -13836,7 +13836,6 @@ const translations = {
         reconciliationAllExpenses: 'Reconciliation - All Expenses',
         exportInProgress: 'Export in progress',
         conciergeWillSend: 'Concierge will send you the file shortly.',
-        purchaseCurrency: 'Purchase currency',
         convertedCurrency: 'Converted currency',
         taxCurrency: 'Tax currency',
         totalPerAttendeeCurrency: 'Per attendee currency',
@@ -13845,7 +13844,6 @@ const translations = {
         nonReimbursableCurrency: 'Non-reimbursable currency',
         debitedCurrency: 'Debited currency',
         reimbursedCurrency: 'Reimbursed currency',
-        groupCurrency: 'Group currency',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',
