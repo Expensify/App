@@ -8840,8 +8840,9 @@ function computeOptimisticReportNameWithMetadata(
         managerPersonalDetails,
     };
 
-    // Runtime require breaks the value-level circular; the `typeof` types keep drift a compile error.
-    const Formula = require<{compute: typeof computeFormula; computeWithMetadata: typeof computeFormulaWithMetadata}>('./Formula');
+    // Runtime require breaks the value-level circular; the `typeof` casts keep drift a compile error.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- require() returns any, and a static import would bring back the import cycle with Formula
+    const Formula = require('./Formula') as {compute: typeof computeFormula; computeWithMetadata: typeof computeFormulaWithMetadata};
 
     // If there is no title field, use "New Report" as default (matches OldDot behavior)
     const defaultValue = titleReportField?.defaultValue ?? CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME;
