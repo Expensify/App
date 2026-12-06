@@ -14,6 +14,7 @@ import Search from '@components/Search';
 import {useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 import SearchLoadingSkeleton from '@components/Search/SearchLoadingSkeleton';
 import SearchPageHeaderNarrow from '@components/Search/SearchPageHeader/SearchPageHeaderNarrow';
+import SearchResultsSwap from '@components/Search/SearchResultsSwap';
 import SearchSelectionFooter from '@components/Search/SearchSelectionFooter';
 import SearchWithNavigationDeferredMount from '@components/Search/SearchWithNavigationDeferredMount';
 import type {SearchParams, SearchQueryJSON} from '@components/Search/types';
@@ -22,12 +23,15 @@ import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
 import useEndSubmitNavigationSpans from '@hooks/useEndSubmitNavigationSpans';
 import {useLoadingBarVisibility} from '@hooks/useInFlightRequests';
+import useIsInPreloadedTab from '@hooks/useIsInPreloadedTab';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useLocalize from '@hooks/useLocalize';
+import useMarkPreloadedTabContentReady from '@hooks/useMarkPreloadedTabContentReady';
 import useNetwork from '@hooks/useNetwork';
 import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
+import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useScrollEventEmitter from '@hooks/useScrollEventEmitter';
 import useSearchListContentContainerStyle from '@hooks/useSearchListContentContainerStyle';
 import useSearchLoadingState from '@hooks/useSearchLoadingState';
@@ -37,7 +41,9 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import Navigation from '@libs/Navigation/Navigation';
-import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
+import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
+import {buildCannedSearchQuery, buildSearchQueryJSON, getQueryWithoutGroupBy} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded, isSearchPending} from '@libs/SearchUIUtils';
 import {getPendingSubmitFollowUpAction} from '@libs/telemetry/submitFollowUpAction';
 
@@ -48,6 +54,7 @@ import {search} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
+import type SCREENS from '@src/SCREENS';
 import type {SearchResults} from '@src/types/onyx';
 
 import type {ComponentRef} from 'react';
@@ -112,6 +119,7 @@ function SearchPageNarrow({
     const {pageGutterMargin} = useLayoutSpacing();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.SEARCH);
     const tabBarCoveredHeight = useTabBarCoveredHeight();
+    const {paddingBottom: safeAreaPaddingBottom} = useSafeAreaPaddings(true);
     // The footer is shown and hidden by its own selection state, so its height is read from layout.
     const [footerHeight, setFooterHeight] = useState(0);
     const StyleUtils = useStyleUtils();
@@ -127,7 +135,7 @@ function SearchPageNarrow({
     // Controls the visibility of the educational tooltip based on user scrolling.
     // Hides the tooltip when the user is scrolling and displays it once scrolling stops.
     const triggerScrollEvent = useScrollEventEmitter();
-    const route = useRoute();
+    const route = useRoute<PlatformStackRouteProp<SearchFullscreenNavigatorParamList, typeof SCREENS.SEARCH.ROOT>>();
     const {saveScrollOffset} = useContext(ScrollOffsetContext);
     const receiptDropTargetRef = useRef<ComponentRef<typeof View>>(null);
 
@@ -252,6 +260,30 @@ function SearchPageNarrow({
         }, [isHeaderInteractive, isInteractive, startTransition]),
     );
 
+    // A preloaded Spend tab builds its list from cached results while hidden; without them the placeholder counts as the
+    // tab's first content. The search contexts get the saved query a render after the route, so it waits for them to match.
+    // SearchQueryProvider drops the group-by from a trip query, so a trip query with a group-by is compared without it.
+    // Only trip queries: an expense query without its group-by can equal the default query the contexts start with.
+    const isInPreloadedTab = useIsInPreloadedTab();
+    const markPreloadedTabContentReady = useMarkPreloadedTabContentReady();
+    const isRouteQueryInContext = queryJSON?.inputQuery === route.params.q;
+    const routeQueryJSON = isInPreloadedTab && !isInteractive && !isRouteQueryInContext ? buildSearchQueryJSON(route.params.q, route.params.rawQuery) : undefined;
+    const hasRouteQuery =
+        isRouteQueryInContext || (routeQueryJSON?.type === CONST.SEARCH.DATA_TYPES.TRIP && !!routeQueryJSON.groupBy && queryJSON?.inputQuery === getQueryWithoutGroupBy(routeQueryJSON));
+    useEffect(() => {
+        if (!isInPreloadedTab || isInteractive || !hasRouteQuery) {
+            return;
+        }
+        if (shouldShowLoadingSkeleton) {
+            markPreloadedTabContentReady();
+            return;
+        }
+        startTransition(() => {
+            setIsHeaderInteractive(true);
+            setIsInteractive(true);
+        });
+    }, [isInPreloadedTab, isInteractive, hasRouteQuery, shouldShowLoadingSkeleton, markPreloadedTabContentReady, startTransition]);
+
     // contentQueryJSON falls back to queryJSON upstream, so the two are always absent together.
     if (!queryJSON || !contentQueryJSON) {
         return (
@@ -355,6 +387,8 @@ function SearchPageNarrow({
                     shouldShowOfflineIndicator={!!searchResults}
                     {...tabRootScreenWrapperProps}
                     offlineIndicatorStyle={[styles.mtAuto, footerHeight > 0 ? styles.offlineIndicatorAboveFooter(footerHeight) : tabRootScreenWrapperProps.offlineIndicatorStyle]}
+                    // The keyboard covers the tab bar the footer pads past, so the lift drops that band and adds back the safe area the KeyboardAvoidingView takes off.
+                    keyboardVerticalOffset={footerHeight > 0 && tabBarCoveredHeight > 0 ? safeAreaPaddingBottom - tabBarCoveredHeight : undefined}
                 >
                     <View style={[styles.flex1, styles.overflowHidden, horizontalSafeAreaClipBleedStyle]}>
                         {!shouldScrollMainHeader && !isMobileSelectionModeEnabled && (
@@ -386,23 +420,29 @@ function SearchPageNarrow({
                         >
                             {useStaticRendering && (
                                 <>
-                                    {isInteractive &&
-                                        (shouldShowStaticLoadingSkeleton ? (
-                                            <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
-                                        ) : (
-                                            <Search
-                                                searchResults={contentSearchResults}
-                                                queryJSON={contentQueryJSON}
-                                                key={contentQueryJSON.hash}
-                                                contentContainerStyle={contentContainerStyle}
-                                                handleSearch={handleSearchAction}
-                                                isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
-                                                onSearchListScroll={scrollHandler}
-                                                onDestinationVisible={endSubmitNavigationSpans}
-                                                onContentReady={onSearchContentReady}
-                                                hasFilterBars={hasFilterBars}
-                                            />
-                                        ))}
+                                    <SearchResultsSwap
+                                        hash={contentQueryJSON.hash}
+                                        shouldWaitForResults={isInteractive && !shouldShowStaticLoadingSkeleton}
+                                    >
+                                        {isInteractive &&
+                                            (shouldShowStaticLoadingSkeleton ? (
+                                                <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
+                                            ) : (
+                                                <Search
+                                                    searchResults={contentSearchResults}
+                                                    shownQueryJSON={contentQueryJSON}
+                                                    currentSearchQueryJSON={queryJSON}
+                                                    key={contentQueryJSON.hash}
+                                                    contentContainerStyle={contentContainerStyle}
+                                                    handleSearch={handleSearchAction}
+                                                    isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
+                                                    onSearchListScroll={scrollHandler}
+                                                    onDestinationVisible={endSubmitNavigationSpans}
+                                                    onContentReady={onSearchContentReady}
+                                                    hasFilterBars={hasFilterBars}
+                                                />
+                                            ))}
+                                    </SearchResultsSwap>
                                     {!isInteractive && !searchOverlayContent && (
                                         <SearchRowSkeleton
                                             shouldAnimate={hasBeenFocused}
@@ -422,28 +462,34 @@ function SearchPageNarrow({
                             )}
                             {!useStaticRendering && (
                                 <>
-                                    <Animated.View
-                                        key={contentQueryJSON.hash}
-                                        entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
-                                        style={StyleSheet.absoluteFill}
+                                    <SearchResultsSwap
+                                        hash={contentQueryJSON.hash}
+                                        shouldWaitForResults={!shouldShowLoadingSkeleton}
                                     >
-                                        {shouldShowLoadingSkeleton ? (
-                                            <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
-                                        ) : (
-                                            <SearchWithNavigationDeferredMount
-                                                isReplacingContent={isReplacingPreviousContent}
-                                                searchResults={contentSearchResults}
-                                                queryJSON={contentQueryJSON}
-                                                onSearchListScroll={scrollHandler}
-                                                contentContainerStyle={contentContainerStyle}
-                                                handleSearch={handleSearchAction}
-                                                isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
-                                                onDestinationVisible={endSubmitNavigationSpans}
-                                                onContentReady={onSearchContentReady}
-                                                hasFilterBars={hasFilterBars}
-                                            />
-                                        )}
-                                    </Animated.View>
+                                        <Animated.View
+                                            key={contentQueryJSON.hash}
+                                            entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
+                                            style={StyleSheet.absoluteFill}
+                                        >
+                                            {shouldShowLoadingSkeleton ? (
+                                                <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
+                                            ) : (
+                                                <SearchWithNavigationDeferredMount
+                                                    isReplacingContent={isReplacingPreviousContent}
+                                                    searchResults={contentSearchResults}
+                                                    shownQueryJSON={contentQueryJSON}
+                                                    currentSearchQueryJSON={queryJSON}
+                                                    onSearchListScroll={scrollHandler}
+                                                    contentContainerStyle={contentContainerStyle}
+                                                    handleSearch={handleSearchAction}
+                                                    isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
+                                                    onDestinationVisible={endSubmitNavigationSpans}
+                                                    onContentReady={onSearchContentReady}
+                                                    hasFilterBars={hasFilterBars}
+                                                />
+                                            )}
+                                        </Animated.View>
+                                    </SearchResultsSwap>
                                     {shouldRenderLayoutProbe && <View onLayout={onSearchLayout} />}
                                     {!!searchOverlayContent && (
                                         <View

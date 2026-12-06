@@ -16,6 +16,7 @@ import type {ValueOf} from 'type-fest';
 import {addMonths, format, isPast, parseISO, setDate} from 'date-fns';
 import {Str} from 'expensify-common';
 
+import {isBillReport} from './BillUtils';
 import DateUtils from './DateUtils';
 import Log from './Log';
 import {
@@ -37,7 +38,7 @@ import {
     getMoneyRequestSpendBreakdown,
     getNextApproverAccountID,
     getReasonAndReportActionThatRequiresAttention,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isInvoiceReport,
     isOpenExpenseReport,
     isPayer,
@@ -76,7 +77,7 @@ type BuildOptimisticNextStepParams = {
     isTrackIntentUser: boolean | undefined;
     translate?: LocaleContextProps['translate'];
     rules: OnyxCollection<Rule>;
-    personalDetailsByLogins?: PersonalDetailsByLogin;
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined;
 };
 
 /** The backend still sends the legacy ETA key for older clients, so the submission schedule is read from the schedule fields sent with it. */
@@ -183,7 +184,7 @@ function buildNextStepMessage(
     const requiredDepositCurrency = nextStep.requiredDepositCurrency ? Str.htmlEncode(nextStep.requiredDepositCurrency) : undefined;
 
     // Auth sends the same approve and pay next steps for bills and expense reports, so the report type picks the wording.
-    const isBill = reportType === CONST.REPORT.UNSUPPORTED_TYPE.BILL;
+    const isBill = reportType === CONST.REPORT.TYPE.BILL;
 
     const message = translate(`nextStep.message.${nextStep.messageKey}`, {actor, actorType, eta, etaType, requiredDepositCurrency, isBill});
     if (!message) {
@@ -218,7 +219,7 @@ function buildOptimisticNextStep(params: BuildOptimisticNextStepParams): ReportN
         personalDetailsByLogins,
     } = params;
 
-    if (!isExpenseReport(report)) {
+    if (!isExpenseOrBillReport(report)) {
         return null;
     }
 
@@ -355,7 +356,7 @@ function buildOptimisticNextStep(params: BuildOptimisticNextStepParams): ReportN
             // We want to show pending approval next step for cases where the policy has approvals enabled
             const policyApprovalMode = getApprovalWorkflow(policy);
             if ([CONST.POLICY.APPROVAL_MODE.BASIC, CONST.POLICY.APPROVAL_MODE.ADVANCED].some((approvalMode) => approvalMode === policyApprovalMode)) {
-                const approverAccountID = bypassNextApproverID ?? getNextApproverAccountID(report, rules, isUnapprove, undefined, personalDetailsByLogins);
+                const approverAccountID = bypassNextApproverID ?? getNextApproverAccountID(report, rules, personalDetailsByLogins, isUnapprove);
                 nextStep = {
                     messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_APPROVE,
                     icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
@@ -388,7 +389,10 @@ function buildOptimisticNextStep(params: BuildOptimisticNextStepParams): ReportN
 
             // The server returns no further action for approved reports on workspaces that reimburse outside Expensify (Indirect)
             const isReimbursementManual = reimbursementChoice === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL;
-            if (isInvoiceReport(report) || reimbursableSpend === 0 || isReimbursementDisabled || isReimbursementManual) {
+
+            // Bills still wait for the payer, because manual reimbursement only skips expense reports.
+            const shouldSkipPayment = isReimbursementManual && !isBillReport(report);
+            if (isInvoiceReport(report) || reimbursableSpend === 0 || isReimbursementDisabled || shouldSkipPayment) {
                 nextStep = nextStepNoActionRequired;
                 break;
             }
@@ -458,6 +462,17 @@ function buildOptimisticNoFurtherActionNextStep(): ReportNextStep {
     return {
         messageKey: CONST.NEXT_STEP.MESSAGE_KEY.NO_FURTHER_ACTION,
         icon: CONST.NEXT_STEP.ICONS.CHECKMARK,
+    };
+}
+
+/**
+ * The next step of a report paid through Wise until the transfer completes. The backend sends the same step with the expected
+ * date once it creates the transfer, which takes several seconds, so the paid report doesn't say there's nothing left to do meanwhile.
+ */
+function buildOptimisticWaitingForPaymentNextStep(): ReportNextStep {
+    return {
+        messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_PAYMENT,
+        icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
     };
 }
 
@@ -703,6 +718,7 @@ export {
     getNextStepETA,
     buildOptimisticNextStep,
     buildOptimisticNextStepForPreventSelfApprovalsEnabled,
+    buildOptimisticWaitingForPaymentNextStep,
     shouldShowDynamicExternalWorkflowApproveErrorNextStep,
     getUpcomingStepActionForNextStep,
 };

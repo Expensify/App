@@ -2,7 +2,7 @@
 title: Explore the Top Merchants Insight
 description: Learn what the Top merchants insight shows, who can see it, how merchants are ranked, and how to explore merchant expenses.
 keywords: [Top merchants, top merchants chart, vendor spending, merchant spending, highest spending merchants, spend by merchant, Insights, merchant names look different, top vendors]
-internalScope: Audience is all members who can access Insights. Covers what Top merchants shows, who can see it, how merchants are ranked, which expenses are included, and how to explore merchant expenses in Spend. Does not cover detailed filtering instructions, exporting expenses, or other insights.
+internalScope: Audience is all members who can access Insights. Covers Top merchants rankings, visibility, underlying expenses, and relevant AI insight cards and Explain. Does not cover detailed shared filtering instructions, expense exports, or other insights.
 contentType: topic
 platform: new-expensify
 order: 5
@@ -73,11 +73,25 @@ The **Date**, **Workspace**, and **Group currency** filters are shared across al
 
 To see spending for every merchant, select **More (⋮)** on the visualization, then select **View on Spend**. This opens the related results in **Spend**, where you can explore spending beyond the top five merchants.
 
-You can also select a merchant's bar to open **Spend** with the expenses for that merchant, listed from newest to oldest.
+Select a merchant's bar or table row to open **Details** for that merchant. Review the matching expenses, or select **View all** when available to open the results in **Spend**.
 
 [Learn how to explore expenses from an insight](/articles/new-expensify/insights/How-to-Use-Insights#how-to-explore-expenses-from-an-insight).
 
 ---
+
+## What Spend AI insight cards show
+
+Spend AI insight cards can highlight spikes, trends, and unusual changes over time. Rules identify patterns in your expense data, and AI summarizes them. 
+
+Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying spending pattern.
+
+## How to ask Concierge about Top merchants
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Spend**.
+2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
+3. Select **Explain** on a card or the **Explain** icon on the **Top merchants** visualization to discuss it with Concierge.
+
+When you open **Explain** from a visualization, Concierge receives the selected insight, date range, workspace, and currency. Include the **Compare** or **Group by** selection in your question if it matters to what you’re asking. 
 
 ## Related articles
 
@@ -88,7 +102,7 @@ You can also select a merchant's bar to open **Spend** with the expenses for tha
 
 ## Can you export Top merchants?
 
-Grouped totals and summary data can't be exported directly from **Top merchants**, but you can export the underlying expenses from **Spend**.
+On a loaded visualization, select **More (⋮) > Download CSV** to download its data. You can also export the underlying expenses from **Spend**.
 
 [Learn how to export expenses](/articles/new-expensify/reports-and-expenses/How-to-Export-Expenses).
 
@@ -106,7 +120,7 @@ Additional insights help you analyze spending from different perspectives:
 
 Merchant names come from receipts and card transactions, so the same vendor may appear under different names, such as "Amazon.com" and "AMZN Marketplace."
 
-Each name is counted separately. Select a merchant to review its expenses in **Spend** and confirm whether the expenses belong to the same vendor.
+Each name is counted separately. Select a merchant to review its matching expenses and confirm whether they belong to the same vendor.
 
 ## Why is an expense missing from Top merchants?
 

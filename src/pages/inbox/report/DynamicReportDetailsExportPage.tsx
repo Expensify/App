@@ -62,6 +62,8 @@ function DynamicReportDetailsExportPage({route}: DynamicReportDetailsExportPageP
         'DigitsSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
+        'CountSquare',
         'GustoSquare',
     ]);
 
