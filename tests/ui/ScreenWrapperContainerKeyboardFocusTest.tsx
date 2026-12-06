@@ -1,6 +1,8 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, render, renderHook, screen} from '@testing-library/react-native';
 
 import ScreenWrapperContainer from '@components/ScreenWrapper/ScreenWrapperContainer';
+
+import useFollowKeyboardAfterBlur from '@hooks/useFollowKeyboardAfterBlur';
 
 import type {View} from 'react-native';
 import type * as RNKeyboardController from 'react-native-keyboard-controller';
@@ -78,12 +80,12 @@ function isFollowingKeyboard() {
     return screen.queryByTestId('keyboard-avoiding-view-on', {includeHiddenElements: true}) !== null;
 }
 
-describe('ScreenWrapperContainer keyboard avoidance and focus', () => {
-    beforeEach(() => {
-        mockHideListeners.clear();
-        jest.mocked(KeyboardController.isVisible).mockReturnValue(false);
-    });
+beforeEach(() => {
+    mockHideListeners.clear();
+    jest.mocked(KeyboardController.isVisible).mockReturnValue(false);
+});
 
+describe('ScreenWrapperContainer keyboard avoidance and focus', () => {
     it('follows the keyboard on a focused screen', () => {
         // Given a focused screen, which is the one the user sees and types in
         // When it renders
@@ -190,5 +192,21 @@ describe('ScreenWrapperContainer keyboard avoidance and focus', () => {
 
         // Then it follows the keyboard as it did before this change, so such callers are not affected
         expect(isFollowingKeyboard()).toBe(true);
+    });
+});
+
+describe('useFollowKeyboardAfterBlur', () => {
+    it('stops following the keyboard when it closes before the screen starts listening for it', () => {
+        // Given a focused screen with the keyboard open
+        jest.mocked(KeyboardController.isVisible).mockReturnValue(true);
+        const {result, rerender} = renderHook(({isFocused}: {isFocused: boolean}) => useFollowKeyboardAfterBlur(isFocused), {initialProps: {isFocused: true}});
+
+        // When it loses focus with the keyboard open, and the keyboard closes before the screen starts listening for it
+        jest.mocked(KeyboardController.isVisible).mockReturnValueOnce(true).mockReturnValue(false);
+        rerender({isFocused: false});
+
+        // Then it stops following the keyboard and stops listening, because the hide it would wait for has already happened
+        expect(result.current).toBe(false);
+        expect(mockHideListeners.size).toBe(0);
     });
 });

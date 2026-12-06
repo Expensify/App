@@ -21,6 +21,11 @@ function useFollowKeyboardAfterBlur(isFocused: boolean): boolean {
             }
             setIsFollowingKeyboardAfterBlur(false);
         });
+        if (!KeyboardController.isVisible()) {
+            // The keyboard can close before this listener is added, and then no event will report it
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setIsFollowingKeyboardAfterBlur(false);
+        }
         return () => subscription.remove();
     }, [isFollowingKeyboardAfterBlur]);
 
