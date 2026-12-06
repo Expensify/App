@@ -101,6 +101,11 @@ describe('ReportActionItemContentCreated below an expense', () => {
         expect(screen.getByTestId('unread-indicator')).toBeOnTheScreen();
         expect(screen.getByText('Comments')).toBeOnTheScreen();
         expect(screen.getByTestId('expense-comments-rule')).toBeOnTheScreen();
+
+        // And they render in that order: the rule first, then the heading, then the "New" line
+        const tree = JSON.stringify(screen.toJSON());
+        expect(tree.indexOf('expense-comments-rule')).toBeLessThan(tree.indexOf('"Comments"'));
+        expect(tree.indexOf('"Comments"')).toBeLessThan(tree.indexOf('unread-indicator'));
     });
 
     it('shows no heading while the expense has nothing below it', async () => {
