@@ -211,7 +211,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
         <OfflineWithFeedback
             pendingAction={rowPendingAction}
             errors={rowActionErrors}
-            errorRowStyles={styles.ph5}
+            errorRowStyles={[styles.ph5, styles.mtn2]}
             onClose={() => dismissContactMethodError(partnerUserID, ROW_ACTION_ERROR_FIELDS)}
         >
             {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
