@@ -19,8 +19,11 @@ import type {
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import type {CanDeleteMoneyRequestReportParams} from './ReportUtils';
+
 import {isBillReport} from './BillUtils';
 import {areTransactionsEligibleForMerge} from './MergeTransactionUtils';
+import {canUseSingleExpenseTableView} from './MoneyRequestReportUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {
     arePaymentsEnabled as arePaymentsEnabledUtils,
@@ -661,6 +664,7 @@ function isHoldAction(
     currentUserAccountID: number | undefined,
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
+    reportManagerLogin: string | undefined,
     /** TODO: Should be a required field in the future. Refactor issue: https://github.com/Expensify/App/issues/66407 */
     isOffline?: boolean,
 ): boolean {
@@ -673,7 +677,7 @@ function isHoldAction(
     }
 
     const action = !!reportActions && getIOUActionForTransactionID(reportActions, transaction.transactionID);
-    return !!action && isHoldActionForTransaction(report, transaction, action, policy, currentUserAccountID, rules, reportOwnerLogin);
+    return !!action && isHoldActionForTransaction(report, transaction, action, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin);
 }
 
 function isHoldActionForTransaction(
@@ -684,12 +688,13 @@ function isHoldActionForTransaction(
     currentUserAccountID: number | undefined,
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
+    reportManagerLogin: string | undefined,
 ): boolean {
     const isExpenseReport = isExpenseReportUtils(report);
     const isIOUReport = isIOUReportUtils(report);
     const iouOrExpenseReport = isExpenseReport || isIOUReport;
     const holdReportAction = getReportAction(reportAction?.childReportID, `${reportTransaction?.comment?.hold ?? ''}`);
-    const {canHoldRequest} = canHoldUnholdReportAction(report, reportAction, holdReportAction, reportTransaction, policy, currentUserAccountID, rules, reportOwnerLogin);
+    const {canHoldRequest} = canHoldUnholdReportAction(report, reportAction, holdReportAction, reportTransaction, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin);
     const isActionOwner = isActionCreator(reportAction);
 
     if (isOpenExpenseReport(report)) {
@@ -756,30 +761,13 @@ function isChangeWorkspaceAction(report: Report, policies: OnyxCollection<Policy
     return hasAvailablePolicies && canEditReportPolicy(report, reportPolicy) && !isExportedUtils(reportActions, report);
 }
 
-function isDeleteAction(
-    report: Report,
-    reportTransactions: Transaction[],
-    currentUserAccountID: number,
-    rules: OnyxCollection<Rule>,
-    reportOwnerLogin: string | undefined,
-    policy: OnyxEntry<Policy>,
-    cardList: OnyxEntry<CardList>,
-    reportActions?: ReportAction[],
-    isReportLevelDelete = false,
-    isReportArchived = false,
-): boolean {
-    return canDeleteMoneyRequestReport(
-        report,
-        reportTransactions,
-        reportActions ?? [],
-        currentUserAccountID,
-        rules,
-        reportOwnerLogin,
-        policy,
-        cardList,
-        isReportLevelDelete,
-        isReportArchived,
-    );
+type IsDeleteActionParams = Omit<CanDeleteMoneyRequestReportParams, 'report' | 'reportActions'> & {
+    report: Report;
+    reportActions: ReportAction[] | undefined;
+};
+
+function isDeleteAction({reportActions, ...params}: IsDeleteActionParams): boolean {
+    return canDeleteMoneyRequestReport({...params, reportActions: reportActions ?? []});
 }
 
 function shouldShowEditSplitInDeleteAction(
@@ -791,6 +779,7 @@ function shouldShowEditSplitInDeleteAction(
     policy: OnyxEntry<Policy>,
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
+    reportManagerLogin: string | undefined,
     cardList: OnyxEntry<CardList>,
 ): boolean {
     if (reportTransactions.length !== 1) {
@@ -805,7 +794,7 @@ function shouldShowEditSplitInDeleteAction(
     const isSelfDMSplit = isSelfDMReportUtils(report);
     return (
         shouldRedirectDeleteToSplitExpenseEdit(reportTransaction, originalTransaction, isSelfDMSplit) &&
-        isDeleteAction(report, reportTransactions, currentUserAccountID, rules, reportOwnerLogin, policy, cardList, reportActions)
+        isDeleteAction({report, reportTransactions, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, policy, cardList, reportActions})
     );
 }
 
@@ -1057,6 +1046,7 @@ function getSecondaryReportActions({
     currentUserLogin,
     currentUserAccountID,
     submitterLogin,
+    managerLogin,
     report,
     chatReport,
     reportTransactions,
@@ -1076,11 +1066,12 @@ function getSecondaryReportActions({
     policyApprovalRules,
     cardList,
     areStrictPolicyRulesEnabled = true,
-    isLoadingSecurityGroup = true,
+    isSingleExpenseTableViewEnabled = false,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
     submitterLogin: string | undefined;
+    managerLogin: string | undefined;
     report: Report;
     chatReport: OnyxEntry<Report>;
     reportTransactions: Transaction[];
@@ -1102,8 +1093,7 @@ function getSecondaryReportActions({
     policyApprovalRules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;
-    /** Defaults to loading so callers without security-group data cannot grant member reassignment. */
-    isLoadingSecurityGroup?: boolean;
+    isSingleExpenseTableViewEnabled?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> = [];
     const reportNameValuePairs = moveExpenseReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
@@ -1196,7 +1186,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.REOPEN);
     }
 
-    if (isHoldAction(report, chatReport, reportTransactions, reportActions, policy, currentUserAccountID, policyApprovalRules, submitterLogin, isOffline)) {
+    if (isHoldAction(report, chatReport, reportTransactions, reportActions, policy, currentUserAccountID, policyApprovalRules, submitterLogin, managerLogin, isOffline)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.HOLD);
     }
 
@@ -1210,7 +1200,18 @@ function getSecondaryReportActions({
 
     if (
         isSplitAction(report, reportTransactions, originalTransaction, currentUserLogin, currentUserAccountID, policyApprovalRules, submitterLogin, policy, parentReport, reportActions) &&
-        !shouldShowEditSplitInDeleteAction(report, reportTransactions, reportActions, originalTransaction, currentUserAccountID, policy, policyApprovalRules, submitterLogin, cardList)
+        !shouldShowEditSplitInDeleteAction(
+            report,
+            reportTransactions,
+            reportActions,
+            originalTransaction,
+            currentUserAccountID,
+            policy,
+            policyApprovalRules,
+            submitterLogin,
+            managerLogin,
+            cardList,
+        )
     ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.SPLIT);
     }
@@ -1273,7 +1274,6 @@ function getSecondaryReportActions({
     const canReassignReportAsApprover = canReassignAsApprover({
         report,
         currentUserAccountID,
-        isLoadingSecurityGroup,
         areStrictPolicyRulesEnabled,
     });
     // A dynamic external workflow picks the next approver, so members, whose only change is a reassignment, cannot change it,
@@ -1285,21 +1285,26 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_APPROVER);
     }
 
+    if (isSingleExpenseTableViewEnabled && canUseSingleExpenseTableView(report, reportTransactions, reportActions ?? [])) {
+        options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
+    }
+
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
 
     if (
-        isDeleteAction(
+        isDeleteAction({
             report,
             reportTransactions,
             currentUserAccountID,
-            policyApprovalRules,
-            submitterLogin,
+            rules: policyApprovalRules,
+            reportOwnerLogin: submitterLogin,
+            reportManagerLogin: managerLogin,
             policy,
             cardList,
-            reportActions ?? [],
-            true,
-            isArchivedReport(reportNameValuePairs),
-        )
+            reportActions: reportActions ?? [],
+            isReportLevelDelete: true,
+            isReportArchived: isArchivedReport(reportNameValuePairs),
+        })
     ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.DELETE);
     }
@@ -1336,6 +1341,7 @@ function getSecondaryTransactionThreadActions({
     currentUserAccountID,
     parentReport,
     parentReportOwnerLogin,
+    parentReportManagerLogin,
     parentReportActions,
     reportTransaction,
     reportAction,
@@ -1360,6 +1366,8 @@ function getSecondaryTransactionThreadActions({
      * See https://github.com/Expensify/App/issues/66413.
      */
     parentReportOwnerLogin?: string;
+    /** Login of the parent report's manager, used to check whether the report is still awaiting first level approval */
+    parentReportManagerLogin: string | undefined;
     /** Actions of the parent report, so the delete check can see whether it was forwarded since its last submit */
     parentReportActions: OnyxEntry<ReportActions>;
     reportTransaction: Transaction;
@@ -1381,7 +1389,7 @@ function getSecondaryTransactionThreadActions({
 }): Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> = [];
 
-    if (!!reportAction && isHoldActionForTransaction(parentReport, reportTransaction, reportAction, policy, currentUserAccountID, rules, parentReportOwnerLogin)) {
+    if (!!reportAction && isHoldActionForTransaction(parentReport, reportTransaction, reportAction, policy, currentUserAccountID, rules, parentReportOwnerLogin, parentReportManagerLogin)) {
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
     }
 
@@ -1419,6 +1427,7 @@ function getSecondaryTransactionThreadActions({
             policy,
             rules,
             parentReportOwnerLogin,
+            parentReportManagerLogin,
             cardList,
         )
     ) {
@@ -1473,18 +1482,19 @@ function getSecondaryTransactionThreadActions({
     options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.VIEW_DETAILS);
 
     if (
-        isDeleteAction(
-            parentReport,
-            [reportTransaction],
+        isDeleteAction({
+            report: parentReport,
+            reportTransactions: [reportTransaction],
             currentUserAccountID,
             rules,
-            parentReportOwnerLogin,
+            reportOwnerLogin: parentReportOwnerLogin,
+            reportManagerLogin: parentReportManagerLogin,
             policy,
             cardList,
-            parentReportActionsList,
-            false,
-            isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]),
-        )
+            reportActions: parentReportActionsList,
+            isReportLevelDelete: false,
+            isReportArchived: isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]),
+        })
     ) {
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DELETE);
     }

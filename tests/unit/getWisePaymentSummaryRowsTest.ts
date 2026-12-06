@@ -122,6 +122,37 @@ describe('getWisePaymentSummaryRows', () => {
         ]);
     });
 
+    it('shows the VET after the FX rate when the employee is paid in BRL', () => {
+        // Given a $100.00 quote to BRL, where Wise charges $0.48 in fees and $0.38 in IOF tax
+        const report = {...fullyReimbursableReport, total: -10000, reimbursableTotal: -10000};
+        const brlAmounts = {fee: 48, tax: 38, rate: 5.59107, debitedAmount: 10000, creditedAmount: 55430, currency: CONST.CURRENCY.USD, paymentCurrency: CONST.WISE.VET_CURRENCY};
+
+        // When the rows are built before Pay
+        const rows = getRows({report, amounts: brlAmounts});
+
+        // Then the VET follows the FX rate on its own line, as what the employee receives per dollar the company pays after every fee and tax
+        expect(rows).toEqual([
+            {label: 'Reimbursable', value: '$100.00'},
+            {label: 'Total fees', value: '$0.48'},
+            {label: 'Tax', value: '$0.38'},
+            {label: 'Company will pay', value: '$100.00'},
+            {label: 'Employee will receive', value: 'R$554.30'},
+            {label: 'FX rate', value: '$1 = R$5.5911'},
+            {label: 'VET (effective rate)', value: '$1 = R$5.543'},
+        ]);
+    });
+
+    it('shows the VET when the company pays from BRL', () => {
+        // Given a quote from BRL to USD
+        const fromBRLAmounts = {...amounts, rate: 0.1801, debitedAmount: 50000, creditedAmount: 8975, currency: CONST.WISE.VET_CURRENCY, paymentCurrency: CONST.CURRENCY.USD};
+
+        // When the rows are built
+        const rows = getRows({amounts: fromBRLAmounts});
+
+        // Then the VET is shown too, because the Central Bank of Brazil asks for it in both directions
+        expect(rows.at(-1)).toEqual({label: 'VET (effective rate)', value: 'R$1 = $0.1795'});
+    });
+
     it('shows N/A as the FX rate when Wise pays in the same currency', () => {
         // Given a quote where the employee receives the same currency the company is debited in
         // When the rows are built
