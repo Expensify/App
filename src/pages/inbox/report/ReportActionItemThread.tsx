@@ -22,7 +22,7 @@ import type {Report, ReportAction} from '@src/types/onyx';
 import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusWithStoredFlagSelector} from '@selectors/Onboarding';
 import {getStableReportSelector} from '@selectors/Report';
 import React from 'react';
 import {View} from 'react-native';
@@ -55,7 +55,7 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
     const {translate, datetimeToCalendarTime} = useLocalize();
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, {selector: getStableReportSelector});
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`, {selector: getStableReportSelector});
     const participantAccountIDs = [currentUserAccountID, Number(reportAction.actorAccountID)];
@@ -97,8 +97,10 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
                             currentUserAccountID,
                             introSelected,
                             participantsPersonalDetails,
-                            isSelfTourViewed,
+                            guidedSetupAndTourStatus?.isSelfTourViewed,
                             conciergeChat,
+                            // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+                            guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
                             undefined,
                             isInSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
                         );
