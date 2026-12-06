@@ -1,4 +1,4 @@
-// cspell:ignore MKTPL WEWORK
+// cspell:ignore EPAYMENT MKTPL WEWORK
 import type {ImportedMerchantRule} from '@libs/actions/Policy/Rules';
 import {buildExpenseDefaultRule} from '@libs/ExpenseDefaultRuleUtils';
 import {isRecord} from '@libs/ObjectUtils';
@@ -542,6 +542,42 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
             expect(result.skippedRuleCount).toBe(1);
         });
 
+        it('imports a rule that records an expense or a check, and skips one that records any other transaction type', () => {
+            // Given a rule recorded as an expense, which has no transaction type, one recorded as a check, and one recorded as another type, such as
+            // a transfer to a card account
+            const {RULE_TYPE, ACTION_TYPE, CHECK_TRANSACTION_TYPE} = CONST.QUICKBOOKS_ONLINE_RULES_IMPORT;
+            const rows = [
+                buildRow([[RULE_TYPE.CONTAINS, 'UBER']], [[ACTION_TYPE.CATEGORY, 'Travel']]),
+                buildRow(
+                    [[RULE_TYPE.CONTAINS, 'DELTA']],
+                    [
+                        [ACTION_TYPE.CATEGORY, 'Travel'],
+                        [ACTION_TYPE.TRANSACTION_TYPE, CHECK_TRANSACTION_TYPE],
+                    ],
+                ),
+                buildRow(
+                    [[RULE_TYPE.CONTAINS, 'AMEX EPAYMENT']],
+                    [
+                        [ACTION_TYPE.CATEGORY, 'Amex card'],
+                        [ACTION_TYPE.MEMO, 'Card payment'],
+                        [ACTION_TYPE.TRANSACTION_TYPE, '2'],
+                    ],
+                ),
+            ];
+
+            // When the file is converted
+            const result = convertRows(rows);
+
+            // Then the expense and check rules are imported, and the other rule is skipped rather than imported with its memo alone, since the memo
+            // would reach expenses QuickBooks Online never coded with it
+            expect(result.rules).toEqual([
+                {filters: {left: 'merchant', operator: CONTAINS, right: 'UBER'}, category: 'Travel'},
+                {filters: {left: 'merchant', operator: CONTAINS, right: 'DELTA'}, category: 'Travel'},
+            ]);
+            expect(result.skippedRuleCount).toBe(1);
+            expect(result.partiallyImportedRuleCount).toBe(0);
+        });
+
         it('drops a category the workspace does not have', () => {
             // Given a rule that sets an unknown category and a known class
             const {ACTION_TYPE, RULE_TYPE} = CONST.QUICKBOOKS_ONLINE_RULES_IMPORT;
@@ -805,7 +841,7 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
         });
 
         it('reports no rule to import for a file whose rules are skipped whatever the workspace holds', () => {
-            // Given a file with only a money-in rule and a split rule
+            // Given a file with only a money-in rule, a split rule, and a rule whose transaction type isn't an expense or a check
             const fileRules = parseQuickbooksOnlineRules(
                 buildColumns([
                     buildRow(
@@ -822,6 +858,13 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
                             [ACTION_TYPE.CATEGORY, 'Equipment'],
                         ],
                     ),
+                    buildRow(
+                        [[RULE_TYPE.CONTAINS, 'AMEX EPAYMENT']],
+                        [
+                            [ACTION_TYPE.TRANSACTION_TYPE, '2'],
+                            [ACTION_TYPE.MEMO, 'Card payment'],
+                        ],
+                    ),
                 ]),
             );
 
@@ -833,14 +876,14 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
         });
 
         it('reports no rule to import for a file whose rules set nothing a merchant rule can take', () => {
-            // Given rules whose only outputs are a product or service, a transaction type with auto-add, and a code the import doesn't know
+            // Given rules whose only outputs are a product or service, a check transaction type with auto-add, and a code the import doesn't know
             const fileRules = parseQuickbooksOnlineRules(
                 buildColumns([
                     buildRow([[RULE_TYPE.CONTAINS, 'ADOBE']], [[ACTION_TYPE.PRODUCT_SERVICE, 'Software']]),
                     buildRow(
                         [[RULE_TYPE.CONTAINS, 'GUSTO']],
                         [
-                            [ACTION_TYPE.TRANSACTION_TYPE, 'Expense'],
+                            [ACTION_TYPE.TRANSACTION_TYPE, CONST.QUICKBOOKS_ONLINE_RULES_IMPORT.CHECK_TRANSACTION_TYPE],
                             [ACTION_TYPE.AUTO_ADD, true],
                         ],
                     ),

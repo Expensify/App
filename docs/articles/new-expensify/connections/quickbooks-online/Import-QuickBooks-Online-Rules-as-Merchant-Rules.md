@@ -79,9 +79,10 @@ Expensify skips a rule when importing it would code expenses differently than Qu
 - Must match **all** of its conditions and includes a **Doesn't contain** condition, an amount condition, or more than one text condition.
 - Must match **all** of its conditions and its text starts or ends with a space. Merchant rules don't keep those spaces, so the rule would match more merchants.
 - Splits the transaction or excludes it.
+- Records the transaction as a type other than **Expense** or **Check**, such as **Transfer**.
 - Has nothing left to set once unsupported settings are removed.
 
-A rule is imported without some of its settings when it sets a product or service, sets a value your workspace doesn't have, or is set to match **any** of its conditions and one of them is a **Doesn't contain** condition, an amount, or text that starts or ends with a space. QuickBooks Online settings for the transaction type and for adding transactions automatically are ignored, since expenses have no equivalent.
+A rule is imported without some of its settings when it sets a product or service, sets a value your workspace doesn't have, or is set to match **any** of its conditions and one of them is a **Doesn't contain** condition, an amount, or text that starts or ends with a space. The **Expense** and **Check** transaction types and the setting for adding transactions automatically are ignored, since expenses have no equivalent.
 
 ---
 

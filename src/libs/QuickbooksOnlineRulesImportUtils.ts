@@ -25,7 +25,7 @@ import Parser from './Parser';
 import {getCleanedTagName, getTagLists, getValidConnectedIntegration} from './PolicyUtils';
 import {trimTag} from './TagUtils';
 
-const {COLUMN_HEADER, RULE_TYPE, MONEY_OUT, ACTION_TYPE, DIMENSION, DIMENSION_TAG_LIST_NAMES} = CONST.QUICKBOOKS_ONLINE_RULES_IMPORT;
+const {COLUMN_HEADER, RULE_TYPE, MONEY_OUT, ACTION_TYPE, CHECK_TRANSACTION_TYPE, DIMENSION, DIMENSION_TAG_LIST_NAMES} = CONST.QUICKBOOKS_ONLINE_RULES_IMPORT;
 const {EQUAL_TO, CONTAINS} = CONST.SEARCH.SYNTAX_OPERATORS;
 
 /**
@@ -374,8 +374,12 @@ function convertConditions({conditions, isAndRule}: QuickbooksOnlineRule): Conve
     return {matches, hasDroppedCondition: hasUnsupportedCondition};
 }
 
+/**
+ * A check codes the same spending as an expense. Any other transaction type, such as a transfer, means the rule only coded transactions that aren't
+ * spending, so importing it would set its values on expenses QuickBooks Online never coded.
+ */
 function hasRuleSkippingAction(actions: QuickbooksOnlineRuleEntry[]): boolean {
-    return actions.some(({code}) => RULE_SKIPPING_ACTION_TYPES.has(code));
+    return actions.some(({code, value}) => RULE_SKIPPING_ACTION_TYPES.has(code) || (code === ACTION_TYPE.TRANSACTION_TYPE && getValueText(value) !== CHECK_TRANSACTION_TYPE));
 }
 
 /** Converts the outputs of a rule into what the merchant rule sets, or returns undefined when an output keeps the whole rule from being imported */
@@ -414,7 +418,8 @@ function convertActions(actions: QuickbooksOnlineRuleEntry[], {categoryLookup, v
         switch (code) {
             case ACTION_TYPE.TRANSACTION_TYPE:
             case ACTION_TYPE.AUTO_ADD:
-                // These only decide how QuickBooks Online records a bank transaction, which an expense has no equivalent of
+                // Only a check gets this far. Like auto-add, it only decides how QuickBooks Online records a bank transaction, which an expense has no
+                // equivalent of
                 break;
             case ACTION_TYPE.CATEGORY: {
                 const category = categoryLookup.get(text.toLowerCase());

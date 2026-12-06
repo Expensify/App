@@ -4718,6 +4718,9 @@ const CONST = {
             PRODUCT_SERVICE: 16,
         },
 
+        /** The value of a `TRANSACTION_TYPE` output on a rule that records a check. A rule that records an expense, the default, has no such output */
+        CHECK_TRANSACTION_TYPE: '3',
+
         /** The QuickBooks Online dimensions an output can set, which the connection imports as tags or report fields */
         DIMENSION: {
             CLASS: 'class',
