@@ -53,7 +53,7 @@ type PaneResizeHandleProps = {
     /** Names the pane, so screen readers can tell the handles apart while more than one pane is open. */
     accessibilityLabel: string;
 
-    /** The handle's focusable element. */
+    /** The handle's element. Its range input is what takes focus, so a focus trap takes in the handle's parent. */
     ref?: Ref<HTMLDivElement>;
 };
 
@@ -120,7 +120,7 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
         setPaneWidth(onyxKey, paintedWidth);
     };
 
-    const {getKeyboardHandleProps} = useKeyboardResize<null>({
+    const {getKeyboardInputProps} = useKeyboardResize<null>({
         keyboardResizeRef,
         isDragging: () => !!dragRef.current,
         readSize: () => width,
@@ -190,12 +190,9 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
 
     return (
         <View style={style}>
-            {/* A plain `div` because it relies on DOM pointer capture. */}
-            {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the separator role comes from getKeyboardHandleProps */}
+            {/* A plain `div` because it relies on DOM pointer capture. Keyboard and screen reader users reach it through the range input inside. */}
             <div
                 ref={ref}
-                {...getKeyboardHandleProps(null, {size: width, min, max})}
-                aria-label={accessibilityLabel}
                 style={{...HANDLE_STYLE, ...styles.cursorColResize}}
                 onPointerEnter={() => setIsHovered(true)}
                 onPointerLeave={() => setIsHovered(false)}
@@ -211,6 +208,10 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
                 }}
                 {...pointerDrag.handlers}
             >
+                <input
+                    {...getKeyboardInputProps(null, {size: width, min, max})}
+                    aria-label={accessibilityLabel}
+                />
                 {(isHovered || isDragging || isFocusVisible) && (
                     <div
                         ref={lineRef}

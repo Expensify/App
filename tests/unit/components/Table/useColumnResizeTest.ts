@@ -66,23 +66,32 @@ function createPointerEvent(handleElement: HTMLDivElement, {clientX, clientY = 0
     return event as unknown as React.PointerEvent<HTMLDivElement>;
 }
 
-/** A key press carrying only what the hook reads, aimed at the given handle, with its mocks to assert on. */
-function createKeyboardEvent(handleElement: HTMLDivElement, key: string, modifiers?: Pick<KeyboardEventInit, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>) {
+/** A key press carrying only what the hook reads, aimed at the given handle's range input, with its mocks to assert on. */
+function createKeyboardEvent(inputElement: HTMLInputElement, key: string, modifiers?: Pick<KeyboardEventInit, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>) {
     const preventDefault = jest.fn();
     const stopPropagation = jest.fn();
-    const event = {key, ...modifiers, currentTarget: handleElement, preventDefault, stopPropagation};
+    const event = {key, ...modifiers, currentTarget: inputElement, preventDefault, stopPropagation};
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the hook only reads the fields above
-    return {event: event as unknown as React.KeyboardEvent<HTMLDivElement>, preventDefault, stopPropagation};
+    return {event: event as unknown as React.KeyboardEvent<HTMLInputElement>, preventDefault, stopPropagation};
 }
 
-/** A focus event aimed at the given handle, which matches `:focus-visible` only when focused from the keyboard. */
-function createFocusEvent(handleElement: HTMLDivElement, isFocusVisible: boolean): React.FocusEvent<HTMLDivElement> {
+/** A focus event aimed at the given handle's range input, which matches `:focus-visible` only when focused from the keyboard. */
+function createFocusEvent(inputElement: HTMLInputElement, isFocusVisible: boolean): React.FocusEvent<HTMLInputElement> {
     // jsdom doesn't track how an element got focus.
-    jest.spyOn(handleElement, 'matches').mockImplementation((selector: string) => selector === ':focus-visible' && isFocusVisible);
+    jest.spyOn(inputElement, 'matches').mockImplementation((selector: string) => selector === ':focus-visible' && isFocusVisible);
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the hook only reads the field above
-    return {currentTarget: handleElement} as unknown as React.FocusEvent<HTMLDivElement>;
+    return {currentTarget: inputElement} as unknown as React.FocusEvent<HTMLInputElement>;
+}
+
+/** A value change on the given handle's range input, the way a screen reader's slider command sets it without any key event. */
+function createValueChangeEvent(inputElement: HTMLInputElement, value: number): React.ChangeEvent<HTMLInputElement> {
+    // eslint-disable-next-line no-param-reassign -- the test sets the value the screen reader would have set on the input
+    inputElement.value = String(value);
+
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the hook only reads the field above
+    return {currentTarget: inputElement} as unknown as React.ChangeEvent<HTMLInputElement>;
 }
 
 /** Renders the hook with a scope element and one heading cell holding a handle inside it, the way the table mounts them. */
@@ -90,9 +99,11 @@ function renderColumnResize(params?: Partial<UseColumnResizeParams>) {
     const scopeElement = document.createElement('div');
     const headingElement = document.createElement('div');
     const handleElement = document.createElement('div');
+    const inputElement = document.createElement('input');
 
     scopeElement.appendChild(headingElement);
     headingElement.appendChild(handleElement);
+    handleElement.appendChild(inputElement);
     // jsdom has no layout: a 200x40 heading whose handle starts 2px inside its right edge and spans the 12px gap past it.
     document.elementFromPoint = (x, y) => {
         if (y > 40 || x > 212) {
@@ -139,6 +150,16 @@ function renderColumnResize(params?: Partial<UseColumnResizeParams>) {
         return handleProps;
     };
 
+    const getInputProps = (columnKey = NAME_COLUMN_KEY) => {
+        const inputProps = hook.result.current?.getHandleInputProps(columnKey);
+
+        if (!inputProps) {
+            throw new Error('Expected the column to be resizable');
+        }
+
+        return inputProps;
+    };
+
     const readWidth = (columnKey: string) => scopeElement.style.getPropertyValue(getColumnWidthVariableName(columnKey));
 
     const readGripHover = () => handleElement.style.getPropertyValue(RESIZE_GRIP_HOVER_VARIABLE);
@@ -162,7 +183,7 @@ function renderColumnResize(params?: Partial<UseColumnResizeParams>) {
         });
     };
 
-    return {...hook, initialProps, scopeElement, headingElement, handleElement, setPointerCapture, getHandleProps, readWidth, readGripHover, mountHandle, click};
+    return {...hook, initialProps, scopeElement, headingElement, handleElement, inputElement, setPointerCapture, getHandleProps, getInputProps, readWidth, readGripHover, mountHandle, click};
 }
 
 describe('useColumnResize', () => {
@@ -658,35 +679,125 @@ describe('useColumnResize', () => {
         expect(setTableColumnWidths).not.toHaveBeenCalled();
     });
 
-    it('exposes the edge to assistive technology as a focusable separator holding the column width', () => {
+    it('exposes the edge to assistive technology as a range input holding the column width', () => {
         // Given a 200px resizable column
-        const {getHandleProps} = renderColumnResize();
+        const {getHandleProps, getInputProps} = renderColumnResize();
 
         // When the header renders its edge
         const handleProps = getHandleProps();
+        const inputProps = getInputProps();
 
-        // Then it can be reached with Tab and is announced as a vertical separator at the column's width, inside a range
-        // that holds it, since a separator's maximum otherwise defaults to 100
-        expect(handleProps.role).toBe('separator');
-        expect(handleProps.tabIndex).toBe(0);
-        expect(handleProps['aria-orientation']).toBe('vertical');
-        expect(handleProps['aria-valuenow']).toBe(200);
-        expect(handleProps['aria-valuemin']).toBe(CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH);
-        expect(handleProps['aria-valuemax']).toBeGreaterThan(200);
+        // Then the edge's range input takes the focus and is announced as a slider at the column's width, inside a range
+        // that holds it, since a range input's maximum otherwise defaults to 100. Windows screen readers pass the arrow keys
+        // through to a slider, while they keep them for their own navigation on a separator.
+        expect(inputProps.type).toBe('range');
+        expect(inputProps.value).toBe(200);
+        expect(inputProps.min).toBe(CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH);
+        expect(inputProps.max).toBeGreaterThan(200);
+        expect(handleProps.role).toBeUndefined();
+        expect(handleProps.tabIndex).toBeUndefined();
+
+        // And its tabindex is set, since Safari leaves a range input out of the Tab order by default without one
+        expect(inputProps.tabIndex).toBe(0);
 
         // And it's read out in pixels, since screen readers would otherwise announce it as a percentage of that range
-        expect(handleProps['aria-valuetext']).toBe('200 pixels');
+        expect(inputProps['aria-valuetext']).toBe('200 pixels');
+    });
+
+    it('widens a focused column on the up arrow and narrows it on the down one, the way they change a slider', () => {
+        // Given a 200px column whose edge has focus
+        const {readWidth, inputElement, getInputProps} = renderColumnResize();
+
+        // When the up arrow is tapped, which a slider takes as raising its value
+        const arrowUp = createKeyboardEvent(inputElement, 'ArrowUp');
+        act(() => {
+            getInputProps().onKeyDown?.(arrowUp.event);
+            getInputProps().onKeyUp?.(createKeyboardEvent(inputElement, 'ArrowUp').event);
+        });
+
+        // Then the column widens by a step, without the range input also moving its own value
+        expect(readWidth(NAME_COLUMN_KEY)).toBe(`${200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP}px`);
+        expect(arrowUp.preventDefault).toHaveBeenCalled();
+
+        // When the down arrow is tapped, which a slider takes as lowering its value
+        act(() => {
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowDown').event);
+            getInputProps().onKeyUp?.(createKeyboardEvent(inputElement, 'ArrowDown').event);
+        });
+
+        // Then the column goes back to its width, since down undoes an up step the same way it would on a slider
+        expect(readWidth(NAME_COLUMN_KEY)).toBe('200px');
+    });
+
+    it('moves a column a step and stores it when a screen reader adjusts its range input', () => {
+        // Given a 200px column whose edge has focus
+        const {readWidth, inputElement, getInputProps} = renderColumnResize();
+
+        // When a screen reader's slider command raises the input's value by its 1px step, sending no key event
+        act(() => {
+            getInputProps().onChange?.(createValueChangeEvent(inputElement, 201));
+        });
+
+        // Then the column widens by a whole keyboard step, the same as an arrow press, and is stored right away, since no key
+        // release follows to store it
+        const widenedWidth = 200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP;
+        expect(readWidth(NAME_COLUMN_KEY)).toBe(`${widenedWidth}px`);
+        expect(setTableColumnWidths).toHaveBeenCalledTimes(1);
+        expect(setTableColumnWidths).toHaveBeenCalledWith(
+            COLUMN_RESIZING_ID,
+            getStoredTableColumnWidths({...resolvedColumnWidths, ...getResizedColumnWidths(NAME_COLUMN_KEY, widenedWidth)}, NAME_COLUMN_KEY, true),
+        );
+    });
+
+    it('keeps widening when a screen reader raises the value again before the stored width renders', () => {
+        // Given a 200px column whose edge renders its range input at 200, and a screen reader command that has just widened the
+        // column by a step. The stored width hasn't rendered yet, so React has put the input back on 200.
+        const {readWidth, inputElement, getInputProps} = renderColumnResize();
+        const renderedInputProps = getInputProps();
+        act(() => {
+            renderedInputProps.onChange?.(createValueChangeEvent(inputElement, 201));
+        });
+
+        // When the next command raises the value from the 200 the input shows, before that render
+        act(() => {
+            renderedInputProps.onChange?.(createValueChangeEvent(inputElement, 201));
+        });
+
+        // Then the column widens by a second step, rather than reading the raise as a drop below the painted width and narrowing
+        const widenedWidth = 200 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP;
+        expect(readWidth(NAME_COLUMN_KEY)).toBe(`${widenedWidth}px`);
+        expect(setTableColumnWidths).toHaveBeenCalledTimes(2);
+        expect(setTableColumnWidths).toHaveBeenLastCalledWith(
+            COLUMN_RESIZING_ID,
+            getStoredTableColumnWidths({...resolvedColumnWidths, ...getResizedColumnWidths(NAME_COLUMN_KEY, widenedWidth)}, NAME_COLUMN_KEY, true),
+        );
+    });
+
+    it.each(['Home', 'End', 'PageUp', 'PageDown'])('keeps the range input from moving its own value on %p', (key: string) => {
+        // Given a 200px column whose edge has focus
+        const {readWidth, inputElement, getInputProps} = renderColumnResize();
+        const keyEvent = createKeyboardEvent(inputElement, key);
+
+        // When a key the range input would act on by itself is pressed
+        act(() => {
+            getInputProps().onKeyDown?.(keyEvent.event);
+        });
+
+        // Then the browser doesn't move the value, which would jump the column to its unbounded maximum, and the column is untouched
+        expect(keyEvent.preventDefault).toHaveBeenCalled();
+        expect(readWidth(NAME_COLUMN_KEY)).toBe('');
+        expect(setTableColumnWidths).not.toHaveBeenCalled();
     });
 
     it('moves a focused edge by one step per arrow key and stores the width once the key is released', () => {
         // Given a 200px column whose edge has focus
-        const {handleElement, getHandleProps, readWidth} = renderColumnResize();
-        const arrowRight = createKeyboardEvent(handleElement, 'ArrowRight');
+        const {readWidth, inputElement, getInputProps} = renderColumnResize();
+        const arrowRight = createKeyboardEvent(inputElement, 'ArrowRight');
 
         // When the right arrow is pressed and held for one repeat
         act(() => {
-            getHandleProps().onKeyDown?.(arrowRight.event);
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'ArrowRight').event);
+            getInputProps().onKeyDown?.(arrowRight.event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowRight').event);
         });
 
         // Then the column widens by a step per press right away, without the table also scrolling sideways, and nothing
@@ -698,7 +809,7 @@ describe('useColumnResize', () => {
 
         // When the key is released
         act(() => {
-            getHandleProps().onKeyUp?.(createKeyboardEvent(handleElement, 'ArrowRight').event);
+            getInputProps().onKeyUp?.(createKeyboardEvent(inputElement, 'ArrowRight').event);
         });
 
         // Then the width the user sees is stored, once
@@ -711,15 +822,15 @@ describe('useColumnResize', () => {
 
     it('stores an arrow-key width when focus leaves before the key is released', () => {
         // Given a column edge moved by the left arrow
-        const {handleElement, getHandleProps} = renderColumnResize();
+        const {inputElement, getInputProps} = renderColumnResize();
 
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'ArrowLeft').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowLeft').event);
         });
 
         // When focus moves on, so the key release lands elsewhere
         act(() => {
-            getHandleProps().onBlur?.(createFocusEvent(handleElement, false));
+            getInputProps().onBlur?.(createFocusEvent(inputElement, false));
         });
 
         // Then the width is stored anyway, rather than left painted until the next render drops it
@@ -732,12 +843,12 @@ describe('useColumnResize', () => {
 
     it('stops a focused edge at the drag bounds and stores nothing past them', () => {
         // Given a column already at the narrowest width a drag allows it
-        const {handleElement, getHandleProps, readWidth} = renderColumnResize({dragMinWidths: {[NAME_COLUMN_KEY]: 200}});
+        const {readWidth, inputElement, getInputProps} = renderColumnResize({dragMinWidths: {[NAME_COLUMN_KEY]: 200}});
 
         // When the left arrow is pressed and released
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'ArrowLeft').event);
-            getHandleProps().onKeyUp?.(createKeyboardEvent(handleElement, 'ArrowLeft').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowLeft').event);
+            getInputProps().onKeyUp?.(createKeyboardEvent(inputElement, 'ArrowLeft').event);
         });
 
         // Then nothing changes, the same as dragging past the bound
@@ -747,12 +858,12 @@ describe('useColumnResize', () => {
 
     it('leaves a column narrower than the drag bound alone when narrowing it', () => {
         // Given a column content-sized below the narrowest width a drag allows
-        const {handleElement, getHandleProps, readWidth} = renderColumnResize({resolvedColumnWidths: {...resolvedColumnWidths, name: 40}});
+        const {readWidth, inputElement, getInputProps} = renderColumnResize({resolvedColumnWidths: {...resolvedColumnWidths, name: 40}});
 
         // When the left arrow is pressed and released
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'ArrowLeft').event);
-            getHandleProps().onKeyUp?.(createKeyboardEvent(handleElement, 'ArrowLeft').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowLeft').event);
+            getInputProps().onKeyUp?.(createKeyboardEvent(inputElement, 'ArrowLeft').event);
         });
 
         // Then the column stays put, rather than jumping wider to the bound against the arrow pressed
@@ -762,7 +873,7 @@ describe('useColumnResize', () => {
 
     it('ignores the arrow keys mid-drag', () => {
         // Given a column being dragged 60px right
-        const {handleElement, getHandleProps, readWidth} = renderColumnResize();
+        const {handleElement, getHandleProps, readWidth, inputElement, getInputProps} = renderColumnResize();
 
         act(() => {
             getHandleProps().onPointerDown?.(createPointerEvent(handleElement, {clientX: 100}));
@@ -771,8 +882,8 @@ describe('useColumnResize', () => {
 
         // When an arrow key is pressed and released before the drag ends
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'ArrowRight').event);
-            getHandleProps().onKeyUp?.(createKeyboardEvent(handleElement, 'ArrowRight').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowRight').event);
+            getInputProps().onKeyUp?.(createKeyboardEvent(inputElement, 'ArrowRight').event);
         });
 
         // Then the drag keeps the width, and nothing is stored behind its back
@@ -782,11 +893,11 @@ describe('useColumnResize', () => {
 
     it('fits a focused column to its content on Enter, and resets it on the next press', () => {
         // Given a 200px column whose content fits in 120px
-        const {handleElement, getHandleProps, readWidth, rerender, initialProps} = renderColumnResize();
+        const {readWidth, rerender, initialProps, inputElement, getInputProps} = renderColumnResize();
 
         // When Enter is pressed on its edge
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'Enter').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'Enter').event);
         });
 
         // Then the column is fitted to its content, the same as a click
@@ -796,7 +907,7 @@ describe('useColumnResize', () => {
         // When the stored width renders and Space is pressed
         rerender({...initialProps, resolvedColumnWidths: {name: 120, email: 280, role: 200}});
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, ' ').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, ' ').event);
         });
 
         // Then the column is handed back to content sizing, the same as a second click
@@ -806,16 +917,16 @@ describe('useColumnResize', () => {
 
     it('toggles once while Enter is held', () => {
         // Given a column whose content fits in 120px, fitted by a first Enter press whose width has rendered
-        const {handleElement, getHandleProps, rerender, initialProps} = renderColumnResize();
+        const {rerender, initialProps, inputElement, getInputProps} = renderColumnResize();
 
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'Enter').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'Enter').event);
         });
         rerender({...initialProps, resolvedColumnWidths: {name: 120, email: 280, role: 200}});
 
         // When the held key auto-repeats
         act(() => {
-            getHandleProps().onKeyDown?.({...createKeyboardEvent(handleElement, 'Enter').event, repeat: true});
+            getInputProps().onKeyDown?.({...createKeyboardEvent(inputElement, 'Enter').event, repeat: true});
         });
 
         // Then the repeat doesn't reset the column, so holding the key doesn't flip between fitted and reset
@@ -824,12 +935,12 @@ describe('useColumnResize', () => {
 
     it('leaves other keys to the page', () => {
         // Given a focused column edge
-        const {handleElement, getHandleProps} = renderColumnResize();
-        const tab = createKeyboardEvent(handleElement, 'Tab');
+        const {inputElement, getInputProps} = renderColumnResize();
+        const tab = createKeyboardEvent(inputElement, 'Tab');
 
         // When Tab is pressed
         act(() => {
-            getHandleProps().onKeyDown?.(tab.event);
+            getInputProps().onKeyDown?.(tab.event);
         });
 
         // Then the key does its usual job, moving focus on, and the column is untouched
@@ -838,24 +949,19 @@ describe('useColumnResize', () => {
         expect(setTableColumnWidths).not.toHaveBeenCalled();
     });
 
-    it('leaves modified keys to the browser and global shortcuts', () => {
+    it('leaves modified Enter and Space to the browser and global shortcuts', () => {
         // Given a 200px column whose edge has focus
-        const {handleElement, getHandleProps, readWidth} = renderColumnResize();
-        const modifiedKeys = [
-            createKeyboardEvent(handleElement, 'ArrowRight', {altKey: true}),
-            createKeyboardEvent(handleElement, 'ArrowLeft', {shiftKey: true}),
-            createKeyboardEvent(handleElement, 'Enter', {metaKey: true}),
-            createKeyboardEvent(handleElement, ' ', {ctrlKey: true}),
-        ];
+        const {readWidth, inputElement, getInputProps} = renderColumnResize();
+        const modifiedKeys = [createKeyboardEvent(inputElement, 'Enter', {metaKey: true}), createKeyboardEvent(inputElement, ' ', {ctrlKey: true})];
 
-        // When arrows, Enter and Space are pressed with a modifier held
+        // When Enter and Space are pressed with a modifier held, which a range input doesn't act on by itself
         act(() => {
             for (const {event} of modifiedKeys) {
-                getHandleProps().onKeyDown?.(event);
+                getInputProps().onKeyDown?.(event);
             }
         });
 
-        // Then each key keeps its usual job, e.g. Cmd+Enter or Alt+Arrow, and the column is untouched
+        // Then each key keeps its usual job, e.g. Cmd+Enter, and the column is untouched
         for (const {preventDefault, stopPropagation} of modifiedKeys) {
             expect(preventDefault).not.toHaveBeenCalled();
             expect(stopPropagation).not.toHaveBeenCalled();
@@ -864,14 +970,41 @@ describe('useColumnResize', () => {
         expect(setTableColumnWidths).not.toHaveBeenCalled();
     });
 
+    it('leaves modified arrows to the browser and ignores the step it makes on the range input', () => {
+        // Given a 200px column whose edge has focus
+        const {readWidth, inputElement, getInputProps} = renderColumnResize();
+        const modifiedArrows = [
+            createKeyboardEvent(inputElement, 'ArrowRight', {altKey: true}),
+            createKeyboardEvent(inputElement, 'ArrowLeft', {shiftKey: true}),
+            createKeyboardEvent(inputElement, 'ArrowUp', {ctrlKey: true}),
+            createKeyboardEvent(inputElement, 'ArrowDown', {metaKey: true}),
+        ];
+
+        // When arrows are pressed with a modifier held, which the handle doesn't step on, and Chrome steps the range input on
+        // them the same as on plain arrows
+        act(() => {
+            for (const {event} of modifiedArrows) {
+                getInputProps().onKeyDown?.(event);
+            }
+            getInputProps().onChange?.(createValueChangeEvent(inputElement, 201));
+        });
+
+        // Then the keys keep their browser and OS shortcuts, e.g. Alt+Left going back, and the column neither resizes nor is stored
+        for (const {preventDefault} of modifiedArrows) {
+            expect(preventDefault).not.toHaveBeenCalled();
+        }
+        expect(readWidth(NAME_COLUMN_KEY)).toBe('');
+        expect(setTableColumnWidths).not.toHaveBeenCalled();
+    });
+
     it('shows the edge line while the edge has keyboard focus', () => {
         // Given a resizable column
-        const {handleElement, getHandleProps} = renderColumnResize();
+        const {handleElement, inputElement, getInputProps} = renderColumnResize();
         const readLineOpacity = () => handleElement.style.getPropertyValue(RESIZE_INDICATOR_OPACITY_VARIABLE);
 
         // When its edge is focused by a pointer press
         act(() => {
-            getHandleProps().onFocus?.(createFocusEvent(handleElement, false));
+            getInputProps().onFocus?.(createFocusEvent(inputElement, false));
         });
 
         // Then no line appears, since a press shows it only once a drag starts
@@ -879,7 +1012,7 @@ describe('useColumnResize', () => {
 
         // When the edge is focused from the keyboard
         act(() => {
-            getHandleProps().onFocus?.(createFocusEvent(handleElement, true));
+            getInputProps().onFocus?.(createFocusEvent(inputElement, true));
         });
 
         // Then the line appears, so the user sees which edge the arrow keys move
@@ -887,7 +1020,7 @@ describe('useColumnResize', () => {
 
         // When focus moves on
         act(() => {
-            getHandleProps().onBlur?.(createFocusEvent(handleElement, false));
+            getInputProps().onBlur?.(createFocusEvent(inputElement, false));
         });
 
         // Then the line goes away
@@ -896,10 +1029,10 @@ describe('useColumnResize', () => {
 
     it('keeps an arrow-key width when new resolved widths render before the key is released', () => {
         // Given a 200px column edge moved one step right by a held arrow key
-        const {handleElement, getHandleProps, readWidth, rerender, initialProps} = renderColumnResize();
+        const {readWidth, rerender, initialProps, inputElement, getInputProps} = renderColumnResize();
 
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'ArrowRight').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowRight').event);
         });
 
         // When the table renders new resolved widths mid-hold, e.g. because another table's stored widths changed
@@ -911,25 +1044,25 @@ describe('useColumnResize', () => {
 
     it('updates the announced width on each arrow press, before the key is released', () => {
         // Given a 200px column whose edge has focus
-        const {handleElement, getHandleProps} = renderColumnResize();
+        const {inputElement, getInputProps} = renderColumnResize();
 
         // When the right arrow is pressed and still held
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'ArrowRight').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowRight').event);
         });
 
-        // Then the separator's value follows the painted width, since nothing renders until the key is released
-        expect(handleElement.getAttribute('aria-valuenow')).toBe(String(200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP));
-        expect(handleElement.getAttribute('aria-valuetext')).toBe(`${200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP} pixels`);
+        // Then the range input's value follows the painted width, since nothing renders until the key is released
+        expect(inputElement.value).toBe(String(200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP));
+        expect(inputElement.getAttribute('aria-valuetext')).toBe(`${200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP} pixels`);
     });
 
     it('keeps the edge line after dragging an edge that has keyboard focus', () => {
         // Given an edge focused from the keyboard, so its line shows
-        const {handleElement, getHandleProps} = renderColumnResize();
+        const {handleElement, getHandleProps, inputElement, getInputProps} = renderColumnResize();
         const readLineOpacity = () => handleElement.style.getPropertyValue(RESIZE_INDICATOR_OPACITY_VARIABLE);
 
         act(() => {
-            getHandleProps().onFocus?.(createFocusEvent(handleElement, true));
+            getInputProps().onFocus?.(createFocusEvent(inputElement, true));
         });
 
         // When the edge is dragged and released
@@ -945,7 +1078,7 @@ describe('useColumnResize', () => {
 
     it('stretches the edge line over rows that load while the edge has keyboard focus', () => {
         // Given an edge focused from the keyboard over a table whose rows end 100px down
-        const {handleElement, scopeElement, getHandleProps} = renderColumnResize();
+        const {handleElement, scopeElement, inputElement, getInputProps} = renderColumnResize();
         const readLineHeight = () => handleElement.style.getPropertyValue(RESIZE_INDICATOR_HEIGHT_VARIABLE);
         const addRowEndingAt = (bottom: number) => {
             const rowElement = document.createElement('div');
@@ -957,14 +1090,14 @@ describe('useColumnResize', () => {
 
         addRowEndingAt(100);
         act(() => {
-            getHandleProps().onFocus?.(createFocusEvent(handleElement, true));
+            getInputProps().onFocus?.(createFocusEvent(inputElement, true));
         });
         expect(readLineHeight()).toBe('100px');
 
         // When more rows load, ending 400px down, and the right arrow is pressed
         addRowEndingAt(400);
         act(() => {
-            getHandleProps().onKeyDown?.(createKeyboardEvent(handleElement, 'ArrowRight').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowRight').event);
         });
 
         // Then the line reaches the new last row, instead of keeping the length measured when the edge was focused
@@ -973,16 +1106,16 @@ describe('useColumnResize', () => {
 
     it('focuses an edge when it is pressed, so the arrow keys reach it', () => {
         // Given a resizable column whose edge doesn't have focus
-        const {handleElement, getHandleProps} = renderColumnResize();
-        const focus = jest.spyOn(handleElement, 'focus');
+        const {handleElement, inputElement, getHandleProps} = renderColumnResize();
+        const focus = jest.spyOn(inputElement, 'focus');
 
         // When the edge is pressed, which cancels the browser's own focusing so the drag selects no text
         act(() => {
             getHandleProps().onPointerDown?.(createPointerEvent(handleElement, {clientX: 100}));
         });
 
-        // Then the edge takes focus without scrolling the table, so a following arrow key resizes this column, and without
-        // the focus ring, which a script focus would otherwise show whenever a key was pressed earlier on the page
+        // Then the edge's range input takes focus without scrolling the table, so a following arrow key resizes this column,
+        // and without the focus ring, which a script focus would otherwise show whenever a key was pressed earlier on the page
         expect(focus).toHaveBeenCalledWith({preventScroll: true, focusVisible: false});
     });
 });

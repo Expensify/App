@@ -45,12 +45,15 @@ const DEFAULT_WIDTH = variables.rhpWidth;
 function renderHandle() {
     const handleElement = document.createElement('div');
 
+    const inputElement = document.createElement('input');
+    handleElement.appendChild(inputElement);
+
     // jsdom has no pointer capture.
     handleElement.setPointerCapture = jest.fn();
 
     // jsdom doesn't track how an element got focus.
     let isFocusVisible = false;
-    jest.spyOn(handleElement, 'matches').mockImplementation((selector: string) => selector === ':focus-visible' && isFocusVisible);
+    jest.spyOn(inputElement, 'matches').mockImplementation((selector: string) => selector === ':focus-visible' && isFocusVisible);
 
     // The test renderer leaves refs empty, so the line's ref gets a real element to take the snapped width the handle sets on the DOM.
     const lineElement = document.createElement('div');
@@ -69,14 +72,25 @@ function renderHandle() {
         return handle;
     };
 
+    /** The hidden range input inside the handle, which takes keyboard focus. */
+    const getInput = () => {
+        const input = screen.UNSAFE_root.findAll((node) => node.type === 'input').at(0);
+
+        if (!input) {
+            throw new Error('Expected the handle to render a range input');
+        }
+
+        return input;
+    };
+
     /** Fires a pointer event carrying only what the handle reads. */
     const firePointer = (eventName: PointerEventName, clientX: number) =>
         fireEvent(getHandle(), eventName, {button: 0, clientX, pointerId: 1, currentTarget: handleElement, preventDefault: jest.fn(), stopPropagation: jest.fn()});
 
     /** Fires a key press carrying only what the handle reads, returning the spies that tell whether the handle took the key. */
-    const fireKey = (eventName: 'keyDown' | 'keyUp', key: string, {repeat = false} = {}) => {
-        const keyEvent = {key, repeat, currentTarget: handleElement, preventDefault: jest.fn(), stopPropagation: jest.fn()};
-        fireEvent(getHandle(), eventName, keyEvent);
+    const fireKey = (eventName: 'keyDown' | 'keyUp', key: string, {repeat = false, ...modifiers}: Pick<KeyboardEventInit, 'repeat' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'> = {}) => {
+        const keyEvent = {key, repeat, ...modifiers, currentTarget: inputElement, preventDefault: jest.fn(), stopPropagation: jest.fn()};
+        fireEvent(getInput(), eventName, keyEvent);
         return keyEvent;
     };
 
@@ -88,15 +102,23 @@ function renderHandle() {
 
     const fireFocus = (isFromKeyboard: boolean) => {
         isFocusVisible = isFromKeyboard;
-        fireEvent(getHandle(), 'focus', {currentTarget: handleElement});
+        fireEvent(getInput(), 'focus', {currentTarget: inputElement});
     };
 
     const fireBlur = () => {
         isFocusVisible = false;
-        fireEvent(getHandle(), 'blur', {currentTarget: handleElement});
+        fireEvent(getInput(), 'blur', {currentTarget: inputElement});
+    };
+
+    /** Sets the range input's value the way a screen reader's slider command does, without any key event. */
+    const fireValueChange = (value: number) => {
+        inputElement.value = String(value);
+        fireEvent(getInput(), 'change', {currentTarget: inputElement});
     };
 
     const readHandleProps = (): Record<string, unknown> => getHandle().props;
+
+    const readInputProps = (): Record<string, unknown> => getInput().props;
 
     const isLineShown = () => screen.UNSAFE_root.findAll((node) => node.type === 'div').length > 1;
 
@@ -112,7 +134,24 @@ function renderHandle() {
     /** Reads the width set on the line's DOM node mid-drag, which overrides the one React renders. */
     const readPaintedLineWidth = () => lineElement.style.width;
 
-    return {...screen, handleElement, firePointer, fireKey, pressKey, fireFocus, fireBlur, readHandleProps, isLineShown, readLineWidth, readPaintedLineWidth, readLiveWidth, rerenderHandle};
+    return {
+        ...screen,
+        handleElement,
+        inputElement,
+        firePointer,
+        fireKey,
+        pressKey,
+        fireFocus,
+        fireBlur,
+        fireValueChange,
+        readHandleProps,
+        readInputProps,
+        isLineShown,
+        readLineWidth,
+        readPaintedLineWidth,
+        readLiveWidth,
+        rerenderHandle,
+    };
 }
 
 describe('RHPResizeHandle', () => {
@@ -348,29 +387,88 @@ describe('RHPResizeHandle', () => {
         expect(resetPaneWidth).not.toHaveBeenCalled();
     });
 
-    it('exposes the edge to assistive technology as a focusable separator holding the width', () => {
+    it('exposes the edge to assistive technology as a range input holding the width', () => {
         // Given a single RHP saved at 400px, in a window that lets it range from 380px to 800px
-        const {readHandleProps} = renderHandle();
+        const {readHandleProps, readInputProps} = renderHandle();
 
-        // When the handle renders
+        // When the handle renders, which is all a screen reader has to go on before the user acts on it
         const handleProps = readHandleProps();
+        const inputProps = readInputProps();
 
-        // Then it can be reached with Tab and is announced as a named vertical separator at the RHP's width, within the bounds a drag has
-        expect(handleProps.role).toBe('separator');
-        expect(handleProps.tabIndex).toBe(0);
-        expect(handleProps['aria-label']).toBe('Resize panel');
-        expect(handleProps['aria-orientation']).toBe('vertical');
-        expect(handleProps['aria-valuenow']).toBe(400);
-        expect(handleProps['aria-valuemin']).toBe(MIN_WIDTH);
-        expect(handleProps['aria-valuemax']).toBe(MAX_WIDTH);
+        // Then its range input takes the focus and is announced as a named slider at the RHP's width, within the bounds a drag has.
+        // Windows screen readers pass the arrow keys through to a slider, while they keep them for their own navigation on a separator.
+        expect(inputProps.type).toBe('range');
+        expect(inputProps['aria-label']).toBe('Resize panel');
+        expect(inputProps.value).toBe(400);
+        expect(inputProps.min).toBe(MIN_WIDTH);
+        expect(inputProps.max).toBe(MAX_WIDTH);
+        expect(handleProps.role).toBeUndefined();
+        expect(handleProps.tabIndex).toBeUndefined();
+
+        // And its tabindex is set, since Safari leaves a range input out of the Tab order by default without one
+        expect(inputProps.tabIndex).toBe(0);
 
         // And it's read out in pixels, the same as a table column's edge
-        expect(handleProps['aria-valuetext']).toBe('400 pixels');
+        expect(inputProps['aria-valuetext']).toBe('400 pixels');
+
+        // And its role attribute is set, which a range input doesn't need to be a slider. The Enter shortcut of a page's primary
+        // button stands down only for a focused element with one, so without it Enter would also submit the page the RHP shows
+        expect(inputProps.role).toBe(CONST.ROLE.SLIDER);
+    });
+
+    it('widens on the up arrow and narrows on the down one, the way they change a slider, although the edge is on the left', () => {
+        // Given a single RHP saved at 400px, its edge focused
+        const {pressKey, rerenderHandle} = renderHandle();
+
+        // When the up arrow is tapped, which a slider takes as raising its value
+        pressKey('ArrowUp');
+
+        // Then the RHP widens by a step, since up raises a slider's value whichever side its edge is on
+        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, 400 + CONST.RESIZE_HANDLE.KEYBOARD_STEP]]);
+
+        // When the widened width renders and the down arrow is tapped, which a slider takes as lowering its value
+        jest.clearAllMocks();
+        mockSavedWidth = 400 + CONST.RESIZE_HANDLE.KEYBOARD_STEP;
+        rerenderHandle();
+        pressKey('ArrowDown');
+
+        // Then the RHP narrows by a step back to 400px, since down lowers a slider's value even though the right arrow is what
+        // narrows this edge
+        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, 400]]);
+    });
+
+    it('moves a step and saves the width when a screen reader adjusts the range input', () => {
+        // Given a single RHP saved at 400px
+        const {fireValueChange, readLiveWidth} = renderHandle();
+
+        // When a screen reader's slider command lowers the input's value by its 1px step, sending no key event
+        fireValueChange(399);
+
+        // Then the RHP narrows by a whole keyboard step, the same as an arrow press, and is saved right away, since no key
+        // release follows to save it
+        const narrowedWidth = 400 - CONST.RESIZE_HANDLE.KEYBOARD_STEP;
+        expect(readLiveWidth()).toBe(`${narrowedWidth}px`);
+        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, narrowedWidth]]);
+    });
+
+    it('takes a screen reader raise during a held arrow from the value the input shows', () => {
+        // Given a single RHP saved at 400px whose left arrow is held at 408px, and a render since then that put the input back on
+        // 400, e.g. the one that shows the focus line
+        const {fireKey, fireValueChange, readLiveWidth, rerenderHandle} = renderHandle();
+        fireKey('keyDown', 'ArrowLeft');
+        rerenderHandle();
+
+        // When a screen reader's slider command raises the value from the 400 the input shows
+        fireValueChange(401);
+
+        // Then the RHP widens a further step, rather than reading 401 as below the held 408px and narrowing
+        expect(readLiveWidth()).toBe(`${400 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP}px`);
+        expect(jest.mocked(setPaneWidth)).toHaveBeenLastCalledWith(ONYXKEYS.SINGLE_RHP_WIDTH, 400 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP);
     });
 
     it('widens on the left arrow and narrows on the right one, saving the width once the key is released', () => {
         // Given a single RHP saved at 400px, its edge focused
-        const {handleElement, fireKey, readLiveWidth, rerenderHandle} = renderHandle();
+        const {inputElement, fireKey, readLiveWidth, rerenderHandle} = renderHandle();
 
         // When the left arrow is pressed and held for one repeat
         const arrowLeft = fireKey('keyDown', 'ArrowLeft');
@@ -384,8 +482,8 @@ describe('RHPResizeHandle', () => {
         expect(setPaneWidth).not.toHaveBeenCalled();
 
         // And the announced width follows each press, since nothing renders until the key is released
-        expect(handleElement.getAttribute('aria-valuenow')).toBe(String(widenedWidth));
-        expect(handleElement.getAttribute('aria-valuetext')).toBe(`${widenedWidth} pixels`);
+        expect(inputElement.value).toBe(String(widenedWidth));
+        expect(inputElement.getAttribute('aria-valuetext')).toBe(`${widenedWidth} pixels`);
 
         // When the key is released
         fireKey('keyUp', 'ArrowLeft');
@@ -486,16 +584,19 @@ describe('RHPResizeHandle', () => {
 
     it('ignores the arrow keys mid-drag', () => {
         // Given a drag in progress at 500px
-        const {firePointer, pressKey, readLiveWidth} = renderHandle();
+        const {firePointer, fireKey, readLiveWidth} = renderHandle();
         firePointer('pointerDown', 1000);
         firePointer('pointerMove', 900);
 
         // When an arrow key is tapped before the drag ends
-        pressKey('ArrowLeft');
+        const arrowLeft = fireKey('keyDown', 'ArrowLeft');
+        fireKey('keyUp', 'ArrowLeft');
 
-        // Then the drag keeps the width, and nothing is saved behind its back
+        // Then the drag keeps the width, and nothing is saved behind its back. The range input doesn't step its own value
+        // either, since that would reach the handle as a value change once the drag ends.
         expect(readLiveWidth()).toBe('500px');
         expect(setPaneWidth).not.toHaveBeenCalled();
+        expect(arrowLeft.preventDefault).toHaveBeenCalled();
     });
 
     it('shows the line while the edge has keyboard focus', () => {
@@ -523,7 +624,36 @@ describe('RHPResizeHandle', () => {
         expect(isLineShown()).toBe(true);
     });
 
-    it('leaves other keys and modified arrows to the page', () => {
+    it.each([
+        ['Shift', {shiftKey: true}],
+        ['Alt', {altKey: true}],
+        ['Ctrl', {ctrlKey: true}],
+        ['Cmd', {metaKey: true}],
+    ])('leaves %s with an arrow to the browser and ignores the step it makes on the range input', (_, modifiers: Pick<KeyboardEventInit, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>) => {
+        // Given a single RHP saved at 400px, its edge focused
+        const {fireKey, fireValueChange, readInputProps, readLiveWidth} = renderHandle();
+
+        // When an arrow is pressed with a modifier held, which the handle doesn't step on, and Chrome steps the range input on
+        // it the same as on a plain arrow
+        const keyDowns = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].map((key) => fireKey('keyDown', key, modifiers));
+        fireValueChange(Number(readInputProps().value) + 1);
+
+        // Then the keys keep their browser and OS shortcuts, e.g. Alt+Left going back, and the RHP neither resizes nor saves
+        for (const {preventDefault} of keyDowns) {
+            expect(preventDefault).not.toHaveBeenCalled();
+        }
+        expect(readLiveWidth()).toBe('');
+        expect(setPaneWidth).not.toHaveBeenCalled();
+
+        // When the key is released and a screen reader's slider command then changes the value
+        fireKey('keyUp', 'ArrowLeft', modifiers);
+        fireValueChange(Number(readInputProps().value) + 1);
+
+        // Then that change resizes, since only the browser's own step while the key is held is ignored
+        expect(setPaneWidth).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves other keys to the page', () => {
         // Given a single RHP whose edge has focus
         const {fireKey, readLiveWidth} = renderHandle();
 

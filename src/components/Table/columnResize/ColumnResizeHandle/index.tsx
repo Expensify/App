@@ -65,18 +65,20 @@ function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
     const {translate} = useLocalize();
     const columnResize = useColumnResizeController();
     const handleProps = columnResize?.getHandleProps(columnKey);
+    const inputProps = columnResize?.getHandleInputProps(columnKey);
 
-    if (!handleProps) {
+    if (!handleProps || !inputProps) {
         return null;
     }
 
     return (
         <Hoverable>
             {(isHovered) => (
-                <div
-                    {...handleProps}
-                    aria-label={translate('common.resizeColumn', {columnName: columnLabel})}
-                >
+                <div {...handleProps}>
+                    <input
+                        {...inputProps}
+                        aria-label={translate('common.resizeColumn', {columnName: columnLabel})}
+                    />
                     <div
                         aria-hidden
                         style={HIT_AREA_STYLE}
