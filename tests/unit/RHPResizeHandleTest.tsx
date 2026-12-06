@@ -387,7 +387,7 @@ describe('RHPResizeHandle', () => {
         expect(resetPaneWidth).not.toHaveBeenCalled();
     });
 
-    it('exposes the edge to assistive technology as a range input holding the width', () => {
+    it('exposes the edge to assistive technology as a range input holding where the edge sits', () => {
         // Given a single RHP saved at 400px, in a window that lets it range from 380px to 800px
         const {readHandleProps, readInputProps} = renderHandle();
 
@@ -395,11 +395,12 @@ describe('RHPResizeHandle', () => {
         const handleProps = readHandleProps();
         const inputProps = readInputProps();
 
-        // Then its range input takes the focus and is announced as a named slider at the RHP's width, within the bounds a drag has.
-        // Windows screen readers pass the arrow keys through to a slider, while they keep them for their own navigation on a separator.
+        // Then its range input takes the focus and is announced as a named slider, within the bounds a drag has. Windows screen
+        // readers pass the arrow keys through to a slider, while they keep them for their own navigation on a separator. Its value
+        // is where the edge sits, mirrored within those bounds, so a lower value is a wider RHP, the way the left arrow widens it
         expect(inputProps.type).toBe('range');
         expect(inputProps['aria-label']).toBe('Resize panel');
-        expect(inputProps.value).toBe(400);
+        expect(inputProps.value).toBe(MIN_WIDTH + MAX_WIDTH - 400);
         expect(inputProps.min).toBe(MIN_WIDTH);
         expect(inputProps.max).toBe(MAX_WIDTH);
         expect(handleProps.role).toBeUndefined();
@@ -416,52 +417,61 @@ describe('RHPResizeHandle', () => {
         expect(inputProps.role).toBe(CONST.ROLE.SLIDER);
     });
 
-    it('widens on the up arrow and narrows on the down one, the way they change a slider, although the edge is on the left', () => {
+    it('narrows on the up arrow and widens on the down one, the same as the right and left arrows on this left edge', () => {
         // Given a single RHP saved at 400px, its edge focused
         const {pressKey, rerenderHandle} = renderHandle();
 
-        // When the up arrow is tapped, which a slider takes as raising its value
+        // When the up arrow is tapped, which raises a range input's value
         pressKey('ArrowUp');
 
-        // Then the RHP widens by a step, since up raises a slider's value whichever side its edge is on
-        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, 400 + CONST.RESIZE_HANDLE.KEYBOARD_STEP]]);
+        // Then the RHP narrows by a step, the same as the right arrow, since the value is where the edge sits. A screen reader's
+        // increase command raises the value too, so the key and the command move the edge the same way
+        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, 400 - CONST.RESIZE_HANDLE.KEYBOARD_STEP]]);
 
-        // When the widened width renders and the down arrow is tapped, which a slider takes as lowering its value
+        // When the narrowed width renders and the down arrow is tapped
         jest.clearAllMocks();
-        mockSavedWidth = 400 + CONST.RESIZE_HANDLE.KEYBOARD_STEP;
+        mockSavedWidth = 400 - CONST.RESIZE_HANDLE.KEYBOARD_STEP;
         rerenderHandle();
         pressKey('ArrowDown');
 
-        // Then the RHP narrows by a step back to 400px, since down lowers a slider's value even though the right arrow is what
-        // narrows this edge
+        // Then the RHP widens by a step back to 400px, the same as the left arrow
         expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, 400]]);
     });
 
-    it('moves a step and saves the width when a screen reader adjusts the range input', () => {
+    it('moves the edge a step its way and saves the width when a screen reader adjusts the range input', () => {
         // Given a single RHP saved at 400px
-        const {fireValueChange, readLiveWidth} = renderHandle();
+        const {fireValueChange, readLiveWidth, rerenderHandle} = renderHandle();
 
-        // When a screen reader's slider command lowers the input's value by its 1px step, sending no key event
-        fireValueChange(399);
+        // When a screen reader lowers the input's value by its 1px step, sending no key event, as Narrator does for the left
+        // arrow while it keeps the arrow keys in scan mode
+        fireValueChange(MIN_WIDTH + MAX_WIDTH - 400 - 1);
 
-        // Then the RHP narrows by a whole keyboard step, the same as an arrow press, and is saved right away, since no key
-        // release follows to save it
-        const narrowedWidth = 400 - CONST.RESIZE_HANDLE.KEYBOARD_STEP;
-        expect(readLiveWidth()).toBe(`${narrowedWidth}px`);
-        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, narrowedWidth]]);
+        // Then the edge moves left, widening the RHP by a whole keyboard step, the same as the left arrow, and the width is saved
+        // right away, since no key release follows to save it
+        const widenedWidth = 400 + CONST.RESIZE_HANDLE.KEYBOARD_STEP;
+        expect(readLiveWidth()).toBe(`${widenedWidth}px`);
+        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, widenedWidth]]);
+
+        // When the saved width renders and the screen reader raises the value, as Narrator does for the right arrow
+        mockSavedWidth = widenedWidth;
+        rerenderHandle();
+        fireValueChange(MIN_WIDTH + MAX_WIDTH - widenedWidth + 1);
+
+        // Then the edge moves right, narrowing the RHP back by a step
+        expect(jest.mocked(setPaneWidth)).toHaveBeenLastCalledWith(ONYXKEYS.SINGLE_RHP_WIDTH, 400);
     });
 
-    it('takes a screen reader raise during a held arrow from the value the input shows', () => {
+    it('takes a screen reader change during a held arrow from the value the input shows', () => {
         // Given a single RHP saved at 400px whose left arrow is held at 408px, and a render since then that put the input back on
-        // 400, e.g. the one that shows the focus line
+        // the 400px value, e.g. the one that shows the focus line
         const {fireKey, fireValueChange, readLiveWidth, rerenderHandle} = renderHandle();
         fireKey('keyDown', 'ArrowLeft');
         rerenderHandle();
 
-        // When a screen reader's slider command raises the value from the 400 the input shows
-        fireValueChange(401);
+        // When a screen reader lowers the value by 1px from the one the input shows, which widens the RHP
+        fireValueChange(MIN_WIDTH + MAX_WIDTH - 400 - 1);
 
-        // Then the RHP widens a further step, rather than reading 401 as below the held 408px and narrowing
+        // Then the RHP widens a further step, rather than reading the 401px it stands for as below the held 408px and narrowing
         expect(readLiveWidth()).toBe(`${400 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP}px`);
         expect(jest.mocked(setPaneWidth)).toHaveBeenLastCalledWith(ONYXKEYS.SINGLE_RHP_WIDTH, 400 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP);
     });
@@ -482,7 +492,7 @@ describe('RHPResizeHandle', () => {
         expect(setPaneWidth).not.toHaveBeenCalled();
 
         // And the announced width follows each press, since nothing renders until the key is released
-        expect(inputElement.value).toBe(String(widenedWidth));
+        expect(inputElement.value).toBe(String(MIN_WIDTH + MAX_WIDTH - widenedWidth));
         expect(inputElement.getAttribute('aria-valuetext')).toBe(`${widenedWidth} pixels`);
 
         // When the key is released

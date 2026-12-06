@@ -5,7 +5,8 @@
  * Keyboard focus goes to a hidden native range input inside the handle rather than to the handle itself. Windows screen
  * readers in browse mode keep the arrow keys for their own navigation on a focusable separator, so the keys never reach
  * the page, while on a range input they switch to focus mode and pass them through. Screen readers also adjust a range
- * input with their own slider commands, which set its value without sending any key events.
+ * input with their own slider commands, which set its value without sending any key events. Narrator does that even in scan
+ * mode, where it keeps the arrow keys: its left arrow lowers the value and its right arrow raises it.
  */
 import useLocalize from '@hooks/useLocalize';
 
@@ -128,6 +129,21 @@ function useKeyboardResize<Target>({
         onShowFocus(input.parentElement);
     };
 
+    /**
+     * Turns a size into the range input's value, and a value back into a size. On a left edge the value is where the edge
+     * sits, as in a window splitter, so lowering it widens the target the way the left arrow does, also when a screen reader
+     * lowers it with its own left arrow or slider command. That mirror is its own inverse, so one function goes both ways.
+     * Elsewhere the value is the size itself.
+     */
+    const mirrorOnLeftEdge = (target: Target, sizeOrValue: number) => {
+        if (!isLeftEdge) {
+            return sizeOrValue;
+        }
+
+        const {min, max = sizeOrValue} = getBounds(target);
+        return min + max - sizeOrValue;
+    };
+
     const stepSize = (target: Target, step: number, input: HTMLInputElement) => {
         // Blur commits before focus reaches another handle, so this only guards against a missed blur.
         if (keyboardResizeRef.current && keyboardResizeRef.current.target !== target) {
@@ -154,7 +170,7 @@ function useKeyboardResize<Target>({
 
         // Nothing renders until the key is released, so screen readers would otherwise announce the old size on each press.
         // eslint-disable-next-line no-param-reassign -- the input's DOM value is updated ahead of React, the same as the painted size
-        input.value = String(steppedSize);
+        input.value = String(mirrorOnLeftEdge(target, steppedSize));
         input.setAttribute('aria-valuetext', translate('common.widthInPixels', {width: steppedSize}));
     };
 
@@ -192,11 +208,6 @@ function useKeyboardResize<Target>({
             return;
         }
 
-        if (action.type === 'changeSize') {
-            stepSize(target, action.step, event.currentTarget);
-            return;
-        }
-
         // Holding the key would otherwise repeat the click on every repeat.
         if (event.repeat) {
             return;
@@ -223,7 +234,7 @@ function useKeyboardResize<Target>({
         // last render. Comparing with the stored size instead would read a second command before that render as going backwards.
         // A command moves the value by the input's 1px step, far less than the keyboard step between those two sizes, so it
         // moved from whichever one it's closer to.
-        const requestedSize = Number(event.currentTarget.value);
+        const requestedSize = mirrorOnLeftEdge(target, Number(event.currentTarget.value));
         const isFromPendingSize = !!pendingResize && Math.abs(requestedSize - pendingResize.size) < Math.abs(requestedSize - renderedSize);
         const direction = Math.sign(requestedSize - (isFromPendingSize && pendingResize ? pendingResize.size : renderedSize));
 
@@ -242,12 +253,12 @@ function useKeyboardResize<Target>({
         // element whose role attribute is set. Without it, Enter on the handle would reset the size and submit the page.
         role: CONST.ROLE.SLIDER,
         // Widened to take in a size already past a bound, which the arrow keys leave alone, since the browser would otherwise
-        // move the value inside the bounds.
-        min: Math.min(min, size),
-        max: Math.max(max, size),
+        // move the value inside the bounds. On a left edge the largest size has the lowest value.
+        min: mirrorOnLeftEdge(target, isLeftEdge ? Math.max(max, size) : Math.min(min, size)),
+        max: mirrorOnLeftEdge(target, isLeftEdge ? Math.min(min, size) : Math.max(max, size)),
         // The browser rounds a range input's value onto its step, so every whole width has to be a valid value.
         step: 1,
-        value: size,
+        value: mirrorOnLeftEdge(target, size),
         // Safari leaves form controls other than text fields out of the Tab order by default, unless their tabindex is set.
         tabIndex: 0,
         // Screen readers otherwise announce the size as a percentage of the range.
