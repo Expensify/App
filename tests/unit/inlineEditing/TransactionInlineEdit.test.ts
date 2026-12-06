@@ -794,6 +794,7 @@ describe('TransactionInlineEdit', () => {
             return {
                 translate,
                 isVendorMatchingBetaEnabled: false,
+                parentReportNameValuePairs: undefined,
                 hash: 123456,
                 isOffline: false,
                 transactionID: TRANSACTION_ID,
@@ -848,6 +849,40 @@ describe('TransactionInlineEdit', () => {
                 expect(markInFlightSearchRequestsStale).toHaveBeenCalledWith(hash);
                 expect(jest.mocked(markInFlightSearchRequestsStale).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(getDelegate()).mock.invocationCallOrder.at(0) ?? 0);
             });
+        });
+
+        it.each([
+            ['date', (params: TransactionInlineEditParams) => editTransactionDateInline(params, '2026-01-15', undefined), () => updateMoneyRequestDate],
+            ['merchant', (params: TransactionInlineEditParams) => editTransactionMerchantInline(translate, params, 'Cafe'), () => updateMoneyRequestMerchant],
+            ['description', (params: TransactionInlineEditParams) => editTransactionDescriptionInline(translate, params, 'Lunch'), () => updateMoneyRequestDescription],
+            ['category', (params: TransactionInlineEditParams) => editTransactionCategoryInline(params, 'Benefits'), () => updateMoneyRequestCategory],
+            ['amount', (params: TransactionInlineEditParams) => editTransactionAmountInline(translate, params, 500), () => updateMoneyRequestAmountAndCurrency],
+            ['tag', (params: TransactionInlineEditParams) => editTransactionTagInline(params, 'Project1'), () => updateMoneyRequestTag],
+        ])("forwards the parent report's RNVP when editing %s", (_field, edit, getDelegate) => {
+            // Given the parent report's RNVP, which marks its title as a formula, read by the caller for this row
+            const parentReportNameValuePairs: ReportNameValuePairs = {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                expensify_text_title: {
+                    fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                    name: 'Title',
+                    type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                    defaultValue: '{report:startdate} - {report:total}',
+                    deletable: false,
+                    target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                    values: [],
+                    keys: [],
+                    externalIDs: [],
+                    disabledOptions: [],
+                    orderWeight: 1,
+                    isTax: false,
+                },
+            };
+
+            // When the field is edited inline
+            edit({...buildParams(), parentReportNameValuePairs});
+
+            // Then the write gets that RNVP entry, which it needs to recalculate the formula title without reading the whole collection
+            expect(getDelegate()).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs}));
         });
 
         it('clears the merchant instead of discarding the edit', () => {
