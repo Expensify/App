@@ -565,6 +565,21 @@ describe('actions/User', () => {
         });
     });
 
+    describe('setContactMethodAsDefault', () => {
+        it('clears the alert flag on the new default once the server accepts it', () => {
+            // Given the phone that gets alerts
+            const phone = '+15555551234@expensify.sms';
+            const currentUserPersonalDetails = {accountID: 1, login: 'user@example.com', email: 'user@example.com'};
+
+            // When the user makes it their default contact method
+            UserActions.setContactMethodAsDefault(currentUserPersonalDetails, phone, formatPhoneNumber, undefined, true, '123456');
+
+            // Then it stops being flagged, like Auth does, because alerts follow the default when nothing else is flagged
+            const loginsUpdate = mockAPI.write.mock.calls.at(0)?.[2]?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value;
+            expect(loginsUpdate).toEqual({[`${CONST.PARTNER_ID.EXPENSIFY}_${phone}`]: {pendingFields: {defaultLogin: null}, additionalData: {isAlertLogin: null}}});
+        });
+    });
+
     describe('dismissContactMethodError', () => {
         it('clears the error but keeps a pending request on the same field', async () => {
             // Given a phone whose alert change failed while its removal is still waiting to be sent
