@@ -22,7 +22,7 @@ const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
                 fetch(result.uri)
                     .then((res) => res.blob())
                     .then((blob) => {
-                        const file = new File([blob], options.name || 'fileName.jpeg', {type: options.type || 'image/jpeg'});
+                        const file = new File([blob], options.name?.replace(/\.gif$/i, `.${format}`) || `fileName.${format}`, {type: `image/${format}`});
                         file.uri = URL.createObjectURL(file);
                         resolve(file);
                     })

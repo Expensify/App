@@ -404,7 +404,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                         setDraftHasUserEdits(transaction.transactionID);
                     }
                 } else if (isDraftTransaction) {
-                    setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, fileType);
+                    setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, file.type);
                 } else {
                     replaceReceipt({
                         isVendorMatchingBetaEnabled,

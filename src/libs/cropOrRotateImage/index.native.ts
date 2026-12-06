@@ -38,8 +38,8 @@ const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
                         resolve({
                             ...result,
                             size,
-                            type: options.type || 'image/jpeg',
-                            name: options.name || 'fileName.jpg',
+                            type: `image/${format}`,
+                            name: options.name?.replace(/\.gif$/i, `.${format}`) || `fileName.${format}`,
                         });
                     })
                     .catch(reject);
