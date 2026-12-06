@@ -1,4 +1,5 @@
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
+import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
 import {areTransactionsEligibleForMerge, getTransactionsForMerging, mergeTransactionRequest, setMergeTransactionKey, setupMergeTransactionData} from '@libs/actions/MergeTransaction';
 import {addComment, openReport} from '@libs/actions/Report';
 import * as API from '@libs/API';
@@ -197,6 +198,7 @@ function runCrossReportMergeToSourceReportRequest(fixtures: CrossReportMergeToSo
     const {mergeTransactionID, mergeTransaction, targetTransaction, sourceTransaction, mockViolations, targetReport, sourceIOUAction, sourceExpenseReport, sourceChatReport} = fixtures;
 
     mergeTransactionRequest({
+        targetTransactionThreadParentReportNameValuePairs: undefined,
         translate: TestHelper.translateLocal,
         isVendorMatchingBetaEnabled: false,
         isSourceActionIOUReportArchived: false,
@@ -251,6 +253,87 @@ describe('mergeTransactionRequest', () => {
         mockFetch = TestHelper.createGlobalFetchMock();
         global.fetch = mockFetch;
         return Onyx.clear().then(waitForBatchedUpdates);
+    });
+
+    it("should pass the target expense report's RNVP to the money request update", async () => {
+        // Given a merge whose target expense sits on an expense report with an RNVP entry, read by the caller rather than from Onyx
+        const targetExpenseReport = {...createExpenseReport(3), reportID: 'target-expense-report-rnvp'};
+        const targetTransaction = {...createRandomTransaction(1), amount: 100, currency: 'USD', transactionID: 'target-rnvp', reportID: targetExpenseReport.reportID};
+        const sourceExpenseReport = {...createExpenseReport(1), reportID: 'source-report-rnvp'};
+        const sourceTransaction = {...createRandomTransaction(2), transactionID: 'source-rnvp', reportID: sourceExpenseReport.reportID};
+        const mergeTransaction = {
+            ...createRandomMergeTransaction(1),
+            amount: 200,
+            currency: 'USD',
+            targetTransactionID: targetTransaction.transactionID,
+            sourceTransactionID: sourceTransaction.transactionID,
+            reportID: targetExpenseReport.reportID,
+        };
+        const targetTransactionThreadParentReportNameValuePairs = {
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            expensify_text_title: {
+                fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                name: 'Title',
+                type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                defaultValue: '{report:startdate} - {report:total}',
+                deletable: false,
+                target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                values: [],
+                keys: [],
+                externalIDs: [],
+                disabledOptions: [],
+                orderWeight: 1,
+                isTax: false,
+            },
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`, targetTransaction);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`, sourceTransaction);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${sourceExpenseReport.reportID}`, sourceExpenseReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${targetExpenseReport.reportID}`, targetExpenseReport);
+        const getUpdateMoneyRequestParamsSpy = jest.spyOn(require<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest'), 'getUpdateMoneyRequestParams');
+        mockFetch?.pause?.();
+
+        // When the merge is requested
+        mergeTransactionRequest({
+            targetTransactionThreadParentReportNameValuePairs,
+            translate: TestHelper.translateLocal,
+            isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
+            iouReportOwnerLogin: undefined,
+            mergeTransactionID: 'merge-rnvp',
+            mergeTransaction,
+            targetTransaction,
+            transactionsOfDeletableReportCollection: {[sourceTransaction.transactionID]: sourceTransaction},
+            sourceTransaction,
+            sourceIOUActionThreadReport: undefined,
+            targetTransactionThreadReport: {reportID: 'target-thread-rnvp', parentReportID: targetExpenseReport.reportID},
+            targetTransactionThreadParentReport: targetExpenseReport,
+            reportPolicyTags: undefined,
+            allTransactionViolations: {},
+            policy: undefined,
+            policyTags: undefined,
+            policyCategories: undefined,
+            currentUserAccountIDParam: TEST_ACCOUNT_ID,
+            currentUserEmailParam: TEST_EMAIL,
+            isASAPSubmitBetaEnabled: false,
+            selfDMReport: undefined,
+            selfDMReportActions: undefined,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            sourceTransactionThreadReportActions: undefined,
+            sourceIOUAction: undefined,
+            sourceActionIOUReport: undefined,
+            sourceActionChatReport: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            getCurrencySymbol: getCurrencySymbolLocal,
+            rules: undefined,
+        });
+
+        // Then the update of the target expense gets that RNVP entry, so a formula title is recalculated without the module-level cache
+        expect(getUpdateMoneyRequestParamsSpy).toHaveBeenCalledWith(expect.objectContaining({iouReportNameValuePairs: targetTransactionThreadParentReportNameValuePairs}));
+        getUpdateMoneyRequestParamsSpy.mockRestore();
+        mockFetch?.resume?.();
+        await waitForBatchedUpdates();
     });
 
     it('should update target transaction with merged values optimistically', async () => {
@@ -326,6 +409,7 @@ describe('mergeTransactionRequest', () => {
         // When: The merge transaction request is initiated
         // This should immediately update the UI with optimistic values
         mergeTransactionRequest({
+            targetTransactionThreadParentReportNameValuePairs: undefined,
             translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
             isSourceActionIOUReportArchived: false,
@@ -456,6 +540,7 @@ describe('mergeTransactionRequest', () => {
 
         // When the merge fires
         mergeTransactionRequest({
+            targetTransactionThreadParentReportNameValuePairs: undefined,
             translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
             isSourceActionIOUReportArchived: false,
@@ -569,6 +654,7 @@ describe('mergeTransactionRequest', () => {
 
         // When: The Merge Expense flow is executed
         mergeTransactionRequest({
+            targetTransactionThreadParentReportNameValuePairs: undefined,
             translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
             isSourceActionIOUReportArchived: false,
@@ -736,6 +822,7 @@ describe('mergeTransactionRequest', () => {
         mockFetch?.fail?.();
 
         mergeTransactionRequest({
+            targetTransactionThreadParentReportNameValuePairs: undefined,
             translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
             isSourceActionIOUReportArchived: false,
@@ -860,6 +947,7 @@ describe('mergeTransactionRequest', () => {
         // - Optimistically remove DUPLICATED_TRANSACTION violations since transactions are being merged
         // - Keep other violations like MISSING_CATEGORY intact
         mergeTransactionRequest({
+            targetTransactionThreadParentReportNameValuePairs: undefined,
             translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
             isSourceActionIOUReportArchived: false,
@@ -1101,6 +1189,7 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                targetTransactionThreadParentReportNameValuePairs: undefined,
                 translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 isSourceActionIOUReportArchived: false,
@@ -1315,6 +1404,7 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                targetTransactionThreadParentReportNameValuePairs: undefined,
                 translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 isSourceActionIOUReportArchived: false,
@@ -1478,6 +1568,7 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                targetTransactionThreadParentReportNameValuePairs: undefined,
                 translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 isSourceActionIOUReportArchived: false,
@@ -1618,6 +1709,7 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed for the unreported source transaction
             mergeTransactionRequest({
+                targetTransactionThreadParentReportNameValuePairs: undefined,
                 translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 isSourceActionIOUReportArchived: false,
@@ -1768,6 +1860,7 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                targetTransactionThreadParentReportNameValuePairs: undefined,
                 translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 isSourceActionIOUReportArchived: false,

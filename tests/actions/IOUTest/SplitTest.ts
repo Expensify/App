@@ -9,6 +9,7 @@ import type {SearchGroupBy} from '@components/Search/types';
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
+import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
 import {addComment} from '@libs/actions/Report';
@@ -8013,6 +8014,74 @@ describe('updateSplitTransactions', () => {
             expect(getActiveTransactionIDs().ids).toEqual(['carousel-sibling', originalTransactionID]);
             expect(await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling', originalTransactionID]);
         });
+    });
+
+    it("should pass each split's expense report RNVP to the money request update when updating existing split transactions", async () => {
+        // Given an existing split whose expense report has an RNVP entry in the collection the caller passes in
+        const {expenseReport, originalTransactionID} = await createBaseExpense();
+        if (!originalTransactionID || !expenseReport?.reportID) {
+            throw new Error('Missing original transaction data');
+        }
+        const iouAction = getIOUActionForReportID(expenseReport.reportID, originalTransactionID);
+        const {splitTransactionID1, splitTransactionID2} = await splitToTwo(expenseReport, originalTransactionID, iouAction);
+        const splitTransaction1 = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`);
+        const splitTransaction2 = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`);
+        const {allTransactions, allReports, allReportNameValuePairs} = await getCollections();
+        const allPolicyTags = await getAllPolicyTags();
+        const reports = getTransactionAndExpenseReports(expenseReport.reportID);
+        const splitReportNameValuePairs = {private_isArchived: ''};
+        const getUpdateMoneyRequestParamsSpy = jest.spyOn(require<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest'), 'getUpdateMoneyRequestParams');
+
+        // When the split amounts are edited
+        updateSplitTransactions({
+            translate: translateLocal,
+            personalDetailsByLogins: {},
+            isVendorMatchingBetaEnabled: false,
+            shouldFlagNewSplitsForReportTable: true,
+            rules: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            getCurrencySymbol: getCurrencySymbolLocal,
+            allTransactionsList: allTransactions,
+            allReportsList: allReports,
+            reportDrafts: {},
+            allReportActionsList: undefined,
+            allReportNameValuePairsList: {
+                ...allReportNameValuePairs,
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${splitTransaction1?.reportID}`]: splitReportNameValuePairs,
+            },
+            transactionData: {
+                reportID: expenseReport.reportID,
+                originalTransactionID,
+                splitExpenses: [
+                    {transactionID: splitTransactionID1, reportID: splitTransaction1?.reportID, amount: amount / 2 + 100, created: DateUtils.getDBTime()},
+                    {transactionID: splitTransactionID2, reportID: splitTransaction2?.reportID, amount: amount / 2 - 100, created: DateUtils.getDBTime()},
+                ],
+                splitExpensesTotal: amount,
+            },
+            searchContext: {currentSearchHash: -2},
+            policyCategories: undefined,
+            policy: undefined,
+            policyRecentlyUsedCategories: [],
+            iouReport: expenseReport,
+            firstIOU: undefined,
+            isASAPSubmitBetaEnabled: false,
+            currentUserPersonalDetails,
+            transactionViolations: {},
+            policyRecentlyUsedCurrencies: [],
+            quickAction: undefined,
+            allPolicyTags,
+            personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+            transactionReport: reports.transactionReport,
+            expenseReport: reports.expenseReport,
+            isOffline: false,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            formatPhoneNumber,
+        });
+
+        // Then the update of each existing split gets its expense report's RNVP entry, so a formula title is recalculated without the module-level cache
+        expect(getUpdateMoneyRequestParamsSpy).toHaveBeenCalledWith(expect.objectContaining({transactionID: splitTransactionID1, iouReportNameValuePairs: splitReportNameValuePairs}));
+        getUpdateMoneyRequestParamsSpy.mockRestore();
     });
 
     it('should send reportID and localized failure fallback when updating existing split transactions', async () => {

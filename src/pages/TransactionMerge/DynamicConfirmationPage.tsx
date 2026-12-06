@@ -79,6 +79,9 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
     const {currentSearchResults} = useSearchResultsContext();
     const [targetTransactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${targetTransactionThreadReportID}`);
     const [targetTransactionThreadParentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(targetTransactionThreadReport?.parentReportID)}`);
+    const [targetTransactionThreadParentReportNameValuePairs] = useOnyx(
+        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(targetTransactionThreadReport?.parentReportID)}`,
+    );
     const [iouReportOwnerLogin] = usePersonalDetail(targetTransactionThreadParentReport?.ownerAccountID, loginSelector);
     const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(targetTransactionThreadParentReport?.policyID)}`);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {
@@ -134,6 +137,7 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
             transactionsOfDeletableReportCollection,
             targetTransactionThreadReport,
             targetTransactionThreadParentReport,
+            targetTransactionThreadParentReportNameValuePairs,
             iouReportOwnerLogin,
             allTransactionViolations,
             policy: targetTransactionPolicy,
