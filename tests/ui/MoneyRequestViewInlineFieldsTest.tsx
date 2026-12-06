@@ -2,6 +2,7 @@ import {act, fireEvent, render, renderHook, screen} from '@testing-library/react
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
+import type {DatePickerProps} from '@components/DatePicker/types';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -15,6 +16,7 @@ import TextInput from '@components/TextInput';
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
 import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
+import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import useUpdateTransactionDate from '@hooks/useUpdateTransactionDate';
 
 import {
@@ -67,12 +69,7 @@ jest.mock(
             shouldHideClearButton,
             sentryLabel,
             shouldEnableMonthYearBackdropInNarrowPane,
-        }: {
-            onInputChange?: (date: string) => void;
-            shouldHideClearButton?: boolean;
-            sentryLabel?: string;
-            shouldEnableMonthYearBackdropInNarrowPane?: boolean;
-        }) => {
+        }: Pick<DatePickerProps, 'onInputChange' | 'shouldHideClearButton' | 'sentryLabel' | 'shouldEnableMonthYearBackdropInNarrowPane'>) => {
             mockPickDate = onInputChange;
             mockShouldHideDateClearButton = shouldHideClearButton;
             mockDateSentryLabel = sentryLabel;
@@ -83,7 +80,7 @@ jest.mock(
 // The fields render outside a navigator; a test turns this on to stand in for an expense opened in the RHP.
 let mockIsInNarrowPaneModal = false;
 jest.mock('@hooks/useResponsiveLayout', () => {
-    const actualUseResponsiveLayout = jest.requireActual<{default: () => Record<string, unknown>}>('@hooks/useResponsiveLayout').default;
+    const actualUseResponsiveLayout = jest.requireActual<{default: () => ResponsiveLayoutResult}>('@hooks/useResponsiveLayout').default;
     return {
         __esModule: true,
         default: () => ({...actualUseResponsiveLayout(), isInNarrowPaneModal: mockIsInNarrowPaneModal}),
