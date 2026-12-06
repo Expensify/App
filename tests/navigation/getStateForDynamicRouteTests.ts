@@ -10,6 +10,12 @@ jest.mock('@libs/Navigation/linkingConfig/config', () => {
             TestNavigator: {
                 path: actualDynamicRoutes.VERIFY_ACCOUNT.path,
                 routeNames: ['Wrapper', 'TargetScreen'],
+                parse: {amount: () => -1},
+            },
+            TargetScreen: {
+                path: actualDynamicRoutes.VERIFY_ACCOUNT.path,
+                routeNames: ['Wrapper', 'TargetScreen'],
+                parse: {amount: (value: string) => Number(value) + 1},
             },
             SingleNavigator: {
                 path: actualDynamicRoutes.TWO_FACTOR_AUTH_ROOT.path,
@@ -24,6 +30,21 @@ const KEY_SINGLE = 'TWO_FACTOR_AUTH_ROOT';
 const KEY_UNKNOWN = 'TWO_FACTOR_AUTH_VERIFY';
 
 describe('getStateForDynamicRoute', () => {
+    it.each([
+        {parentParams: {amount: '41'}, query: ''},
+        {parentParams: {amount: 42}, query: ''},
+        {parentParams: {amount: 0}, query: '?amount=41'},
+    ])('applies only the leaf parser to string params: %j', ({parentParams, query}) => {
+        // Given a leaf parser that changes its input and differs from the ancestor parser
+        const path = `/some/path/${DYNAMIC_ROUTES.VERIFY_ACCOUNT.path}${query}`;
+
+        // When parent and query params are attached to that leaf
+        const result = getStateForDynamicRoute(path, KEY_TEST, parentParams);
+
+        // Then strings are parsed once, query params take precedence, and numbers are not parsed again
+        expect(result.routes.at(0)).toMatchObject({state: {routes: [{name: 'TargetScreen', params: {amount: 42}}]}});
+    });
+
     it('should build correctly nested state for multi-level route', () => {
         const path = `/some/path/${DYNAMIC_ROUTES.VERIFY_ACCOUNT.path}`;
 
