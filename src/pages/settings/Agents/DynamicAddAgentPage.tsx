@@ -268,6 +268,8 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                     submitButtonText={translate('addAgentPage.createAgent')}
                     style={[styles.flex1, styles.ph5]}
                     shouldUseScrollView={shouldUseScrollableLayout}
+                    // The prompt scrolls itself with the keyboard. If Android also scrolls to it, the page moves two times.
+                    shouldScrollChildToFocus={false}
                     submitFlexEnabled={false}
                     shouldHideFixErrorsAlert
                     enabledWhenOffline

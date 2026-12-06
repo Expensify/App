@@ -159,10 +159,20 @@ jest.mock('@components/ScreenWrapper', () => {
 });
 
 let mockFormOnSubmit: ((values: {firstName: string; prompt: string; role?: ValueOf<typeof CONST.POLICY.ROLE>}) => void) | undefined;
+let mockShouldScrollChildToFocus: boolean | undefined;
 
 jest.mock('@components/Form/FormProvider', () => {
-    function MockFormProvider({children, onSubmit}: {children: React.ReactNode; onSubmit: (values: {firstName: string; prompt: string}) => void}) {
+    function MockFormProvider({
+        children,
+        onSubmit,
+        shouldScrollChildToFocus,
+    }: {
+        children: React.ReactNode;
+        onSubmit: (values: {firstName: string; prompt: string}) => void;
+        shouldScrollChildToFocus?: boolean;
+    }) {
         mockFormOnSubmit = onSubmit;
+        mockShouldScrollChildToFocus = shouldScrollChildToFocus;
         return children;
     }
     return MockFormProvider;
@@ -226,6 +236,15 @@ describe('AddAgentPage', () => {
         mockUseCurrentUserPersonalDetails.mockReturnValue({accountID: OWNER_ACCOUNT_ID, login: OWNER_LOGIN});
         mockAvatarOnPress = undefined;
         resolveOptimisticPersonalDetail = undefined;
+    });
+
+    it('leaves the scroll to the prompt so Android does not move the page a second time', () => {
+        // Given the Build custom agent form, whose prompt scrolls itself with the keyboard so Create agent stays visible
+        // When the page renders
+        renderAddAgentPage();
+
+        // Then Android's own scroll to the focused input is off, else the page jumps before the keyboard-driven scroll
+        expect(mockShouldScrollChildToFocus).toBe(false);
     });
 
     it('renders page title', () => {

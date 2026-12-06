@@ -94,9 +94,12 @@ jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => {
     return MockHeader;
 });
 
+let mockShouldScrollChildToFocus: boolean | undefined;
+
 jest.mock('@components/Form/FormProvider', () => {
-    function MockFormProvider({children, onSubmit}: {children: React.ReactNode; onSubmit: typeof mockSubmit}) {
+    function MockFormProvider({children, onSubmit, shouldScrollChildToFocus}: {children: React.ReactNode; onSubmit: typeof mockSubmit; shouldScrollChildToFocus?: boolean}) {
         mockSubmit = onSubmit;
+        mockShouldScrollChildToFocus = shouldScrollChildToFocus;
         return children;
     }
     return MockFormProvider;
@@ -191,6 +194,20 @@ describe('EditPromptPage', () => {
         // Then the page does not scroll to an unfocused field.
         expect(scrollToMultilineInput).not.toHaveBeenCalled();
         platform.restore();
+    });
+
+    it('leaves the scroll to the prompt so Android does not move the page a second time', () => {
+        // Given the custom instructions form, whose prompt scrolls itself with the keyboard so Save stays visible
+        // When the page renders
+        render(
+            <EditPromptPage
+                route={mockRoute}
+                navigation={mockNavigation}
+            />,
+        );
+
+        // Then Android's own scroll to the focused input is off, else the page jumps before the keyboard-driven scroll
+        expect(mockShouldScrollChildToFocus).toBe(false);
     });
 
     it('renders page title', () => {

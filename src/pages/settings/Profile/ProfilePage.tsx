@@ -296,6 +296,8 @@ function ProfilePage() {
                 contentContainerStyle={safeAreaPaddingBottomStyle}
                 scrollEnabled={scrollEnabled}
                 keyboardShouldPersistTaps="handled"
+                // The AI prompt scrolls itself with the keyboard. If Android also scrolls to it, the page moves two times.
+                scrollsChildToFocus={false}
             >
                 <View style={[styles.flex1, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>
                     <Section
