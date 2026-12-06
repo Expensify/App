@@ -348,8 +348,9 @@ function requestEmailUnblock() {
  * Delete a specific contact method
  * @param contactMethod - the contact method being deleted
  * @param loginList
+ * @param shouldGoBack - whether to go back to the contact methods list, for callers that aren't already on it
  */
-function deleteContactMethod(contactMethod: string, loginList: Record<string, Login>, backTo?: string) {
+function deleteContactMethod(contactMethod: string, loginList: Record<string, Login>, backTo?: string, shouldGoBack = true) {
     const oldLoginData = loginList[contactMethod];
     const loginKey = getExpensifyLoginKey(contactMethod);
 
@@ -398,7 +399,9 @@ function deleteContactMethod(contactMethod: string, loginList: Record<string, Lo
     const parameters: DeleteContactMethodParams = {partnerUserID: contactMethod};
 
     API.write(WRITE_COMMANDS.DELETE_CONTACT_METHOD, parameters, {optimisticData, successData, failureData});
-    Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHODS.path, backTo));
+    if (shouldGoBack) {
+        Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHODS.path, backTo));
+    }
 }
 
 /**

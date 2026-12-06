@@ -169,7 +169,8 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
         if (!(await confirmRemoveContactMethod())) {
             return;
         }
-        deleteContactMethod(partnerUserID, loginList ?? {}, backTo);
+        // The row is already on the contact methods list, so there's nowhere to go back to
+        deleteContactMethod(partnerUserID, loginList ?? {}, backTo, false);
     };
 
     const rowActionErrors: Errors = {};
