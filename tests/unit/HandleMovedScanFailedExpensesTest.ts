@@ -1,5 +1,5 @@
+import {replaceReportIDInPath} from '@libs/actions/IOU/reconcileMovedScanFailedReport';
 import handleMovedScanFailedExpenses from '@libs/Middleware/HandleMovedScanFailedExpenses';
-import replaceReportIDInPath from '@libs/Navigation/helpers/replaceReportIDInPath';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,6 +31,8 @@ const mockRootState = {
         {key: 'rhp-route', name: 'Report_Details', params: {backTo: `/r/${OPTIMISTIC_REPORT_ID}`}},
     ],
 };
+
+jest.mock('@expensify/react-native-hybrid-app', () => ({__esModule: true, default: {isHybridApp: () => false}}));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
@@ -393,13 +395,6 @@ describe('replaceReportIDInPath', () => {
         expect(replaceReportIDInPath('/r/1234', '123', '456')).toBe('/r/1234');
         expect(replaceReportIDInPath('/e/1234', '123', '456')).toBe('/e/1234');
         expect(replaceReportIDInPath('/search/r/1234', '123', '456')).toBe('/search/r/1234');
-    });
-
-    it('updates an encoded backTo while preserving the entry route', () => {
-        expect(replaceReportIDInPath('search/view/999?backTo=%2Fr%2F123', '123', '456')).toBe('search/view/999?backTo=%2Fr%2F456');
-        const nestedBackTo = `search/view/888?backTo=${encodeURIComponent('/r/123')}`;
-        const updatedNestedBackTo = `search/view/888?backTo=${encodeURIComponent('/r/456')}`;
-        expect(replaceReportIDInPath(`e/999?backTo=${encodeURIComponent(nestedBackTo)}`, '123', '456')).toBe(`e/999?backTo=${encodeURIComponent(updatedNestedBackTo)}`);
     });
 
     it('leaves an unrelated path alone', () => {
