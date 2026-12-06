@@ -1,3 +1,4 @@
+import ONYXKEYS from '@src/ONYXKEYS';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -11,9 +12,10 @@ const validTransactionDraftsSelector = (drafts: OnyxCollection<Transaction>): Re
     }, {});
 
 const validTransactionDraftIDsSelector = (drafts: OnyxCollection<Transaction>): string[] =>
-    Object.values(drafts ?? {}).reduce<string[]>((acc, draft) => {
+    Object.entries(drafts ?? {}).reduce<string[]>((acc, [key, draft]) => {
         if (draft) {
-            acc.push(draft.transactionID);
+            // Partial drafts may not have a transactionID, but still need to be removed when starting a new flow.
+            acc.push(key.slice(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT.length));
         }
         return acc;
     }, []);
