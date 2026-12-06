@@ -1248,7 +1248,7 @@ function setContactMethodAsDefault(
                     pendingFields: {
                         defaultLogin: null,
                     },
-                    // Auth unflags a login that becomes the default, since alerts follow the default when nothing is flagged
+                    // Auth clears the flag on a login that becomes the default, since alerts follow the default when nothing is flagged
                     additionalData: {
                         isAlertLogin: null,
                     },
