@@ -1,5 +1,6 @@
 import OnboardingGuard from '@libs/Navigation/guards/OnboardingGuard';
 import type {GuardContext} from '@libs/Navigation/guards/types';
+import {keepNativeShareForOnboardingExit} from '@libs/Navigation/helpers/pendingNativeShare';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -14,6 +15,10 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 let mockSkipOnboarding = false;
+
+jest.mock('@libs/Navigation/helpers/pendingNativeShare', () => ({
+    keepNativeShareForOnboardingExit: jest.fn(),
+}));
 
 jest.mock('@src/CONFIG', () => {
     const actualConfig = jest.requireActual<{default: Record<string, unknown>}>('@src/CONFIG').default;
@@ -90,7 +95,10 @@ describe('OnboardingGuard', () => {
 
     beforeEach(async () => {
         mockSkipOnboarding = false;
+        jest.mocked(keepNativeShareForOnboardingExit).mockClear();
         await Onyx.clear();
+        // Most cases model a session whose OpenApp or ReconnectApp has already landed, so the cached onboarding NVP is fresh
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, true);
         await waitForBatchedUpdates();
     });
 
@@ -489,14 +497,14 @@ describe('OnboardingGuard', () => {
             expect(result.type).toBe('REDIRECT');
         });
 
-        it('should NOT redirect completed user for REPLACE actions targeting onboarding', async () => {
-            // Given a user who has completed the guided setup flow
+        it('should redirect completed user for REPLACE actions targeting onboarding', async () => {
+            // Given a user whose completion landed while an onboarding step was still open
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
                 hasCompletedGuidedSetupFlow: true,
             });
             await waitForBatchedUpdates();
 
-            // When a REPLACE action targets the OnboardingModalNavigator
+            // When that step advances with forceReplace, which dispatches a REPLACE targeting the OnboardingModalNavigator
             const replaceAction: NavigationAction = {
                 type: CONST.NAVIGATION.ACTION_TYPE.REPLACE,
                 payload: {name: NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR},
@@ -504,7 +512,57 @@ describe('OnboardingGuard', () => {
 
             const result = OnboardingGuard.evaluate(mockState, replaceAction, authenticatedContext);
 
-            // Then navigation should be allowed because isNavigatingToOnboardingFlow only handles NAVIGATE and PUSH action types, not REPLACE
+            // Then the user goes Home because a completed flow must not keep moving forward
+            expect(result.type).toBe('REDIRECT');
+            if (result.type === 'REDIRECT') {
+                expect(result.route).toBe(ROUTES.HOME);
+            }
+        });
+
+        it('should allow a completed join-workspace user to REPLACE into a task screen', async () => {
+            // Given a completed user working through the Concierge join-workspace task
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
+                hasCompletedGuidedSetupFlow: true,
+            });
+            await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {
+                choice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+            });
+            await waitForBatchedUpdates();
+
+            // When the task moves between its screens with forceReplace
+            const replaceToWorkspacesTaskAction: NavigationAction = {
+                type: CONST.NAVIGATION.ACTION_TYPE.REPLACE,
+                payload: {
+                    name: NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR,
+                    params: {screen: SCREENS.ONBOARDING.WORKSPACES, params: {isJoinWorkspaceTask: 'true'}},
+                },
+            };
+
+            const result = OnboardingGuard.evaluate(mockState, replaceToWorkspacesTaskAction, authenticatedContext);
+
+            // Then the task keeps working because its screens are exempt from the completed-user redirect
+            expect(result.type).toBe('ALLOW');
+        });
+
+        it('should allow a completed user to REPLACE into the private domain step of the add work email task', async () => {
+            // Given a completed user who added a work email from the Concierge task
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
+                hasCompletedGuidedSetupFlow: true,
+            });
+            await waitForBatchedUpdates();
+
+            // When the work email step moves on to verify the address with forceReplace
+            const replaceToPrivateDomainAction: NavigationAction = {
+                type: CONST.NAVIGATION.ACTION_TYPE.REPLACE,
+                payload: {
+                    name: NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR,
+                    params: {screen: SCREENS.ONBOARDING.PRIVATE_DOMAIN, params: {isJoinWorkspaceTask: 'true'}},
+                },
+            };
+
+            const result = OnboardingGuard.evaluate(mockState, replaceToPrivateDomainAction, authenticatedContext);
+
+            // Then the user reaches the verification step instead of being sent Home
             expect(result.type).toBe('ALLOW');
         });
     });
@@ -609,6 +667,24 @@ describe('OnboardingGuard', () => {
     });
 
     describe('redirect to onboarding', () => {
+        it('should not redirect into onboarding before this page load has received app data', async () => {
+            // Given a returning session whose cached onboarding NVP still says incomplete, and whose ReconnectApp has not landed yet
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
+                hasCompletedGuidedSetupFlow: false,
+            });
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                isFromPublicDomain: true,
+            });
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, false);
+            await waitForBatchedUpdates();
+
+            // When a navigation happens at startup, with IS_LOADING_APP already false from the previous session
+            const result = OnboardingGuard.evaluate(mockState, mockAction, authenticatedContext);
+
+            // Then it is allowed because the cached value may predate a completion made on another device
+            expect(result.type).toBe('ALLOW');
+        });
+
         it('should redirect when authenticated user needs onboarding and is not on onboarding', async () => {
             // Given a new user from a public email domain who has not completed the guided setup flow
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
@@ -1096,6 +1172,67 @@ describe('OnboardingGuard', () => {
             const result = OnboardingGuard.evaluate(mockState, mockAction, authenticatedContext);
 
             expect(result.type).toBe('ALLOW');
+        });
+    });
+
+    describe('native share dropped by the onboarding redirect', () => {
+        const stateWithShareFlow: NavigationState = {
+            ...mockState,
+            index: 1,
+            routeNames: [SCREENS.HOME, NAVIGATORS.SHARE_MODAL_NAVIGATOR],
+            routes: [
+                {key: 'home', name: SCREENS.HOME},
+                {key: 'share', name: NAVIGATORS.SHARE_MODAL_NAVIGATOR},
+            ],
+        };
+
+        beforeEach(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await waitForBatchedUpdates();
+        });
+
+        it('keeps the share when the redirect drops an open share flow', () => {
+            // Given a user who needs onboarding while the share flow is open
+            // When the guard redirects to onboarding
+            const result = OnboardingGuard.evaluate(stateWithShareFlow, mockAction, authenticatedContext);
+
+            // Then the share is kept for the onboarding exit
+            expect(result.type).toBe('REDIRECT');
+            expect(keepNativeShareForOnboardingExit).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps the share when the share push itself is redirected', () => {
+            // Given a user who needs onboarding
+            // When the action that opens the share flow is redirected to onboarding
+            const openShareAction: NavigationAction = {type: CONST.NAVIGATION.ACTION_TYPE.NAVIGATE, payload: {name: NAVIGATORS.SHARE_MODAL_NAVIGATOR}};
+            const result = OnboardingGuard.evaluate(mockState, openShareAction, authenticatedContext);
+
+            // Then the share is kept for the onboarding exit
+            expect(result.type).toBe('REDIRECT');
+            expect(keepNativeShareForOnboardingExit).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not keep anything when no share flow is involved', () => {
+            // Given a user who needs onboarding and no share flow
+            // When the guard redirects to onboarding
+            const result = OnboardingGuard.evaluate(mockState, mockAction, authenticatedContext);
+
+            // Then nothing is kept
+            expect(result.type).toBe('REDIRECT');
+            expect(keepNativeShareForOnboardingExit).not.toHaveBeenCalled();
+        });
+
+        it('does not keep the share when onboarding is not needed', async () => {
+            // Given a user who has completed onboarding while the share flow is open
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+            await waitForBatchedUpdates();
+
+            // When the guard evaluates a navigation
+            const result = OnboardingGuard.evaluate(stateWithShareFlow, mockAction, authenticatedContext);
+
+            // Then the share flow is left alone
+            expect(result.type).toBe('ALLOW');
+            expect(keepNativeShareForOnboardingExit).not.toHaveBeenCalled();
         });
     });
 });
