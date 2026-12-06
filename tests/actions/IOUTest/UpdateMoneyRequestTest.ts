@@ -3982,6 +3982,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             ])('$name recalculates the formula title from the passed parent report RNVP', ({command, expectedReportName, update}) => {
                 // Given a distance expense on a report whose RNVP marks its title as a formula, but only the caller has the RNVP and Onyx doesn't,
                 // so the title can only be recalculated if the wrapper passes the entry on
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
                 const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
                 // When the distance, the rate, or a date that switches the rate is edited
