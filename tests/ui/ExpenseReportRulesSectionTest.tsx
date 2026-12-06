@@ -159,6 +159,25 @@ describe('ExpenseReportRulesSection', () => {
             expect(setPolicyPreventPayoutNonReimbursableReports).not.toHaveBeenCalled();
         });
 
+        it('keeps the regular subtitle without a payments link when payments are disabled and the member cannot edit payments', () => {
+            // Given payments are disabled and the member can't turn them on, so a link to the Payments tab would lead nowhere useful
+            jest.mocked(arePaymentsEnabled).mockReturnValue(false);
+            mockedUsePolicy.mockReturnValue({...PAYMENTS_ENABLED_POLICY, preventPayoutNonReimbursableReports: true});
+
+            // When the section renders for a member without payments write access
+            renderSection({canWritePayments: false});
+
+            // Then the row stays locked and off, and shows the regular subtitle instead of asking them to turn on payments
+            const row = mockedToggleSettingOptionRow.mock.calls.find(
+                ([props]) => props.switchSentryLabel === CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
+            )?.[0];
+            expect(row?.subtitle).toBe('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsSubtitle');
+            expect(row?.shouldParseSubtitle).toBe(false);
+            expect(row?.isActive).toBe(false);
+            expect(row?.disabled).toBe(true);
+            expect(row?.showLockIcon).toBe(true);
+        });
+
         it.each([true, false])('retains the regular subtitle with payments enabled and canWritePayments=%s', (canWritePayments) => {
             // Given payments are enabled, regardless of whether this user can edit the setting
             mockedUsePolicy.mockReturnValue({...PAYMENTS_ENABLED_POLICY, preventPayoutNonReimbursableReports: true});

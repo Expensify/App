@@ -9387,6 +9387,8 @@ ${reportName}`,
                     `[その他の機能](${moreFeaturesLink})に移動し、${featureName} を有効にしてこの機能を利用できるようにしてください。`,
                 preventPayoutNonReimbursableReportsTitle: '精算対象外のレポートを支払済みにできないようにする',
                 preventPayoutNonReimbursableReportsSubtitle: '管理者が非精算レポートを支払済みにマークできないようにします。',
+                preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle: (paymentsLink: string) =>
+                    `この機能を使用するには、[支払い](${paymentsLink})をオンにしてください。支払いがオフの間は、レポートを支払済みにマークできません。`,
             },
             agentsPromoBanner: {
                 title: '必要なルールが見つかりませんか？エージェントを追加してください',

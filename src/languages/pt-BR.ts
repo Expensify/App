@@ -9511,6 +9511,8 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                     `Vá para [mais recursos](${moreFeaturesLink}) e ative ${featureName} para desbloquear este recurso.`,
                 preventPayoutNonReimbursableReportsTitle: 'Impedir marcar relatórios não reembolsáveis como pagos',
                 preventPayoutNonReimbursableReportsSubtitle: 'Não permitir que admins marquem relatórios não reembolsáveis como pagos.',
+                preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle: (paymentsLink: string) =>
+                    `Para usar este recurso, ative os [pagamentos](${paymentsLink}). Enquanto os pagamentos estiverem desativados, você não poderá marcar relatórios como pagos.`,
             },
             agentsPromoBanner: {
                 title: 'Não encontrou a regra que precisa? Adicione um agente',

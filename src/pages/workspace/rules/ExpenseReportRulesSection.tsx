@@ -47,6 +47,8 @@ function ExpenseReportRulesSection({policyID, canWriteApprovals, canWritePayment
     const workflowApprovalsUnavailable = getWorkflowApprovalsUnavailable(policy);
     const autoPayApprovedReportsUnavailable = !isAutoPayApprovedReportsAvailable(policy);
     const paymentsUnavailable = !arePaymentsEnabled(policy);
+    // Write access implies read access, so this also keeps the link away from members who can't open the Payments tab.
+    const shouldLinkToPayments = paymentsUnavailable && canWritePayments;
     // Auto-pay that is already on (e.g. kept after a downgrade) stays usable so admins can still turn it off.
     // Users who can't write payments (e.g. on an archived workspace) can't upgrade either, so they don't get the upgrade link.
     const autoPayApprovedReportsRequiresUpgrade = canWritePayments && !isControlPolicy(policy) && !policy?.shouldShowAutoReimbursementLimitOption;
@@ -102,13 +104,13 @@ function ExpenseReportRulesSection({policyID, canWriteApprovals, canWritePayment
         {
             title: translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsTitle'),
             switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
-            subtitle: paymentsUnavailable
+            subtitle: shouldLinkToPayments
                 ? translate(
                       'workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle',
                       `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}`,
                   )
                 : translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsSubtitle'),
-            shouldParseSubtitle: paymentsUnavailable,
+            shouldParseSubtitle: shouldLinkToPayments,
             switchAccessibilityLabel: translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsTitle'),
             isActive: policy?.preventPayoutNonReimbursableReports && !paymentsUnavailable,
             disabled: paymentsUnavailable || !canWritePayments,
