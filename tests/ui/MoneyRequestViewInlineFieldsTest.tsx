@@ -411,6 +411,29 @@ describe('saved expense inline fields', () => {
             expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
+
+        it('keeps the error and the refused description when the input is focused and left again without typing', async () => {
+            // Given a saved expense whose description was replaced by one over the length limit, which the field refused
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Description');
+            const tooLongDescription = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, tooLongDescription);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and the refused description stay until a valid one is typed, rather than the saved
+            // description coming back as if the edit had gone through
+            expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
+            expect(screen.getByLabelText('Description').props.value).toBe(tooLongDescription);
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
     });
     describe('AmountInputField', () => {
         const policy: Policy = {

@@ -71,6 +71,28 @@ describe('useMirroredInputValue', () => {
         expect(result.current.inputValue).toBe('');
     });
 
+    it('keeps a refused value when the stored value changes while its input is focused again', () => {
+        // Given a refused value left in the input
+        const {result, rerender} = renderHook(({storedValue}: {storedValue: string}) => useMirroredInputValue(storedValue), {initialProps: {storedValue: 'Coffee'}});
+        act(() => result.current.startEditing());
+        act(() => result.current.setInputValue(''));
+        act(() => {
+            result.current.finishEditing();
+        });
+
+        // When the input is focused and the stored value changes before the user types
+        act(() => result.current.startEditing());
+        rerender({storedValue: 'Tea House'});
+
+        // Then the refused value stays in the input, since it is the user's pending edit, and leaving reports it again
+        expect(result.current.inputValue).toBe('');
+        let editResult: string | undefined = 'not called';
+        act(() => {
+            editResult = result.current.finishEditing();
+        });
+        expect(editResult).toBe('');
+    });
+
     it('follows a stored value that changes while the untouched input is focused', () => {
         // Given an input that is focused but not typed in
         const {result, rerender} = renderHook(({storedValue}: {storedValue: string}) => useMirroredInputValue(storedValue), {initialProps: {storedValue: 'Coffee'}});
