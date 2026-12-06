@@ -131,6 +131,78 @@ async function getStoredViolationNames(transactionID: string) {
 }
 
 OnyxUpdateManager();
+/**
+ * Stores an expense on a report whose title is a formula, but leaves the report's RNVP out of Onyx and returns it instead,
+ * so a write can only recalculate the title from an RNVP entry its caller passes in.
+ */
+async function setUpFormulaTitleExpense() {
+    const policyID = 'formulaTitleWrapperPolicy';
+    const parentReportID = 'formulaTitleWrapperReport';
+    const transactionThreadReportID = 'formulaTitleWrapperThread';
+    const transactionID = 'formulaTitleWrapperTransaction';
+    const titleField = {
+        fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+        name: 'Title',
+        type: CONST.REPORT_FIELD_TYPES.FORMULA,
+        defaultValue: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}',
+        deletable: false,
+        target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+        values: [],
+        keys: [],
+        externalIDs: [],
+        disabledOptions: [],
+        orderWeight: 1,
+        isTax: false,
+    };
+    const policy: Policy = {
+        ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+        id: policyID,
+        autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP,
+        fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: titleField},
+    };
+    const parentReport: Report = {
+        ...createRandomReport(1, undefined),
+        reportID: parentReportID,
+        reportName: 'Original report name',
+        type: CONST.REPORT.TYPE.EXPENSE,
+        policyID,
+        ownerAccountID: RORY_ACCOUNT_ID,
+        total: -1000,
+        currency: CONST.CURRENCY.USD,
+    };
+    const transactionThreadReport: Report = {
+        ...createRandomReport(2, undefined),
+        reportID: transactionThreadReportID,
+        parentReportID,
+        type: CONST.REPORT.TYPE.CHAT,
+    };
+    const transaction: Transaction = {
+        transactionID,
+        reportID: parentReportID,
+        amount: -1000,
+        currency: CONST.CURRENCY.USD,
+        created: '2025-01-10',
+        merchant: 'Merchant',
+    };
+
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, parentReport);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+    await waitForBatchedUpdates();
+
+    return {
+        policy,
+        parentReport,
+        transactionThreadReport,
+        transaction,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        parentReportNameValuePairs: {expensify_text_title: titleField},
+        // The only expense is dated Jan 10, so recalculating the formula gives this title
+        expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+    };
+}
+
 describe('actions/IOU/UpdateMoneyRequest', () => {
     const currentUserPersonalDetails: CurrentUserPersonalDetails = {
         ...createPersonalDetails(RORY_ACCOUNT_ID),
@@ -471,6 +543,56 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 // Then nothing is dismissed, so the violation shows to them and their approver
                 expect(updatedTransaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]).toBeUndefined();
             });
+        });
+
+        it('should recalculate a formula report title from the passed parent report RNVP', async () => {
+            // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
+            // so the title can only be recalculated if the RNVP entry is passed on to the write
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs, expectedReportName} = await setUpFormulaTitleExpense();
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the category is edited
+            updateMoneyRequestCategory({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID: transaction.transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                rules: undefined,
+                policy,
+                policyTagList: {},
+                policyCategories: {},
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                violations: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs,
+                category: 'New category',
+                policyRecentlyUsedCategories: undefined,
+            });
+
+            // Then the optimistic report update carries the recalculated title
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_CATEGORY,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
+                            value: expect.objectContaining({reportName: expectedReportName}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
         });
     });
 
@@ -1076,6 +1198,57 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // Then the violation is still stored, because the optimistic recompute was seeded with it
             expect(await getStoredViolationNames(transactionID)).toEqual([CONST.VIOLATIONS.OVER_AUTO_APPROVAL_LIMIT]);
+        });
+
+        it('should recalculate a formula report title from the passed parent report RNVP', async () => {
+            // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
+            // so the title can only be recalculated if the RNVP entry is passed on to the write
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs, expectedReportName} = await setUpFormulaTitleExpense();
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the tag is edited
+            updateMoneyRequestTag({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID: transaction.transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                rules: undefined,
+                policy,
+                policyTagList: {},
+                policyCategories: {},
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                violations: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs,
+                tag: 'New tag',
+                policyRecentlyUsedTags: undefined,
+                isOffline: false,
+            });
+
+            // Then the optimistic report update carries the recalculated title
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAG,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
+                            value: expect.objectContaining({reportName: expectedReportName}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
         });
     });
 
