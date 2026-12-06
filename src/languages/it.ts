@@ -11673,6 +11673,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     nonReimbursableLink: 'spese con carta aziendale',
                     pending: (label: string) => `ha iniziato a esportare questo resoconto su ${label}...`,
                     travelCardLink: 'spese con carta di viaggio',
+                    droppedFields: (fields: string) => `NetSuite ha ignorato questi campi perché non sono presenti nel tuo modulo di transazione: ${fields}.`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `esportazione di questo report su ${label} non riuscita ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,

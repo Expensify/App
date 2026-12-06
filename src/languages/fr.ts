@@ -11757,6 +11757,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     nonReimbursableLink: 'Dépenses de carte d’entreprise',
                     pending: (label: string) => `a commencé à exporter cette note de frais vers ${label}...`,
                     travelCardLink: 'dépenses par carte de voyage',
+                    droppedFields: (fields: string) => `NetSuite a ignoré ces champs car ils ne figurent pas sur votre formulaire de transaction : ${fields}.`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `échec de l’exportation de cette note de frais vers ${label} (« ${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''} »)`,

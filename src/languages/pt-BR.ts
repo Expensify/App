@@ -11652,6 +11652,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     nonReimbursableLink: 'despesas com cartão corporativo',
                     pending: (label: string) => `iniciou a exportação deste relatório para ${label}...`,
                     travelCardLink: 'despesas do cartão de viagem',
+                    droppedFields: (fields: string) => `O NetSuite ignorou estes campos porque eles não estão no seu formulário de transação: ${fields}.`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `falha ao exportar este relatório para ${label} ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,

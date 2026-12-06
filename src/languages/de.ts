@@ -11728,6 +11728,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     nonReimbursableLink: 'Firmenkarten-Ausgaben',
                     pending: (label: string) => `hat begonnen, diesen Bericht nach ${label} zu exportieren...`,
                     travelCardLink: 'Reisespesen mit Firmenkarte',
+                    droppedFields: (fields: string) => `NetSuite hat diese Felder ignoriert, weil sie nicht auf Ihrem Transaktionsformular vorhanden sind: ${fields}.`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `Fehler beim Exportieren dieses Berichts nach ${label} („${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}“)`,
