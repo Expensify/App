@@ -214,6 +214,27 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         expect(Navigation.setNavigationActionToMicrotaskQueue).toHaveBeenCalledWith(Navigation.goBack);
     });
 
+    describe('with an EUR VBA linked to the workspace', () => {
+        const policyWithEurVBA = createMock<Policy>({
+            ...mockPolicy,
+            outputCurrency: CONST.CURRENCY.EUR,
+            achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+        });
+
+        it('changes the workspace currency to a currency that differs from the VBA currency', async () => {
+            // Given the beta is on and an open EUR VBA is linked to the workspace
+            mockIsBetaEnabled = true;
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, policyWithEurVBA);
+
+            // When the admin changes the workspace currency to NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the currency change is sent, and the server handles the company-paid FX preference
+            expect(updateGeneralSettings).toHaveBeenCalledWith(policyWithEurVBA, policyWithEurVBA.name, 'NOK', undefined, expect.anything());
+        });
+    });
+
     it('sends the admin to Workflows instead of changing a currency that Direct reimbursement blocks', async () => {
         // Given a workspace on Direct reimbursement, which the server won't let switch to HKD
         renderPage(false, SCREENS.WORKSPACE.CURRENCY, directReimbursementPolicy);
