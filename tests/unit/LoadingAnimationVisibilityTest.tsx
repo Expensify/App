@@ -1,9 +1,10 @@
-/** Regression coverage for repeating worklets on covered screens. */
 import {render} from '@testing-library/react-native';
 
 import LoadingBar from '@components/LoadingBar';
 import PulsingView from '@components/PulsingView';
 import ScreenVisibilityProvider from '@components/ScreenWrapper/ScreenVisibilityProvider';
+
+import CONST from '@src/CONST';
 
 import React, {useState} from 'react';
 import * as Reanimated from 'react-native-reanimated';
@@ -82,5 +83,33 @@ describe.each(['LoadingBar', 'PulsingView'] as const)('%s screen visibility', (c
         for (const value of sharedValues) {
             expect(Reanimated.cancelAnimation).toHaveBeenCalledWith(value);
         }
+    });
+});
+
+describe('LoadingBar fade out', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('keeps sliding until the visible fade out completes', () => {
+        // Given a visible loading bar with a fade completion that has not fired yet.
+        jest.spyOn(Reanimated, 'useSharedValue').mockImplementation(useStableSharedValue);
+        const withTiming = jest.spyOn(Reanimated, 'withTiming').mockImplementation((toValue) => toValue);
+        const cancelAnimation = jest.spyOn(Reanimated, 'cancelAnimation');
+        const view = render(<LoadingBar shouldShow />);
+        const [left, width] = jest.mocked(Reanimated.useSharedValue).mock.results.map((result): unknown => result.value);
+        withTiming.mockClear();
+        cancelAnimation.mockClear();
+
+        // When loading ends while the screen stays visible.
+        view.rerender(<LoadingBar shouldShow={false} />);
+
+        // Then sliding stops only after the opacity fade finishes, not on the prop change.
+        expect(cancelAnimation).not.toHaveBeenCalled();
+        expect(withTiming).toHaveBeenCalledWith(0, {duration: CONST.ANIMATED_PROGRESS_BAR_OPACITY_DURATION}, expect.any(Function));
+        const onFadeComplete = withTiming.mock.calls.at(-1)?.[2];
+        expect(onFadeComplete).toBeDefined();
+        onFadeComplete?.(true);
+        expect(cancelAnimation).toHaveBeenCalledTimes(2);
+        expect(cancelAnimation).toHaveBeenCalledWith(left);
+        expect(cancelAnimation).toHaveBeenCalledWith(width);
     });
 });

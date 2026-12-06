@@ -68,12 +68,18 @@ function LoadingBar({shouldShow}: LoadingBarProps) {
                 }),
             );
         }
-        return () => {
+    }, [shouldShow, isScreenVisible, left, width, opacity]);
+
+    useEffect(
+        () => () => {
             cancelAnimation(left);
             cancelAnimation(width);
             cancelAnimation(opacity);
-        };
-    }, [shouldShow, isScreenVisible, left, width, opacity]);
+        },
+        // Shared values keep their identity for the component lifetime; this cleanup is only for unmount.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [],
+    );
 
     const animatedIndicatorStyle = useAnimatedStyle(() => ({
         left: `${left.get()}%`,
