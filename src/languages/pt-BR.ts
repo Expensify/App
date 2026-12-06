@@ -11704,6 +11704,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             deletesEmptyReport: 'A mesclagem também exclui o relatório vazio.',
             justMove: 'Apenas mova',
             mergeReports: 'Mesclar relatórios',
+            destinationUnavailableTitle: 'Relatório indisponível',
+            destinationUnavailableDescription: 'O relatório selecionado não está mais disponível. Escolha outro relatório para mover suas despesas.',
         },
     },
     genericErrorPage: {

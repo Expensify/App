@@ -11780,6 +11780,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             deletesEmptyReport: 'Beim Zusammenführen wird der leere Bericht ebenfalls gelöscht.',
             justMove: 'Einfach verschieben',
             mergeReports: 'Berichte zusammenführen',
+            destinationUnavailableTitle: 'Bericht nicht verfügbar',
+            destinationUnavailableDescription: 'Der ausgewählte Bericht ist nicht mehr verfügbar. Wählen Sie einen anderen Bericht aus, um Ihre Ausgaben zu verschieben.',
         },
     },
     genericErrorPage: {

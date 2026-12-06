@@ -11751,6 +11751,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             deletesEmptyReport: 'Scalenie spowoduje też usunięcie pustego raportu.',
             justMove: 'Po prostu się rusz',
             mergeReports: 'Scal raporty',
+            destinationUnavailableTitle: 'Raport niedostępny',
+            destinationUnavailableDescription: 'Wybrany raport nie jest już dostępny. Wybierz inny raport, aby przenieść wydatki.',
         },
     },
     genericErrorPage: {

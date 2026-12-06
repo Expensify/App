@@ -31,6 +31,7 @@ let mockLiveTransactions: Transaction[] = [];
 type EditReportCommonProps = React.ComponentProps<typeof IOURequestEditReportCommon>;
 const mockEditReportCommon = jest.fn<null, [EditReportCommonProps]>(() => null);
 const mockSuggestMergeReports = jest.fn<Promise<boolean>, [SuggestMergeReportsParams]>();
+const mockShowMoveReportUnavailableModal = jest.fn();
 const mockChangeTransactionsReport = jest.fn<void, [unknown]>();
 
 jest.mock('@expensify/react-native-hybrid-app', () => ({
@@ -56,7 +57,7 @@ jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: (key: string, options?: {selector?: (value: unknown) => unknown}) => [options?.selector ? options.selector(mockOnyxValues[key]) : mockOnyxValues[key]],
 }));
-jest.mock('@hooks/useAlertModals', () => ({__esModule: true, default: () => ({showOfflineModal: jest.fn()})}));
+jest.mock('@hooks/useAlertModals', () => ({__esModule: true, default: () => ({showOfflineModal: jest.fn(), showMoveReportUnavailableModal: mockShowMoveReportUnavailableModal})}));
 jest.mock('@hooks/useConditionalCreateEmptyReportConfirmation', () => ({__esModule: true, default: () => ({handleCreateReport: jest.fn()})}));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({getCurrencyDecimals: () => 2, getCurrencySymbol: () => '$'})}));
 jest.mock('@hooks/useDelegateAccountID', () => ({__esModule: true, default: () => undefined}));
@@ -101,6 +102,7 @@ describe('SearchTransactionsChangeReport', () => {
         mockLiveTransactions = [];
         mockSuggestMergeReports.mockReset().mockResolvedValue(false);
         mockChangeTransactionsReport.mockClear();
+        mockShowMoveReportUnavailableModal.mockClear();
     });
 
     it("targets another cardholder's reports when moving their unreported card expenses", () => {
@@ -252,6 +254,37 @@ describe('SearchTransactionsChangeReport', () => {
                 transactions: [updatedTransaction],
             }),
         );
+    });
+
+    it.each([false, true])('blocks Just move when the destination is gone or pending deletion: %s', async (isPendingDeletion) => {
+        // Given a destination was picked and the merge suggestion is open
+        mockSuggestMergeReports.mockResolvedValue(true);
+        const sourceReport = createMock<Report>({reportID: 'source', transactionCount: 1});
+        const destinationReport = createMock<Report>({reportID: 'destination'});
+        const sourceReportKey = `${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`;
+        const destinationReportKey = `${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`;
+        const transaction = {...createRandomTransaction(1), reportID: sourceReport.reportID};
+        mockSelectedTransactions = {
+            [transaction.transactionID]: createMock<SelectedTransactions[string]>({isSelected: true, reportID: sourceReport.reportID, transaction}),
+        };
+        mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {[sourceReportKey]: sourceReport, [destinationReportKey]: destinationReport};
+        const {rerender} = render(<SearchTransactionsChangeReport />);
+        await mockEditReportCommon.mock.calls
+            .at(-1)
+            ?.at(0)
+            ?.selectReport(createMock({value: destinationReport.reportID, keyForList: destinationReport.reportID}));
+
+        // When Just move is selected after the destination disappears from the picker
+        mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {
+            [sourceReportKey]: sourceReport,
+            [destinationReportKey]: isPendingDeletion ? {...destinationReport, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE} : undefined,
+        };
+        rerender(<SearchTransactionsChangeReport />);
+        mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove();
+
+        // Then the expenses stay on their original report and the user is prompted to pick another destination
+        expect(mockChangeTransactionsReport).not.toHaveBeenCalled();
+        expect(mockShowMoveReportUnavailableModal).toHaveBeenCalledTimes(1);
     });
 
     it('skips the suggestion for all-matching query selections', async () => {

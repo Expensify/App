@@ -60,7 +60,7 @@ function SearchTransactionsChangeReport() {
     const {currentSearchHash, currentSearchQueryJSON} = useSearchQueryContext();
     const selectedTransactionsKeys = Object.keys(selectedTransactions);
     const {isOffline} = useNetwork();
-    const {showOfflineModal} = useAlertModals();
+    const {showOfflineModal, showMoveReportUnavailableModal} = useAlertModals();
 
     const allMatchingQueryParams = getAllMatchingQueryParams(areAllMatchingItemsSelected, excludedTransactions, currentSearchQueryJSON);
 
@@ -334,6 +334,10 @@ function SearchTransactionsChangeReport() {
         const moveTransactions = () => {
             const moveParams = getMoveParamsRef.current(item);
             if (!moveParams) {
+                return;
+            }
+            if (!moveParams.newReport?.reportID || moveParams.newReport.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+                showMoveReportUnavailableModal();
                 return;
             }
             changeTransactionsReport(moveParams);

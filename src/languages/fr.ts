@@ -11810,6 +11810,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             deletesEmptyReport: 'La fusion supprime également la note de frais vide.',
             justMove: 'Déplacer simplement',
             mergeReports: 'Fusionner les notes de frais',
+            destinationUnavailableTitle: 'Note de frais indisponible',
+            destinationUnavailableDescription: 'La note de frais sélectionnée n’est plus disponible. Choisissez-en une autre pour déplacer vos dépenses.',
         },
     },
     genericErrorPage: {

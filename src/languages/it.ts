@@ -11724,6 +11724,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             deletesEmptyReport: 'L’unione elimina anche il report vuoto.',
             justMove: 'Sposta e basta',
             mergeReports: 'Unisci report',
+            destinationUnavailableTitle: 'Report non disponibile',
+            destinationUnavailableDescription: 'Il report selezionato non è più disponibile. Scegli un altro report per spostare le spese.',
         },
     },
     genericErrorPage: {

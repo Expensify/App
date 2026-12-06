@@ -11970,6 +11970,8 @@ ${reportName}`,
             deletesEmptyReport: 'Η συγχώνευση διαγράφει επίσης την κενή αναφορά.',
             justMove: 'Απλώς μετακινήστε',
             mergeReports: 'Συγχώνευση αναφορών',
+            destinationUnavailableTitle: 'Η αναφορά δεν είναι διαθέσιμη',
+            destinationUnavailableDescription: 'Η επιλεγμένη αναφορά δεν είναι πλέον διαθέσιμη. Επιλέξτε άλλη αναφορά για να μετακινήσετε τις δαπάνες σας.',
         },
     },
     genericErrorPage: {

@@ -11661,6 +11661,8 @@ ${reportName}`,
             deletesEmptyReport: 'Al fusionar también se elimina el informe vacío.',
             justMove: 'Solo mover',
             mergeReports: 'Combinar informes',
+            destinationUnavailableTitle: 'Informe no disponible',
+            destinationUnavailableDescription: 'El informe seleccionado ya no está disponible. Elige otro informe para mover tus gastos.',
         },
     },
     genericErrorPage: {

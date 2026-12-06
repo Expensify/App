@@ -11696,6 +11696,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             deletesEmptyReport: 'Samenvoegen verwijdert ook het lege rapport.',
             justMove: 'Gewoon verplaatsen',
             mergeReports: 'Rapporten samenvoegen',
+            destinationUnavailableTitle: 'Rapport niet beschikbaar',
+            destinationUnavailableDescription: 'Het geselecteerde rapport is niet meer beschikbaar. Kies een ander rapport om je uitgaven te verplaatsen.',
         },
     },
     genericErrorPage: {

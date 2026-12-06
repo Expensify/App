@@ -11230,6 +11230,8 @@ ${reportName}`,
             deletesEmptyReport: '合并操作还会删除空报销单。',
             justMove: '只管移动',
             mergeReports: '合并报表',
+            destinationUnavailableTitle: '报表不可用',
+            destinationUnavailableDescription: '所选报表已不可用。请选择其他报表来移动费用。',
         },
     },
     genericErrorPage: {

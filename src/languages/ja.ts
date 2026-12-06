@@ -11533,6 +11533,8 @@ ${reportName}`,
             deletesEmptyReport: 'マージすると、空のレポートも削除されます。',
             justMove: '移動するだけ',
             mergeReports: 'レポートを統合',
+            destinationUnavailableTitle: 'レポートを利用できません',
+            destinationUnavailableDescription: '選択したレポートは利用できなくなりました。経費を移動するには、別のレポートを選択してください。',
         },
     },
     genericErrorPage: {

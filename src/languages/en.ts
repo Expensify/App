@@ -12155,6 +12155,8 @@ const translations = {
             deletesEmptyReport: 'Merging also deletes the empty report.',
             justMove: 'Just move',
             mergeReports: 'Merge reports',
+            destinationUnavailableTitle: 'Report unavailable',
+            destinationUnavailableDescription: 'The selected report is no longer available. Choose another report to move your expenses.',
         },
     },
     genericErrorPage: {
