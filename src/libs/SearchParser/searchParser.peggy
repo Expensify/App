@@ -41,7 +41,7 @@
     year: "groupyear",
     quarter: "groupquarter",
     approver: "groupApprover",
-    violation: null,
+    violation: "groupViolation",
     "paid-by": null,
     "workflow-stage": null,
   };
@@ -59,6 +59,7 @@
     year: "desc",
     quarter: "desc",
     approver: "asc",
+    violation: "asc",
   };
 
   const DEFAULT_SORT_BY_VALUES = new Set([...Object.values(GROUP_BY_DEFAULT_SORT), "date"]);
@@ -77,7 +78,7 @@
 
   // List fields where you cannot prefix it with "-" to negate it
   const nonNegatableKeys = new Set([
-    "type", "keyword", "groupCurrency", "groupBy", "columns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare"
+    "type", "keyword", "groupCurrency", "groupBy", "columns", "leftPinnedColumns", "rightPinnedColumns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare", "tagLevel", "tagParent"
   ]);
 
   function isDefaultSortValue(sortBy) {
@@ -157,8 +158,13 @@
     defaultValues[field] = value;
   }
 
+  // Keeps an empty tag parent, since it narrows the search to tags without a parent
+  function hasRawFilterValue(filter) {
+    return !!filter.right || (filter.left === "tagParent" && filter.right === "");
+  }
+
   function createRawFilter(filter) {
-    if (!filter || !filter.right) {
+    if (!filter || !hasRawFilterValue(filter)) {
       return null;
     }
 
@@ -184,7 +190,7 @@ filterList
   = head:filter tail:(logicalAnd filter)* {
       const allFilters = [head, ...tail.map(([_, filter]) => filter)]
         .filter(Boolean)
-        .filter((filter) => filter.right);
+        .filter(hasRawFilterValue);
       rawFilterList = allFilters.map(createRawFilter).filter(Boolean);
 
       const filtersWithoutDefaults = allFilters.filter((filter) => !filter.isDefault);
@@ -211,6 +217,28 @@ filterList
       );
       if (keywordFilter.right.length > 0) {
         nonKeywords.push(keywordFilter);
+      }
+      const integrationFilters = [];
+      const templateFilters = [];
+      for (const filter of nonKeywords) {
+        if (filter.operator !== "eq") {
+          continue;
+        }
+        if (filter.left === "exportedTo") {
+          integrationFilters.push(filter);
+        } else if (filter.left === "exportedToTemplate") {
+          templateFilters.push(filter);
+        }
+      }
+
+      // Picker selections match either destination type. Repeated clauses within each type still require every clause.
+      if (integrationFilters.length > 0 && templateFilters.length > 0) {
+        const exportFilterSet = new Set([...integrationFilters, ...templateFilters]);
+        const otherFilters = nonKeywords.filter((filter) => !exportFilterSet.has(filter));
+        const integrationGroup = integrationFilters.reduce((result, filter) => buildFilter("and", result, filter));
+        const templateGroup = templateFilters.reduce((result, filter) => buildFilter("and", result, filter));
+        otherFilters.push(buildFilter("or", integrationGroup, templateGroup));
+        return otherFilters.reduce((result, filter) => buildFilter("and", result, filter));
       }
       return nonKeywords.reduce((result, filter) =>
         buildFilter("and", result, filter)
@@ -292,6 +320,7 @@ key "key"
       / merchant
       / description
       / reportID
+      / transactionID
       / keyword
       / in
       / currency
@@ -318,8 +347,10 @@ key "key"
       / withdrawalID
       / submitted
       / anyApproval
+      / anySubmission
       / approved
       / paid
+      / exportedToTemplate
       / exportedTo
       / exported
       / posted
@@ -341,6 +372,7 @@ key "key"
       / has
       / is
       / purchaseCurrency
+      / convertedAmount
       / purchaseAmount
       / policyID
       / status
@@ -356,7 +388,7 @@ filterKey
       return k;
     }
     
-defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare)
+defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare / leftPinnedColumns / rightPinnedColumns / tagLevel / tagParent)
 
 identifier
   = (","+)? parts:(values / quotedString / alphanumeric)|1.., ","+| empty:(","+)? {

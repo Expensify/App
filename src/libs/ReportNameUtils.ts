@@ -22,16 +22,16 @@ import {
     getParentReport,
     getPolicyName,
     getReportOrDraftReport,
+    isExpenseOrBillReport,
     isExpenseReport,
     isInvoiceReport,
-    isNewDotInvoice,
     isOpenExpenseReport,
     isOpenInvoiceReport,
     isProcessingReport,
     isReportApproved,
     isSettled,
 } from './ReportUtils';
-import {hasNonReimbursableTransactions} from './TransactionUtils';
+import {hasNonReimbursableTransactions} from './TransactionUtils/fields';
 
 /**
  * Generates a report title using the names of participants, excluding the current user.
@@ -223,7 +223,12 @@ function getInvoiceReportName(
     policy?: OnyxEntry<Policy>,
     invoiceReceiverPolicy?: OnyxEntry<Policy>,
 ): string {
-    const moneyRequestReportName = getMoneyRequestReportName({
+    // Auth names every new invoice, so the payer and amount name is only for an invoice whose stored name is empty.
+    if (report?.reportName) {
+        return report.reportName;
+    }
+
+    return getMoneyRequestReportName({
         report,
         policy,
         invoiceReceiverPolicy,
@@ -233,8 +238,6 @@ function getInvoiceReportName(
         formatPhoneNumber,
         convertToDisplayString,
     });
-    const oldDotInvoiceName = report?.reportName ?? moneyRequestReportName;
-    return isNewDotInvoice(report?.chatReportID) ? moneyRequestReportName : oldDotInvoiceName;
 }
 
 /**
@@ -288,7 +291,7 @@ function getMoneyRequestReportName({
         }
     }
 
-    if (report?.reportName && isExpenseReport(report)) {
+    if (report?.reportName && isExpenseOrBillReport(report)) {
         return report.reportName;
     }
 
@@ -296,7 +299,7 @@ function getMoneyRequestReportName({
     const formattedAmount = convertToDisplayString(moneyRequestTotal, report?.currency);
 
     let payerOrApproverName;
-    if (isExpenseReport(report)) {
+    if (isExpenseOrBillReport(report)) {
         const parentReport = getParentReport(report);
         payerOrApproverName = getPolicyName({report: parentReport ?? report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
     } else if (isInvoiceReport(report)) {

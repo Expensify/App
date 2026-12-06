@@ -1,9 +1,11 @@
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+
 import retryReceiptUpload, {canRetryReceiptUpload} from '@libs/ReceiptUploadRetryHandler';
 import buildReplaceReceiptRetryPayload from '@libs/ReceiptUploadRetryHandler/buildReplaceReceiptRetryPayload';
 import buildRetryPayload, {canBuildRetryPayload} from '@libs/ReceiptUploadRetryHandler/buildRetryPayload';
 import buildTrackExpenseRetryPayload from '@libs/ReceiptUploadRetryHandler/buildTrackExpenseRetryPayload';
 import resolveReceiptFile from '@libs/ReceiptUploadRetryHandler/resolveReceiptFile';
-import type {ReceiptRetryContext} from '@libs/ReceiptUploadRetryHandler/types';
+import type {ReceiptRetryDispatchContext} from '@libs/ReceiptUploadRetryHandler/types';
 
 import {replaceReceipt} from '@userActions/IOU/Receipt';
 import type {ReplaceReceiptRetryParams} from '@userActions/IOU/Receipt';
@@ -26,6 +28,10 @@ jest.mock('@userActions/IOU/TrackExpense', () => ({...jest.requireActual<Record<
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const OTHER_ACCOUNT_ID = 2;
+const CURRENT_USER_EMAIL = 'me@example.com';
+const CURRENT_USER_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
+    [CURRENT_USER_EMAIL]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL},
+};
 const TRANSACTION_ID = '7000000000000001';
 const IOU_REPORT_ID = '8000000000000001';
 const CHAT_REPORT_ID = '9000000000000001';
@@ -33,6 +39,7 @@ const POLICY_ID = 'A0000000000000001';
 const IOU_ACTION_ID = '6000000000000001';
 const THREAD_REPORT_ID = '5000000000000001';
 const SELF_DM_REPORT_ID = '2000000000000001';
+const CONCIERGE_REPORT_ID = '3000000000000001';
 
 const receiptFile: FileObject = {name: 'receipt.jpg', type: 'image/jpeg', uri: 'file:///receipts/receipt.jpg'};
 
@@ -51,7 +58,7 @@ function buildFailedTransaction(overrides: Partial<Transaction> = {}): Transacti
     } as Transaction;
 }
 
-function buildContext(transaction: Transaction, receiptErrorOverrides: Partial<ReceiptError> = {}): ReceiptRetryContext {
+function buildContext(transaction: Transaction, receiptErrorOverrides: Partial<ReceiptError> = {}): ReceiptRetryDispatchContext {
     return {
         receiptError: {
             error: CONST.IOU.RECEIPT_ERROR,
@@ -67,7 +74,8 @@ function buildContext(transaction: Transaction, receiptErrorOverrides: Partial<R
         policyParams: {},
         isVendorMatchingBetaEnabled: false,
         rules: {},
-        conciergeReportID: undefined,
+        personalDetailsByLogins: CURRENT_USER_PERSONAL_DETAILS_BY_LOGINS,
+        conciergeChat: undefined,
         isSelfTourViewed: true,
         isASAPSubmitBetaEnabled: false,
         isTrackIntentUser: false,
@@ -77,12 +85,12 @@ function buildContext(transaction: Transaction, receiptErrorOverrides: Partial<R
         transactionReport: undefined,
         transactionThreadReport: undefined,
         transactionViolations: undefined,
-        currentUserPersonalDetails: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'me@example.com'},
+        currentUserPersonalDetails: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL},
         introSelected: undefined,
     };
 }
 
-function buildReplaceReceiptContext(retryParamsOverrides: Partial<ReplaceReceiptRetryParams> = {}, receiptErrorOverrides: Partial<ReceiptError> = {}): ReceiptRetryContext {
+function buildReplaceReceiptContext(retryParamsOverrides: Partial<ReplaceReceiptRetryParams> = {}, receiptErrorOverrides: Partial<ReceiptError> = {}): ReceiptRetryDispatchContext {
     const transaction = buildFailedTransaction({receipt: undefined, merchant: 'Coffee', amount: -1200});
     const retryParams: ReplaceReceiptRetryParams = {
         transactionID: TRANSACTION_ID,
@@ -98,7 +106,7 @@ function buildReplaceReceiptContext(retryParamsOverrides: Partial<ReplaceReceipt
 function buildTrackExpenseContext(
     iouReport: Report = {reportID: SELF_DM_REPORT_ID, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM} as Report,
     receiptErrorOverrides: Partial<ReceiptError> = {},
-): ReceiptRetryContext {
+): ReceiptRetryDispatchContext {
     // A tracked expense in the self-DM is unreported, and its amount is stored negated.
     const transaction = buildFailedTransaction({reportID: CONST.REPORT.UNREPORTED_REPORT_ID, amount: -1200});
     return {...buildContext(transaction, {action: CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE, ...receiptErrorOverrides}), iouReport};
@@ -112,7 +120,6 @@ describe('buildRetryPayload', () => {
     beforeEach(async () => {
         await Onyx.clear();
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'me@example.com'}});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, {
             reportID: CHAT_REPORT_ID,
             chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
@@ -141,6 +148,18 @@ describe('buildRetryPayload', () => {
 
         // Then it is offered, because the participant can still be resolved from the report
         expect(canRetry).toBe(true);
+    });
+
+    it('passes the Concierge chat from the dispatch context, so the retry does not look it up in the whole report collection', () => {
+        // Given a failed RequestMoney whose dispatch context carries the Concierge chat read when Try again was pressed
+        const conciergeChat = createMock<Report>({reportID: CONCIERGE_REPORT_ID});
+        const context = {...buildContext(buildFailedTransaction()), conciergeChat};
+
+        // When the retry payload is rebuilt
+        const payload = buildRetryPayload(context, receiptFile);
+
+        // Then requestMoney gets that same report, which it uses when the retry has to set up a workspace and its onboarding tasks
+        expect(payload?.conciergeChat).toBe(conciergeChat);
     });
 
     it('reuses the IOU report action and transaction thread, so the retry does not add a second expense to the report', () => {
@@ -449,6 +468,18 @@ describe('buildRetryPayload', () => {
             expect(payload?.existingTransactionThreadCreatedReportActionID).toBe(threadCreatedActionID);
             expect(payload?.report?.reportID).toBe(SELF_DM_REPORT_ID);
             expect(payload?.transactionParams.amount).toBe(1200);
+        });
+
+        it('passes the Concierge chat from the dispatch context, so the retry does not look it up in the whole report collection', () => {
+            // Given a failed track whose dispatch context carries the Concierge chat read when Try again was pressed
+            const conciergeChat = createMock<Report>({reportID: CONCIERGE_REPORT_ID});
+            const context = {...buildTrackExpenseContext(), conciergeChat};
+
+            // When the retry payload is rebuilt
+            const payload = buildTrackExpenseRetryPayload(context, receiptFile);
+
+            // Then trackExpense gets that same report, which it uses when the retry has to set up a workspace and its onboarding tasks
+            expect(payload?.conciergeChat).toBe(conciergeChat);
         });
 
         it('reuses the whisper ID saved with the receipt error, so the retry does not add a second whisper', () => {
