@@ -9,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DateUtils from '@libs/DateUtils';
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
 
@@ -20,7 +21,7 @@ import {Keyboard} from 'react-native';
 
 import type CalendarPickerListItem from './types';
 
-type MonthPickerModalProps = {
+type MonthPickerModalProps = ForwardedFSClassProps & {
     isVisible: boolean;
 
     /** The month (0-indexed) the calendar shows, which the list marks as selected */
@@ -41,7 +42,7 @@ type MonthPickerModalProps = {
     shouldEnableBackdropInNarrowPane?: boolean;
 };
 
-function MonthPickerModal({isVisible, currentMonth, minMonth, maxMonth, onMonthChange, onClose, shouldEnableBackdropInNarrowPane = false}: MonthPickerModalProps) {
+function MonthPickerModal({isVisible, currentMonth, minMonth, maxMonth, onMonthChange, onClose, shouldEnableBackdropInNarrowPane = false, forwardedFSClass}: MonthPickerModalProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
     const {setActivePopoverExtraAnchorRef} = usePopoverActions();
@@ -96,12 +97,14 @@ function MonthPickerModal({isVisible, currentMonth, minMonth, maxMonth, onMonthC
             onBackdropPress={onClose}
             shouldKeepRightDockedBackdropInNarrowPane={shouldEnableBackdropInNarrowPane}
             enableEdgeToEdgeBottomSafeAreaPadding
+            forwardedFSClass={forwardedFSClass}
         >
             <ScreenWrapper
                 ref={contentRef}
                 style={[styles.pb0]}
                 includePaddingTop={false}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                forwardedFSClass={forwardedFSClass}
                 testID="MonthPickerModal"
             >
                 <HeaderWithBackButton

@@ -2,8 +2,10 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import {cancelPayment, completePaymentOnboarding, markReportPaymentReceived, payInvoice, payMoneyRequest, payViaABA} from '@libs/actions/IOU/PayMoneyRequest';
+import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import {settlePaymentWithoutWiseQuote, takePaymentsToPayWithQuote} from '@libs/actions/PaymentsWithoutWiseQuote';
 import {createWorkspace, generatePolicyID} from '@libs/actions/Policy/Policy';
 import {notifyNewAction} from '@libs/actions/Report/reportActionSubscribers';
 import * as APIActions from '@libs/API';
@@ -997,6 +999,78 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
                 mockFetch?.resume?.();
             });
+        });
+
+        function buildWisePayment(iouReport: Report): PayMoneyRequestFunctionParams {
+            const bankAccountID = 999;
+            const chatReport = {...createRandomReport(0, undefined), lastReadTime: DateUtils.getDBTime(), lastVisibleActionCreated: DateUtils.getDBTime()};
+            return {
+                bankAccountList: {
+                    [bankAccountID]: {
+                        bankCurrency: CONST.CURRENCY.USD,
+                        bankCountry: CONST.COUNTRY.US,
+                        accountData: {additionalData: {isGlobalReimbursementEnabled: true, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE}},
+                    },
+                },
+                isWiseReimbursementsBetaEnabled: true,
+                methodID: bankAccountID,
+                isASAPSubmitBetaEnabled: false,
+                conciergeChat: undefined,
+                paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                chatReport,
+                iouReport,
+                iouReportTransactions: [],
+                introSelected: undefined,
+                currentUserAccountID: CARLOS_ACCOUNT_ID,
+                currentUserLogin: CARLOS_EMAIL,
+                isSelfTourViewed: false,
+                userBillingGracePeriodEnds: undefined,
+                amountOwed: 0,
+                chatReportPolicy: chatReportPolicyFromChat(chatReport),
+                chatReportActions: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+                isChatIOUReportArchived: false,
+            };
+        }
+
+        it('keeps a payment sent from a Wise account without a quote, so it can be paid again with one', async () => {
+            // Given a Wise account set up for global reimbursements
+            const iouReport = {...createRandomReport(1, undefined), chatType: undefined, type: CONST.REPORT.TYPE.EXPENSE, total: 10};
+            const payment = buildWisePayment(iouReport);
+            mockFetch?.pause?.();
+
+            // When the admin pays from it without a quote, the backend asks for one, and the admin pays again with the confirmed quote
+            payMoneyRequest(payment);
+            settlePaymentWithoutWiseQuote(iouReport.reportID, true);
+            const keptPayments = takePaymentsToPayWithQuote();
+            payMoneyRequest({...payment, wiseQuoteID: 'quote'});
+            await waitForBatchedUpdates();
+
+            // Then only the payment without a quote is kept, since the backend can ask a quote only for that one
+            expect(keptPayments).toEqual([payment]);
+            expect(settlePaymentWithoutWiseQuote(iouReport.reportID, true)).toBe(false);
+
+            mockFetch?.resume?.();
+        });
+
+        it('does not keep a payment the admin sent from the Wise quote modal without a quote', async () => {
+            // Given a Wise account whose quote request the server answered with no quote
+            const iouReport = {...createRandomReport(1, undefined), chatType: undefined, type: CONST.REPORT.TYPE.EXPENSE, total: 10};
+            const payment = buildWisePayment(iouReport);
+            mockFetch?.pause?.();
+
+            // When the admin pays from the quote modal without a quote and the backend asks for one
+            payMoneyRequest({...payment, isPaidFromWiseQuote: true});
+            await waitForBatchedUpdates();
+
+            // Then the payment isn't paid again with a quote, since the quote would answer with no quote again and open with no end
+            expect(settlePaymentWithoutWiseQuote(iouReport.reportID, true)).toBe(false);
+            expect(takePaymentsToPayWithQuote()).toEqual([]);
+
+            mockFetch?.resume?.();
         });
 
         it('calls notifyNewAction for the top most report', () => {

@@ -7,6 +7,7 @@ import type {FormInputErrors, FormOnyxValues, FormRef} from '@components/Form/ty
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import TextInput from '@components/TextInput';
 
+import useFocusWithoutPan from '@hooks/useFocusWithoutPan';
 import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
 import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
 import useLocalize from '@hooks/useLocalize';
@@ -297,6 +298,9 @@ function DescribeRuleForm({
         }
         describeRule(prompt);
     };
+
+    // The form scrolls to the input itself, so Safari mustn't pan the page too
+    useFocusWithoutPan(inputRef, isActive && shouldUseScrollView);
 
     // The keyboard reopens for an input that kept focus, so a drag since that focus must not cancel the scroll
     const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollWithKeyboard(inputTopOffsetRef.current, {shouldIgnoreEarlierDrag: true}), isActive);

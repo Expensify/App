@@ -9,6 +9,7 @@ import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
 
 import CONST from '@src/CONST';
@@ -20,7 +21,7 @@ import {Keyboard} from 'react-native';
 
 import type CalendarPickerListItem from './types';
 
-type YearPickerModalProps = {
+type YearPickerModalProps = ForwardedFSClassProps & {
     isVisible: boolean;
 
     /** The first year in the list */
@@ -41,7 +42,7 @@ type YearPickerModalProps = {
     shouldEnableBackdropInNarrowPane?: boolean;
 };
 
-function YearPickerModal({isVisible, minYear, maxYear, currentYear, onYearChange, onClose, shouldEnableBackdropInNarrowPane = false}: YearPickerModalProps) {
+function YearPickerModal({isVisible, minYear, maxYear, currentYear, onYearChange, onClose, shouldEnableBackdropInNarrowPane = false, forwardedFSClass}: YearPickerModalProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {setActivePopoverExtraAnchorRef} = usePopoverActions();
@@ -111,12 +112,14 @@ function YearPickerModal({isVisible, minYear, maxYear, currentYear, onYearChange
             onBackdropPress={onClose}
             shouldKeepRightDockedBackdropInNarrowPane={shouldEnableBackdropInNarrowPane}
             enableEdgeToEdgeBottomSafeAreaPadding
+            forwardedFSClass={forwardedFSClass}
         >
             <ScreenWrapper
                 ref={contentRef}
                 style={[styles.pb0]}
                 includePaddingTop={false}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                forwardedFSClass={forwardedFSClass}
                 testID="YearPickerModal"
             >
                 <HeaderWithBackButton

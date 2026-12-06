@@ -1,3 +1,4 @@
+import FSClassContext from '@components/FSClassView/FSClassContext';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import Text from '@components/Text';
@@ -15,7 +16,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 
 import {addMonths, addYears, clamp, format, isSameDay, isToday, isValid, setMonth, setYear, startOfDay, startOfMonth, subMonths, subYears} from 'date-fns';
 import {Str} from 'expensify-common';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 
@@ -102,6 +103,8 @@ function CalendarPicker({
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
     const styles = useThemeStyles();
+    // The year and month pickers open their own modal and screen, so they take the calendar's class to stay masked for dates of birth
+    const fsClass = useContext(FSClassContext);
     const themeStyles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
@@ -444,6 +447,7 @@ function CalendarPicker({
                     onMonthOrYearPickerClose?.();
                 }}
                 shouldEnableBackdropInNarrowPane={shouldEnableMonthYearBackdropInNarrowPane}
+                forwardedFSClass={fsClass}
             />
             <MonthPickerModal
                 isVisible={isMonthPickerVisible}
@@ -456,6 +460,7 @@ function CalendarPicker({
                     onMonthOrYearPickerClose?.();
                 }}
                 shouldEnableBackdropInNarrowPane={shouldEnableMonthYearBackdropInNarrowPane}
+                forwardedFSClass={fsClass}
             />
         </View>
     );
