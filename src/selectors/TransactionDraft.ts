@@ -14,7 +14,7 @@ const validTransactionDraftsSelector = (drafts: OnyxCollection<Transaction>): Re
 const validTransactionDraftIDsSelector = (drafts: OnyxCollection<Transaction>): string[] =>
     Object.entries(drafts ?? {}).reduce<string[]>((acc, [key, draft]) => {
         if (draft) {
-            // Partial drafts may not have a transactionID, but still need to be removed when starting a new flow.
+            // A draft that was only ever merged into has no transactionID, so the ID comes from its key, or starting a new flow would never clear it.
             acc.push(key.slice(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT.length));
         }
         return acc;

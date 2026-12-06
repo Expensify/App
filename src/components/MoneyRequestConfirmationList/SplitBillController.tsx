@@ -18,6 +18,7 @@ type SplitBillControllerProps = {
     /** Whether the expense is a split */
     isTypeSplit: boolean;
 
+    /** True on completed split details, where the transaction is the saved expense, so its shares must never be written to a draft */
     isReadOnly: boolean;
 
     /** Amount of the expense */
