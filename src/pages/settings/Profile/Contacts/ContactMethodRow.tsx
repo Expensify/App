@@ -138,6 +138,10 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     }
 
     const setAsDefault = () => {
+        if (isActingAsDelegate) {
+            showDelegateNoAccessModal();
+            return;
+        }
         if (isAccountLocked) {
             showLockedAccountModal();
             return;
