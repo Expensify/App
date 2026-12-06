@@ -31,10 +31,9 @@ import Onyx from 'react-native-onyx';
 import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-let mockIsFocused = true;
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof NativeNavigation>('@react-navigation/native'),
-    useIsFocused: () => mockIsFocused,
+    useIsFocused: () => true,
     useNavigationState: () => false,
     usePreventRemove: () => {},
 }));
@@ -130,7 +129,6 @@ describe('DynamicWorkspaceOwnerChangeWrapperPage', () => {
         await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'admin@example.com'});
         await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
         setOffline(false);
-        mockIsFocused = true;
         mockCheckBulkTransferPolicyBillingOwner.mockImplementation((policyIDs, checkID) => {
             Onyx.set(ONYXKEYS.BILLING_TAKEOVER_POLICIES, {checkID, isLoading: true});
         });
@@ -382,103 +380,42 @@ describe('DynamicWorkspaceOwnerChangeWrapperPage', () => {
         expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
     });
 
-    it.each([false, true])('keeps an unanswered bulk question after reconnecting on another workspace (shared check replaced: %s)', async (shouldReplaceCheck) => {
-        // Given this visit has offered a subscription transfer but the user has not answered
+    it.each([false, true])('does not bypass a pending bulk check after an offline interval (left page: %s)', async (shouldLeavePage) => {
+        // Given an online visit has started the bulk check but has not received an answer
         await setPolicies(createOwnerPolicy('1'), createOwnerPolicy('2'));
-        renderOwnerChangePage();
+        const {unmount} = renderOwnerChangePage();
         await waitForBatchedUpdatesWithAct();
-        await answerCheck(['1', '2'], {[SECOND_POLICY_ID]: {ownerUserCount: 5, totalUserCount: 8, endDate: '2027-01-01'}});
-        expect(screen.getByText('Yes, all 2')).toBeOnTheScreen();
+        const checkID = mockCheckBulkTransferPolicyBillingOwner.mock.calls.at(-1)?.[1];
+        expect(mockCheckBulkTransferPolicyBillingOwner).toHaveBeenCalledTimes(1);
 
-        // When navigation retains this page offline, possibly alongside another transfer visit
+        // When connectivity drops before the server can answer
         setOffline(true);
-        mockIsFocused = false;
-        if (shouldReplaceCheck) {
-            await Onyx.set(ONYXKEYS.BILLING_TAKEOVER_POLICIES, {checkID: 'anotherVisit', policyIDs: [], isLoading: false});
-        } else {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {name: 'Workspace A'});
-        }
-        await waitForBatchedUpdatesWithAct();
-        setOffline(false);
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {name: 'Workspace A'});
         await waitForBatchedUpdatesWithAct();
 
-        // Then reconnecting cannot transfer or navigate from a hidden page
+        // Then going offline must not fabricate an empty answer or queue a transfer
+        expect(await Onyx.get(ONYXKEYS.BILLING_TAKEOVER_POLICIES)).toEqual({checkID, isLoading: true});
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+        if (shouldLeavePage) {
+            jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            fireEvent.press(screen.getByLabelText('Back'));
+            unmount();
+        }
+
+        // When the connection returns and the original check answers with both workspaces
+        setOffline(false);
+        await waitForBatchedUpdatesWithAct();
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+        await answerCheck(['1', '2']);
+
+        // Then a mounted visit still requires an explicit choice, and a closed visit does nothing
         expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
         expect(queueBulkTransferPolicyBillingOwner).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
-        expect(Navigation.setParams).not.toHaveBeenCalled();
-
-        // When the user returns, the original unanswered question still requires an explicit choice
-        mockIsFocused = true;
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {name: 'Workspace 1'});
-        await waitForBatchedUpdatesWithAct();
-        expect(screen.getByText('Yes, all 2')).toBeOnTheScreen();
-        expect(screen.getByText(/increase your subscription size by 5 members making your new subscription size 8/)).toBeOnTheScreen();
-        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
-        fireEvent.press(screen.getByText('Yes, all 2'));
-        expect(queueBulkTransferPolicyBillingOwner).toHaveBeenCalledWith('1', ['1', '2'], true);
-    });
-
-    it('does not start an automatic transfer when an unfocused single-workspace page reconnects', async () => {
-        // Given navigation retains an offline transfer page rather than unmounting it
-        setOffline(true);
-        await setPolicies(createOwnerPolicy('1'));
-        renderOwnerChangePage();
-        await waitForBatchedUpdatesWithAct();
-
-        // When the user reconnects from another workspace
-        mockIsFocused = false;
-        setOffline(false);
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {name: 'Workspace A'});
-        await waitForBatchedUpdatesWithAct();
-
-        // Then only returning to the transfer page can start its automatic request
-        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
-        mockIsFocused = true;
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {name: 'Workspace 1'});
-        await waitForBatchedUpdatesWithAct();
-        expect(requestWorkspaceOwnerChange).toHaveBeenCalledTimes(1);
-    });
-
-    it('waits for focus before acting on a bulk-check answer', async () => {
-        // Given a check was started before the user navigated away
-        await setPolicies(createOwnerPolicy('1'), createOwnerPolicy('2'));
-        renderOwnerChangePage();
-        await waitForBatchedUpdatesWithAct();
-        mockIsFocused = false;
-
-        // When the server allows only this workspace while its transfer page is hidden
-        await answerCheck([]);
-
-        // Then the retained page cannot start a transfer until it is visible again
-        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
-        mockIsFocused = true;
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {name: 'Workspace A'});
-        await waitForBatchedUpdatesWithAct();
-        expect(requestWorkspaceOwnerChange).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not navigate to a completed transfer until its page regains focus', async () => {
-        // Given an online transfer has already started
-        await setPolicies(createOwnerPolicy('1'));
-        renderOwnerChangePage();
-        await waitForBatchedUpdatesWithAct();
-
-        // When it loads and finishes after the user navigates to another workspace
-        mockIsFocused = false;
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {isLoading: true});
-        await waitForBatchedUpdatesWithAct();
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {isLoading: false, isChangeOwnerSuccessful: true});
-        await waitForBatchedUpdatesWithAct();
-
-        // Then background completion cannot replace the other workspace's page
-        expect(Navigation.navigate).not.toHaveBeenCalled();
-        mockIsFocused = true;
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {name: 'Workspace A'});
-        await waitForBatchedUpdatesWithAct();
-        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
-        expect(requestWorkspaceOwnerChange).toHaveBeenCalledTimes(1);
+        expect(mockCheckBulkTransferPolicyBillingOwner).toHaveBeenCalledTimes(1);
+        if (!shouldLeavePage) {
+            expect(screen.getByText('Yes, all 2')).toBeOnTheScreen();
+            expect(screen.getByText('No, just this one')).toBeOnTheScreen();
+        }
     });
 
     it('asks about all of the owner workspaces once the user saves a billing card', async () => {
