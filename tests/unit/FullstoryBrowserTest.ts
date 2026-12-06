@@ -59,6 +59,54 @@ describe('Fullstory browser identification', () => {
         ]);
     });
 
+    test('shuts down only once for repeated account updates while readiness is pending', async () => {
+        // Given A is identified and the recorder will not become ready until all B updates arrive.
+        await identify(accountA);
+        let resolveReady: (() => void) | undefined;
+        const ready = new Promise<void>((resolve) => {
+            resolveReady = resolve;
+        });
+        jest.spyOn(FS, 'onReady').mockReturnValue(ready);
+        jest.mocked(FullStory).mockClear();
+
+        // When B receives multiple metadata updates before readiness.
+        await identify(accountB);
+        await identify({...accountB, paidMember: false});
+        await identify({...accountB, paidMember: true});
+
+        // Then the previous session ends only once and only the latest metadata is identified.
+        const shutdowns = jest.mocked(FullStory).mock.calls.filter(([operation]) => operation === CONST.FULLSTORY.OPERATION.SHUTDOWN);
+        expect(shutdowns).toHaveLength(1);
+        expect(FullStory).not.toHaveBeenCalledWith(CONST.FULLSTORY.OPERATION.SET_IDENTITY, expect.anything());
+        resolveReady?.();
+        await Promise.resolve();
+        const identities = jest.mocked(FullStory).mock.calls.filter(([, options]) => typeof options === 'object' && options !== null && 'uid' in options);
+        expect(identities).toEqual([[CONST.FULLSTORY.OPERATION.SET_IDENTITY, {uid: '2', properties: {...accountB, paidMember: true, environment: CONST.ENVIRONMENT.PRODUCTION}}]]);
+    });
+
+    test('returning to the identified account cancels a pending switch without another shutdown', async () => {
+        // Given A is identified and a switch to B is waiting for readiness.
+        await identify(accountA);
+        let resolveReady: (() => void) | undefined;
+        jest.spyOn(FS, 'onReady').mockReturnValueOnce(
+            new Promise<void>((resolve) => {
+                resolveReady = resolve;
+            }),
+        );
+        await identify(accountB);
+        jest.mocked(FullStory).mockClear();
+
+        // When A returns before B becomes ready.
+        await identify(accountA);
+        resolveReady?.();
+        await Promise.resolve();
+
+        // Then B is never identified and returning to A does not end another session.
+        expect(FullStory).not.toHaveBeenCalledWith(CONST.FULLSTORY.OPERATION.SHUTDOWN);
+        const identities = jest.mocked(FullStory).mock.calls.filter(([, options]) => typeof options === 'object' && options !== null && 'uid' in options);
+        expect(identities).toEqual([[CONST.FULLSTORY.OPERATION.SET_IDENTITY, {uid: '1', properties: {...accountA, environment: CONST.ENVIRONMENT.PRODUCTION}}]]);
+    });
+
     test('does not identify a superseded account after readiness resolves', async () => {
         // Given account A is waiting for the recorder.
         let resolveReady: (() => void) | undefined;

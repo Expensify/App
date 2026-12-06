@@ -14,6 +14,8 @@ import {getChatFSClass, shouldInitializeFullstory} from './common';
 
 // Keep the last identity dispatched without a synchronous throw, even across shutdowns, because FullStory remembers it.
 let identifiedAccountID: number | undefined;
+// Avoid repeating an account switch shutdown while recorder readiness is still pending.
+let shutdownAccountID: number | undefined;
 let latestIdentifyRequestID = 0;
 
 // Use connectWithoutView because it is only for fullstory initialization
@@ -97,8 +99,9 @@ const FS: Fullstory = {
 
                 if (isInitialized()) {
                     // End the previous session explicitly to avoid the SDK's internal re-identification shutdown path.
-                    if (hasSwitchedAccount) {
+                    if (hasSwitchedAccount && shutdownAccountID !== userMetadata.accountID) {
                         FullStory(CONST.FULLSTORY.OPERATION.SHUTDOWN);
+                        shutdownAccountID = userMetadata.accountID;
                     }
 
                     // If Fullstory was already initialized, we might have shutdown the session. So let's
@@ -112,6 +115,8 @@ const FS: Fullstory = {
                         return;
                     }
 
+                    // Allow a new shutdown on retry if consent or identification throws synchronously.
+                    shutdownAccountID = undefined;
                     FS.consent(true);
                     const localMetadata = userMetadata;
                     localMetadata.environment = envName;
