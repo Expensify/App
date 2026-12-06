@@ -86,6 +86,11 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
         );
     }
 
+    // It already gets alerts, so go back to the list (see the effect above) without sending a magic code
+    if (isAlertContactMethod && !loginData.pendingFields?.alertLogin) {
+        return <FullscreenLoadingIndicator onGoBack={() => Navigation.goBack(listPath)} />;
+    }
+
     return (
         <ValidateCodeActionContent
             title={translate('delegate.makeSureItIsYou')}
