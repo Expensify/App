@@ -68,6 +68,7 @@ import type {ValueOf} from 'type-fest';
 
 import HybridAppModule from '@expensify/react-native-hybrid-app';
 import {isBefore} from 'date-fns';
+import {Str} from 'expensify-common';
 import debounce from 'lodash/debounce';
 import Onyx from 'react-native-onyx';
 
@@ -1094,6 +1095,8 @@ function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<P
  */
 function setAlertContactMethod(contactMethod: string, validateCode: string, defaultContactMethod: string | undefined, previousAlertContactMethod: string | undefined) {
     const loginKey = getExpensifyLoginKey(contactMethod);
+    // Logins match case-insensitively, the same way Auth matches them
+    const isSameLogin = (login: string | undefined) => !!login && Str.caseInsensitiveEquals(login, contactMethod);
     // Pattern C: only set a pending indicator optimistically, because the server can reject the magic code
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
         {
@@ -1118,12 +1121,12 @@ function setAlertContactMethod(contactMethod: string, validateCode: string, defa
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.LOGINS,
             value: {
-                ...(previousAlertContactMethod && previousAlertContactMethod !== contactMethod
+                ...(previousAlertContactMethod && !isSameLogin(previousAlertContactMethod)
                     ? {[getExpensifyLoginKey(previousAlertContactMethod)]: {additionalData: {isAlertLogin: null}}}
                     : {}),
                 [loginKey]: {
                     additionalData: {
-                        isAlertLogin: contactMethod === defaultContactMethod ? null : true,
+                        isAlertLogin: isSameLogin(defaultContactMethod) ? null : true,
                     },
                     pendingFields: {
                         alertLogin: null,

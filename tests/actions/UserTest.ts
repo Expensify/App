@@ -538,6 +538,15 @@ describe('actions/User', () => {
                 [phoneLoginKey]: {additionalData: {isAlertLogin: null}},
                 [defaultLoginKey]: {additionalData: {isAlertLogin: null}, pendingFields: {alertLogin: null}},
             });
+
+            // When the stored default login differs from the session email only in case
+            const mixedCaseDefault = 'User@Example.com';
+            UserActions.setAlertContactMethod(mixedCaseDefault, '123456', defaultEmail, mixedCaseDefault);
+
+            // Then it's still treated as the default, so it's not flagged and nothing else is cleared
+            expect(mockAPI.write.mock.calls.at(1)?.[2]?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [`${CONST.PARTNER_ID.EXPENSIFY}_${mixedCaseDefault}`]: {additionalData: {isAlertLogin: null}, pendingFields: {alertLogin: null}},
+            });
         });
 
         it('shows an error on the contact method when the request fails', () => {
