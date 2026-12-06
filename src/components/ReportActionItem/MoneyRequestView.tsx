@@ -1787,7 +1787,7 @@ function MoneyRequestView({
                             onPress={openReportPage}
                             copyValue={reportCopyValue ? Parser.htmlToText(reportCopyValue) : undefined}
                             isInteractive={canEditReport}
-                            // An upgrade, and a per diem expense moving to a workspace with other rates, each go on to a page of their own.
+                            // An upgrade goes on to a page of its own.
                             shouldOpenInDropdown={!shouldNavigateToUpgradePath && !isPerDiemRequest}
                             listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                             renderDropdown={(dropdownProps) => (

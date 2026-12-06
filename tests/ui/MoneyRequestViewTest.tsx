@@ -510,6 +510,33 @@ describe('MoneyRequestView edit fields', () => {
         expect(screen.getByLabelText(fieldLabel('common.report')).props.accessibilityState).toMatchObject({expanded: false});
     });
 
+    it('shows the report of a per diem expense as a dropdown field', async () => {
+        // Given an open per diem expense on a workspace with per diem rates, whose report list keeps it on workspaces
+        // that can take its rates the same way the report page does
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        const policyWithPerDiem = {customUnits: {perDiem: {customUnitID: 'perDiem', name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL, enabled: true}}};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithPerDiem);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense view renders
+        renderMoneyRequestView(threadReport, policyWithPerDiem);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is a field that opens its list in place, as it is for a manual expense, instead of a row
+        // that opens the report page
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.report')).props.accessibilityState).toMatchObject({expanded: false});
+        });
+    });
+
     it('marks selectable toggle labels for multi-field copying', async () => {
         // Given an expense that displays the Reimbursable and Billable toggles
         const threadReport = {
