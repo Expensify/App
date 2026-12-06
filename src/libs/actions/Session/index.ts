@@ -436,7 +436,7 @@ type SignOutAndRedirectToSignInOptions = {
 function signOutAndRedirectToSignIn(
     session: OnyxEntry<Session>,
     credentials?: OnyxEntry<Credentials>,
-    stashedSession?: OnyxEntry<Session>,
+    stashedSession: OnyxEntry<Session> = {},
     stashedCredentials?: OnyxEntry<Credentials>,
     options: SignOutAndRedirectToSignInOptions = {},
 ) {
@@ -506,8 +506,8 @@ function signOutAndRedirectToSignIn(
     if (shouldRestoreStashedSession && !shouldStashSession && hasStashedSession(stashedSession, stashedCredentials)) {
         if (CONFIG.IS_HYBRID_APP) {
             HybridAppModule.switchAccount({
-                newDotCurrentAccountEmail: stashedSession?.email ?? '',
-                authToken: stashedSession?.authToken ?? '',
+                newDotCurrentAccountEmail: stashedSession.email ?? '',
+                authToken: stashedSession.authToken ?? '',
                 policyID: '',
                 accountID: session?.accountID ? String(session.accountID) : '',
             });
@@ -583,8 +583,8 @@ function signOutAndRedirectToSignIn(
 
                         if (CONFIG.IS_HYBRID_APP && hasSwitchedAccountInHybridMode) {
                             HybridAppModule.switchAccount({
-                                newDotCurrentAccountEmail: stashedSession?.email ?? '',
-                                authToken: stashedSession?.authToken ?? '',
+                                newDotCurrentAccountEmail: stashedSession.email ?? '',
+                                authToken: stashedSession.authToken ?? '',
                                 policyID: '',
                                 accountID: '',
                             });
