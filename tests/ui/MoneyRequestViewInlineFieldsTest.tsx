@@ -58,16 +58,37 @@ jest.mock('@libs/DeviceCapabilities', () => ({
 let mockPickDate: ((date: string) => void) | undefined;
 let mockShouldHideDateClearButton: boolean | undefined;
 let mockDateSentryLabel: string | undefined;
+let mockShouldEnableMonthYearBackdrop: boolean | undefined;
 jest.mock(
     '@components/DatePicker',
     () =>
-        ({onInputChange, shouldHideClearButton, sentryLabel}: {onInputChange?: (date: string) => void; shouldHideClearButton?: boolean; sentryLabel?: string}) => {
+        ({
+            onInputChange,
+            shouldHideClearButton,
+            sentryLabel,
+            shouldEnableMonthYearBackdropInNarrowPane,
+        }: {
+            onInputChange?: (date: string) => void;
+            shouldHideClearButton?: boolean;
+            sentryLabel?: string;
+            shouldEnableMonthYearBackdropInNarrowPane?: boolean;
+        }) => {
             mockPickDate = onInputChange;
             mockShouldHideDateClearButton = shouldHideClearButton;
             mockDateSentryLabel = sentryLabel;
+            mockShouldEnableMonthYearBackdrop = shouldEnableMonthYearBackdropInNarrowPane;
             return null;
         },
 );
+// The fields render outside a navigator; a test turns this on to stand in for an expense opened in the RHP.
+let mockIsInNarrowPaneModal = false;
+jest.mock('@hooks/useResponsiveLayout', () => {
+    const actualUseResponsiveLayout = jest.requireActual<{default: () => Record<string, unknown>}>('@hooks/useResponsiveLayout').default;
+    return {
+        __esModule: true,
+        default: () => ({...actualUseResponsiveLayout(), isInNarrowPaneModal: mockIsInNarrowPaneModal}),
+    };
+});
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: jest.fn(() => ({
         // Yen has no decimals, unlike the dollar the expenses here start in
@@ -667,6 +688,27 @@ describe('saved expense inline fields', () => {
             expect(mockShouldHideDateClearButton).toBe(true);
             // And it keeps the Sentry label of the date row it took the place of
             expect(mockDateSentryLabel).toBe(CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DATE_FIELD);
+        });
+
+        it.each([true, false])('keeps the backdrop of the month and year pickers only inside the RHP (in RHP: %s)', async (isInRHP) => {
+            // Given a saved expense that is, or is not, opened in the RHP
+            mockIsInNarrowPaneModal = isInRHP;
+            renderField(
+                <DateInputField
+                    transaction={transaction}
+                    updateParams={updateParams}
+                    duplicates={NO_DUPLICATES}
+                    isTrackExpense={false}
+                    label="date"
+                />,
+            );
+            await waitForBatchedUpdatesWithAct();
+            mockIsInNarrowPaneModal = false;
+
+            // When its date field shows
+            // Then the month and year pickers keep their backdrop only in the RHP, where a right-docked modal drops it by
+            // default and would leave the expense behind them undimmed
+            expect(mockShouldEnableMonthYearBackdrop).toBe(isInRHP);
         });
 
         it('saves the day already shown when the stored date also has a time', async () => {
