@@ -11,8 +11,7 @@ const HELPER_DIR = path.resolve(__dirname, '../../../../../src/pages/settings/Ag
 function requireHelperFor(platform: 'ios' | 'android' | 'web'): ScrollToMultilineInput {
     const candidates = platform === 'web' ? ['index.web.ts', 'index.ts'] : [`index.${platform}.ts`, 'index.native.ts', 'index.ts'];
     const file = candidates.find((candidate) => fs.existsSync(path.join(HELPER_DIR, candidate))) ?? 'index.ts';
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- jest.requireActual is untyped
-    return (jest.requireActual(path.join(HELPER_DIR, file)) as {default: ScrollToMultilineInput}).default;
+    return jest.requireActual<{default: ScrollToMultilineInput}>(path.join(HELPER_DIR, file)).default;
 }
 
 describe('scrollToMultilineInput', () => {
