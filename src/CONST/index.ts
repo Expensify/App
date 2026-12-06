@@ -905,6 +905,7 @@ const CONST = {
         PRODUCT_UPDATE_AUGUST_2026: 'productUpdateAugust2026',
         PRODUCT_UPDATE_SEPTEMBER_2026: 'productUpdateSeptember2026',
         PRODUCT_UPDATE_OCTOBER_2026: 'productUpdateOctober2026',
+        PRODUCT_UPDATE_INSIGHTS: 'productUpdateInsights',
     },
     BANK_ACCOUNT: {
         PLAID_WRONG_ACCOUNT_ERROR_FIELD: 'plaidWrongAccount',

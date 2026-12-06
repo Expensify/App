@@ -51,21 +51,19 @@ type ProductMarketingAnnouncement = {
  * share the same update key so dismissing one also dismisses the other if the user's role changes.
  */
 function getActiveProductMarketingAnnouncement(isAdmin: boolean): ProductMarketingAnnouncement | null {
+    if (!isAdmin) {
+        return null;
+    }
     return {
-        updateKey: CONST.MARKETING_WINDOW_UPDATE_KEYS.PRODUCT_UPDATE_OCTOBER_2026,
-        visual: {type: 'image', source: isAdmin ? October2026AdminPromoImage : October2026PromoImage},
-        heading: isAdmin ? 'productMarketingWindow.admin.heading' : 'productMarketingWindow.member.heading',
-        body: isAdmin ? 'productMarketingWindow.admin.body' : 'productMarketingWindow.member.body',
-        ctaLabel: 'common.learnMore',
-        ctaUrl: isAdmin ? CONST.DISTANCE_RATES_AUTO_UPDATE_HELP_URL : CONST.DISTANCE_EXPENSES_FREQUENT_TRIPS_HELP_URL,
+        updateKey: CONST.MARKETING_WINDOW_UPDATE_KEYS.PRODUCT_UPDATE_INSIGHTS,
+        visual: {type: 'image', source: October2026AdminPromoImage},
+        heading: 'productMarketingWindow.admin.heading',
+        body: 'productMarketingWindow.admin.body',
+        ctaLabel: 'common.tryItOut',
+        ctaUrl: `${CONST.ACTIVE_EXPENSIFY_URL}/insights/spend`,
     };
 }
 
-/**
- * Whether the given announcement was already dismissed by the user.
- * If the dismissed key from the BE doesn't exist in the client-side keys, we know that the user is on an older client
- * (and has seen a newer announcement on a different client), so we dont need to show the modal
- */
 function isProductMarketingAnnouncementDismissed(announcement: ProductMarketingAnnouncement | null, lastDismissedMarketingWindow: OnyxEntry<string>): boolean {
     const isAnnouncementDismissed = !!announcement && announcement.updateKey === lastDismissedMarketingWindow;
     const isStale = !!lastDismissedMarketingWindow && !(Object.values(CONST.MARKETING_WINDOW_UPDATE_KEYS) as string[]).includes(lastDismissedMarketingWindow);
