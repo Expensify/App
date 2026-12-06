@@ -1,5 +1,5 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useOneTransactionThreadReportID from '@hooks/useOneTransactionThreadReportID';
+import useOneTransactionThreadLinkedAction from '@hooks/useOneTransactionThreadLinkedAction';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
@@ -67,10 +67,7 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
         selector: (actions: OnyxEntry<ReportActions>) => getReportActionByIDSelector(actions, reportActionIDFromRoute),
     });
     // A one-expense report shows its transaction thread's comments inline, so the linked comment can live in that thread
-    const oneTransactionThreadReportID = useOneTransactionThreadReportID(reportIDFromRoute);
-    const [oneTransactionThreadLinkedAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(oneTransactionThreadReportID)}`, {
-        selector: (actions: OnyxEntry<ReportActions>) => getReportActionByIDSelector(actions, reportActionIDFromRoute),
-    });
+    const oneTransactionThreadLinkedAction = useOneTransactionThreadLinkedAction(reportIDFromRoute, reportActionIDFromRoute);
     const linkedAction = reportLinkedAction ?? oneTransactionThreadLinkedAction;
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
 

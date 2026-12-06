@@ -20,7 +20,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     default: {
         navigate: jest.fn(),
         goBack: jest.fn(),
-        popToRHPRoute: jest.fn(),
+        popToRHPRoute: jest.fn(() => true),
         setParams: jest.fn(),
         getActiveRoute: jest.fn(() => ''),
         isNavigationReady: jest.fn(() => Promise.resolve()),
@@ -197,5 +197,19 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         expect(Navigation.setParams).toHaveBeenCalledWith({reportActionID: threadTwoComment.reportActionID}, 'thread-two-key', 'rhp-state-key');
         expect(Navigation.goBack).toHaveBeenCalledTimes(1);
         expect(Navigation.popToRHPRoute).not.toHaveBeenCalled();
+    });
+
+    it('opens the ancestor when the screen further down can no longer be popped to', () => {
+        // Given the same nested threads, but the RHP changes before the pop runs and the expense screen can't be reached
+        setNestedRHPStack();
+        jest.mocked(Navigation.popToRHPRoute).mockReturnValueOnce(false);
+
+        // When the expense's comment is pressed from the third thread
+        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, false);
+
+        // Then the ancestor is opened instead, so the press still shows the comment
+        expect(Navigation.navigate).toHaveBeenCalledWith(
+            ROUTES.SEARCH_REPORT.getRoute({reportID: transactionThread.reportID, reportActionID: threadComment.reportActionID, backTo: SCREENS.RIGHT_MODAL.SEARCH_REPORT}),
+        );
     });
 });
