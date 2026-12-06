@@ -334,11 +334,11 @@ function SearchTransactionsChangeReport() {
         const moveTransactions = () => {
             const moveParams = getMoveParamsRef.current(item);
             if (!moveParams) {
-                return;
+                return false;
             }
             if (!moveParams.newReport?.reportID || moveParams.newReport.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
                 showMoveReportUnavailableModal();
-                return;
+                return false;
             }
             changeTransactionsReport(moveParams);
             Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
@@ -353,7 +353,6 @@ function SearchTransactionsChangeReport() {
                 destinationReport,
                 selectedTransactionIDs: selectedTransactionsKeys,
                 selectedTransactions: transactions,
-                searchData: currentSearchResults?.data,
                 hash: currentSearchHash,
                 onMove: moveTransactions,
                 onMerge: (performMerge) => {

@@ -11972,6 +11972,8 @@ ${reportName}`,
             mergeReports: 'Συγχώνευση αναφορών',
             destinationUnavailableTitle: 'Η αναφορά δεν είναι διαθέσιμη',
             destinationUnavailableDescription: 'Η επιλεγμένη αναφορά δεν είναι πλέον διαθέσιμη. Επιλέξτε άλλη αναφορά για να μετακινήσετε τις δαπάνες σας.',
+            mergeBlockedTitle: 'Δεν ήταν δυνατή η συγχώνευση των αναφορών',
+            mergeBlockedDescription: 'Οι αναφορές ή η επιλογή δαπανών άλλαξαν, επομένως οι αναφορές δεν μπορούν πλέον να συγχωνευτούν.',
         },
     },
     genericErrorPage: {

@@ -11753,6 +11753,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             mergeReports: 'Scal raporty',
             destinationUnavailableTitle: 'Raport niedostępny',
             destinationUnavailableDescription: 'Wybrany raport nie jest już dostępny. Wybierz inny raport, aby przenieść wydatki.',
+            mergeBlockedTitle: 'Nie udało się scalić raportów',
+            mergeBlockedDescription: 'Raporty lub wybrane wydatki uległy zmianie, dlatego nie można już scalić raportów.',
         },
     },
     genericErrorPage: {

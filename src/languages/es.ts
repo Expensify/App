@@ -11663,6 +11663,8 @@ ${reportName}`,
             mergeReports: 'Combinar informes',
             destinationUnavailableTitle: 'Informe no disponible',
             destinationUnavailableDescription: 'El informe seleccionado ya no está disponible. Elige otro informe para mover tus gastos.',
+            mergeBlockedTitle: 'No se pudieron combinar los informes',
+            mergeBlockedDescription: 'Los informes o la selección de gastos cambiaron, así que ya no se pueden combinar.',
         },
     },
     genericErrorPage: {

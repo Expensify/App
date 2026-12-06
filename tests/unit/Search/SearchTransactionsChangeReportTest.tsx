@@ -170,7 +170,7 @@ describe('SearchTransactionsChangeReport', () => {
         transaction.transactionID = 'transaction';
         transaction.reportID = sourceReport.reportID;
         mockSelectedTransactions = {
-            [transaction.transactionID]: createMock<SelectedTransactions[string]>({isSelected: true, canChangeReport: true, reportID: sourceReport.reportID, transaction}),
+            [transaction.transactionID]: createMock<SelectedTransactions[string]>({isSelected: true, reportID: sourceReport.reportID, transaction}),
         };
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {
             [`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport,
@@ -200,7 +200,7 @@ describe('SearchTransactionsChangeReport', () => {
         const destinationReport = createMock<Report>({reportID: 'destination'});
         const transaction = {...createRandomTransaction(1), transactionID: 'transaction', reportID: sourceReport.reportID};
         mockSelectedTransactions = {
-            [transaction.transactionID]: createMock<SelectedTransactions[string]>({isSelected: true, canChangeReport: true, reportID: sourceReport.reportID, transaction}),
+            [transaction.transactionID]: createMock<SelectedTransactions[string]>({isSelected: true, reportID: sourceReport.reportID, transaction}),
         };
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {
             [`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport,
@@ -225,7 +225,7 @@ describe('SearchTransactionsChangeReport', () => {
         const destinationReportKey = `${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}` as const;
         const transaction = {...createRandomTransaction(1), transactionID: 'transaction', reportID: sourceReport.reportID, amount: 100};
         mockSelectedTransactions = {
-            [transaction.transactionID]: createMock<SelectedTransactions[string]>({isSelected: true, canChangeReport: true, reportID: sourceReport.reportID, transaction}),
+            [transaction.transactionID]: createMock<SelectedTransactions[string]>({isSelected: true, reportID: sourceReport.reportID, transaction}),
         };
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {[sourceReportKey]: sourceReport, [destinationReportKey]: destinationReport};
         const {rerender} = render(<SearchTransactionsChangeReport />);
@@ -244,7 +244,7 @@ describe('SearchTransactionsChangeReport', () => {
         rerender(<SearchTransactionsChangeReport />);
 
         // When the modal's original callback is pressed after newer data has rendered
-        moveFromOpenModal?.();
+        await moveFromOpenModal?.();
 
         // Then the remaining source expense and updated transaction fields are preserved in the move payload
         expect(mockChangeTransactionsReport).toHaveBeenCalledWith(
@@ -280,7 +280,7 @@ describe('SearchTransactionsChangeReport', () => {
             [destinationReportKey]: isPendingDeletion ? {...destinationReport, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE} : undefined,
         };
         rerender(<SearchTransactionsChangeReport />);
-        mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove();
+        await mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove();
 
         // Then the expenses stay on their original report and the user is prompted to pick another destination
         expect(mockChangeTransactionsReport).not.toHaveBeenCalled();
@@ -294,7 +294,7 @@ describe('SearchTransactionsChangeReport', () => {
         const destinationReport = createMock<Report>({reportID: 'destination'});
         const transaction = {...createRandomTransaction(1), transactionID: 'transaction', reportID: sourceReport.reportID};
         mockSelectedTransactions = {
-            [transaction.transactionID]: createMock<SelectedTransactions[string]>({isSelected: true, canChangeReport: true, reportID: sourceReport.reportID, transaction}),
+            [transaction.transactionID]: createMock<SelectedTransactions[string]>({isSelected: true, reportID: sourceReport.reportID, transaction}),
         };
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {
             [`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport,

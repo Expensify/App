@@ -524,7 +524,6 @@ describe('IOURequestStepReport', () => {
                 selectedTransactionIDs: [TRANSACTION_ID],
                 selectedTransactions: [expect.objectContaining({transactionID: TRANSACTION_ID})],
                 hash: undefined,
-                searchData: undefined,
             }),
         );
         expect(mockChangeTransactionsReport).not.toHaveBeenCalled();
@@ -537,7 +536,9 @@ describe('IOURequestStepReport', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {amount: 150});
             });
             await waitForBatchedUpdatesWithAct();
-            act(() => mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove());
+            await act(async () => {
+                await mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove();
+            });
             await waitForBatchedUpdatesWithAct();
 
             // Then the delayed move reads the updated source, destination, and selected expense
@@ -554,7 +555,7 @@ describe('IOURequestStepReport', () => {
         // When the user confirms merging
         mockFocusedReportID = REPORT_ID_1;
         const performMerge = jest.fn();
-        act(() => mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMerge(performMerge));
+        act(() => mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.navigateBeforeMerge?.(performMerge));
         await waitForBatchedUpdatesWithAct();
 
         // Then the report picker is dismissed before the optimistic merge removes the source report

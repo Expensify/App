@@ -11706,6 +11706,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             mergeReports: 'Mesclar relatórios',
             destinationUnavailableTitle: 'Relatório indisponível',
             destinationUnavailableDescription: 'O relatório selecionado não está mais disponível. Escolha outro relatório para mover suas despesas.',
+            mergeBlockedTitle: 'Não foi possível mesclar os relatórios',
+            mergeBlockedDescription: 'Os relatórios ou a seleção de despesas mudaram, por isso não é mais possível mesclar os relatórios.',
         },
     },
     genericErrorPage: {

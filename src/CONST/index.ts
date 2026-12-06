@@ -3944,6 +3944,8 @@ const CONST = {
             SHOWN: 'shown',
             MERGED: 'merged',
             MOVED_ANYWAY: 'moved_anyway',
+            DISMISSED: 'dismissed',
+            MERGE_BLOCKED: 'merge_blocked',
         },
     },
 

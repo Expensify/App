@@ -11232,6 +11232,8 @@ ${reportName}`,
             mergeReports: '合并报表',
             destinationUnavailableTitle: '报表不可用',
             destinationUnavailableDescription: '所选报表已不可用。请选择其他报表来移动费用。',
+            mergeBlockedTitle: '无法合并报表',
+            mergeBlockedDescription: '报表或所选费用已发生变化，因此无法再合并这些报表。',
         },
     },
     genericErrorPage: {

@@ -11812,6 +11812,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             mergeReports: 'Fusionner les notes de frais',
             destinationUnavailableTitle: 'Note de frais indisponible',
             destinationUnavailableDescription: 'La note de frais sélectionnée n’est plus disponible. Choisissez-en une autre pour déplacer vos dépenses.',
+            mergeBlockedTitle: 'Impossible de fusionner les notes de frais',
+            mergeBlockedDescription: 'Les notes de frais ou les dépenses sélectionnées ont changé. La fusion n’est plus possible.',
         },
     },
     genericErrorPage: {

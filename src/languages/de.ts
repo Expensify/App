@@ -11782,6 +11782,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             mergeReports: 'Berichte zusammenführen',
             destinationUnavailableTitle: 'Bericht nicht verfügbar',
             destinationUnavailableDescription: 'Der ausgewählte Bericht ist nicht mehr verfügbar. Wählen Sie einen anderen Bericht aus, um Ihre Ausgaben zu verschieben.',
+            mergeBlockedTitle: 'Berichte konnten nicht zusammengeführt werden',
+            mergeBlockedDescription: 'Die Berichte oder die ausgewählten Ausgaben haben sich geändert. Daher können die Berichte nicht mehr zusammengeführt werden.',
         },
     },
     genericErrorPage: {

@@ -12157,6 +12157,8 @@ const translations = {
             mergeReports: 'Merge reports',
             destinationUnavailableTitle: 'Report unavailable',
             destinationUnavailableDescription: 'The selected report is no longer available. Choose another report to move your expenses.',
+            mergeBlockedTitle: "Couldn't merge reports",
+            mergeBlockedDescription: 'The reports or expense selection changed, so these reports can no longer be merged.',
         },
     },
     genericErrorPage: {

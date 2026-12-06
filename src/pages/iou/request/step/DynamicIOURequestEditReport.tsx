@@ -2,6 +2,7 @@ import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import type {ListItem} from '@components/SelectionList/types';
 
+import useAlertModals from '@hooks/useAlertModals';
 import useChangeTransactionsReportReports from '@hooks/useChangeTransactionsReportReports';
 import useConditionalCreateEmptyReportConfirmation from '@hooks/useConditionalCreateEmptyReportConfirmation';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -102,21 +103,23 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {suggestMergeReports} = useMergeReportsSuggestion(transactionIDs);
+    const {showMoveReportUnavailableModal} = useAlertModals();
     const getMoveParams = (item: TransactionGroupListItem, report?: OnyxEntry<Report>) => {
         const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${item.value}` as const;
         const liveReport = allReports?.[reportKey];
         const newReport = liveReport ?? report;
-        if (transactionIDs.length === 0 || !newReport?.reportID) {
+        if (transactionIDs.length === 0) {
             return;
         }
-        const reportForMove = report
-            ? {
-                  ...newReport,
-                  transactionCount: newReport.transactionCount ?? report.transactionCount,
-                  unheldNonReimbursableTotal: newReport.unheldNonReimbursableTotal ?? report.unheldNonReimbursableTotal,
-              }
-            : newReport;
-        const policyID = reportForMove.policyID ?? item.policyID;
+        const reportForMove =
+            newReport && report
+                ? {
+                      ...newReport,
+                      transactionCount: newReport.transactionCount ?? report.transactionCount,
+                      unheldNonReimbursableTotal: newReport.unheldNonReimbursableTotal ?? report.unheldNonReimbursableTotal,
+                  }
+                : newReport;
+        const policyID = reportForMove?.policyID ?? item.policyID;
         return {
             isVendorMatchingBetaEnabled,
             transactionIDs,
@@ -159,14 +162,23 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
                 ONYXKEYS.CARD_LIST,
                 ONYXKEYS.NVP_INTRO_SELECTED,
             ]);
+            const {promise, resolve} = Promise.withResolvers<boolean>();
             setNavigationActionToMicrotaskQueue(() => {
                 const moveParams = getMoveParamsRef.current(item, report);
                 if (!moveParams) {
+                    resolve(false);
                     return;
                 }
-                const policyID = moveParams.newReport.policyID ?? item.policyID;
+                const destinationReport = moveParams.newReport;
+                if (!destinationReport?.reportID || destinationReport.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+                    showMoveReportUnavailableModal();
+                    resolve(false);
+                    return;
+                }
+                const policyID = destinationReport.policyID ?? item.policyID;
                 changeTransactionsReport({
                     ...moveParams,
+                    newReport: destinationReport,
                     policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
                     policyTagList: policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`] : {},
                     rules,
@@ -175,9 +187,11 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
                 });
                 turnOffMobileSelectionMode();
                 clearSelectedTransactions(true);
+                resolve(true);
             });
 
             Navigation.dismissToSuperWideRHP();
+            return promise;
         };
 
         const isSearchContext = isSearchTopmostFullScreenRoute();
@@ -190,14 +204,14 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
                 destinationReport: newReport,
                 selectedTransactionIDs: transactionIDs,
                 selectedTransactions: transactions,
-                searchData: isSearchContext ? currentSearchResults?.data : undefined,
                 hash: isSearchContext ? currentSearchHash : undefined,
-                onMove: () => {
-                    moveTransactions();
-                },
+                onMove: moveTransactions,
                 onMerge: (performMerge) => {
+                    performMerge();
                     turnOffMobileSelectionMode();
                     clearSelectedTransactions(true);
+                },
+                navigateBeforeMerge: (performMerge) => {
                     Navigation.dismissToSuperWideRHP({
                         afterTransition: () => {
                             if (Navigation.getFocusedReportId() !== selectedReport.reportID) {

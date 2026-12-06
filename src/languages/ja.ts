@@ -11535,6 +11535,8 @@ ${reportName}`,
             mergeReports: 'レポートを統合',
             destinationUnavailableTitle: 'レポートを利用できません',
             destinationUnavailableDescription: '選択したレポートは利用できなくなりました。経費を移動するには、別のレポートを選択してください。',
+            mergeBlockedTitle: 'レポートを統合できませんでした',
+            mergeBlockedDescription: 'レポートまたは選択した経費が変更されたため、レポートを統合できなくなりました。',
         },
     },
     genericErrorPage: {

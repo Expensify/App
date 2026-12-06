@@ -11726,6 +11726,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             mergeReports: 'Unisci report',
             destinationUnavailableTitle: 'Report non disponibile',
             destinationUnavailableDescription: 'Il report selezionato non è più disponibile. Scegli un altro report per spostare le spese.',
+            mergeBlockedTitle: 'Impossibile unire i report',
+            mergeBlockedDescription: 'I report o la selezione delle spese sono cambiati, quindi non è più possibile unire questi report.',
         },
     },
     genericErrorPage: {

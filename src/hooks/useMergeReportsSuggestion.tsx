@@ -1,10 +1,12 @@
 import MergeReportsSuggestionModalContent from '@components/MergeReportsSuggestionModalContent';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import {usePersonalDetails, useSession} from '@components/OnyxListItemProvider';
+import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 
 import {mergeReports} from '@libs/actions/Report';
 import {dismissProductTraining} from '@libs/actions/Welcome';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
+import Log from '@libs/Log';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isArchivedReport} from '@libs/ReportUtils';
 import shouldSuggestMergeReports, {hasFullSourceReportSelection} from '@libs/shouldSuggestMergeReports';
@@ -12,18 +14,22 @@ import shouldSuggestMergeReports, {hasFullSourceReportSelection} from '@libs/sho
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
-import type {DismissedProductTraining, Report, Transaction} from '@src/types/onyx';
+import type {DismissedProductTraining, Policy, Report, ReportActions, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {createElement, useLayoutEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
+import useAlertModals from './useAlertModals';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
+import useDecisionModal from './useDecisionModal';
 import useDelegateAccountID from './useDelegateAccountID';
 import useFeatureTrainingModal from './useFeatureTrainingModal';
+import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
@@ -39,24 +45,37 @@ type SuggestMergeReportsParams = {
     destinationReport: OnyxEntry<Report>;
     selectedTransactionIDs: string[];
     selectedTransactions: Transaction[];
-    searchData?: SearchResults['data'];
     hash?: number;
-    onMove: () => void;
+    onMove: () => boolean | void | Promise<boolean | void>;
+    navigateBeforeMerge?: (mergeAfterNavigation: () => void) => void;
     onMerge: (performMerge: () => void) => void;
 };
 
-function getReportForMergeValidation(liveReport: OnyxEntry<Report>, snapshotReport: OnyxEntry<Report>): OnyxEntry<Report> {
-    const report = snapshotReport ?? liveReport;
-    if (!report) {
-        return undefined;
-    }
+function isReportAvailable(report: OnyxEntry<Report>): report is Report {
+    return !!report?.reportID && report.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+}
 
-    // Search validation keeps the snapshot report state but uses current report fields, matching SearchReportsMergeReports after hydration.
+function getReportForMergeValidation(liveReport: Report, snapshotReport: OnyxEntry<Report>): Report {
+    const report = snapshotReport ?? liveReport;
+    // Search displays the snapshot report state, while selection and report fields must reflect current edits.
     return {
         ...report,
-        fieldList: liveReport?.fieldList ?? report.fieldList,
-        transactionCount: liveReport?.transactionCount ?? report.transactionCount,
+        fieldList: liveReport.fieldList ?? report.fieldList,
+        transactionCount: liveReport.transactionCount,
     };
+}
+
+function didReportWorkflowChange(initialReport: Report, currentReport: Report): boolean {
+    return (
+        initialReport.type !== currentReport.type ||
+        initialReport.policyID !== currentReport.policyID ||
+        initialReport.ownerAccountID !== currentReport.ownerAccountID ||
+        initialReport.managerID !== currentReport.managerID ||
+        initialReport.stateNum !== currentReport.stateNum ||
+        initialReport.statusNum !== currentReport.statusNum ||
+        initialReport.isWaitingOnBankAccount !== currentReport.isWaitingOnBankAccount ||
+        initialReport.isWaitingForCancelledReimbursement !== currentReport.isWaitingForCancelledReimbursement
+    );
 }
 
 function useMergeReportsSuggestion(transactionIDs: string[]) {
@@ -70,233 +89,302 @@ function useMergeReportsSuggestion(transactionIDs: string[]) {
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const {showDecisionModal} = useDecisionModal();
+    const {showMoveReportUnavailableModal} = useAlertModals();
+    const {translate} = useLocalize();
     const [isTrainingDismissed = false] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING, {selector: mergeReportsSuggestionDismissedSelector});
-    const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [transactions] = useTransactionsByID(transactionIDs);
     const pendingSuggestionRef = useRef<Promise<boolean> | undefined>(undefined);
-    const mergeState = {
-        allReports,
-        allReportActions,
-        allPolicies,
-        allReportNameValuePairs,
-        rules,
-        transactionViolations,
-        selfDMReportID,
-        transactions,
-        shouldSuppressPromotionalUI,
-        personalDetails,
-        currentUserPersonalDetails,
-    };
-    const mergeStateRef = useRef<typeof mergeState>(mergeState);
-    // Modal resolution must use the latest committed subscriptions, including updates received during merge-only reads.
+    const {currentSearchResults} = useSearchResultsContext();
+    const {currentSearchHash} = useSearchQueryContext();
+    const searchData = currentSearchResults?.data;
+    const searchResultsRef = useRef({hash: currentSearchHash, data: searchData});
+
+    // The suggestion can stay open across updates from SearchResultsProvider.
     useLayoutEffect(() => {
-        mergeStateRef.current = mergeState;
-    }, [mergeState]);
+        searchResultsRef.current = {hash: currentSearchHash, data: searchData};
+    }, [currentSearchHash, searchData]);
 
     const checkAndShowSuggestion = async ({
         sourceReport,
         destinationReport,
         selectedTransactionIDs,
         selectedTransactions,
-        searchData,
         hash,
         onMove,
         onMerge,
+        navigateBeforeMerge,
     }: SuggestMergeReportsParams): Promise<boolean> => {
-        const {
-            allReports: initialAllReports,
-            allReportActions: initialAllReportActions,
-            allPolicies: initialAllPolicies,
-            allReportNameValuePairs: initialAllReportNameValuePairs,
-            rules: initialRules,
-            shouldSuppressPromotionalUI: initiallySuppressPromotionalUI,
-            personalDetails: initialPersonalDetails,
-            currentUserPersonalDetails: initialCurrentUserPersonalDetails,
-        } = mergeStateRef.current;
         if (
-            !initialAllReports ||
-            !initialAllReportActions ||
-            initiallySuppressPromotionalUI ||
-            !hasFullSourceReportSelection({
-                sourceReport,
-                destinationReport,
-                selectedTransactionIDs,
-                selectedTransactions,
-            })
-        ) {
-            return false;
-        }
-
-        const sourceReportKey = `${ONYXKEYS.COLLECTION.REPORT}${sourceReport?.reportID}` as const;
-        const destinationReportKey = `${ONYXKEYS.COLLECTION.REPORT}${destinationReport?.reportID}` as const;
-        const snapshotSourceReport = searchData?.[sourceReportKey];
-        const snapshotDestinationReport = searchData?.[destinationReportKey];
-        const sourceReportForValidation = getReportForMergeValidation(sourceReport, snapshotSourceReport);
-        const destinationReportForValidation = getReportForMergeValidation(destinationReport, snapshotDestinationReport);
-        const validationPolicyID = sourceReportForValidation?.policyID;
-        const destinationPolicyID = destinationReport?.policyID;
-        if (
-            !validationPolicyID ||
-            !destinationPolicyID ||
-            !sourceReportForValidation?.reportID ||
-            !destinationReportForValidation?.reportID ||
+            isTrainingDismissed ||
+            shouldSuppressPromotionalUI ||
             !sourceReport?.reportID ||
-            !destinationReport?.reportID
+            !destinationReport?.reportID ||
+            !hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions})
         ) {
             return false;
         }
 
-        const validationPolicyKey = `${ONYXKEYS.COLLECTION.POLICY}${validationPolicyID}` as const;
+        const sourceReportKey = `${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}` as const;
+        const destinationReportKey = `${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}` as const;
         const sourceReportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${sourceReport.reportID}` as const;
         const destinationReportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReport.reportID}` as const;
-        const policy = initialAllPolicies?.[validationPolicyKey];
-
-        const eligibilityParams = {
-            sourceReport: sourceReportForValidation,
-            destinationReport: destinationReportForValidation,
-            selectedTransactionIDs,
-            selectedTransactions,
-            currentUserAccountID: initialCurrentUserPersonalDetails.accountID,
-            reportOwnerLogin: getLoginByAccountID(sourceReportForValidation.ownerAccountID, initialPersonalDetails),
-            policy,
-            rules: initialRules,
-            reportNameValuePairs: initialAllReportNameValuePairs,
-            sourceReportExportData: {
-                liveReport: sourceReport,
-                liveReportActions: initialAllReportActions?.[sourceReportActionsKey],
-                snapshotReport: snapshotSourceReport,
-                snapshotReportActions: searchData?.[sourceReportActionsKey],
-            },
-            destinationReportExportData: {
-                liveReport: destinationReport,
-                liveReportActions: initialAllReportActions?.[destinationReportActionsKey],
-                snapshotReport: snapshotDestinationReport,
-                snapshotReportActions: searchData?.[destinationReportActionsKey],
-            },
-            isTrainingDismissed,
-            shouldSuppressPromotionalUI: initiallySuppressPromotionalUI,
+        // Use the results of the originating query when the picker is opened from Search.
+        const getSearchData = () => (searchResultsRef.current.hash === hash ? searchResultsRef.current.data : undefined);
+        const isEligible = (
+            liveSourceReport: Report,
+            liveDestinationReport: Report,
+            selection: Transaction[],
+            allReportActions: OnyxCollection<ReportActions>,
+            allPolicies: OnyxCollection<Policy>,
+            reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
+            rules: OnyxCollection<Rule>,
+            searchResultsData: SearchResults['data'] | undefined,
+        ) => {
+            const snapshotSourceReport = searchResultsData?.[sourceReportKey];
+            const snapshotDestinationReport = searchResultsData?.[destinationReportKey];
+            const sourceReportForValidation = getReportForMergeValidation(liveSourceReport, snapshotSourceReport);
+            const destinationReportForValidation = getReportForMergeValidation(liveDestinationReport, snapshotDestinationReport);
+            return shouldSuggestMergeReports({
+                sourceReport: sourceReportForValidation,
+                destinationReport: destinationReportForValidation,
+                selectedTransactionIDs,
+                selectedTransactions: selection,
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                reportOwnerLogin: getLoginByAccountID(sourceReportForValidation.ownerAccountID, personalDetails),
+                policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourceReportForValidation.policyID}`],
+                rules,
+                reportNameValuePairs,
+                sourceReportExportData: {
+                    liveReport: liveSourceReport,
+                    liveReportActions: allReportActions?.[sourceReportActionsKey],
+                    snapshotReport: snapshotSourceReport,
+                    snapshotReportActions: searchResultsData?.[sourceReportActionsKey],
+                },
+                destinationReportExportData: {
+                    liveReport: liveDestinationReport,
+                    liveReportActions: allReportActions?.[destinationReportActionsKey],
+                    snapshotReport: snapshotDestinationReport,
+                    snapshotReportActions: searchResultsData?.[destinationReportActionsKey],
+                },
+                // The early return checks the training state before any reads. Confirmation only checks merge eligibility.
+                isTrainingDismissed: false,
+                shouldSuppressPromotionalUI: false,
+            });
         };
 
-        if (!shouldSuggestMergeReports(eligibilityParams)) {
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The report picker screens mount outside SearchScopeProvider. The previous subscriptions read live Onyx and Search results come from context.
+        const [initialReports, initialReportActions, initialPolicies, initialReportNameValuePairs, initialRules, initialTransactions] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.REPORT,
+            ONYXKEYS.COLLECTION.REPORT_ACTIONS,
+            ONYXKEYS.COLLECTION.POLICY,
+            ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+        ]);
+        const initialSourceReport = initialReports?.[sourceReportKey];
+        const initialDestinationReport = initialReports?.[destinationReportKey];
+        if (
+            !initialReportActions ||
+            !isReportAvailable(initialSourceReport) ||
+            !isReportAvailable(initialDestinationReport) ||
+            !initialDestinationReport.policyID ||
+            !isEligible(
+                initialSourceReport,
+                initialDestinationReport,
+                selectedTransactions,
+                initialReportActions,
+                initialPolicies,
+                initialReportNameValuePairs,
+                initialRules,
+                getSearchData(),
+            )
+        ) {
             return false;
         }
 
-        dismissProductTraining(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
-        trackFullstoryEvent(CONST.FULLSTORY.EVENT.MERGE_REPORTS_SUGGESTION, {outcome: CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.SHOWN});
-        const moveWithoutMerging = () => {
-            closeFeatureTrainingModal(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
-            trackFullstoryEvent(CONST.FULLSTORY.EVENT.MERGE_REPORTS_SUGGESTION, {outcome: CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.MOVED_ANYWAY});
-            if (!mergeStateRef.current) {
+        const trackOutcome = (outcome: ValueOf<typeof CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME>) => trackFullstoryEvent(CONST.FULLSTORY.EVENT.MERGE_REPORTS_SUGGESTION, {outcome});
+
+        const moveWithoutMerging = async () => {
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The report picker is outside SearchScopeProvider and uses live report data to move expenses.
+            const [currentDestinationReport, currentTransactions] = await Onyx.multiGet([destinationReportKey, ONYXKEYS.COLLECTION.TRANSACTION]);
+            if (!isReportAvailable(currentDestinationReport)) {
+                showMoveReportUnavailableModal();
                 return;
             }
-            onMove();
+
+            const numberOfExpensesToMove = selectedTransactionIDs.filter(
+                (transactionID) => currentTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID !== currentDestinationReport.reportID,
+            ).length;
+            if ((currentDestinationReport.transactionCount ?? 0) + numberOfExpensesToMove > CONST.REPORT.MAX_TRANSACTIONS) {
+                await showDecisionModal({
+                    title: translate('iou.moveExpenses'),
+                    prompt: translate('iou.moveExpensesMaxTransactionsError'),
+                    secondOptionText: translate('common.buttonConfirm'),
+                });
+                return;
+            }
+
+            const didMove = await onMove();
+            if (didMove !== false) {
+                trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.MOVED_ANYWAY);
+            }
         };
+
+        let didChooseMove = false;
+        dismissProductTraining(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
+        trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.SHOWN);
         const result = await showFeatureTrainingModal({
             id: CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL,
             shouldHandleNavigationBack: true,
             shouldCloseOnConfirm: false,
-            children: createElement(MergeReportsSuggestionModalContent, {onMove: moveWithoutMerging}),
+            children: createElement(MergeReportsSuggestionModalContent, {
+                onMove: () => {
+                    didChooseMove = true;
+                    closeFeatureTrainingModal(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
+                },
+            }),
         });
 
-        if (result.action !== ModalActions.CONFIRM || !sourceReport?.reportID || !destinationReport?.reportID) {
+        if (didChooseMove) {
+            await moveWithoutMerging();
+            return true;
+        }
+        if (result.action !== ModalActions.CONFIRM) {
+            trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.DISMISSED);
             return true;
         }
 
-        const [allPolicyCategories, allPolicyTags, bankAccountList, cardList, introSelected] = await Onyx.multiGet([
-            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
-            ONYXKEYS.COLLECTION.POLICY_TAGS,
-            ONYXKEYS.BANK_ACCOUNT_LIST,
-            ONYXKEYS.CARD_LIST,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-        ]);
-
-        const currentState = mergeStateRef.current;
-        const {
-            allReports: currentAllReports,
-            allReportActions: currentAllReportActions,
-            allPolicies: currentAllPolicies,
-            allReportNameValuePairs: currentAllReportNameValuePairs,
-            transactionViolations: currentTransactionViolations,
-            transactions: currentTransactions,
-            rules: currentRules,
-            selfDMReportID: currentSelfDMReportID,
-        } = currentState;
-        const currentSourceReport = currentAllReports?.[sourceReportKey];
-        const currentDestinationReport = currentAllReports?.[destinationReportKey];
-        if (!currentSourceReport?.reportID || !currentDestinationReport?.policyID || !currentAllReportActions) {
-            return true;
-        }
-
-        const currentTransactionsByID = new Map(currentTransactions.map((transaction) => [transaction.transactionID, transaction]));
-        const currentSelectedTransactions = selectedTransactions.map((transaction) => currentTransactionsByID.get(transaction.transactionID) ?? transaction);
-        if (
-            !shouldSuggestMergeReports({
-                ...eligibilityParams,
-                sourceReport: currentSourceReport,
-                destinationReport: currentDestinationReport,
-                selectedTransactions: currentSelectedTransactions,
-                reportOwnerLogin: getLoginByAccountID(currentSourceReport.ownerAccountID, personalDetails),
-                policy: currentAllPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${currentSourceReport.policyID}`],
-                rules: currentRules,
-                reportNameValuePairs: currentAllReportNameValuePairs,
-                sourceReportExportData: {
-                    ...eligibilityParams.sourceReportExportData,
-                    liveReport: currentSourceReport,
-                    liveReportActions: currentAllReportActions[sourceReportActionsKey],
-                },
-                destinationReportExportData: {
-                    ...eligibilityParams.destinationReportExportData,
-                    liveReport: currentDestinationReport,
-                    liveReportActions: currentAllReportActions[destinationReportActionsKey],
-                },
-                // Display already dismisses this training; confirmation only needs the merge safety checks.
-                isTrainingDismissed: false,
-                shouldSuppressPromotionalUI: currentState.shouldSuppressPromotionalUI,
-            })
-        ) {
-            return true;
-        }
-
-        const currentDestinationPolicyID = currentDestinationReport.policyID;
-        const performMerge = () => {
-            mergeReports({
-                destinationReportID: destinationReport.reportID,
-                sourceReportIDs: [sourceReport.reportID],
-                isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
-                accountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                email: session?.email ?? '',
-                policy: currentAllPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${currentDestinationPolicyID}`],
-                policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${currentDestinationPolicyID}`],
-                policyTagList: allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${currentDestinationPolicyID}`] ?? {},
-                allTransactionViolation: currentTransactionViolations,
-                allReports: currentAllReports,
-                allReportsTransactions: {[sourceReport.reportID]: currentSelectedTransactions},
-                allReportActions: currentAllReportActions,
-                hash,
+        // Capture the latest committed Search results before navigation can unmount the picker.
+        const confirmedSearchData = getSearchData();
+        const prepareMerge = async () => {
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The pickers mount outside SearchScopeProvider. Optimistic merge and rollback use the same live data the previous subscriptions read.
+            const liveMergeData = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.REPORT,
+                ONYXKEYS.COLLECTION.REPORT_ACTIONS,
+                ONYXKEYS.COLLECTION.POLICY,
+                ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
+                ONYXKEYS.COLLECTION.RULE,
+                ONYXKEYS.COLLECTION.TRANSACTION,
+                ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+                ONYXKEYS.SELF_DM_REPORT_ID,
+                ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+                ONYXKEYS.COLLECTION.POLICY_TAGS,
+                ONYXKEYS.BANK_ACCOUNT_LIST,
+                ONYXKEYS.CARD_LIST,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+            ]);
+            const [
+                allReports,
+                allReportActions,
+                allPolicies,
+                reportNameValuePairs,
+                rules,
+                currentTransactions,
+                transactionViolations,
+                selfDMReportID,
+                allPolicyCategories,
+                allPolicyTags,
                 bankAccountList,
-                rules: currentRules,
                 cardList,
-                isTrackIntentUser: isTrackIntentUserSelector(introSelected),
-                personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
-                selfDMReportActions: currentSelfDMReportID ? currentAllReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentSelfDMReportID}`] : undefined,
-                delegateAccountID,
-                getCurrencyDecimals,
-                getCurrencySymbol,
-                isVendorMatchingBetaEnabled: isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING),
-                isChatReportArchived: isArchivedReport(currentAllReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${currentDestinationReport.parentReportID}`]),
-                currentUserPersonalDetails,
-                personalDetailsByLogins: getPersonalDetailsByLogin(),
+                introSelected,
+            ] = liveMergeData;
+            const currentSourceReport = allReports?.[sourceReportKey];
+            const currentDestinationReport = allReports?.[destinationReportKey];
+            if (!isReportAvailable(currentDestinationReport)) {
+                trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.MERGE_BLOCKED);
+                showMoveReportUnavailableModal();
+                return;
+            }
+
+            const currentSelection = selectedTransactions.flatMap((transaction) => {
+                const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
+                const currentTransaction = currentTransactions?.[transactionKey];
+                // Search-only expenses can lack a live entry. An expense that disappeared from live Onyx has been removed.
+                return currentTransaction ?? (initialTransactions?.[transactionKey] ? [] : (confirmedSearchData?.[transactionKey] ?? transaction));
             });
-            trackFullstoryEvent(CONST.FULLSTORY.EVENT.MERGE_REPORTS_SUGGESTION, {outcome: CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.MERGED});
+            const wouldExceedExpenseLimit = (currentDestinationReport.transactionCount ?? 0) + currentSelection.length > CONST.REPORT.MAX_TRANSACTIONS;
+            const currentDestinationPolicyID = currentDestinationReport.policyID;
+            const destinationPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${currentDestinationPolicyID}`];
+            // A snapshot can hide changes to the live approval state while the suggestion is open.
+            if (
+                !isReportAvailable(currentSourceReport) ||
+                !currentDestinationPolicyID ||
+                !allReportActions ||
+                wouldExceedExpenseLimit ||
+                (!!confirmedSearchData?.[sourceReportKey] && didReportWorkflowChange(initialSourceReport, currentSourceReport)) ||
+                (!!confirmedSearchData?.[destinationReportKey] && didReportWorkflowChange(initialDestinationReport, currentDestinationReport)) ||
+                !isEligible(currentSourceReport, currentDestinationReport, currentSelection, allReportActions, allPolicies, reportNameValuePairs, rules, confirmedSearchData)
+            ) {
+                trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.MERGE_BLOCKED);
+                await showDecisionModal({
+                    title: translate('search.mergeReportsSuggestion.mergeBlockedTitle'),
+                    prompt: translate(wouldExceedExpenseLimit ? 'iou.moveExpensesMaxTransactionsError' : 'search.mergeReportsSuggestion.mergeBlockedDescription'),
+                    secondOptionText: translate('common.buttonConfirm'),
+                });
+                return;
+            }
+
+            return () => {
+                mergeReports({
+                    destinationReportID: destinationReport.reportID,
+                    sourceReportIDs: [sourceReport.reportID],
+                    isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
+                    accountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+                    email: session?.email ?? '',
+                    policy: destinationPolicy,
+                    policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${currentDestinationPolicyID}`],
+                    policyTagList: allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${currentDestinationPolicyID}`] ?? {},
+                    allTransactionViolation: transactionViolations,
+                    allReports,
+                    allReportsTransactions: {[sourceReport.reportID]: currentSelection},
+                    allReportActions,
+                    hash,
+                    bankAccountList,
+                    rules,
+                    cardList,
+                    isTrackIntentUser: isTrackIntentUserSelector(introSelected),
+                    personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                    selfDMReportActions: selfDMReportID ? allReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReportID}`] : undefined,
+                    delegateAccountID,
+                    getCurrencyDecimals,
+                    getCurrencySymbol,
+                    isVendorMatchingBetaEnabled: isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING),
+                    isChatReportArchived: isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${currentDestinationReport.parentReportID}`]),
+                    currentUserPersonalDetails,
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                });
+                trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.MERGED);
+            };
         };
-        closeFeatureTrainingModal(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
-        onMerge(performMerge);
+        const performMerge = await prepareMerge();
+        if (!performMerge) {
+            return true;
+        }
+
+        if (navigateBeforeMerge) {
+            // Dismissing the picker can expose the source report before we navigate away from it.
+            // The selected expenses and merge eligibility can change during either transition.
+            navigateBeforeMerge(() => {
+                prepareMerge()
+                    .then((mergeAfterNavigation) => {
+                        if (!mergeAfterNavigation) {
+                            return;
+                        }
+                        onMerge(mergeAfterNavigation);
+                    })
+                    .catch((error: unknown) => {
+                        Log.alert('Failed to prepare the suggested merge after navigation', {error: String(error)});
+                        return showDecisionModal({
+                            title: translate('search.mergeReportsSuggestion.mergeBlockedTitle'),
+                            prompt: translate('search.mergeReportsSuggestion.mergeBlockedDescription'),
+                            secondOptionText: translate('common.buttonConfirm'),
+                        });
+                    });
+            });
+        } else {
+            onMerge(performMerge);
+        }
         return true;
     };
 
