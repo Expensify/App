@@ -498,12 +498,12 @@ const MAGIC_BYTES_NEEDED = 16;
 /**
  * Reads the first `MAGIC_BYTES_NEEDED` bytes of the file at `path` as base64.
  *
- * On iOS the header is sliced into a tiny temp file and that file is read. `readFile` has no length
+ * For local gallery files the header is sliced into a tiny temp file and that file is read. `readFile` has no length
  * limit, so reading the source directly would pull the whole file into memory as base64, which for a
  * 25-75 MB ProRAW DNG is a 100 MB string per picked photo. `readStream` is avoided on iOS because it
  * crashed there (commit fd00aef11d4, "fix: crash on ios"). Read errors reject so callers can surface them.
  */
-function readFileHeaderBase64IOS(path: string): Promise<string> {
+function readFileHeaderBase64Slice(path: string): Promise<string> {
     const headerPath = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/file-header-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`;
     return ReactNativeBlobUtil.fs
         .slice(path, headerPath, 0, MAGIC_BYTES_NEEDED)
@@ -513,10 +513,10 @@ function readFileHeaderBase64IOS(path: string): Promise<string> {
 }
 
 /**
- * Android counterpart of `readFileHeaderBase64IOS`, streaming the file and stopping at the first chunk.
+ * Reads the header from a stream for URIs that may be readable without supporting a file stat.
  * Read errors reject, as on iOS, instead of being mistaken for "no signature found", so callers can decide what to do.
  */
-function readFileHeaderBase64Android(path: string): Promise<string> {
+function readFileHeaderBase64Stream(path: string): Promise<string> {
     return new Promise<string>((resolve, reject) => {
         let base64Data = '';
         let isDone = false;
@@ -578,7 +578,10 @@ function readFileHeaderHex(fileUri: string): Promise<string> {
     }
 
     const cleanUri = fileURIToPath(fileUri);
-    const headerPromise = Platform.OS === 'ios' ? readFileHeaderBase64IOS(cleanUri) : readFileHeaderBase64Android(cleanUri);
+    // Android gallery images are local files. A stream keeps draining them after the header resolves.
+    // Keep streaming other Android URIs because slice needs metadata that a content provider may omit.
+    const useSlice = Platform.OS === 'ios' || (Platform.OS === 'android' && cleanUri.startsWith('/'));
+    const headerPromise = useSlice ? readFileHeaderBase64Slice(cleanUri) : readFileHeaderBase64Stream(cleanUri);
 
     return headerPromise.then((base64Data) => {
         if (!base64Data) {
