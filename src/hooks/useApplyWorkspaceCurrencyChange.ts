@@ -1,4 +1,3 @@
-import {canUseMismatchedCurrencyPolicyBankAccount} from '@libs/BankAccountUtils';
 import {getExpensifyCardEnrollmentRoute, isCurrencySupportedForECards} from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getEligibleExistingBusinessBankAccounts} from '@libs/WorkflowUtils';
@@ -18,7 +17,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import usePermissions from './usePermissions';
 import useReviewWorkspaceSettingsTaskCompletion from './useReviewWorkspaceSettingsTaskCompletion';
 
 type ApplyWorkspaceCurrencyChangeOptions = {
@@ -37,7 +35,6 @@ type ApplyWorkspaceCurrencyChangeOptions = {
  * and re-enables government rate auto-update when a country was chosen for a shared (EUR) currency.
  */
 function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
-    const {isBetaEnabled} = usePermissions();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     return async (
@@ -54,14 +51,9 @@ function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
             ONYXKEYS.GOVERNMENT_MILEAGE_RATES,
         ]);
         clearDraftValues(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM);
-        const shouldPreferCompanyFXFees =
-            canUseMismatchedCurrencyPolicyBankAccount(policy.achAccount, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY), false, bankAccountList) &&
-            currencyCode !== policy.achAccount?.bankCurrency &&
-            !policy.globalReimbursementFXPreferCompany;
         updateGeneralSettings(policy, policy.name ?? '', currencyCode, getReviewWorkspaceSettingsTaskCompletion(), {
             governmentRateCountry,
             governmentMileageRates: governmentMileageRates ?? [],
-            shouldPreferCompanyFXFees,
         });
         clearCorpayBankAccountFields();
 

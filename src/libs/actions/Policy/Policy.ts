@@ -2486,8 +2486,6 @@ type UpdateGeneralSettingsGovernmentRateOptions = {
     governmentRateCountry?: string;
     /** Reference rates used to copy the country's rates optimistically while the request is in flight */
     governmentMileageRates?: GovernmentMileageRate[];
-    /** Whether the currency change also sets company-paid FX fees, which this action rolls back and sends together with the currency change */
-    shouldPreferCompanyFXFees?: boolean;
 };
 
 /**
@@ -2499,7 +2497,7 @@ function updateGeneralSettings(
     name: string,
     currencyValue?: string,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
-    {governmentRateCountry, governmentMileageRates = [], shouldPreferCompanyFXFees = false}: UpdateGeneralSettingsGovernmentRateOptions = {},
+    {governmentRateCountry, governmentMileageRates = []}: UpdateGeneralSettingsGovernmentRateOptions = {},
 ) {
     if (!policy?.id) {
         return;
@@ -2620,7 +2618,6 @@ function updateGeneralSettings(
                 outputCurrency: policy.outputCurrency,
                 // Restore the government rate country that the optimistic currency change cleared
                 ...(currencyPendingAction !== undefined && {autoUpdateGovernmentRateCountry: policy.autoUpdateGovernmentRateCountry ?? null}),
-                ...(shouldPreferCompanyFXFees && {globalReimbursementFXPreferCompany: policy.globalReimbursementFXPreferCompany ?? null}),
                 ...(customUnitID && {
                     customUnits: {
                         [customUnitID]: {
@@ -2674,10 +2671,6 @@ function updateGeneralSettings(
         params,
         withReviewWorkspaceSettingsTaskData({optimisticData, successData, finallyData, failureData}, reviewWorkspaceSettingsTaskData),
     );
-
-    if (shouldPreferCompanyFXFees) {
-        setWorkspaceCurrencyConversionFeesPreference(policy.id, true, policy.globalReimbursementFXPreferCompany);
-    }
 }
 
 function updateWorkspaceDescription(policyID: string, description: string, currentDescription: string | undefined, reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
