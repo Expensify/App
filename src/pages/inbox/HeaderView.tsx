@@ -182,7 +182,9 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const isGroupChat = isGroupChatReportUtils(report) || isDeprecatedGroupDM(report, isReportArchived);
     const isConciergeChat = isConciergeChatReport(report, conciergeReportID);
     const {collapseHistory: collapseConciergeHistory} = useConciergeChatHistoryActions();
-    const [isConciergeThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: isConciergeDescendantSelector(report?.reportID, conciergeReportID)});
+    const [isConciergeThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+        selector: isConciergeDescendantSelector(report?.parentReportID ? report.reportID : undefined, conciergeReportID),
+    });
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
     const allParticipants = getParticipantsAccountIDsForDisplay(report, reportMetadata, false, true);

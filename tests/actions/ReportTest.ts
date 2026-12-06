@@ -401,6 +401,34 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
     });
 
+    it('correlates requested Concierge responses in a reply nested under a Concierge thread', async () => {
+        // Given a reply thread whose parent is a Concierge thread, so only its ancestors reach the Concierge DM
+        apiWriteSpy.mockResolvedValue(undefined);
+        const conciergeDM = {...createRandomReport(300, undefined), reportID: '300'};
+        const conciergeThread = {...createRandomReport(400, undefined), reportID: '400', parentReportID: '300'};
+
+        // When the user sends a question from the nested reply
+        Report.addComment({
+            report: {...createRandomReport(800, undefined), reportID: '800', parentReportID: '400', chatType: undefined},
+            notifyReportID: '800',
+            ancestors: [
+                {report: conciergeDM, reportAction: createRandomReportAction(1), shouldDisplayNewMarker: false},
+                {report: conciergeThread, reportAction: createRandomReportAction(2), shouldDisplayNewMarker: false},
+            ],
+            text: 'Please help me with expenses',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 10,
+            delegateAccountID: undefined,
+            conciergeReportID: '300',
+        });
+
+        // Then the request reserves the Concierge reply, so the thinking indicator shows right away
+        const trackedRequest = jest.mocked(trackConciergeResponse).mock.calls.at(-1)?.[0];
+        expect(trackedRequest).toEqual(expect.objectContaining({reportID: '800'}));
+        expect(apiWriteSpy.mock.calls.at(-1)?.[1]).toEqual(expect.objectContaining({optimisticConciergeReportActionID: trackedRequest?.responseReportActionID}));
+        await waitForBatchedUpdates();
+    });
+
     it.each<[string, string, string | undefined, string | undefined, boolean]>([
         ['Concierge DM', '300', undefined, undefined, true],
         ['new Concierge thread', '300', undefined, '700', true],

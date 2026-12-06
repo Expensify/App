@@ -66,6 +66,23 @@ Onyx.connectWithoutView({
     },
 });
 
+/** The main pane and Help can both show the optimistic report, so the callback waits for the last composer to save its text and runs once. */
+function emitSwitchToPreexistingReport(reportID: string, preexistingReportID: string, reportToCopyDraftTo: string, callback: () => void) {
+    const eventName = `switchToPreExistingReport_${reportID}`;
+    let pendingComposerCount = DeviceEventEmitter.listenerCount(eventName);
+    DeviceEventEmitter.emit(eventName, {
+        preexistingReportID,
+        reportToCopyDraftTo,
+        callback: () => {
+            pendingComposerCount -= 1;
+            if (pendingComposerCount !== 0) {
+                return;
+            }
+            callback();
+        },
+    });
+}
+
 function replaceOptimisticReportWithActualReport(report: Report, draftReportComment: string | undefined, currentUserAccountID: number) {
     const {reportID, preexistingReportID, parentReportID, parentReportActionID} = report;
 
@@ -202,11 +219,7 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
 
                 // The report screen will listen to this event and transfer the draft comment to the existing report
                 // This will allow the newest draft comment to be transferred to the existing report
-                DeviceEventEmitter.emit(`switchToPreExistingReport_${reportID}`, {
-                    preexistingReportID,
-                    reportToCopyDraftTo,
-                    callback,
-                });
+                emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, callback);
 
                 return;
             }
@@ -257,9 +270,8 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
             }
 
             // A composer can still show the report outside the main pane, as Help does. It saves its live text and moves its own view.
-            const switchEventName = `switchToPreExistingReport_${reportID}`;
-            if (DeviceEventEmitter.listenerCount(switchEventName) > 0) {
-                DeviceEventEmitter.emit(switchEventName, {preexistingReportID, reportToCopyDraftTo, callback});
+            if (DeviceEventEmitter.listenerCount(`switchToPreExistingReport_${reportID}`) > 0) {
+                emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, callback);
                 return;
             }
 

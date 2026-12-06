@@ -611,6 +611,46 @@ describe('replaceOptimisticReportWithActualReport', () => {
         subscription.remove();
     });
 
+    it('should switch once, after every composer showing the optimistic report has saved its draft', async () => {
+        // Given an optimistic thread open in both the main pane and Help
+        const optimisticReportID = '1234';
+        const preexistingReportID = '5555';
+        mockIsReady.mockReturnValue(true);
+        mockGetActiveRoute.mockReturnValue(`/r/${optimisticReportID}`);
+        mockGetCurrentRoute.mockReturnValue({name: SCREENS.REPORT, params: {}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {reportID: optimisticReportID, type: CONST.REPORT.TYPE.CHAT});
+
+        // And both composers listening, as they do while they show the report
+        const capturedEventData: SwitchReportEventData[] = [];
+        const subscriptions = [1, 2].map(() =>
+            DeviceEventEmitter.addListener(`switchToPreExistingReport_${optimisticReportID}`, (data: SwitchReportEventData) => {
+                capturedEventData.push(data);
+            }),
+        );
+
+        // When OpenReport says the thread already exists under another ID, and only the first composer has saved its draft
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {preexistingReportID});
+        await waitForBatchedUpdates();
+        capturedEventData.at(0)?.callback();
+        await waitForBatchedUpdates();
+
+        // Then nothing moves yet, so the report isn't removed under the composer that is still saving
+        expect(capturedEventData).toHaveLength(2);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeTruthy();
+        expect(mockSetParams).not.toHaveBeenCalled();
+
+        // When the second composer has saved its draft too
+        capturedEventData.at(1)?.callback();
+        await waitForBatchedUpdates();
+
+        // Then the main pane switches once and the optimistic report is removed
+        expect(mockSetParams).toHaveBeenCalledTimes(1);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeFalsy();
+        for (const subscription of subscriptions) {
+            subscription.remove();
+        }
+    });
+
     it('should transfer draft comment to preexisting report when the user is not on the report', async () => {
         // Given an optimistic DM report with a draft comment and user on a different report
         const reportID = '1';
