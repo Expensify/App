@@ -3930,7 +3930,6 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 ...sharedParams,
                 transaction: distanceTransaction,
                 policy: distancePolicy,
-                isTrackIntentUser: false,
                 personalPolicyOutputCurrency: undefined,
             };
 
