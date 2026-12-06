@@ -21,17 +21,15 @@ describe('cropOrRotateImage (native)', () => {
         Platform.OS = originalOS;
     });
 
-    it.each(['jpeg', 'gif'])('keeps original %s metadata when iOS cannot edit it', async (extension) => {
+    it.each(['jpeg', 'gif'].map((ext) => [`receipt.${ext}`, `image/${ext}`, ext === 'gif' ? 'png' : ext]))('preserves %s on iOS failure', async (name, type, format) => {
         // Given iOS fails to render the edit, as it does on some 48MP photos
         Platform.OS = 'ios';
         mockManipulate.mockReturnValue({rotate: jest.fn(), renderAsync: () => Promise.reject(new Error('Could not allocate the CGContext'))});
 
         // When the image is rotated
-        const name = `receipt.${extension}`;
-        const result = await cropOrRotateImage(`file:///${name}`, [{rotate: -90}], {compress: 1, name, type: `image/${extension}`});
+        const result = await cropOrRotateImage(`file:///${name}`, [{rotate: -90}], {compress: 1, name, type});
 
         // Then the original image comes back with isOriginalFallback, so callers can tell the edit did not happen
-        expect(result).toMatchObject({uri: `file:///${name}`, name, type: `image/${extension}`, isOriginalFallback: true});
-        expect(getSaveFormat(`image/${extension}`)).toBe(extension === 'gif' ? 'png' : 'jpeg');
+        expect({result, format: getSaveFormat(type)}).toMatchObject({result: {uri: `file:///${name}`, name, type, isOriginalFallback: true}, format});
     });
 });

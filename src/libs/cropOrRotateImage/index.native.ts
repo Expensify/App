@@ -39,6 +39,7 @@ const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
                             ...result,
                             size,
                             type: `image/${format}`,
+                            // GIF edits use PNG to preserve transparency, so the filename must match.
                             name: options.name?.replace(/\.gif$/i, `.${format}`) || `fileName.${format}`,
                         });
                     })
