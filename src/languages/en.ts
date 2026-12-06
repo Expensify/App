@@ -109,8 +109,10 @@ const translations = {
         dismiss: 'Dismiss',
         // @context Accessible name of the draggable edge between two table columns. "columnName" is the heading of the column to the left of the edge.
         resizeColumn: ({columnName}: {columnName: string}) => `Resize ${columnName} column`,
-        // @context Accessible name of the draggable edge of a side panel, such as the right-hand panel.
+        // @context Accessible name of the draggable left edge of the right-hand panel, which opens over the page for details and settings.
         resizePanel: 'Resize panel',
+        // @context Accessible name of the draggable left edge of the side panel, which holds the Concierge chat beside the page. Named apart from "Resize panel" so screen reader users can tell the two edges apart while both are open.
+        resizeSidePanel: 'Resize side panel',
         // @context Spoken by screen readers for the width of a table column or panel while its edge is resized.
         widthInPixels: ({width}: {width: number}) => `${width} pixels`,
         // @context Used on a button to continue an action or workflow, not the formal or procedural sense of “to proceed.”

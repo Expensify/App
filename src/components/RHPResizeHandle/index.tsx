@@ -1,5 +1,6 @@
 import PaneResizeHandle from '@components/ResizeHandle/PaneResizeHandle';
 
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSidePanelState from '@hooks/useSidePanelState';
@@ -26,6 +27,7 @@ import type RHPResizeHandleProps from './types';
  */
 function RHPResizeHandle({ref}: RHPResizeHandleProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const {width, bounds} = useSingleRHPWidth();
     const [storedWidth] = useOnyx(ONYXKEYS.SINGLE_RHP_WIDTH);
     const {windowWidth} = useWindowDimensions();
@@ -61,6 +63,7 @@ function RHPResizeHandle({ref}: RHPResizeHandleProps) {
             defaultWidth={variables.rhpWidth}
             liveWidth={singleRHPWidthVariable}
             style={styles.rhpResizeHandle(width)}
+            accessibilityLabel={translate('common.resizePanel')}
             ref={ref}
         />
     );
