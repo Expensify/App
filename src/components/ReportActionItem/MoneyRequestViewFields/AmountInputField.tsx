@@ -48,6 +48,9 @@ type AmountInputFieldProps = {
     /** Saved amount as the expense displays it, signed and in the smallest currency unit */
     amount: number;
 
+    /** Whether `amount` is a placeholder the user has yet to enter, as while the receipt is scanned or after the scan failed */
+    isAmountPlaceholder?: boolean;
+
     /** Saved currency of the expense */
     currency: string;
 
@@ -79,6 +82,7 @@ function AmountInputField({
     policy,
     policyCategories,
     amount,
+    isAmountPlaceholder = false,
     currency,
     label,
     iouType,
@@ -100,6 +104,7 @@ function AmountInputField({
     const getAmountError = (newAmount: number) => (isValidMoneyRequestAmount(newAmount, iouType, allowNegative, isP2P) ? '' : translate('iou.error.invalidAmount'));
     const {inputValue, inputError, inputKey, startEditing, applyTypedAmount, saveTypedAmount, inputRef, blurInput} = useSavedAmountInput({
         amount,
+        isAmountPlaceholder,
         currency,
         decimals,
         getAmountError,

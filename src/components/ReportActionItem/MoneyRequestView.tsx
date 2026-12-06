@@ -1194,15 +1194,6 @@ function MoneyRequestView({
         }
     };
 
-    const openMerchantPage = () => {
-        if (!transaction?.transactionID || !transactionThreadReport?.reportID) {
-            return;
-        }
-        Navigation.navigate(
-            createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_MERCHANT.getRoute(CONST.IOU.ACTION.EDIT, iouType, transaction.transactionID, transactionThreadReport.reportID)),
-        );
-    };
-
     const openVendorPage = () => {
         if (!transaction?.transactionID || !transactionThreadReport?.reportID) {
             return;
@@ -1397,10 +1388,11 @@ function MoneyRequestView({
 
     const shouldShowReceipt = !isInWideRHP || isSmallScreenWidth || isFromReviewDuplicates || isFromMergeTransaction;
 
-    // A per diem amount comes from its rates, a distance amount waits for its route, a scanning receipt's amount comes
-    // from SmartScan and a split amount is edited across its splits, so those keep the row that opens their own page.
-    const canEditAmountInline =
-        canEditAmount && shouldDisplayTransactionAmount && !isPerDiemRequest && !isTransactionScanning && !hasFailedScanAmountPlaceholder && !(shouldShowSplitIndicator && isSplitAvailable);
+    // A per diem amount comes from its rates, a distance amount waits for its route and a split amount is edited across
+    // its splits, so those keep the row that opens their own page.
+    const canEditAmountInline = canEditAmount && shouldDisplayTransactionAmount && !isPerDiemRequest && !(shouldShowSplitIndicator && isSplitAvailable);
+    // A receipt being scanned, or one whose scan failed, has no amount yet, so the input starts empty rather than at zero.
+    const isAmountPlaceholder = isTransactionScanning || hasFailedScanAmountPlaceholder;
     // Only an amount or date saved in place checks the expense against its duplicates, so a view where neither can be
     // edited doesn't look them up.
     const duplicates = useDuplicateTransactionsAndViolations((canEditAmountInline || canEditDate) && transaction?.transactionID ? [transaction.transactionID] : []);
@@ -1530,12 +1522,13 @@ function MoneyRequestView({
                         policy={policy}
                         policyCategories={policyCategories}
                         amount={actualAmount ?? 0}
+                        isAmountPlaceholder={isAmountPlaceholder}
                         currency={actualCurrency ?? CONST.CURRENCY.USD}
                         label={amountDescription}
                         iouType={iouType}
                         allowNegative={allowNegativeAmount}
                         isP2P={isIOUReport(moneyRequestReport)}
-                        isCurrencyEditable={!(isDistanceRequest && isExpenseUnreported)}
+                        isCurrencyEditable={!(isDistanceRequest && isExpenseUnreported) && !isAmountPlaceholder}
                         hintText={amountHintText}
                         errorText={getErrorForField('amount')}
                     />
@@ -1585,7 +1578,7 @@ function MoneyRequestView({
                 distanceRequestFields
             ) : (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('merchant')}>
-                    {canEditMerchant && !isTransactionScanning ? (
+                    {canEditMerchant ? (
                         <MerchantInputField
                             transaction={transaction}
                             updateParams={updateParams}
@@ -1600,11 +1593,9 @@ function MoneyRequestView({
                                     name={translate('common.merchant')}
                                     value={updatedMerchantTitle}
                                     numberOfLinesValue={0}
-                                    // A merchant still being scanned can't be typed over in place, so it keeps its page.
-                                    onPress={openMerchantPage}
                                     copyValue={merchantCopyValue}
                                     errorText={getErrorForField('merchant')}
-                                    isInteractive={canEditMerchant}
+                                    isInteractive={false}
                                     sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.MERCHANT_FIELD}
                                 />
                             </ExpenseFieldContainer>
