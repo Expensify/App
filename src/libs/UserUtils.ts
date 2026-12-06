@@ -363,10 +363,14 @@ function getContactMethodListOptions(
             return {...option, description, isDefault, isAlert, isValidated: !!loginList?.[option.partnerUserID]?.validatedDate};
         });
 
-    const defaultOptions = options.filter((option) => option.isDefault);
-    const alertOptions = options.filter((option) => option.isAlert && !option.isDefault);
-    const otherOptions = options.filter((option) => !option.isDefault && !option.isAlert);
-    return [...defaultOptions, ...alertOptions, ...otherOptions];
+    // The sort is stable, so the other contact methods keep their order
+    const getRank = (option: ContactMethodListOption) => {
+        if (option.isDefault) {
+            return 0;
+        }
+        return option.isAlert ? 1 : 2;
+    };
+    return options.sort((a, b) => getRank(a) - getRank(b));
 }
 
 export {
