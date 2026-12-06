@@ -298,6 +298,11 @@ function deletePolicyTaxes(
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const policyTaxRates = policy?.taxRates?.taxes;
+    if (!policyTaxRates) {
+        console.debug('Policy or tax rates not found');
+        return;
+    }
+
     const foreignTaxDefault = policy?.taxRates?.foreignTaxDefault;
     const firstTaxID = Object.keys(policyTaxRates ?? {})
         .sort((a, b) => localeCompare(a, b))
@@ -306,11 +311,6 @@ function deletePolicyTaxes(
     const customUnitID = distanceRateCustomUnit?.customUnitID;
     const taxIDsToDelete = new Set(taxesToDelete);
     const ratesToUpdate = Object.values(distanceRateCustomUnit?.rates ?? {}).filter((rate) => !!rate.attributes?.taxRateExternalID && taxIDsToDelete.has(rate.attributes?.taxRateExternalID));
-
-    if (!policyTaxRates) {
-        console.debug('Policy or tax rates not found');
-        return;
-    }
 
     const isForeignTaxRemoved = foreignTaxDefault && taxIDsToDelete.has(foreignTaxDefault);
 
