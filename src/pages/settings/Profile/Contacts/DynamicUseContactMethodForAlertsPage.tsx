@@ -35,7 +35,7 @@ import React, {useEffect} from 'react';
 type DynamicUseContactMethodForAlertsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.DYNAMIC_USE_CONTACT_METHOD_FOR_ALERTS>;
 
 function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodForAlertsPageProps) {
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const contactMethod = addSMSDomainIfPhoneNumber(route.params.contactMethod);
     const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
     const [defaultEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -96,7 +96,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
             title={translate('delegate.makeSureItIsYou')}
             sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON})}
             validateCodeReasonCode={CONST.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON}
-            descriptionPrimary={translate('contacts.enterSecurityCode', defaultContactMethod)}
+            descriptionPrimary={translate('contacts.enterSecurityCode', Str.isSMSLogin(defaultContactMethod) ? formatPhoneNumber(defaultContactMethod) : defaultContactMethod)}
             shouldMaskDescription
             validateCodeActionErrorField="alertLogin"
             validateError={alertLoginError}
