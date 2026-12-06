@@ -1,4 +1,4 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import useUpdateTransactionTag from '@hooks/useUpdateTransactionTag';
 
@@ -111,6 +111,25 @@ describe('useUpdateTransactionTag', () => {
         );
         expect(setMoneyRequestTag).not.toHaveBeenCalled();
         expect(setDraftSplitTransaction).not.toHaveBeenCalled();
+    });
+
+    it("passes the parent report's RNVP so the write can recalculate a formula report title", async () => {
+        // Given an existing expense being edited, whose parent report's RNVP marks its title as a formula
+        const parentReportNameValuePairs = {
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            expensify_text_title: createMock<NonNullable<OnyxTypes.ReportNameValuePairs['expensify_text_title']>>({type: 'formula', defaultValue: '{report:total}'}),
+        };
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.parentReportID}`, parentReportNameValuePairs);
+        });
+        const {result} = renderUpdater({isEditing: true});
+        await waitForBatchedUpdates();
+
+        // When a tag is picked
+        result.current.updateTag('Beta');
+
+        // Then the write gets the parent report's RNVP, which it needs to tell a formula title from a manual one
+        expect(updateMoneyRequestTag).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs}));
     });
 
     it('writes a split being edited to its own draft', () => {
