@@ -1788,7 +1788,7 @@ function MoneyRequestView({
                             copyValue={reportCopyValue ? Parser.htmlToText(reportCopyValue) : undefined}
                             isInteractive={canEditReport}
                             // An upgrade goes on to a page of its own.
-                            shouldOpenInDropdown={!shouldNavigateToUpgradePath && !isPerDiemRequest}
+                            shouldOpenInDropdown={!shouldNavigateToUpgradePath}
                             listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                             renderDropdown={(dropdownProps) => (
                                 <ReportFieldDropdown
