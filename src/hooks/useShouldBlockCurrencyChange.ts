@@ -29,7 +29,12 @@ function useShouldBlockCurrencyChange(policyID: string | undefined): boolean {
 
     const achState = policyAchState ?? reimbursementAccountAchState;
     const hasVBA = achState === CONST.BANK_ACCOUNT.STATE.OPEN;
-    const canUseMismatchedCurrency = canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, linkedBankAccountList);
+    const canUseMismatchedCurrency = canUseMismatchedCurrencyPolicyBankAccount(
+        achAccount && {...achAccount, state: achAccount.state ?? achState},
+        isMismatchedReimbursementCurrencyBetaEnabled,
+        false,
+        linkedBankAccountList,
+    );
 
     return (hasVBA && !canUseMismatchedCurrency) || hasPartiallySetupBankAccount;
 }

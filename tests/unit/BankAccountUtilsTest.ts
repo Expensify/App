@@ -17,6 +17,7 @@ import {
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
     isBankAccountPartiallySetup,
+    isNonUSDBankAccountData,
     isBankAccountEligibleForGlobalReimbursements,
     isGlobalReimbursementsEnabled,
     isWiseOnboardingSubmitted,
@@ -1679,5 +1680,43 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
 
         // Then the result is false
         expect(result).toBe(false);
+    });
+});
+
+describe('isNonUSDBankAccountData', () => {
+    it('returns true for a Corpay account even when the workspace is not NOK or EUR', () => {
+        // Given a Corpay account and a USD workspace fallback
+        // When the account is classified
+        const result = isNonUSDBankAccountData({globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, currency: 'EUR'}, false);
+
+        // Then the provider decides, not the workspace currency
+        expect(result).toBe(true);
+    });
+
+    it('returns true for an EUR account on a NOK workspace', () => {
+        // Given an EUR account with no provider
+        // When the account is classified
+        const result = isNonUSDBankAccountData({currency: 'EUR'}, false);
+
+        // Then the account currency decides
+        expect(result).toBe(true);
+    });
+
+    it('returns false for a USD account on a NOK workspace', () => {
+        // Given a USD account while the fallback says non-USD
+        // When the account is classified
+        const result = isNonUSDBankAccountData({currency: CONST.CURRENCY.USD}, true);
+
+        // Then the account currency overrides the workspace currency
+        expect(result).toBe(false);
+    });
+
+    it('uses the fallback when the account has no currency or provider', () => {
+        // Given an account with no currency and no provider
+        // When the account is classified
+        const result = isNonUSDBankAccountData({}, true);
+
+        // Then the workspace-based fallback applies
+        expect(result).toBe(true);
     });
 });

@@ -261,6 +261,20 @@ function canUseMismatchedCurrencyBankAccount(bankAccount: OnyxEntry<OnyxTypes.Ba
 }
 
 /**
+ * Whether an existing bank account is a non-USD account, judged by the account's own currency and provider.
+ * The workspace currency can differ from the account currency, so it only serves as the answer when the account does not say.
+ */
+function isNonUSDBankAccountData(achData: OnyxEntry<Pick<ACHData, 'currency' | 'globalReimbursementProvider'>>, fallback: boolean): boolean {
+    if (achData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY) {
+        return true;
+    }
+    if (achData?.currency) {
+        return achData.currency !== CONST.CURRENCY.USD;
+    }
+    return fallback;
+}
+
+/**
  * Whether the bank account linked to the workspace can pay a workspace in a different currency.
  * `achAccount` has no provider or country, so when the user has a copy of the linked account in `bankAccountList`, the copy must also be a non-US Corpay account.
  * Without a copy, only the state and `bankCurrency` of `achAccount` can be checked.
@@ -664,6 +678,7 @@ export {
     showUnlockAlreadyRequestedModal,
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
+    isNonUSDBankAccountData,
     PERSONAL_INFO_STEP,
 };
 export type {BankAccountConnectionStatus, KYBVerificationResponses};

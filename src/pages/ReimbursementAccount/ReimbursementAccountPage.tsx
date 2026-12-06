@@ -19,7 +19,7 @@ import usePrevious from '@hooks/usePrevious';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {canUseMismatchedCurrencyPolicyBankAccount} from '@libs/BankAccountUtils';
+import {canUseMismatchedCurrencyPolicyBankAccount, isNonUSDBankAccountData} from '@libs/BankAccountUtils';
 import {isCurrencySupportedForECards} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -184,7 +184,8 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
     };
     const currentStep = getInitialCurrentStep();
     const [isNonUSDSetup, setIsNonUSDSetup] = useState(policy ? isNonUSDWorkspace : achData?.currency !== CONST.CURRENCY.USD || reimbursementAccountDraft?.currency !== CONST.CURRENCY.USD);
-    const isConnectedVerifiedBankAccountData = isNonUSDSetup ? achData?.state === CONST.BANK_ACCOUNT.STATE.OPEN : achData?.currentStep === CONST.BANK_ACCOUNT.STEP.ENABLE;
+    const isExistingAccountNonUSD = isNonUSDBankAccountData(achData, isNonUSDSetup);
+    const isConnectedVerifiedBankAccountData = isExistingAccountNonUSD ? achData?.state === CONST.BANK_ACCOUNT.STATE.OPEN : achData?.currentStep === CONST.BANK_ACCOUNT.STEP.ENABLE;
 
     useEffect(() => {
         const isChangingBankAccountInstance = isChangingBankAccountRef.current;
@@ -409,9 +410,19 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
             return;
         }
 
-        setShouldShowConnectedVerifiedBankAccount(isNonUSDSetup ? achData?.state === CONST.BANK_ACCOUNT.STATE.OPEN : achData?.currentStep === CONST.BANK_ACCOUNT.STEP.ENABLE);
+        setShouldShowConnectedVerifiedBankAccount(isExistingAccountNonUSD ? achData?.state === CONST.BANK_ACCOUNT.STATE.OPEN : achData?.currentStep === CONST.BANK_ACCOUNT.STEP.ENABLE);
         setShouldShowContinueSetupButton(shouldShowContinueSetupButtonValue);
-    }, [policyIDParam, achData?.currentStep, shouldShowContinueSetupButtonValue, isNonUSDSetup, isPreviousPolicy, achData?.state, policyCurrency, shouldRedirectToPendingValidation, backTo]);
+    }, [
+        policyIDParam,
+        achData?.currentStep,
+        shouldShowContinueSetupButtonValue,
+        isExistingAccountNonUSD,
+        isPreviousPolicy,
+        achData?.state,
+        policyCurrency,
+        shouldRedirectToPendingValidation,
+        backTo,
+    ]);
 
     // Declared after the redirect effect so that on the commit where the redirect fires this runs with the blur flag
     // still unset and bails out, rather than racing the navigation it is meant to follow.
@@ -694,7 +705,7 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
                 reimbursementAccount={reimbursementAccount}
                 setShouldShowConnectedVerifiedBankAccount={setShouldShowConnectedVerifiedBankAccount}
                 onBackButtonPress={goBack}
-                isNonUSDWorkspace={isNonUSDSetup}
+                isNonUSDWorkspace={isExistingAccountNonUSD}
             />
         );
     }
