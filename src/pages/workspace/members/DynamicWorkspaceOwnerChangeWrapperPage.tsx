@@ -24,20 +24,16 @@ import withPolicy from '@pages/workspace/withPolicy';
 import type {WithPolicyOnyxProps} from '@pages/workspace/withPolicy';
 
 import {addSubscriptionPaymentCard} from '@userActions/PaymentMethods';
-import {
-    checkBulkTransferPolicyBillingOwner,
-    clearWorkspaceOwnerChangeFlow,
-    queueBulkTransferPolicyBillingOwner,
-    requestWorkspaceOwnerChange,
-    skipBulkTransferPolicyBillingOwnerCheck,
-} from '@userActions/Policy/Member';
+import {checkBulkTransferPolicyBillingOwner, clearWorkspaceOwnerChangeFlow, queueBulkTransferPolicyBillingOwner, requestWorkspaceOwnerChange} from '@userActions/Policy/Member';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import type BillingTakeoverPolicies from '@src/types/onyx/BillingTakeoverPolicies';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
+import {useIsFocused} from '@react-navigation/native';
 import {createOwnedPaidAdminPolicyIDsSelector} from '@selectors/Policy';
 import React, {useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -66,13 +62,20 @@ function DynamicWorkspaceOwnerChangeWrapperPage({route, policy, isLoadingPolicy}
     const otherOwnerPolicyIDs = ownerPolicyIDs.filter((ownerPolicyID) => ownerPolicyID !== policyID);
     const [billingTakeoverPolicies] = useOnyx(ONYXKEYS.BILLING_TAKEOVER_POLICIES);
     const {isOffline} = useNetwork();
+    const isFocused = useIsFocused();
 
     // Tags this visit's check, so an answer an earlier visit left in Onyx is never read
     const [checkID, setCheckID] = useState(rand64);
-    const isCheckAnswered = billingTakeoverPolicies?.checkID === checkID && !billingTakeoverPolicies?.isLoading;
-    const transferablePolicyIDs = isCheckAnswered ? (billingTakeoverPolicies?.policyIDs ?? getEmptyArray<string>()) : getEmptyArray<string>();
+    // Another mounted visit can replace the shared Onyx value without dismissing this visit's question
+    const [completedCheck, setCompletedCheck] = useState<BillingTakeoverPolicies>();
+    if (billingTakeoverPolicies?.checkID === checkID && !billingTakeoverPolicies.isLoading && completedCheck !== billingTakeoverPolicies) {
+        setCompletedCheck(billingTakeoverPolicies);
+    }
+    const answeredCheck = completedCheck?.checkID === checkID ? completedCheck : undefined;
+    const isCheckAnswered = !!answeredCheck;
+    const transferablePolicyIDs = answeredCheck?.policyIDs ?? getEmptyArray<string>();
     const shouldOfferAllWorkspaces = transferablePolicyIDs.includes(policyID) && transferablePolicyIDs.length > 1;
-    const subscriptionTransfer = transferablePolicyIDs.map((transferablePolicyID) => billingTakeoverPolicies?.subscriptionTransfers?.[transferablePolicyID]).find((transfer) => !!transfer);
+    const subscriptionTransfer = transferablePolicyIDs.map((transferablePolicyID) => answeredCheck?.subscriptionTransfers?.[transferablePolicyID]).find((transfer) => !!transfer);
     const [hasPickedThisWorkspace, setHasPickedThisWorkspace] = useState(false);
     const [isTakingOverAllWorkspaces, setIsTakingOverAllWorkspaces] = useState(false);
     const isCheckingTransferablePolicies = otherOwnerPolicyIDs.length > 0 && !isCheckAnswered;
@@ -117,28 +120,23 @@ function DynamicWorkspaceOwnerChangeWrapperPage({route, policy, isLoadingPolicy}
     };
 
     useEffect(() => {
-        if (isLoadingPolicy || otherOwnerPolicyIDs.length === 0 || isCheckAnswered) {
+        if (!isFocused || isOffline || isLoadingPolicy || otherOwnerPolicyIDs.length === 0 || isCheckAnswered) {
             return;
         }
 
-        // The check can't answer offline, so the transfer continues with this workspace only
-        if (isOffline) {
-            skipBulkTransferPolicyBillingOwnerCheck(checkID);
-            return;
-        }
         if (startedCheckIDRef.current === checkID) {
             return;
         }
         startedCheckIDRef.current = checkID;
         checkBulkTransferPolicyBillingOwner([policyID, ...otherOwnerPolicyIDs], checkID);
-    }, [checkID, isCheckAnswered, isLoadingPolicy, isOffline, otherOwnerPolicyIDs, policyID]);
+    }, [checkID, isCheckAnswered, isFocused, isLoadingPolicy, isOffline, otherOwnerPolicyIDs, policyID]);
 
     useEffect(() => {
-        if (isOffline || isLoadingPolicy || !shouldTakeOverThisWorkspaceOnly || hasRequestedOwnerChangeRef.current) {
+        if (!isFocused || isOffline || isLoadingPolicy || !shouldTakeOverThisWorkspaceOnly || hasRequestedOwnerChangeRef.current) {
             return;
         }
         requestThisWorkspaceOwnerChange();
-    }, [isLoadingPolicy, isOffline, requestThisWorkspaceOwnerChange, shouldTakeOverThisWorkspaceOnly]);
+    }, [isFocused, isLoadingPolicy, isOffline, requestThisWorkspaceOwnerChange, shouldTakeOverThisWorkspaceOnly]);
 
     useEffect(() => {
         if (!policy) {
@@ -148,7 +146,7 @@ function DynamicWorkspaceOwnerChangeWrapperPage({route, policy, isLoadingPolicy}
             hasTransferStartedLoadingRef.current = true;
             return;
         }
-        if (!hasTransferStartedLoadingRef.current) {
+        if (!isFocused || !hasTransferStartedLoadingRef.current) {
             return;
         }
 
@@ -167,7 +165,7 @@ function DynamicWorkspaceOwnerChangeWrapperPage({route, policy, isLoadingPolicy}
         if (changeOwnerErrors && changeOwnerErrors.length > 0) {
             Navigation.setParams({error: changeOwnerErrors.at(0)});
         }
-    }, [accountID, policy, policy?.errorFields?.changeOwner, policyID, buildDynamicRoute]);
+    }, [accountID, isFocused, policy, policy?.errorFields?.changeOwner, policyID, buildDynamicRoute]);
 
     // A transfer that needs a confirmation shows its step, so loading only lasts until the server answers without one
     const isWaitingForAllWorkspacesTransfer = isTakingOverAllWorkspaces && !policy?.errorFields?.changeOwner;
