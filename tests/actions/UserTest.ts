@@ -600,8 +600,7 @@ describe('actions/User', () => {
             });
 
             // When the user dismisses the row's errors
-            UserActions.dismissContactMethodError(phone, 'alertLogin');
-            UserActions.dismissContactMethodError(phone, 'deletedLogin');
+            UserActions.dismissContactMethodError(phone, ['alertLogin', 'deletedLogin']);
             await waitForBatchedUpdates();
 
             // Then the errors are gone, and the removal still shows as pending

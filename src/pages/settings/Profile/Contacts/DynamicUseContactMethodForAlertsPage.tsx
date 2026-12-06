@@ -63,7 +63,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     // Leaving keeps a queued request pending, so its row stays greyed out until the server answers
     useEffect(() => {
         return () => {
-            dismissContactMethodError(contactMethod, 'alertLogin');
+            dismissContactMethodError(contactMethod, ['alertLogin']);
         };
     }, [contactMethod]);
 
@@ -102,7 +102,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
             validateError={alertLoginError}
             handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode, defaultEmail, alertContactMethod)}
             isLoading={!!loginData.pendingFields?.alertLogin}
-            clearError={() => dismissContactMethodError(contactMethod, 'alertLogin')}
+            clearError={() => dismissContactMethodError(contactMethod, ['alertLogin'])}
             onClose={() => Navigation.goBack(listPath)}
         />
     );

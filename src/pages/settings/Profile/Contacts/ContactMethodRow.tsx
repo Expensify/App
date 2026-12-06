@@ -212,11 +212,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             pendingAction={rowPendingAction}
             errors={rowActionErrors}
             errorRowStyles={styles.ph5}
-            onClose={() => {
-                for (const field of ROW_ACTION_ERROR_FIELDS) {
-                    dismissContactMethodError(partnerUserID, field);
-                }
-            }}
+            onClose={() => dismissContactMethodError(partnerUserID, ROW_ACTION_ERROR_FIELDS)}
         >
             {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
             <MenuItem.Root shouldBeAccessible={false}>

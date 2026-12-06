@@ -448,14 +448,12 @@ function clearContactMethodErrors(contactMethod: string, fieldName: string) {
 }
 
 /**
- * Dismisses a contact method's error for one field, leaving any pending request on that field in place.
+ * Dismisses a contact method's errors for the given fields, leaving any pending request on those fields in place.
  */
-function dismissContactMethodError(contactMethod: string, fieldName: string) {
+function dismissContactMethodError(contactMethod: string, fieldNames: readonly string[]) {
     Onyx.merge(ONYXKEYS.LOGINS, {
         [getExpensifyLoginKey(contactMethod)]: {
-            errorFields: {
-                [fieldName]: null,
-            },
+            errorFields: Object.fromEntries(fieldNames.map((fieldName) => [fieldName, null])),
         },
     });
 }
