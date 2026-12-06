@@ -32,6 +32,7 @@ import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/Keyboar
 import {detectAndRewritePaste} from '@libs/MarkdownLinkHelpers';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import Parser from '@libs/Parser';
+import {isTextFieldElement} from '@libs/RangeInputUtils';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import {isValidReportIDFromPath, shouldAutoFocusOnKeyPress} from '@libs/ReportUtils';
@@ -780,8 +781,8 @@ function ComposerWithSuggestions({
             return;
         }
 
-        // if we're typing on another input/text area, do not focus
-        if (([CONST.ELEMENT_NAME.INPUT, CONST.ELEMENT_NAME.TEXTAREA] as string[]).includes((e.target as Element | null)?.nodeName ?? '')) {
+        // if we're typing on another input/text area, do not focus. A slider takes no text, so typing on one still reaches the composer.
+        if (isTextFieldElement(e.target)) {
             return;
         }
 

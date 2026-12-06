@@ -1,8 +1,7 @@
 import {isCancellingDndKeyboardDrag} from '@libs/cancelDndKeyboardDrag';
 import getKeyEventModifiers from '@libs/KeyboardShortcut/getKeyEventModifiers';
 import isEnterWhileComposition from '@libs/KeyboardShortcut/isEnterWhileComposition';
-
-import CONST from '@src/CONST';
+import {isRangeInput, isRangeInputKey, isTextEntryElement} from '@libs/RangeInputUtils';
 
 import type BindHandlerToKeydownEvent from './types';
 
@@ -21,6 +20,12 @@ const bindHandlerToKeydownEvent: BindHandlerToKeydownEvent = (getDisplayName, ev
         return;
     }
 
+    // A focused slider moves its own value with these keys, as a text field moves its caret, so no shortcut takes them from it.
+    // Shortcuts can't wait for the slider to handle the key first: they run in the capture phase, before it.
+    if (isRangeInput(event.target) && isRangeInputKey(event)) {
+        return;
+    }
+
     const eventModifiers = getKeyEventModifiers(keyCommandEvent);
     const displayName = getDisplayName(keyCommandEvent.input, eventModifiers);
 
@@ -31,9 +36,7 @@ const bindHandlerToKeydownEvent: BindHandlerToKeydownEvent = (getDisplayName, ev
 
     // Loop over all the callbacks
     Object.values(eventHandlers[displayName]).every((callback) => {
-        const textArea = event.target as HTMLTextAreaElement;
-        const contentEditable = textArea?.contentEditable;
-        const nodeName = textArea?.nodeName;
+        const nodeName = (event.target as HTMLElement | null)?.nodeName ?? '';
 
         // Early return for excludedNodes
         if (callback.excludedNodes.includes(nodeName)) {
@@ -41,7 +44,7 @@ const bindHandlerToKeydownEvent: BindHandlerToKeydownEvent = (getDisplayName, ev
         }
 
         // If configured to do so, prevent input text control to trigger this event
-        if (!callback.captureOnInputs && (nodeName === CONST.ELEMENT_NAME.INPUT || nodeName === CONST.ELEMENT_NAME.TEXTAREA || contentEditable === 'true')) {
+        if (!callback.captureOnInputs && isTextEntryElement(event.target)) {
             return true;
         }
 

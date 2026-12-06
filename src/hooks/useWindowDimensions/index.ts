@@ -4,7 +4,7 @@ import {FullScreenActionsContext, FullScreenStateContext} from '@components/Vide
 import useDebouncedState from '@hooks/useDebouncedState';
 
 import {isMobile as isMobileBrowser, isMobileWebKit} from '@libs/Browser';
-import isHTMLElement from '@libs/isHTMLElement';
+import {isTextFieldElement} from '@libs/RangeInputUtils';
 
 import variables from '@styles/variables';
 
@@ -19,7 +19,6 @@ import {Dimensions, useWindowDimensions} from 'react-native';
 import type WindowDimensions from './types';
 
 const initialViewportHeight = window.visualViewport?.height ?? window.innerHeight;
-const tagNamesOpenKeyboard = [CONST.ELEMENT_NAME.INPUT, CONST.ELEMENT_NAME.TEXTAREA] as string[];
 const isMobile = isMobileBrowser();
 
 /**
@@ -63,7 +62,8 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
 
     const handleFocusIn = useRef((event: FocusEvent) => {
         const targetElement = event.target;
-        if (isHTMLElement(targetElement) && tagNamesOpenKeyboard.includes(targetElement.tagName)) {
+        // A slider opens no keyboard.
+        if (isTextFieldElement(targetElement)) {
             setCachedViewportHeight(cachedViewportHeightWithKeyboardRef.current);
         }
     });
@@ -82,7 +82,7 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
 
     const handleFocusOut = useRef((event: FocusEvent) => {
         const targetElement = event.target;
-        if (isHTMLElement(targetElement) && tagNamesOpenKeyboard.includes(targetElement.tagName)) {
+        if (isTextFieldElement(targetElement)) {
             setCachedViewportHeight(initialViewportHeight);
         }
     });

@@ -7,6 +7,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import {isCancellingDndKeyboardDrag} from '@libs/cancelDndKeyboardDrag';
 import mergeRefs from '@libs/mergeRefs';
 import {isSidebarScreenName} from '@libs/Navigation/helpers/isNavigatorName';
+import {isTextFieldElement} from '@libs/RangeInputUtils';
 import sharedTrapStack from '@libs/sharedTrapStack';
 
 import CONST from '@src/CONST';
@@ -67,7 +68,8 @@ function FocusTrapForScreen({children, focusTrapSettings}: FocusTrapProps) {
             focusTrapOptions={{
                 onActivate: () => {
                     const activeElement = document?.activeElement as HTMLElement;
-                    if (activeElement?.nodeName === CONST.ELEMENT_NAME.INPUT || activeElement?.nodeName === CONST.ELEMENT_NAME.TEXTAREA) {
+                    // A focused slider is blurred like any other non-text element.
+                    if (isTextFieldElement(activeElement)) {
                         return;
                     }
                     activeElement?.blur();
