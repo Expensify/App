@@ -11,7 +11,7 @@ import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
+import {isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
 import {REIMBURSEMENT_ACCOUNT_ROUTE_NAMES} from '@libs/ReimbursementAccountUtils';
 import {appendParam} from '@libs/Url';
 
@@ -23,7 +23,7 @@ import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
 import type {PaymentMethodPressHandlerParams} from '@pages/settings/Wallet/WalletPage/types';
 
 import {setReimbursementAccountLoading} from '@userActions/BankAccounts';
-import {setWorkspaceCurrencyConversionFeesPreference, setWorkspaceReimbursement} from '@userActions/Policy/Policy';
+import {setWorkspaceReimbursement} from '@userActions/Policy/Policy';
 import {navigateToBankAccountRoute, prepareNewBankAccountSetup} from '@userActions/ReimbursementAccount';
 
 import CONST from '@src/CONST';
@@ -100,14 +100,6 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
                 shouldUpdateLastPaymentMethod: accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN,
                 bankAccountList,
             });
-            const selectedBankAccount = bankAccountList[methodID];
-            if (
-                canUseMismatchedCurrencyBankAccount(selectedBankAccount, isMismatchedReimbursementCurrencyBetaEnabled) &&
-                selectedBankAccount?.bankCurrency !== policyCurrency &&
-                !policy?.globalReimbursementFXPreferCompany
-            ) {
-                setWorkspaceCurrencyConversionFeesPreference(policyID, true, policy?.globalReimbursementFXPreferCompany);
-            }
             setReimbursementAccountLoading(true);
         }
 
