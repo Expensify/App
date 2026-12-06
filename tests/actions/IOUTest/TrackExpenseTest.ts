@@ -3103,7 +3103,7 @@ describe('actions/IOU/TrackExpense', () => {
             );
 
             // Then: the passed thread is cleared on success and restored on failure, so a failed delete doesn't lose it
-            const onyxData = writeSpy.mock.calls.at(0)?.at(2) as {successData?: unknown[]; failureData?: unknown[]} | undefined;
+            const [, , onyxData] = writeSpy.mock.calls.at(0) ?? [];
             const threadKey = `${ONYXKEYS.COLLECTION.REPORT}${thread?.reportID}`;
             expect(onyxData?.successData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: null})]));
             expect(onyxData?.failureData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: thread})]));
@@ -3111,6 +3111,7 @@ describe('actions/IOU/TrackExpense', () => {
         });
 
         it('should use the passed transaction thread for non-selfDM track expenses and return the IOU report route in single transaction view', () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.write once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // Given: a policy expense chat (not a self DM) with an expense report holding two expenses, so the report itself is kept.
@@ -3157,7 +3158,7 @@ describe('actions/IOU/TrackExpense', () => {
             expect(result).toBe(ROUTES.REPORT_WITH_ID.getRoute(expenseReport.reportID));
 
             // Then: the passed thread is cleared on success and restored on failure
-            const onyxData = writeSpy.mock.calls.at(0)?.at(2) as {successData?: unknown[]; failureData?: unknown[]} | undefined;
+            const [, , onyxData] = writeSpy.mock.calls.at(0) ?? [];
             const threadKey = `${ONYXKEYS.COLLECTION.REPORT}${thread?.reportID}`;
             expect(onyxData?.successData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: null})]));
             expect(onyxData?.failureData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: thread})]));
