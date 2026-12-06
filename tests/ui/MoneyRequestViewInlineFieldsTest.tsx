@@ -245,6 +245,28 @@ describe('saved expense inline fields', () => {
             expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
         });
 
+        it('keeps the error and the refused merchant when the input is focused and left again without typing', async () => {
+            // Given a saved expense whose merchant was replaced by one the field refused
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and the refused merchant stay until a valid merchant is typed, rather than the saved merchant
+            // coming back as if the edit had gone through
+            expect(screen.getByText('Please enter a valid merchant')).toBeOnTheScreen();
+            expect(screen.getByLabelText('Merchant').props.value).toBe(CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
+            expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
+        });
+
         it('shows the violation it is handed while the typed value is fine', async () => {
             // Given a saved expense with a merchant violation
             // When the field renders
@@ -542,6 +564,15 @@ describe('saved expense inline fields', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the field reports it under the input and the expense keeps its amount
+            expect(screen.getByText('Please enter a valid amount before continuing')).toBeOnTheScreen();
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error stays until a valid amount is typed
             expect(screen.getByText('Please enter a valid amount before continuing')).toBeOnTheScreen();
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
         });

@@ -19,8 +19,8 @@ type UseMirroredInputValueResult = {
     startEditing: () => void;
 
     /**
-     * Ends the edit. Returns what the input holds when the user changed it, and `undefined` when they left it as it
-     * was, in which case the input goes back to showing the stored value.
+     * Ends the edit. Returns what the input holds when it differs from the stored value the edit started from, and
+     * `undefined` when it does not, in which case the input goes back to showing the stored value.
      */
     finishEditing: () => string | undefined;
 };
@@ -48,7 +48,9 @@ function useMirroredInputValue(storedValue: string, onStoredValueShown?: () => v
 
     const startEditing = () => {
         setIsFocused(true);
-        setValueAtFocus(inputValue);
+        // The stored value rather than what the input holds: a value a caller refused stays in the input, and leaving the
+        // input again without typing must hand it back so it is refused again, not dropped for the stored value.
+        setValueAtFocus(storedValue);
     };
 
     const finishEditing = () => {
