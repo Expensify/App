@@ -102,8 +102,13 @@ function ExpenseReportRulesSection({policyID, canWriteApprovals, canWritePayment
         {
             title: translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsTitle'),
             switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
-            subtitle: translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsSubtitle'),
-            shouldParseSubtitle: false,
+            subtitle: paymentsUnavailable
+                ? translate(
+                      'workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle',
+                      `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}`,
+                  )
+                : translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsSubtitle'),
+            shouldParseSubtitle: paymentsUnavailable,
             switchAccessibilityLabel: translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsTitle'),
             isActive: policy?.preventPayoutNonReimbursableReports && !paymentsUnavailable,
             disabled: paymentsUnavailable || !canWritePayments,
