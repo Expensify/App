@@ -96,7 +96,7 @@ function ImportColumn({column, columnName, columnRoles, columnIndex, shouldShowD
         setColumnName(columnIndex, autoDetectedColName);
     }, [isMapped, autoDetectedColName, columnIndex, shouldAutoDetectColumn]);
 
-    const columnHeader = containsHeader ? column.at(0) : translate('spreadsheet.column', columnName);
+    const columnHeader = containsHeader && column.at(0)?.trim() ? column.at(0) : translate('spreadsheet.column', columnName);
 
     return (
         <View style={[styles.importColumnCard, styles.mt4]}>
