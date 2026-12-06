@@ -303,6 +303,41 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         expect(updateGeneralSettings).toHaveBeenCalledWith(directReimbursementPolicy, directReimbursementPolicy.name, CONST.CURRENCY.GBP, undefined, expect.anything());
     });
 
+    describe('with a Direct workspace and an EUR VBA linked', () => {
+        const directPolicyWithEurVBA = createMock<Policy>({
+            ...directReimbursementPolicy,
+            outputCurrency: CONST.CURRENCY.EUR,
+            achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+        });
+
+        it('changes to NOK without the Direct reimbursement block when the mismatched currency beta is on', async () => {
+            // Given the beta is on and a Direct workspace has an open EUR VBA
+            mockIsBetaEnabled = true;
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, directPolicyWithEurVBA);
+
+            // When the admin picks NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the change is sent with no explanation, because the server accepts it
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateGeneralSettings).toHaveBeenCalledWith(directPolicyWithEurVBA, directPolicyWithEurVBA.name, 'NOK', undefined, expect.anything());
+        });
+
+        it('keeps the Direct reimbursement block for NOK when the beta is off', async () => {
+            // Given the beta is off and a Direct workspace has an open EUR VBA
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, directPolicyWithEurVBA);
+
+            // When the admin picks NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the explanation shows and no change is sent
+            expect(mockShowConfirmModal).toHaveBeenCalled();
+            expect(updateGeneralSettings).not.toHaveBeenCalled();
+        });
+    });
+
     it('goes back to the page that opened it once a currency is chosen on top of that page', async () => {
         // Given the currency page opened on top of the Connections page by the Digits currency prompt
         renderPage(false, SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_CURRENCY);

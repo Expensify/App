@@ -5019,6 +5019,54 @@ describe('PolicyUtils', () => {
                 },
             );
 
+            it('should allow a currency that differs from the VBA currency when a mismatched currency VBA is usable', () => {
+                // Given a Direct workspace with an open EUR VBA and the mismatched currency beta on
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+                });
+
+                // When the admin picks NOK, which is outside the direct reimbursement list and differs from the VBA currency
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true);
+
+                // Then the change goes through, because the server accepts it
+                expect(isBlocked).toBe(false);
+            });
+
+            it('should still block a currency outside the direct reimbursement list when the beta is off', () => {
+                // Given a Direct workspace with an open EUR VBA and the mismatched currency beta off
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+                });
+
+                // When the admin picks NOK
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', false);
+
+                // Then the change stays blocked
+                expect(isBlocked).toBe(true);
+            });
+
+            it('should still block a currency that matches the VBA currency when it is outside the direct reimbursement list', () => {
+                // Given a Direct workspace with an open NOK VBA and the beta on
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'NOK'},
+                });
+
+                // When the admin picks NOK, the same currency as the VBA
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true);
+
+                // Then the change stays blocked, because the mismatch exception needs a different currency
+                expect(isBlocked).toBe(true);
+            });
+
             it('should allow picking the current currency on a Direct workspace', () => {
                 // Given an HKD workspace on Direct reimbursement, which can exist on legacy workspaces
                 const policy = createMock<Policy>({id: '1', outputCurrency: 'HKD', reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES});

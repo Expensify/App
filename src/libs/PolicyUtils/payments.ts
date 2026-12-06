@@ -2,6 +2,7 @@
  * The workspace reimburser and payer, the reimbursement choice, and auto-pay availability.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
+import {canUseMismatchedCurrencyPolicyBankAccount} from '@libs/BankAccountUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 
 import CONST from '@src/CONST';
@@ -108,8 +109,20 @@ function getReimbursementChoice(policy: OnyxInputOrEntry<Policy>): ValueOf<typeo
  * Whether the server will refuse to switch this workspace to `currency` because the workspace uses Direct reimbursement.
  * Checking first lets the currency picker explain the block instead of sending a change that the server rejects.
  */
-function isCurrencyChangeBlockedByDirectReimbursement(policy: OnyxInputOrEntry<Policy>, currency: string): boolean {
+function isCurrencyChangeBlockedByDirectReimbursement(
+    policy: OnyxInputOrEntry<Policy>,
+    currency: string,
+    isMismatchedReimbursementCurrencyBetaEnabled = false,
+    bankAccountList?: OnyxEntry<BankAccountList>,
+): boolean {
     if (getReimbursementChoice(policy) !== CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES || currency === policy?.outputCurrency) {
+        return false;
+    }
+
+    if (
+        canUseMismatchedCurrencyPolicyBankAccount(policy?.achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList) &&
+        currency !== policy?.achAccount?.bankCurrency
+    ) {
         return false;
     }
 
