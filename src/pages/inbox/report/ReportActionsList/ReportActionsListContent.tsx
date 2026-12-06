@@ -293,6 +293,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}
                     keyboardShouldPersistTaps="handled"
+                    scrollsChildToFocus={false}
                     extraData={extraData}
                     key={listID}
                 />
