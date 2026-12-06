@@ -35,22 +35,35 @@ function getDotLottieSource(source: LottieViewProps['source']): {src?: string; d
     return {data: JSON.stringify(source)};
 }
 
-function LottieView({ref, source, speed, loop, webStyle, autoPlay, onAnimationFailure}: LottieViewProps) {
+function LottieView({ref, source, speed, loop, webStyle, autoPlay, onAnimationLoaded, onAnimationFailure}: LottieViewProps) {
     const [dotLottie, setDotLottie] = useState<DotLottie | null>(null);
 
     useEffect(() => {
         if (!dotLottie) {
             return;
         }
+        const handleLoad = () => onAnimationLoaded?.();
         const handleLoadError = ({error}: {error: Error}) => onAnimationFailure?.(error.message);
+        dotLottie.addEventListener('load', handleLoad);
         dotLottie.addEventListener('loadError', handleLoadError);
-        return () => dotLottie.removeEventListener('loadError', handleLoadError);
-    }, [dotLottie, onAnimationFailure]);
+        return () => {
+            dotLottie.removeEventListener('load', handleLoad);
+            dotLottie.removeEventListener('loadError', handleLoadError);
+        };
+    }, [dotLottie, onAnimationLoaded, onAnimationFailure]);
 
     useImperativeHandle(
         ref,
         () => ({
-            play: () => dotLottie?.play(),
+            play: (startFrame?: number) => {
+                if (!dotLottie) {
+                    return;
+                }
+                if (startFrame !== undefined) {
+                    dotLottie.setFrame(startFrame);
+                }
+                dotLottie.play();
+            },
             pause: () => dotLottie?.pause(),
         }),
         [dotLottie],

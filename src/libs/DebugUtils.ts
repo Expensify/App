@@ -603,6 +603,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 expectedDate: 'string',
                 expiresAt: 'string',
                 tax: 'number',
+                isFloatingRate: 'boolean',
             });
         case 'wiseQuoteRequest':
             return validateObject<ObjectElement<Report, 'wiseQuoteRequest'>>(value, {
@@ -610,6 +611,14 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 amount: 'number',
                 bankAccountID: 'number',
                 isFXCostPaidByCompany: 'boolean',
+                hasResponse: 'boolean',
+            });
+        case 'wiseQuoteError':
+            return validateObject<ObjectElement<Report, 'wiseQuoteError'>>(value, {
+                code: CONST.WISE.QUOTE_ERROR_CODE,
+                limit: 'number',
+                limitCurrency: 'string',
+                paymentCurrency: 'string',
             });
         case 'nextStep':
             return validateObject<ObjectElement<Report, 'nextStep'>>(value, {
@@ -672,6 +681,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 withdrawalIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 wiseQuote: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 wiseQuoteRequest: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                wiseQuoteError: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 avatarUrl: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 chatType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasOutstandingChildRequest: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1280,6 +1290,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     splitsEndDate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     withdrawalID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isAmountSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    isCurrencySet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isCreatedSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     hasUserEdits: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     selectedRouteKey: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1461,6 +1472,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 previousMessage: 'object',
             });
         case 'isAmountSet':
+        case 'isCurrencySet':
         case 'isMerchantSet':
         case 'isCreatedSet':
         case 'hasUserEdits':

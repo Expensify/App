@@ -3,7 +3,8 @@ import type {ForwardedRef} from 'react';
 
 /** The playback controls <Lottie> and its consumers use, implemented on every platform */
 type LottieViewRef = {
-    play: () => void;
+    /** Starts playback, jumping to `startFrame` first when one is given */
+    play: (startFrame?: number) => void;
     pause: () => void;
 };
 

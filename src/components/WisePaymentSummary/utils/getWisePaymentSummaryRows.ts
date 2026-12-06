@@ -16,14 +16,14 @@ type GetWisePaymentSummaryRowsParams = {
     /** True when the admin chose to pay only the expenses that are not on hold */
     isPayingUnheldOnly: boolean;
 
-    /** True for the payment details after payment, which show their own rows */
+    /** True for the payment details after payment, which name the amounts in the past tense */
     isPaid?: boolean;
 
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
 };
 
-/** Rows every card shows: reimbursable amount, fees, company amount, employee amount and FX rate. Wise adds a tax row in some corridors */
+/** Rows every card shows: reimbursable amount, fees, company amount, employee amount and FX rate. Wise adds a tax row in some corridors, and BRL payments add a VET row */
 const WISE_PAYMENT_SUMMARY_ROW_COUNT = 5;
 
 type AmountBeingPaidParams = Pick<GetWisePaymentSummaryRowsParams, 'report' | 'isPayingUnheldOnly'>;
@@ -41,7 +41,7 @@ function getAmountsWithoutQuote(params: AmountBeingPaidParams): WisePaymentAmoun
     return {fee: 0, rate: 1, debitedAmount: amount, creditedAmount: amount, currency, paymentCurrency: currency};
 }
 
-function getFXRate({rate, currency, paymentCurrency}: WisePaymentAmounts, translate: LocaleContextProps['translate']): string {
+function getFXRate(rate: number, {currency, paymentCurrency}: WisePaymentAmounts, translate: LocaleContextProps['translate']): string {
     if (currency === paymentCurrency) {
         return translate('common.na');
     }
@@ -49,40 +49,8 @@ function getFXRate({rate, currency, paymentCurrency}: WisePaymentAmounts, transl
     return `${convertToShortDisplayString(100, currency)} = ${convertAmountToDisplayString(rate * 100, paymentCurrency)}`;
 }
 
-/** Rows of the payment details after payment */
-function getPaidWisePaymentSummaryRows({report, amounts, translate, convertToDisplayString}: GetWisePaymentSummaryRowsParams): WisePaymentSummaryRow[] {
-    // Expense report totals are stored as negative numbers
-    const reportTotal = Math.abs(report.total ?? 0);
-    const reimbursableTotal = Math.abs(getReimbursableTotal(report));
-
-    const rows: WisePaymentSummaryRow[] = [{label: translate('iou.wisePaymentSummary.reportTotal'), value: convertToDisplayString(reportTotal, report.currency)}];
-
-    if (reimbursableTotal !== reportTotal) {
-        rows.push({label: translate('common.reimbursable'), value: convertToDisplayString(reimbursableTotal, report.currency)});
-    }
-
-    rows.push(
-        {label: translate('iou.wisePaymentSummary.debitedAmount'), value: convertToDisplayString(amounts.debitedAmount, amounts.currency)},
-        {label: translate('iou.wisePaymentSummary.employeeReceived'), value: convertToDisplayString(amounts.creditedAmount, amounts.paymentCurrency)},
-        {label: translate('iou.wisePaymentSummary.totalFees'), value: convertToDisplayString(amounts.fee, amounts.currency)},
-    );
-
-    if (amounts.tax) {
-        rows.push({label: translate('common.tax'), value: convertToDisplayString(amounts.tax, amounts.currency)});
-    }
-
-    rows.push({label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts, translate)});
-
-    return rows;
-}
-
-/** Rows in the order Wise requires before payment */
-function getWisePaymentSummaryRows(params: GetWisePaymentSummaryRowsParams): WisePaymentSummaryRow[] {
-    const {report, amounts, isPayingUnheldOnly, isPaid = false, translate, convertToDisplayString} = params;
-    if (isPaid) {
-        return getPaidWisePaymentSummaryRows(params);
-    }
-
+/** Rows in the order Wise requires. The payment details after payment show the same rows, named in the past tense */
+function getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, isPaid = false, translate, convertToDisplayString}: GetWisePaymentSummaryRowsParams): WisePaymentSummaryRow[] {
     const rows: WisePaymentSummaryRow[] = [
         {label: translate('common.reimbursable'), value: convertToDisplayString(getAmountBeingPaid({report, isPayingUnheldOnly}), report.currency)},
         {label: translate('iou.wisePaymentSummary.totalFees'), value: convertToDisplayString(amounts.fee, amounts.currency)},
@@ -93,10 +61,21 @@ function getWisePaymentSummaryRows(params: GetWisePaymentSummaryRowsParams): Wis
     }
 
     rows.push(
-        {label: translate('iou.wisePaymentSummary.companyWillPay'), value: convertToDisplayString(amounts.debitedAmount, amounts.currency)},
-        {label: translate('iou.wisePaymentSummary.employeeWillReceive'), value: convertToDisplayString(amounts.creditedAmount, amounts.paymentCurrency)},
-        {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts, translate)},
+        {
+            label: translate(isPaid ? 'iou.wisePaymentSummary.companyPaid' : 'iou.wisePaymentSummary.companyWillPay'),
+            value: convertToDisplayString(amounts.debitedAmount, amounts.currency),
+        },
+        {
+            label: translate(isPaid ? 'iou.wisePaymentSummary.employeeReceived' : 'iou.wisePaymentSummary.employeeWillReceive'),
+            value: convertToDisplayString(amounts.creditedAmount, amounts.paymentCurrency),
+        },
+        {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts.rate, amounts, translate)},
     );
+
+    // The company's amount includes every fee and tax, so what the employee receives per unit of it is the VET
+    if (amounts.currency === CONST.WISE.VET_CURRENCY || amounts.paymentCurrency === CONST.WISE.VET_CURRENCY) {
+        rows.push({label: translate('iou.wisePaymentSummary.vet'), value: getFXRate(amounts.creditedAmount / amounts.debitedAmount, amounts, translate)});
+    }
 
     return rows;
 }
