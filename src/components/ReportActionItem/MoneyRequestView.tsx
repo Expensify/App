@@ -561,9 +561,13 @@ function MoneyRequestView({
     // Flags for showing categories and tags
     // transactionCategory can be an empty string
 
+    // A saved category remains useful even after its workspace policy has been deleted.
     const shouldShowCategory =
-        (isPolicyExpenseChat && (categoryForDisplay || hasEnabledOptions(policyCategories ?? {}))) ||
+        categoryForDisplay ||
+        (isPolicyExpenseChat && hasEnabledOptions(policyCategories ?? {})) ||
         (isExpenseUnreported && (!policyForMovingExpenses || hasEnabledOptions(policyCategories ?? {})));
+    // Unreported expenses can choose a workspace, but a deleted workspace's filed expenses are display-only.
+    const canEditCategory = canEdit && (!isExpenseOrBillReport(moneyRequestReport) || !!policy);
     // transactionTag can be an empty string
     const shouldShowTag = (isPolicyExpenseChat || isExpenseUnreported) && (transactionTag || (canEdit && policyHasEnabledTags));
     // Surface a delete confirmation (like tax) when the value is stale and there's nothing valid to select, instead of
@@ -1647,7 +1651,7 @@ function MoneyRequestView({
                             hintText={reservationNightsHintText}
                             onPress={openCategoryPage}
                             copyValue={categoryCopyValue}
-                            isInteractive={canEdit}
+                            isInteractive={canEditCategory}
                             // A category that can no longer be picked asks to be cleared first, and an expense
                             // without a workspace has to get one. The full-page flow handles both.
                             shouldOpenInDropdown={!!policy && !shouldShowCategoryDisabledAlert && !shouldNavigateToUpgradePath && hasEnabledOptions(policyCategories ?? {})}
