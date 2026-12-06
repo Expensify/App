@@ -16,18 +16,17 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
-import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, isSubmitPolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {getWorkflowMemberEmails, includesEveryWorkspaceMember, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
+import {getWorkflowMemberEmails, includesEveryWorkspaceMember, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
 import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPolicyAndFullscreenLoading';
 
-import {createApprovalWorkflow as createApprovalWorkflowAction, createApprovalWorkflowRules, setApprovalWorkflow, validateApprovalWorkflow} from '@userActions/Workflow';
+import {createApprovalWorkflow as createApprovalWorkflowAction, createApprovalWorkflowRules, validateApprovalWorkflow} from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -35,11 +34,13 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView} from 'react-native';
 
-import React, {useEffect, useRef} from 'react';
+import React, {useRef} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import ApprovalWorkflowEditor from './ApprovalWorkflowEditor';
+import useInitializeApprovalCreationDraft from './useInitializeApprovalCreationDraft';
+import useRedirectNonControlWorkspaceToApprovalsUpgrade from './useRedirectNonControlWorkspaceToApprovalsUpgrade';
 
 type WorkspaceWorkflowsApprovalsCreatePageProps = WithPolicyAndFullscreenLoadingProps &
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_NEW>;
@@ -66,36 +67,8 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
         isApprovalWorkflowLockedByIntegration(policy) ||
         shouldHideDynamicExternalWorkflowPeople(policy);
 
-    useEffect(() => {
-        if (isEmptyObject(policy) || shouldShowNotFoundView) {
-            return;
-        }
-
-        if (!isControlWorkspace) {
-            const isSubmitWorkspace = isSubmitPolicy(policy);
-            Navigation.navigate(
-                ROUTES.WORKSPACE_UPGRADE.getRoute(
-                    policy.id,
-                    isSubmitWorkspace ? CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvalSubmit.alias : CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias,
-                    isSubmitWorkspace ? ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy.id) : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policy.id),
-                ),
-                {forceReplace: true},
-            );
-            return;
-        }
-
-        if (approvalWorkflow) {
-            return;
-        }
-
-        // Direct links bypass the wizard that normally prepares the creation draft.
-        setApprovalWorkflow({
-            ...INITIAL_APPROVAL_WORKFLOW,
-            isInitialFlow: false,
-            availableMembers,
-            usedApproverEmails,
-        });
-    }, [approvalWorkflow, policy, shouldShowNotFoundView, availableMembers, usedApproverEmails, isControlWorkspace]);
+    useRedirectNonControlWorkspaceToApprovalsUpgrade(policy, shouldShowNotFoundView);
+    useInitializeApprovalCreationDraft({policy, approvalWorkflow, availableMembers, usedApproverEmails, shouldShowNotFoundView});
 
     const createApprovalWorkflow = () => {
         if (!approvalWorkflow || !isControlWorkspace) {
