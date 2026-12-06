@@ -501,6 +501,8 @@ describe('useKeyboardDrivenScroll', () => {
 
     it('applies a target that ignores earlier drags when the keyboard reopens for an input that kept focus', () => {
         // Given the user who focused an input, dragged the content and closed the keyboard, while the input kept focus
+        // A drag reports the content's height, and only content taller than the view can be dragged
+        mockContentHeight = 1000;
         const {scrollWithKeyboard, startKeyboard, endKeyboard, startDrag} = renderKeyboardDrivenScroll();
         startKeyboard(KEYBOARD_HEIGHT);
         endKeyboard(KEYBOARD_HEIGHT);
@@ -521,6 +523,8 @@ describe('useKeyboardDrivenScroll', () => {
 
     it('applies the target when the user dragged before the input got focus', () => {
         // Given an open keyboard, and the user who dragged the content and then focused the second input
+        // A drag reports the content's height, and only content taller than the view can be dragged
+        mockContentHeight = 1000;
         const {scrollWithKeyboard, startKeyboard, endKeyboard, startDrag} = renderKeyboardDrivenScroll();
         startKeyboard(KEYBOARD_HEIGHT);
         endKeyboard(KEYBOARD_HEIGHT);
@@ -581,6 +585,24 @@ describe('useKeyboardDrivenScroll', () => {
         // Then the content follows the end of the measured content instead of jumping to the end on the first frame or stopping short of it
         expect(mockScrollTo).toHaveBeenNthCalledWith(1, scrollableRef, 0, 425, false);
         expect(mockScrollTo).toHaveBeenNthCalledWith(2, scrollableRef, 0, 700, false);
+    });
+
+    it('applies a target past the end at the end once the keyboard has settled, since Android scrolls past it', () => {
+        // Given a target past the end of 1000 px of content, like the Profile AI prompt's scroll to the Save button below it
+        mockMeasuredContentHeight = 1000;
+        const {scrollWithKeyboard, startKeyboard, endKeyboard} = renderKeyboardDrivenScroll();
+        scrollWithKeyboard(Number.MAX_SAFE_INTEGER);
+        startKeyboard(KEYBOARD_HEIGHT);
+
+        // When the keyboard stops and the view has shrunk to 300 px, and the target is applied again after the settle delay
+        mockVisibleHeight = 300;
+        endKeyboard(KEYBOARD_HEIGHT);
+        runFrameAfter(400);
+
+        // Then every scroll stops at the end the scroll view can reach, as Android's animated scrollTo would leave the page blank past it
+        expect(mockScrollTo).toHaveBeenCalledTimes(2);
+        expect(mockScrollTo).toHaveBeenNthCalledWith(1, scrollableRef, 0, 700, true);
+        expect(mockScrollTo).toHaveBeenNthCalledWith(2, scrollableRef, 0, 700, true);
     });
 
     it('starts following from the first keyboard frame when the provider already reports the end height', () => {

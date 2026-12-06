@@ -106,7 +106,8 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         'worklet';
 
         heightAtLastScroll.set(getVisibleHeight());
-        scrollTo(scrollableRef, 0, Math.max(offset, 0), isAnimated);
+        // Android's animated scrollTo goes past the end of the content and leaves the page blank
+        scrollTo(scrollableRef, 0, getReachableOffset(offset), isAnimated);
     }
 
     function isTargetExpired() {
