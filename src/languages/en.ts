@@ -1460,6 +1460,10 @@ const translations = {
         viewOnSpend: 'View on Spend',
         explain: 'Explain',
         explainChartPrompt: (chartTitle: string) => `Explain the data in ${chartTitle}.`,
+        // @context Screen reader label of a chart's Explain button. chartTitle is the chart's name, such as "Spend over time".
+        explainChart: (chartTitle: string) => `Explain ${chartTitle}`,
+        // @context Screen reader label of a chart's three-dots menu button. chartTitle is the chart's name, such as "Top merchants".
+        moreForChart: (chartTitle: string) => `More options for ${chartTitle}`,
         viewDetails: 'View details',
         viewAll: 'View all',
         topExpenses: 'Top expenses',
@@ -1737,15 +1741,15 @@ const translations = {
         allowLocationFromSetting: `Location access helps us keep your timezone and currency accurate wherever you go. Please allow location access from your device's permission settings.`,
         dropTitle: 'Let it go',
         dropMessage: 'Drop your file here',
-        flash: 'flash',
-        flipCamera: 'flip camera',
-        multiScan: 'multi-scan',
+        flash: 'Flash',
+        flipCamera: 'Flip camera',
+        multiScan: 'Multi-scan',
         receiptEnhancements: 'Receipt enhancements',
         receiptEnhancementsEnabled: 'Receipt enhancements enabled',
         processingReceipt: 'Processing receipt...',
         receiptCaptured: 'Receipt captured',
-        shutter: 'shutter',
-        gallery: 'gallery',
+        shutter: 'Take photo',
+        gallery: 'Gallery',
         deleteReceipt: 'Delete receipt',
         deleteConfirmation: 'Are you sure you want to delete this receipt?',
         addReceipt: 'Add receipt',
@@ -2221,6 +2225,7 @@ const translations = {
             companyPaid: 'Company paid',
             employeeReceived: 'Employee received',
             paymentServicesProvidedByWise: 'Payment services provided by Wise',
+            floatingRateNote: ({currency}: {currency: string}) => `The ${currency} exchange rate isn't guaranteed, so the amount the employee receives is an estimate.`,
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Recipient may receive less due to fees charged by the recipient’s bank and foreign taxes. By clicking ${buttonText}, I accept Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a> and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.</muted-text-micro>`,
             payAll: 'Pay all',
@@ -2239,6 +2244,8 @@ const translations = {
             amountTooSmallForWise: 'This amount is too small to pay through Wise. Pay another way and mark the report as paid.',
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `We couldn't set up this payment. Our payment partner can't send money to a ${currency} bank account at the moment, and we've been notified. To pay now, pay another way and mark the report as paid.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `The most you can send to this recipient is ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `The reimbursement limit for a single report is ${limit}. Split the report into smaller reports to pay it.`,
         },
         confirmPayAmount: "Pay what's not on hold, or pay the entire report.",
         confirmPayAllHoldAmount: () => ({
@@ -7385,6 +7392,8 @@ const translations = {
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
                 },
             },
+            autoCreateVendor: 'Auto-create vendors',
+            autoCreateVendorDescription: "Expensify will automatically create vendors in DualEntry if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
             billPaymentAccount: {
@@ -12654,6 +12663,8 @@ const translations = {
         selectAllTransactions: 'Select all transactions',
         selectAllItems: 'Select all items',
         openActionsMenu: 'Open actions menu',
+        // @context Screen reader label of the + button in the Ask Concierge box on Home. It must differ from the floating + button's "Open actions menu" on the same screen.
+        openConciergeActionsMenu: 'Open Concierge actions menu',
         selectAllCategories: 'Select all categories',
         selectAllDistanceRates: 'Select all distance rates',
         selectAllTags: 'Select all tags',
