@@ -45,6 +45,40 @@ describe('getListItemAccessibilityProps', () => {
     });
 
     describe('accessibility state', () => {
+        it.each([true, false])('omits selection semantics for navigational rows when isSelected=%s', (isSelected) => {
+            // Given editable and inert confirmation rows, neither of which selects a value
+            for (const isInteractive of [true, false]) {
+                // When their accessibility props are computed on desktop Chrome
+                const result = getListItemAccessibilityProps({item: {...item, isInteractive}, role: CONST.ROLE.BUTTON, shouldUseOptionRole: false, isSelected});
+
+                // Then only the editable row is a button, with no selection announcement on either row
+                expect(result.role).toBe(isInteractive ? CONST.ROLE.BUTTON : undefined);
+                expect(result.accessibilityState).toBeUndefined();
+                expect(result.ariaCurrent).toBeUndefined();
+            }
+        });
+
+        it('preserves selection state for multi-select groups that opt out of option roles', () => {
+            // Given a search result group that exposes bulk selection independently of option roles
+            // When its selected state is computed
+            const result = getListItemAccessibilityProps({item, role: CONST.ROLE.GROUP, canSelectMultiple: true, shouldUseOptionRole: false, isSelected: true});
+
+            // Then its existing group and selection semantics are preserved
+            expect(result.role).toBe(CONST.ROLE.GROUP);
+            expect(result.accessibilityState).toEqual({selected: true});
+            expect(result.ariaCurrent).toBe(true);
+        });
+
+        it.each([CONST.ROLE.CHECKBOX, CONST.ROLE.RADIO])('preserves checked state for %s even when option roles are disabled', (role) => {
+            // Given a checkable row that explicitly opts out of option roles
+            // When it is selected but not focused
+            const result = getListItemAccessibilityProps({item, role, shouldUseOptionRole: false, isSelected: true, isFocused: false});
+
+            // Then selection remains expressed as checked rather than aria-current
+            expect(result.accessibilityState).toEqual({checked: true, selected: false});
+            expect(result.ariaCurrent).toBeUndefined();
+        });
+
         it('exposes aria-selected for selectable options', () => {
             expect(getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, isSelected: true}).accessibilityState).toEqual({selected: true});
             expect(getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, isSelected: false}).accessibilityState).toEqual({selected: false});

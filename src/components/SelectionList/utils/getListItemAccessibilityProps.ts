@@ -43,8 +43,15 @@ function getListItemAccessibilityProps({
     const effectiveRole = isInertNavigationalRow ? undefined : getItemRole(role, isSelectableOption);
 
     const isCheckableRole = effectiveRole === CONST.ROLE.CHECKBOX || effectiveRole === CONST.ROLE.RADIO;
-    const accessibilityState = isCheckableRole ? {checked: !!isSelected, selected: !!isFocused} : getSelectableState(!!isSelected);
-    const ariaCurrent = !isCheckableRole && isSelected && getBrowser() === CONST.BROWSER.CHROME && !isMobile() ? true : undefined;
+    // Navigational rows have no selection state. Multi-select groups still expose their existing selection state.
+    const shouldExposeSelectionState = shouldUseOptionRole !== false || canSelectMultiple;
+    let accessibilityState: CalculatedAccessibilityProps['accessibilityState'];
+    if (isCheckableRole) {
+        accessibilityState = {checked: !!isSelected, selected: !!isFocused};
+    } else if (shouldExposeSelectionState) {
+        accessibilityState = getSelectableState(!!isSelected);
+    }
+    const ariaCurrent = !isCheckableRole && shouldExposeSelectionState && isSelected && getBrowser() === CONST.BROWSER.CHROME && !isMobile() ? true : undefined;
 
     if (accessible === false) {
         return {

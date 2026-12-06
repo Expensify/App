@@ -84,6 +84,7 @@ function BaseSelectionListWithSectionsImpl({
     addBottomSafeAreaPadding,
     isLoadingNewOptions,
     canSelectMultiple = false,
+    shouldUseListboxRole = true,
     shouldShowLoadingPlaceholder = false,
     shouldShowListEmptyContent = true,
     shouldShowTooltips = true,
@@ -374,7 +375,7 @@ function BaseSelectionListWithSectionsImpl({
                 />
             ) : (
                 <FlashList
-                    role={getListboxRole(canSelectMultiple)}
+                    role={shouldUseListboxRole ? getListboxRole(canSelectMultiple) : undefined}
                     data={flattenedData}
                     renderItem={renderItem}
                     ref={listRef}

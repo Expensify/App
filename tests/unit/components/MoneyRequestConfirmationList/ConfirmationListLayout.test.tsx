@@ -30,19 +30,33 @@ jest.mock('@libs/telemetry/activeSpans', () => ({
 }));
 
 const mockListItemProps = jest.fn();
+const mockListProps = jest.fn();
 
 // The real list needs layout and keyboard plumbing. The layout only hands it the two footers and its row component, so render those directly.
 jest.mock('@components/SelectionList/SelectionListWithSections', () => {
     const {View} = jest.requireActual<ReactNativeActual>('react-native');
     return {
         __esModule: true,
-        default: ({footerContent, listFooterContent, ListItem}: {footerContent?: ReactNode; listFooterContent?: ReactNode; ListItem: ComponentType<{item: {keyForList: string}}>}) => (
-            <View>
-                <ListItem item={{keyForList: 'recipient'}} />
-                {listFooterContent}
-                {footerContent}
-            </View>
-        ),
+        default: ({
+            footerContent,
+            listFooterContent,
+            ListItem,
+            shouldUseListboxRole,
+        }: {
+            footerContent?: ReactNode;
+            listFooterContent?: ReactNode;
+            ListItem: ComponentType<{item: {keyForList: string}}>;
+            shouldUseListboxRole?: boolean;
+        }) => {
+            mockListProps({shouldUseListboxRole});
+            return (
+                <View>
+                    <ListItem item={{keyForList: 'recipient'}} />
+                    {listFooterContent}
+                    {footerContent}
+                </View>
+            );
+        },
     };
 });
 
@@ -125,7 +139,8 @@ describe('ConfirmationListLayout', () => {
         // When the layout renders
         renderLayout();
 
-        // Then each row opts out of the listbox option role, which Android cannot announce
+        // Then neither the container nor its navigational rows use listbox selection semantics
+        expect(mockListProps).toHaveBeenCalledWith({shouldUseListboxRole: false});
         expect(mockListItemProps).toHaveBeenCalledWith(expect.objectContaining({shouldUseOptionRole: false}));
     });
 

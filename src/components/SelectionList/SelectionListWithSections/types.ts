@@ -28,6 +28,9 @@ type SelectionListWithSectionsProps<TItem extends ListItem> = BaseSelectionListP
     ref?: React.Ref<SelectionListWithSectionsHandle>;
     sections: Array<Section<TItem>>;
 
+    /** Defaults to true. Disable for navigational rows rather than selectable options. */
+    shouldUseListboxRole?: boolean;
+
     /** Index to scroll to initially (when different from the initially focused item) */
     initialScrollIndex?: number;
 

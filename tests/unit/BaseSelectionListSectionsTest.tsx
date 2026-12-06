@@ -5,6 +5,7 @@ import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectL
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import BaseSelectionListWithSections from '@components/SelectionList/SelectionListWithSections/BaseSelectionListWithSections';
 import type {ListItem, SelectionListWithSectionsProps} from '@components/SelectionList/SelectionListWithSections/types';
+import type * as WebListboxRoleModule from '@components/SelectionList/utils/getListboxRole/index.web';
 
 import type Navigation from '@libs/Navigation/Navigation';
 
@@ -15,8 +16,12 @@ import type ReactNative from 'react-native';
 import * as NativeNavigation from '@react-navigation/native';
 import React, {useState} from 'react';
 
+// Exercise the web semantics explicitly because Jest otherwise resolves the native helper.
+jest.mock('@components/SelectionList/utils/getListboxRole', () => jest.requireActual<typeof WebListboxRoleModule>('@components/SelectionList/utils/getListboxRole/index.web'));
+
 // Captures scrollToIndex calls so tests can assert on scroll behaviour
 const mockScrollToIndex = jest.fn();
+const mockListRole = jest.fn();
 
 // Mock FlashList
 jest.mock('@shopify/flash-list', () => {
@@ -57,6 +62,7 @@ jest.mock('@shopify/flash-list', () => {
             ref,
         ) => {
             ReactLocal.useImperativeHandle(ref, () => ({scrollToIndex: mockScrollToIndex}));
+            mockListRole(scrollViewProps.role);
 
             return ReactLocal.createElement(
                 RN.ScrollView,
@@ -76,6 +82,7 @@ jest.mock('@shopify/flash-list', () => {
 type BaseSelectionListSections<TItem extends ListItem> = {
     sections: SelectionListWithSectionsProps<TItem>['sections'];
     canSelectMultiple?: boolean;
+    shouldUseListboxRole?: boolean;
     searchText?: string;
     setSearchText?: (searchText: string) => void;
 };
@@ -125,10 +132,11 @@ describe('BaseSelectionList', () => {
 
     beforeEach(() => {
         mockScrollToIndex.mockClear();
+        mockListRole.mockClear();
     });
 
     function BaseListItemRenderer<TItem extends ListItem>(props: BaseSelectionListSections<TItem>) {
-        const {sections, canSelectMultiple, setSearchText, searchText} = props;
+        const {sections, canSelectMultiple, shouldUseListboxRole, setSearchText, searchText} = props;
         const focusedKey = sections.at(0)?.data.find((item) => item.isSelected)?.keyForList;
         return (
             <OnyxListItemProvider>
@@ -144,11 +152,29 @@ describe('BaseSelectionList', () => {
                     shouldSingleExecuteRowSelect
                     shouldShowTextInput={!!setSearchText}
                     canSelectMultiple={canSelectMultiple}
+                    shouldUseListboxRole={shouldUseListboxRole}
                     initiallyFocusedItemKey={focusedKey}
                 />
             </OnyxListItemProvider>
         );
     }
+
+    it.each([
+        [undefined, CONST.ROLE.LISTBOX],
+        [false, undefined],
+    ])('exposes the web container role appropriately when shouldUseListboxRole=%s', (shouldUseListboxRole, expectedRole) => {
+        // Given a sectioned list used either as a normal picker or for navigational rows
+        // When the list renders with web accessibility semantics
+        render(
+            <BaseListItemRenderer
+                sections={[{data: mockSections, sectionIndex: 0}]}
+                shouldUseListboxRole={shouldUseListboxRole}
+            />,
+        );
+
+        // Then ordinary pickers remain listboxes while navigational lists opt out
+        expect(mockListRole).toHaveBeenLastCalledWith(expectedRole);
+    });
 
     it('should not trigger item press if screen is not focused', () => {
         jest.mocked(NativeNavigation.useIsFocused).mockReturnValue(false);
