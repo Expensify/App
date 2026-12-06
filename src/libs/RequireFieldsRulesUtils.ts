@@ -381,50 +381,6 @@ function formatRequireFieldsRuleDescriptions(descriptions: string[]): string {
     return [capitalizedFirst, ...lowercasedRest].join(', ');
 }
 
-function getRequireFieldsRuleDescriptionsForCategory(
-    category: PolicyCategory,
-    translate: LocaleContextProps['translate'],
-    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
-    policyCurrency: string,
-    shouldIncludePendingDeleteFields = false,
-): string[] {
-    const descriptions: string[] = [];
-
-    if (isDescriptionRequiredForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(getRequireFieldsRuleDescription(translate, CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_DESCRIPTION, undefined, convertToDisplayString, policyCurrency));
-    }
-
-    if (isReceiptRequireOverrideForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(
-            getRequireFieldsRuleDescription(
-                translate,
-                CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_RECEIPTS_OVER,
-                category.maxAmountNoReceipt ?? undefined,
-                convertToDisplayString,
-                policyCurrency,
-            ),
-        );
-    }
-
-    if (isItemizedReceiptRequireOverrideForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(
-            getRequireFieldsRuleDescription(
-                translate,
-                CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER,
-                category.maxAmountNoItemizedReceipt ?? undefined,
-                convertToDisplayString,
-                policyCurrency,
-            ),
-        );
-    }
-
-    if (isAttendeesRequiredForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(getRequireFieldsRuleDescription(translate, CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ATTENDEES, undefined, convertToDisplayString, policyCurrency));
-    }
-
-    return descriptions;
-}
-
 /** The rule type each `RequireField` action maps onto, which is what names the row's description. */
 const RULE_TYPE_BY_REQUIRE_FIELD = {
     [CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_DESCRIPTION,
@@ -432,6 +388,21 @@ const RULE_TYPE_BY_REQUIRE_FIELD = {
     [CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_RECEIPTS_OVER,
     [CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER,
 } as const satisfies Record<RequireFieldActionField, RequireFieldsRuleType>;
+
+/** The requirements a rule spells out, one description per field it requires. */
+function getRequireFieldsRuleDescriptionsForRule(
+    rule: Rule & RequireFieldRule,
+    translate: LocaleContextProps['translate'],
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
+    policyCurrency: string,
+): string[] {
+    // No amount comparison means the requirement applies from the first cent, which the descriptions spell as 0.
+    const amountThreshold = getRequireFieldRuleAmountThreshold(rule) ?? 0;
+
+    return getRequireFieldRuleFields(rule).map((field) =>
+        getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[field], amountThreshold, convertToDisplayString, policyCurrency),
+    );
+}
 
 function createRequireFieldsTableItem({
     policyID,
@@ -452,16 +423,12 @@ function createRequireFieldsTableItem({
 }): RequireFieldsTableItem {
     const categoryNames = getRequireFieldRuleCategories(rule);
     const decodedCategoryNames = categoryNames.map(getDecodedCategoryName);
-    // No amount comparison means the requirement applies from the first cent, which the descriptions spell as 0.
-    const amountThreshold = getRequireFieldRuleAmountThreshold(rule) ?? 0;
     const typeLabel = translate('workspace.rules.requireFieldsTable.typeLabel');
 
     // A rule that names no category applies to every expense on the workspace, so it has no condition to show.
     const conditionText = decodedCategoryNames.length > 0 ? translate('workspace.rules.requireFieldsTable.conditionCategoryIs', decodedCategoryNames.join(', ')) : '';
 
-    const ruleDescriptions = getRequireFieldRuleFields(rule).map((field) =>
-        getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[field], amountThreshold, convertToDisplayString, policyCurrency),
-    );
+    const ruleDescriptions = getRequireFieldsRuleDescriptionsForRule(rule, translate, convertToDisplayString, policyCurrency);
     const ruleDescription = formatRequireFieldsRuleDescriptions(ruleDescriptions);
 
     return {
@@ -663,7 +630,7 @@ export {
     getRequireFieldsFormFromCategory,
     getRequireFieldsPendingActionForCategory,
     getRequireFieldsRuleBackToRoute,
-    getRequireFieldsRuleDescriptionsForCategory,
+    getRequireFieldsRuleDescriptionsForRule,
     getRequireFieldsRuleValidationError,
     getRequireFieldsTableData,
     hasRequireFieldsRuleChanges,
