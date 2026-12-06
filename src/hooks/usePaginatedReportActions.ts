@@ -11,6 +11,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useState} from 'react';
 
 import useInitial from './useInitial';
+import useOneTransactionThreadReportID from './useOneTransactionThreadReportID';
 import useOnyx from './useOnyx';
 import useReportIsArchived from './useReportIsArchived';
 
@@ -57,13 +58,21 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
     // latching undefined like a first-render snapshot, so the unread anchor can still resolve after the report loads.
     const firstDefinedLastReadTime = useInitial(report?.lastReadTime);
 
+    // A one-expense report also shows the comments of its transaction thread. A linked comment of that thread is not one of
+    // this report's actions, so it can't anchor this report's pages: they would come back empty for every caller (the action
+    // list, the receipt panel, the fetch handler). The thread's comments are read whole, so the comment still shows and is highlighted.
+    const oneTransactionThreadReportID = useOneTransactionThreadReportID(reportActionID ? reportID : undefined);
+    const [isLinkedActionInOneTransactionThread = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(oneTransactionThreadReportID)}`, {
+        selector: (threadActions: OnyxEntry<ReportActions>) => !!reportActionID && !!threadActions?.[reportActionID],
+    });
+
     const getPaginationAnchorID = () => {
         if (treatAsNoPaginationAnchor) {
             return undefined;
         }
 
         if (reportActionID) {
-            return reportActionID;
+            return isLinkedActionInOneTransactionThread ? undefined : reportActionID;
         }
 
         if (!shouldLinkToOldestUnreadReportAction) {
@@ -90,7 +99,7 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
 
     // When `treatAsNoPaginationAnchor` is set, we intentionally ignore `reportActionID` for pagination
     // (same as `id` above), so we must not surface a "linked" action from that id either.
-    const linkedAction = !treatAsNoPaginationAnchor && reportActionID ? resourceItem?.item : undefined;
+    const linkedAction = !treatAsNoPaginationAnchor && reportActionID && !isLinkedActionInOneTransactionThread ? resourceItem?.item : undefined;
 
     const oldestUnreadReportAction = !treatAsNoPaginationAnchor && shouldLinkToOldestUnreadReportAction && resourceItem && !reportActionID ? resourceItem.item : undefined;
 
