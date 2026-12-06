@@ -145,6 +145,49 @@ describe('ImportSpreadsheet', () => {
             );
             expect(storedSpreadsheet).toBeUndefined();
         });
+
+        it.each(['', ' ', '\t'])('ignores a trailing blank cell (%j) beyond the populated columns', async (blankCell) => {
+            // Given a parsed file with a trailing blank or empty formula result beyond its real columns.
+            const data = [
+                ['Date', 'Merchant', 'Amount'],
+                ['2026-11-30', 'Cafe', '0', blankCell],
+            ];
+
+            // When it is prepared for manual mapping.
+            const spreadsheet = await importData(data);
+
+            // Then the blank does not add a card, and the valid zero amount is not discarded.
+            expect(spreadsheet?.data).toHaveLength(3);
+            expect(spreadsheet?.data?.at(2)).toEqual(['Amount', '0']);
+        });
+
+        it('preserves original indexes when a populated cell is far beyond the header', async () => {
+            // Given a sparse worksheet whose last populated cell is in Excel column XFD.
+            const row = ['2026-11-30', 'Cafe', '12.34'];
+            row[16383] = '99';
+
+            // When the sparse rows are transposed without compacting the source columns.
+            const spreadsheet = await importData([['Date', 'Merchant', 'Amount'], row]);
+
+            // Then saved indexes and the data used for importing still refer to the original file positions.
+            expect(spreadsheet?.data).toHaveLength(16384);
+            expect(spreadsheet?.data?.at(3)).toEqual(['', '']);
+            expect(spreadsheet?.data?.at(16383)).toEqual(['', '99']);
+            expect(Object.keys(spreadsheet?.columns ?? {})).toHaveLength(16384);
+        });
+
+        it('rejects a file containing only blank cells instead of opening an empty mapping preview', async () => {
+            // Given a file with rows but no meaningful headers or values.
+            const data = [
+                [' ', ''],
+                ['\t', ''],
+            ];
+
+            // When the rows are prepared for manual mapping.
+            // Then validation fails before replacing the spreadsheet with an empty column list.
+            await expect(importData(data)).rejects.toThrow('file has no non-blank cells');
+            expect(Onyx.set).not.toHaveBeenCalled();
+        });
     });
 
     describe('applyCompanyCardColumnMappings', () => {

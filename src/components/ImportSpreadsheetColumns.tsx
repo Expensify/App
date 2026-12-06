@@ -4,6 +4,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setContainsHeader} from '@libs/actions/ImportSpreadsheet';
+import {isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -104,6 +105,10 @@ function ImportSpreadsheetColumns({
                         </View>
                     )}
                     {spreadsheetColumns.map((column, index) => {
+                        // Keep source indexes for saved mappings without mounting cards for entirely blank columns.
+                        if (isEmptySpreadsheetColumn(column)) {
+                            return null;
+                        }
                         return (
                             <ImportColumn
                                 key={columnNames.at(index)}
