@@ -20,6 +20,9 @@ type ThreeDotsMenuProps = WithRequiredSentryLabel & {
     /** Tooltip for the popup icon */
     iconTooltip?: TranslationPaths;
 
+    /** Screen reader name of the trigger, when it should say more than the tooltip, such as which card it belongs to */
+    accessibilityLabel?: string;
+
     /** icon for the popup trigger */
     icon?: IconAsset;
 
@@ -43,6 +46,9 @@ type ThreeDotsMenuProps = WithRequiredSentryLabel & {
 
     testID?: string;
     onIconPress?: (() => void) | ((e?: GestureResponderEvent | KeyboardEvent | undefined) => void);
+
+    /** Called once the menu has fully closed and its modal is gone from the screen */
+    onModalHide?: () => void;
 
     /** menuItems that'll show up on toggle of the popup menu */
     menuItems: PopoverMenuItem[];

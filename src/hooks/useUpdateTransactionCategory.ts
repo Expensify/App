@@ -1,6 +1,6 @@
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 
-import {setMoneyRequestCategory} from '@libs/actions/IOU/MoneyRequest';
+import {setMoneyRequestCategory, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {updateMoneyRequestCategory} from '@libs/actions/IOU/UpdateMoneyRequest';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -19,6 +19,7 @@ import useAllTransactionViolations from './useAllTransactionViolations';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
+import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {usePersonalDetail} from './usePersonalDetails';
@@ -74,6 +75,7 @@ function useUpdateTransactionCategory({
     isEditingSplit,
 }: UseUpdateTransactionCategoryParams): UseUpdateTransactionCategoryResult {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const {translate} = useLocalize();
     const {currentSearchHash} = useSearchQueryContext();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -91,7 +93,7 @@ function useUpdateTransactionCategory({
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     // A split's category tax is resolved when the category is written, so the rules have to be on their way before
     // the user picks one. Nothing recomputes it afterwards, because a split draft gets no server response.
-    useRulesPrefetch(arePolicyRulesEnabled(policy, policyCategories));
+    useRulesPrefetch(policyID, arePolicyRulesEnabled(policy, policyCategories));
     const allTransactionViolations = useAllTransactionViolations(transactionID);
 
     const isSplitUpdate = isEditingSplit && !!transaction;
@@ -100,6 +102,7 @@ function useUpdateTransactionCategory({
     const updateCategory = (category: string, updatedPolicyCategories?: OnyxTypes.PolicyCategories) => {
         if (isSplitUpdate) {
             setDraftSplitTransaction(
+                translate,
                 transaction.transactionID,
                 splitDraftTransaction ?? transaction,
                 {category},
@@ -115,6 +118,7 @@ function useUpdateTransactionCategory({
 
         if (isExistingExpenseUpdate) {
             updateMoneyRequestCategory({
+                translate,
                 isVendorMatchingBetaEnabled: isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING),
                 transactionID: transaction.transactionID,
                 transaction,
@@ -142,6 +146,7 @@ function useUpdateTransactionCategory({
         }
 
         setMoneyRequestCategory(transactionID, category, policy);
+        setDraftHasUserEdits(transactionID);
     };
 
     return {updateCategory, isDraftUpdate: !isSplitUpdate && !isExistingExpenseUpdate};

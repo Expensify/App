@@ -9,6 +9,7 @@ import type {
 import type {SearchFooterTotal, SearchGroupBy, SearchSortBy, SortOrder} from '@components/Search/types';
 
 import type CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type PrefixedRecord from '@src/types/utils/PrefixedRecord';
 
@@ -85,6 +86,9 @@ type SearchResultsInfo = {
      * failure. That verdict otherwise lives in component state, which a reload resets while the errored
      * snapshot survives, so without this a reload would offer a pointless Retry. */
     responseJsonCode?: number;
+
+    /** Client-only validation message key. Cleared when a new search starts so a previous failure cannot supply its message. */
+    errorTranslationKey?: TranslationPaths;
 
     /** The number of results */
     count?: number;
@@ -170,6 +174,18 @@ type SearchGroupBase = {
 
     /** The group's share of `search.total` in percentage points */
     percentOfTotal?: number;
+
+    /** Total value of the group's reimbursable transactions. Absent on an answer that predates the per-group breakdowns, where it means unknown rather than zero. */
+    reimbursableTotal?: number;
+
+    /** Total value of the group's non-reimbursable transactions. Absent on an answer that predates the per-group breakdowns, where it means unknown rather than zero. */
+    nonReimbursableTotal?: number;
+
+    /** Total value of the group's billable transactions. Absent on an answer that predates the per-group breakdowns, where it means unknown rather than zero. */
+    billableTotal?: number;
+
+    /** Total value of the group's non-billable transactions. Absent on an answer that predates the per-group breakdowns, where it means unknown rather than zero. */
+    nonBillableTotal?: number;
 
     /** Set to `delete` while every expense in the group is being deleted, so the row can leave the list before the next Search response drops the group */
     pendingAction?: PendingAction;
@@ -353,6 +369,23 @@ type SearchWorkflowStageGroup = SearchGroupBase & {
     averageDuration: number | null;
 };
 
+/** Any group entry of a grouped search result */
+type SearchGroup =
+    | SearchMemberGroup
+    | SearchCardGroup
+    | SearchWithdrawalIDGroup
+    | SearchCategoryGroup
+    | SearchMerchantGroup
+    | SearchTagGroup
+    | SearchDayGroup
+    | SearchMonthGroup
+    | SearchWeekGroup
+    | SearchYearGroup
+    | SearchQuarterGroup
+    | SearchApproverGroup
+    | SearchViolationGroup
+    | SearchWorkflowStageGroup;
+
 /** Model of an expense in the search results */
 type SearchTransaction = Transaction & {
     /** Whether the expense was ever rejected, only returned when the Rejected column is shown or sorted by */
@@ -376,28 +409,21 @@ type SearchResultDataType = PrefixedRecord<typeof ONYXKEYS.COLLECTION.TRANSACTIO
     PrefixedRecord<typeof ONYXKEYS.COLLECTION.POLICY, Policy> &
     PrefixedRecord<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, TransactionViolation[]> &
     PrefixedRecord<typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ReportNameValuePairs> &
-    PrefixedRecord<
-        typeof CONST.SEARCH.GROUP_PREFIX,
-        | SearchMemberGroup
-        | SearchCardGroup
-        | SearchWithdrawalIDGroup
-        | SearchCategoryGroup
-        | SearchMerchantGroup
-        | SearchTagGroup
-        | SearchDayGroup
-        | SearchMonthGroup
-        | SearchWeekGroup
-        | SearchYearGroup
-        | SearchQuarterGroup
-        | SearchApproverGroup
-        | SearchViolationGroup
-        | SearchWorkflowStageGroup
-    >;
+    PrefixedRecord<typeof CONST.SEARCH.GROUP_PREFIX, SearchGroup>;
 
 /** Model of search results */
 type SearchResults = {
+    /** Identifies the GetInsights response that filled this snapshot, if any. */
+    insightsResponseID?: string;
+
     search: SearchResultsInfo;
     data: SearchResultDataType;
+
+    /** Groups an Insights ranking chart left out of `data` because the user excluded them, so their values can still be listed */
+    excludedGroups?: PrefixedRecord<typeof CONST.SEARCH.GROUP_PREFIX, SearchGroup>;
+
+    /** Keys of the results in `data`, in the order the server sorted them */
+    orderedKeys?: string[];
 
     /** Whether search data is being fetched from server */
     isLoading?: boolean;
@@ -419,6 +445,7 @@ export type {
     SearchResultsInfo,
     SearchResultDataType,
     SearchGroupBase,
+    SearchGroup,
     SearchMemberGroup,
     SearchCardGroup,
     SearchWithdrawalIDGroup,
