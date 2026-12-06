@@ -98,22 +98,26 @@ function AmountInputField({
     const {updateAmount} = useUpdateTransactionAmount({transaction, updateParams, duplicates, policy, policyCategories});
     const currencyButtonRef = useRef<View>(null);
 
-    const decimals = getCurrencyDecimals(currency);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
+    // A currency is saved along with the amount, and a placeholder has none to save it with, so a currency picked for
+    // one is held here until an amount is typed.
+    const [pickedCurrency, setPickedCurrency] = useState<string>();
+    const shownCurrency = isAmountPlaceholder ? (pickedCurrency ?? currency) : currency;
+    const decimals = getCurrencyDecimals(shownCurrency);
 
     const getAmountError = (newAmount: number) => (isValidMoneyRequestAmount(newAmount, iouType, allowNegative, isP2P) ? '' : translate('iou.error.invalidAmount'));
     const {inputValue, inputError, inputKey, startEditing, applyTypedAmount, saveTypedAmount, inputRef, blurInput} = useSavedAmountInput({
         amount,
         isAmountPlaceholder,
-        currency,
+        currency: shownCurrency,
         decimals,
         getAmountError,
-        onSave: (newAmount) => updateAmount(newAmount, currency),
+        onSave: (newAmount) => updateAmount(newAmount, shownCurrency),
     });
 
     const updateCurrency = (newCurrency: string) => {
         setIsCurrencyPickerVisible(false);
-        if (newCurrency === currency) {
+        if (newCurrency === shownCurrency) {
             return;
         }
         // The typed amount goes along with the currency, cut to the decimals the new currency has, the way the amount
@@ -121,7 +125,12 @@ function AmountInputField({
         const newDecimals = getCurrencyDecimals(newCurrency);
         const typedAmountForCurrency = validateAmount(inputValue, newDecimals, undefined, allowNegative) ? inputValue : stripDecimalsFromAmount(inputValue);
         const typedAmount = inputError ? null : getBackendAmountFromInput(typedAmountForCurrency);
-        updateAmount(typedAmount !== null && !getAmountError(typedAmount) ? typedAmount : amount, newCurrency);
+        const hasValidTypedAmount = typedAmount !== null && !getAmountError(typedAmount);
+        if (isAmountPlaceholder && !hasValidTypedAmount) {
+            setPickedCurrency(newCurrency);
+            return;
+        }
+        updateAmount(hasValidTypedAmount ? typedAmount : amount, newCurrency);
     };
 
     return (
@@ -130,7 +139,7 @@ function AmountInputField({
                 isPickerVisible={isCurrencyPickerVisible}
                 hidePickerModal={() => setIsCurrencyPickerVisible(false)}
                 headerText={translate('common.selectCurrency')}
-                value={currency}
+                value={shownCurrency}
                 onInputChange={updateCurrency}
                 launcherRef={currencyButtonRef}
             />
@@ -146,7 +155,7 @@ function AmountInputField({
                     <AmountFormField.Input
                         ref={inputRef}
                         label={label}
-                        prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, currency) ?? ''}
+                        prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, shownCurrency) ?? ''}
                         onFocus={startEditing}
                         onBlur={saveTypedAmount}
                         onSubmitEditing={blurInput}
@@ -156,7 +165,7 @@ function AmountInputField({
                         {isCurrencyEditable && (
                             <AmountFormField.CurrencyPickerButton
                                 ref={currencyButtonRef}
-                                currency={currency}
+                                currency={shownCurrency}
                                 onPress={() => setIsCurrencyPickerVisible(true)}
                                 shouldUseBorderlessStyle
                             />

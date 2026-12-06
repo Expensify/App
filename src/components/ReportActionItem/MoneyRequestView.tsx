@@ -1528,7 +1528,7 @@ function MoneyRequestView({
                         iouType={iouType}
                         allowNegative={allowNegativeAmount}
                         isP2P={isIOUReport(moneyRequestReport)}
-                        isCurrencyEditable={!(isDistanceRequest && isExpenseUnreported) && !isAmountPlaceholder}
+                        isCurrencyEditable={!(isDistanceRequest && isExpenseUnreported)}
                         hintText={amountHintText}
                         errorText={getErrorForField('amount')}
                     />

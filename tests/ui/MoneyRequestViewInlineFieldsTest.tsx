@@ -89,6 +89,12 @@ jest.mock('@hooks/useResponsiveLayout', () => {
         default: () => ({...actualUseResponsiveLayout(), isInNarrowPaneModal: mockIsInNarrowPaneModal}),
     };
 });
+// The currency list is covered by its own tests; here only what the amount field does with a picked currency matters.
+let mockPickCurrency: ((currency: string) => void) | undefined;
+jest.mock('@pages/iou/request/step/IOURequestStepCurrencyModal', () => ({onInputChange}: {onInputChange?: (currency: string) => void}) => {
+    mockPickCurrency = onInputChange;
+    return null;
+});
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: jest.fn(() => ({
         // Yen has no decimals, unlike the dollar the expenses here start in
@@ -420,7 +426,7 @@ describe('saved expense inline fields', () => {
             owner: 'owner@test.com',
             outputCurrency: CONST.CURRENCY.USD,
         };
-        const amountField = (amount = 5000, currency: string = CONST.CURRENCY.USD) => (
+        const amountField = (amount = 5000, currency: string = CONST.CURRENCY.USD, isAmountPlaceholder = false) => (
             <Providers>
                 <AmountInputField
                     transaction={transaction}
@@ -429,6 +435,7 @@ describe('saved expense inline fields', () => {
                     policy={policy}
                     policyCategories={undefined}
                     amount={amount}
+                    isAmountPlaceholder={isAmountPlaceholder}
                     currency={currency}
                     label="Amount"
                     iouType={CONST.IOU.TYPE.SUBMIT}
@@ -439,6 +446,30 @@ describe('saved expense inline fields', () => {
             </Providers>
         );
         const renderAmount = (amount?: number) => render(amountField(amount));
+
+        it('holds a currency picked for an expense with no amount yet, and saves it with the amount typed after', async () => {
+            // Given an expense whose receipt could not be scanned, so it has no amount yet and its input is empty
+            render(amountField(0, CONST.CURRENCY.USD, true));
+            await waitForBatchedUpdatesWithAct();
+
+            // When another currency is picked before any amount is typed
+            act(() => mockPickCurrency?.('JPY'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved, since saving the currency alone would save a zero amount as if the user had typed it
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+
+            // When an amount is then typed and the input is left
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, '500');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the amount is saved once, in the picked currency, so a receipt in another currency takes one write
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledWith(expect.objectContaining({transactionID: TRANSACTION_ID, amount: 50000, currency: 'JPY'}));
+        });
 
         it('does not save when the amount and currency change elsewhere while the untouched input is focused', async () => {
             // Given a saved expense of $10.75 whose amount input is focused, with nothing typed
