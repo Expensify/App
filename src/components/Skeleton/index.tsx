@@ -37,7 +37,7 @@ function Skeleton({children, width, height, style, backgroundColor, foregroundCo
             {isAnimating && (
                 <Animated.View
                     testID={testID ? `${testID}-pulse` : undefined}
-                    style={[StyleSheet.absoluteFill, getSkeletonAnimation(speed), {animationPlayState: isScreenVisible ? 'running' : 'paused'}]}
+                    style={[StyleSheet.absoluteFill, getSkeletonAnimation(speed, isScreenVisible)]}
                 >
                     <SkeletonContext.Provider value={{...context, isForegroundLayer: true}}>{children}</SkeletonContext.Provider>
                 </Animated.View>
