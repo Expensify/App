@@ -1,4 +1,5 @@
 import {useMenuItemAccessibilityLabel, useMenuItemMaskedText} from '@components/MenuItem/MenuItemAccessibilityContext';
+import {useMenuItemConfig} from '@components/MenuItem/MenuItemContext';
 import RenderHTML from '@components/RenderHTML';
 import Text from '@components/Text';
 
@@ -38,7 +39,9 @@ type MenuItemFieldValueHTMLProps = ForwardedFSClassProps & {
  */
 function MenuItemFieldValueHTML({children, characterLimit, isMuted = false, isSelectable = false, forwardedFSClass}: MenuItemFieldValueHTMLProps) {
     const styles = useThemeStyles();
-    const shouldAllowTextSelection = isSelectable && getPlatform() === CONST.PLATFORM.WEB;
+    const {isDisabled, isInteractive} = useMenuItemConfig();
+    // A disabled row's text stays out of a selection, as it does in the row's other leaves
+    const shouldAllowTextSelection = isSelectable && getPlatform() === CONST.PLATFORM.WEB && !(isInteractive && isDisabled);
 
     // The row builds its label from text, so screen readers hear the content rather than the markup
     useMenuItemAccessibilityLabel('bottom', Parser.htmlToText(children));

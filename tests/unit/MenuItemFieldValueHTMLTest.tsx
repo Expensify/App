@@ -21,13 +21,14 @@ jest.mock('@libs/getPlatform', () => ({
 
 const VALUE = 'Team lunch';
 
-const renderValue = (isSelectable: boolean) =>
+const renderValue = (isSelectable: boolean, isDisabled = false) =>
     render(
         <OnyxListItemProvider>
             <MenuItem.Root
                 onPress={jest.fn()}
                 sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                 shouldAllowTextSelection={isSelectable}
+                isDisabled={isDisabled}
             >
                 <MenuItem.Row>
                     <MenuItem.Content>
@@ -70,6 +71,17 @@ describe('MenuItem.FieldValueHTML', () => {
 
         // When the row renders
         // Then nothing is marked as copyable, so those rows keep pressing as they did
+        expect(countCopyableValues()).toBe(0);
+    });
+
+    it('does not mark a selectable value on a disabled row', async () => {
+        // Given a field value that asks to be selectable, on a row that can be pressed but is disabled
+        renderValue(true, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the row renders
+        // Then the value is not marked, so a disabled row keeps its text out of a selection the way its other leaves do
+        expect(screen.getByText(VALUE)).toBeOnTheScreen();
         expect(countCopyableValues()).toBe(0);
     });
 

@@ -149,6 +149,13 @@ describe('saved expense inline fields', () => {
         updateParams = result.current;
     });
 
+    // Reset here rather than in the tests that change them, so a test that fails early can't leave the rest of the file
+    // running on a landscape phone or a device without a touch screen
+    afterEach(() => {
+        mockIsInLandscapeMode = false;
+        mockCanUseTouchScreen = true;
+    });
+
     describe('MerchantInputField', () => {
         const merchantField = (errorText?: string, merchant = transaction.merchant) => (
             <Providers>
@@ -312,7 +319,6 @@ describe('saved expense inline fields', () => {
 
             // When the row is pressed
             const input = editDescription();
-            mockIsInLandscapeMode = false;
 
             // Then the input still asks for focus, since the press is the user asking to edit. Left unfocused it would
             // show the description's markdown with no keyboard until the user tapped into it.
@@ -387,7 +393,6 @@ describe('saved expense inline fields', () => {
             // When the input shows
             // Then Enter blurs it, which saves on blur, the way the description page saves on Enter
             const {submitBehavior} = editDescription().props;
-            mockCanUseTouchScreen = true;
             expect(submitBehavior).toBe('blurAndSubmit');
         });
 
