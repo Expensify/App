@@ -11815,6 +11815,10 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         exportedTo: 'Exportado para',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integração`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, modelo de exportação`,
+        groupsSelected: () => ({
+            one: '1 grupo selecionado',
+            other: (count: number) => `${count} grupos selecionados`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Selecionar todos os itens correspondentes',
             allMatchingItemsSelected: 'Todos os itens correspondentes selecionados',
