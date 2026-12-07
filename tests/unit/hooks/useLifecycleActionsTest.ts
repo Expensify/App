@@ -94,9 +94,11 @@ describe('useLifecycleActions', () => {
         );
         await waitForBatchedUpdates();
 
-        act(() => {
+        await act(async () => {
             result.current.confirmApproval();
+            await waitForBatchedUpdates();
         });
+        expect(approveMoneyRequest).toHaveBeenCalledTimes(1);
 
         const onApproved = jest.mocked(approveMoneyRequest).mock.calls.at(0)?.at(0)?.onApproved;
         onApproved?.();
