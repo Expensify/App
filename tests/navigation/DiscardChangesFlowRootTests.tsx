@@ -68,7 +68,7 @@ describe.each([
 
     function renderFlow(stepComponents: Parameters<typeof renderMoneyRequestNavigation>[0]['stepComponents'] = {}) {
         renderMoneyRequestNavigation({
-            openSteps: [SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME],
+            openSteps: [SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT],
             stepComponents: {[SCREENS.MONEY_REQUEST.CREATE]: DirtyFlowRoot, ...stepComponents},
             stepParams: STEP_PARAMS,
         });
@@ -91,7 +91,7 @@ describe.each([
 
         // Then the step closes without asking, since the first screen and its draft stay
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION]);
+        expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT]);
     });
 
     it('asks when the user clicks outside the RHP from a later step, and closes the whole RHP on Discard', async () => {
@@ -123,7 +123,7 @@ describe.each([
         });
 
         // Then the user stays on the same step, with the flow as it was
-        expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME]);
+        expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT]);
     });
 
     it('asks when the user presses Esc from a later step', async () => {
@@ -158,7 +158,7 @@ describe.each([
 
     it('asks only once when a later step with its own changes is on top, and closes the whole RHP on Discard', async () => {
         // Given a flow whose first screen has unsaved changes, under a step that has unsaved changes of its own
-        renderFlow({[SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME]: DirtyStep});
+        renderFlow({[SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT]: DirtyStep});
 
         // When the user clicks outside the RHP
         clickOutsideRHP();
@@ -185,11 +185,11 @@ describe.each([
         // When going back opens another screen of the flow in its place, like the header back of a dropped receipt's confirmation
         const flowStackKey = navigationRef.current?.getRootState().routes.at(-1)?.state?.routes.at(0)?.state?.key;
         act(() => {
-            navigationRef.current?.dispatch({...StackActions.replace(SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION, STEP_PARAMS), target: flowStackKey});
+            navigationRef.current?.dispatch({...StackActions.replace(SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT, STEP_PARAMS), target: flowStackKey});
         });
 
         // Then the user stays in the flow without being asked
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION]);
+        expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT]);
     });
 });
