@@ -1634,6 +1634,9 @@ const SENTRY_LABEL = {
     TAX_PICKER_MODAL: {
         BACK_BUTTON: 'TaxPickerModal-BackButton',
     },
+    VALUE_FIELD_DROPDOWN: {
+        BACK_BUTTON: 'ValueFieldDropdown-BackButton',
+    },
     CREATE_DISTANCE_RATE: {
         COUNTRY_FIELD: 'CreateDistanceRate-CountryField',
         COUNTRY_BACK_BUTTON: 'CreateDistanceRate-CountryBackButton',
@@ -1749,6 +1752,10 @@ const SENTRY_LABEL = {
         EDIT_CATEGORIES_BUTTON: 'IOURequestStep-CategoryEditButton',
         EDIT_TAGS_BUTTON: 'IOURequestStep-TagEditButton',
         EDIT_PER_DIEM_RATES_BUTTON: 'IOURequestStep-EditPerDiemRatesButton',
+        CHANGE_PER_DIEM_WORKSPACE: 'IOURequestStep-ChangePerDiemWorkspace',
+        PER_DIEM_START_TIME_FIELD: 'IOURequestStep-PerDiemStartTimeField',
+        PER_DIEM_END_TIME_FIELD: 'IOURequestStep-PerDiemEndTimeField',
+        PER_DIEM_SUBRATE_FIELD: 'IOURequestStep-PerDiemSubrateField',
         HOURS_NEXT_BUTTON: 'IOURequestStep-HoursNextButton',
         SCAN_FILE_UPLOAD_BUTTON: 'IOURequestStep-ScanFileUploadButton',
         SCAN_CAMERA_PERMISSION_BUTTON: 'IOURequestStep-ScanCameraPermissionButton',
@@ -2517,6 +2524,7 @@ const SENTRY_LABEL = {
                 PREREQUISITES_FFA_BUNDLE_LINK: 'WorkspaceAccountingCertinia-PrerequisitesFFABundleLink',
             },
             DUAL_ENTRY: {
+                AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingDualEntry-AutoCreateVendorSwitch',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingDualEntry-AutoSyncSwitch',
                 ACCOUNTING_METHOD: 'WorkspaceAccountingDualEntry-AccountingMethod',
                 BILL_PAYMENT_ACCOUNT: 'WorkspaceAccountingDualEntry-BillPaymentAccount',
@@ -3151,7 +3159,14 @@ const SENTRY_LABEL = {
             TIME_TRACKING: 'Onboarding-InterestedFeaturesCheckbox-TimeTracking',
         },
         ACCOUNTING_SELECT_INTEGRATION: 'OnboardingAccounting-SelectIntegration',
-        PURPOSE_ITEM: 'Onboarding-PurposeItem',
+        PURPOSE_ITEM: {
+            JOIN_WORKSPACE: 'Onboarding-PurposeItem-JoinWorkspace',
+            MANAGE_TEAM: 'Onboarding-PurposeItem-ManageTeam',
+            EMPLOYER: 'Onboarding-PurposeItem-Employer',
+            TRACK_BUSINESS: 'Onboarding-PurposeItem-TrackBusiness',
+            TRACK_PERSONAL: 'Onboarding-PurposeItem-TrackPersonal',
+            LOOKING_AROUND: 'Onboarding-PurposeItem-LookingAround',
+        },
         CONTINUE: 'Onboarding-Continue',
         SKIP: 'Onboarding-Skip',
         JOIN_WORKSPACE: 'Onboarding-JoinWorkspace',
@@ -3258,6 +3273,8 @@ const SENTRY_LABEL = {
         AUTHORIZE_TRANSACTION_APPROVE: 'MultifactorAuthentication-AuthorizeTransactionApprove',
         AUTHORIZE_TRANSACTION_DENY: 'MultifactorAuthentication-AuthorizeTransactionDeny',
         PROMPT_CONFIRM: 'MultifactorAuthentication-PromptConfirm',
+        REVIEW_TRANSACTION_NOT_RECOGNIZED: 'MultifactorAuthentication-ReviewTransactionNotRecognized',
+        REVIEW_TRANSACTION_RECOGNIZED: 'MultifactorAuthentication-ReviewTransactionRecognized',
         REVOKE_ALL: 'MultifactorAuthentication-RevokeAll',
         REVOKE_DISMISS: 'MultifactorAuthentication-RevokeDismiss',
         REVOKE_THIS_DEVICE: 'MultifactorAuthentication-RevokeThisDevice',
