@@ -1982,17 +1982,10 @@ function replaceBaseURLInPolicyChangeLogAction(reportAction: ReportAction): Repo
     }
 
     const updatedReportAction = clone(reportAction);
-
-    if (!updatedReportAction.message) {
-        return updatedReportAction;
-    }
-
-    if (Array.isArray(updatedReportAction.message)) {
-        const message = updatedReportAction.message.at(0);
-
-        if (message) {
-            message.html = getReportActionHtml(reportAction)?.replace('%baseURL', environmentURL);
-        }
+    const firstMessage = Array.isArray(reportAction.message) ? reportAction.message.at(0) : undefined;
+    if (Array.isArray(reportAction.message) && firstMessage) {
+        // The action clone is shallow, so copy the message before resolving its URL.
+        updatedReportAction.message = [{...firstMessage, html: getReportActionHtml(reportAction)?.replace('%baseURL', environmentURL)}, ...reportAction.message.slice(1)];
     }
 
     return updatedReportAction;
@@ -2016,13 +2009,13 @@ function getLastVisibleAction(
         reportActions = Object.values(reportActionsParam?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {});
     }
 
-    // O(n) scan to find the newest visible action, avoiding O(n log n) sort
+    // Skip visibility work for older actions, but keep forward traversal so equal actions retain the first match.
     let newest: ReportAction | undefined;
     for (const action of reportActions) {
-        if (!action || !isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID)) {
+        if (!action || (newest && !isNewerReportAction(action, newest))) {
             continue;
         }
-        if (!newest || isNewerReportAction(action, newest)) {
+        if (isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID)) {
             newest = action;
         }
     }
@@ -2185,8 +2178,12 @@ function withDEWRoutedActionsObject(reportActions: OnyxEntry<ReportActions>): On
     }, {} as ReportActions);
 }
 
+// Onyx replaces report values on writes. Arrays supplied by callers can be mutable and must bypass this cache.
+const sortedReportActionsWithInvisibleCache = new WeakMap<ReportActions, {environmentURL: string; actions: ReportAction[]}>();
+
 /**
  * This method returns the report actions that are ready for display in the ReportActionsList.
+ * Unfiltered results for immutable Onyx objects are shared. Callers must not mutate the returned array.
  * The report actions need to be sorted by created timestamp first, and reportActionID second
  * to ensure they will always be displayed in the same order (in case multiple actions have the same timestamp).
  * This is all handled with getSortedReportActions() which is used by several other methods to keep the code DRY.
@@ -2198,6 +2195,14 @@ function getSortedReportActionsForDisplay(
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     reportID?: string,
 ): ReportAction[] {
+    const canCache = shouldIncludeInvisibleActions && reportActions && !Array.isArray(reportActions);
+    if (canCache) {
+        const cached = sortedReportActionsWithInvisibleCache.get(reportActions);
+        if (cached && cached.environmentURL === environmentURL) {
+            return cached.actions;
+        }
+    }
+
     let filteredReportActions: ReportAction[] = [];
     if (!reportActions) {
         return [];
@@ -2206,22 +2211,43 @@ function getSortedReportActionsForDisplay(
     if (shouldIncludeInvisibleActions) {
         filteredReportActions = Object.values(reportActions).filter(Boolean);
     } else {
-        filteredReportActions = Object.entries(reportActions)
-            .filter(([collectionKey, reportAction]) => {
-                if (isReportActionDeprecated(reportAction, collectionKey)) {
-                    return false;
-                }
-                const actionReportID = reportAction?.reportID ?? reportID;
-                if (!actionReportID) {
-                    return false;
-                }
-                return isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData);
-            })
-            .map(([, reportAction]) => reportAction);
+        filteredReportActions = getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, visibleReportActionsData, reportID);
     }
 
     const baseURLAdjustedReportActions = filteredReportActions.map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
-    return getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
+    const sortedActions = getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
+    // Do not retain placeholder URLs while the asynchronous environment lookup is pending.
+    if (canCache && environmentURL) {
+        sortedReportActionsWithInvisibleCache.set(reportActions, {environmentURL, actions: sortedActions});
+    }
+    return sortedActions;
+}
+
+/** Returns display-visible stored actions without sorting or adding synthetic workflow actions. */
+function getVisibleReportActionsForDisplay(
+    reportActions: NonNullable<OnyxEntry<ReportActions>> | ReportAction[],
+    canUserPerformWriteAction?: boolean,
+    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    reportID?: string,
+): ReportAction[] {
+    const visibleReportActions: ReportAction[] = [];
+
+    for (const [collectionKey, reportAction] of Object.entries(reportActions)) {
+        if (isReportActionDeprecated(reportAction, collectionKey)) {
+            continue;
+        }
+
+        const actionReportID = reportAction?.reportID ?? reportID;
+        if (!actionReportID) {
+            continue;
+        }
+
+        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData)) {
+            visibleReportActions.push(reportAction);
+        }
+    }
+
+    return visibleReportActions;
 }
 
 /**
@@ -4530,6 +4556,8 @@ function getWorkspaceCustomUnitRateUpdatedMessage(translate: LocalizedTranslate,
         currency,
         newTaxPercentage,
         oldTaxPercentage,
+        newTaxRateName,
+        oldTaxRateName,
         newStartDate,
         newEndDate,
         oldStartDate,
@@ -4558,8 +4586,9 @@ function getWorkspaceCustomUnitRateUpdatedMessage(translate: LocalizedTranslate,
     }
 
     if (customUnitRateName && updatedField === RATE_CHANGELOG_UPDATED_FIELD.TAX_RATE_EXTERNAL_ID && typeof newValue === 'string' && newTaxPercentage) {
-        const oldTaxRate = oldTaxPercentage && typeof oldValue === 'string' && oldValue ? formatTaxRateName(oldValue, oldTaxPercentage) : undefined;
-        return translate('workspaceActions.updatedCustomUnitTaxRateExternalID', customUnitRateName, formatTaxRateName(newValue, newTaxPercentage), oldTaxRate);
+        // The name is empty when the tax rate isn't in the workspace's tax rates (e.g. it was deleted) and missing from older logs, so show the tax code then
+        const oldTaxRate = oldTaxPercentage && typeof oldValue === 'string' && oldValue ? formatTaxRateName(oldTaxRateName || oldValue, oldTaxPercentage) : undefined;
+        return translate('workspaceActions.updatedCustomUnitTaxRateExternalID', customUnitRateName, formatTaxRateName(newTaxRateName || newValue, newTaxPercentage), oldTaxRate);
     }
 
     if (customUnitRateName && updatedField === RATE_CHANGELOG_UPDATED_FIELD.TAX_CLAIMABLE_PERCENTAGE && typeof newValue === 'number' && customUnitRateName) {
@@ -6567,6 +6596,8 @@ export {
     getSystemMessageDisplayState,
     getSortedReportActions,
     getSortedReportActionsForDisplay,
+    getVisibleReportActionsForDisplay,
+    replaceBaseURLInPolicyChangeLogAction,
     isCardBrokenConnectionAction,
     getCardConnectionBrokenMessage,
     getTextFromHtml,

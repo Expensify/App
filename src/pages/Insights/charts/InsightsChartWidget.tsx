@@ -134,8 +134,8 @@ type InsightsChartWidgetProps = {
     /** Last day GetInsights counted expenses through, as a yyyy-MM-dd string, which the chart and its Details panel treat as today so they stop where the data stops */
     asOfDate?: string;
 
-    /** Selected level's label, set only for Top tags so its empty state can name the level. */
-    tagLevelName?: string;
+    /** Whether the page controls above the dashboard show Workspace, so an empty chart suggests picking another workspace */
+    isWorkspaceControlShown: boolean;
 
     /** Controls children stay in the header; other children appear below the plot after loading, including empty charts. */
     children?: React.ReactNode;
@@ -172,7 +172,7 @@ function InsightsChartWidget({
     violationStage,
     onViolationStageChange,
     asOfDate,
-    tagLevelName,
+    isWorkspaceControlShown,
     children,
 }: InsightsChartWidgetProps) {
     const styles = useThemeStyles();
@@ -271,10 +271,12 @@ function InsightsChartWidget({
         ) : null;
 
     const explainViolationStage = violationStage ?? chart.violationStage;
+    const chartMenuAccessibilityLabel = translate('insightsPage.moreForChart', translate(chart.titleKey));
     const explainButton =
         state === INSIGHTS_CHART_STATE.READY || isLoading ? (
             <InsightsExplainButton
                 explainPrompt={translate('insightsPage.explainChartPrompt', translate(chart.titleKey))}
+                accessibilityLabel={translate('insightsPage.explainChart', translate(chart.titleKey))}
                 insightsScope={{
                     ...insightsScope,
                     ...(explainViolationStage && {violationStage: explainViolationStage}),
@@ -336,6 +338,7 @@ function InsightsChartWidget({
                 violationStage={shownViolationStage}
                 onViolationStageChange={onViolationStageChange}
                 actions={shownMenuActions}
+                accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
     } else if (shownMenuActions.length > 0) {
@@ -345,6 +348,7 @@ function InsightsChartWidget({
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
                 menuItems={shownMenuActions.map((action) => ({...action, shouldCallAfterModalHide: true}))}
+                accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
     }
@@ -404,8 +408,11 @@ function InsightsChartWidget({
                 {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && (
                     <ChartEmptyState
                         testID={`insightsChartEmptyState-${chart.graphKey}`}
-                        title={tagLevelName === undefined ? undefined : translate('insightsPage.noTaggedExpenses')}
-                        description={tagLevelName === undefined ? undefined : translate('insightsPage.noExpensesForTagLevel', tagLevelName)}
+                        title={translate(chart.emptyTitleKey)}
+                        description={translate(
+                            chart.emptyDescriptionKey ??
+                                (isWorkspaceControlShown ? 'insightsPage.chartEmptyState.tryDifferentDateOrWorkspace' : 'insightsPage.chartEmptyState.tryDifferentDate'),
+                        )}
                     />
                 )}
                 {isSummaryLoading && <InsightsChartSummarySkeleton />}
@@ -449,6 +456,7 @@ function InsightsChartWidget({
                                 chartContainerStyle={cardPaddingHorizontal}
                                 dateFilterKey={chart.dateFilterKey}
                                 trackedFrom={trackedFrom}
+                                shouldNameAveragePeriod={chart.graphKey === CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME}
                                 today={today}
                                 shouldShowSinglePointAsBar
                                 shouldShowGroupLabels={isTimeGrouped}
