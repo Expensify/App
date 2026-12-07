@@ -142,7 +142,9 @@ describe('useUpdateTransactionTaxRate', () => {
         await waitForBatchedUpdates();
 
         // When the reduced rate is picked
-        result.current.updateTaxRate(reducedRateOption);
+        await act(async () => {
+            await result.current.updateTaxRate(reducedRateOption);
+        });
 
         // Then the write gets the parent report's RNVP, which it needs to tell a formula title from a manual one
         expect(updateMoneyRequestTaxRate).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs}));
