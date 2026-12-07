@@ -1,10 +1,8 @@
 package com.margelo.nitro.utils
 
-import com.margelo.nitro.core.Promise
-
 /**
  * Android lays no bar out along a side edge and gives no bar region inside the top inset, so there is no vertical bar
- * edge and no top bar region, and neither ever changes.
+ * edge and no top bar region, and neither ever changes. With no vertical bar, a keyboard never folds the bar's items.
  */
 class HybridWindowBarsModule : HybridWindowBarsModuleSpec() {
     override val memorySize: Long = 0L
@@ -15,6 +13,5 @@ class HybridWindowBarsModule : HybridWindowBarsModuleSpec() {
 
     override fun addChangeListener(onChange: () -> Unit): () -> Unit = {}
 
-    // Only UIKit places views where React's layout doesn't follow them, so there is nothing to read here.
-    override fun getFrameInWindow(nativeID: String): Promise<WindowFrame?> = Promise.resolved(null)
+    override fun removeBarItemWhileFoldedForKeyboard(nativeID: String, onChange: (isRemoved: Boolean) -> Unit): () -> Unit = {}
 }

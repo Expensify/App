@@ -33,6 +33,7 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
     /// Only touched on the main thread.
     private var listeners: [UUID: () -> Void] = [:]
     private weak var probe: WindowBarsProbeView?
+    private var keyboardFoldedBarItemRemover: KeyboardFoldedBarItemRemover?
 
     override init() {
         super.init()
@@ -71,20 +72,20 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
         }
     }
 
-    func getFrameInWindow(nativeID: String) throws -> Promise<WindowFrame?> {
-        let promise = Promise<WindowFrame?>()
-        // Views are only read on the main thread. JS doesn't wait for it there, as the main thread may be waiting on JS.
+    func removeBarItemWhileFoldedForKeyboard(nativeID: String, onChange: @escaping (Bool) -> Void) -> () -> Void {
+        let id = UUID()
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                guard let window = Self.keyWindow, let view = Self.findView(withNativeID: nativeID, in: window) else {
-                    promise.resolve(withResult: nil)
-                    return
-                }
-                let frame = view.convert(view.bounds, to: window)
-                promise.resolve(withResult: WindowFrame(x: Double(frame.minX), y: Double(frame.minY), width: Double(frame.width), height: Double(frame.height)))
+                let remover = self.keyboardFoldedBarItemRemover ?? KeyboardFoldedBarItemRemover()
+                self.keyboardFoldedBarItemRemover = remover
+                remover.add(nativeID: nativeID, id: id, onChange: onChange)
             }
         }
-        return promise
+        return { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.keyboardFoldedBarItemRemover?.remove(id: id) }
+            }
+        }
     }
 
     private func withState<Result>(_ body: (inout State) -> Result) -> Result {
@@ -170,23 +171,6 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
             .flatMap(\.windows)
             .first(where: \.isKeyWindow)
     }
-
-    /// The React view whose `nativeID` prop is this one, searched depth first. React's views keep the prop as `nativeId`,
-    /// which this module reads by name, as it doesn't link React's headers.
-    @MainActor
-    private static func findView(withNativeID nativeID: String, in view: UIView) -> UIView? {
-        if view.responds(to: nativeIDSelector), view.value(forKey: "nativeId") as? String == nativeID {
-            return view
-        }
-        for subview in view.subviews {
-            if let match = findView(withNativeID: nativeID, in: subview) {
-                return match
-            }
-        }
-        return nil
-    }
-
-    private static let nativeIDSelector = NSSelectorFromString("nativeId")
 
     @MainActor
     @available(iOS 27.1, *)

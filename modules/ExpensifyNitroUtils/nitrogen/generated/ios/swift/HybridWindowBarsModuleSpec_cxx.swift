@@ -163,27 +163,22 @@ open class HybridWindowBarsModuleSpec_cxx {
   }
   
   @inline(__always)
-  public final func getFrameInWindow(nativeID: std.string) -> bridge.Result_std__shared_ptr_Promise_std__optional_WindowFrame____ {
+  public final func removeBarItemWhileFoldedForKeyboard(nativeID: std.string, onChange: bridge.Func_void_bool) -> bridge.Result_std__function_void____ {
     do {
-      let __result = try self.__implementation.getFrameInWindow(nativeID: String(nativeID))
-      let __resultCpp = { () -> bridge.std__shared_ptr_Promise_std__optional_WindowFrame___ in
-        let __promise = bridge.create_std__shared_ptr_Promise_std__optional_WindowFrame___()
-        let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_std__optional_WindowFrame___(__promise)
-        __result
-          .then({ __result in __promiseHolder.resolve({ () -> bridge.std__optional_WindowFrame_ in
-              if let __unwrappedValue = __result {
-                return bridge.create_std__optional_WindowFrame_(__unwrappedValue)
-              } else {
-                return .init()
-              }
-            }()) })
-          .catch({ __error in __promiseHolder.reject(__error.toCpp()) })
-        return __promise
+      let __result = try self.__implementation.removeBarItemWhileFoldedForKeyboard(nativeID: String(nativeID), onChange: { () -> (Bool) -> Void in
+        let __wrappedFunction = bridge.wrap_Func_void_bool(onChange)
+        return { (__isRemoved: Bool) -> Void in
+          __wrappedFunction.call(__isRemoved)
+        }
+      }())
+      let __resultCpp = { () -> bridge.Func_void in
+        let __closureWrapper = Func_void(__result)
+        return bridge.create_Func_void(__closureWrapper.toUnsafe())
       }()
-      return bridge.create_Result_std__shared_ptr_Promise_std__optional_WindowFrame____(__resultCpp)
+      return bridge.create_Result_std__function_void____(__resultCpp)
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_std__shared_ptr_Promise_std__optional_WindowFrame____(__exceptionPtr)
+      return bridge.create_Result_std__function_void____(__exceptionPtr)
     }
   }
 }

@@ -34,8 +34,6 @@ namespace margelo::nitro::utils { struct SharedFile; }
 namespace margelo::nitro::utils { struct StringHolder; }
 // Forward declaration of `TopBarRegion` to properly resolve imports.
 namespace margelo::nitro::utils { struct TopBarRegion; }
-// Forward declaration of `WindowFrame` to properly resolve imports.
-namespace margelo::nitro::utils { struct WindowFrame; }
 
 // Forward declarations of Swift defined types
 // Forward declaration of `HybridAppStartTimeModuleSpec_cxx` to properly resolve imports.
@@ -64,7 +62,6 @@ namespace ExpensifyNitroUtils { class HybridWindowBarsModuleSpec_cxx; }
 #include "SharedFile.hpp"
 #include "StringHolder.hpp"
 #include "TopBarRegion.hpp"
-#include "WindowFrame.hpp"
 #include <NitroImage/HybridImageSpec.hpp>
 #include <NitroModules/Promise.hpp>
 #include <NitroModules/PromiseHolder.hpp>
@@ -541,53 +538,26 @@ namespace margelo::nitro::utils::bridge::swift {
     return Func_void_Wrapper(std::move(value));
   }
   
-  // pragma MARK: std::optional<WindowFrame>
+  // pragma MARK: std::function<void(bool /* isRemoved */)>
   /**
-   * Specialized version of `std::optional<WindowFrame>`.
+   * Specialized version of `std::function<void(bool)>`.
    */
-  using std__optional_WindowFrame_ = std::optional<WindowFrame>;
-  inline std::optional<WindowFrame> create_std__optional_WindowFrame_(const WindowFrame& value) noexcept {
-    return std::optional<WindowFrame>(value);
-  }
-  inline bool has_value_std__optional_WindowFrame_(const std::optional<WindowFrame>& optional) noexcept {
-    return optional.has_value();
-  }
-  inline WindowFrame get_std__optional_WindowFrame_(const std::optional<WindowFrame>& optional) noexcept {
-    return optional.value();
-  }
-  
-  // pragma MARK: std::shared_ptr<Promise<std::optional<WindowFrame>>>
+  using Func_void_bool = std::function<void(bool /* isRemoved */)>;
   /**
-   * Specialized version of `std::shared_ptr<Promise<std::optional<WindowFrame>>>`.
+   * Wrapper class for a `std::function<void(bool / * isRemoved * /)>`, this can be used from Swift.
    */
-  using std__shared_ptr_Promise_std__optional_WindowFrame___ = std::shared_ptr<Promise<std::optional<WindowFrame>>>;
-  inline std::shared_ptr<Promise<std::optional<WindowFrame>>> create_std__shared_ptr_Promise_std__optional_WindowFrame___() noexcept {
-    return Promise<std::optional<WindowFrame>>::create();
-  }
-  inline PromiseHolder<std::optional<WindowFrame>> wrap_std__shared_ptr_Promise_std__optional_WindowFrame___(std::shared_ptr<Promise<std::optional<WindowFrame>>> promise) noexcept {
-    return PromiseHolder<std::optional<WindowFrame>>(std::move(promise));
-  }
-  
-  // pragma MARK: std::function<void(const std::optional<WindowFrame>& /* result */)>
-  /**
-   * Specialized version of `std::function<void(const std::optional<WindowFrame>&)>`.
-   */
-  using Func_void_std__optional_WindowFrame_ = std::function<void(const std::optional<WindowFrame>& /* result */)>;
-  /**
-   * Wrapper class for a `std::function<void(const std::optional<WindowFrame>& / * result * /)>`, this can be used from Swift.
-   */
-  class Func_void_std__optional_WindowFrame__Wrapper final {
+  class Func_void_bool_Wrapper final {
   public:
-    explicit Func_void_std__optional_WindowFrame__Wrapper(std::function<void(const std::optional<WindowFrame>& /* result */)>&& func): _function(std::make_unique<std::function<void(const std::optional<WindowFrame>& /* result */)>>(std::move(func))) {}
-    inline void call(std::optional<WindowFrame> result) const noexcept {
-      _function->operator()(result);
+    explicit Func_void_bool_Wrapper(std::function<void(bool /* isRemoved */)>&& func): _function(std::make_unique<std::function<void(bool /* isRemoved */)>>(std::move(func))) {}
+    inline void call(bool isRemoved) const noexcept {
+      _function->operator()(isRemoved);
     }
   private:
-    std::unique_ptr<std::function<void(const std::optional<WindowFrame>& /* result */)>> _function;
+    std::unique_ptr<std::function<void(bool /* isRemoved */)>> _function;
   } SWIFT_NONCOPYABLE;
-  Func_void_std__optional_WindowFrame_ create_Func_void_std__optional_WindowFrame_(void* NON_NULL swiftClosureWrapper) noexcept;
-  inline Func_void_std__optional_WindowFrame__Wrapper wrap_Func_void_std__optional_WindowFrame_(Func_void_std__optional_WindowFrame_ value) noexcept {
-    return Func_void_std__optional_WindowFrame__Wrapper(std::move(value));
+  Func_void_bool create_Func_void_bool(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_bool_Wrapper wrap_Func_void_bool(Func_void_bool value) noexcept {
+    return Func_void_bool_Wrapper(std::move(value));
   }
   
   // pragma MARK: std::shared_ptr<HybridWindowBarsModuleSpec>
@@ -609,15 +579,6 @@ namespace margelo::nitro::utils::bridge::swift {
   }
   inline Result_std__function_void____ create_Result_std__function_void____(const std::exception_ptr& error) noexcept {
     return Result<std::function<void()>>::withError(error);
-  }
-  
-  // pragma MARK: Result<std::shared_ptr<Promise<std::optional<WindowFrame>>>>
-  using Result_std__shared_ptr_Promise_std__optional_WindowFrame____ = Result<std::shared_ptr<Promise<std::optional<WindowFrame>>>>;
-  inline Result_std__shared_ptr_Promise_std__optional_WindowFrame____ create_Result_std__shared_ptr_Promise_std__optional_WindowFrame____(const std::shared_ptr<Promise<std::optional<WindowFrame>>>& value) noexcept {
-    return Result<std::shared_ptr<Promise<std::optional<WindowFrame>>>>::withValue(value);
-  }
-  inline Result_std__shared_ptr_Promise_std__optional_WindowFrame____ create_Result_std__shared_ptr_Promise_std__optional_WindowFrame____(const std::exception_ptr& error) noexcept {
-    return Result<std::shared_ptr<Promise<std::optional<WindowFrame>>>>::withError(error);
   }
 
 } // namespace margelo::nitro::utils::bridge::swift

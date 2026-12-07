@@ -17,7 +17,7 @@ namespace margelo::nitro::utils {
       prototype.registerHybridGetter("verticalBarEdge", &HybridWindowBarsModuleSpec::getVerticalBarEdge);
       prototype.registerHybridGetter("topBarRegion", &HybridWindowBarsModuleSpec::getTopBarRegion);
       prototype.registerHybridMethod("addChangeListener", &HybridWindowBarsModuleSpec::addChangeListener);
-      prototype.registerHybridMethod("getFrameInWindow", &HybridWindowBarsModuleSpec::getFrameInWindow);
+      prototype.registerHybridMethod("removeBarItemWhileFoldedForKeyboard", &HybridWindowBarsModuleSpec::removeBarItemWhileFoldedForKeyboard);
     });
   }
 

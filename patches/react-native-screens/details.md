@@ -178,3 +178,10 @@
 - Upstream PR/issue: https://github.com/software-mansion/react-native-screens/issues/5137#issuecomment-6715750171
 - E/App issue: https://github.com/Expensify/App/issues/101427
 - PR introducing patch: https://github.com/Expensify/App/pull/108858
+
+### [react-native-screens+4.28.0+017+header-subviews-loop-survives-sync-mount.patch](react-native-screens+4.28.0+017+header-subviews-loop-survives-sync-mount.patch)
+
+- Reason: Fixes an iOS crash, NSGenericException "Collection was mutated while being enumerated", in `-[RNSScreenStackHeaderConfig updateHeaderStateInShadowTreeInContextOfNavigationBar:]`. On every layout of the navigation controller, the header config goes over its React subviews and has each one update its shadow state. With synchronous shadow state updates on, that update runs immediately, and it can mount a React update that was waiting, which adds or removes header subviews from the array being enumerated. On the iPhone Duo the App takes the scan item out of the vertical bar natively as soon as a keyboard leaves no room for it, and React takes the scan button out of the header items in the same moment, so the next layout mounted that removal mid-loop and crashed. The patch goes over a copy of the subviews. A subview that is unmounted during the loop still sends its update, for a node that is no longer in the shadow tree, and React drops it.
+- Upstream PR/issue: not reported yet.
+- E/App issue: [#108754](https://github.com/Expensify/App/issues/108754)
+- PR introducing patch: [#108801](https://github.com/Expensify/App/pull/108801)

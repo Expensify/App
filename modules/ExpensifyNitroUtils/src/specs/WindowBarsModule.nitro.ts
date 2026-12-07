@@ -24,21 +24,6 @@ type TopBarRegion = {
     right: number;
 };
 
-/** Where a view is in the window, in points. */
-type WindowFrame = {
-    /** From the left edge of the window to the left edge of the view. */
-    x: number;
-
-    /** From the top of the window to the top of the view. */
-    y: number;
-
-    /** The width of the view. */
-    width: number;
-
-    /** The height of the view. */
-    height: number;
-};
-
 /**
  * Where UIKit lays out the bars of the app's window on a foldable iPhone. Folded, or open in landscape, the status bar,
  * the tab bar and the navigation bar items go into the vertical bar, a column along a side edge. Open in portrait, the
@@ -56,12 +41,18 @@ interface WindowBarsModule extends HybridObject<{ios: 'swift'; android: 'kotlin'
     addChangeListener(onChange: () => void): () => void;
 
     /**
-     * Where the view with this `nativeID` is in the app's window, read from the view itself. UIKit places the items of the
-     * vertical bar itself, and the layout React keeps for them doesn't follow it. Resolves with undefined when the window
-     * doesn't hold the view, as when UIKit has folded a bar item into its own "more" button, and always on Android.
+     * Takes the navigation bar item whose view holds the view with this `nativeID` out of its bar once UIKit folds it for a
+     * keyboard, and puts it back once no field is editing and no keyboard is shown. In the vertical bar, UIKit folds every
+     * item into its own "more" button once they don't all fit above the keyboard. It decides that before the app hears of
+     * the keyboard but draws the button later, so items taken out at the first keyboard notification leave a bar without
+     * it. A field that is covered, as by a menu, hides the keyboard and gets it back without starting to edit again, so the
+     * item stays out while it edits. Asked while a keyboard is shown, it takes the item out at once if UIKit has folded it.
+     * React sets the items again when its options change, and the item is not put back over those, so `onChange` tells
+     * whether the item is out, for React to leave it out of the items it sets. Returns the function that stops it. Does
+     * nothing on Android.
      */
-    getFrameInWindow(nativeID: string): Promise<WindowFrame | undefined>;
+    removeBarItemWhileFoldedForKeyboard(nativeID: string, onChange: (isRemoved: boolean) => void): () => void;
 }
 
 export {VERTICAL_BAR_EDGE};
-export type {TopBarRegion, VerticalBarEdge, WindowBarsModule, WindowFrame};
+export type {TopBarRegion, VerticalBarEdge, WindowBarsModule};

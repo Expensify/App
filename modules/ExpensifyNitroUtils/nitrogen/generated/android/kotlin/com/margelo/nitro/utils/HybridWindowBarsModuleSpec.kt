@@ -11,7 +11,6 @@ import androidx.annotation.Keep
 import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
 import dalvik.annotation.optimization.FastNative
-import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.HybridObject
 
 /**
@@ -45,9 +44,14 @@ abstract class HybridWindowBarsModuleSpec: HybridObject() {
     return Func_void_java(__result)
   }
   
+  abstract fun removeBarItemWhileFoldedForKeyboard(nativeID: String, onChange: (isRemoved: Boolean) -> Unit): () -> Unit
+  
   @DoNotStrip
   @Keep
-  abstract fun getFrameInWindow(nativeID: String): Promise<WindowFrame?>
+  private fun removeBarItemWhileFoldedForKeyboard_cxx(nativeID: String, onChange: Func_void_bool): Func_void {
+    val __result = removeBarItemWhileFoldedForKeyboard(nativeID, onChange)
+    return Func_void_java(__result)
+  }
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {

@@ -16,11 +16,11 @@ const mockScanButtonTestID = 'scan-button';
 const mockCreateButtonTestID = 'create-button';
 
 const mockSetOptions = jest.fn<void, [BarOptions]>();
-const mockStartQuickScan = jest.fn();
 // The navigation of the screen that holds the tabs. Its bar is shared with the back button, which finds it by this object.
 const mockNavigation = {setOptions: mockSetOptions, getParent: () => undefined, isFocused: () => true, addListener: () => () => {}};
 let mockWindow = {windowWidth: 951, windowHeight: 669};
-let mockDoesCreateItemFitAboveKeyboard = true;
+const mockStopRemovingBarItem = jest.fn();
+const mockRemoveBarItemWhileFoldedForKeyboard = jest.fn<() => void, [string, (isRemoved: boolean) => void]>(() => mockStopRemovingBarItem);
 const createButtonRef = {current: null};
 
 jest.mock('@react-navigation/native', () => ({
@@ -29,9 +29,11 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 jest.mock('@hooks/useWindowDimensions', () => () => mockWindow);
-jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/VerticalBarActionItems/useVerticalBarItemFitsAboveKeyboard', () => () => mockDoesCreateItemFitAboveKeyboard);
-jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
-jest.mock('@pages/inbox/sidebar/FABPopoverContent/useScanActions', () => () => ({startQuickScan: mockStartQuickScan}));
+jest.mock('@expensify/nitro-utils', () => ({
+    WindowBarsNitroModule: {
+        removeBarItemWhileFoldedForKeyboard: (nativeID: string, onChange: (isRemoved: boolean) => void) => mockRemoveBarItemWhileFoldedForKeyboard(nativeID, onChange),
+    },
+}));
 jest.mock('@components/VerticalBarBackButton', () => () => null);
 // The buttons stand in for the floating ones, which need Onyx and a navigator. The items only have to hold them.
 jest.mock('@components/FloatingCameraButton', () => {
@@ -82,7 +84,6 @@ function renderCreateButton() {
 describe('VerticalBarActionItems', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockDoesCreateItemFitAboveKeyboard = true;
         mockWindow = {windowWidth: 951, windowHeight: 669};
     });
 
@@ -152,47 +153,77 @@ describe('VerticalBarActionItems', () => {
         expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
         expect(mockSetOptions).not.toHaveBeenCalledWith(expect.objectContaining({headerShown: false}));
     });
-    it('puts one menu of both actions in place of the buttons while they do not fit above a keyboard, and gives the buttons back once they do', () => {
-        // Given the create and scan buttons in the vertical bar of a phone that is open
-        const onCreateButtonPress = jest.fn();
+
+    it('leaves only the create button on a phone folded in portrait while the native module has the scan item out, and gives the scan button back once it is back', () => {
+        // Given the create and scan buttons in the vertical bar of the iPhone Duo's cover panel in portrait
+        mockWindow = {windowWidth: 466, windowHeight: 678};
+        render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
+        const setIsScanItemRemoved = mockRemoveBarItemWhileFoldedForKeyboard.mock.calls.at(0)?.[1];
+
+        // When a keyboard opens that UIKit folds the buttons for, so the native module takes the scan item out, and then
+        // the native module puts it back once the keyboard closes
+        act(() => setIsScanItemRemoved?.(true));
+        const buttonsWhileFolded = getBarItemButtons();
+        act(() => setIsScanItemRemoved?.(false));
+
+        // Then the bar held only the create button while the scan item was out, because UIKit would otherwise show its own
+        // "more" button for both, which does nothing for custom views, and both buttons are back once the scan item is
+        expect(buttonsWhileFolded).toEqual([mockCreateButtonTestID]);
+        expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
+    });
+
+    it('keeps both buttons on a phone folded in portrait while the native module leaves the scan item in the bar', () => {
+        // Given the iPhone Duo's cover panel in portrait, with a keyboard UIKit still fits the buttons above
+        mockWindow = {windowWidth: 466, windowHeight: 678};
+
+        // When the items are set and the native module never takes the scan item out
+        render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
+
+        // Then both buttons stay, because the scan button only goes when UIKit has really folded the buttons
+        expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
+    });
+
+    it('has the scan item taken out of the bar for a keyboard only on a phone folded in portrait', () => {
+        // Given the create and scan buttons in the vertical bar of the iPhone Duo's cover panel in portrait
+        mockWindow = {windowWidth: 466, windowHeight: 678};
         const {rerender} = render(
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
-                onCreateButtonPress={onCreateButtonPress}
+                onCreateButtonPress={() => {}}
             />,
         );
-
-        // When a keyboard opens that reaches the create button, both actions of the menu are picked, and the keyboard leaves
-        mockDoesCreateItemFitAboveKeyboard = false;
-        rerender(
-            <VerticalBarActionItems
-                createButtonRef={createButtonRef}
-                onCreateButtonPress={onCreateButtonPress}
-            />,
-        );
-        const itemsBesideKeyboard = getOptions().unstable_headerRightItems?.({canGoBack: false}) ?? [];
-        const menuItem = itemsBesideKeyboard.at(0);
-        const actions = menuItem?.type === 'menu' ? menuItem.menu.items : [];
-        for (const action of actions) {
-            if (action.type === 'action') {
-                action.onPress();
-            }
+        const removedNativeID = mockRemoveBarItemWhileFoldedForKeyboard.mock.calls.at(0)?.[0];
+        const scanItem = getOptions().unstable_headerRightItems?.({canGoBack: false}).at(0);
+        if (scanItem?.type !== 'custom') {
+            throw new Error('The bar has no scan button');
         }
-        mockDoesCreateItemFitAboveKeyboard = true;
+        render(scanItem.element);
+        const doesScanItemHoldRemovedView = !!screen.UNSAFE_queryByProps({nativeID: removedNativeID});
+
+        // When the phone is opened in landscape
+        mockWindow = {windowWidth: 951, windowHeight: 669};
         rerender(
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
-                onCreateButtonPress={onCreateButtonPress}
+                onCreateButtonPress={() => {}}
             />,
         );
 
-        // Then the bar held a single menu beside the keyboard, because UIKit would fold the buttons into a "more" button
-        // that does nothing for custom views. Its actions did what the buttons do, create first as it is the one under
-        // the finger, and the buttons are back once the keyboard is gone
-        expect(itemsBesideKeyboard.map((item) => item.type)).toEqual(['menu']);
-        expect(actions.map((action) => action.label)).toEqual(['common.create', 'sidebarScreen.fabScanReceiptExplained']);
-        expect(onCreateButtonPress).toHaveBeenCalledTimes(1);
-        expect(mockStartQuickScan).toHaveBeenCalledTimes(1);
+        // Then the native module was asked to take out the item that holds the scan button, once, only while the bar was
+        // short, and the open phone keeps both buttons, because its taller bar has room for them beside any keyboard
+        expect(mockRemoveBarItemWhileFoldedForKeyboard).toHaveBeenCalledTimes(1);
+        expect(doesScanItemHoldRemovedView).toBe(true);
+        expect(mockStopRemovingBarItem).toHaveBeenCalledTimes(1);
         expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
     });
 
