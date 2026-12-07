@@ -1,4 +1,6 @@
 /** Turns key presses on a focused resize handle into what they do to the pane or column it sizes. */
+import {hasKeyModifier} from '@libs/RangeInputUtils';
+
 import CONST from '@src/CONST';
 
 /**
@@ -9,11 +11,12 @@ import CONST from '@src/CONST';
 type KeyboardResizeAction = {type: 'moveEdge'; travel: number} | {type: 'activate'};
 
 /** `undefined` for keys a handle leaves alone. */
-function getKeyboardResizeAction({key, altKey, ctrlKey, metaKey, shiftKey}: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>): KeyboardResizeAction | undefined {
-    // Modified keys belong to the browser, the OS and global shortcuts.
-    if (altKey || ctrlKey || metaKey || shiftKey) {
+function getKeyboardResizeAction(event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>): KeyboardResizeAction | undefined {
+    if (hasKeyModifier(event)) {
         return undefined;
     }
+
+    const {key} = event;
 
     if (key === CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey || key === CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey) {
         return {type: 'moveEdge', travel: -CONST.RESIZE_HANDLE.KEYBOARD_STEP};

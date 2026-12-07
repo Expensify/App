@@ -100,6 +100,9 @@ function renderColumnResize(params?: Partial<UseColumnResizeParams>) {
     const headingElement = document.createElement('div');
     const handleElement = document.createElement('div');
     const inputElement = document.createElement('input');
+    // A range input with the open-ended maximum the hook gives it, so jsdom doesn't clamp its value to the default 100.
+    inputElement.type = 'range';
+    inputElement.max = String(Number.MAX_SAFE_INTEGER);
 
     scopeElement.appendChild(headingElement);
     headingElement.appendChild(handleElement);
@@ -151,7 +154,7 @@ function renderColumnResize(params?: Partial<UseColumnResizeParams>) {
     };
 
     const getInputProps = (columnKey = NAME_COLUMN_KEY) => {
-        const inputProps = hook.result.current?.getHandleInputProps(columnKey);
+        const inputProps = hook.result.current?.getHandleProps(columnKey)?.inputProps;
 
         if (!inputProps) {
             throw new Error('Expected the column to be resizable');

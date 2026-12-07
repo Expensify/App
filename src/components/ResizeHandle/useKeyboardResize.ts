@@ -232,11 +232,8 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
 
         const pendingResize = keyboardResizeRef.current?.target === target ? keyboardResizeRef.current : null;
 
-        // The screen reader moved the value the input showed. That's the rendered size, since React puts the input back on it
-        // after each change and each render until the stored size renders, or a held arrow's size it set on the DOM since the
-        // last render. Comparing with the stored size instead would read a second command before that render as going backwards.
-        // A command moves the value by the input's 1px step, far less than the keyboard step between those two sizes, so it
-        // moved from whichever one it's closer to.
+        // A command moves the value 1px from what the input shows: the rendered size, or a held arrow's size set on the DOM since
+        // the last render. So it moved from whichever of the two it's closer to.
         const requestedSize = mirrorOnLeftEdge(target, Number(event.currentTarget.value));
         const isFromPendingSize = !!pendingResize && Math.abs(requestedSize - pendingResize.size) < Math.abs(requestedSize - renderedSize);
         const direction = Math.sign(requestedSize - (isFromPendingSize && pendingResize ? pendingResize.size : renderedSize));

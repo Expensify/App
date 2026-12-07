@@ -37,17 +37,17 @@ type UseColumnResizeParams = {
     hasStoredColumnWidths: boolean;
 };
 
-type ColumnResizeHandleDOMProps = React.ComponentPropsWithRef<'div'>;
+type ColumnResizeHandleDOMProps = React.ComponentPropsWithRef<'div'> & {
+    /** Props for the range input inside the handle, which takes its keyboard focus. */
+    inputProps: KeyboardResizeInputProps;
+};
 
 type ColumnResizeController = {
     /** Element holding the width custom properties. The header and rows inherit them, so one write repaints all. */
     setScopeElement: (element: HTMLElement | null) => void;
 
-    /** Position and pointer handlers for a column's handle, or `undefined` when its edge doesn't drag. */
+    /** Position, pointer and keyboard props for a column's handle, or `undefined` when its edge doesn't drag. */
     getHandleProps: (columnKey: string) => ColumnResizeHandleDOMProps | undefined;
-
-    /** Props for the range input inside a column's handle, which takes keyboard focus. `undefined` when its edge doesn't drag. */
-    getHandleInputProps: (columnKey: string) => KeyboardResizeInputProps | undefined;
 
     /** Whether the column has a resize handle. */
     hasHandle: (columnKey: string) => boolean;

@@ -4,6 +4,7 @@ import {useIsListScrollingBothAxes, useListScroller} from '@components/Search/pr
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 import SearchListScrollLockContext, {useSearchListScrollLockStyle} from '@components/Search/SearchListScrollLockContext';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
+import isRoleHandlingOwnEnter from '@components/SelectionList/utils/isRoleHandlingOwnEnter';
 import FullWidthTableRowCell from '@components/Table/columnResize/FullWidthTableRowCell';
 
 import useActiveElementRole from '@hooks/useActiveElementRole';
@@ -168,13 +169,12 @@ function BaseSearchList({
     };
 
     // A checkbox or a column's resize handle can have focus while focusedIndex still points to an expense row.
-    // Disable row activation so Enter on them cannot open that remembered expense. Not `isRoleHandlingOwnEnter`, since the rows
-    // themselves are buttons and Enter on a focused row has to open it.
+    // Disable row activation so Enter on them cannot open that remembered expense. A focused row is a button, which opens itself.
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedOption, {
         captureOnInputs: true,
         shouldBubble: false,
         shouldPreventDefault: false,
-        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX && activeElementRole !== CONST.ROLE.SLIDER,
+        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && !isRoleHandlingOwnEnter(activeElementRole),
         // Propagation is controlled manually in selectFocusedOption based on editing state
         shouldStopPropagation: false,
     });

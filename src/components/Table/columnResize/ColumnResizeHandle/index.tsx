@@ -64,12 +64,13 @@ function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const columnResize = useColumnResizeController();
-    const handleProps = columnResize?.getHandleProps(columnKey);
-    const inputProps = columnResize?.getHandleInputProps(columnKey);
+    const props = columnResize?.getHandleProps(columnKey);
 
-    if (!handleProps || !inputProps) {
+    if (!props) {
         return null;
     }
+
+    const {inputProps, ...handleProps} = props;
 
     return (
         <Hoverable>

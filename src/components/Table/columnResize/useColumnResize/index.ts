@@ -5,13 +5,14 @@
  */
 import getDraggedSize from '@components/ResizeHandle/getDraggedSize';
 import useKeyboardResize from '@components/ResizeHandle/useKeyboardResize';
-import type {KeyboardResize, KeyboardResizeInputProps} from '@components/ResizeHandle/useKeyboardResize';
+import type {KeyboardResize} from '@components/ResizeHandle/useKeyboardResize';
 import usePointerDrag from '@components/ResizeHandle/usePointerDrag';
 import {SCROLL_EXTENT_FLOOR_VARIABLE, TABLE_COLUMN_SCROLLER_SELECTOR} from '@components/Table/columnResize/columnWidthExpressions';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setTableColumnWidths} from '@libs/actions/TableColumnWidths';
+import {getRangeInput} from '@libs/RangeInputUtils';
 
 import CONST from '@src/CONST';
 
@@ -118,7 +119,7 @@ function useColumnResize({
     // Shared by pointerup, lost capture and cancel, so every way a drag can end keeps the width the user sees.
     const endDrag = (drag: Drag) => {
         // A keyboard-focused edge keeps its line, the same as before the drag. Focus sits on the range input inside the handle.
-        if (!drag.handle.querySelector('input')?.matches(':focus-visible')) {
+        if (!getRangeInput(drag.handle)?.matches(':focus-visible')) {
             hideIndicator();
         }
 
@@ -237,21 +238,14 @@ function useColumnResize({
             ref: trackHeadingHover,
             onPointerDown: (event) => handlePointerDown(columnKey, event),
             ...pointerDrag.handlers,
+            // Columns have no widest width, and a range input's maximum otherwise defaults to 100.
+            inputProps: getKeyboardInputProps(columnKey, {size: readColumnWidth(columnKey) ?? 0, min: getMinWidth(columnKey), max: Number.MAX_SAFE_INTEGER}),
         };
-    };
-
-    const getHandleInputProps = (columnKey: string): KeyboardResizeInputProps | undefined => {
-        if (!hasHandle(columnKey)) {
-            return undefined;
-        }
-
-        // Columns have no widest width, and a range input's maximum otherwise defaults to 100.
-        return getKeyboardInputProps(columnKey, {size: readColumnWidth(columnKey) ?? 0, min: getMinWidth(columnKey), max: Number.MAX_SAFE_INTEGER});
     };
 
     const resetColumnWidths = hasStoredColumnWidths ? () => setTableColumnWidths(columnResizingID, null) : undefined;
 
-    return {setScopeElement, getHandleProps, getHandleInputProps, hasHandle, resetColumnWidths};
+    return {setScopeElement, getHandleProps, hasHandle, resetColumnWidths};
 }
 
 export default useColumnResize;

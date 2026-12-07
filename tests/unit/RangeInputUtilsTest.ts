@@ -34,8 +34,7 @@ describe('RangeInputUtils', () => {
         editable.contentEditable = 'true';
 
         // When they are checked
-        // Then only the text input and the textarea count, since those are the fields that open the virtual keyboard and
-        // that focus traps and the composer leave alone, while a slider is handled like any other non-text element
+        // Then only the text input and the textarea count, since a slider takes no typing
         expect(isTextFieldElement(createInput('text'))).toBe(true);
         expect(isTextFieldElement(document.createElement('textarea'))).toBe(true);
         expect(isTextFieldElement(createInput('range'))).toBe(false);

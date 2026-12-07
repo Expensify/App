@@ -1,7 +1,7 @@
 import type {Ref} from 'react';
 
 type RHPResizeHandleProps = {
-    /** The handle's element, `null` where nothing renders one. Its range input is what takes focus, so a focus trap takes in the handle's parent. */
+    /** See `PaneResizeHandle`'s `ref`. `null` where nothing renders one. */
     ref?: Ref<HTMLDivElement>;
 };
 

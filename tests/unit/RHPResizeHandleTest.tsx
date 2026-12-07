@@ -659,8 +659,21 @@ describe('RHPResizeHandle', () => {
         fireKey('keyUp', 'ArrowLeft', modifiers);
         fireValueChange(Number(readInputProps().value) + 1);
 
-        // Then that change resizes, since only the browser's own step while the key is held is ignored
-        expect(setPaneWidth).toHaveBeenCalledTimes(1);
+        // Then that change narrows the RHP a step, since only the browser's own step while the key is held is ignored
+        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, 400 - CONST.RESIZE_HANDLE.KEYBOARD_STEP]]);
+    });
+
+    it('takes range input changes again once focus leaves while a modified arrow is held', () => {
+        // Given a single RHP saved at 400px whose edge has Shift+ArrowLeft held
+        const {fireBlur, fireKey, fireValueChange, readInputProps} = renderHandle();
+        fireKey('keyDown', 'ArrowLeft', {shiftKey: true});
+
+        // When focus leaves before the key is released, e.g. on Alt+Tab, and a screen reader's slider command then changes the value
+        fireBlur();
+        fireValueChange(Number(readInputProps().value) + 1);
+
+        // Then that change narrows the RHP a step, since no keyup comes to the input after it loses focus
+        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, 400 - CONST.RESIZE_HANDLE.KEYBOARD_STEP]]);
     });
 
     it('leaves other keys to the page', () => {

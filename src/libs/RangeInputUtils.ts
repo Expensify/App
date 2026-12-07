@@ -18,20 +18,29 @@ const RANGE_INPUT_KEYS = new Set<string>([
     'PageDown',
 ]);
 
+type KeyModifiers = Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>;
+
 function isRangeInput(target: EventTarget | null | undefined): target is HTMLInputElement {
+    // `isHTMLElement` first, since `HTMLInputElement` doesn't exist on native, where `instanceof` would throw.
     return isHTMLElement(target) && target instanceof HTMLInputElement && target.type === 'range';
 }
 
-/** Whether the key moves a range input's own value. Modified keys stay with the browser, the OS and global shortcuts. */
-function isRangeInputKey({key, altKey, ctrlKey, metaKey, shiftKey}: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>): boolean {
-    return !altKey && !ctrlKey && !metaKey && !shiftKey && RANGE_INPUT_KEYS.has(key);
+/** The range input inside a resize handle, which takes its keyboard focus. */
+function getRangeInput(element: Element): HTMLInputElement | null {
+    return element.querySelector('input[type="range"]');
 }
 
-/**
- * Whether the element is an input other than a slider, or a textarea: what the shortcut, focus and viewport checks that use it
- * treated as a text field before sliders were told apart. `isEditableElement` answers whether a soft keyboard opens, which
- * differs for e.g. checkboxes, read-only fields and contenteditable elements.
- */
+/** Modified keys belong to the browser, the OS and global shortcuts. */
+function hasKeyModifier({altKey, ctrlKey, metaKey, shiftKey}: KeyModifiers): boolean {
+    return altKey || ctrlKey || metaKey || shiftKey;
+}
+
+/** Whether the key moves a range input's own value. */
+function isRangeInputKey(event: KeyModifiers & Pick<KeyboardEvent, 'key'>): boolean {
+    return !hasKeyModifier(event) && RANGE_INPUT_KEYS.has(event.key);
+}
+
+/** Whether the element is a text input or a textarea. A range input isn't one, since nothing gets typed into it. */
 function isTextFieldElement(target: EventTarget | null | undefined): boolean {
     if (!isHTMLElement(target)) {
         return false;
@@ -45,4 +54,4 @@ function isTextEntryElement(target: EventTarget | null | undefined): boolean {
     return isTextFieldElement(target) || (isHTMLElement(target) && target.contentEditable === 'true');
 }
 
-export {RANGE_INPUT_KEYS, isRangeInput, isRangeInputKey, isTextEntryElement, isTextFieldElement};
+export {RANGE_INPUT_KEYS, getRangeInput, hasKeyModifier, isRangeInput, isRangeInputKey, isTextEntryElement, isTextFieldElement};

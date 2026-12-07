@@ -23,13 +23,11 @@ const COLUMN_KEY = 'merchant';
 
 /** A controller whose handle and input props are plain markers, so the test sees where the handle puts each of them. */
 function createController(overrides?: Partial<ColumnResizeController>): ColumnResizeController {
-    const handleProps = {onPointerDown: jest.fn()};
-    const inputProps = {type: 'range', value: 200, tabIndex: 0, onKeyDown: jest.fn(), onChange: jest.fn()};
+    const handleProps = {onPointerDown: jest.fn(), inputProps: {type: 'range', value: 200, tabIndex: 0, onKeyDown: jest.fn(), onChange: jest.fn()}};
 
     return {
         setScopeElement: jest.fn(),
         getHandleProps: () => handleProps,
-        getHandleInputProps: () => inputProps,
         hasHandle: () => true,
         resetColumnWidths: undefined,
         ...overrides,
@@ -54,7 +52,7 @@ describe('ColumnResizeHandle', () => {
         // Given a table whose Merchant column has a resizable edge
         const controller = createController();
         const handleProps = controller.getHandleProps(COLUMN_KEY);
-        const inputProps = controller.getHandleInputProps(COLUMN_KEY);
+        const inputProps = handleProps?.inputProps;
 
         // When the column's heading renders the edge
         const screen = renderHandle(controller);
@@ -76,7 +74,7 @@ describe('ColumnResizeHandle', () => {
 
     it('renders nothing for a column whose edge has no handle', () => {
         // Given a column the table doesn't let resize, so the controller has no props for its edge
-        const controller = createController({getHandleProps: () => undefined, getHandleInputProps: () => undefined});
+        const controller = createController({getHandleProps: () => undefined});
 
         // When its heading renders
         const screen = renderHandle(controller);

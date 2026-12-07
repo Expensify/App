@@ -53,7 +53,7 @@ type PaneResizeHandleProps = {
     /** Names the pane, so screen readers can tell the handles apart while more than one pane is open. */
     accessibilityLabel: string;
 
-    /** The handle's element. Its range input is what takes focus, so a focus trap takes in the handle's parent. */
+    /** The handle's element. Focus goes to the range input inside it, so a focus trap has to include this element's parent. */
     ref?: Ref<HTMLDivElement>;
 };
 

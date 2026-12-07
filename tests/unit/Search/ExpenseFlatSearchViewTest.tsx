@@ -273,16 +273,20 @@ beforeEach(() => {
 afterEach(() => Onyx.clear());
 
 describe('ExpenseFlatSearchView', () => {
-    it.each([0, 1])('does not open remembered row %i while a checkbox is focused, and restores Enter after leaving it', async (rowIndex) => {
-        // Given a previously focused expense, Enter must not activate that retained row from a checkbox.
+    it.each([
+        {rowIndex: 0, control: 'checkbox', role: CONST.ROLE.CHECKBOX},
+        {rowIndex: 1, control: 'checkbox', role: CONST.ROLE.CHECKBOX},
+        {rowIndex: 0, control: "column's resize handle", role: CONST.ROLE.SLIDER},
+    ])('does not open remembered row $rowIndex while a $control is focused, and restores Enter after leaving it', async ({rowIndex, role}) => {
+        // Given a previously focused expense, Enter must not activate that retained row from a checkbox or a resize handle.
         const data = createMockData(2);
         const onSelectRow = jest.fn();
         const {setActiveRole} = renderView({data, onSelectRow});
         await waitForBatchedUpdates();
         fireEvent(screen.getByTestId(`row-transaction-${rowIndex}`), 'focus', {nativeEvent: {}});
 
-        // When focus moves to the select-all checkbox, the list must leave Enter to that control.
-        setActiveRole(CONST.ROLE.CHECKBOX);
+        // When focus moves to the select-all checkbox or a column's resize handle, the list must leave Enter to that control.
+        setActiveRole(role);
         pressEnter();
 
         // Then no expense opens, but moving focus back to a row restores normal Enter navigation.
@@ -291,22 +295,6 @@ describe('ExpenseFlatSearchView', () => {
         pressEnter();
         expect(onSelectRow).toHaveBeenCalledTimes(1);
         expect(onSelectRow).toHaveBeenCalledWith(data.at(rowIndex));
-    });
-
-    it("does not open the remembered row while a column's resize handle is focused", async () => {
-        // Given a previously focused expense
-        const data = createMockData(2);
-        const onSelectRow = jest.fn();
-        const {setActiveRole} = renderView({data, onSelectRow});
-        await waitForBatchedUpdates();
-        fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
-
-        // When focus moves to a column's resize handle, a slider whose Enter fits or resets the column, and Enter is pressed
-        setActiveRole(CONST.ROLE.SLIDER);
-        pressEnter();
-
-        // Then no expense opens, so Enter only acts on the column
-        expect(onSelectRow).not.toHaveBeenCalled();
     });
 
     it('does not exceed the max render count on initial mount with stable props', async () => {
