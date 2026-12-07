@@ -1,5 +1,6 @@
 import {render, screen} from '@testing-library/react-native';
 
+import BaseHTMLEngineProvider from '@components/HTMLEngineProvider/BaseHTMLEngineProvider';
 import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -21,23 +22,37 @@ jest.mock('@libs/getPlatform', () => ({
 
 const VALUE = 'Team lunch';
 
-const renderValue = (isSelectable: boolean, isDisabled = false) =>
+type RenderValueOptions = {
+    isSelectable: boolean;
+    isDisabled?: boolean;
+    value?: string;
+
+    /** What HTMLEngineProvider gives rendered HTML: selectable on wide layouts, unselectable on narrow touch layouts */
+    isHTMLSelectable?: boolean;
+};
+
+const renderValue = ({isSelectable, isDisabled = false, value = VALUE, isHTMLSelectable = false}: RenderValueOptions) =>
     render(
         <OnyxListItemProvider>
-            <MenuItem.Root
-                onPress={jest.fn()}
-                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
-                shouldAllowTextSelection={isSelectable}
-                isDisabled={isDisabled}
-            >
-                <MenuItem.Row>
-                    <MenuItem.Content>
-                        <MenuItem.FieldValueHTML isSelectable={isSelectable}>{VALUE}</MenuItem.FieldValueHTML>
-                    </MenuItem.Content>
-                </MenuItem.Row>
-            </MenuItem.Root>
+            <BaseHTMLEngineProvider textSelectable={isHTMLSelectable}>
+                <MenuItem.Root
+                    onPress={jest.fn()}
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                    shouldAllowTextSelection={isSelectable}
+                    isDisabled={isDisabled}
+                >
+                    <MenuItem.Row>
+                        <MenuItem.Content>
+                            <MenuItem.FieldValueHTML isSelectable={isSelectable}>{value}</MenuItem.FieldValueHTML>
+                        </MenuItem.Content>
+                    </MenuItem.Row>
+                </MenuItem.Root>
+            </BaseHTMLEngineProvider>
         </OnyxListItemProvider>,
     );
+
+// Text marked unselectable, counted in the rendered tree's JSON, where each text carries its `selectable` prop.
+const countUnselectableTexts = () => JSON.stringify(screen.toJSON()).split('"selectable":false').length - 1;
 
 // Counted in the rendered tree's JSON, where each element carries its `dataSet`.
 const countCopyableValues = () => JSON.stringify(screen.toJSON()).split(`"${CONST.COPYABLE_TEXT_ELEMENT}":true`).length - 1;
@@ -54,7 +69,7 @@ describe('MenuItem.FieldValueHTML', () => {
 
     it('marks a selectable value as copyable text on web', async () => {
         // Given a field value that asks to be selectable, on web
-        renderValue(true);
+        renderValue({isSelectable: true});
         await waitForBatchedUpdatesWithAct();
 
         // When the row renders
@@ -66,7 +81,7 @@ describe('MenuItem.FieldValueHTML', () => {
 
     it('leaves a value unmarked unless it asks to be selectable', async () => {
         // Given a field value that does not ask to be selectable, the way every existing row uses it
-        renderValue(false);
+        renderValue({isSelectable: false});
         await waitForBatchedUpdatesWithAct();
 
         // When the row renders
@@ -74,9 +89,32 @@ describe('MenuItem.FieldValueHTML', () => {
         expect(countCopyableValues()).toBe(0);
     });
 
+    it('keeps a selectable value with markup selectable where the HTML renderer turns selection off', async () => {
+        // Given a selectable value with markup, under the HTML provider a narrow touch layout gets
+        renderValue({isSelectable: true, value: '<strong>Team</strong> lunch'});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the row renders
+        // Then none of its text is marked unselectable, since a text node's own setting wins over the copyable wrapper's
+        expect(screen.getByText('Team')).toBeOnTheScreen();
+        expect(countUnselectableTexts()).toBe(0);
+    });
+
+    it('leaves the HTML renderer to decide for a value that does not ask to be selectable', async () => {
+        // Given a value with markup that does not ask to be selectable, the way every other row uses it, on a wide layout
+        // where the HTML provider lets text be selected
+        renderValue({isSelectable: false, value: '<strong>Team</strong> lunch', isHTMLSelectable: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the row renders
+        // Then its text keeps the provider's setting, so the opt-in doesn't change what other rows can select
+        expect(screen.getByText('Team')).toBeOnTheScreen();
+        expect(countUnselectableTexts()).toBe(0);
+    });
+
     it('does not mark a selectable value on a disabled row', async () => {
         // Given a field value that asks to be selectable, on a row that can be pressed but is disabled
-        renderValue(true, true);
+        renderValue({isSelectable: true, isDisabled: true});
         await waitForBatchedUpdatesWithAct();
 
         // When the row renders
@@ -88,7 +126,7 @@ describe('MenuItem.FieldValueHTML', () => {
     it('does not mark a selectable value on native, where text cannot be selected', async () => {
         // Given a field value that asks to be selectable, on a native platform
         mockPlatform = CONST.PLATFORM.ANDROID;
-        renderValue(true);
+        renderValue({isSelectable: true});
         await waitForBatchedUpdatesWithAct();
 
         // When the row renders

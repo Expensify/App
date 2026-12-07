@@ -11,6 +11,7 @@ import DateInputField from '@components/ReportActionItem/MoneyRequestViewFields/
 import DescriptionInputField from '@components/ReportActionItem/MoneyRequestViewFields/DescriptionInputField';
 import MerchantInputField from '@components/ReportActionItem/MoneyRequestViewFields/MerchantInputField';
 import TaxAmountInputField from '@components/ReportActionItem/MoneyRequestViewFields/TaxAmountInputField';
+import ScrollView from '@components/ScrollView';
 import TextInput from '@components/TextInput';
 
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
@@ -18,6 +19,8 @@ import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import useUpdateTransactionDate from '@hooks/useUpdateTransactionDate';
+
+import variables from '@styles/variables';
 
 import {
     updateMoneyRequestAmountAndCurrency,
@@ -32,6 +35,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
 
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -323,6 +327,20 @@ describe('saved expense inline fields', () => {
             // Then the input still asks for focus, since the press is the user asking to edit. Left unfocused it would
             // show the description's markdown with no keyboard until the user tapped into it.
             expect(input.props.autoFocus).toBe(true);
+        });
+
+        it('shows four lines of a long description and scrolls the rest inside the field', async () => {
+            // Given a saved description much longer than four lines
+            render(descriptionField(undefined, Array.from({length: 20}, (_, index) => `Line ${index + 1}`).join('<br />')));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row renders
+            // Then its value sits in a scroller no taller than four lines, so the rest of the expense stays in view, and the
+            // scroller takes part in nested scrolling, which Android needs before a scroller inside the report's list moves
+            const scroller = screen.UNSAFE_getByType(ScrollView);
+            expect(StyleSheet.flatten(scroller.props.style)).toEqual(expect.objectContaining({maxHeight: 4 * variables.fontSizeNormalHeight}));
+            expect(scroller.props.nestedScrollEnabled).toBe(true);
+            expect(screen.getByText(/Line 20/)).toBeOnTheScreen();
         });
 
         it.each([

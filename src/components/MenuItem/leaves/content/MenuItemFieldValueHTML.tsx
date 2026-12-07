@@ -7,11 +7,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import convertToLTR from '@libs/convertToLTR';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
-import getPlatform from '@libs/getPlatform';
 import Parser from '@libs/Parser';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
-
-import CONST from '@src/CONST';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -29,7 +26,7 @@ type MenuItemFieldValueHTMLProps = ForwardedFSClassProps & {
      */
     isMuted?: boolean;
 
-    /** Whether the value can be selected and copied on web. The row needs `shouldAllowTextSelection` for a press on it to start a selection */
+    /** Whether the value can be selected and copied. Takes effect only on a row with `shouldAllowTextSelection`, which is what lets a press on it start a selection */
     isSelectable?: boolean;
 };
 
@@ -39,9 +36,9 @@ type MenuItemFieldValueHTMLProps = ForwardedFSClassProps & {
  */
 function MenuItemFieldValueHTML({children, characterLimit, isMuted = false, isSelectable = false, forwardedFSClass}: MenuItemFieldValueHTMLProps) {
     const styles = useThemeStyles();
-    const {isDisabled, isInteractive} = useMenuItemConfig();
+    const {isDisabled, isInteractive, shouldAllowTextSelection: canRowSelectText} = useMenuItemConfig();
     // A disabled row's text stays out of a selection, as it does in the row's other leaves
-    const shouldAllowTextSelection = isSelectable && getPlatform() === CONST.PLATFORM.WEB && !(isInteractive && isDisabled);
+    const shouldAllowTextSelection = isSelectable && canRowSelectText && !(isInteractive && isDisabled);
 
     // The row builds its label from text, so screen readers hear the content rather than the markup
     useMenuItemAccessibilityLabel('bottom', Parser.htmlToText(children));
@@ -58,7 +55,12 @@ function MenuItemFieldValueHTML({children, characterLimit, isMuted = false, isSe
             fsClass={forwardedFSClass}
         >
             {Parser.isHTML(children) ? (
-                <RenderHTML html={html} />
+                <RenderHTML
+                    html={html}
+                    // The HTML provider makes its text unselectable on narrow touch layouts, and the wrapper's userSelectText can't
+                    // undo that on the text itself. Left undefined otherwise, so other rows keep the provider's choice.
+                    isSelectable={shouldAllowTextSelection || undefined}
+                />
             ) : (
                 <Text style={[styles.webViewStyles.baseFontStyle, isMuted && styles.colorMuted]}>{convertToLTR(Parser.htmlToText(html))}</Text>
             )}
