@@ -2,6 +2,7 @@ import {act, fireEvent, render, renderHook, screen} from '@testing-library/react
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
+import type {DatePickerProps} from '@components/DatePicker/types';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -15,6 +16,7 @@ import TextInput from '@components/TextInput';
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
 import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
+import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import useUpdateTransactionDate from '@hooks/useUpdateTransactionDate';
 
 import {
@@ -58,16 +60,38 @@ jest.mock('@libs/DeviceCapabilities', () => ({
 let mockPickDate: ((date: string) => void) | undefined;
 let mockShouldHideDateClearButton: boolean | undefined;
 let mockDateSentryLabel: string | undefined;
+let mockShouldEnableMonthYearBackdrop: boolean | undefined;
 jest.mock(
     '@components/DatePicker',
     () =>
-        ({onInputChange, shouldHideClearButton, sentryLabel}: {onInputChange?: (date: string) => void; shouldHideClearButton?: boolean; sentryLabel?: string}) => {
+        ({
+            onInputChange,
+            shouldHideClearButton,
+            sentryLabel,
+            shouldEnableMonthYearBackdropInNarrowPane,
+        }: Pick<DatePickerProps, 'onInputChange' | 'shouldHideClearButton' | 'sentryLabel' | 'shouldEnableMonthYearBackdropInNarrowPane'>) => {
             mockPickDate = onInputChange;
             mockShouldHideDateClearButton = shouldHideClearButton;
             mockDateSentryLabel = sentryLabel;
+            mockShouldEnableMonthYearBackdrop = shouldEnableMonthYearBackdropInNarrowPane;
             return null;
         },
 );
+// The fields render outside a navigator; a test turns this on to stand in for an expense opened in the RHP.
+let mockIsInNarrowPaneModal = false;
+jest.mock('@hooks/useResponsiveLayout', () => {
+    const actualUseResponsiveLayout = jest.requireActual<{default: () => ResponsiveLayoutResult}>('@hooks/useResponsiveLayout').default;
+    return {
+        __esModule: true,
+        default: () => ({...actualUseResponsiveLayout(), isInNarrowPaneModal: mockIsInNarrowPaneModal}),
+    };
+});
+// The currency list is covered by its own tests; here only what the amount field does with a picked currency matters.
+let mockPickCurrency: ((currency: string) => void) | undefined;
+jest.mock('@pages/iou/request/step/IOURequestStepCurrencyModal', () => ({onInputChange}: {onInputChange?: (currency: string) => void}) => {
+    mockPickCurrency = onInputChange;
+    return null;
+});
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: jest.fn(() => ({
         // Yen has no decimals, unlike the dollar the expenses here start in
@@ -280,7 +304,7 @@ describe('saved expense inline fields', () => {
 
     describe('DescriptionInputField', () => {
         // A hint is rendered as HTML, which needs the HTML engine around the field
-        const descriptionField = (hint?: string, comment = 'Team lunch') => (
+        const descriptionField = (hint?: string, comment = 'Team lunch', errorText?: string) => (
             <Providers>
                 <HTMLEngineProvider>
                     <DescriptionInputField
@@ -288,11 +312,75 @@ describe('saved expense inline fields', () => {
                         updateParams={updateParams}
                         isReportInGroupPolicy
                         hint={hint}
+                        errorText={errorText}
                     />
                 </HTMLEngineProvider>
             </Providers>
         );
         const renderDescription = (hint?: string) => render(descriptionField(hint));
+        const editDescription = () => {
+            fireEvent.press(screen.getByRole('button', {name: /^Description/}), {nativeEvent: {}});
+            return screen.getByLabelText('Description');
+        };
+
+        it.each([
+            ['google.com', '<a href="https://google.com">google.com</a>', '[google.com](https://google.com)'],
+            ['https://google.com', '<a href="https://google.com">https://google.com</a>', '[https://google.com](https://google.com)'],
+            ['Search', '<strong>Find</strong> <a href="https://google.com">Search</a><br />', '*Find* [Search](https://google.com)\n'],
+        ])('renders %s as HTML and exposes Markdown only while editing', async (label, html, markdown) => {
+            // Given a saved description with a link and possibly other formatting
+            render(descriptionField(undefined, html));
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(label)).toBeOnTheScreen();
+            expect(screen.queryByLabelText('Description')).not.toBeOnTheScreen();
+            expect(screen.queryByText(markdown)).not.toBeOnTheScreen();
+
+            // When the user opens the editor and leaves it without changing the Markdown
+            const input = editDescription();
+            expect(input.props.value).toBe(markdown);
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the formatted description returns without rewriting its HTML or link destination
+            expect(screen.getByText(label)).toBeOnTheScreen();
+            expect(screen.queryByLabelText('Description')).not.toBeOnTheScreen();
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        it('lets an empty description be opened and saved', async () => {
+            // Given an expense without a description
+            render(descriptionField(undefined, ''));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the placeholder is activated and a description is entered
+            const input = editDescription();
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Client dinner');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the new description is saved and the editor closes
+            expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: 'Client dinner'}));
+            expect(screen.UNSAFE_queryByType(TextInput)).toBeNull();
+        });
+
+        it('shows a remotely updated description after an untouched edit without writing the old value back', async () => {
+            // Given an editor opened without typing
+            const {rerender} = renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            fireEvent(input, 'focus');
+
+            // When another device updates the description before the editor loses focus
+            rerender(descriptionField(undefined, '<a href="https://google.com">Search</a>'));
+            fireEvent(screen.getByLabelText('Description'), 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the new saved HTML is shown and no stale edit is sent
+            expect(screen.getByText('Search')).toBeOnTheScreen();
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
 
         it('leaves the input on Enter with a hardware keyboard, so Enter saves and Shift+Enter adds a line', async () => {
             // Given a saved expense's description on a device without a touch screen
@@ -302,7 +390,7 @@ describe('saved expense inline fields', () => {
 
             // When the input shows
             // Then Enter blurs it, which saves on blur, the way the description page saves on Enter
-            const {submitBehavior} = screen.getByLabelText('Description').props;
+            const {submitBehavior} = editDescription().props;
             mockCanUseTouchScreen = true;
             expect(submitBehavior).toBe('blurAndSubmit');
         });
@@ -311,7 +399,7 @@ describe('saved expense inline fields', () => {
             // Given a description input left with a description over the length limit, so it shows an error
             const {rerender} = renderDescription();
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
             fireEvent(input, 'focus');
             fireEvent.changeText(input, 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             fireEvent(input, 'blur');
@@ -342,7 +430,7 @@ describe('saved expense inline fields', () => {
             // Given a saved expense whose description is shown in the input
             renderDescription();
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
             expect(input.props.value).toBe('Team lunch');
 
             // When a new description is typed with spaces around it and the input is left
@@ -362,7 +450,7 @@ describe('saved expense inline fields', () => {
             // Given a saved expense whose description is shown in the input
             renderDescription();
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
 
             // When the input is focused and left as it was
             fireEvent(input, 'focus');
@@ -376,15 +464,9 @@ describe('saved expense inline fields', () => {
         it('does not save a description whose saved HTML ends in a line break when the input is only focused', async () => {
             // Given a saved description stored as HTML with a trailing line break, which reads back as markdown with a
             // trailing newline that trimming would turn into a change
-            renderField(
-                <DescriptionInputField
-                    transaction={{...transaction, comment: {comment: 'Team lunch<br />'}}}
-                    updateParams={updateParams}
-                    isReportInGroupPolicy
-                />,
-            );
+            render(descriptionField(undefined, 'Team lunch<br />'));
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
 
             // When the input is focused and left without typing
             fireEvent(input, 'focus');
@@ -399,7 +481,7 @@ describe('saved expense inline fields', () => {
             // Given a saved expense whose description is shown in the input
             renderDescription();
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
 
             // When a description longer than the limit is typed and the input is left
             fireEvent(input, 'focus');
@@ -408,6 +490,7 @@ describe('saved expense inline fields', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the field reports it under the input and the expense keeps its description
+            expect(screen.getByLabelText('Description').props.value).toBe('a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
@@ -416,7 +499,7 @@ describe('saved expense inline fields', () => {
             // Given a saved expense whose description was replaced by one over the length limit, which the field refused
             renderDescription();
             await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Description');
+            const input = editDescription();
             const tooLongDescription = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
             fireEvent(input, 'focus');
             fireEvent.changeText(input, tooLongDescription);
@@ -434,6 +517,26 @@ describe('saved expense inline fields', () => {
             expect(screen.getByLabelText('Description').props.value).toBe(tooLongDescription);
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
+
+        it('shows the violation in place of the hint and reads both with the row, as the input does', async () => {
+            // Given a saved description with a category hint and a violation
+            const hint = 'Add the attendees';
+            const violation = 'Description is required';
+            const {rerender} = render(descriptionField(hint, undefined, violation));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the row shows only the violation, and its label carries the value, the hint, and the violation
+            expect(screen.getByText(violation)).toBeOnTheScreen();
+            expect(screen.queryByText(hint)).not.toBeOnTheScreen();
+            expect(screen.getByRole('button', {name: `Description, Team lunch, ${hint}, ${violation}`})).toBeOnTheScreen();
+
+            // When the violation is resolved
+            rerender(descriptionField(hint));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the hint shows under the row
+            expect(screen.getByText(hint)).toBeOnTheScreen();
+        });
     });
     describe('AmountInputField', () => {
         const policy: Policy = {
@@ -444,7 +547,7 @@ describe('saved expense inline fields', () => {
             owner: 'owner@test.com',
             outputCurrency: CONST.CURRENCY.USD,
         };
-        const amountField = (amount = 5000, currency: string = CONST.CURRENCY.USD) => (
+        const amountField = (amount = 5000, currency: string = CONST.CURRENCY.USD, isAmountPlaceholder = false) => (
             <Providers>
                 <AmountInputField
                     transaction={transaction}
@@ -453,6 +556,7 @@ describe('saved expense inline fields', () => {
                     policy={policy}
                     policyCategories={undefined}
                     amount={amount}
+                    isAmountPlaceholder={isAmountPlaceholder}
                     currency={currency}
                     label="Amount"
                     iouType={CONST.IOU.TYPE.SUBMIT}
@@ -463,6 +567,30 @@ describe('saved expense inline fields', () => {
             </Providers>
         );
         const renderAmount = (amount?: number) => render(amountField(amount));
+
+        it('holds a currency picked for an expense with no amount yet, and saves it with the amount typed after', async () => {
+            // Given an expense whose receipt could not be scanned, so it has no amount yet and its input is empty
+            render(amountField(0, CONST.CURRENCY.USD, true));
+            await waitForBatchedUpdatesWithAct();
+
+            // When another currency is picked before any amount is typed
+            act(() => mockPickCurrency?.('JPY'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved, since saving the currency alone would save a zero amount as if the user had typed it
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+
+            // When an amount is then typed and the input is left
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, '500');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the amount is saved once, in the picked currency, so a receipt in another currency takes one write
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestAmountAndCurrency).toHaveBeenCalledWith(expect.objectContaining({transactionID: TRANSACTION_ID, amount: 50000, currency: 'JPY'}));
+        });
 
         it('does not save when the amount and currency change elsewhere while the untouched input is focused', async () => {
             // Given a saved expense of $10.75 whose amount input is focused, with nothing typed
@@ -721,6 +849,27 @@ describe('saved expense inline fields', () => {
             expect(mockShouldHideDateClearButton).toBe(true);
             // And it keeps the Sentry label of the date row it took the place of
             expect(mockDateSentryLabel).toBe(CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DATE_FIELD);
+        });
+
+        it.each([true, false])('keeps the backdrop of the month and year pickers only inside the RHP (in RHP: %s)', async (isInRHP) => {
+            // Given a saved expense that is, or is not, opened in the RHP
+            mockIsInNarrowPaneModal = isInRHP;
+            renderField(
+                <DateInputField
+                    transaction={transaction}
+                    updateParams={updateParams}
+                    duplicates={NO_DUPLICATES}
+                    isTrackExpense={false}
+                    label="date"
+                />,
+            );
+            await waitForBatchedUpdatesWithAct();
+            mockIsInNarrowPaneModal = false;
+
+            // When its date field shows
+            // Then the month and year pickers keep their backdrop only in the RHP, where a right-docked modal drops it by
+            // default and would leave the expense behind them undimmed
+            expect(mockShouldEnableMonthYearBackdrop).toBe(isInRHP);
         });
 
         it('saves the day already shown when the stored date also has a time', async () => {
