@@ -194,4 +194,29 @@ describe('MoneyRequestHeaderPrimaryAction Keep this one', () => {
         // Then Keep this one is hidden, because Auth rejects merging two card expenses, same as Keep selected on the review page
         expect(screen.queryByText('violations.keepThisOne')).not.toBeOnTheScreen();
     });
+
+    it('is not offered to the owner on a cash expense whose duplicate is a card expense', async () => {
+        // Given the owner's expense is cash and its duplicate is a card expense
+        await loadDuplicate(buildOpenExpenseReport(OTHER_REPORT_ID), CARD_FIELDS);
+
+        // When the header renders
+        await renderHeader();
+
+        // Then Keep this one is hidden, since keeping this expense would delete the card expense
+        expect(screen.queryByText('violations.keepThisOne')).not.toBeOnTheScreen();
+    });
+
+    it('is offered to the owner on a card expense whose duplicate is cash', async () => {
+        // Given the owner's expense is a card expense and its duplicate is cash
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, CARD_FIELDS);
+        });
+        await loadDuplicate(buildOpenExpenseReport(OTHER_REPORT_ID));
+
+        // When the header renders
+        await renderHeader();
+
+        // Then Keep this one shows, since keeping the card expense only deletes the cash one
+        expect(screen.getByText('violations.keepThisOne')).toBeOnTheScreen();
+    });
 });

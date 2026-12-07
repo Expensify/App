@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
@@ -18,6 +18,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {Report, Transaction} from '@src/types/onyx';
+
+import type {PressableProps, ViewProps} from 'react-native';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -49,10 +51,27 @@ jest.mock('@libs/actions/Transaction', () => ({
     getDuplicateTransactionDetails: jest.fn(),
 }));
 
-// The rows are irrelevant to which actions the page offers, so they are rendered as a lightweight probe
+type MockDuplicateTransactionsListProps = {
+    transactions: Transaction[];
+    selectedTransactionID?: string;
+    onSelectTransaction: (transactionID: string) => void;
+};
+
+// The tests only check which row is selected and which buttons show, so each row is a plain pressable
 jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
-    const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
-    return () => <RN.View testID="duplicate-transactions-list" />;
+    const RN = jest.requireActual<{View: React.ComponentType<ViewProps>; Pressable: React.ComponentType<PressableProps>}>('react-native');
+    return ({transactions, selectedTransactionID, onSelectTransaction}: MockDuplicateTransactionsListProps) => (
+        <RN.View testID="duplicate-transactions-list">
+            {transactions.map((transaction) => (
+                <RN.Pressable
+                    key={transaction.transactionID}
+                    testID={`duplicate-row-${transaction.transactionID}`}
+                    accessibilityState={{selected: transaction.transactionID === selectedTransactionID}}
+                    onPress={() => onSelectTransaction(transaction.transactionID)}
+                />
+            ))}
+        </RN.View>
+    );
 });
 
 const Stack = createPlatformStackNavigator<Record<string, {reportID: string}>>();
@@ -113,6 +132,7 @@ const keepAllLabel = () => TestHelper.translateLocal('iou.keepAll');
 const keepSelectedLabel = () => TestHelper.translateLocal('iou.keepSelected');
 const unavailableMessage = () => TestHelper.translateLocal('iou.someDuplicatesAreUnavailable');
 const cardDuplicatesMessage = () => TestHelper.translateLocal('iou.cardDuplicatesCannotBeMerged');
+const keepCardMessage = () => TestHelper.translateLocal('iou.keepCardDuplicate');
 
 // Loads both duplicates on open reports, so the card rule is the only thing that can hide Keep selected
 const loadDuplicatePair = async ({
@@ -328,5 +348,31 @@ describe('Reviewing duplicates that load late', () => {
         // Then Keep selected is offered, because for a non-owner it holds the other expenses instead of merging them
         expect(screen.getByText(keepSelectedLabel())).toBeOnTheScreen();
         expect(screen.queryByText(cardDuplicatesMessage())).not.toBeOnTheScreen();
+    });
+
+    it('selects the card expense by default for the owner of a cash and card pair', async () => {
+        // Given the owner reviews a cash expense whose duplicate is a card expense
+        await loadDuplicatePair({draftExpense: {}, otherExpense: CARD_FIELDS});
+
+        // When the review opens
+        await renderPage();
+
+        // Then the card expense is selected and can be kept, since it's the only one Auth lets the owner keep
+        expect(screen.getByTestId(`duplicate-row-${OTHER_TRANSACTION_ID}`)).toBeSelected();
+        expect(screen.getByText(keepSelectedLabel())).toBeEnabled();
+    });
+
+    it('disables Keep selected when the owner selects the cash expense of a cash and card pair', async () => {
+        // Given the owner reviews a cash expense whose duplicate is a card expense
+        await loadDuplicatePair({draftExpense: {}, otherExpense: CARD_FIELDS});
+        await renderPage();
+
+        // When the owner selects the cash expense
+        fireEvent.press(screen.getByTestId(`duplicate-row-${DRAFT_TRANSACTION_ID}`));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Keep selected is disabled and the page says to keep the card expense, since keeping the cash one would delete the card expense
+        expect(screen.getByText(keepSelectedLabel())).toBeDisabled();
+        expect(screen.getByText(keepCardMessage())).toBeOnTheScreen();
     });
 });
