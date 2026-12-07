@@ -82,6 +82,17 @@ describe('useSelectionListShortcuts', () => {
             expect(getShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER).config?.isActive).toBe(false);
         });
 
+        it('is disabled while a resize handle is focused', () => {
+            // Given focus on a resize handle, a slider whose Enter resets its size, while a row is still focused
+            mockUseActiveElementRole.mockReturnValue(CONST.ROLE.SLIDER);
+
+            // When the list's shortcuts are set up
+            renderShortcuts();
+
+            // Then Enter stays with the handle, so it doesn't also select the focused row
+            expect(getShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER).config?.isActive).toBe(false);
+        });
+
         it('stays active for a non-interactive active element role', () => {
             mockUseActiveElementRole.mockReturnValue(CONST.ROLE.PRESENTATION);
             renderShortcuts();

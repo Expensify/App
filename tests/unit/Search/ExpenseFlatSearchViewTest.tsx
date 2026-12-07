@@ -293,6 +293,22 @@ describe('ExpenseFlatSearchView', () => {
         expect(onSelectRow).toHaveBeenCalledWith(data.at(rowIndex));
     });
 
+    it("does not open the remembered row while a column's resize handle is focused", async () => {
+        // Given a previously focused expense
+        const data = createMockData(2);
+        const onSelectRow = jest.fn();
+        const {setActiveRole} = renderView({data, onSelectRow});
+        await waitForBatchedUpdates();
+        fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
+
+        // When focus moves to a column's resize handle, a slider whose Enter fits or resets the column, and Enter is pressed
+        setActiveRole(CONST.ROLE.SLIDER);
+        pressEnter();
+
+        // Then no expense opens, so Enter only acts on the column
+        expect(onSelectRow).not.toHaveBeenCalled();
+    });
+
     it('does not exceed the max render count on initial mount with stable props', async () => {
         let renderCount = 0;
         renderView({data: createMockData(100), onRenderCount: () => (renderCount += 1)});

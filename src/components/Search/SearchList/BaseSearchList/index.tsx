@@ -167,13 +167,14 @@ function BaseSearchList({
         onSelectRow(focusedItem);
     };
 
-    // A checkbox can have focus while focusedIndex still points to an expense row.
-    // Disable row activation so Enter on the checkbox cannot open that remembered expense.
+    // A checkbox or a column's resize handle can have focus while focusedIndex still points to an expense row.
+    // Disable row activation so Enter on them cannot open that remembered expense. Not `isRoleHandlingOwnEnter`, since the rows
+    // themselves are buttons and Enter on a focused row has to open it.
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedOption, {
         captureOnInputs: true,
         shouldBubble: false,
         shouldPreventDefault: false,
-        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX,
+        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX && activeElementRole !== CONST.ROLE.SLIDER,
         // Propagation is controlled manually in selectFocusedOption based on editing state
         shouldStopPropagation: false,
     });
