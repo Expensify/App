@@ -195,14 +195,25 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
         bankAccountList,
         currentUserLogin ?? '',
         accountID,
-        transactions,
+        Object.values(reportTransactions),
         false,
         isChatReportArchived,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
         !canIOUBePaid &&
-        canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, transactions, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaidAction(
+            moneyRequestReport,
+            chatReport,
+            policy,
+            bankAccountList,
+            currentUserLogin ?? '',
+            accountID,
+            Object.values(reportTransactions),
+            true,
+            isChatReportArchived,
+            invoiceReceiverPolicy,
+        );
     const isPayable = hasPayAction && canIOUBePaid;
 
     const totalAmount = getTotalAmountForIOUReportPreviewButton(moneyRequestReport, policy, CONST.REPORT.PRIMARY_ACTIONS.PAY, nonPendingDeleteTransactions, convertToDisplayString);

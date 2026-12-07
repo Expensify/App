@@ -7553,7 +7553,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
 
             // When the merge action is checked for the selection
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             // Then the merge is allowed without reading the report's expenses, because that check only matters on Submit & Close workspaces with instant submit
             expect(result).toBe(true);
