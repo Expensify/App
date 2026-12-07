@@ -24,6 +24,7 @@ import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerticalBarEdge from '@hooks/useVerticalBarEdge';
 import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorStatus';
 
 import isTabHostFullWidth from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/isTabHostFullWidth';
@@ -32,6 +33,7 @@ import useActiveFlatNavItem from '@libs/Navigation/FlatNav/useActiveFlatNavItem'
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import useFlatNavSections from '@libs/Navigation/FlatNav/useFlatNavSections';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
+import getMoreMenuAreaSideInsets from '@libs/Navigation/MoreMenu/getMoreMenuAreaSideInsets';
 import getMoreMenuItems from '@libs/Navigation/MoreMenu/getMoreMenuItems';
 import type {MoreMenuItem} from '@libs/Navigation/MoreMenu/getMoreMenuItems';
 import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
@@ -89,6 +91,8 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
     // A tab host that is not full width already sits inside the horizontal safe area.
     const cardLeftInset = isTabHostFullWidth ? leftInset : 0;
     const cardRightInset = isTabHostFullWidth ? rightInset : 0;
+    const verticalBarEdge = useVerticalBarEdge();
+    const areaSideInsets = getMoreMenuAreaSideInsets(verticalBarEdge, leftInset, rightInset);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isSearchFocused = focusedTabRouteName === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR;
     // The sections stay frozen while the menu animates closed.
@@ -168,9 +172,9 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
     };
 
     return (
-        // The area ends above the bar, so a tap on the bar reaches it: the tab opens and the menu closes.
+        // The area ends above the bar, or beside it when the bar is a column, so a tap on the bar reaches it: the tab opens and the menu closes.
         <View
-            style={styles.moreMenuArea(hasVerticalBar ? 0 : getTabBarTop(bottomInset))}
+            style={styles.moreMenuArea(hasVerticalBar ? 0 : getTabBarTop(bottomInset), areaSideInsets.left, areaSideInsets.right)}
             pointerEvents="box-none"
         >
             {isVisible && (
@@ -193,7 +197,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
             >
                 <NativeDrivenAnimated.View
                     style={[
-                        styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, cardLeftInset, cardRightInset),
+                        styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
                         styles.moreMenuCardTransformOrigin,
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
                         styles.p2,

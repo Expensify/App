@@ -7450,18 +7450,21 @@ const dynamicStyles = (theme: ThemeColors) =>
         },
 
         /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
-        moreMenuArea: (bottom: number) =>
+        moreMenuArea: (bottom: number, left: number, right: number) =>
             ({
                 ...StyleSheet.absoluteFill,
                 bottom,
+                left,
+                right,
                 zIndex: variables.moreMenuAreaZIndex,
                 justifyContent: 'flex-end',
             }) satisfies ViewStyle,
 
-        moreMenuCard: (bottomOffset: number, leftInset: number, rightInset: number) =>
+        // The area the card sits in can already keep out of a side inset, so the card's margins count from the area's edges.
+        moreMenuCard: (bottomOffset: number, leftInset: number, rightInset: number, areaLeftInset: number, areaRightInset: number) =>
             ({
-                marginLeft: Math.max(variables.floatingTabBarHorizontalInset, leftInset),
-                marginRight: Math.max(variables.floatingTabBarHorizontalInset, rightInset),
+                marginLeft: Math.max(variables.floatingTabBarHorizontalInset, leftInset) - areaLeftInset,
+                marginRight: Math.max(variables.floatingTabBarHorizontalInset, rightInset) - areaRightInset,
                 marginBottom: bottomOffset + variables.moreMenuCardGap,
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,
