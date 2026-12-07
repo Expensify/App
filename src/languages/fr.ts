@@ -9971,9 +9971,9 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     historyLimit: 'Les règles ne peuvent pas remonter aussi loin dans le temps.',
                     useSuggestion: 'Utiliser la suggestion',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Essayez plutôt la suggestion ci-dessous :`,
-                    quotedSuggestion: (suggestedPrompt: string) => `« ${suggestedPrompt} »`,
-                    createAnyway: 'Créer quand même',
                 },
+                quotedText: (text: string) => `« ${text} »`,
+                createAnyway: 'Créer quand même',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Type',

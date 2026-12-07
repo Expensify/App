@@ -707,6 +707,9 @@ const CONST = {
             EXPENSE_DEFAULTS: 'expenseDefaults',
             CATEGORY_TAX_RATE: 'categoryTaxRate',
         },
+        DRAFT_ERROR: {
+            CATEGORY_HAS_RULE: 'categoryHasRule',
+        },
     },
 
     EXPORT_DOWNLOAD: {

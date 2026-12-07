@@ -488,7 +488,7 @@ describe('New rule describe section', () => {
 
         // Then New rule shows the reason and the suggestion, and nothing opens, because no rule can be drafted
         expect(screen.getByText('workspace.rules.newRule.impossible.explanationWithSuggestion Rules cannot send text messages.')).toBeOnTheScreen();
-        expect(screen.getByText('workspace.rules.newRule.impossible.quotedSuggestion Comment on the report when it is submitted')).toBeOnTheScreen();
+        expect(screen.getByText('workspace.rules.newRule.quotedText Comment on the report when it is submitted')).toBeOnTheScreen();
         expect(Navigation.navigate).not.toHaveBeenCalled();
         expect(await getOnyxValue(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toBeUndefined();
     });
@@ -528,7 +528,7 @@ describe('New rule describe section', () => {
         const generateRuleRequestCount = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.GENERATE_RULE).length;
 
         // When the admin keeps their own description and taps Create anyway, the button that replaces Next next to Use suggestion
-        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.impossible.createAnyway'));
+        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.createAnyway'));
         await waitForBatchedUpdatesWithAct();
 
         // Then the description becomes the agent rule draft without another request to Concierge, because Concierge already answered it
@@ -560,7 +560,7 @@ describe('New rule describe section', () => {
         expect(screen.getByText('workspace.rules.newRule.impossible.useSuggestion')).toBeOnTheScreen();
 
         // When the admin opens the agent rule editor with their own description
-        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.impossible.createAnyway'));
+        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.createAnyway'));
         await waitForBatchedUpdatesWithAct();
 
         // Then the form is ready for a new description when revealed, but the editor can still read the original answer

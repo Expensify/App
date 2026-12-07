@@ -21,9 +21,9 @@ type GeneratedRuleDraft = {
 
 /**
  * Why a generated rule cannot open its editor. `unsupported` is a rule type that the editor did not ask for, or that
- * this app version does not know. `categoryHasRule` is a category that already has this kind of rule.
+ * this app version does not know. `CATEGORY_HAS_RULE` is a category that already has this kind of rule.
  */
-type GeneratedRuleDraftError = typeof CONST.GENERATED_RULE.STATE.UNSUPPORTED | 'categoryHasRule';
+type GeneratedRuleDraftError = typeof CONST.GENERATED_RULE.STATE.UNSUPPORTED | typeof CONST.GENERATED_RULE.DRAFT_ERROR.CATEGORY_HAS_RULE;
 
 type GeneratedRuleDraftResult = {draft: GeneratedRuleDraft; error?: undefined} | {draft?: undefined; error: GeneratedRuleDraftError};
 
@@ -90,7 +90,7 @@ function getGeneratedRuleDraft(
         return !!policyCategory && !!isCategoryEligible && !isCategoryEligible(policyCategory, generatedRuleType);
     });
     if (hasCategoryWithRule) {
-        return {error: 'categoryHasRule'};
+        return {error: CONST.GENERATED_RULE.DRAFT_ERROR.CATEGORY_HAS_RULE};
     }
     return {draft: {values, ruleType: generatedRuleType}};
 }

@@ -10589,9 +10589,9 @@ const translations = {
                     historyLimit: "Rules can't look back that far.",
                     useSuggestion: 'Use suggestion',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Try the suggestion below instead:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `"${suggestedPrompt}"`,
-                    createAnyway: 'Create anyway',
                 },
+                quotedText: (text: string) => `"${text}"`,
+                createAnyway: 'Create anyway',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Type',

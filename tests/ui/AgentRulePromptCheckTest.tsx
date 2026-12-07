@@ -22,8 +22,6 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {GeneratedRule} from '@src/types/onyx';
 
-import type * as ReactNavigationNative from '@react-navigation/native';
-
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -53,15 +51,6 @@ jest.mock('@hooks/useThemeStyles', () =>
 );
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline})));
 jest.mock('@hooks/usePolicy', () => jest.fn());
-jest.mock('@react-navigation/native', () => {
-    const actualNavigation = jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native');
-    return {
-        ...actualNavigation,
-        useFocusEffect: (callback: () => void) => {
-            callback();
-        },
-    };
-});
 jest.mock('@hooks/useAccessibilityAnnouncement', () => jest.fn());
 jest.mock('@pages/workspace/rules/AgentRules/useAgentPromptInputStyles', () => jest.fn(() => ({})));
 jest.mock('@pages/workspace/rules/useRuleDeleteHeaderProps', () => jest.fn(() => ({deleteIconButtonProps: undefined})));
@@ -154,7 +143,7 @@ const RULE_ID = 'rule1';
 const TYPED_PROMPT = "Text the approver's phone when a report is submitted";
 const SUGGESTED_PROMPT = 'When a report is submitted, send the approver a direct message';
 const CREATE_RULE = 'workspace.rules.agentRules.createRule';
-const CREATE_ANYWAY = 'workspace.rules.newRule.impossible.createAnyway';
+const CREATE_ANYWAY = 'workspace.rules.newRule.createAnyway';
 const USE_SUGGESTION = 'workspace.rules.newRule.impossible.useSuggestion';
 const STANDARD_PROMPT = 'For the merchant VI BUS DEBIT, set the category to Fees';
 const STANDARD_RULE_SUMMARY = 'Categorize VI BUS DEBIT expenses as Fees.';
@@ -288,7 +277,7 @@ describe('Agent rule prompt check', () => {
         // Then the rule does not save, and the form shows why with the suggested rule
         expect(onSave).not.toHaveBeenCalled();
         expect(screen.getByText("workspace.rules.newRule.impossible.explanationWithSuggestion Agents can't send text messages.")).toBeTruthy();
-        expect(screen.getByText(`workspace.rules.newRule.impossible.quotedSuggestion ${SUGGESTED_PROMPT}`)).toBeTruthy();
+        expect(screen.getByText(`workspace.rules.newRule.quotedText ${SUGGESTED_PROMPT}`)).toBeTruthy();
         expect(screen.getByText(USE_SUGGESTION)).toBeTruthy();
 
         // When the admin taps Create anyway
@@ -310,7 +299,7 @@ describe('Agent rule prompt check', () => {
         // Then the agent rule does not save, and the form offers the standard rule with what it does
         expect(onSave).not.toHaveBeenCalled();
         expect(screen.getByText(STANDARD_RULE_EXPLANATION)).toBeTruthy();
-        expect(screen.getByText(`workspace.rules.newRule.impossible.quotedSuggestion ${STANDARD_RULE_SUMMARY}`)).toBeTruthy();
+        expect(screen.getByText(`workspace.rules.newRule.quotedText ${STANDARD_RULE_SUMMARY}`)).toBeTruthy();
         expect(screen.getByText(USE_STANDARD_RULE)).toBeTruthy();
 
         // When the admin taps Create anyway
@@ -364,6 +353,23 @@ describe('Agent rule prompt check', () => {
         expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
     });
 
+    it('saves the agent rule when the category already has a rule of the standard rule type', async () => {
+        // Given an admin who typed an agent rule for a category that already requires a description
+        const onSave = jest.fn();
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {Fees: {name: 'Fees', enabled: true, areCommentsRequired: true}});
+        });
+        await renderWriteTab(onSave);
+        await submit(STANDARD_PROMPT);
+
+        // When Concierge answers with a require fields rule for that category
+        await answerCheck({...buildStandardRuleAnswer(getLastGenerationID(writeSpy), CONST.GENERATED_RULE.RULE_TYPE.REQUIRE_FIELDS), rule: {category: 'Fees'}});
+
+        // Then the agent rule saves, because the editor of a new require fields rule cannot use a category that has one
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
+    });
+
     it('announces the check and the warning to screen readers', async () => {
         // Given an admin who typed a rule, and an API that applies the loading state of the check
         writeSpy.mockImplementation((_command, _parameters, onyxData) => {
@@ -387,7 +393,7 @@ describe('Agent rule prompt check', () => {
 
         // Then a screen reader hears why and the suggested rule, because the warning stops the save
         expect(useAccessibilityAnnouncement).toHaveBeenCalledWith(
-            `workspace.rules.newRule.impossible.explanationWithSuggestion Agents can't send text messages. workspace.rules.newRule.impossible.quotedSuggestion ${SUGGESTED_PROMPT}`,
+            `workspace.rules.newRule.impossible.explanationWithSuggestion Agents can't send text messages. workspace.rules.newRule.quotedText ${SUGGESTED_PROMPT}`,
             true,
             {shouldAnnounceOnWeb: true, shouldAnnounceOnNative: true},
         );

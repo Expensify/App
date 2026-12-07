@@ -33,7 +33,7 @@ function ImpossibleRuleNotice({refusal}: ImpossibleRuleNoticeProps) {
     // An answer without an explanation still says why, with the general text for its reason
     const explanation = refusal.explanation ? refusal.explanation : translate(IMPOSSIBLE_TITLE_BY_REASON[refusal.reason ?? ''] ?? 'workspace.rules.newRule.impossible.noCapability');
     const detail = suggestedPrompt ? translate('workspace.rules.newRule.impossible.explanationWithSuggestion', explanation) : explanation;
-    const quotedSuggestion = suggestedPrompt ? translate('workspace.rules.newRule.impossible.quotedSuggestion', suggestedPrompt) : '';
+    const quotedSuggestion = suggestedPrompt ? translate('workspace.rules.newRule.quotedText', suggestedPrompt) : '';
 
     return (
         <RuleCheckNotice

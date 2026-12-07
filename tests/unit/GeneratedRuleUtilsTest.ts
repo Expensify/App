@@ -63,7 +63,7 @@ describe('GeneratedRuleUtils', () => {
             const result = getGeneratedRuleDraft(CONST.GENERATED_RULE.RULE_TYPE.REQUIRE_FIELDS, {category: FEES}, {policyCategories, isCategoryEligible: isCategoryEligibleForGeneratedRule});
 
             // Then no draft opens, because the editor of a new rule cannot use a category that has a rule
-            expect(result).toEqual({error: 'categoryHasRule'});
+            expect(result).toEqual({error: CONST.GENERATED_RULE.DRAFT_ERROR.CATEGORY_HAS_RULE});
         });
     });
 

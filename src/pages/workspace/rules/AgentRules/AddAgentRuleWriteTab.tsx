@@ -18,7 +18,8 @@ import ImpossibleRuleNotice from '@pages/workspace/rules/ImpossibleRuleNotice';
 import RuleCheckNotice from '@pages/workspace/rules/RuleCheckNotice';
 import useLoadPolicyCategoriesWhenEnabled from '@pages/workspace/rules/useLoadPolicyCategoriesWhenEnabled';
 import useOpenGeneratedRule from '@pages/workspace/rules/useOpenGeneratedRule';
-import useSuggestionButtonRow, {useSuggestionButton} from '@pages/workspace/rules/useSuggestionButtonRow';
+import useRuleFormButtonRow from '@pages/workspace/rules/useRuleFormButtonRow';
+import useSuggestionButtonRow from '@pages/workspace/rules/useSuggestionButtonRow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -68,7 +69,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
         },
     });
     const suggestionButtonRow = useSuggestionButtonRow(refusal?.suggestedPrompt, trySuggestedPrompt);
-    const standardRuleButtonRow = useSuggestionButton(
+    const standardRuleButtonRow = useRuleFormButtonRow(
         standardRule
             ? {
                   text: translate('workspace.rules.agentRules.useStandardRule'),
@@ -115,7 +116,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
             formID={ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM}
             validate={validate}
             onSubmit={(values) => checkThenSavePrompt(values[INPUT_IDS.PROMPT])}
-            submitButtonText={translate(refusal || standardRule ? 'workspace.rules.newRule.impossible.createAnyway' : 'workspace.rules.agentRules.createRule')}
+            submitButtonText={translate(refusal || standardRule ? 'workspace.rules.newRule.createAnyway' : 'workspace.rules.agentRules.createRule')}
             style={[styles.flex1, styles.ph5]}
             submitFlexEnabled={false}
             shouldUseScrollView={false}
@@ -154,7 +155,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
                 {!!standardRule && (
                     <RuleCheckNotice
                         detail={translate('workspace.rules.agentRules.standardRuleExplanation')}
-                        quote={standardRule.summary ? translate('workspace.rules.newRule.impossible.quotedSuggestion', standardRule.summary) : undefined}
+                        quote={standardRule.summary ? translate('workspace.rules.newRule.quotedText', standardRule.summary) : undefined}
                     />
                 )}
                 <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>
