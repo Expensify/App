@@ -11,17 +11,17 @@ import type {RefObject} from 'react';
 // Jest resolves index.native.ts by default, and that one is a no-op.
 const useBulkActionBarFocus = require<{
     default: (barRef: RefObject<unknown>, isCoveredByScreen: boolean) => {suppressStrayFocusRing: () => void; isFocusInsideBar: boolean};
-}>('../../src/components/BulkActionBar/useBulkActionBarFocus/index.ts').default;
+}>('../../src/components/BulkActionBar/useBulkActionBarFocus/index.web.ts').default;
 const {setActivePopoverLauncher, markActivePopoverLauncherDeactivated, resetLauncherStackForTests} = require<{
     setActivePopoverLauncher: (element: HTMLElement) => void;
     markActivePopoverLauncherDeactivated: (element?: HTMLElement) => void;
     resetLauncherStackForTests: () => void;
-}>('../../src/libs/LauncherStack.ts');
+}>('../../src/libs/LauncherStack.web.ts');
 const {setupHadTabNavigation, resetForTests: resetHadTabNavigation} = require<{
     setupHadTabNavigation: () => void;
     resetForTests: () => void;
 }>('../../src/libs/hadTabNavigation.ts');
-const {isFocusRingSuppressed} = require<{isFocusRingSuppressed: (element: Element | null) => boolean}>('../../src/libs/suppressFocusRing.ts');
+const {isFocusRingSuppressed} = require<{isFocusRingSuppressed: (element: Element | null) => boolean}>('../../src/libs/suppressFocusRing.web.ts');
 
 function createButton(label: string) {
     const button = document.createElement('button');

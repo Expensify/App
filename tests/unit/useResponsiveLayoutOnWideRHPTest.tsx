@@ -27,7 +27,7 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
 
 const {NavigationRouteContext} = require<typeof ReactNavigationModule>('@react-navigation/native');
 // Required by path: jest would resolve index.native.ts, which has no wide RHP.
-const {default: useResponsiveLayoutOnWideRHP} = require<{default: () => ResponsiveLayoutOnWideRHPResult}>('../../src/hooks/useResponsiveLayoutOnWideRHP/index.ts');
+const {default: useResponsiveLayoutOnWideRHP} = require<{default: () => ResponsiveLayoutOnWideRHPResult}>('../../src/hooks/useResponsiveLayoutOnWideRHP/index.web.ts');
 
 function renderOnRoute(routeKey: string | undefined) {
     const wrapper =

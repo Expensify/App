@@ -1,9 +1,9 @@
-import type * as CaptureAuthCallbackModule from '@libs/CloudflareAccess/captureAuthCallbackURL/index.ts';
-import type * as ConfigModule from '@libs/CloudflareAccess/Config/index.ts';
-import type * as AuthRedirectCallbackModule from '@libs/CloudflareAccess/finishSignInFromURL/index.ts';
-import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage';
+import type * as CaptureAuthCallbackModule from '@libs/CloudflareAccess/captureAuthCallbackURL/index.web.ts';
+import type * as ConfigModule from '@libs/CloudflareAccess/Config/index.web.ts';
+import type * as AuthRedirectCallbackModule from '@libs/CloudflareAccess/finishSignInFromURL/index.web.ts';
+import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage.web';
 
-import type * as SessionActionsModule from '@userActions/CloudflareSession';
+import type * as SessionActionsModule from '@userActions/CloudflareSession.web';
 
 import CONST from '@src/CONST';
 
@@ -17,17 +17,17 @@ jest.mock('@src/CONFIG', () => ({__esModule: true, default: {QA_AUTH: mockQAAuth
 
 // jest resolves the platform split to the native variant, whose isQAAuthConfigured() is always false, so
 // this points the module at the web implementation the handler under test runs against
-jest.mock('@libs/CloudflareAccess/Config', () => jest.requireActual<typeof ConfigModule>('@libs/CloudflareAccess/Config/index.ts'));
+jest.mock('@libs/CloudflareAccess/Config', () => jest.requireActual<typeof ConfigModule>('@libs/CloudflareAccess/Config/index.web.ts'));
 
 // Same reason, and it must be this single instance: the exchange phase reads what the capture phase stored
-jest.mock('@libs/CloudflareAccess/captureAuthCallbackURL', () => jest.requireActual<typeof CaptureAuthCallbackModule>('@libs/CloudflareAccess/captureAuthCallbackURL/index.ts'));
+jest.mock('@libs/CloudflareAccess/captureAuthCallbackURL', () => jest.requireActual<typeof CaptureAuthCallbackModule>('@libs/CloudflareAccess/captureAuthCallbackURL/index.web.ts'));
 
 // Declared outside the factory: beforeEach resets the module registry, which would otherwise hand the module
 // under test a fresh spy on every test while the assertions kept reading the first one
 const mockLogWarn = jest.fn();
 jest.mock('@libs/Log', () => ({__esModule: true, default: {warn: mockLogWarn}}));
 
-jest.mock('@userActions/CloudflareSession', () => ({
+jest.mock('@userActions/CloudflareSession.web', () => ({
     __esModule: true,
     exchangeCodeForCloudflareSession: jest.fn(() => Promise.resolve()),
 }));
@@ -58,10 +58,10 @@ beforeEach(() => {
     mockQAAuth.CLIENT_ID = 'client-123';
     nowSpy = jest.spyOn(Date, 'now').mockReturnValue(FLOW.createdAt);
     replaceStateSpy = jest.spyOn(window.history, 'replaceState').mockImplementation(() => {});
-    pendingAuthFlowStorage = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage');
+    pendingAuthFlowStorage = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage.web');
     captureAuthCallback = require<typeof CaptureAuthCallbackModule>('@libs/CloudflareAccess/captureAuthCallbackURL');
-    sessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession');
-    authRedirectCallback = require<typeof AuthRedirectCallbackModule>('@libs/CloudflareAccess/finishSignInFromURL/index.ts');
+    sessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession.web');
+    authRedirectCallback = require<typeof AuthRedirectCallbackModule>('@libs/CloudflareAccess/finishSignInFromURL/index.web.ts');
 });
 
 afterEach(() => {

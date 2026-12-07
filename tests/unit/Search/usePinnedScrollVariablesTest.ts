@@ -1,13 +1,13 @@
 import {renderHook} from '@testing-library/react-native';
 
-import type UsePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables';
+import type UsePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables/index.web';
 import {PINNED_HEADER_ROW_DATA_SET, PINNED_TABLE_SCROLLER_DATA_SET, STICKY_HEADER_HEIGHT_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 
 import type {RefObject} from 'react';
 import type {View} from 'react-native';
 
 // Jest resolves the native no-op, so the web hook is loaded by its file name.
-const {default: usePinnedScrollVariables} = jest.requireActual<{default: typeof UsePinnedScrollVariables}>('@components/Search/hooks/usePinnedScrollVariables/index.ts');
+const {default: usePinnedScrollVariables} = jest.requireActual<{default: typeof UsePinnedScrollVariables}>('@components/Search/hooks/usePinnedScrollVariables/index.web.ts');
 
 /** Records what the hook observes and lets a test fire the callback a resize would. */
 class MockResizeObserver {

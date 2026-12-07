@@ -21,7 +21,7 @@ jest.mock('react-dom', () => ({
     createPortal: (children: React.ReactNode) => children,
 }));
 
-const WebBaseGenericTooltip = jest.requireActual<typeof WebBaseGenericTooltipModule>('@components/Tooltip/BaseGenericTooltip/index.tsx').default;
+const WebBaseGenericTooltip = jest.requireActual<typeof WebBaseGenericTooltipModule>('@components/Tooltip/BaseGenericTooltip/index.web.tsx').default;
 
 const TOOLTIP_TEXT = 'Get started here';
 const CLOSE_LABEL = 'No thanks';

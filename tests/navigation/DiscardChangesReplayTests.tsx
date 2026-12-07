@@ -42,7 +42,7 @@ jest.mock('@hooks/useLocalize', () => ({
 type DiscardHookModule = {default: (options: UseDiscardChangesConfirmationOptions) => DiscardChangesConfirmation};
 
 // Jest resolves platform extensions native-first, so each implementation is loaded explicitly to run the same scenarios on both
-const useWebDiscardChangesConfirmation = jest.requireActual<DiscardHookModule>('@hooks/useDiscardChangesConfirmation/index.ts').default;
+const useWebDiscardChangesConfirmation = jest.requireActual<DiscardHookModule>('@hooks/useDiscardChangesConfirmation/index.web.ts').default;
 const useNativeDiscardChangesConfirmation = jest.requireActual<DiscardHookModule>('@hooks/useDiscardChangesConfirmation/index.native.ts').default;
 
 describe.each([

@@ -8,7 +8,7 @@ import type {ComposerProps, ComposerRef} from '@components/Composer/types';
 import RNMarkdownTextInput from '@components/RNMarkdownTextInput';
 
 import type * as UseBlurOnKeyboardHideModule from '@hooks/useBlurOnKeyboardHide';
-import type * as UseHtmlPasteModule from '@hooks/useHtmlPaste/index.ts';
+import type * as UseHtmlPasteModule from '@hooks/useHtmlPaste/index.web.ts';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import type * as UsePersonalDetailsModule from '@hooks/usePersonalDetails';
 
@@ -56,7 +56,7 @@ let mockShouldUseNativeComposer = false;
 let mockMarkdownInput: ComponentRef<typeof TextInput> | (HTMLDivElement & Pick<ComponentRef<typeof TextInput>, 'clear' | 'isFocused'>) | null = null;
 let mockLastEditableAction: ReportAction | undefined;
 let mockPersonalDetailsList: PersonalDetailsList | undefined;
-const WebComposer = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.tsx').default;
+const WebComposer = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.web.tsx').default;
 const {forceClearInput: clearWebInput} = jest.requireActual<typeof ComponentUtilsModule>('@libs/ComponentUtils/index.ts');
 const mockResetScroll = jest.fn<
     ReturnType<ReturnType<typeof UseComposerSuggestionsModule.default>['resetScrollPosition']>,
@@ -67,7 +67,7 @@ const {forceClearInput: clearNativeInput} = jest.requireActual<typeof ComponentU
 
 jest.mock('@components/Composer', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
-    const Web = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.tsx').default;
+    const Web = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.web.tsx').default;
     const Native = jest.requireActual<typeof ImplementationNativeModule>('@components/Composer/implementation/index.native').default;
     return (props: ComposerProps) => (mockShouldMountComposer ? ReactModule.createElement(mockShouldUseNativeComposer ? Native : Web, {...props, key: props.placeholder}) : null);
 });
@@ -99,7 +99,7 @@ jest.mock('@hooks/usePersonalDetails', () => ({
         selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList,
     ],
 }));
-jest.mock('@hooks/useHtmlPaste', () => jest.requireActual<typeof UseHtmlPasteModule>('@hooks/useHtmlPaste/index.ts'));
+jest.mock('@hooks/useHtmlPaste', () => jest.requireActual<typeof UseHtmlPasteModule>('@hooks/useHtmlPaste/index.web.ts'));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useIsInSidePanel', () => () => false);
 jest.mock('@hooks/useLocalize', () => () => ({preferredLocale: 'en'}));

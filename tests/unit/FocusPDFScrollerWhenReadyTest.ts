@@ -1,4 +1,4 @@
-import focusPDFScrollerWhenReady from '@components/PDFView/focusPDFScrollerWhenReady';
+import focusPDFScrollerWhenReady from '@components/PDFView/focusPDFScrollerWhenReady.web';
 
 const PDF_FILE_NAME = 'Receipt.pdf';
 

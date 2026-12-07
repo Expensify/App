@@ -7,6 +7,8 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONFIG from '@src/CONFIG';
 import type CloudflareSession from '@src/types/onyx/CloudflareSession';
 
+import type {AuthorizationCodeExchange} from './captureAuthCallbackURL/types';
+
 import getAuthServerEndpoints from './AuthServerMetadata';
 import {getOAuthRedirectURI, getQAResource} from './Config';
 
@@ -84,11 +86,6 @@ async function buildAuthorizeURL({state, codeChallenge}: {state: string; codeCha
     url.searchParams.set('resource', getQAResource());
     return url.toString();
 }
-
-type AuthorizationCodeExchange = {
-    code: string;
-    codeVerifier: string;
-};
 
 /** Exchanges an authorization code (plus the PKCE verifier) for a session */
 function exchangeCode({code, codeVerifier}: AuthorizationCodeExchange): Promise<CloudflareSession> {

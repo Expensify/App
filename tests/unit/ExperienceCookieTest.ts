@@ -1,6 +1,6 @@
 import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
 import * as NativeExperienceCookie from '@libs/ExperienceCookie/index.native';
-import type * as WebExperienceCookie from '@libs/ExperienceCookie/index.ts';
+import type * as WebExperienceCookie from '@libs/ExperienceCookie/index.web.ts';
 import getSharedProductHostForEnvironment from '@libs/getSharedProductHostForEnvironment';
 
 import CONST from '@src/CONST';
@@ -30,7 +30,7 @@ jest.mock('@libs/Log', () => ({
 }));
 
 // The React Native preset resolves index.native.ts first, so the web implementation is loaded by its file name
-const {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost} = jest.requireActual<typeof WebExperienceCookie>('@libs/ExperienceCookie/index.ts');
+const {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost} = jest.requireActual<typeof WebExperienceCookie>('@libs/ExperienceCookie/index.web.ts');
 
 const HOST_ONLY_DELETE = 'experience=; Max-Age=0; Path=/; Secure; SameSite=Lax';
 

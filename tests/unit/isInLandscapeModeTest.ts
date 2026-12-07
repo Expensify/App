@@ -19,7 +19,7 @@ type WindowSizes = {
     orientation: OrientationType | undefined;
 };
 
-const isInLandscapeMode = jest.requireActual<{default: (windowWidth?: number, windowHeight?: number) => boolean}>('@libs/isInLandscapeMode/index.ts').default;
+const isInLandscapeMode = jest.requireActual<{default: (windowWidth?: number, windowHeight?: number) => boolean}>('@libs/isInLandscapeMode/index.web.ts').default;
 
 /** A phone that doesn't fold */
 const PHONE_SCREEN: Size = {width: 393, height: 852};

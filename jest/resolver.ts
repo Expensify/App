@@ -18,11 +18,33 @@ const requireResolver: (id: string) => SyncResolver = createRequire(import.meta.
 const reactNativeResolver = requireResolver('@react-native/jest-preset/jest/resolver');
 const reanimatedResolver = requireResolver('react-native-reanimated/jest/resolver');
 
-const resolver: SyncResolver = (request, options) =>
+const platformResolver: SyncResolver = (request, options) =>
     reanimatedResolver(request, {
         ...options,
         defaultResolver: (path, nextOptions) => reactNativeResolver(path, {...nextOptions, defaultResolver: options.defaultResolver}),
     });
+
+// Jest resolves the native platforms, never `.web`. Web-only App files are named `.web.ts(x)` so the native TypeScript
+// program skips them, and when a test loads one of them on purpose, its own bare imports of other web-only files
+// (e.g. `@libs/LauncherStack` for `LauncherStack.web.ts`) only exist as `.web` files. Fall back to those.
+const resolver: SyncResolver = (request, options) => {
+    try {
+        return platformResolver(request, options);
+    } catch (error) {
+        const isAppPath = request.startsWith('.') || request.startsWith('/');
+        if (!isAppPath || request.includes('/node_modules/')) {
+            throw error;
+        }
+        for (const webRequest of [`${request}.web`, `${request}/index.web`]) {
+            try {
+                return platformResolver(webRequest, options);
+            } catch {
+                // Try the next candidate, and rethrow the original error if none resolves.
+            }
+        }
+        throw error;
+    }
+};
 
 export default resolver;
 export {resolver as sync};

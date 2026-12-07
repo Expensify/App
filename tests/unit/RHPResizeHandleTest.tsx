@@ -15,10 +15,10 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React from 'react';
 
 // Jest resolves the native no-op, so the web implementation is loaded by its file name.
-const {default: RHPResizeHandle} = jest.requireActual<{default: typeof RHPResizeHandleComponent}>('@components/RHPResizeHandle/index.tsx');
+const {default: RHPResizeHandle} = jest.requireActual<{default: typeof RHPResizeHandleComponent}>('@components/RHPResizeHandle/index.web.tsx');
 
 // The native helpers never touch the DOM, so the web ones are loaded by their file name too.
-jest.mock('@libs/Navigation/helpers/singleRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/singleRHPWidth/index.ts'));
+jest.mock('@libs/Navigation/helpers/singleRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/singleRHPWidth/index.web.ts'));
 
 // Without a LocaleContextProvider every translation is empty, so the label and the announced widths are read in English instead.
 const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);

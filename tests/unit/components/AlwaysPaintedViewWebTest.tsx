@@ -10,7 +10,7 @@ import {createRoot} from 'react-dom/client';
 
 // Jest (jest-expo) resolves the `.native` variant by default, so we require the web entry point
 // explicitly (with its `.tsx` extension) to exercise the web implementation.
-const AlwaysPaintedView = jest.requireActual<{default: ComponentType<AlwaysPaintedViewProps>}>('@components/AlwaysPaintedView/index.tsx').default;
+const AlwaysPaintedView = jest.requireActual<{default: ComponentType<AlwaysPaintedViewProps>}>('@components/AlwaysPaintedView/index.web.tsx').default;
 
 function ActivityProbe({mode}: {mode: ActivityProps['mode']}) {
     return (

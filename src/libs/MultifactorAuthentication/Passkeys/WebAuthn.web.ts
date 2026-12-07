@@ -1,7 +1,6 @@
 import {getErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import type {AuthenticationChallenge, RegistrationChallenge} from '@libs/MultifactorAuthentication/shared/challengeTypes';
-import MARQETA_VALUES from '@libs/MultifactorAuthentication/shared/MarqetaValues';
 import {createLocalMFAError} from '@libs/MultifactorAuthentication/shared/MFAResult';
 import type {MFAError} from '@libs/MultifactorAuthentication/shared/MFAResult';
 import type {MultifactorAuthenticationReason} from '@libs/MultifactorAuthentication/shared/types';
@@ -11,14 +10,6 @@ import CONST from '@src/CONST';
 import Base64URL from '@src/utils/Base64URL';
 
 import type {ValueOf} from 'type-fest';
-
-/**
- * Passkey authentication type metadata.
- */
-const PASSKEY_AUTH_TYPE = {
-    NAME: 'Passkey',
-    MARQETA_VALUE: MARQETA_VALUES.AUTHENTICATION_METHOD.OTHER,
-} as const;
 
 /** Encodes an ArrayBuffer as a Base64URL string. */
 function arrayBufferToBase64URL(buffer: ArrayBuffer): string {
@@ -161,7 +152,6 @@ function decodeWebAuthnError(error: unknown): MFAError {
 }
 
 export {
-    PASSKEY_AUTH_TYPE,
     arrayBufferToBase64URL,
     isWebAuthnSupported,
     buildPublicKeyCredentialCreationOptions,

@@ -70,7 +70,7 @@ const {
     shouldSkipAutoFocusDueToExistingFocus: () => boolean;
     setupNavigationFocusReturn: () => void;
     teardownNavigationFocusReturn: () => void;
-}>('../../src/libs/NavigationFocusReturn/index.ts');
+}>('../../src/libs/NavigationFocusReturn/index.web.ts');
 const {diffNavigationState, collectRouteKeys} = require<{
     diffNavigationState: (prev: unknown, next: unknown) => {action: {type: string; captureKey?: string; restoreKey?: string}; removedKeys: string[]};
     collectRouteKeys: (state: unknown) => Set<string>;
@@ -79,10 +79,10 @@ const {default: compoundParamsKey} = require<{default: (routeKey: string, params
 const {setActivePopoverLauncher, markActivePopoverLauncherDeactivated} = require<{
     setActivePopoverLauncher: (element: HTMLElement) => void;
     markActivePopoverLauncherDeactivated: (element?: HTMLElement) => void;
-}>('../../src/libs/LauncherStack.ts');
+}>('../../src/libs/LauncherStack.web.ts');
 const {default: hasFocusableAttributes} = require<{
     default: (el: Element) => boolean;
-}>('../../src/libs/focusGuards.ts');
+}>('../../src/libs/focusGuards.web.ts');
 
 function simulateTab() {
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));

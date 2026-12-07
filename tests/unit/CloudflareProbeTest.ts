@@ -2,9 +2,9 @@
  * The probe's decision tree: which branch runs for which session state, and that every failure comes back
  * as a semantic result rather than a rejection. Its dependencies are mocked, since they have their own suites.
  */
-import {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth';
+import {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth.web';
 
-import {runCloudflareAuthProbe} from '@userActions/CloudflareProbe';
+import {runCloudflareAuthProbe} from '@userActions/CloudflareProbe.web';
 import {
     CF_SIGN_IN_ABANDONED,
     redirectToCloudflareSignIn,
@@ -13,7 +13,7 @@ import {
     getPendingCloudflareCodeExchange,
     isSessionNearExpiry,
     refreshCloudflareSession,
-} from '@userActions/CloudflareSession';
+} from '@userActions/CloudflareSession.web';
 
 import CONST from '@src/CONST';
 import type CloudflareSession from '@src/types/onyx/CloudflareSession';
@@ -41,7 +41,7 @@ function jsonResponse(body: unknown): ProbeResponse {
     return {ok: true, status: 200, json: () => Promise.resolve(body)};
 }
 
-jest.mock('@userActions/CloudflareSession', () => ({
+jest.mock('@userActions/CloudflareSession.web', () => ({
     __esModule: true,
     CF_SIGN_IN_ABANDONED: 'Cloudflare sign-in was abandoned',
     getCloudflareCodeExchangeError: jest.fn(() => undefined),
@@ -53,7 +53,7 @@ jest.mock('@userActions/CloudflareSession', () => ({
     redirectToCloudflareSignIn: jest.fn(),
 }));
 
-jest.mock('@libs/CloudflareAccess/fetchWithQAAuth', () => ({
+jest.mock('@libs/CloudflareAccess/fetchWithQAAuth.web', () => ({
     __esModule: true,
     // Forwarding wrapper instead of the mock itself: the factory runs while the hoisted import chain is still
     // executing, before mockFetchWithQAAuth's initializer. A direct reference would capture undefined

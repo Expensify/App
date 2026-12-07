@@ -25,7 +25,7 @@ jest.mock('@src/CONFIG', () => ({
     },
 }));
 
-const {default: platformSetup} = jest.requireActual<{default: typeof platformSetupImpl}>('../../src/setup/platformSetup/index.ts');
+const {default: platformSetup} = jest.requireActual<{default: typeof platformSetupImpl}>('../../src/setup/platformSetup/index.web.ts');
 
 const root = document.createElement('div');
 root.id = 'root';

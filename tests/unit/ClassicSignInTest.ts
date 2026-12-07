@@ -1,5 +1,5 @@
 import * as NativeClassicSignIn from '@libs/ClassicSignIn/index.native';
-import type * as WebClassicSignIn from '@libs/ClassicSignIn/index.ts';
+import type * as WebClassicSignIn from '@libs/ClassicSignIn/index.web.ts';
 
 import CONST from '@src/CONST';
 
@@ -55,7 +55,7 @@ let addEventListenerSpy: jest.SpyInstance<void, Parameters<typeof window.addEven
 function loadClassicSignIn() {
     let classicSignIn: typeof WebClassicSignIn | undefined;
     jest.isolateModules(() => {
-        classicSignIn = jest.requireActual<typeof WebClassicSignIn>('@libs/ClassicSignIn/index.ts');
+        classicSignIn = jest.requireActual<typeof WebClassicSignIn>('@libs/ClassicSignIn/index.web.ts');
     });
     if (!classicSignIn) {
         throw new Error('ClassicSignIn failed to load');

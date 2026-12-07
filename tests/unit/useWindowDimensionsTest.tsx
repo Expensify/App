@@ -26,7 +26,7 @@ let mockIsWebKit = true;
 jest.mock('@libs/Browser', () => ({isMobile: () => true, isMobileWebKit: () => mockIsWebKit}));
 
 const ReactNativeRuntime = jest.requireMock<typeof ReactNative>('react-native');
-const useWindowDimensions = jest.requireActual<typeof WindowDimensionsModule>('@hooks/useWindowDimensions/index.ts').default;
+const useWindowDimensions = jest.requireActual<typeof WindowDimensionsModule>('@hooks/useWindowDimensions/index.web.ts').default;
 
 /** Mirrors the production provider's ref mutations so render-time lock ordering remains observable. */
 function createFullscreenContexts(isFullScreen: boolean) {

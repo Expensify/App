@@ -128,7 +128,7 @@ const CAST_TO_SENTRY_LABEL_FILES = [
     'src/components/Button/Button.tsx',
     'src/components/MenuItem/MenuItem.tsx',
     'src/components/Pressable/PressableWithFeedback.tsx',
-    'src/components/PressableWithSecondaryInteraction/index.tsx',
+    'src/components/PressableWithSecondaryInteraction/index.web.tsx',
     'src/components/PressableWithSecondaryInteraction/index.native.tsx',
 ];
 const castToSentryLabelImportPatterns = [

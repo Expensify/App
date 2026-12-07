@@ -28,7 +28,7 @@ jest.mock('@libs/Navigation/helpers/calculateSuperWideRHPWidth', () => ({__esMod
 // Required by path: jest would resolve index.native.tsx, which has no wide RHP.
 const {default: WideRHPContextProvider, useWideRHPState, useWideRHPActions, getRHPRouteWidth, getDisplayedRHPRouteWidth} = require<
     typeof WideRHPContextProviderModule
->('../../src/components/WideRHPContextProvider/index.tsx');
+>('../../src/components/WideRHPContextProvider/index.web.tsx');
 
 function buildRootState(routes: TestRoute[]): NavigationState {
     return {

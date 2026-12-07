@@ -15,9 +15,9 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 // Exercise the web implementations even when Jest resolves native platform files.
-jest.mock('@libs/ConciergeResponseIndicator', () => jest.requireActual<{default: typeof trackConciergeResponse}>('../../src/libs/ConciergeResponseIndicator/index.ts'));
+jest.mock('@libs/ConciergeResponseIndicator', () => jest.requireActual<{default: typeof trackConciergeResponse}>('../../src/libs/ConciergeResponseIndicator/index.web.ts'));
 jest.mock('@libs/UnreadIndicatorUpdater/updateUnread', () =>
-    jest.requireActual<{default: typeof updateUnread; setPageTitle: typeof setPageTitle}>('../../src/libs/UnreadIndicatorUpdater/updateUnread/index.ts'),
+    jest.requireActual<{default: typeof updateUnread; setPageTitle: typeof setPageTitle}>('../../src/libs/UnreadIndicatorUpdater/updateUnread/index.web.ts'),
 );
 jest.mock('@libs/Log', () => ({__esModule: true, default: {hmmm: jest.fn()}}));
 jest.mock('@libs/Pusher', () => ({
