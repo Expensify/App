@@ -50,6 +50,7 @@ import {View} from 'react-native';
 import type {TransactionGroupListExpandedProps, TransactionListItemType} from './types';
 
 import ExpandedTransactionItemRow from './ExpandedTransactionItemRow';
+import getGroupShowMoreState from './getGroupShowMoreState';
 
 /**
  * Non-generic implementation so OXC's React Compiler can memoize the component.
@@ -130,11 +131,14 @@ function TransactionGroupListExpandedImpl({
     const getTransactionPolicyID = (transaction: TransactionListItemType) =>
         [transaction.report?.policyID, transaction.policy?.id].find(Boolean) ?? (transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? policyForMovingExpensesID : undefined);
 
-    // Currently only the transaction report groups have transactions where the empty view makes sense
-    const shouldDisplayShowMoreButton = isExpenseReportType ? transactions.length > transactionsVisibleLimit : !!transactionsSnapshotMetadata?.hasMoreResults && !isOffline;
-    const currentOffset = transactionsSnapshotMetadata?.offset ?? 0;
-    const shouldShowLoadingOnSearch = !!(!transactions?.length && transactionsSnapshotMetadata?.isLoading) || currentOffset > 0;
-    const shouldDisplayLoadingIndicator = !isExpenseReportType && !!transactionsSnapshotMetadata?.isLoading && shouldShowLoadingOnSearch;
+    const {shouldDisplayShowMoreButton, shouldDisplayLoadingIndicator} = getGroupShowMoreState({
+        ...(isExpenseReportType ? {isExpenseReportType, transactionsVisibleLimit} : {isExpenseReportType}),
+        transactionsCount: transactions.length,
+        hasMoreResults: transactionsSnapshotMetadata?.hasMoreResults,
+        isLoading: transactionsSnapshotMetadata?.isLoading,
+        offset: transactionsSnapshotMetadata?.offset,
+        isOffline: !!isOffline,
+    });
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} = useCopyableTextRowPress();
     const {isLargeScreenWidth} = useResponsiveLayout();
     const StyleUtils = useStyleUtils();
@@ -396,7 +400,7 @@ function TransactionGroupListExpandedImpl({
                     </OfflineWithFeedback>
                 );
             })}
-            {shouldDisplayShowMoreButton && !shouldDisplayLoadingIndicator && (
+            {shouldDisplayShowMoreButton && (
                 <View style={[styles.w100, styles.flexRow, isLargeScreenWidth && styles.pl10]}>
                     <LinkButton
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_SHOW_MORE_BUTTON}
