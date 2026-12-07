@@ -24,13 +24,14 @@ jest.mock('@libs/actions/Insights', () => ({...jest.requireActual<Record<string,
 jest.mock('@libs/actions/Search', () => ({...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'), search: jest.fn()}));
 
 /** Builds a Details request stored under the given hashes. */
-function buildDetailsQuery(hash: number, topExpensesSnapshotHash: number): InsightsDetailsQuery {
+function buildDetailsQuery(hash: number, topExpensesSnapshotHash?: number): InsightsDetailsQuery {
     return {
         jsonQuery: JSON.stringify({hash}),
         hash,
         topExpensesSnapshotHash,
         period: {start: '2026-01-01', end: '2026-03-31'},
         periodGroupBy: CONST.SEARCH.GROUP_BY.QUARTER,
+        isPeriodItem: false,
         isPeriodInProgress: false,
     };
 }
@@ -165,13 +166,36 @@ describe('useRequestInsightsDetails', () => {
         expect(search).not.toHaveBeenCalled();
     });
 
+    it('loads Flagged expenses alongside a summary-only request', async () => {
+        // Given a Details request that does not own the expense snapshot.
+        const summaryQuery = buildDetailsQuery(3);
+
+        // When opening the panel.
+        const {result} = renderRequest(summaryQuery, TOP_EXPENSES_QUERY_JSON);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Details loads the summary and Search loads the expense snapshot.
+        expect(getInsightsDetails).toHaveBeenCalledWith(summaryQuery.hash, summaryQuery.jsonQuery, undefined);
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(search).mock.calls.at(0)?.[0].queryJSON.hash).toBe(TOP_EXPENSES_QUERY_JSON?.hash);
+
+        // When retrying either section, only its request runs again.
+        result.current.requestDetails();
+        expect(getInsightsDetails).toHaveBeenCalledTimes(2);
+        expect(search).toHaveBeenCalledTimes(1);
+        result.current.requestTopExpenses();
+        expect(search).toHaveBeenCalledTimes(2);
+        expect(getInsightsDetails).toHaveBeenCalledTimes(2);
+    });
+
     it('requests nothing without a query', async () => {
         // Given a panel whose item has not resolved yet
         const {result} = renderRequest(undefined, undefined);
         await waitForBatchedUpdatesWithAct();
 
         // When the user retries
-        result.current();
+        result.current.requestDetails();
+        result.current.requestTopExpenses();
 
         // Then nothing is sent, since there's no query to send
         expect(getInsightsDetails).not.toHaveBeenCalled();

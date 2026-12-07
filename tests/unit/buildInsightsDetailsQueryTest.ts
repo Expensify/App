@@ -26,7 +26,12 @@ describe('buildInsightsDetailsQuery', () => {
         expect(query?.periodGroupBy).toBe(CONST.SEARCH.GROUP_BY.MONTH);
         expect(query?.isPeriodInProgress).toBe(false);
         const request: unknown = JSON.parse(query?.jsonQuery ?? '{}');
-        expect(request).toMatchObject({item: {groupBy: CONST.SEARCH.GROUP_BY.FROM, value: 1234}, hash: query?.hash, topExpensesSnapshotHash: TOP_EXPENSES_SNAPSHOT_HASH});
+        expect(request).toMatchObject({
+            item: {groupBy: CONST.SEARCH.GROUP_BY.FROM, value: 1234},
+            hash: query?.hash,
+            sections: ['summary', 'topExpenses'],
+            topExpensesSnapshotHash: TOP_EXPENSES_SNAPSHOT_HASH,
+        });
     });
 
     it('summarizes the clicked period on Spend over time, without an item', () => {
@@ -67,5 +72,26 @@ describe('buildInsightsDetailsQuery', () => {
         expect(query?.period).toEqual({start: '2026-11-01', end: LAST_DAY});
         expect(query?.isPeriodInProgress).toBe(true);
         jest.useRealTimers();
+    });
+
+    it('leaves the Flagged expenses snapshot to Search', () => {
+        // Given a Compliance ranking that opens with a Flagged expenses snapshot.
+        // When building the approver's Details request.
+        const query = buildInsightsDetailsQuery({
+            graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_APPROVER,
+            filters: FILTERS,
+            itemGroupBy: CONST.SEARCH.GROUP_BY.APPROVER,
+            itemKey: '1234',
+            periodEnd: undefined,
+            topExpensesSnapshotHash: TOP_EXPENSES_SNAPSHOT_HASH,
+            lastDay: LAST_DAY,
+            violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED,
+        });
+
+        // Then Details requests only Summary and does not own the Search snapshot.
+        const request: unknown = JSON.parse(query?.jsonQuery ?? '{}');
+        expect(request).toMatchObject({sections: ['summary'], item: {groupBy: CONST.SEARCH.GROUP_BY.APPROVER, value: 1234}});
+        expect(request).not.toHaveProperty('topExpensesSnapshotHash');
+        expect(query?.topExpensesSnapshotHash).toBeUndefined();
     });
 });

@@ -89,31 +89,32 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
     requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, key, {optimisticData, successData, failureData});
 }
 
-/** Fetches the Details panel's sections and fills the snapshot with its Top expenses */
-function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshotHash: number) {
+/** Fetches the Details panel's sections, including the Top expenses snapshot on Spend */
+function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshotHash?: number) {
     const key = `${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${hash}` as const;
-    const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${topExpensesSnapshotHash}` as const;
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
             value: {errors: null, responseJsonCode: null},
         },
-        {
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    if (topExpensesSnapshotHash !== undefined) {
+        const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${topExpensesSnapshotHash}` as const;
+        optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: snapshotKey,
             value: {errors: null, search: {responseJsonCode: null, errorTranslationKey: null}},
-        },
-    ];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
-        {
+        });
+        successData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: snapshotKey,
             value: {
                 search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: CONST.SEARCH.DATA_TYPES.EXPENSE, hash: topExpensesSnapshotHash},
             },
-        },
-    ];
+        });
+    }
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,

@@ -30,6 +30,7 @@ import type {InsightsDetailsQuery} from './buildInsightsDetailsQuery';
 import type {InsightsAverageComparison} from './getInsightsAverageComparison';
 import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 
+import {COMPLIANCE_GRAPH_KEYS} from './buildInsightsDetailsQuery';
 import getInsightsAverageComparison, {INSIGHTS_AVERAGE_COMPARISON, MIN_AVERAGE_PERIOD_COUNT} from './getInsightsAverageComparison';
 import {getPeriodTitle} from './insightsDetailsItem';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
@@ -59,12 +60,7 @@ const AVERAGE_TILE_KEYS = {
     [CONST.SEARCH.GROUP_BY.QUARTER]: 'insightsPage.summary.quarterAverage',
 } as const satisfies Record<AveragePeriodGroupBy, TranslationPaths>;
 
-const COMPLIANCE_GRAPH_KEYS = new Set<InsightsGraphKey>([
-    CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME,
-    CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
-    CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
-    CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_APPROVER,
-]);
+const VIOLATION_COUNT_FRACTION_DIGITS = 1;
 
 type InsightsSummaryProps = {
     query: InsightsDetailsQuery;
@@ -80,7 +76,7 @@ type InsightsSummaryProps = {
 type SummaryTileProps = {
     label: string;
 
-    /** The value to show, undefined when there's not enough history to compute it */
+    /** The value to show, undefined when unavailable */
     value: string | undefined;
 };
 
@@ -176,10 +172,11 @@ function SummaryAverageComparison({comparison, graphKey, periodGroupBy, currency
     const percentage = formatPercentOfTotal(comparison.percentage, comparison.difference, preferredLocale);
     const absoluteDifference = Math.abs(comparison.difference);
     // A difference from an average can be a fractional number of violations
+    const displayedViolationCount = Number(absoluteDifference.toFixed(VIOLATION_COUNT_FRACTION_DIGITS));
     const amount = COMPLIANCE_GRAPH_KEYS.has(graphKey)
         ? translate('insightsPage.summary.violationCount', {
-              count: absoluteDifference,
-              formattedCount: formatNumber(preferredLocale, absoluteDifference, {maximumFractionDigits: 1}),
+              count: displayedViolationCount,
+              formattedCount: formatNumber(preferredLocale, displayedViolationCount, {maximumFractionDigits: VIOLATION_COUNT_FRACTION_DIGITS}),
           })
         : convertToDisplayString(absoluteDifference, currency);
 
@@ -301,7 +298,7 @@ function InsightsSummary({query, graphKey, currency, summary, state}: InsightsSu
                         />
                         <SummaryTile
                             label={translate(isCompliance ? 'insightsPage.summary.violationRate' : 'insightsPage.summary.shareOfTotal')}
-                            value={formatPercentOfTotal(summary.shareOfTotal, summary.total, preferredLocale)}
+                            value={typeof summary.shareOfTotal === 'number' ? formatPercentOfTotal(summary.shareOfTotal, summary.total, preferredLocale) : undefined}
                         />
                     </View>
                 </>

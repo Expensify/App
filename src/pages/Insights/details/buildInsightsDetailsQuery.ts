@@ -18,7 +18,12 @@ import {format, getMonth, getQuarter, getYear, parseISO, startOfWeek} from 'date
 
 import getInsightsDetailsPeriod from './getInsightsDetailsPeriod';
 
-const INSIGHTS_DETAILS_SECTIONS = ['summary', 'topExpenses'];
+const COMPLIANCE_GRAPH_KEYS = new Set<InsightsGraphKey>([
+    CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME,
+    CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
+    CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
+    CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_APPROVER,
+]);
 
 /** Graphs supported by GetInsightsDetails, the backend rejects requests for the other ones */
 const SUPPORTED_GRAPH_KEYS = new Set<InsightsGraphKey>([
@@ -26,10 +31,7 @@ const SUPPORTED_GRAPH_KEYS = new Set<InsightsGraphKey>([
     CONST.INSIGHTS.GRAPH.TOP_MERCHANTS,
     CONST.INSIGHTS.GRAPH.TOP_CATEGORIES,
     CONST.INSIGHTS.GRAPH.TOP_SPENDERS,
-    CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME,
-    CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
-    CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
-    CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_APPROVER,
+    ...COMPLIANCE_GRAPH_KEYS,
 ]);
 
 type InsightsDetailsQuery = {
@@ -39,8 +41,8 @@ type InsightsDetailsQuery = {
     /** Hash of the graph, filters, period and item, used as the key of the response */
     hash: number;
 
-    /** Hash of the snapshot the backend fills with the Top expenses */
-    topExpensesSnapshotHash: number;
+    /** Snapshot populated by the Details request on Spend */
+    topExpensesSnapshotHash: number | undefined;
 
     /** The period the panel summarizes, trimmed to the Date range */
     period: ChartPeriod;
@@ -75,7 +77,7 @@ type BuildInsightsDetailsQueryParams = {
     lastDay: string;
 
     /** Whether a Compliance graph counts violations at submission or approval */
-    violationStage: InsightsViolationStage | undefined;
+    violationStage?: InsightsViolationStage;
 };
 
 /** Returns the calendar day, week, month, quarter or year that contains the date, or undefined when the date doesn't fall in a real month, quarter or year. */
@@ -150,11 +152,14 @@ function buildInsightsDetailsQuery({
     const item = itemGroupBy ? {groupBy: itemGroupBy, value: isMemberItem ? Number(itemKey) : itemKey} : undefined;
     const hashedFields = {graphKey, filters: filtersQueryJSON.filters, targetCurrency: filters.groupCurrency, groupBy: periodGroupBy, period, item, violationStage};
     const hash = hashText(JSON.stringify(hashedFields), 2 ** 32);
+    const isCompliance = COMPLIANCE_GRAPH_KEYS.has(graphKey);
+    const sections = isCompliance ? ['summary'] : ['summary', 'topExpenses'];
+    const snapshotHash = isCompliance ? undefined : topExpensesSnapshotHash;
 
     return {
-        jsonQuery: JSON.stringify({...hashedFields, sections: INSIGHTS_DETAILS_SECTIONS, topExpensesSnapshotHash, hash}),
+        jsonQuery: JSON.stringify({...hashedFields, sections, topExpensesSnapshotHash: snapshotHash, hash}),
         hash,
-        topExpensesSnapshotHash,
+        topExpensesSnapshotHash: snapshotHash,
         period,
         periodGroupBy,
         isPeriodItem: !itemGroupBy,
@@ -163,4 +168,5 @@ function buildInsightsDetailsQuery({
 }
 
 export default buildInsightsDetailsQuery;
+export {COMPLIANCE_GRAPH_KEYS};
 export type {InsightsDetailsQuery};

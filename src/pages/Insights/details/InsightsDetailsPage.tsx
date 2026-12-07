@@ -5,6 +5,7 @@ import ScrollView from '@components/ScrollView';
 import {buildChartDrillDownQuery, buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
 import Text from '@components/Text';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -15,7 +16,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {InsightsDetailsParamList} from '@libs/Navigation/types';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
-import INSIGHTS_DASHBOARD_SPECS, {getChartSpec} from '@pages/Insights/dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {getChartSpec, getPoliciesInScope} from '@pages/Insights/dashboardSpecs';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import {getQueryGroupBy} from '@pages/Insights/insightsGroupByUtils';
 import {applyInsightsFilters, buildChartSnapshotQueryJSON, buildTopExpensesQueryJSON, scopeInsightsDrillDownQuery, withInsightsSnapshotHash} from '@pages/Insights/insightsQueries';
@@ -48,6 +49,21 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const dashboardID = Object.values(CONST.INSIGHTS.DASHBOARD).find((id) => id === route.params.dashboardID && INSIGHTS_DASHBOARD_SPECS[id].hasDetailsPanel);
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
     const {filters, isResolved} = useInsightsFilters(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND);
+    const {login} = useCurrentUserPersonalDetails();
+    const [compliancePolicyIDsKey] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => {
+            if (!isCompliance || !policies || !login) {
+                return undefined;
+            }
+            const {isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.COMPLIANCE];
+            return getPoliciesInScope(policies, filters.policyIDs)
+                .filter((policy) => isPolicyEligible?.(policy, login))
+                .map((policy) => policy.id)
+                .sort()
+                .join(',');
+        },
+    });
+    const compliancePolicyIDs = compliancePolicyIDsKey ? compliancePolicyIDsKey.split(',') : undefined;
 
     const pickedViolationStage = Object.values(CONST.INSIGHTS.VIOLATION_STAGE).find((value) => value === stage);
     const chartSpec = dashboardID ? getChartSpec(dashboardID, graphKey, pickedViolationStage) : undefined;
@@ -75,7 +91,10 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                   translate,
               })
             : undefined;
-    const queryJSONThroughToday = chartSpec && isResolved ? buildSearchQueryJSON(applyInsightsFilters(chartSpec, filters, undefined, getInsightsLastDay(asOf))) : undefined;
+    const queryJSONThroughToday =
+        chartSpec && isResolved && (!isCompliance || compliancePolicyIDs)
+            ? buildSearchQueryJSON(applyInsightsFilters(chartSpec, {...filters, policyIDs: compliancePolicyIDs ?? filters.policyIDs}, undefined, getInsightsLastDay(asOf)))
+            : undefined;
     const drillDownQuery = queryJSONThroughToday && item ? buildChartDrillDownQuery(queryJSONThroughToday, item.filterQuery) : undefined;
     const topExpensesQueryJSON = chartSpec && drillDownQuery ? withInsightsSnapshotHash(buildTopExpensesQueryJSON(drillDownQuery), chartSpec.graphKey) : undefined;
     const topExpensesSnapshotHash = topExpensesQueryJSON?.hash;
@@ -92,7 +111,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                   violationStage: chartSpec.violationStage ?? (chartSpec.hasViolationStageControl ? (pickedViolationStage ?? CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED) : undefined),
               })
             : undefined;
-    const requestDetails = useRequestInsightsDetails(detailsQuery, isTopSpenders ? undefined : topExpensesQueryJSON, isCompliance);
+    const {requestDetails, requestTopExpenses} = useRequestInsightsDetails(detailsQuery, isTopSpenders ? undefined : topExpensesQueryJSON, isCompliance);
     const {isOffline} = useNetwork();
     const [details] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${detailsQuery?.hash}`);
     const viewAllQueryJSON = chartSpec ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, chartSpec.graphKey, details?.eligiblePolicyIDs) : undefined;
@@ -113,7 +132,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
           )
         : chartSpec && translate(chartSpec.titleKey);
 
-    if (!chartSpec || (isResolved && !item)) {
+    if (!chartSpec || (isResolved && (!item || compliancePolicyIDsKey === ''))) {
         return (
             <ScreenWrapper testID="InsightsDetailsPage">
                 <FullPageNotFoundView shouldShow />
@@ -151,26 +170,24 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                             onRetry={requestDetails}
                         />
                     ) : (
-                        <>
-                            {!!detailsQuery && (
-                                <InsightsSummary
-                                    query={detailsQuery}
-                                    graphKey={chartSpec.graphKey}
-                                    currency={filters.groupCurrency}
-                                    summary={summary}
-                                    state={detailsState}
-                                />
-                            )}
-                            {!!topExpensesQueryJSON && (!isTopSpenders || !!detailsQuery) && (
-                                <InsightsTopExpenses
-                                    queryJSON={topExpensesQueryJSON}
-                                    title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
-                                    emptyText={isCompliance ? translate('insightsPage.noFlaggedExpensesInRange') : undefined}
-                                    viewAllQuery={viewAllQueryJSON && buildViewOnSpendQuery(viewAllQueryJSON)}
-                                    onRetry={requestDetails}
-                                />
-                            )}
-                        </>
+                        !!detailsQuery && (
+                            <InsightsSummary
+                                query={detailsQuery}
+                                graphKey={chartSpec.graphKey}
+                                currency={filters.groupCurrency}
+                                summary={summary}
+                                state={detailsState}
+                            />
+                        )
+                    )}
+                    {!!topExpensesQueryJSON && (!hasDetailsFailed || isCompliance) && (!isTopSpenders || !!detailsQuery) && (
+                        <InsightsTopExpenses
+                            queryJSON={topExpensesQueryJSON}
+                            title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
+                            emptyText={isCompliance ? translate('insightsPage.noFlaggedExpensesInRange') : undefined}
+                            viewAllQuery={viewAllQueryJSON && buildViewOnSpendQuery(viewAllQueryJSON)}
+                            onRetry={requestTopExpenses}
+                        />
                     )}
                 </ScrollView>
             )}

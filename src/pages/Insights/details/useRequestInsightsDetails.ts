@@ -15,28 +15,32 @@ import {useEffect, useEffectEvent, useRef} from 'react';
 import type {InsightsDetailsQuery} from './buildInsightsDetailsQuery';
 
 /**
- * Fetches the Details panel's sections and returns a function to fetch them again. Without a Details request, only the Top expenses are fetched, using Search.
+ * Fetches the Details panel's sections. Use Search for expenses when Details doesn't populate their snapshot.
  * With `shouldRequestOnEveryReturn`, they're also fetched every time the user returns to the panel.
  */
-function useRequestInsightsDetails(query: InsightsDetailsQuery | undefined, topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined, shouldRequestOnEveryReturn: boolean): () => void {
+function useRequestInsightsDetails(query: InsightsDetailsQuery | undefined, topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined, shouldRequestOnEveryReturn: boolean) {
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
     const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
 
-    const request = () => {
-        if (isOffline) {
+    const requestDetails = () => {
+        if (isOffline || !query) {
             return;
         }
-        if (query) {
-            getInsightsDetails(query.hash, query.jsonQuery, query.topExpensesSnapshotHash);
-            return;
-        }
-        if (topExpensesQueryJSON) {
-            search({queryJSON: topExpensesQueryJSON, searchKey: undefined, offset: 0, isLoading: false});
-        }
+        getInsightsDetails(query.hash, query.jsonQuery, query.topExpensesSnapshotHash);
     };
 
-    const onRefreshKeyChange = useEffectEvent(request);
+    const requestSearch = () => {
+        if (isOffline || !topExpensesQueryJSON || query?.topExpensesSnapshotHash !== undefined) {
+            return;
+        }
+        search({queryJSON: topExpensesQueryJSON, searchKey: undefined, offset: 0, isLoading: false});
+    };
+
+    const onRefreshKeyChange = useEffectEvent(() => {
+        requestDetails();
+        requestSearch();
+    });
 
     // An expense edit moves the spend signature and can change the panel's numbers and expenses, so they're fetched again.
     // A change made while an expense is open on top waits until the user is back on the panel.
@@ -50,7 +54,7 @@ function useRequestInsightsDetails(query: InsightsDetailsQuery | undefined, topE
         onRefreshKeyChange();
     }, [refreshKey, isFocused, shouldRequestOnEveryReturn]);
 
-    return request;
+    return {requestDetails, requestTopExpenses: query?.topExpensesSnapshotHash === undefined ? requestSearch : requestDetails};
 }
 
 export default useRequestInsightsDetails;
