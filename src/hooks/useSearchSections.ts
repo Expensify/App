@@ -6,6 +6,7 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import useAccountIDToNameMap from './useAccountIDToNameMap';
 import useActionLoadingReportIDs from './useActionLoadingReportIDs';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -37,6 +38,7 @@ function useSearchSections(): UseSearchSectionsResult {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const reportAttributesDerivedValue = useReportAttributes();
+    const accountIDToName = useAccountIDToNameMap();
 
     const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
     const searchResultsData = currentSearchResults?.data;
@@ -68,6 +70,7 @@ function useSearchSections(): UseSearchSectionsResult {
             conciergeReportID,
             convertToDisplayString,
             reportAttributesDerivedValue,
+            accountIDToName,
         });
         results = getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(lastSearchQuery?.queryJSON), sortOrder, groupBy).map((value) => value.reportID);
     }

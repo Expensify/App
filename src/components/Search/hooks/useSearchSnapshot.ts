@@ -2,6 +2,7 @@ import {useSearchQueryContext, useSearchResultsContext} from '@components/Search
 import type {SearchListItem, TransactionGroupListItemType, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchColumnType, SearchData, SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useActionLoadingReportIDs from '@hooks/useActionLoadingReportIDs';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -239,6 +240,21 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     // addition to checking that the data is loaded we also check that the snapshot matches the query.
     const isDataLoaded = shouldUseLiveData || isSearchDataLoaded(searchResults, queryJSON);
 
+    const mentionHtml = (() => {
+        if ((!isTask && !isExpenseReportType) || !searchDataWithOptimisticTransaction) {
+            return undefined;
+        }
+        return Object.keys(searchDataWithOptimisticTransaction)
+            .filter(isReportEntry)
+            .flatMap((key) => {
+                const item = searchDataWithOptimisticTransaction[key];
+                return isTask ? [item?.reportName, item?.description] : [item?.reportName];
+            })
+            .filter(Boolean)
+            .join(' ');
+    })();
+    const accountIDToName = useMentionedAccountIDToNameMap(mentionHtml);
+
     // Mirror the legacy `<Search>` gate: skip the heavy projection while deferring, before data is
     // loaded, or for the invalid group-by-on-chat/task combo. Drives every stage below.
     const shouldComputeSections =
@@ -275,6 +291,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   reportAttributesDerivedValue: reportAttributesForSections?.reports,
                   optimisticTransactionID,
                   shouldReturnTripRooms,
+                  accountIDToName: isTask || isExpenseReportType ? accountIDToName : undefined,
               }
             : undefined,
     );
