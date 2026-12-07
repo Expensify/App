@@ -2,7 +2,7 @@
 title: Explore the Top Spenders Insight
 description: Learn what the Top spenders insight shows, who can see it, how members are ranked, and how to open a member's expenses.
 keywords: [Top spenders, top spenders chart, visualization, highest spenders, employee spending, who spent the most, spend by member, Insights, workspace admin, auditor, approver, can't see Top spenders]
-internalScope: Audience is workspace admins, auditors, and approvers. Covers what Top spenders shows, who can see it, how members are ranked, which expenses are included, and how to view all members in Spend. Does not cover detailed filtering instructions, exporting expenses, or other insights.
+internalScope: Audience is workspace admins, auditors, and approvers. Covers Top spenders rankings, visibility, underlying expenses, and relevant AI insight cards and Explain. Does not cover detailed shared filtering instructions, expense exports, or other insights.
 contentType: topic
 platform: new-expensify
 order: 4
@@ -69,9 +69,25 @@ The **Date**, **Workspace**, and **Group currency** filters are shared across al
 
 To see spend for every member, select **More (⋮)** on the visualization, then select **View on Spend**. This opens the related results in **Spend**, where you can explore spend beyond the top five members.
 
+Select a member's bar or table row to open **Details** for that member. Review the matching expenses, or select **View all** when available to open the results in **Spend**.
+
 [Learn how to explore expenses from an insight](/articles/new-expensify/insights/How-to-Use-Insights#how-to-explore-expenses-from-an-insight).
 
 ---
+
+## What Spend AI insight cards show
+
+Spend AI insight cards can highlight spikes, trends, and unusual changes over time. Rules identify patterns in your expense data, and AI summarizes them. 
+
+Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying spending pattern.
+
+## How to ask Concierge about Top spenders
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Spend**.
+2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
+3. Select **Explain** on a card or the **Explain** icon on the **Top spenders** visualization to discuss it with Concierge.
+
+When you open **Explain** from a visualization, Concierge receives the selected insight, date range, workspace, and currency. Include the **Compare** or **Group by** selection in your question if it matters to what you’re asking. 
 
 ## Related articles
 
@@ -82,7 +98,7 @@ To see spend for every member, select **More (⋮)** on the visualization, then 
 
 ## Can you export Top spenders?
 
-**Top spenders** totals can't be exported directly. However, if you expand each group to reveal the individual expenses, you can then select those expenses and use Export to CSV to download the raw data. 
+On a loaded visualization, select **More (⋮) > Download CSV** to download its data. You can also export the underlying expenses from **Spend**.
 
 [Learn how to export expenses](/articles/new-expensify/reports-and-expenses/How-to-Export-Expenses).
 

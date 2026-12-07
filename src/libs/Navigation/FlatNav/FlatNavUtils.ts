@@ -2,28 +2,34 @@
  * Pure builders for the flat nav sections: which Spend searches sit under which section, which of them the user can
  * see, their badges, and which section and item a search key belongs to. Hooks in this folder feed it Onyx data.
  */
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import type {TodoCounts} from '@hooks/useTodoCounts';
 
-import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
+import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
+import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
-import {formatBadgeText, getItemBadgeText, isTodoSearchKey} from '@libs/SearchUIUtils';
+import {formatBadgeText, getItemBadgeText, isTodoSearchKey, SAVED_SEARCH_FALLBACK_ICON_NAME} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
+import type {SaveSearch} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import type {
     ActiveFlatNavItem,
     FlatNavCannedSearchItem,
     FlatNavCannedSearchKey,
     FlatNavItem,
+    FlatNavSavedSearchIconName,
     FlatNavSavedSearchItem,
     FlatNavSection,
     FlatNavSectionDefinition,
     FlatNavSectionID,
-    FlatNavSubnavGroup,
-    FlatNavSubnavGroupDefinition,
     FlatNavSubnavRowHeights,
 } from './types';
 
@@ -39,7 +45,7 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
     {
         id: FLAT_NAV.SECTION.EXPENSES,
         translationPath: 'search.tabs.expenses',
-        iconName: 'Receipt',
+        iconName: 'ReceiptMultiple',
         searchKeys: [CONST.SEARCH.SEARCH_KEYS.EXPENSES],
     },
     {
@@ -51,7 +57,7 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
     {
         id: FLAT_NAV.SECTION.ACCOUNTING,
         translationPath: 'search.tabs.accounting',
-        iconName: 'Connect',
+        iconName: 'Book',
         searchKeys: [
             CONST.SEARCH.SEARCH_KEYS.EXPORT,
             CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH,
@@ -86,7 +92,19 @@ type BuildFlatNavSectionsParams = {
     /** Already sorted */
     savedSearchItems: FlatNavSavedSearchItem[];
 
-    todoCounts: TodoCounts;
+    /** Left out by consumers that do not show badges */
+    todoCounts?: TodoCounts;
+};
+
+type BuildFlatNavSavedSearchItemsParams = {
+    savedSearches: OnyxEntry<SaveSearch>;
+    localeCompare: LocaleContextProps['localeCompare'];
+
+    /** Resolved titles by query, used only for saved searches that were never renamed */
+    titlesByQuery?: ReadonlyMap<string, string>;
+
+    /** Icon names by query, falling back to the generic saved search icon */
+    iconNamesByQuery?: ReadonlyMap<string, FlatNavSavedSearchIconName>;
 };
 
 /**
@@ -111,22 +129,21 @@ function getFlatNavSectionBadgeText(items: FlatNavItem[], todoCounts: TodoCounts
     return formatBadgeText(total) || undefined;
 }
 
-function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: SearchTypeMenuItem, sectionID: FlatNavSectionID, todoCounts: TodoCounts): FlatNavCannedSearchItem {
+function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: SearchTypeMenuItem, sectionID: FlatNavSectionID): FlatNavCannedSearchItem {
     return {
         type: FLAT_NAV.ITEM_TYPE.CANNED_SEARCH,
         key: searchKey,
         sectionID,
         translationPath: IN_SECTION_TRANSLATION_PATH_OVERRIDES[searchKey] ?? menuItem.translationPath,
-        spendColumnTranslationPath: menuItem.translationPath,
         iconName: menuItem.icon,
         searchQuery: menuItem.searchQuery,
-        badgeText: getItemBadgeText(searchKey, todoCounts) || undefined,
     };
 }
 
 /**
  * Builds the sections the user can see. Visibility is not decided here: a search is shown when the Spend menu shows
- * it, so flat nav never disagrees with it.
+ * it, so flat nav never disagrees with it. The sections carry no badges unless `todoCounts` is given, in which case
+ * `applyFlatNavTodoCounts` adds them.
  */
 function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: BuildFlatNavSectionsParams): FlatNavSection[] {
     const menuItemsByKey = new Map<SearchKey, SearchTypeMenuItem>();
@@ -147,7 +164,7 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
         } else {
             items = definition.searchKeys.flatMap((searchKey) => {
                 const menuItem = menuItemsByKey.get(searchKey);
-                return menuItem ? [buildCannedSearchItem(searchKey, menuItem, definition.id, todoCounts)] : [];
+                return menuItem ? [buildCannedSearchItem(searchKey, menuItem, definition.id)] : [];
             });
         }
 
@@ -159,15 +176,15 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
             translationPath: definition.translationPath,
             iconName: definition.iconName,
             items,
-            badgeText: getFlatNavSectionBadgeText(items, todoCounts),
         });
     }
-    return sections;
+    return todoCounts ? sections.map((section) => applyFlatNavTodoCounts(section, todoCounts)) : sections;
 }
 
 /**
  * Finds where a search key sits in the visible sections. A search that belongs to a visible section but has no row,
- * such as a deleted saved search, still highlights the section.
+ * such as a deleted saved search, still highlights the section. A chat, task or invoice search is listed by no section,
+ * so it has no active item. The web bar then highlights no section, since any of them would point to the wrong search.
  */
 function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey | undefined): ActiveFlatNavItem | undefined {
     const sectionID = getFlatNavSectionIDForSearchKey(searchKey);
@@ -184,92 +201,104 @@ function getFlatNavSectionDefaultItem(section: FlatNavSection): FlatNavItem | un
 }
 
 /**
- * The headers of the Spend subnav in render order. Expenses and Reports sit under one header because the Spend column lists them together.
- * The headers follow the order of the flat navigation bar sections, so Accounting comes before Travel even though the Spend column lists Travel first.
+ * Sorted by title, like the Spend menu. Titles and icons are optional because resolving them reads a wide slice of Onyx.
  */
-const FLAT_NAV_SUBNAV_GROUP_DEFINITIONS: readonly FlatNavSubnavGroupDefinition[] = [
-    {
-        id: FLAT_NAV.SUBNAV_GROUP.EXPENSE_REPORTS,
-        translationPath: 'search.tabs.expenseReports',
-        sectionIDs: [FLAT_NAV.SECTION.EXPENSES, FLAT_NAV.SECTION.REPORTS],
-        // Under its own section Reports reads "My reports". Next to Expenses it is the whole list of reports.
-        shouldUseSpendColumnLabels: true,
-    },
-    {
-        id: FLAT_NAV.SUBNAV_GROUP.ACCOUNTING,
-        translationPath: 'search.tabs.accounting',
-        sectionIDs: [FLAT_NAV.SECTION.ACCOUNTING],
-    },
-    {
-        id: FLAT_NAV.SUBNAV_GROUP.TRAVEL,
-        translationPath: 'search.tabs.travel',
-        sectionIDs: [FLAT_NAV.SECTION.TRAVEL],
-    },
-    {
-        id: FLAT_NAV.SUBNAV_GROUP.SAVED,
-        translationPath: SAVED_SEARCHES_TRANSLATION_PATH,
-        sectionIDs: [FLAT_NAV.SECTION.SAVED],
-    },
-];
+function buildFlatNavSavedSearchItems({savedSearches, localeCompare, titlesByQuery, iconNamesByQuery}: BuildFlatNavSavedSearchItemsParams): FlatNavSavedSearchItem[] {
+    return Object.entries(savedSearches ?? {})
+        .map(([savedSearchID, item]): FlatNavSavedSearchItem => {
+            return {
+                type: FLAT_NAV.ITEM_TYPE.SAVED_SEARCH,
+                key: savedSearchIDToSearchKey(savedSearchID),
+                sectionID: FLAT_NAV.SECTION.SAVED,
+                savedSearchID,
+                name: item.name,
+                title: isUnnamedSavedSearch(item) ? (titlesByQuery?.get(item.query) ?? item.name) : item.name,
+                query: item.query,
+                iconName: iconNamesByQuery?.get(item.query) ?? SAVED_SEARCH_FALLBACK_ICON_NAME,
+                pendingAction: item.pendingAction,
+                isDisabled: item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+        })
+        .sort((a, b) => localeCompare(a.title, b.title));
+}
 
-type BuildFlatNavSubnavGroupsParams = {
-    sections: FlatNavSection[];
-
-    /** Offline, a saved search pending delete stays listed. Online it is dropped so every row has the same height. */
-    isOffline: boolean;
-};
-
-/** Arranges the visible sections under the headers of the Spend subnav. A header with nothing under it is left out. */
-function buildFlatNavSubnavGroups({sections, isOffline}: BuildFlatNavSubnavGroupsParams): FlatNavSubnavGroup[] {
-    const groups: FlatNavSubnavGroup[] = [];
-    for (const definition of FLAT_NAV_SUBNAV_GROUP_DEFINITIONS) {
-        const items = definition.sectionIDs
-            .flatMap((sectionID) => sections.find((section) => section.id === sectionID)?.items ?? [])
-            .filter((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || isOffline || !item.isDisabled)
-            .map((item): FlatNavItem =>
-                item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH && definition.shouldUseSpendColumnLabels ? {...item, translationPath: item.spendColumnTranslationPath} : item,
-            );
-
-        if (items.length > 0) {
-            groups.push({
-                id: definition.id,
-                translationPath: definition.translationPath,
-                items,
-            });
+/** Saved search items have no todo badge, so they pass through unchanged. */
+function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts): FlatNavSection {
+    const items = section.items.map((item): FlatNavItem => {
+        if (item.type === FLAT_NAV.ITEM_TYPE.SAVED_SEARCH) {
+            return item;
         }
-    }
-    return groups;
+        return {
+            ...item,
+            badgeText: getItemBadgeText(item.key, todoCounts) || undefined,
+        };
+    });
+    return {
+        ...section,
+        items,
+        badgeText: getFlatNavSectionBadgeText(items, todoCounts),
+    };
+}
+
+/**
+ * A single item list would only repeat what the row opens. The Saved section always lists its items, because each saved
+ * search row has a menu to rename, share or delete it.
+ */
+function shouldShowFlatNavSectionSubnav(section: FlatNavSection): boolean {
+    return section.id === FLAT_NAV.SECTION.SAVED || section.items.length > 1;
+}
+
+/**
+ * Online, a saved search pending delete hides its row, so it is left out here for the marker to count only visible rows.
+ */
+function getFlatNavSubnavItems(items: FlatNavItem[], isOffline: boolean): FlatNavItem[] {
+    return items.filter((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || isOffline || !item.isDisabled);
 }
 
 /**
  * Where the marker of the active row starts, counted from the top of the subnav. Undefined when no row is active.
  * Rows have fixed heights, so this is a sum rather than a measurement.
  */
-function getFlatNavSubnavMarkerTop(groups: FlatNavSubnavGroup[], activeItemKey: SearchKey | undefined, rowHeights: FlatNavSubnavRowHeights): number | undefined {
-    if (!activeItemKey) {
+function getFlatNavSubnavMarkerTop(items: FlatNavItem[], activeItemKey: SearchKey | undefined, rowHeights: FlatNavSubnavRowHeights): number | undefined {
+    const activeIndex = activeItemKey ? items.findIndex((item) => item.key === activeItemKey) : -1;
+    if (activeIndex === -1) {
         return undefined;
     }
-    let rowTop = 0;
-    for (const group of groups) {
-        rowTop += rowHeights.header;
-        for (const item of group.items) {
-            if (item.key === activeItemKey) {
-                return rowTop + (rowHeights.item - rowHeights.marker) / 2;
-            }
-            rowTop += rowHeights.item;
-        }
+    return activeIndex * rowHeights.item + (rowHeights.item - rowHeights.marker) / 2;
+}
+
+/** Normalizes a query, so the same search written two ways compares equal. */
+function getNormalizedQuery(query: string | null | undefined): string | undefined {
+    const queryJSON = query ? buildSearchQueryJSON(query) : undefined;
+    return queryJSON ? buildSearchQueryString(queryJSON) : undefined;
+}
+
+/**
+ * Whether opening the section route would only reveal the preloaded Search screen. Only the query is compared: it is what
+ * the screen loads its data from. searchKey and name come from different builders for the preload and the rows, and a
+ * difference in them only updates labels on a screen that already holds the same results. The preloaded query is the one
+ * the preload was built with, not the stored last search, which can change while the preloaded screen stays as it was.
+ */
+function doesRouteOpenPreloadedSearch(sectionRoute: string | undefined, preloadedQuery: string | undefined): boolean {
+    if (!sectionRoute || !preloadedQuery) {
+        return false;
     }
-    return undefined;
+    const sectionQuery = getNormalizedQuery(new URLSearchParams(sectionRoute.split('?').at(1)).get('q'));
+    return !!sectionQuery && sectionQuery === getNormalizedQuery(preloadedQuery);
 }
 
 export {
+    applyFlatNavTodoCounts,
+    buildFlatNavSavedSearchItems,
     buildFlatNavSections,
-    buildFlatNavSubnavGroups,
+    doesRouteOpenPreloadedSearch,
     FLAT_NAV_SECTION_DEFINITIONS,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
     getFlatNavSectionDefaultItem,
     getFlatNavSectionIDForSearchKey,
+    getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,
+    shouldShowFlatNavSectionSubnav,
 };
 export type {BuildFlatNavSectionsParams};

@@ -47,7 +47,7 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
 
-import {getAllReports, getAllTransactions, getAllTransactionViolations} from '.';
+import {getAllTransactions, getAllTransactionViolations} from '.';
 import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
 type RejectMoneyRequestData = {
@@ -129,6 +129,9 @@ type PrepareRejectMoneyRequestDataParams = {
     shouldUseBulkAction?: boolean;
     reportTransactionsCollection: Record<string, OnyxTypes.Transaction>;
     isChatReportArchived: boolean;
+
+    /** Needed in full, not just the expense report, to find an open report the rejected expense can move to */
+    allReports: OnyxCollection<OnyxTypes.Report>;
 };
 
 function prepareRejectMoneyRequestData({
@@ -146,9 +149,9 @@ function prepareRejectMoneyRequestData({
     shouldUseBulkAction,
     reportTransactionsCollection,
     isChatReportArchived,
+    allReports,
 }: PrepareRejectMoneyRequestDataParams): RejectMoneyRequestData | undefined {
     const allTransactions = getAllTransactions();
-    const allReports = getAllReports();
     // TODO: https://github.com/Expensify/App/issues/66512
     // eslint-disable-next-line @typescript-eslint/no-deprecated
     const allTransactionViolations = getAllTransactionViolations();
