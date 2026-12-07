@@ -234,7 +234,7 @@ import {
 import {isAnonymousUser} from '@userActions/Session';
 import {getChangeTransactionsReportOnyxData} from '@userActions/Transaction';
 import {onServerDataReady} from '@userActions/Welcome';
-import {getIntroSelectedCompanySize, getOnboardingMessages} from '@userActions/Welcome/OnboardingFlow';
+import {getIntroSelectedCompanySize, getOnboardingMessages, markOnboardingCompletedByThisClient} from '@userActions/Welcome/OnboardingFlow';
 import type {OnboardingCompanySize, OnboardingMessage} from '@userActions/Welcome/OnboardingFlow';
 
 import CONFIG from '@src/CONFIG';
@@ -1217,7 +1217,7 @@ function addActions({
         lastMessageText: '',
         lastVisibleActionCreated: '',
     };
-    const {lastMessageText = ''} = ReportActionsUtils.getLastVisibleMessage(reportID, undefined, {}, undefined, undefined, currentUserAccountID);
+    const {lastMessageText = ''} = ReportActionsUtils.getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID);
     if (lastMessageText) {
         const lastVisibleActionCreated = lastVisibleAction?.created;
         failureReport = {
@@ -3151,6 +3151,8 @@ function navigateToAndOpenChildReport(
     participantsPersonalDetails: OnyxEntry<PersonalDetailsList>,
     isSelfTourViewed: boolean | undefined,
     conciergeChat: OnyxEntry<Report>,
+    // The stored onboarding flag, so a new thread only carries guided setup data while the user hasn't finished it
+    hasCompletedGuidedSetupFlow: boolean | undefined,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
 ) {
@@ -3165,6 +3167,7 @@ function navigateToAndOpenChildReport(
             isSelfTourViewed,
             participantsPersonalDetails,
             conciergeChat,
+            hasCompletedGuidedSetupFlow,
             delegateAccountID,
         );
     const backTo = Navigation.getActiveRoute();
@@ -3216,6 +3219,8 @@ function createChildReport(
     // The personal details of the child report participants (the current user and the parent action's actor).
     participantsPersonalDetails: OnyxEntry<PersonalDetailsList>,
     conciergeChat: OnyxEntry<Report>,
+    // The stored onboarding flag, so a new thread only carries guided setup data while the user hasn't finished it
+    hasCompletedGuidedSetupFlow: boolean | undefined,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
 ): Report {
@@ -3258,6 +3263,7 @@ function createChildReport(
             parentReportActionID: parentReportAction.reportActionID,
             isNewThread: true,
             isSelfTourViewed,
+            hasCompletedGuidedSetupFlow,
             hasReportActions: false,
             currentUserAccountID,
             conciergeChat,
@@ -3283,6 +3289,8 @@ type ExplainParams = {
     introSelected: OnyxEntry<IntroSelected>;
     conciergeChat: OnyxEntry<Report>;
     isSelfTourViewed: boolean | undefined;
+    /** The stored onboarding flag, so a new explanation thread only carries guided setup data while the user hasn't finished it */
+    hasCompletedGuidedSetupFlow: boolean | undefined;
     delegateAccountID: number | undefined;
     /** The personal details of the explanation thread participants (the current user and the report action's actor). */
     participantsPersonalDetails: OnyxEntry<PersonalDetailsList>;
@@ -3298,6 +3306,7 @@ function explain({
     introSelected,
     conciergeChat,
     isSelfTourViewed,
+    hasCompletedGuidedSetupFlow,
     delegateAccountID,
     participantsPersonalDetails,
     timezone = CONST.DEFAULT_TIME_ZONE,
@@ -3309,7 +3318,18 @@ function explain({
     // Check if explanation thread report already exists
     const report =
         childReport ??
-        createChildReport(childReport, reportAction, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, participantsPersonalDetails, conciergeChat, delegateAccountID);
+        createChildReport(
+            childReport,
+            reportAction,
+            originalReport,
+            currentUserAccountID,
+            introSelected,
+            isSelfTourViewed,
+            participantsPersonalDetails,
+            conciergeChat,
+            hasCompletedGuidedSetupFlow,
+            delegateAccountID,
+        );
 
     if (isSearchTopmostFullScreenRoute()) {
         Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID: report.reportID, backTo: Navigation.getActiveRoute()}));
@@ -6831,11 +6851,13 @@ async function completeOnboarding({
 
         if (!isOfflineNetwork()) {
             // We need to access the nvp_onboardingRHPVariant directly from the response to redirect the user to the correct page
+            markOnboardingCompletedByThisClient();
             // eslint-disable-next-line rulesdir/no-api-side-effects-method
             return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.COMPLETE_GUIDED_SETUP, parameters, {optimisticData, successData, failureData});
         }
     }
 
+    markOnboardingCompletedByThisClient();
     // API calls are not chained in this case
     // eslint-disable-next-line rulesdir/no-multiple-api-calls
     return API.write(WRITE_COMMANDS.COMPLETE_GUIDED_SETUP, parameters, {optimisticData, successData, failureData});
@@ -7567,7 +7589,8 @@ function shareReport(reportID: string, shareToLogin: string) {
     const params = {
         reportID,
         shareToEmail: addSMSDomainIfPhoneNumber(shareToLogin),
-        permissions: [CONST.REPORT.PERMISSIONS.READ, CONST.REPORT.PERMISSIONS.WRITE].join(', '),
+        // The shared expense report is read-only for the recipient, so they only get read access
+        permissions: CONST.REPORT.PERMISSIONS.READ,
     } satisfies ShareReportParams;
 
     API.write(WRITE_COMMANDS.SHARE_REPORT, params);
