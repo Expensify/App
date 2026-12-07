@@ -7,7 +7,6 @@ import {useOpenReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnc
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 
-import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getValidConnectedIntegration, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getFilteredReportActionsForReportView} from '@libs/ReportActionsUtils';
@@ -33,6 +32,7 @@ import {approveMoneyRequest, reopenReport, retractReport, submitReport, unapprov
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 
 import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
@@ -64,9 +64,9 @@ import useTransactionsAndViolationsForReport from './useTransactionsAndViolation
 
 type UseLifecycleActionsParams = {
     reportID: string | undefined;
-    startApprovedAnimation: () => void;
-    startAnimation: () => void;
-    startSubmittingAnimation: () => void;
+    startApprovedAnimation: (attempt?: ReportActionAttempt) => void;
+    startAnimation: (reportID?: string) => void;
+    startSubmittingAnimation: (attempt?: ReportActionAttempt) => void;
     onHoldMenuOpen: (requestType: ActionHandledType, onConfirm?: () => void, paymentType?: PaymentMethodType) => void;
     onCleanup?: () => void;
 };
@@ -215,12 +215,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             showLockedAccountModal();
             return;
         }
-        // Bills don't show Pay, so nothing would end the approved animation on a bill.
-        const shouldAnimateApproval = !skipAnimation && !isBillReport(moneyRequestReport);
         confirmApproveReportViolations(() => {
-            if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
-                startApprovedAnimation();
-            }
             approveMoneyRequest({
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 getCurrencyDecimals,
@@ -236,11 +231,11 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                 ownerBillingGracePeriodEnd,
                 ownerLogin: submitterLogin,
                 amountOwed,
-                onApproved: () => {
-                    if (!shouldAnimateApproval) {
+                onApproved: (attempt) => {
+                    if (skipAnimation) {
                         return;
                     }
-                    startApprovedAnimation();
+                    startApprovedAnimation(attempt);
                 },
                 delegateEmail,
                 delegateAccountID,
@@ -318,12 +313,12 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             confirmSubmitReportViolations((shouldResolveAcknowledgedViolations) => {
                 openReportSubmitToPopover({
                     shouldResolveAcknowledgedViolations,
-                    onSubmitSuccess: () => {
+                    onSubmitSuccess: (attempt) => {
                         if (skipAnimation) {
                             clearSelectedTransactions(true);
                             return;
                         }
-                        startSubmittingAnimation();
+                        startSubmittingAnimation(attempt);
                     },
                 });
             });
@@ -343,11 +338,11 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                 userBillingGracePeriodEnds,
                 amountOwed,
                 shouldResolveAcknowledgedViolations,
-                onSubmitted: () => {
+                onSubmitted: (attempt) => {
                     if (skipAnimation) {
                         return;
                     }
-                    startSubmittingAnimation();
+                    startSubmittingAnimation(attempt);
                 },
                 ownerBillingGracePeriodEnd,
                 delegateEmail,
@@ -419,7 +414,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     onHoldMenuOpen(
                         CONST.IOU.REPORT_ACTION_TYPE.PAY,
                         () => {
-                            startAnimation();
+                            startAnimation(reportID);
                             markReportPaymentReceived({
                                 chatReport,
                                 iouReport: moneyRequestReport,
@@ -438,7 +433,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     return;
                 }
 
-                startAnimation();
+                startAnimation(reportID);
                 markReportPaymentReceived({
                     chatReport,
                     iouReport: moneyRequestReport,

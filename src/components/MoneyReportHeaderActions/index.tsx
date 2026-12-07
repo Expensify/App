@@ -5,7 +5,6 @@ import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext'
 import {useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 
 import useExportAgainModal from '@hooks/useExportAgainModal';
-import useHomeTodoReview from '@hooks/useHomeTodoReview';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -13,7 +12,6 @@ import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isHomeTodoResultAnimation} from '@libs/HomeTodoReviewUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -25,9 +23,9 @@ import {View} from 'react-native';
 
 import type {MoneyReportHeaderActionsProps} from './types';
 
-import HomeTodoActionResultButton from './HomeTodoActionResultButton';
 import MoneyReportHeaderSecondaryActions from './MoneyReportHeaderSecondaryActions';
 import MoneyReportHeaderSelectionDropdown from './MoneyReportHeaderSelectionDropdown';
+import ReportHeaderActionFeedback from './ReportHeaderActionFeedback';
 
 /**
  * Narrow the wide primaryAction union to what report-level secondary actions accept.
@@ -72,11 +70,7 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
 
     const narrowedPrimaryAction = narrowPrimaryAction(primaryAction);
 
-    // A Home to-do review shows the action's result in place of the button, right before it moves on.
-    const {homeTodoReview, isInHomeTodoReview} = useHomeTodoReview(reportID, backTo);
-    const {isApprovedAnimationRunning, isPaidAnimationRunning, isSubmittingAnimationRunning} = usePaymentAnimationsContext();
-    const shouldShowHomeTodoResult =
-        isInHomeTodoReview && isHomeTodoResultAnimation(homeTodoReview?.searchKey, {isApprovedAnimationRunning, isPaidAnimationRunning, isSubmittingAnimationRunning});
+    const {feedback} = usePaymentAnimationsContext();
     const [primaryActionWidth, setPrimaryActionWidth] = useState(0);
 
     // A wide layout acts on the selection through the bulk action bar floating over the list instead, so the report's own
@@ -96,24 +90,24 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
 
     return (
         <View style={[styles.flexRow, styles.gap2, ...(!shouldDisplayNarrowMoreButton ? [styles.pb3, pageGutter, styles.w100, styles.alignItemsCenter, styles.justifyContentCenter] : [])]}>
-            {!!primaryAction && (
+            {(!!primaryAction || !!feedback) && (
                 <View
                     style={!shouldDisplayNarrowMoreButton ? [styles.flex1] : undefined}
-                    onLayout={
-                        isInHomeTodoReview
-                            ? (event) => {
-                                  if (shouldShowHomeTodoResult) {
-                                      return;
-                                  }
-                                  setPrimaryActionWidth(event.nativeEvent.layout.width);
-                              }
-                            : undefined
-                    }
+                    onLayout={(event) => {
+                        if (feedback) {
+                            return;
+                        }
+                        setPrimaryActionWidth(event.nativeEvent.layout.width);
+                    }}
                 >
-                    {shouldShowHomeTodoResult ? (
-                        <HomeTodoActionResultButton
+                    {feedback ? (
+                        <ReportHeaderActionFeedback
+                            key={feedback.id}
                             reportID={reportID}
                             minWidth={primaryActionWidth}
+                            feedback={feedback}
+                            hasNextPrimaryAction={!!primaryAction}
+                            backTo={backTo}
                         />
                     ) : (
                         <MoneyReportHeaderPrimaryAction

@@ -16,7 +16,7 @@ import type {
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getIsOffline} from '@libs/NetworkState';
+import {getIsOffline, getServerAnchoredDBTime} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {
     getAccountIDForSubmitManagerEmail,
@@ -37,9 +37,11 @@ import {
     getNextApproverAccountID,
     getReimbursableTotal,
     getReportOrDraftReport,
+    getReportMetadata,
     getUnheldReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOutstandingChildRequest,
+    shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
@@ -51,6 +53,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -76,7 +79,7 @@ type ApproveMoneyRequestFunctionParams = {
     userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
     full?: boolean;
-    onApproved?: () => void;
+    onApproved?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
@@ -101,7 +104,7 @@ type SubmitReportFunctionParams = {
     isASAPSubmitBetaEnabled: boolean;
     userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
-    onSubmitted?: () => void;
+    onSubmitted?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
@@ -121,6 +124,26 @@ type SubmitReportFunctionParams = {
     /** Set when the user confirmed "Submit anyway" on a report with violations. */
     shouldResolveAcknowledgedViolations?: boolean;
 };
+
+/** Persist request completion separately from pendingExpenseAction, which also clears on failure. */
+function getActionFeedbackOnyxData(reportID: string, reportActionID: string) {
+    const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}` as const;
+    const previousOutcomes = getReportMetadata(reportID)?.actionFeedback ?? {};
+    const settledOutcomes = Object.fromEntries(
+        Object.entries(previousOutcomes)
+            .filter(([, outcome]) => outcome.isSettled)
+            .map(([id]) => [id, null]),
+    );
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {...settledOutcomes, [reportActionID]: {isSettled: false, isSuccessful: false}}}},
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true, isSuccessful: true}}}},
+    ];
+    // Some failures (e.g. ADMIN_REQUIRED) skip failureData. Only successData can authorize success.
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true}}}}];
+    return {optimisticData, successData, finallyData};
+}
 
 /**
  * Gets the original creation timestamp from a report's CREATED action or falls back to report.created
@@ -517,11 +540,26 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         optimisticCreatedReportForUnapprovedTransactionsActionID,
     };
 
-    onApproved?.();
+    const feedbackData = getActionFeedbackOnyxData(expenseReport.reportID, optimisticApprovedReportAction.reportActionID);
+    optimisticData.push(...feedbackData.optimisticData);
+    successData.push(...feedbackData.successData);
+    onApproved?.({
+        reportID: expenseReport.reportID,
+        reportActionID: optimisticApprovedReportAction.reportActionID,
+        startedAt: getServerAnchoredDBTime(),
+        requiresServerValidation: isDEWPolicy,
+        previousFailureActionIDs: Object.values(getAllReportActions(expenseReport.reportID))
+            .filter((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED)
+            .map((action) => action.reportActionID),
+    });
     if (shouldPlaySuccessSound) {
         playSound(SOUNDS.SUCCESS);
     }
-    API.write(WRITE_COMMANDS.APPROVE_MONEY_REQUEST, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
+    API.write(
+        WRITE_COMMANDS.APPROVE_MONEY_REQUEST,
+        parameters,
+        mergeAdditionalPayOnyxData({optimisticData, successData, failureData, finallyData: feedbackData.finallyData}, additionalOnyxData),
+    );
     return optimisticHoldReportID;
 }
 
@@ -1376,11 +1414,24 @@ function submitReport({
         ...(shouldResolveAcknowledgedViolations ? {shouldResolveAcknowledgedViolations} : {}),
     };
 
-    onSubmitted?.();
+    const feedbackData = getActionFeedbackOnyxData(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID);
+    optimisticData.push(...feedbackData.optimisticData);
+    successData.push(...feedbackData.successData);
+    onSubmitted?.({
+        reportID: expenseReport.reportID,
+        reportActionID: optimisticSubmittedReportAction.reportActionID,
+        startedAt: getServerAnchoredDBTime(),
+        requiresServerValidation: isDEWPolicy,
+        shouldShowMarkAsDoneCopy: shouldShowMarkAsDone({policy, report: expenseReport, isTrackIntentUser, rules}),
+        previousFailureActionIDs: Object.values(getAllReportActions(expenseReport.reportID))
+            .filter((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED)
+            .map((action) => action.reportActionID),
+    });
     API.write(WRITE_COMMANDS.SUBMIT_REPORT, parameters, {
         optimisticData,
         successData,
         failureData,
+        finallyData: feedbackData.finallyData,
     });
 }
 

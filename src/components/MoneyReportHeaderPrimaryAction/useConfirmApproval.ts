@@ -11,9 +11,7 @@ import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportApprovalWarningData from '@hooks/useReportApprovalWarningData';
 
-import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils, hasViolations as hasViolationsReportUtils} from '@libs/ReportUtils';
 
 import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
@@ -22,6 +20,7 @@ import type AdditionalPayOnyxData from '@userActions/IOU/types/AdditionalPayOnyx
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, Transaction, TransactionViolations} from '@src/types/onyx';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -43,7 +42,7 @@ type UseConfirmApprovalOptions = {
 
 function useConfirmApproval(
     reportID: string | undefined,
-    startApprovedAnimation: () => void,
+    startApprovedAnimation: (attempt: ReportActionAttempt) => void,
     isChatReportArchived: boolean,
     {getAdditionalOnyxData, fallbackReport, fallbackPolicy, fallbackTransactions, fallbackViolations}: UseConfirmApprovalOptions = {},
 ) {
@@ -82,10 +81,6 @@ function useConfirmApproval(
         violationsCollection: warningViolations,
     });
 
-    // The approved animation keeps Pay as the primary action until AnimatedSettlementButton ends it. Bills don't show
-    // Pay, so nothing would end the animation on a bill.
-    const shouldAnimateApproval = !isBillReport(moneyRequestReport);
-
     const onApprove = (full: boolean) => {
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
@@ -96,9 +91,6 @@ function useConfirmApproval(
             return;
         }
         confirmApproveReportViolations(() => {
-            if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
-                startApprovedAnimation();
-            }
             approveMoneyRequest({
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 getCurrencyDecimals,
@@ -115,7 +107,7 @@ function useConfirmApproval(
                 ownerBillingGracePeriodEnd,
                 ownerLogin,
                 full,
-                onApproved: shouldAnimateApproval ? startApprovedAnimation : undefined,
+                onApproved: startApprovedAnimation,
                 delegateEmail,
                 delegateAccountID,
                 isTrackIntentUser,
