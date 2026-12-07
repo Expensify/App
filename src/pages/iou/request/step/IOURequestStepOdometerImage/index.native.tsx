@@ -97,7 +97,7 @@ function IOURequestStepOdometerImage({
     });
     const {setIsLoaderVisible} = useFullScreenLoaderActions();
 
-    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput('balanced', shouldUseLandscapeLayout);
+    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput('balanced', shouldUseLandscapeLayout);
 
     const title = imageType === 'start' ? translate('distance.odometer.startTitle') : translate('distance.odometer.endTitle');
     const snapPhotoText = imageType === CONST.IOU.ODOMETER_IMAGE_TYPE.START ? translate('distance.odometer.snapPhotoStart') : translate('distance.odometer.snapPhotoEnd');
@@ -313,7 +313,6 @@ function IOURequestStepOdometerImage({
                             onConfigured={updatePhotoResolution}
                             cameraAspectRatio={cameraAspectRatio}
                             isInLandscapeMode={shouldUseLandscapeLayout}
-                            shouldFitViewfinder={shouldFitViewfinder}
                             shouldFillPortraitViewport={false}
                             tapGesture={tapGesture}
                             cameraFocusIndicatorAnimatedStyle={cameraFocusIndicatorAnimatedStyle}

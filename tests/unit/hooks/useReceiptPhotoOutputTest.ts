@@ -94,9 +94,8 @@ describe('useReceiptPhotoOutput', () => {
             // When the receipt camera is shown, without the landscape layout the unfolded Duo never uses
             const {result} = renderHook(() => useReceiptPhotoOutput('quality', false));
 
-            // Then the viewfinder takes the photo's shape, which is across the window, and fits inside its area
+            // Then the viewfinder takes the photo's shape, which is across the window
             expect(result.current.cameraAspectRatio).toBeCloseTo(aspectRatio);
-            expect(result.current.shouldFitViewfinder).toBe(true);
         });
 
         it.each([
@@ -116,7 +115,6 @@ describe('useReceiptPhotoOutput', () => {
 
             // Then the viewfinder is shaped like the photo, as before
             expect(result.current.cameraAspectRatio).toBeCloseTo(aspectRatio);
-            expect(result.current.shouldFitViewfinder).toBe(false);
         });
 
         it('keeps the wide viewfinder on an unfolded Android foldable phone in landscape', () => {
@@ -131,7 +129,6 @@ describe('useReceiptPhotoOutput', () => {
 
             // Then the viewfinder stays wide like the photo, because only a display rotated from the camera reshapes it
             expect(result.current.cameraAspectRatio).toBeCloseTo(4 / 3);
-            expect(result.current.shouldFitViewfinder).toBe(false);
         });
     });
 });

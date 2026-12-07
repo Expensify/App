@@ -1,6 +1,7 @@
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 
+import useIsDisplayRotatedFromCamera from '@hooks/useIsDisplayRotatedFromCamera';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -50,9 +51,6 @@ type CameraViewportProps = {
 
     /** Whether the device is currently in landscape orientation */
     isInLandscapeMode: boolean;
-
-    /** Whether the photo-shaped viewfinder fits inside its area instead of filling it, from useReceiptPhotoOutput */
-    shouldFitViewfinder?: boolean;
 
     /** Whether a portrait viewfinder should overflow the container to fill the screen (cropping the preview) */
     shouldFillPortraitViewport?: boolean;
@@ -119,7 +117,6 @@ function CameraViewport({
     outputs,
     cameraAspectRatio,
     isInLandscapeMode,
-    shouldFitViewfinder = false,
     shouldFillPortraitViewport = true,
     tapGesture,
     cameraFocusIndicatorAnimatedStyle,
@@ -151,6 +148,7 @@ function CameraViewport({
     // ultra-wide (zoom 1) also lets close receipts focus at once, instead of waiting on the wide lens to hand over to macro.
     const shouldHidePreview = cameraPlatformConfig.shouldHidePreviewUntilLive && !isPreviewLive;
     const previewStartCount = useRef(0);
+    const shouldFitViewfinder = useIsDisplayRotatedFromCamera();
 
     // VisionCamera applies the `zoom` prop in an effect after the render that reveals the preview, so revealing first
     // would show a frame or two of the ultra-wide lens. Switch to the wide lens through the controller, then reveal.
