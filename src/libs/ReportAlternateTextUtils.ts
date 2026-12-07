@@ -282,10 +282,18 @@ const deprecatedAllSortedReportActions: Record<string, ReportAction[]> = {};
 /** @deprecated Use sortedReportActionsData from ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS instead. Will be removed once all flows are migrated. */
 const deprecatedCachedOneTransactionThreadReportIDs: Record<string, string | undefined> = {};
 
+/** The values a report's preview cache entries are built from */
 type PreviewCacheInputs = {
+    /** The report's actions, which the sorted actions come from */
     reportActions: OnyxEntry<ReportActions>;
+
+    /** The report, which decides whether it has a one-transaction thread */
     report: OnyxEntry<Report>;
+
+    /** The report's chat report, which the one-transaction thread check reads for payments */
     chatReport: OnyxEntry<Report>;
+
+    /** Whether the app was offline, which the one-transaction thread check also reads */
     isOffline: boolean;
 };
 
@@ -330,6 +338,7 @@ Onyx.connectWithoutView({
             deprecatedCachedOneTransactionThreadReportIDs[reportID] = getOneTransactionThreadReportID(report, chatReport, reportActions, isOffline);
         }
 
+        // The loop gave every report in the collection an entry, so equal sizes mean no entry belongs to a removed report.
         if (previewCacheInputsByReportID.size === reportCount) {
             return;
         }
