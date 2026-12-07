@@ -737,7 +737,7 @@ function ComposerWithSuggestions({
             return;
         }
         return () => {
-            // eslint-disable-next-line react-hooks/exhaustive-deps -- false positive: oxlint reports `.current` on any ref read through an object, like this module-level one
+            // eslint-disable-next-line react-hooks/exhaustive-deps -- false positive: oxlint reports `.current` on any ref accessed through an object, like this module-level one
             ReportActionComposeFocusManager.sidePanelComposerRef.current = null;
         };
     }, [isInSidePanel]);

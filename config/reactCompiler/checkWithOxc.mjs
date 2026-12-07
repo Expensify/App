@@ -138,8 +138,7 @@ function checkReactCompilerWithOxc(source, filename) {
 }
 
 /**
- * Paths lint never compiles: tests and node_modules. Shared by the lint pipeline and its worker so both
- * skip the same files.
+ * Paths lint never compiles: tests and node_modules.
  * @param {string} filename
  * @returns {boolean}
  */
