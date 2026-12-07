@@ -2,7 +2,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -10,6 +10,7 @@ import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionAction
 import type {SplitListItemType} from '@components/SelectionList/ListItem/types';
 import TabSelector from '@components/TabSelector/TabSelector';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -228,6 +229,8 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const isPercentageMode = selectedSplitTab === CONST.TAB.SPLIT.PERCENTAGE;
     const isDateMode = selectedSplitTab === CONST.TAB.SPLIT.DATE;
     const childTransactions = getChildTransactions(allTransactions, transactionID);
+    const allTransactionComments = [transaction?.comment?.comment, ...childTransactions.map((child) => child?.comment?.comment)].filter(Boolean).join(' ');
+    const accountIDToName = useMentionedAccountIDToNameMap(allTransactionComments);
     const isDraftSelfDMContext = isSelfDM(draftTransactionReport);
     const splitFieldDataFromChildTransactions = childTransactions.map((childTransaction) => {
         const childTransactionReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childTransaction?.reportID}`];
@@ -254,6 +257,8 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const hasCustomUnitOutOfPolicyViolation = currentTransactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY);
 
     let isUnitRateIDOutOfPolicy = false;
+    // A $0 rate can't turn an amount into a distance, so a split that carries an amount under a $0 rate still needs its own distance
+    let hasZeroRateSplitMissingQuantity = false;
     for (const splitExpense of splitExpenses) {
         const splitTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(splitExpense.transactionID)}`] ?? transaction;
         const isEditable = !frozenSplitTransactionIDs.has(splitExpense.transactionID);
@@ -277,8 +282,10 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
         const splitSelectedRate =
             (effectivePolicy ? DistanceRequestUtils.getMileageRates(effectivePolicy, false, currentRateID)[currentRateID] : undefined) ??
             DistanceRequestUtils.getEnabledRateByCustomUnitRateIDFromAnyPolicy(currentRateID, allPolicies);
-        if (!splitSelectedRate?.rate) {
+        if (splitSelectedRate?.rate === undefined) {
             isUnitRateIDOutOfPolicy = true;
+        } else if (splitSelectedRate.rate === 0 && !splitExpense.customUnit?.quantity && !!splitExpense.amount) {
+            hasZeroRateSplitMissingQuantity = true;
         }
     }
 
@@ -347,6 +354,10 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             });
             return;
         }
+        if (hasZeroRateSplitMissingQuantity) {
+            setErrorMessage(translate('iou.splitExpenseZeroDistance'));
+            return;
+        }
 
         if (splitExpenses.length <= 1 && !childTransactions.length) {
             const splitFieldDataFromOriginalTransactionWithoutID = {...splitFieldDataFromOriginalTransaction, transactionID: ''};
@@ -401,6 +412,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             ONYXKEYS.NVP_INTRO_SELECTED,
         ]);
         updateSplitTransactionsFromSplitExpensesFlow({
+            translate,
             isVendorMatchingBetaEnabled,
             getCurrencyDecimals,
             getCurrencySymbol,
@@ -442,6 +454,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             formatPhoneNumber,
             rules,
+            accountIDToName,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
     };
@@ -655,7 +668,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             <FullPageNotFoundView shouldShow={!reportID || isEmptyObject(draftTransaction) || !isSplitAvailable}>
                 <View style={styles.flex1}>
                     <CollapsibleHeaderOnKeyboard collapsibleHeaderOffset={collapsibleHeaderOffset}>
-                        <HeaderWithBackButton
+                        <HeaderWithBackButtonAndTitle
                             title={headerTitle}
                             subtitle={translate('iou.splitExpenseSubtitle', convertToDisplayString(transactionDetailsAmount, transactionDetails?.currency), draftTransaction?.merchant ?? '')}
                             onBackButtonPress={() => Navigation.goBack(backPath)}

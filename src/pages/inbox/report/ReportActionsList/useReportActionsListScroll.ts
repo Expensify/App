@@ -178,6 +178,8 @@ function useReportActionsListScroll({
 
     const loadNewerChatsAfterTransitions = () => {
         if (!canLoadNewerReportActions) {
+            // FlashList won't call this again while the list stays at the bottom, so let the effect below ask for this page once loading ends
+            requestedNewerCursorRef.current = undefined;
             return;
         }
         requestedNewerCursorRef.current = newestFetchedReportActionID;

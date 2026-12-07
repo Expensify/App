@@ -144,17 +144,14 @@ function shouldShowPolicy(policy: OnyxEntry<Policy>, shouldShowPendingDeletePoli
     );
 }
 
-/**
- * Creates a selector for useOnyx that returns formatted text for invoice configuration.
- * Returns a primitive string to prevent unnecessary re-renders when unrelated bank account data changes.
- * This matches the filtering logic used by PaymentMethodList with filterType=BUSINESS on the invoices page.
- */
-function createInvoiceConfigurationTextSelector(translate: LocaleContextProps['translate'], invoiceCompany: string) {
-    return (bankAccountList: OnyxEntry<Record<string, {accountData?: {type?: string}}>>): string => {
-        const count = Object.values(bankAccountList ?? {}).filter((account) => account.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS).length;
-        const bankAccountsText = count > 0 ? `${count} ${translate('common.bankAccounts').toLowerCase()}` : '';
-        return [bankAccountsText, invoiceCompany].filter(Boolean).join(', ');
-    };
+/** Checks whether to list the workspace in a workspace picker, leaving out workspaces the user only asked to join */
+function shouldShowPolicyInWorkspaceList(
+    policy: OnyxEntry<Policy>,
+    shouldShowPendingDeletePolicy: boolean,
+    currentUserLogin: string | undefined,
+    includeArchivedPolicy: boolean,
+): policy is Policy {
+    return !!policy && !policy.isJoinRequestPending && shouldShowPolicy(policy, shouldShowPendingDeletePolicy, currentUserLogin, includeArchivedPolicy);
 }
 
 /**
@@ -457,7 +454,7 @@ export {
     hasOfficeWorkArrangement,
     getPolicyIDOrDefault,
     shouldShowPolicy,
-    createInvoiceConfigurationTextSelector,
+    shouldShowPolicyInWorkspaceList,
     getPoliciesForRoomCreation,
     getOwnedPaidPolicies,
     canCreateCategoryInSitu,
