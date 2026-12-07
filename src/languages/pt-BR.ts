@@ -1629,6 +1629,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Este recibo já está no seu idioma.',
             generic: 'Não foi possível traduzir este recibo. Tente novamente.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Moeda: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Digitalizar recibo',
