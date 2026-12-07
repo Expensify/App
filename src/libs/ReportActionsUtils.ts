@@ -2978,7 +2978,9 @@ function isOldDotReportAction(action: ReportAction | OldDotReportAction) {
     ].some((oldDotActionName) => oldDotActionName === action.actionName);
 }
 
-function getMessageOfOldDotLegacyAction(legacyAction: PartialReportAction) {
+function getMessageOfOldDotLegacyAction(oldDotAction: PartialReportAction | OldDotReportAction) {
+    // OldDot actions keep their server message fragments, which the OldDot action types do not declare
+    const legacyAction = oldDotAction && 'message' in oldDotAction ? oldDotAction : undefined;
     if (!Array.isArray(legacyAction?.message)) {
         return getReportActionText(legacyAction);
     }
@@ -3040,8 +3042,6 @@ function getReimbursementDepositFailedMessage(translate: LocalizedTranslate, rea
  * Helper method to format message of OldDot Actions.
  */
 function getMessageOfOldDotReportAction(translate: LocalizedTranslate, oldDotAction: PartialReportAction | OldDotReportAction, withMarkdown = true): string {
-    // OldDot actions keep their server message fragments, which the OldDot action types do not declare
-    const actionWithMessage = oldDotAction && 'message' in oldDotAction ? oldDotAction : undefined;
     if (isOldDotLegacyAction(oldDotAction)) {
         return getMessageOfOldDotLegacyAction(oldDotAction);
     }
@@ -3086,7 +3086,7 @@ function getMessageOfOldDotReportAction(translate: LocalizedTranslate, oldDotAct
         case CONST.REPORT.ACTIONS.TYPE.MARK_REIMBURSED_FROM_INTEGRATION: {
             const {amount, currency} = originalMessage;
             if (!amount || !currency) {
-                return getMessageOfOldDotLegacyAction(actionWithMessage);
+                return getMessageOfOldDotLegacyAction(oldDotAction);
             }
             return translate('report.actions.type.markedReimbursedFromIntegration', amount, currency);
         }
