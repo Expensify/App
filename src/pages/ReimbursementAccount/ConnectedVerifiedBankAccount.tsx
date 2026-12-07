@@ -15,6 +15,7 @@ import Text from '@components/Text';
 import useChangeBankAccount from '@hooks/useChangeBankAccount';
 import {useMemoizedLazyAsset, useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useResetBankAccountModal from '@hooks/useResetBankAccountModal';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -22,7 +23,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {requestResetBankAccount, resetReimbursementAccount} from '@userActions/ReimbursementAccount';
 
 import CONST from '@src/CONST';
-import type {ReimbursementAccount} from '@src/types/onyx';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Policy, ReimbursementAccount} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -44,6 +46,8 @@ type ConnectedVerifiedBankAccountProps = {
     isNonUSDWorkspace: boolean;
 };
 
+const policyOutputCurrencySelector = (policy: OnyxEntry<Policy>) => policy?.outputCurrency;
+
 function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, setShouldShowConnectedVerifiedBankAccount, isNonUSDWorkspace}: ConnectedVerifiedBankAccountProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -62,7 +66,8 @@ function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, 
     const policyID = reimbursementAccount?.achData?.policyID;
     const currency = reimbursementAccount?.achData?.currency;
     const shouldShowChangeBankAccount = !!policyID && !!currency;
-    const handleChangeBankAccount = useChangeBankAccount(policyID, currency, reimbursementAccount?.achData?.bankAccountID);
+    const [policyCurrency] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyOutputCurrencySelector});
+    const handleChangeBankAccount = useChangeBankAccount(policyID, policyCurrency, reimbursementAccount?.achData?.bankAccountID);
 
     useResetBankAccountModal({
         reimbursementAccount,
