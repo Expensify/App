@@ -44,7 +44,7 @@ jest.mock('@libs/StringUtils', () => ({
     default: {
         sanitizeName: jest.fn((name: string) => name),
         escapeRegExp: (str: string) => str.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-        camelToHyphenCase: (str: string) => str.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase(),
+        camelToHyphenCase: (str: string) => str.replaceAll(/([a-z])([A-Z])/g, '$1-$2').toLowerCase(),
     },
 }));
 
@@ -113,17 +113,6 @@ describe('WorkspaceCompanyCardEditCardNamePage', () => {
         capturedOnSubmit = undefined;
         mockUpdateCompanyCardName.mockClear();
         mockUseOnyx.mockReturnValue([undefined, {status: 'loaded'}]);
-    });
-
-    it('renders nothing (returns null) while card data is still loading', () => {
-        // Given useOnyx reports that card data is still loading
-        mockUseOnyx.mockReturnValue([undefined, {status: 'loading'}]);
-
-        // When the page renders
-        const {toJSON} = render(pageElement());
-
-        // Then the page returns null — no form is shown until data is ready
-        expect(toJSON()).toBeNull();
     });
 
     it('passes cardTitle as the oldCardTitle rollback argument when the card has an existing name', () => {
