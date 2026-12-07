@@ -223,7 +223,7 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
             displayInDefaultIconColor: true,
             value: CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.EXPORT_FILE,
-            onSelected: () => {
+            onSelected: async () => {
                 if (!connectedIntegrationFallback || !moneyRequestReport) {
                     return;
                 }
@@ -234,9 +234,8 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
                 const reportIDToMark = moneyRequestReport.reportID ?? CONST.DEFAULT_NUMBER_ID;
                 // `moneyRequestReport` can come from a Search snapshot, so read the live export state the failure data restores
                 // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
-                Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportIDToMark}`).then((liveReport) => {
-                    markAsManuallyExported([{reportID: reportIDToMark, isExportedToIntegration: liveReport?.isExportedToIntegration}], connectedIntegrationFallback, policy);
-                });
+                const liveReport = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportIDToMark}`);
+                markAsManuallyExported([{reportID: reportIDToMark, isExportedToIntegration: liveReport?.isExportedToIntegration}], connectedIntegrationFallback, policy);
             },
         },
     };

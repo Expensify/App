@@ -117,7 +117,7 @@ function ExportWithDropdownMenu({
         dropdownOptions.findIndex(({value}) => value === exportMethod),
     );
 
-    const handleExport = (exportType: ReportExportType) => {
+    const handleExport = async (exportType: ReportExportType) => {
         if (!reportID) {
             return;
         }
@@ -126,9 +126,8 @@ function ExportWithDropdownMenu({
         } else if (exportType === CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED) {
             // `report` can come from a Search snapshot, so read the live export state the failure data restores
             // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
-            Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`).then((liveReport) => {
-                markAsManuallyExported([{reportID, isExportedToIntegration: liveReport?.isExportedToIntegration}], connectionName, policy);
-            });
+            const liveReport = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            markAsManuallyExported([{reportID, isExportedToIntegration: liveReport?.isExportedToIntegration}], connectionName, policy);
         }
     };
 

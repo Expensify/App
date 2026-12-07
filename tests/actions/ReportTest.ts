@@ -15507,14 +15507,16 @@ describe('actions/Report', () => {
 
         it('marks every report as exported optimistically and adds an export action to each', async () => {
             // Given two expense reports that were never exported
-            global.fetch = TestHelper.createGlobalFetchMock();
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
             const firstReport = buildExpenseReport(FIRST_REPORT_ID, false);
             const secondReport = buildExpenseReport(SECOND_REPORT_ID, false);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${FIRST_REPORT_ID}`, firstReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`, secondReport);
             await waitForBatchedUpdates();
 
-            // When both are marked as exported to QuickBooks Online
+            // When both are marked as exported to QuickBooks Online, while the server hasn't answered yet
+            mockFetch.pause?.();
             Report.markAsManuallyExported([firstReport, secondReport], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
             await waitForBatchedUpdates();
 
@@ -15535,6 +15537,8 @@ describe('actions/Report', () => {
                 const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
                 expect(Object.values(reportActions ?? {}).some((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)).toBe(true);
             }
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
         });
 
         it('restores each report to its own previous export state when the request fails', async () => {
@@ -15566,7 +15570,7 @@ describe('actions/Report', () => {
         });
 
         it('rolls back to the export state the caller passed, even when the report is not in Onyx', async () => {
-            // Given a report the caller knows was never exported, but which isn't loaded in Onyx (e.g. one picked from Search)
+            // Given a report the caller knows was never exported, but which isn't loaded in Onyx
             const mockFetch = TestHelper.createGlobalFetchMock();
             global.fetch = mockFetch;
 

@@ -2522,7 +2522,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     isRealIntegrationExport: boolean,
                     connectionNameFriendly: string,
                 ) =>
-                (exportAction: () => void) => {
+                (exportAction: () => void | Promise<void>) => {
                     const runExport = () => {
                         if (!hash) {
                             return;
@@ -2713,19 +2713,18 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                   integrationGroupSize,
                                   false,
                                   connectionNameFriendly,
-                              )(() => {
+                              )(async () => {
                                   // `allReports` can come from a Search snapshot, so read the live export state the failure data restores
                                   // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
-                                  Onyx.get(ONYXKEYS.COLLECTION.REPORT).then((liveReports) => {
-                                      markAsManuallyExported(
-                                          reportIDsToMark.map((reportID) => ({
-                                              reportID,
-                                              isExportedToIntegration: liveReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.isExportedToIntegration,
-                                          })),
-                                          integration,
-                                          integrationPolicy,
-                                      );
-                                  });
+                                  const liveReports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+                                  markAsManuallyExported(
+                                      reportIDsToMark.map((reportID) => ({
+                                          reportID,
+                                          isExportedToIntegration: liveReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.isExportedToIntegration,
+                                      })),
+                                      integration,
+                                      integrationPolicy,
+                                  );
                               });
                     exportOptions.push({
                         text: translate('workspace.common.markAsExported'),
