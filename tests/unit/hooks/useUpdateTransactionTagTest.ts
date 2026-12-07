@@ -133,7 +133,9 @@ describe('useUpdateTransactionTag', () => {
         await waitForBatchedUpdates();
 
         // When a tag is picked
-        result.current.updateTag('Beta');
+        await act(async () => {
+            await result.current.updateTag('Beta');
+        });
 
         // Then the write gets the parent report's RNVP, which it needs to tell a formula title from a manual one
         expect(updateMoneyRequestTag).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs}));

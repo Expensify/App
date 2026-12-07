@@ -151,7 +151,9 @@ describe('useUpdateTransactionCategory', () => {
         await waitForBatchedUpdates();
 
         // When a category is picked
-        result.current.updateCategory(CATEGORY);
+        await act(async () => {
+            await result.current.updateCategory(CATEGORY);
+        });
 
         // Then the write gets the parent report's RNVP, which it needs to tell a formula title from a manual one
         expect(updateMoneyRequestCategory).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs}));
