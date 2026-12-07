@@ -66,6 +66,26 @@ Onyx.connectWithoutView({
     },
 });
 
+/**
+ * Fetches the one-transaction parent report the user is already viewing, after its optimistic child report was replaced.
+ * This is only a data refresh, so the guided setup inputs are passed as undefined on purpose: with introSelected
+ * undefined, openReport returns before building guided setup data, so conciergeChat and hasCompletedGuidedSetupFlow have no effect.
+ * Passing them explicitly records that this call was checked, and keeps it compiling once they become required.
+ * Refactor issues: https://github.com/Expensify/App/issues/66424 and https://github.com/Expensify/App/issues/108342
+ */
+function refetchParentOneTransactionReport(parentReportID: string, hasReportActions: boolean, currentUserAccountID: number) {
+    openReport({
+        reportID: parentReportID,
+        introSelected: undefined,
+        conciergeChat: undefined,
+        hasCompletedGuidedSetupFlow: undefined,
+        // The parent report already exists, so no optimistic report is created and the personal details are never read.
+        personalDetails: undefined,
+        hasReportActions,
+        currentUserAccountID,
+    });
+}
+
 function replaceOptimisticReportWithActualReport(report: Report, draftReportComment: string | undefined, currentUserAccountID: number) {
     const {reportID, preexistingReportID, parentReportID, parentReportActionID} = report;
 
@@ -223,35 +243,13 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                         callback();
 
                         // We are already on the parent one expense report, so just call the API to fetch report data
-                        // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
-                        // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
-                        // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
-                        // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
-                        openReport({
-                            reportID: parentReportID,
-                            introSelected: undefined,
-                            conciergeChat: undefined,
-                            personalDetails: undefined,
-                            hasReportActions,
-                            currentUserAccountID,
-                        });
+                        refetchParentOneTransactionReport(parentReportID, hasReportActions, currentUserAccountID);
                     });
                 } else {
                     callback();
 
                     // We are already on the parent one expense report, so just call the API to fetch report data
-                    // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
-                    // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
-                    // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
-                    // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
-                    openReport({
-                        reportID: parentReportID,
-                        introSelected: undefined,
-                        conciergeChat: undefined,
-                        personalDetails: undefined,
-                        hasReportActions,
-                        currentUserAccountID,
-                    });
+                    refetchParentOneTransactionReport(parentReportID, hasReportActions, currentUserAccountID);
                 }
                 return;
             }

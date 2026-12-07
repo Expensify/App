@@ -122,6 +122,38 @@ describe('DeepLinkHandler', () => {
         );
     });
 
+    it.each([true, false])('passes the stored guided setup flag %s to a cold public room deep link (#108342)', async (hasCompletedGuidedSetupFlow) => {
+        // Given a signed-out visitor whose onboarding NVP is loaded, because openReportFromDeepLink forwards this flag to
+        // openReport instead of openReport reading NVP_ONBOARDING through its module-level Onyx.connect
+        await prepareDeepLinkSession();
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow});
+        });
+        setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+
+        // When the app starts from the public room link
+        render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the flag read by the handler is the one handed to openReportFromDeepLink
+        const deepLinkArgs = jest.mocked(openReportFromDeepLink).mock.calls.at(0);
+        expect(deepLinkArgs?.[0]).toBe(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+        expect(deepLinkArgs?.[6]).toBe(hasCompletedGuidedSetupFlow);
+    });
+
+    it('treats a missing onboarding NVP as a completed guided setup for a cold public room deep link (#108342)', async () => {
+        // Given a signed-out visitor who has no onboarding NVP at all, which is the usual state for a public room visitor
+        await prepareDeepLinkSession();
+        setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+
+        // When the app starts from the public room link
+        render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the selector's value for a missing NVP is passed on, so openReport does not create guided setup tasks for the visitor
+        expect(jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[6]).toBe(true);
+    });
+
     it('does not refetch when the public room is already present in Onyx', async () => {
         await act(async () => {
             await Onyx.multiSet({
