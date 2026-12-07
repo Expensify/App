@@ -3,14 +3,19 @@ import type {GenerateSpotnanaTokenParams} from '@libs/API/parameters';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
+import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
+import Growl from '@libs/Growl';
 import isPublicScreenRoute from '@libs/isPublicScreenRoute';
+import {translate} from '@libs/Localize';
 import Log from '@libs/Log';
 import {setDeepLinkToOpenAfterOnboarding} from '@libs/navigateAfterOnboarding';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import {hasJoinWorkspaceTaskParam} from '@libs/Navigation/helpers/isJoinWorkspaceTaskPath';
+import isNativeShareLink from '@libs/Navigation/helpers/isNativeShareLink';
 import {isOnboardingFlowName} from '@libs/Navigation/helpers/isNavigatorName';
 import normalizePath from '@libs/Navigation/helpers/normalizePath';
+import {setPendingNativeShare, shouldParkNativeShare} from '@libs/Navigation/helpers/pendingNativeShare';
 import shouldOpenOnAdminRoom from '@libs/Navigation/helpers/shouldOpenOnAdminRoom';
 import swapBackgroundTabForRHPTarget from '@libs/Navigation/helpers/swapBackgroundTabForRHPTarget';
 import willRouteNavigateToRHP from '@libs/Navigation/helpers/willRouteNavigateToRHP';
@@ -18,6 +23,7 @@ import isNativeOAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeOAu
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
+import {isAppPathOnSharedProductHost} from '@libs/NavigationPaths';
 import {getIsOffline} from '@libs/NetworkState';
 import openExternalLink from '@libs/openExternalLink';
 import {findLastAccessedReport, getReportIDFromLink, getReportOrDraftReport, getRouteFromLink, isMoneyRequestReport} from '@libs/ReportUtils';
@@ -29,6 +35,7 @@ import addTrailingForwardSlash from '@libs/UrlUtils';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
@@ -66,18 +73,64 @@ Onyx.connectWithoutView({
     },
 });
 
+/**
+ * Whether the shared product host serves New Expensify on the URL's path and query, for the product this browser's `experience` cookie selects.
+ */
+function isAppURLOnSharedProductHost({pathname, search}: URL): boolean {
+    return isAppPathOnSharedProductHost(`${pathname}${search}`, readExperienceCookie());
+}
+
+/**
+ * Whether an Expensify Classic link still opens Classic without a token. On the shared product host it opens New Expensify again when the host serves New Expensify on its path.
+ */
+function canOpenOldDotLinkWithoutToken(url: string): boolean {
+    if (!isSharedProductHost()) {
+        return true;
+    }
+    return !isAppURLOnSharedProductHost(new URL(url, window.location.origin));
+}
+
+function showOpenOldDotLinkError() {
+    Growl.error({bodyText: translate(IntlStore.getCurrentLocale(), 'common.genericErrorMessage')});
+}
+
+/**
+ * Builds the URL of an Expensify Classic link. Classic's session belongs to the host it was opened on, so Classic opened from the shared product host stays on it.
+ */
+function buildOldDotLinkURL(url: string, shortLivedAuthToken?: string): Promise<string> {
+    return buildOldDotURL(url, shortLivedAuthToken, isSharedProductHost() ? window.location.origin : undefined);
+}
+
 function openOldDotLink(url: string, shouldOpenInSameTab = false) {
+    const canOpenWithoutToken = canOpenOldDotLinkWithoutToken(url);
+
     if (getIsOffline()) {
-        buildOldDotURL(url).then((oldDotURL) => openExternalLink(oldDotURL, undefined, shouldOpenInSameTab));
+        if (!canOpenWithoutToken) {
+            showOpenOldDotLinkError();
+            return;
+        }
+        buildOldDotLinkURL(url).then((oldDotURL) => openExternalLink(oldDotURL, undefined, shouldOpenInSameTab));
         return;
     }
 
-    // If shortLivedAuthToken is not accessible, fallback to opening the link without the token.
+    // If shortLivedAuthToken is not accessible, fallback to opening the link without the token where that still opens Expensify Classic.
     asyncOpenURL(
         // eslint-disable-next-line rulesdir/no-api-side-effects-method
         API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {})
-            .then((response) => (response ? buildOldDotURL(url, response.shortLivedAuthToken) : buildOldDotURL(url)))
-            .catch(() => buildOldDotURL(url)),
+            .then((response) => {
+                if (!canOpenWithoutToken && !response?.shortLivedAuthToken) {
+                    throw new Error('No short-lived auth token to open Expensify Classic');
+                }
+                return response ? buildOldDotLinkURL(url, response.shortLivedAuthToken) : buildOldDotLinkURL(url);
+            })
+            .catch((error: unknown) => {
+                if (canOpenWithoutToken) {
+                    return buildOldDotLinkURL(url);
+                }
+                Log.warn('[Link] Could not open Expensify Classic on the shared product host without a short-lived auth token', {error});
+                showOpenOldDotLinkError();
+                throw error;
+            }),
         (oldDotURL) => oldDotURL,
         undefined,
         shouldOpenInSameTab,
@@ -136,6 +189,14 @@ function openTravelDotLink(policyID: OnyxEntry<string>, postLoginPath?: string) 
 
 const NEW_EXPENSIFY_ORIGINS = [CONST.NEW_EXPENSIFY_URL, CONST.STAGING_NEW_EXPENSIFY_URL, CONST.QA_NEW_EXPENSIFY_URL];
 
+/**
+ * On the shared product host, a link to the page's own origin is a New Expensify link when the host serves New Expensify on its path.
+ * Other paths on that origin are Expensify Classic pages, so they open like any other Expensify Classic link.
+ */
+function isSharedProductHostAppLink(href: string): boolean {
+    return isSharedProductHost() && Url.isURLOnOrigin(href, window.location.origin) && isAppURLOnSharedProductHost(new URL(href));
+}
+
 function getInternalNewExpensifyPath(href: string) {
     if (!href) {
         return '';
@@ -143,7 +204,8 @@ function getInternalNewExpensifyPath(href: string) {
 
     const attrPath = Url.getPathFromURL(href);
     // The dev server's port varies, so dev is matched by prefix instead of by origin.
-    const hasNewExpensifyOrigin = NEW_EXPENSIFY_ORIGINS.some((origin) => Url.hasSameExpensifyOrigin(href, origin)) || href.startsWith(CONST.DEV_NEW_EXPENSIFY_URL);
+    const hasNewExpensifyOrigin =
+        NEW_EXPENSIFY_ORIGINS.some((origin) => Url.hasSameExpensifyOrigin(href, origin)) || href.startsWith(CONST.DEV_NEW_EXPENSIFY_URL) || isSharedProductHostAppLink(href);
     const isExternalPath = CONST.PATHS_TO_TREAT_AS_EXTERNAL.some((path) => attrPath.startsWith(path));
 
     return hasNewExpensifyOrigin && !isExternalPath ? attrPath : '';
@@ -373,7 +435,7 @@ function getReportLinkRoute(
 }
 
 function openLink(href: string, environmentURL: string, isAttachment: boolean, session: OnyxEntry<Session>) {
-    const hasSameOrigin = Url.hasSameExpensifyOrigin(href, environmentURL);
+    const hasSameOrigin = Url.hasSameExpensifyOrigin(href, environmentURL) || isSharedProductHostAppLink(href);
     const hasExpensifyOrigin = Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.EXPENSIFY_URL) || Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.STAGING_API_ROOT);
     const internalNewExpensifyPath = getInternalNewExpensifyPath(href);
     const internalExpensifyPath = getInternalExpensifyPath(href);
@@ -518,6 +580,14 @@ function openReportFromDeepLink(
         return;
     }
 
+    // A native share that arrives before it is known whether onboarding comes first is parked, not replayed below.
+    // useOnboardingFlowRouter or the onboarding exit opens it. See #101425.
+    // An anonymous session is not parked: the replay below sends it to sign-in, since it cannot access the share flow.
+    if (isNativeShareLink(route) && shouldParkNativeShare(isAuthenticated) && !isAnonymousUser(currentSession)) {
+        setPendingNativeShare();
+        return;
+    }
+
     // Navigate to the report after sign-in/sign-up.
     waitForUserSignIn().then(() => {
         // A Submit-via-PDF secure access link must reach the report regardless of onboarding status: the report screen
@@ -530,7 +600,7 @@ function openReportFromDeepLink(
                 // (canAnonymousUserAccessRoute would allow it). Force a real sign-in first; the deep link is re-processed
                 // after sign-in. Without this the user lands on /r/:id?secureKey with no join, stuck loading/404.
                 if (isAnonymousUser(currentSession)) {
-                    signOutAndRedirectToSignIn(currentSession, true);
+                    signOutAndRedirectToSignIn(currentSession, undefined, {shouldResetToHome: true});
                     return;
                 }
                 // On cold launch the report is already the initial route; navigating again would stack a duplicate
@@ -588,7 +658,7 @@ function openReportFromDeepLink(
                     }
 
                     if (route && isAnonymousUser(currentSession) && !canAnonymousUserAccessRoute(route)) {
-                        signOutAndRedirectToSignIn(currentSession, true);
+                        signOutAndRedirectToSignIn(currentSession, undefined, {shouldResetToHome: true});
                         return;
                     }
 
