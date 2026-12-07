@@ -11966,6 +11966,10 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     reimburseableLink: 'uit eigen zak gemaakte uitgaven',
                     nonReimbursableLink: 'uitgaven met bedrijfskaart',
                     pending: (label: string) => `is begonnen dit rapport te exporteren naar ${label}...`,
+                    droppedFields: ({label, fieldNames}: {label: string; fieldNames: string}) => ({
+                        one: `${label} heeft dit veld niet opgeslagen: ${fieldNames}`,
+                        other: `${label} heeft deze velden niet opgeslagen: ${fieldNames}`,
+                    }),
                     travelCardLink: 'reiskartuitgaven',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

@@ -12081,6 +12081,10 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     reimburseableLink: 'dépenses personnelles',
                     nonReimbursableLink: 'Dépenses de carte d’entreprise',
                     pending: (label: string) => `a commencé à exporter cette note de frais vers ${label}...`,
+                    droppedFields: ({label, fieldNames}: {label: string; fieldNames: string}) => ({
+                        one: `${label} n’a pas enregistré ce champ : ${fieldNames}`,
+                        other: `${label} n’a pas enregistré ces champs : ${fieldNames}`,
+                    }),
                     travelCardLink: 'dépenses par carte de voyage',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

@@ -1544,6 +1544,9 @@ type OriginalMessageExportIntegration = {
      */
     travelInvoicingUrls?: string[];
 
+    /** Names of the fields NetSuite ignored on the records it created, because they are not on the customer's transaction form */
+    droppedFields?: string[];
+
     /**
      * The Concierge reasoning for the action
      */

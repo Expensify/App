@@ -12242,6 +12242,10 @@ ${reportName}`,
                     nonReimbursableLink: 'έξοδα εταιρικής κάρτας',
                     travelCardLink: 'έξοδα κάρτας ταξιδιού',
                     pending: (label: string) => `ξεκίνησε την εξαγωγή αυτής της αναφοράς στο ${label}...`,
+                    droppedFields: ({label, fieldNames}: {label: string; fieldNames: string}) => ({
+                        one: `Το ${label} δεν αποθήκευσε αυτό το πεδίο: ${fieldNames}`,
+                        other: `Το ${label} δεν αποθήκευσε αυτά τα πεδία: ${fieldNames}`,
+                    }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `αποτυχία εξαγωγής αυτής της αναφοράς σε ${label} ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,

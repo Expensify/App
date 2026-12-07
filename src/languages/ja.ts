@@ -11799,6 +11799,10 @@ ${reportName}`,
                     reimburseableLink: '立替経費',
                     nonReimbursableLink: '会社カード経費',
                     pending: (label: string) => `このレポートの${label}へのエクスポートを開始しました…`,
+                    droppedFields: ({label, fieldNames}: {label: string; fieldNames: string}) => ({
+                        one: `${label}は次のフィールドを保存しませんでした: ${fieldNames}`,
+                        other: `${label}は次のフィールドを保存しませんでした: ${fieldNames}`,
+                    }),
                     travelCardLink: 'トラベルカード経費',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

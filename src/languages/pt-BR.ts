@@ -11972,6 +11972,10 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     reimburseableLink: 'despesas reembolsáveis',
                     nonReimbursableLink: 'despesas com cartão corporativo',
                     pending: (label: string) => `iniciou a exportação deste relatório para ${label}...`,
+                    droppedFields: ({label, fieldNames}: {label: string; fieldNames: string}) => ({
+                        one: `O ${label} não salvou este campo: ${fieldNames}`,
+                        other: `O ${label} não salvou estes campos: ${fieldNames}`,
+                    }),
                     travelCardLink: 'despesas do cartão de viagem',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

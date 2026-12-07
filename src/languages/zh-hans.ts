@@ -11493,6 +11493,10 @@ ${reportName}`,
                     reimburseableLink: '自付报销费用',
                     nonReimbursableLink: '公司卡消费',
                     pending: (label: string) => `已开始将此报表导出到 ${label}…`,
+                    droppedFields: ({label, fieldNames}: {label: string; fieldNames: string}) => ({
+                        one: `${label} 未保存以下字段：${fieldNames}`,
+                        other: `${label} 未保存以下字段：${fieldNames}`,
+                    }),
                     travelCardLink: '差旅卡费用',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

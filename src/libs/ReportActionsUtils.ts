@@ -3922,6 +3922,22 @@ function getExportIntegrationActionFragments(
         result.push({text, url});
     }
 
+    const droppedFields = originalMessage.droppedFields ?? [];
+    if (!droppedFields.length) {
+        return result;
+    }
+
+    // The note is a sentence of its own, so the export sentence needs to end with a period even when the caller adds one after the note
+    const lastFragment = result.at(-1);
+    if (lastFragment && !lastFragment.text.endsWith('.')) {
+        lastFragment.text += '.';
+    }
+    const droppedFieldsNote = translate('report.actions.type.exportedToIntegration.droppedFields', {label: displayLabel, fieldNames: formatList(droppedFields), count: droppedFields.length});
+    result.push({
+        text: shouldOmitTrailingPeriod ? droppedFieldsNote : `${droppedFieldsNote}.`,
+        url: '',
+    });
+
     return result;
 }
 

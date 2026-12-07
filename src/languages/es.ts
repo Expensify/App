@@ -11928,6 +11928,10 @@ ${reportName}`,
                     nonReimbursableLink: 'gastos de la tarjeta de empresa',
                     travelCardLink: 'gastos de la tarjeta de viaje',
                     pending: (label) => `comenzó a exportar este informe a ${label}...`,
+                    droppedFields: ({label, fieldNames}) => ({
+                        one: `${label} no guardó este campo: ${fieldNames}`,
+                        other: `${label} no guardó estos campos: ${fieldNames}`,
+                    }),
                 },
                 integrationsMessage: (errorMessage, label, linkText, linkURL) =>
                     `no se pudo exportar este informe a ${label} ("${errorMessage}${linkText ? ` <a href="${linkURL}">${linkText}</a>` : ''}")`,

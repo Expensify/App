@@ -1810,6 +1810,35 @@ describe('ReportActionsUtils', () => {
                 `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses</a>`,
             );
         });
+
+        it.each([
+            {droppedFields: ['Location'], note: "NetSuite didn't save this field: Location."},
+            {droppedFields: ['Location', 'Billable', 'Region'], note: "NetSuite didn't save these fields: Location, Billable, and Region."},
+        ])('notes the fields NetSuite did not save: $droppedFields', ({droppedFields, note}) => {
+            // Given a NetSuite export where NetSuite ignored fields that are not on the customer's transaction form
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, ['1', '2'], ['https://system.netsuite.com/1']);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), droppedFields}});
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the export sentence ends with a period and the note names the fields, so the customer knows the values did not reach NetSuite
+            expect(fragments.slice(-2).map((fragment) => fragment.text)).toEqual(['company card expenses.', note]);
+        });
+
+        it('leaves the period after the dropped fields note to the caller when asked to', () => {
+            // Given a NetSuite export where NetSuite ignored the location
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, [], ['https://system.netsuite.com/1']);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), droppedFields: ['Location']}});
+
+            // When the HTML is built with shouldOmitTrailingPeriod set, as ExportIntegration does before appending the "Explain" link
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, true);
+
+            // Then the export sentence still ends with a period, and the note leaves its own to the "Explain" link
+            expect(html).toBe(
+                `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses.</a> NetSuite didn't save this field: Location`,
+            );
+        });
     });
 
     describe('getReportActionMessageFragments', () => {

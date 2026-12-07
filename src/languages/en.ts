@@ -12434,6 +12434,10 @@ const translations = {
                     nonReimbursableLink: 'company card expenses',
                     travelCardLink: 'travel card expenses',
                     pending: (label: string) => `started exporting this report to ${label}...`,
+                    droppedFields: ({label, fieldNames}: {label: string; fieldNames: string}) => ({
+                        one: `${label} didn't save this field: ${fieldNames}`,
+                        other: `${label} didn't save these fields: ${fieldNames}`,
+                    }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `failed to export this report to ${label} ("${errorMessage}${linkText ? ` <a href="${linkURL}">${linkText}</a>` : ''}")`,

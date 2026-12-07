@@ -12054,6 +12054,12 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     reimburseableLink: 'wydatki z własnej kieszeni',
                     nonReimbursableLink: 'wydatki z firmowej karty',
                     pending: (label: string) => `rozpoczęto eksport tego raportu do ${label}...`,
+                    droppedFields: ({label, fieldNames}: {label: string; fieldNames: string}) => ({
+                        one: `${label} nie zapisał tego pola: ${fieldNames}`,
+                        few: `${label} nie zapisał tych pól: ${fieldNames}`,
+                        many: `${label} nie zapisał tych pól: ${fieldNames}`,
+                        other: `${label} nie zapisał tych pól: ${fieldNames}`,
+                    }),
                     travelCardLink: 'wydatki z karty podróżnej',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
