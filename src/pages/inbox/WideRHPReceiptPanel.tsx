@@ -101,6 +101,7 @@ function WideRHPReceiptPanelGate() {
                     report={transactionThreadReport ?? report}
                     fillSpace
                     isDisplayedInWideRHP
+                    hasParentPendingAction={!!(report?.pendingFields?.createReport ?? report?.pendingFields?.reportName)}
                 />
             </ScrollView>
         </Animated.View>

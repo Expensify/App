@@ -118,8 +118,10 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
             );
         }
 
+        const expensePendingAction = action?.pendingAction ?? transaction?.pendingFields?.reportID;
+
         return (
-            <OfflineWithFeedback pendingAction={action?.pendingAction}>
+            <OfflineWithFeedback pendingAction={expensePendingAction}>
                 <ShowContextMenuStateContext.Provider value={disabledStateValue}>
                     <ShowContextMenuActionsContext.Provider value={contextMenuActionsValue}>
                         <View>
@@ -128,6 +130,7 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
                                 transactionThreadReport={report}
                                 parentReportID={report?.parentReportID}
                                 expensePolicy={policy}
+                                hasParentPendingAction={!!expensePendingAction}
                             />
                             {expenseThreadDivider}
                         </View>

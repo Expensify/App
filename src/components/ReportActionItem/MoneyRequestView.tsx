@@ -208,6 +208,9 @@ type MoneyRequestViewProps = {
 
     /** Merge transaction ID to show in merge transaction flow */
     mergeTransactionID?: string;
+
+    /** Prevent nested feedback from dimming fields already dimmed by an ancestor. */
+    hasParentPendingAction?: boolean;
 };
 
 const perDiemPoliciesSelector = (policies: OnyxCollection<OnyxTypes.Policy>) => {
@@ -229,6 +232,7 @@ function MoneyRequestView({
     updatedTransaction,
     isFromReviewDuplicates = false,
     mergeTransactionID,
+    hasParentPendingAction = false,
 }: MoneyRequestViewProps) {
     const icons = useMemoizedLazyExpensifyIcons(['DotIndicator', 'Suitcase', 'NewWindow']);
     const styles = useThemeStyles();
@@ -639,7 +643,7 @@ function MoneyRequestView({
     const isMarkAsCash =
         parentReport && currentUserEmailParam ? isMarkAsCashActionForTransaction(currentUserEmailParam, currentUserAccountIDParam, parentReport, transactionViolations, policy) : false;
     // Need to return undefined when we have pendingAction to avoid the duplicate pending action
-    const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (pendingAction ? undefined : transaction?.pendingFields?.[fieldPath]);
+    const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (hasParentPendingAction || pendingAction ? undefined : transaction?.pendingFields?.[fieldPath]);
 
     const isTaxEnabled = isTaxTrackingEnabled(isPolicyExpenseChat || isExpenseUnreported, policy, isDistanceRequest, isPerDiemRequest, isTimeRequest);
     const shouldShowTaxDisabledAlert = !isTaxEnabled && !!transaction?.taxCode && !isTimeRequest && !isPerDiemRequest;
@@ -1806,6 +1810,7 @@ function MoneyRequestView({
                     readonly={readonly}
                     updatedTransaction={updatedTransaction}
                     mergeTransactionID={mergeTransactionID}
+                    hasParentPendingAction={hasParentPendingAction || !!pendingAction}
                 />
             )}
             {isCustomUnitOutOfPolicy && isPerDiemRequest && (

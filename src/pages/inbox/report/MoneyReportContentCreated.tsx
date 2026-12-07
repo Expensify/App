@@ -54,9 +54,10 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
     const isPendingSingleExpenseThread = isSingleTransactionReport(report, reportTransactions) && !transactionThreadReport?.reportID;
 
     const hasThread = !!transactionThreadReport?.reportID;
+    const expensePendingAction = action?.pendingAction ?? (hasThread ? transaction?.pendingFields?.reportID : undefined);
 
     return (
-        <OfflineWithFeedback pendingAction={action?.pendingAction}>
+        <OfflineWithFeedback pendingAction={expensePendingAction}>
             {hasThread ? (
                 <View style={[styles.pRelative, styles.moneyRequestView]}>
                     <MoneyReportView
@@ -76,6 +77,7 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
                                     transactionThreadReport={transactionThreadReport}
                                     parentReportID={transactionThreadReport?.parentReportID}
                                     expensePolicy={policy}
+                                    hasParentPendingAction={!!expensePendingAction}
                                 />
                                 {threadDivider}
                             </View>
