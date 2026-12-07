@@ -8,7 +8,7 @@
  *
  * The one exception is an import that doesn't resolve. Web-only files are named `.web`, so in the native project an
  * unresolved import means shared code imports a file that iOS and Android don't have, which breaks their bundles. Those
- * errors always fail and are never counted into the baseline.
+ * errors always fail and are never counted into the baseline, and a run that has one doesn't write the baseline at all.
  */
 import TSVUtils from './TSVUtils';
 
@@ -61,6 +61,57 @@ type FileCount = {
     file: string;
     count: number;
     allowed: number;
+};
+
+type BaselineRunOptions = {
+    /** The current error count per file, without unresolved imports */
+    counts: Map<string, number>;
+
+    /** The checked-in baseline */
+    baseline: Map<string, number>;
+
+    /** The rows `TYPECHECK_BASELINE_UPDATE` names, if it is set */
+    updateScope: UpdateScope | undefined;
+
+    /** Whether `TYPECHECK_BASELINE_RECORD_INCREASES` is on */
+    shouldRecordIncreases: boolean;
+
+    /** Whether the run is in CI, the only place lower counts are written back */
+    isCI: boolean;
+
+    /** Whether the run has unresolved imports (TS2307, TS2882) */
+    hasMissingModuleErrors: boolean;
+
+    /** Whether a path named in the update scope exists, relative to the repo root */
+    fileExists: (file: string) => boolean;
+};
+
+type BaselineRun = {
+    passed: boolean;
+
+    /** The baseline to write back, or undefined when the file stays as it is */
+    baselineToWrite: Map<string, number> | undefined;
+
+    /** The result of `TYPECHECK_BASELINE_UPDATE`, or undefined when it isn't set or the write is blocked */
+    update: BaselineUpdate | undefined;
+
+    /** Files the update names that don't exist and have no row. When there are any, nothing else is done. */
+    missingFiles: string[];
+
+    /** Files over the baseline whose higher counts are written to it */
+    recorded: FileCount[];
+
+    /** Files over the baseline, which fail the run */
+    exceeded: FileCount[];
+
+    /** Files under the baseline */
+    improved: FileCount[];
+
+    /** Whether the lower counts are written to the baseline */
+    isTightened: boolean;
+
+    /** Whether an update, recorded increases or tightening was asked for and skipped because imports don't resolve */
+    isWriteBlocked: boolean;
 };
 
 type BaselineComparison = {
@@ -229,6 +280,75 @@ function tightenBaseline(baseline: Map<string, number>, counts: Map<string, numb
     return tightened;
 }
 
+/**
+ * Read `TYPECHECK_BASELINE_RECORD_INCREASES`, which is on only for `1` or `true`, so `0` and `false` leave it off.
+ */
+function parseRecordIncreases(value: string | undefined): boolean {
+    return /^(?:1|true)$/i.test(value?.trim() ?? '');
+}
+
+/**
+ * Decide what a native typecheck run passes, fails and writes, given its counts and the modes it runs in.
+ *
+ * An unresolved import types everything it imports as `any`, which hides errors, so a run that has one writes nothing:
+ * not the update, not the recorded increases and not the lower counts. It compares with the checked-in baseline and fails.
+ */
+function planBaselineRun({counts, baseline, updateScope, shouldRecordIncreases, isCI, hasMissingModuleErrors, fileExists}: BaselineRunOptions): BaselineRun {
+    const canWrite = !hasMissingModuleErrors;
+    let current = baseline;
+    let update: BaselineUpdate | undefined;
+    let shouldWrite = false;
+
+    if (updateScope && canWrite) {
+        update = updateBaseline(baseline, counts, updateScope);
+        // A file with no errors and no row is fine when it exists, which is what running the same update twice looks like.
+        const missingFiles = update.unknownFiles.filter((file) => !fileExists(file));
+        if (missingFiles.length > 0) {
+            return {
+                passed: false,
+                baselineToWrite: undefined,
+                update: undefined,
+                missingFiles,
+                recorded: [],
+                exceeded: [],
+                improved: [],
+                isTightened: false,
+                isWriteBlocked: false,
+            };
+        }
+        current = update.baseline;
+        shouldWrite = true;
+    }
+
+    const comparison = compareWithBaseline(counts, current);
+    const shouldRecord = shouldRecordIncreases && canWrite;
+    const recorded = shouldRecord ? comparison.exceeded : [];
+    const exceeded = shouldRecord ? [] : comparison.exceeded;
+
+    if (recorded.length > 0) {
+        current = updateBaseline(current, counts, new Set(recorded.map(({file}) => file))).baseline;
+        shouldWrite = true;
+    }
+
+    const isTightened = isCI && canWrite && comparison.improved.length > 0;
+    if (isTightened) {
+        current = tightenBaseline(current, counts);
+        shouldWrite = true;
+    }
+
+    return {
+        passed: exceeded.length === 0 && !hasMissingModuleErrors,
+        baselineToWrite: shouldWrite ? current : undefined,
+        update,
+        missingFiles: [],
+        recorded,
+        exceeded,
+        improved: comparison.improved,
+        isTightened,
+        isWriteBlocked: hasMissingModuleErrors && (updateScope !== undefined || shouldRecordIncreases || (isCI && comparison.improved.length > 0)),
+    };
+}
+
 const TypecheckBaseline = {
     UPDATE_ALL,
     UPDATE_FORMS,
@@ -241,7 +361,9 @@ const TypecheckBaseline = {
     parseUpdateScope,
     updateBaseline,
     tightenBaseline,
+    parseRecordIncreases,
+    planBaselineRun,
 };
 
 export default TypecheckBaseline;
-export type {BaselineComparison, BaselineUpdate, FileCount, ParsedErrors, SeparatedErrors, UpdateScope};
+export type {BaselineComparison, BaselineRun, BaselineRunOptions, BaselineUpdate, FileCount, ParsedErrors, SeparatedErrors, UpdateScope};

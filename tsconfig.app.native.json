@@ -11,7 +11,7 @@
         "lib": ["ESNext"],
         "moduleSuffixes": [".ios", ".android", ".native", ""]
     },
-    "include": ["src", "modules", "assets", "prompts"],
+    "include": ["src", "modules", "assets"],
     "exclude": [
         "**/node_modules/*",
         "**/dist/*",

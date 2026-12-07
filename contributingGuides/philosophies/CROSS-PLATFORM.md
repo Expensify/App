@@ -53,14 +53,14 @@ Both include all of `src`, so a shared file is checked once as web and once as n
 Callers import `./foo`, and each platform resolves it to a different file, so nothing else checks that `foo.native.ts` exports what `foo.ts` does. Define the shared types in a `types.ts` next to the platform files and type each implementation with them, as described in [STYLE.md](../STYLE.md).
 
 ### - Native globals MUST match what React Native provides
-React Native provides some web APIs as globals without typing them, like `performance.now()`, `queueMicrotask`, `requestIdleCallback`, `atob` / `btoa` and `TextEncoder` / `TextDecoder`. They're declared in `src/types/native/globals.d.ts`. Only add a global there once you've confirmed it exists on iOS and Android, and only declare the parts the App uses. On native, `window` is the global object itself, with no `document`, and `navigator` is just `{product: 'ReactNative'}`.
+React Native provides some web APIs as globals without typing them, like `performance.now()`, `queueMicrotask`, `atob` / `btoa` and `TextEncoder` / `TextDecoder`. They're declared in `src/types/native/globals.d.ts`. Only add a global there once you've confirmed it exists on iOS and Android, and only declare the parts the App uses. On native, `window` is the global object itself, with no `document`, and `navigator` is just `{product: 'ReactNative'}`.
 
 ### Native typecheck baseline
 The native program still has known errors, so instead of a hard gate at 0 it's compared with a per-file baseline, `config/typescript/native-baseline.tsv`. Every other project must have no errors.
 
 - A file that isn't in the baseline, or has more errors than the baseline records, fails `npm run typecheck`. Only the errors in those files are printed.
 - Fewer errors pass. CI rewrites the baseline lower, and on `main` the typecheck workflow commits it back, the same way the [lint seatbelt](../LINTING.md#seatbelt) is tightened. Locally the file isn't touched.
-- On `main` a higher count doesn't fail. A pull request is only type-checked when it's opened or updated, so one that was green before another change landed can merge with native errors nobody saw, and a failing typecheck on `main` would stop every deploy until someone re-baselined. That run sets `TYPECHECK_BASELINE_RECORD_INCREASES`, which records the higher counts in the baseline, commits it the same way, and reports the files as a warning on the workflow run. Pull requests are where new errors are refused.
+- On `main` a higher count doesn't fail. A pull request is only type-checked when it's opened or updated, so one that was green before another change landed can merge with native errors nobody saw, and a failing typecheck on `main` would stop every deploy until someone re-baselined. That run sets `TYPECHECK_BASELINE_RECORD_INCREASES=1` (only `1` or `true` turn it on), which records the higher counts in the baseline, commits it the same way, and reports the files as a warning on the workflow run. Pull requests are where new errors are refused.
 - When you move or rename a file that already has errors, its errors show up under a new path. Name the file to update its row, and commit the baseline with your change:
 
     ```bash
@@ -70,7 +70,7 @@ The native program still has known errors, so instead of a hard gate at 0 it's c
     ```
 
     Only the rows you name are rewritten, so a new error in any other file still fails. The row for the old path is removed on `main` after merge, or right away if you name the old path too. `TYPECHECK_BASELINE_UPDATE=ALL` rewrites every row. Keep it for changes that move errors across many files, like merging `main` into a long-lived branch or a bulk rename, and expect a reviewer to ask about every count that went up.
-- An import that doesn't resolve in the native program (`TS2307`, or `TS2882` for a side-effect import) always fails, and is never added to the baseline, not even by `TYPECHECK_BASELINE_UPDATE`. Web-only files are named `.web`, so an unresolved import there means shared code imports a file that iOS and Android don't have, which breaks their bundles. A `require()` of a missing file isn't a type error, so this check doesn't cover it.
+- An import that doesn't resolve in the native program (`TS2307`, or `TS2882` for a side-effect import) always fails, and is never added to the baseline, not even by `TYPECHECK_BASELINE_UPDATE`. Web-only files are named `.web`, so an unresolved import there means shared code imports a file that iOS and Android don't have, which breaks their bundles. A `require()` of a missing file isn't a type error, so this check doesn't cover it. A run that has one doesn't write the baseline at all, in any mode: the import types everything it brings in as `any`, which hides errors, so the counts could be too low.
 - Line numbers and error codes are ignored on purpose: fixing one error can uncover another in the same file, and the count per file is what matters.
 - The typecheck also fails if the native program ever loads the DOM lib, which a dependency can do with `/// <reference lib="dom" />`. It names the file that pulled it in.
 

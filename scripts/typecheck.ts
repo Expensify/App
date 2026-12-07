@@ -19,7 +19,7 @@
  *
  *   TYPECHECK_BASELINE_UPDATE=src/a.ts,src/b.ts bun scripts/typecheck.ts -> set the baseline rows for those files to their current errors
  *   TYPECHECK_BASELINE_UPDATE=ALL bun scripts/typecheck.ts               -> rewrite every baseline row to the current errors
- *   TYPECHECK_BASELINE_RECORD_INCREASES=1 bun scripts/typecheck.ts       -> record higher counts in the baseline instead of failing (the `main` run)
+ *   TYPECHECK_BASELINE_RECORD_INCREASES=1 bun scripts/typecheck.ts       -> record higher counts in the baseline instead of failing (the `main` run; `1` or `true`)
  */
 import {$} from 'bun';
 import CLI from 'expensify-common/CLI';
@@ -128,7 +128,7 @@ function isNativeProject(project: string): boolean {
  * seatbelt is tightened (contributingGuides/LINTING.md#seatbelt). Locally the worktree stays clean.
  *
  * `TYPECHECK_BASELINE_UPDATE` rewrites the rows it names before the comparison, so every other file is
- * still held to its row. Imports that don't resolve fail in every mode and are never written.
+ * still held to its row. Imports that don't resolve fail in every mode, and a run that has any writes nothing.
  *
  * `TYPECHECK_BASELINE_RECORD_INCREASES` is for the run on `main`. A pull request is only type-checked when it is
  * opened or updated, so one that was green before another change landed can merge with native errors nobody saw.
@@ -173,36 +173,46 @@ async function checkNativeBaseline(output: string, exitCode: number): Promise<Pr
         return {passed: false, output: [...lines, `${NATIVE_BASELINE_PATH} is missing. Run \`${UPDATE_ALL_COMMAND}\` to create it.`].join('\n')};
     }
 
-    let baseline = hasBaselineFile ? TypecheckBaseline.parseBaseline(await baselineFile.text()) : new Map<string, number>();
+    const run = TypecheckBaseline.planBaselineRun({
+        counts,
+        baseline: hasBaselineFile ? TypecheckBaseline.parseBaseline(await baselineFile.text()) : new Map<string, number>(),
+        updateScope,
+        shouldRecordIncreases: TypecheckBaseline.parseRecordIncreases(process.env.TYPECHECK_BASELINE_RECORD_INCREASES),
+        isCI: !!process.env.CI,
+        hasMissingModuleErrors: missingModuleErrors.length > 0,
+        fileExists: (file) => existsSync(`${projectRoot}/${file}`),
+    });
+    const {update, recorded, exceeded, improved} = run;
 
-    if (updateScope) {
-        const update = TypecheckBaseline.updateBaseline(baseline, counts, updateScope);
-        // A file with no errors and no row is fine when it exists, which is what running the same update twice looks like.
-        const missingFiles = update.unknownFiles.filter((file) => !existsSync(`${projectRoot}/${file}`));
-        if (missingFiles.length > 0) {
-            lines.push(
-                `TYPECHECK_BASELINE_UPDATE names files that don't exist and have no row in ${NATIVE_BASELINE_PATH}:`,
-                ...missingFiles.map((file) => `    ${file}`),
-                `Nothing was written. ${TypecheckBaseline.UPDATE_FORMS}. Paths are relative to the repo root.`,
-            );
-            return {passed: false, output: lines.join('\n')};
-        }
-        baseline = update.baseline;
-        await Bun.write(baselineFile, TypecheckBaseline.serializeBaseline(baseline));
+    if (run.missingFiles.length > 0) {
+        lines.push(
+            `TYPECHECK_BASELINE_UPDATE names files that don't exist and have no row in ${NATIVE_BASELINE_PATH}:`,
+            ...run.missingFiles.map((file) => `    ${file}`),
+            `Nothing was written. ${TypecheckBaseline.UPDATE_FORMS}. Paths are relative to the repo root.`,
+        );
+        return {passed: false, output: lines.join('\n')};
+    }
+
+    if (run.baselineToWrite) {
+        await Bun.write(baselineFile, TypecheckBaseline.serializeBaseline(run.baselineToWrite));
+    }
+
+    if (run.isWriteBlocked) {
+        lines.push(
+            `Nothing was written to ${NATIVE_BASELINE_PATH}. An import that doesn't resolve types everything it imports as \`any\`,`,
+            'which hides errors, so the counts could be too low. Fix the imports above and run it again.',
+            '',
+        );
+    }
+
+    if (update && updateScope) {
         lines.push(
             `Updated ${pluralize(update.changed.length, 'row')} in ${NATIVE_BASELINE_PATH}${update.changed.length > 0 ? '. Commit it with your change.' : ': it already matched.'}`,
             ...(updateScope === TypecheckBaseline.UPDATE_ALL ? [] : update.changed.map(({file, count, allowed}) => `    ${file}: ${allowed} -> ${count}`)),
         );
     }
 
-    const comparison = TypecheckBaseline.compareWithBaseline(counts, baseline);
-    const recorded = process.env.TYPECHECK_BASELINE_RECORD_INCREASES ? comparison.exceeded : [];
-    const exceeded = recorded.length > 0 ? [] : comparison.exceeded;
-    const {improved} = comparison;
-
     if (recorded.length > 0) {
-        baseline = TypecheckBaseline.updateBaseline(baseline, counts, new Set(recorded.map(({file}) => file))).baseline;
-        await Bun.write(baselineFile, TypecheckBaseline.serializeBaseline(baseline));
         const summary = `Recorded ${pluralize(recorded.length, 'file')} with more native type errors than ${NATIVE_BASELINE_PATH} allowed`;
         if (process.env.GITHUB_ACTIONS) {
             // A workflow command, so the increase shows up as an annotation on the run instead of only in its log.
@@ -224,8 +234,7 @@ async function checkNativeBaseline(output: string, exitCode: number): Promise<Pr
     }
 
     if (improved.length > 0) {
-        if (process.env.CI) {
-            await Bun.write(baselineFile, TypecheckBaseline.serializeBaseline(TypecheckBaseline.tightenBaseline(baseline, counts)));
+        if (run.isTightened) {
             lines.push(`Tightened ${NATIVE_BASELINE_PATH} for ${pluralize(improved.length, 'file')} with fewer errors.`);
         } else {
             lines.push(
@@ -235,11 +244,14 @@ async function checkNativeBaseline(output: string, exitCode: number): Promise<Pr
         }
     }
 
-    if (exceeded.length === 0) {
-        lines.push(`${pluralize(totalErrors, 'known native type error')} in ${pluralize(counts.size, 'file')}, all within the baseline.`);
+    const knownErrors = `${pluralize(totalErrors, 'known native type error')} in ${pluralize(counts.size, 'file')}`;
+    if (recorded.length > 0) {
+        lines.push(`${knownErrors}, within the baseline after recording the increases above.`);
+    } else if (exceeded.length === 0) {
+        lines.push(`${knownErrors}, all within the baseline.`);
     }
 
-    return {passed: exceeded.length === 0 && missingModuleErrors.length === 0, output: lines.join('\n')};
+    return {passed: run.passed, output: lines.join('\n')};
 }
 
 /**

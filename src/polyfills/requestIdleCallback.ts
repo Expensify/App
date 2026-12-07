@@ -16,7 +16,7 @@ const g = globalThis as GlobalWithIdleCallback;
 
 if (typeof g.requestIdleCallback !== 'function') {
     Object.defineProperty(g, 'requestIdleCallback', {
-        value(callback: IdleRequestCallback): number {
+        value(callback: IdleRequestCallback): ReturnType<typeof setTimeout> {
             return setTimeout(() => {
                 callback({
                     didTimeout: false,
@@ -31,7 +31,7 @@ if (typeof g.requestIdleCallback !== 'function') {
 
 if (typeof g.cancelIdleCallback !== 'function') {
     Object.defineProperty(g, 'cancelIdleCallback', {
-        value(handle: number) {
+        value(handle: ReturnType<typeof setTimeout>) {
             clearTimeout(handle);
         },
         configurable: true,

@@ -3,9 +3,9 @@
     "extends": "./tsconfig.base.json",
     "compilerOptions": {
         "tsBuildInfoFile": "./tsconfig.app.web.ts7.tsbuildinfo",
-        // "react-native" here loads `@types/react-native@0.72` (a transitive
-        // leftover), which several third-party typings rely on. RN's own types
-        // still come in via imports of `react-native`.
+        // "react-native" here loads `@types/react-native@0.72`, a transitive
+        // leftover of `react-native-render-html`. RN's own types still come in
+        // via imports of `react-native`.
         "types": ["react-native", "react-native-web"],
         "lib": ["DOM", "ESNext"],
         "moduleSuffixes": [".web", ""],
@@ -18,7 +18,6 @@
     "include": [
         "src",
         "assets",
-        "prompts",
         ".storybook/**/*",
         "types/env.d.ts",
         // Not app directories, but the web program reaches into them: `src/App.tsx` imports
