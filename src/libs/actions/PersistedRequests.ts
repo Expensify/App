@@ -1,4 +1,5 @@
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import canPersistRequest from '@libs/canPersistRequest';
 import copyFileMetadataToOwnProperties from '@libs/copyFileMetadataToOwnProperties';
 import Log from '@libs/Log';
@@ -22,6 +23,13 @@ let isInitialized = false;
 // by other browser tabs (merge into memory).
 const knownRequestIDs = new Set<number>();
 const knownOngoingRequestIDs = new Set<number>();
+// Request indexes this tab queued itself, so a follower only finishes the loads it started
+const ownRequestIDs = new Set<number>();
+// Report IDs of OpenReport requests this follower tab queued and the leader has taken off the shared queue
+const reportIDsTakenByLeader = new Set<string>();
+// The queue as last written to storage by any tab. A follower's in-memory copy never gets back a request the leader
+// rolled back for a retry, so it can't tell whether that request is still in flight.
+let storedRequests: AnyRequest[] = [];
 let crossTabRequestsCallback: (() => void) | undefined;
 // Tracks the number of unresolved Onyx.set()/Onyx.multiSet() promises initiated
 // by this tab. While any own writes are pending, the Onyx callback must NOT
@@ -59,6 +67,49 @@ function onCrossTabRequestsMerged(callbackFunction: () => void) {
     crossTabRequestsCallback = callbackFunction;
 }
 
+function getOpenReportID(request: AnyRequest): string | undefined {
+    if (request.command !== WRITE_COMMANDS.OPEN_REPORT || typeof request.data?.reportID !== 'string' || !request.data.reportID) {
+        return undefined;
+    }
+    return request.data.reportID;
+}
+
+function trackOpenReportsTakenByLeader(removedRequests: AnyRequest[]) {
+    for (const removedRequest of removedRequests) {
+        const requestIndex = getClientRequestIndex(removedRequest);
+        const reportID = getOpenReportID(removedRequest);
+        if (reportID && requestIndex != null && ownRequestIDs.has(requestIndex)) {
+            reportIDsTakenByLeader.add(reportID);
+        }
+    }
+}
+
+/**
+ * The leader answers an OpenReport that this tab queued and clears isLoadingInitialReportActions only in its own
+ * memory, because memory-only keys are not synced between tabs. Without this, the flag stays true here forever and a
+ * report opened on a linked message keeps showing the skeleton. We only learn that the request is no longer in flight,
+ * not whether it succeeded, so we write what OpenReport's failureData writes and leave hasOnceLoadedReportActions alone.
+ *
+ * The leader takes a request off the queue before it sends it and clears the ongoing request after the response, so
+ * this runs when the ongoing request changes, not when the queue shrinks. When a response makes the leader pause the
+ * queue to fetch missing updates, the leader clears the ongoing request before it applies that response, so here the
+ * flag can turn false shortly before the report data arrives.
+ */
+function endInitialReportLoadsAnsweredByLeader() {
+    if (reportIDsTakenByLeader.size === 0) {
+        return;
+    }
+    const inFlightRequests = ongoingRequest ? [...storedRequests, ongoingRequest] : storedRequests;
+    const inFlightReportIDs = new Set(inFlightRequests.map(getOpenReportID));
+    for (const reportID of reportIDsTakenByLeader) {
+        if (inFlightReportIDs.has(reportID)) {
+            continue;
+        }
+        reportIDsTakenByLeader.delete(reportID);
+        Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false});
+    }
+}
+
 function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
     if (isClientTheLeader()) {
         return;
@@ -87,6 +138,7 @@ function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
             removedCommands: getCommands(removedRequests),
             removedRequestIDs: removedRequests.map((r) => getClientRequestIndex(r)),
         });
+        trackOpenReportsTakenByLeader(removedRequests);
     }
 }
 
@@ -95,6 +147,7 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.PERSISTED_REQUESTS,
     callback: (val) => {
         Log.info('[PersistedRequests] hit Onyx connect callback', false, {isValNullish: val == null, isInitialized});
+        storedRequests = val ?? [];
 
         if (isInitialized && val == null && persistedRequests.length > 0) {
             Log.hmmm('[PersistedRequests] Onyx.clear dropped queued requests', {droppedCommands: getCommands(persistedRequests)});
@@ -216,6 +269,8 @@ Onyx.connectWithoutView({
             changed: previousOngoingRequest !== ongoingRequest,
         });
 
+        endInitialReportLoadsAnsweredByLeader();
+
         if (isInitialized && ongoingRequest && previousOngoingRequest !== ongoingRequest) {
             Log.info('[PersistedRequests] Triggering initialization callback from ongoing request', false);
             triggerInitializationCallback();
@@ -232,6 +287,9 @@ function clear() {
     pendingSaveOperations = [];
     knownRequestIDs.clear();
     knownOngoingRequestIDs.clear();
+    ownRequestIDs.clear();
+    reportIDsTakenByLeader.clear();
+    storedRequests = [];
     Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
     return trackOnyxWrite(Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
 }
@@ -248,6 +306,11 @@ function save<TKey extends OnyxKey>(requestToPersist: Request<TKey>): Promise<vo
         ongoingRequest: ongoingRequest?.command ?? 'null',
         isInitialized,
     });
+
+    const ownRequestIndex = getClientRequestIndex(requestToPersist);
+    if (ownRequestIndex != null) {
+        ownRequestIDs.add(ownRequestIndex);
+    }
 
     // A receipt that comes back from disk after a restart is uploaded from its name and type, so they must be stored with it
     for (const value of Object.values(requestToPersist.data ?? {})) {
@@ -386,6 +449,7 @@ function update<TKey extends OnyxKey>(oldRequestIndex: number, newRequest: Reque
     const requestIndex = getClientRequestIndex(newRequest as AnyRequest);
     if (requestIndex != null) {
         knownRequestIDs.add(requestIndex);
+        ownRequestIDs.add(requestIndex);
     }
     return trackOnyxWrite(Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, requests)).catch((error) => {
         // Swallow so the conflict promise resolves (in-memory queue is the source of truth); alert as a storage emergency.

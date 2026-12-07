@@ -421,4 +421,116 @@ describe('PersistedRequests persistence guarantees', () => {
         // Then storage keeps that queue, so the sent requestA is not brought back and sent twice
         expect(await OnyxUtils.get(ONYXKEYS.PERSISTED_REQUESTS)).toEqual([requestB, requestC]);
     });
+
+    it('Follower tab should stop waiting for the initial load of a report once the leader answers its OpenReport', async () => {
+        // Given a follower tab that queued OpenReport and marked the report as loading in its own memory-only state
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+        const openReportRequest: Request<'reportMetadata_1'> = {
+            command: 'OpenReport',
+            data: {reportID: '99'},
+            requestIndex: 50,
+        };
+        PersistedRequests.save(openReportRequest);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`, {isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+
+        // When the leader takes the request off the shared queue to send it
+        await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: openReportRequest});
+        await waitForBatchedUpdates();
+
+        // Then the report still counts as loading, because the response hasn't arrived yet
+        const loadingStateWhileSent = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`);
+        expect(loadingStateWhileSent?.isLoadingInitialReportActions).toBe(true);
+
+        // When the leader gets the response and clears the ongoing request. It clears the loading flag in its own memory
+        // only, because memory-only keys are not synced between tabs.
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
+        await waitForBatchedUpdates();
+
+        // Then the follower stops treating the report as loading, so a report opened on a linked message doesn't stay on the skeleton
+        const loadingStateAfterResponse = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`);
+        expect(loadingStateAfterResponse?.isLoadingInitialReportActions).toBe(false);
+    });
+
+    it('Follower tab should keep waiting while another OpenReport for the same report is still queued', async () => {
+        // Given a follower tab with two queued OpenReport requests for the same report
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+        const firstOpenReport: Request<'reportMetadata_1'> = {command: 'OpenReport', data: {reportID: '99'}, requestIndex: 60};
+        const secondOpenReport: Request<'reportMetadata_1'> = {command: 'OpenReport', data: {reportID: '99'}, requestIndex: 61};
+        PersistedRequests.save(firstOpenReport);
+        PersistedRequests.save(secondOpenReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`, {isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+
+        // When the leader sends and answers only the first one
+        await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [secondOpenReport], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: firstOpenReport});
+        await waitForBatchedUpdates();
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
+        await waitForBatchedUpdates();
+
+        // Then the report still counts as loading, because the second request hasn't been answered yet
+        const loadingStateAfterFirst = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`);
+        expect(loadingStateAfterFirst?.isLoadingInitialReportActions).toBe(true);
+
+        // When the leader sends and answers the second one too
+        PersistedRequests.resetPendingWritesForTest();
+        await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: secondOpenReport});
+        await waitForBatchedUpdates();
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
+        await waitForBatchedUpdates();
+
+        // Then the follower stops treating the report as loading
+        const loadingStateAfterSecond = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`);
+        expect(loadingStateAfterSecond?.isLoadingInitialReportActions).toBe(false);
+    });
+
+    it('Follower tab should keep waiting while the leader retries its OpenReport', async () => {
+        // Given a follower tab whose OpenReport the leader has taken off the shared queue and sent
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+        const openReportRequest: Request<'reportMetadata_1'> = {command: 'OpenReport', data: {reportID: '99'}, requestIndex: 70};
+        PersistedRequests.save(openReportRequest);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`, {isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+        await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: openReportRequest});
+        await waitForBatchedUpdates();
+
+        // When the request fails with a retryable error and the leader puts it back at the front of the queue
+        await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [{...openReportRequest, isRollback: true}], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: null});
+        await waitForBatchedUpdates();
+
+        // Then the report still counts as loading, so a report the tab doesn't have yet isn't shown as not found during the retry
+        const loadingState = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`);
+        expect(loadingState?.isLoadingInitialReportActions).toBe(true);
+    });
+
+    it("Follower tab should not end the load of a report it didn't open itself", async () => {
+        // Given a follower tab that has merged an OpenReport another tab queued for a report this tab has only marked as loading
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`, {isLoadingInitialReportActions: true});
+        const otherTabOpenReport: Request<'reportMetadata_1'> = {command: 'OpenReport', data: {reportID: '99'}, requestIndex: 80};
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [otherTabOpenReport]);
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+
+        // When the leader sends and answers that request
+        await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: otherTabOpenReport});
+        await waitForBatchedUpdates();
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
+        await waitForBatchedUpdates();
+
+        // Then this tab leaves its own loading state alone, because a report screen that never fetched should still fetch
+        const loadingState = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`);
+        expect(loadingState?.isLoadingInitialReportActions).toBe(true);
+    });
 });
