@@ -1290,7 +1290,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `${amount} en moyenne`,
+            averageExpense: (amount: string) => `${amount} par dépense`,
             flaggedExpenses: ({formattedCount}) => ({one: `Sur ${formattedCount} dépense`, other: `Sur ${formattedCount} dépenses`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} infraction`, other: `${formattedCount} infractions`}),
             timeToSubmit: (time) => `${time} pour soumettre`,
@@ -1335,6 +1335,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Moyenne de tous les approbateurs',
             allPayerAverage: 'Moyenne tous payeurs',
             allStageAverage: 'Moyenne toutes étapes',
+            dailyAverageValue: (amount: string) => `${amount} moyenne quotidienne`,
+            weeklyAverageValue: (amount: string) => `Moyenne hebdomadaire de ${amount}`,
+            monthlyAverageValue: (amount: string) => `${amount} moyenne mensuelle`,
+            quarterlyAverageValue: (amount: string) => `Moyenne trimestrielle de ${amount}`,
+            yearlyAverageValue: (amount: string) => `${amount} en moyenne par an`,
         },
         compliance: 'Conformité',
         runningTotal: 'Total cumulé',
@@ -1633,6 +1638,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Ce reçu est déjà dans votre langue.',
             generic: "Nous n'avons pas pu traduire ce reçu. Veuillez réessayer.",
         },
+        translationCurrency: ({currency}: {currency: string}) => `Devise : ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Scanner le reçu',
@@ -4667,6 +4673,10 @@ ${amount} pour ${merchant} - ${date}`,
         title: 'Un problème est survenu...',
         subtitle: `Nous n’avons pas pu charger toutes vos données. Nous en avons été informés et examinons le problème. Si cela persiste, veuillez contacter`,
         refreshAndTryAgain: 'Actualisez et réessayez',
+    },
+    cloudflareChallengeModal: {
+        title: 'Contrôle de sécurité',
+        body: 'Veuillez compléter le contrôle pour continuer',
     },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `Nous n’avons pas pu envoyer de SMS à ${login}, nous l’avons donc suspendu temporairement. Veuillez essayer de valider votre numéro :`,
@@ -8078,7 +8088,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 deleteFailureMessage: "Une erreur s'est produite lors de la suppression du taux de taxe. Veuillez réessayer ou demander de l'aide à Concierge.",
                 updateFailureMessage: 'Une erreur s’est produite lors de la mise à jour du taux de taxe. Veuillez réessayer ou demander de l’aide à Concierge.',
                 createFailureMessage: 'Une erreur s’est produite lors de la création du taux de taxe. Veuillez réessayer ou demander de l’aide à Concierge.',
-                updateTaxClaimableFailureMessage: 'La partie récupérable doit être inférieure au montant du taux kilométrique',
+                updateTaxClaimableFailureMessage: 'La partie récupérable ne peut pas être supérieure au montant du taux de distance',
             },
             deleteTaxConfirmation: 'Voulez-vous vraiment supprimer cette taxe ?',
             deleteMultipleTaxConfirmation: (taxAmount: number) => `Voulez-vous vraiment supprimer les taxes ${taxAmount} ?`,
@@ -8909,6 +8919,8 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 nameRequired: 'Le nom est obligatoire.',
                 startDateMustBeBeforeEndDate: 'La date de début doit être antérieure à la date de fin',
                 amountRequired: 'Le montant est obligatoire.',
+                taxReclaimableRequired: '« Tax reclaimable on » est obligatoire.',
+                taxReclaimableMoreThanRate: (rate: string) => `La taxe récupérable ne peut pas dépasser le taux (${rate}).`,
             },
             amountPerUnit: (unit: string) => `Montant par ${unit}`,
             startDate: 'Date de début',
@@ -8990,6 +9002,16 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 },
                 governmentRateIndexedQuarterly: (date: string) => `Indexé chaque trimestre. C'est le taux à partir du ${date}`,
                 governmentRatePerSwedishMil: (amount: string) => `Skatteverket publie, par mille suédois (10 km) : ${amount} par mille pour une voiture`,
+                tax: 'Tax',
+                reclaimVATOnFuel: 'Récupérer la TVA sur le carburant',
+                fuelType: 'Type de carburant',
+                taxOnlyReclaimableOnFuel: 'La taxe n’est récupérable que sur le carburant',
+                savingTurnsOnTaxes: 'L’enregistrement active les taxes pour cet espace de travail et ajoute un taux de TVA standard (20 %).',
+                savingTurnsOffTrackTax: 'L’enregistrement désactive le suivi de la taxe pour tous les taux de distance de cet espace de travail.',
+                addTaxRateInIntegration: (integrationName: string) =>
+                    `Ajoutez un taux de taxe de 20 % dans ${integrationName} pour récupérer la TVA. Nous le lierons automatiquement à ces taux.`,
+                savingTurnsOnTaxesOnly: 'L’enregistrement active les taxes pour cet espace de travail.',
+                savingAddsUKFuelVATTaxRate: 'L’enregistrement ajoute un taux de TVA standard (20 %).',
             },
         },
         editor: {
@@ -10448,6 +10470,35 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             travelBillingPayableAccount: {label: 'Compte fournisseur de facturation de voyages consolidée'},
             missingSettlementAccount: (accountName: string) => `Les règlements ne seront pas synchronisés tant que vous n'aurez pas choisi le ${accountName}.`,
+            exportToMultipleAccounts: 'Configurer l’exportation vers plusieurs comptes',
+            cardProgramAccount: {
+                label: 'Compte du programme de carte',
+                description: 'Remplacez le compte d’espace de travail pour ces programmes de cartes.',
+                descriptionLevel2: 'Remplacer le compte d’espace de travail pour ce programme de carte.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Tous les programmes utilisent le compte par défaut';
+                    }
+                    return {
+                        one: `${count} programme avec compte personnalisé`,
+                        other: `${count} programmes avec comptes personnalisés`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Compte par carte',
+                description: 'Remplacez le compte de programme pour les cartes individuelles.',
+                descriptionLevel2: 'Remplacer le compte de programme pour ces cartes.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Toutes les cartes utilisent des comptes de programme';
+                    }
+                    return {
+                        one: `${count} carte avec compte personnalisé`,
+                        other: `${count} cartes avec comptes personnalisés`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Configuration Odoo',
@@ -11628,6 +11679,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             }),
             editMultipleDescription: 'Les modifications seront définies pour toutes les dépenses sélectionnées et remplaceront toutes les valeurs définies précédemment.',
             approve: 'Approuver',
+            unapprove: 'Annuler l’approbation',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 de ces notes de frais a déjà été exportée vers une intégration comptable. La modifier peut entraîner des incohérences de données. Voulez-vous vraiment annuler son approbation ?',
+                other: `${count} de ces notes de frais ont déjà été exportées vers une intégration comptable. Les modifier peut entraîner des incohérences de données. Voulez-vous vraiment annuler leur approbation ?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Certaines de ces notes de frais ont peut-être déjà été exportées vers une intégration comptable. Les modifier peut entraîner des incohérences de données. Voulez-vous vraiment annuler leur approbation ?',
             pay: 'Payer',
             delete: 'Supprimer',
             hold: 'En attente',
@@ -13741,6 +13799,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
     },
     bulkAction: {
         approvingTitle: 'Approbation des notes de frais...',
+        unapprovingTitle: 'Annulation de l’approbation des notes de frais...',
         submittingTitle: 'Soumission des notes de frais...',
         payingTitle: 'Marquage des notes de frais comme payées...',
         payingWithBankTitle: 'Paiement des notes de frais...',
@@ -13758,6 +13817,10 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Approuvé ${doneCount} sur ${count} note de frais`,
             other: `Approuvé ${doneCount} sur ${count} notes de frais`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Approbation annulée pour ${doneCount} sur ${count} note de frais`,
+            other: `Approbation annulée pour ${doneCount} sur ${count} notes de frais`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Soumis ${doneCount} sur ${count} note de frais`,
@@ -13804,6 +13867,10 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: "1 note de frais n'a pas pu être approuvée.",
             other: `${count} notes de frais n'ont pas pu être approuvées.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'L’approbation d’1 note de frais n’a pas pu être annulée.',
+            other: `L’approbation de ${count} notes de frais n’a pas pu être annulée.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: "1 note de frais n'a pas pu être soumise.",
