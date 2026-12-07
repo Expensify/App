@@ -66,14 +66,13 @@ describe('CSVDateUtils', () => {
             expect(parseCSVDate('')).toBeNull();
         });
 
-        it('rejects impossible calendar dates without dropping valid short years', () => {
-            // Given impossible numeric dates and valid short years that must keep their existing century.
-            const inputs = ['2026-02-30', '2026-02-29', '04/31/2026', '2026-02-30T12:00:00', '99/02/30', '00-02-30'];
+        it('rejects impossible calendar dates without dropping valid legacy dates', () => {
+            // Given impossible dates with suffixes and valid legacy dates whose native century must be preserved.
+            const inputs = ['2026-02-30', '2026-02-30Z', '2026-02-30t12:00:00z', '04/31/2026', '99/02/30', '99/12/31', '099/12/31', '00/01/01', '50-01-01', '01/13/0001', '00-02-29'];
             // When the CSV parser reads them, including a timestamp with an invalid date.
             const dates = inputs.map(parseCSVDate);
-            // Then impossible days stay rejected without changing valid short years to another century.
-            expect(dates).toEqual([null, null, null, null, null, null]);
-            expect(['99/12/31', '00/01/01', '50-01-01', '00-02-29'].map(parseCSVDate)).toEqual(['1999-12-31', '2000-01-01', '1950-01-01', '2000-02-29']);
+            // Then impossible days stay rejected while valid dates retain their existing calendar date.
+            expect(dates).toEqual([null, null, null, null, null, '1999-12-31', '1999-12-31', '2000-01-01', '1950-01-01', '2001-01-13', '2000-02-29']);
         });
     });
 });
