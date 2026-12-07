@@ -8,6 +8,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
@@ -64,6 +65,7 @@ type WorkspaceWorkflowsApprovalsEditPageProps = WithPolicyAndFullscreenLoadingPr
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT>;
 
 function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsEditPageProps) {
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(route.params.policyID);
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
     const [personalDetails] = useAllPersonalDetails();
@@ -175,7 +177,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
         !currentApprovalWorkflow ||
         // Saving a workflow with forks here would drop them unseen, so only its fork page saves it, by removing them
         hasApprovalWorkflowForks(currentApprovalWorkflow) ||
-        isApprovalWorkflowLockedByIntegration(policy) ||
+        isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) ||
         shouldHideDynamicExternalWorkflowPeople(policy);
 
     // Set the initial approval workflow when the page is loaded

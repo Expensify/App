@@ -14,6 +14,7 @@ import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedAccessibilityAnnouncement from '@hooks/useDebouncedAccessibilityAnnouncement';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -175,6 +176,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Plus']);
     const policy = usePolicy(policyID);
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     const {showConfirmModal} = useConfirmModal();
     const {isBetaEnabledOrUnknown} = usePermissions();
 
@@ -209,7 +211,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
         });
     };
 
-    const approvalWorkflowSource = getApprovalWorkflowSource(policy, policyID);
+    const approvalWorkflowSource = getApprovalWorkflowSource(policy, policyID, hasApprovalWorkflowRules);
     const isWorkflowFromIntegration = !!approvalWorkflowSource;
     const workflowSourceName = approvalWorkflowSource?.providerName ?? '';
     const workflowSourceSettingsRoute = approvalWorkflowSource?.settingsRoute;
@@ -303,7 +305,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
         return tokenizedSearch([workflow], searchInput, () => searchableTexts).length > 0;
     };
 
-    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy);
+    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules);
     const sortedApprovalWorkflows = canWriteApprovals && !shouldBlockApprovalWorkflowEditing ? sortApprovalWorkflowsByErrors(filteredApprovalWorkflows) : filteredApprovalWorkflows;
 
     const dismissWorkflowErrors = (workflow: ApprovalWorkflow) => {

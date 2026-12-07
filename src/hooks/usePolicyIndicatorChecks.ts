@@ -15,7 +15,7 @@ import {
 } from '@libs/PolicyUtils';
 import createPolicyCollectionMemo from '@libs/PolicyUtils/createPolicyCollectionMemo';
 import {getApprovalWorkflowRulesForPolicy, groupRulesByPolicyID} from '@libs/RuleUtils';
-import {hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
+import {hasApprovalWorkflowRules, hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -118,7 +118,8 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
     const {isBetaEnabled} = usePermissions();
     const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
     const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const rulesByPolicyID = isMultipleApproversBetaEnabled ? groupRulesByPolicyID(allRules) : undefined;
+    const allRulesByPolicyID = groupRulesByPolicyID(allRules);
+    const rulesByPolicyID = isMultipleApproversBetaEnabled ? allRulesByPolicyID : undefined;
 
     // Building approval workflows is heavy on large accounts, so it runs in a selector and only reruns when its inputs change, not on every render
     const nonMemberApproverPolicyIDSelector = (policies: OnyxCollection<Policy>) =>
@@ -130,6 +131,7 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
                     currentUserLogin,
                     // Rules only route the workflows under the beta, so they aren't used otherwise
                     rules: rulesByPolicyID ? getApprovalWorkflowRulesForPolicy(rulesByPolicyID[policy.id], policy.id) : undefined,
+                    hasPolicyApprovalWorkflowRules: hasApprovalWorkflowRules(allRulesByPolicyID[policy.id], policy.id),
                     isMultipleApproversBetaEnabled,
                 }),
         )?.id;

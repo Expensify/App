@@ -4285,6 +4285,28 @@ describe('WorkflowUtils', () => {
             expect(hasApprovalWorkflowWithNonMemberApprover({policy: lockedPolicy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(false);
         });
 
+        it('flags a NetSuite workspace only while approval workflow rules route its reports', () => {
+            // Given a workspace with a member who still submits to someone no longer on it, where NetSuite imports the
+            // employees and sets their approvers
+            const policy = buildPolicy({
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ownerEmail},
+                    '1@example.com': {email: '1@example.com', role: CONST.POLICY.ROLE.USER, submitsTo: removedEmail},
+                },
+                connections: createMock<Policy>({
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {options: {config: {syncOptions: {syncPeople: true, syncApprovalWorkflow: true, setFinalApprover: false}}}},
+                    },
+                }).connections,
+            });
+
+            // When the owner checks whether a workflow needs fixing
+            // Then it's flagged only when rules route the reports, since NetSuite owns the workflows otherwise and the
+            // Workflows page gives them no Edit button
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(false);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, hasPolicyApprovalWorkflowRules: true, isMultipleApproversBetaEnabled: false})).toBe(true);
+        });
+
         it.each([false, true])('skips a null employeeList entry instead of crashing when the multiple approvers beta is %s', (isMultipleApproversBetaEnabled) => {
             // Given a workspace whose employeeList holds a null entry, which the type rules out but happens at runtime,
             // next to member 1 who still submits to someone no longer on the workspace
@@ -4341,20 +4363,20 @@ describe('WorkflowUtils', () => {
 
         describe('isApprovalWorkflowLockedByIntegration', () => {
             it.each([CONST.MERGE.APPROVAL_MODE.BASIC, CONST.MERGE.APPROVAL_MODE.ADVANCED])('locks the workflows when the ATS is in %s mode', (approvalMode) => {
-                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(approvalMode))).toBe(true);
+                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(approvalMode), false)).toBe(true);
             });
 
             it('leaves the workflows editable when the ATS is in custom mode', () => {
-                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(CONST.MERGE.APPROVAL_MODE.CUSTOM))).toBe(false);
+                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(CONST.MERGE.APPROVAL_MODE.CUSTOM), false)).toBe(false);
             });
 
             it('leaves the workflows editable when the ATS has no approval mode set yet', () => {
-                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(null))).toBe(false);
+                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(null), false)).toBe(false);
             });
 
             // Disconnecting the ATS drops the lock; the workflow it produced stays in place for the admin to edit.
             it('leaves the workflows editable once the ATS is disconnected', () => {
-                expect(isApprovalWorkflowLockedByIntegration(createMock<Policy>({id: POLICY_ID, connections: {}}))).toBe(false);
+                expect(isApprovalWorkflowLockedByIntegration(createMock<Policy>({id: POLICY_ID, connections: {}}), false)).toBe(false);
             });
 
             it('locks the workflows when an ATS in basic mode is connected alongside an HR provider in custom mode', () => {
@@ -4366,7 +4388,7 @@ describe('WorkflowUtils', () => {
                     },
                 });
 
-                expect(isApprovalWorkflowLockedByIntegration(policy)).toBe(true);
+                expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(true);
             });
         });
 
@@ -4374,7 +4396,7 @@ describe('WorkflowUtils', () => {
             it.each([CONST.MERGE.APPROVAL_MODE.BASIC, CONST.MERGE.APPROVAL_MODE.ADVANCED])(
                 'names the connected ATS provider and links to the recruiting settings in %s mode',
                 (approvalMode) => {
-                    expect(getApprovalWorkflowSource(buildPolicyWithConnectedATS(approvalMode), POLICY_ID)).toEqual({
+                    expect(getApprovalWorkflowSource(buildPolicyWithConnectedATS(approvalMode), POLICY_ID, false)).toEqual({
                         providerName: 'Greenhouse',
                         settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.RECRUITING),
                     });
@@ -4382,11 +4404,11 @@ describe('WorkflowUtils', () => {
             );
 
             it('has no source in custom mode, because the admin owns the workflow', () => {
-                expect(getApprovalWorkflowSource(buildPolicyWithConnectedATS(CONST.MERGE.APPROVAL_MODE.CUSTOM), POLICY_ID)).toBeUndefined();
+                expect(getApprovalWorkflowSource(buildPolicyWithConnectedATS(CONST.MERGE.APPROVAL_MODE.CUSTOM), POLICY_ID, false)).toBeUndefined();
             });
 
             it('has no source when nothing is connected', () => {
-                expect(getApprovalWorkflowSource(createMock<Policy>({id: POLICY_ID, connections: {}}), POLICY_ID)).toBeUndefined();
+                expect(getApprovalWorkflowSource(createMock<Policy>({id: POLICY_ID, connections: {}}), POLICY_ID, false)).toBeUndefined();
             });
 
             it('prefers a connected HR provider over the ATS', () => {
@@ -4398,7 +4420,7 @@ describe('WorkflowUtils', () => {
                     },
                 });
 
-                expect(getApprovalWorkflowSource(policy, POLICY_ID)).toEqual({
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toEqual({
                     providerName: 'Workday',
                     settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
                 });
@@ -4425,11 +4447,22 @@ describe('WorkflowUtils', () => {
 
                 // When we check who owns the approval workflow
                 // Then NetSuite does, the same way an HR integration that sets approvers does
-                expect(isApprovalWorkflowLockedByIntegration(policy)).toBe(true);
-                expect(getApprovalWorkflowSource(policy, POLICY_ID)).toEqual({
+                expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(true);
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toEqual({
                     providerName: 'NetSuite',
                     settingsRoute: ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(POLICY_ID),
                 });
+            });
+
+            it('leaves the workflows editable when approval workflow rules route the reports', () => {
+                // Given a NetSuite connection that imports employees and sets approvers, on a workspace that still has
+                // approval workflow rules
+                const policy = buildPolicyWithNetSuite(true, true, true);
+
+                // When we check who owns the approval workflow
+                // Then the admin does, since NetSuite syncs leave their approvers out while the rules route the reports
+                expect(isApprovalWorkflowLockedByIntegration(policy, true)).toBe(false);
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, true)).toBeUndefined();
             });
 
             it('leaves the workflows editable when NetSuite is set to Configure manually', () => {
@@ -4438,8 +4471,8 @@ describe('WorkflowUtils', () => {
 
                 // When we check who owns the approval workflow
                 // Then the admin does
-                expect(isApprovalWorkflowLockedByIntegration(policy)).toBe(false);
-                expect(getApprovalWorkflowSource(policy, POLICY_ID)).toBeUndefined();
+                expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(false);
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toBeUndefined();
             });
 
             it('leaves the workflows editable when NetSuite does not import employees', () => {
@@ -4448,8 +4481,8 @@ describe('WorkflowUtils', () => {
 
                 // When we check who owns the approval workflow
                 // Then the admin does, since NetSuite only sets approvers for the employees it imports
-                expect(isApprovalWorkflowLockedByIntegration(policy)).toBe(false);
-                expect(getApprovalWorkflowSource(policy, POLICY_ID)).toBeUndefined();
+                expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(false);
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toBeUndefined();
             });
         });
     });

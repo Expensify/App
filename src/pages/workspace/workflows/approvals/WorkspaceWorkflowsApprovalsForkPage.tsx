@@ -13,6 +13,7 @@ import Text from '@components/Text';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -41,6 +42,7 @@ type WorkspaceWorkflowsApprovalsForkPageProps = WithPolicyAndFullscreenLoadingPr
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK>;
 
 function WorkspaceWorkflowsApprovalsForkPage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsForkPageProps) {
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(route.params.policyID);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
@@ -57,7 +59,7 @@ function WorkspaceWorkflowsApprovalsForkPage({policy, isLoadingReportData = true
         !canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS) ||
         isPendingDeletePolicy(policy) ||
         forkApprovers.length === 0 ||
-        isApprovalWorkflowLockedByIntegration(policy) ||
+        isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) ||
         shouldHideDynamicExternalWorkflowPeople(policy);
 
     const removeForks = () => {
