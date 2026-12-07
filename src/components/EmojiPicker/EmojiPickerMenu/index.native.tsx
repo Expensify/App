@@ -8,6 +8,7 @@ import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
+import useShouldShowBottomDockedModalAsCard from '@hooks/useShouldShowBottomDockedModalAsCard';
 import useSingleExecution from '@hooks/useSingleExecution';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -16,7 +17,6 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import type {EmojiPickerList, EmojiPickerListItem} from '@libs/EmojiUtils';
 import {getRemovedSkinToneEmoji} from '@libs/EmojiUtils';
-import shouldShowBottomDockedModalAsCard from '@libs/shouldShowBottomDockedModalAsCard';
 
 import variables from '@styles/variables';
 
@@ -38,10 +38,9 @@ import useEmojiPickerMenu from './useEmojiPickerMenu';
 function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
-    const {windowWidth, windowHeight} = useWindowDimensions();
-    // The modal sizes itself by isSmallScreenWidth (see BaseModal), so the list width follows the same value.
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {shouldUseNarrowLayout, isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {windowWidth} = useWindowDimensions();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const shouldShowBottomDockedModalAsCard = useShouldShowBottomDockedModalAsCard();
     const {translate} = useLocalize();
     const {singleExecution} = useSingleExecution();
     const {
@@ -66,9 +65,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     // The list and its category headers take their width as a number, so it is worked out from the modal the picker sits
     // in rather than measured: the modal shrinks to fit its content, so a measured width would hold it at that width, and
     // a card shown in landscape would stay a card after rotating to portrait.
-    const listWidth = shouldShowBottomDockedModalAsCard({windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode})
-        ? variables.wideMobileBottomDockedModalMaxWidth
-        : Math.floor(windowWidth - safeAreaPaddingLeft - safeAreaPaddingRight);
+    const listWidth = shouldShowBottomDockedModalAsCard ? variables.wideMobileBottomDockedModalMaxWidth : Math.floor(windowWidth - safeAreaPaddingLeft - safeAreaPaddingRight);
 
     const headerRefs = useRef<Record<number, React.RefObject<ComponentRef<typeof View> | null>>>({});
     const pendingHeaderFocusIndexRef = useRef<number | null>(null);

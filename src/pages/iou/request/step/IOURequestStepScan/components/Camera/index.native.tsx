@@ -184,7 +184,11 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     };
 
     // VisionCamera restarts the session, blanking the preview, whenever an output or the photo size changes.
-    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput(cameraPlatformConfig.scanQualityPrioritization, canUseReceiptEnhancement);
+    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput(
+        cameraPlatformConfig.scanQualityPrioritization,
+        shouldUseLandscapeLayout,
+        canUseReceiptEnhancement,
+    );
 
     const previewSize = useSharedValue({width: 0, height: 0});
     const updatePreviewSize = (event: LayoutChangeEvent) => {

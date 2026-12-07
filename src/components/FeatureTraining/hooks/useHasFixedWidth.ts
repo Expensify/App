@@ -1,7 +1,5 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useWindowDimensions from '@hooks/useWindowDimensions';
-
-import shouldShowBottomDockedModalAsCard from '@libs/shouldShowBottomDockedModalAsCard';
+import useShouldShowBottomDockedModalAsCard from '@hooks/useShouldShowBottomDockedModalAsCard';
 
 /**
  * Whether the feature training is shown at its own fixed width: a centered modal in a wide web window, or a bottom docked
@@ -11,11 +9,11 @@ import shouldShowBottomDockedModalAsCard from '@libs/shouldShowBottomDockedModal
 function useHasFixedWidth(): boolean {
     // The modal sizes itself by isSmallScreenWidth (see BaseModal), so the same value decides here, not shouldUseNarrowLayout.
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {onboardingIsMediumOrLargerScreenWidth, isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
-    const {windowWidth, windowHeight} = useWindowDimensions();
+    const {onboardingIsMediumOrLargerScreenWidth, isSmallScreenWidth} = useResponsiveLayout();
+    const shouldShowBottomDockedModalAsCard = useShouldShowBottomDockedModalAsCard();
 
     if (isSmallScreenWidth) {
-        return shouldShowBottomDockedModalAsCard({windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode});
+        return shouldShowBottomDockedModalAsCard;
     }
     return onboardingIsMediumOrLargerScreenWidth;
 }

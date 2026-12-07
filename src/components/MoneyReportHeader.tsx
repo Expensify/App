@@ -115,6 +115,8 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
 
     const {isWideRHPDisplayedOnWideLayout, isSuperWideRHPDisplayedOnWideLayout, shouldUseNarrowLayout: shouldUseNarrowLayoutOnWideRHP} = useResponsiveLayoutOnWideRHP();
 
+    // In the narrow layout the buttons stay in the header row unless they take a separate line, as on a phone held upright.
+    // Only the narrow layout is asked, so a medium-width web window still decides by the clauses that follow.
     const shouldShowHeaderButtonsInHeaderRow =
         (shouldUseNarrowLayout && !shouldDisplayButtonsInSeparateLine) || !shouldDisplayNarrowVersion || isWideRHPDisplayedOnWideLayout || isSuperWideRHPDisplayedOnWideLayout;
 
