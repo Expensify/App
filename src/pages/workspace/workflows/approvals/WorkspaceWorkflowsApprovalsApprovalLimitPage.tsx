@@ -3,7 +3,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
@@ -28,7 +28,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {isApprovalWorkflowLockedByIntegration, isOptionalOverLimitApprover} from '@libs/WorkflowUtils';
+import {isApprovalWorkflowLockedByIntegration, isOptionalOverLimitApprover, isOverLimitAmountBelowPreviousApprover} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -101,7 +101,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     let amountErrorKey: TranslationPaths | undefined;
     if (!hasOverLimitAmount) {
         amountErrorKey = 'workflowsApprovalLimitPage.enterAmountError';
-    } else if (previousOverLimitAmount !== undefined && backendOverLimitAmount < previousOverLimitAmount) {
+    } else if (isOverLimitAmountBelowPreviousApprover(backendOverLimitAmount, previousOverLimitAmount)) {
         amountErrorKey = 'workflowsPage.overLimitAmountBelowPreviousApprover';
     } else if (nextOverLimitAmount !== undefined && backendOverLimitAmount > nextOverLimitAmount) {
         amountErrorKey = 'workflowsPage.overLimitAmountAboveNextApprover';
@@ -224,10 +224,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
                     onLinkPress={goBackFromInvalidPolicy}
                     addBottomSafeAreaPadding
                 >
-                    <HeaderWithBackButton
-                        title={isEditingApprover ? translate('workflowsPage.approver') : translate('workflowsCreateApprovalsPage.additionalApprover')}
-                        onBackButtonPress={() => Navigation.goBack()}
-                    />
+                    <HeaderWithBackButtonAndTitle title={isEditingApprover ? translate('workflowsPage.approver') : translate('workflowsCreateApprovalsPage.additionalApprover')} />
                     <ScrollView
                         style={styles.flex1}
                         contentContainerStyle={styles.flexGrow1}

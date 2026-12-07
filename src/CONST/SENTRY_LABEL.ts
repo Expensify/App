@@ -93,6 +93,9 @@ const SENTRY_LABEL = {
     KEYPAD_AMOUNT_EDITOR: {
         INPUT: 'KeypadAmountEditor-Input',
     },
+    AMOUNT_FORM_FIELD: {
+        INPUT: 'AmountFormField-Input',
+    },
     TEST_TOOL_MENU: {
         INVALIDATE_AUTH_TOKEN: 'TestToolMenu-InvalidateAuthToken',
         DESTROY_CREDENTIALS: 'TestToolMenu-DestroyCredentials',
@@ -232,6 +235,13 @@ const SENTRY_LABEL = {
             SAVED: 'NavigationTabBar-MoreMenu-Saved',
             INSIGHTS: 'NavigationTabBar-MoreMenu-Insights',
             WORKSPACES: 'NavigationTabBar-MoreMenu-Workspaces',
+        },
+        FLAT_NAV_SECTION: {
+            EXPENSES: 'NavigationTabBar-FlatNavSection-Expenses',
+            REPORTS: 'NavigationTabBar-FlatNavSection-Reports',
+            ACCOUNTING: 'NavigationTabBar-FlatNavSection-Accounting',
+            TRAVEL: 'NavigationTabBar-FlatNavSection-Travel',
+            SAVED: 'NavigationTabBar-FlatNavSection-Saved',
         },
     },
     FAB_MENU: {
@@ -605,6 +615,8 @@ const SENTRY_LABEL = {
             WITHDRAWN: 'Search-Filter-Withdrawn',
             REPORT_FIELD: 'Search-Filter-ReportField',
             VIOLATION: 'Search-Filter-Violation',
+            TRAVEL_TYPE: 'Search-Filter-TravelType',
+            TRAVEL_PLATFORM: 'Search-Filter-TravelPlatform',
         },
         ADVANCED_FILTER: {
             ASSIGNEE: 'Search-AdvancedFilter-Assignee',
@@ -666,6 +678,8 @@ const SENTRY_LABEL = {
             WITHDRAWN: 'Search-AdvancedFilter-Withdrawn',
             REPORT_FIELD: 'Search-AdvancedFilter-ReportField',
             VIOLATION: 'Search-AdvancedFilter-Violation',
+            TRAVEL_TYPE: 'Search-AdvancedFilter-TravelType',
+            TRAVEL_PLATFORM: 'Search-AdvancedFilter-TravelPlatform',
         },
         FILTER_POPUP_APPLY: {
             ASSIGNEE: 'Search-FilterPopupApply-Assignee',
@@ -727,6 +741,8 @@ const SENTRY_LABEL = {
             WITHDRAWN: 'Search-FilterPopupApply-Withdrawn',
             REPORT_FIELD: 'Search-FilterPopupApply-ReportField',
             VIOLATION: 'Search-FilterPopupApply-Violation',
+            TRAVEL_TYPE: 'Search-FilterPopupApply-TravelType',
+            TRAVEL_PLATFORM: 'Search-FilterPopupApply-TravelPlatform',
         },
         FILTER_POPUP_APPLY_VALUE: {
             AMOUNT: 'Search-FilterPopupApplyValue-Amount',
@@ -861,6 +877,7 @@ const SENTRY_LABEL = {
         BULK_ACTIONS_MOVE_EXPENSES: 'Search-BulkActionsMoveExpenses',
         BULK_ACTIONS_PAY: 'Search-BulkActionsPay',
         BULK_ACTIONS_APPROVE: 'Search-BulkActionsApprove',
+        BULK_ACTIONS_UNAPPROVE: 'Search-BulkActionsUnapprove',
         BULK_ACTIONS_SUBMIT: 'Search-BulkActionsSubmit',
         BULK_ACTIONS_DOWNLOAD_PDF: 'Search-BulkActionsDownloadPDF',
         BULK_ACTIONS_CHANGE_WORKSPACE: 'Search-BulkActionsChangeWorkspace',
@@ -922,6 +939,11 @@ const SENTRY_LABEL = {
         CONTROL_DATE: 'Insights-ControlDate',
         CHART_MENU_VIEW_ON_SPEND: 'Insights-ChartMenuViewOnSpend',
         CHART_MENU_DOWNLOAD_CSV: 'Insights-ChartMenuDownloadCSV',
+        CHART_MENU_EXCLUDE: 'Insights-ChartMenuExclude',
+        EXCLUSIONS_NOTE: 'Insights-ExclusionsNote',
+        EDIT_EXCLUSIONS: 'Insights-EditExclusions',
+        EXCLUDE_RESET: 'Insights-ExcludeReset',
+        EXCLUDE_APPLY: 'Insights-ExcludeApply',
         CHART_MENU_VIOLATION_STAGE: 'Insights-ChartMenuViolationStage',
         CHART_MENU_VIOLATION_STAGE_APPLY: 'Insights-ChartMenuViolationStageApply',
         CHART_MENU_VIOLATION_STAGE_RESET: 'Insights-ChartMenuViolationStageReset',
@@ -1240,6 +1262,7 @@ const SENTRY_LABEL = {
     MORE_MENU: {
         MORE_BUTTON: 'MoreMenu-MoreButton',
         VIEW_DETAILS: 'MoreMenu-ViewDetails',
+        TOGGLE_SINGLE_EXPENSE_VIEW: 'MoreMenu-ToggleSingleExpenseView',
         EXPORT: 'MoreMenu-Export',
         EXPORT_FILE: 'MoreMenu-ExportFile',
         DOWNLOAD_PDF: 'MoreMenu-DownloadPDF',
@@ -1368,6 +1391,7 @@ const SENTRY_LABEL = {
         TAX_AMOUNT_FIELD: 'MoneyRequestView-TaxAmountField',
         ATTENDEES_FIELD: 'MoneyRequestView-AttendeesField',
         REPORT_FIELD: 'MoneyRequestView-ReportField',
+        CARD_FIELD: 'MoneyRequestView-CardField',
         TRIP_FIELD: 'MoneyRequestView-TripField',
         VIEW_TRIP_DETAILS_BUTTON: 'MoneyRequestView-ViewTripDetailsButton',
     },
@@ -1478,6 +1502,7 @@ const SENTRY_LABEL = {
             PAY: 'HomePage-ForYouItem-Pay',
             EXPORT: 'HomePage-ForYouItem-Export',
             REVIEW_DOMAIN_ADMIN_REQUESTS: 'HomePage-ForYouItem-ReviewDomainAdminRequests',
+            APPROVE_ACCOUNT_MERGE_REQUESTS: 'HomePage-ForYouItem-ApproveAccountMergeRequests',
         },
         FOR_YOU_ITEM_BUTTON: {
             REVIEW_EXPENSES: 'HomePage-ForYouItemButton-ReviewExpenses',
@@ -1486,6 +1511,7 @@ const SENTRY_LABEL = {
             PAY: 'HomePage-ForYouItemButton-Pay',
             EXPORT: 'HomePage-ForYouItemButton-Export',
             REVIEW_DOMAIN_ADMIN_REQUESTS: 'HomePage-ForYouItemButton-ReviewDomainAdminRequests',
+            APPROVE_ACCOUNT_MERGE_REQUESTS: 'HomePage-ForYouItemButton-ApproveAccountMergeRequests',
         },
         TIME_SENSITIVE_ITEM: {
             ACTIVATE_CARD: 'HomePage-TimeSensitiveItem-ActivateCard',
@@ -1612,11 +1638,17 @@ const SENTRY_LABEL = {
     TAX_PICKER_MODAL: {
         BACK_BUTTON: 'TaxPickerModal-BackButton',
     },
+    VALUE_FIELD_DROPDOWN: {
+        BACK_BUTTON: 'ValueFieldDropdown-BackButton',
+    },
     CREATE_DISTANCE_RATE: {
         COUNTRY_FIELD: 'CreateDistanceRate-CountryField',
         COUNTRY_BACK_BUTTON: 'CreateDistanceRate-CountryBackButton',
         KIND_GOVERNMENT_TAB: 'CreateDistanceRate-KindTab-Government',
         KIND_CUSTOM_TAB: 'CreateDistanceRate-KindTab-Custom',
+        RECLAIM_VAT_SWITCH: 'CreateDistanceRate-ReclaimVATSwitch',
+        TAX_RATE_FIELD: 'CreateDistanceRate-TaxRateField',
+        TAX_RATE_BACK_BUTTON: 'CreateDistanceRate-TaxRateBackButton',
     },
     REPORT_PICKER_MODAL: {
         BACK_BUTTON: 'ReportPickerModal-BackButton',
@@ -1727,6 +1759,10 @@ const SENTRY_LABEL = {
         EDIT_CATEGORIES_BUTTON: 'IOURequestStep-CategoryEditButton',
         EDIT_TAGS_BUTTON: 'IOURequestStep-TagEditButton',
         EDIT_PER_DIEM_RATES_BUTTON: 'IOURequestStep-EditPerDiemRatesButton',
+        CHANGE_PER_DIEM_WORKSPACE: 'IOURequestStep-ChangePerDiemWorkspace',
+        PER_DIEM_START_TIME_FIELD: 'IOURequestStep-PerDiemStartTimeField',
+        PER_DIEM_END_TIME_FIELD: 'IOURequestStep-PerDiemEndTimeField',
+        PER_DIEM_SUBRATE_FIELD: 'IOURequestStep-PerDiemSubrateField',
         HOURS_NEXT_BUTTON: 'IOURequestStep-HoursNextButton',
         SCAN_FILE_UPLOAD_BUTTON: 'IOURequestStep-ScanFileUploadButton',
         SCAN_CAMERA_PERMISSION_BUTTON: 'IOURequestStep-ScanCameraPermissionButton',
@@ -1779,6 +1815,8 @@ const SENTRY_LABEL = {
     },
     WORKSPACE_EXPENSIFY_CARD: {
         BULK_ACTIONS_DROPDOWN: 'WorkspaceExpensifyCard-BulkActionsDropdown',
+        ISSUE_CARD_SHIPPING_ADDRESS: 'WorkspaceExpensifyCard-IssueCardShippingAddress',
+        ISSUE_CARD_PHONE_NUMBER: 'WorkspaceExpensifyCard-IssueCardPhoneNumber',
     },
     WORKSPACE: {
         CONFIRMATION_FORM_AVATAR: 'WorkspaceConfirmationForm-Avatar',
@@ -2446,6 +2484,12 @@ const SENTRY_LABEL = {
                 EXPORT_DATE: 'WorkspaceAccountingDigits-ExportDate',
                 DEFAULT_COMPANY_CARD_VENDOR: 'WorkspaceAccountingDigits-DefaultCompanyCardVendor',
                 COMPANY_CARD_ACCOUNT: 'WorkspaceAccountingDigits-CompanyCardAccount',
+                EXPORT_TO_MULTIPLE_ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-ExportToMultipleAccountsSwitch',
+                CARD_PROGRAM_ACCOUNT: 'WorkspaceAccountingDigits-CardProgramAccount',
+                CARD_PROGRAM_ACCOUNT_FEED_ROW: 'WorkspaceAccountingDigits-CardProgramAccountFeedRow',
+                CARD_ACCOUNT: 'WorkspaceAccountingDigits-CardAccount',
+                CARD_ACCOUNT_FEED_ROW: 'WorkspaceAccountingDigits-CardAccountFeedRow',
+                CARD_ACCOUNT_CARD_ROW: 'WorkspaceAccountingDigits-CardAccountCardRow',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingDigits-AutoSyncSwitch',
                 ACCOUNTING_METHOD: 'WorkspaceAccountingDigits-AccountingMethod',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingDigits-SyncReimbursedReportsSwitch',
@@ -2493,6 +2537,7 @@ const SENTRY_LABEL = {
                 PREREQUISITES_FFA_BUNDLE_LINK: 'WorkspaceAccountingCertinia-PrerequisitesFFABundleLink',
             },
             DUAL_ENTRY: {
+                AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingDualEntry-AutoCreateVendorSwitch',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingDualEntry-AutoSyncSwitch',
                 ACCOUNTING_METHOD: 'WorkspaceAccountingDualEntry-AccountingMethod',
                 BILL_PAYMENT_ACCOUNT: 'WorkspaceAccountingDualEntry-BillPaymentAccount',
@@ -3127,7 +3172,14 @@ const SENTRY_LABEL = {
             TIME_TRACKING: 'Onboarding-InterestedFeaturesCheckbox-TimeTracking',
         },
         ACCOUNTING_SELECT_INTEGRATION: 'OnboardingAccounting-SelectIntegration',
-        PURPOSE_ITEM: 'Onboarding-PurposeItem',
+        PURPOSE_ITEM: {
+            JOIN_WORKSPACE: 'Onboarding-PurposeItem-JoinWorkspace',
+            MANAGE_TEAM: 'Onboarding-PurposeItem-ManageTeam',
+            EMPLOYER: 'Onboarding-PurposeItem-Employer',
+            TRACK_BUSINESS: 'Onboarding-PurposeItem-TrackBusiness',
+            TRACK_PERSONAL: 'Onboarding-PurposeItem-TrackPersonal',
+            LOOKING_AROUND: 'Onboarding-PurposeItem-LookingAround',
+        },
         CONTINUE: 'Onboarding-Continue',
         SKIP: 'Onboarding-Skip',
         JOIN_WORKSPACE: 'Onboarding-JoinWorkspace',
@@ -3234,6 +3286,8 @@ const SENTRY_LABEL = {
         AUTHORIZE_TRANSACTION_APPROVE: 'MultifactorAuthentication-AuthorizeTransactionApprove',
         AUTHORIZE_TRANSACTION_DENY: 'MultifactorAuthentication-AuthorizeTransactionDeny',
         PROMPT_CONFIRM: 'MultifactorAuthentication-PromptConfirm',
+        REVIEW_TRANSACTION_NOT_RECOGNIZED: 'MultifactorAuthentication-ReviewTransactionNotRecognized',
+        REVIEW_TRANSACTION_RECOGNIZED: 'MultifactorAuthentication-ReviewTransactionRecognized',
         REVOKE_ALL: 'MultifactorAuthentication-RevokeAll',
         REVOKE_DISMISS: 'MultifactorAuthentication-RevokeDismiss',
         REVOKE_THIS_DEVICE: 'MultifactorAuthentication-RevokeThisDevice',

@@ -97,6 +97,14 @@ function getErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * Extracts the code that native modules attach to the errors they reject with.
+ * Log it instead of the message when the message can hold user data, like a file error that names the file.
+ */
+function getErrorCode(error: unknown): string | undefined {
+    return error instanceof Error && 'code' in error ? String(error.code) : undefined;
+}
+
 // We can assume that if error is a string, it has already been translated because it is server error
 function getErrorMessageWithTranslationData(error: string | null): string {
     return error ?? '';
@@ -292,6 +300,7 @@ export {
     getAuthenticateErrorMessage,
     getSearchErrorMessage,
     getEarliestErrorField,
+    getErrorCode,
     getErrorMessage,
     getErrorsWithTranslationData,
     getLatestErrorField,

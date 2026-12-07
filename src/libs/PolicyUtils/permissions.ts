@@ -14,7 +14,6 @@ type PolicyFeature = ValueOf<typeof CONST.POLICY.POLICY_FEATURE>;
 type PolicyFeatureAccess = ValueOf<typeof CONST.POLICY.POLICY_FEATURE_ACCESS>;
 
 type WorkspaceLeaveRestrictions = {
-    isLoadingPreferredPolicy: boolean;
     isRestrictedToPreferredPolicy: boolean;
     preferredPolicyID: string | undefined;
 };
@@ -45,13 +44,9 @@ const isPolicyAuditor = (policy: OnyxInputOrEntry<Policy>, login?: string, shoul
  */
 const isPolicyOwner = (policy: OnyxInputOrEntry<Pick<Policy, 'ownerAccountID'>>, accountID: number | undefined): boolean => !!accountID && policy?.ownerAccountID === accountID;
 
-/** A domain can mandate membership in its preferred workspace, so wait for restrictions before allowing departure. */
-function canLeaveWorkspace(
-    policy: OnyxInputOrEntry<Policy>,
-    accountID: number | undefined,
-    {isLoadingPreferredPolicy, isRestrictedToPreferredPolicy, preferredPolicyID}: WorkspaceLeaveRestrictions,
-): boolean {
-    return !!policy && !isLoadingPreferredPolicy && !isArchivedPolicy(policy) && !isPolicyOwner(policy, accountID) && (policy.id !== preferredPolicyID || !isRestrictedToPreferredPolicy);
+/** A domain can mandate membership in its preferred workspace, so members can't leave it while that restriction is on. */
+function canLeaveWorkspace(policy: OnyxInputOrEntry<Policy>, accountID: number | undefined, {isRestrictedToPreferredPolicy, preferredPolicyID}: WorkspaceLeaveRestrictions): boolean {
+    return !!policy && !isArchivedPolicy(policy) && !isPolicyOwner(policy, accountID) && (policy.id !== preferredPolicyID || !isRestrictedToPreferredPolicy);
 }
 
 /**
@@ -334,9 +329,16 @@ function canRolePay(role: string | undefined): boolean {
  */
 const PAYER_ROLES = Object.values(CONST.POLICY.ROLE).filter(canRolePay);
 
+/** Only roles offered by the picker count as alternatives, even if other roles have permission to pay. */
+function canReimburserChangeRole(policy: OnyxInputOrEntry<Policy>, login: string, currentRole: string | undefined): boolean {
+    return getSelectableRoles(policy, login, [...PAYER_ROLES]).some((role) => role !== currentRole);
+}
+
 function canRoleCreateExpenses(role: string | undefined): boolean {
     return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
 }
+
+const EXPENSE_CREATOR_ROLES = Object.values(CONST.POLICY.ROLE).filter(canRoleCreateExpenses);
 
 function canCreateExpensesOnPolicy(policy: OnyxInputOrEntry<Policy>, login?: string): boolean {
     return canRoleCreateExpenses(getPolicyRole(policy, login, false) ?? policy?.role);
@@ -444,10 +446,12 @@ export {
     getPolicyRole,
     getHighestPolicyRole,
     canRolePay,
+    canReimburserChangeRole,
     canRoleCreateExpenses,
     canCreateExpensesOnPolicy,
     canCreateRoomsOnPolicy,
     canSubmitOwnReportOnPolicy,
+    EXPENSE_CREATOR_ROLES,
     PAYER_ROLES,
     isPolicyApprover,
     getPolicyApproverLogins,
