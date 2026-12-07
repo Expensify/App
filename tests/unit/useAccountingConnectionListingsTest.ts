@@ -172,6 +172,33 @@ describe('useAccountingConnectionListings', () => {
         expect(sageAccounting?.onConnect).toBeUndefined();
     });
 
+    it('should offer only the Odoo waitlist, right after Sage Accounting, to a workspace without the Odoo beta', () => {
+        // Given a workspace with no accounting integration and no Odoo beta
+        const {result} = renderHook(() => useAccountingConnectionListings(policy));
+
+        // When the accounting listings are built
+        const keys = result.current.map((listing) => listing.key);
+        const odooListings = result.current.filter((listing) => listing.key === CONST.POLICY.CONNECTIONS.NAME.ODOO);
+
+        // Then Odoo follows Sage Accounting as a waitlist card, and its connector stays hidden without the beta
+        expect(keys.indexOf(CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(keys.indexOf(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING) + 1);
+        expect(odooListings).toHaveLength(1);
+        expect(odooListings.at(0)?.onConnect).toBeUndefined();
+    });
+
+    it('should offer the Odoo connector instead of its waitlist to a workspace in the Odoo beta', () => {
+        // Given a workspace enrolled in the Odoo beta
+        mockEnabledBetas = [CONST.BETAS.ODOO];
+
+        // When the accounting listings are built
+        const {result} = renderHook(() => useAccountingConnectionListings(policy));
+        const odooListings = result.current.filter((listing) => listing.key === CONST.POLICY.CONNECTIONS.NAME.ODOO);
+
+        // Then there is a single Odoo card and it can connect, so beta users don't also see the waitlist card
+        expect(odooListings).toHaveLength(1);
+        expect(odooListings.at(0)?.onConnect).toBeDefined();
+    });
+
     it('should offer the Acumatica waitlist right after Certinia', () => {
         // Given a workspace with no accounting integration
         const {result} = renderHook(() => useAccountingConnectionListings(policy));

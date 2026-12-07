@@ -2,7 +2,6 @@ import EmptySelectionListContent from '@components/EmptySelectionListContent';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
-import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
@@ -57,6 +56,7 @@ import Onyx from 'react-native-onyx';
 import {RESULTS} from 'react-native-permissions';
 
 import ImportContactButton from './ImportContactButton';
+import ParticipantPickerListItem from './ParticipantPickerListItem';
 import ParticipantSelectorFooter from './ParticipantSelectorFooter';
 
 const sanitizedSelectedParticipant = (option: Option | OptionData, iouType: IOUType) => ({
@@ -579,7 +579,7 @@ function ParticipantSearchResults({
                 isDisabled: shouldShowSplitBillErrorMessage,
             }}
             sections={sections}
-            ListItem={InviteMemberListItem}
+            ListItem={ParticipantPickerListItem}
             textInputOptions={textInputOptions}
             shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
             onSelectRow={addParticipant}

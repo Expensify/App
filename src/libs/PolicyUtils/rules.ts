@@ -63,18 +63,10 @@ function hasConfiguredRules(policy: OnyxEntry<Policy>, policyCategories: PolicyC
     if (!!policy.maxExpenseAge && policy.maxExpenseAge !== CONST.DISABLED_MAX_EXPENSE_VALUE && policy.maxExpenseAge !== CONST.POLICY.DEFAULT_MAX_EXPENSE_AGE) {
         return true;
     }
-    if (
-        !!policy.maxExpenseAmountNoReceipt &&
-        policy.maxExpenseAmountNoReceipt !== CONST.DISABLED_MAX_EXPENSE_VALUE &&
-        policy.maxExpenseAmountNoReceipt !== CONST.POLICY.DEFAULT_MAX_AMOUNT_NO_RECEIPT
-    ) {
+    if (isMaxExpenseAmountSet(policy.maxExpenseAmountNoReceipt) && policy.maxExpenseAmountNoReceipt !== CONST.POLICY.DEFAULT_MAX_AMOUNT_NO_RECEIPT) {
         return true;
     }
-    if (
-        !!policy.maxExpenseAmountNoItemizedReceipt &&
-        policy.maxExpenseAmountNoItemizedReceipt !== CONST.DISABLED_MAX_EXPENSE_VALUE &&
-        policy.maxExpenseAmountNoItemizedReceipt !== CONST.POLICY.DEFAULT_MAX_AMOUNT_NO_ITEMIZED_RECEIPT
-    ) {
+    if (isMaxExpenseAmountSet(policy.maxExpenseAmountNoItemizedReceipt) && policy.maxExpenseAmountNoItemizedReceipt !== CONST.POLICY.DEFAULT_MAX_AMOUNT_NO_ITEMIZED_RECEIPT) {
         return true;
     }
 
