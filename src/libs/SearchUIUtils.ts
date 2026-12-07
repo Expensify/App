@@ -855,8 +855,6 @@ function isPolicyEligibleForTopTags(policy: OnyxTypes.Policy): boolean {
  *
  * @param policyCategories - Needed for migrated Control workspaces where `areRulesEnabled` is undefined; the Violations
  * by submitter insight then falls back to Classic category rules via `arePolicyRulesEnabled`.
- * @param hasAnyInvoiceReport - Shows the Invoices search to a user who only receives invoices, like the invoice option of
- * the type filter does.
  */
 function getSuggestedSearchesVisibility(
     currentUserEmail: string | undefined,
@@ -866,7 +864,6 @@ function getSuggestedSearchesVisibility(
     hasReportAwaitingApproval = false,
     isTrackIntentUser = false,
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
-    hasAnyInvoiceReport = false,
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
@@ -977,7 +974,8 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: shouldShowViolationsBySubmitterSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: shouldShowSpendOverTimeSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.TRIPS]: shouldShowTripsSuggestion,
-            [CONST.SEARCH.SEARCH_KEYS.INVOICES]: hasAnyInvoiceReport || canSendInvoice(policies, currentUserEmail),
+            // The Invoices search lists only invoices the current user sent, so a user who only receives them doesn't see it.
+            [CONST.SEARCH.SEARCH_KEYS.INVOICES]: canSendInvoice(policies, currentUserEmail),
         },
         hasEligibleGroupPolicies,
         shouldShowExpensifyCard: shouldShowExpensifyCardSuggestion,
@@ -5539,9 +5537,6 @@ type TypeMenuSectionsParams = {
     hasReportAwaitingApproval?: boolean;
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>;
     session: OnyxEntry<OnyxTypes.Session>;
-
-    /** Whether the user has at least one invoice report, sent or received */
-    hasAnyInvoiceReport?: boolean;
 };
 
 function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuSection[] {
@@ -5560,7 +5555,6 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         hasReportAwaitingApproval = false,
         policyCategories,
         session,
-        hasAnyInvoiceReport = false,
     } = params;
     const typeMenuSections: SearchTypeMenuSection[] = [];
 
@@ -5568,16 +5562,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         visibility: suggestedSearchesVisibility,
         hasEligibleGroupPolicies,
         shouldShowExpensifyCard,
-    } = getSuggestedSearchesVisibility(
-        currentUserEmail,
-        cardFeedsByPolicy,
-        policies,
-        defaultExpensifyCard,
-        hasReportAwaitingApproval,
-        isTrackIntentUser,
-        policyCategories,
-        hasAnyInvoiceReport,
-    );
+    } = getSuggestedSearchesVisibility(currentUserEmail, cardFeedsByPolicy, policies, defaultExpensifyCard, hasReportAwaitingApproval, isTrackIntentUser, policyCategories);
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
     const isTrackIntentWithWorkflowsDisabled = isTrackIntentUser && !hasAnyPolicyWithWorkflowsEnabled;
@@ -5645,7 +5630,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         }
     }
 
-    // Invoices section
+    // Only users who can send invoices get this section, since type:invoice returns only sent invoices
     if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.INVOICES]) {
         typeMenuSections.push({
             translationPath: 'search.tabs.invoices',
@@ -6117,8 +6102,9 @@ function getViolationsForTransaction(
 }
 
 /**
- * @param hasAnyInvoiceReport - Keeps the invoice option for a user who only receives invoices, so they can still filter for
- * the invoices they got.
+ * @param hasAnyInvoiceReport - Keeps the invoice option for a user who has any invoice report, sent or received, as before
+ * flat nav. A `type:invoice` search doesn't return received invoices yet (https://github.com/Expensify/App/issues/105042),
+ * but the option stays so they show up once it does. Only the flat nav Invoices section is limited to users who can send.
  */
 function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<OnyxTypes.Policy>, currentUserLogin?: string, hasAnyInvoiceReport = false) {
     const typeOptions: Array<SingleSelectItem<SearchDataTypes>> = [

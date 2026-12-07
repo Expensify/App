@@ -12357,7 +12357,7 @@ describe('SearchUIUtils', () => {
         });
 
         describe('Invoices section', () => {
-            const createSections = ({role, areInvoicesEnabled, hasAnyInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasAnyInvoiceReport: boolean}) =>
+            const createSections = ({role, areInvoicesEnabled}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean}) =>
                 SearchUIUtils.createTypeMenuSections({
                     currentUserEmail: adminEmail,
                     currentUserAccountID: adminAccountID,
@@ -12378,13 +12378,12 @@ describe('SearchUIUtils', () => {
                     draftTransactionIDs: [],
                     isTrackIntentUser: false,
                     session: undefined,
-                    hasAnyInvoiceReport,
                 });
             const getInvoicesSection = (sections: SearchUIUtils.SearchTypeMenuSection[]) => sections.find((section) => section.translationPath === 'search.tabs.invoices');
 
             it('should show the Invoices section to an admin of a workspace with invoices enabled', () => {
                 // Given an admin of a workspace that sends invoices, without any invoice yet
-                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
 
                 // When looking for the Invoices section in the Spend menu
                 const invoicesSection = getInvoicesSection(sections);
@@ -12394,30 +12393,30 @@ describe('SearchUIUtils', () => {
                 expect(invoicesSection?.menuItems.at(0)?.searchQueryJSON?.type).toBe(CONST.SEARCH.DATA_TYPES.INVOICE);
             });
 
-            it('should show the Invoices section to a user who has received an invoice', () => {
-                // Given a member of a workspace without invoices, who has an invoice report from someone else
-                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false, hasAnyInvoiceReport: true});
-
-                // When looking for the Invoices section in the Spend menu
-                // Then it shows, like the invoice option of the type filter, so the user can find the invoices they received
-                expect(getInvoicesSection(sections)).toBeDefined();
-            });
-
-            it('should not show the Invoices section to a user who cannot send invoices and has none', () => {
-                // Given a member of a workspace with invoices enabled, who cannot send invoices since only admins can, and has no invoice report
-                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+            it('should not show the Invoices section to a user who cannot send invoices', () => {
+                // Given a member of a workspace with invoices enabled, who cannot send invoices since only admins can, even if they have received some
+                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true});
 
                 // When looking for the Invoices search in the Spend menu
                 const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
 
-                // Then there is no Invoices section and no Invoices search, matching the type filter, which hides the invoice option for them too
+                // Then there is no Invoices section and no Invoices search, since it lists only sent invoices and received ones belong to Bill Pay
                 expect(getInvoicesSection(sections)).toBeUndefined();
                 expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.INVOICES);
             });
 
+            it('should not show the Invoices section once invoices are turned off in every workspace', () => {
+                // Given an admin who sent invoices before turning invoices off in their only workspace
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: false});
+
+                // When looking for the Invoices section in the Spend menu
+                // Then it is gone, and the old invoices stay reachable only through a type:invoice search
+                expect(getInvoicesSection(sections)).toBeUndefined();
+            });
+
             it('should remove the Invoices section for users without the FlatNav beta', () => {
                 // Given an admin of a workspace that sends invoices
-                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
                 expect(getInvoicesSection(sections)).toBeDefined();
 
                 // When the menu drops the items added for the flat nav, as it does when the FlatNav beta is off

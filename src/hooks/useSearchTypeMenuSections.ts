@@ -89,7 +89,6 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     // A report awaiting the current user's approval makes the "Needs approval" suggested search relevant even when they
     // are not part of the policy's approval workflow (e.g. an approver chosen manually on a single report).
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused, shouldStayIdleWhileUnfocused);
-    const [hasAnyInvoiceReport] = useOnyx(ONYXKEYS.DERIVED.HAS_INVOICE_REPORT);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -132,7 +131,6 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
         hasReportAwaitingApproval,
         policyCategories: allPolicyCategories,
         session: currentUserLoginAndAccountID,
-        hasAnyInvoiceReport,
     });
 
     return typeMenuSections;

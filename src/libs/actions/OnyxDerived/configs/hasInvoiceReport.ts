@@ -5,9 +5,9 @@ import createOnyxDerivedValueConfig from '@userActions/OnyxDerived/createOnyxDer
 import ONYXKEYS from '@src/ONYXKEYS';
 
 /**
- * Whether the user has an invoice report, sent or received, which shows the Invoices search to someone who only
- * receives invoices. Computed once here rather than in every Spend menu consumer. An unchanged result is the same
- * boolean, so the engine skips the write and no subscriber is notified.
+ * Whether the user has an invoice report, sent or received, which keeps the invoice option of the Search type filter for
+ * someone who only receives invoices. Computed once here rather than in every type filter. An unchanged result is the
+ * same boolean, so the engine skips the write and no subscriber is notified.
  */
 export default createOnyxDerivedValueConfig({
     key: ONYXKEYS.DERIVED.HAS_INVOICE_REPORT,
