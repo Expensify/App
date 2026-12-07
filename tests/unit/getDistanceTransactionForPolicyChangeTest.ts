@@ -16,6 +16,8 @@ function createPolicy(id: string, rate: number, currency = 'USD', unit: Unit = C
         id,
         type: CONST.POLICY.TYPE.TEAM,
         outputCurrency: currency,
+        // Category tax rules only apply while Rules is on.
+        areRulesEnabled: true,
         tax: {trackingEnabled: true},
         taxRates: {
             name: 'Tax',

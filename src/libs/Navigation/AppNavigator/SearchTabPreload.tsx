@@ -3,7 +3,7 @@ import {getSearchTabRouteParams} from '@components/Navigation/NavigationTabBar/g
 import useOnyx from '@hooks/useOnyx';
 
 import getSearchTabPreloadTarget from '@libs/Navigation/helpers/getSearchTabPreloadTarget';
-import {setIdlePreloadedSearchTabRouteKey} from '@libs/Navigation/helpers/searchTabPreloadStore';
+import {setIdlePreloadedSearchTabRoute} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import {getTabNavigatorState, isTabPreloaded} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {Scheduler} from '@libs/Scheduler';
@@ -52,7 +52,7 @@ function SearchTabPreload({isLoadingApp, tabNavigatorStateKey}: SearchTabPreload
 
         const {query, ...params} = getSearchTabRouteParams(rootState, lastSearchParams, lastExpensesSearchQuery);
         startSpan(CONST.TELEMETRY.SPAN_PRELOAD_SEARCH_TAB, {name: CONST.TELEMETRY.SPAN_PRELOAD_SEARCH_TAB, op: CONST.TELEMETRY.SPAN_PRELOAD_SEARCH_TAB, forceTransaction: true});
-        setIdlePreloadedSearchTabRouteKey(searchTabRouteKey);
+        setIdlePreloadedSearchTabRoute(searchTabRouteKey, query);
         navigationRef.dispatch({...CommonActions.preload(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, {screen: SCREENS.SEARCH.ROOT, params: {q: query, ...params}}), target});
     });
 
