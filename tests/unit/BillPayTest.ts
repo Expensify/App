@@ -396,6 +396,7 @@ describe('Bill Pay', () => {
             currentUserLogin: email,
             currentUserAccountID: accountID,
             submitterLogin: 'owner@example.com',
+            managerLogin: undefined,
             report: paidBill,
             chatReport: undefined,
             reportTransactions: [createTransaction(paidBill)],
