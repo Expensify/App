@@ -60,7 +60,6 @@ const translations: TranslationDeepObject<typeof en> = {
         dismiss: 'Sluiten',
         resizeColumn: ({columnName}: {columnName: string}) => `Kolom ${columnName} vergroten of verkleinen`,
         resizePanel: 'Paneel vergroten of verkleinen',
-        resizeSidePanel: 'Zijpaneel vergroten of verkleinen',
         widthInPixels: ({width}: {width: number}) => `${width} pixels`,
         proceed: 'Doorgaan',
         unshare: 'Delen stoppen',

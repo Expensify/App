@@ -60,7 +60,6 @@ const translations: TranslationDeepObject<typeof en> = {
         dismiss: 'Schließen',
         resizeColumn: ({columnName}: {columnName: string}) => `Spalte ${columnName} in der Größe ändern`,
         resizePanel: 'Bereich in der Größe ändern',
-        resizeSidePanel: 'Seitenleiste in der Größe ändern',
         widthInPixels: ({width}: {width: number}) => `${width} Pixel`,
         proceed: 'Weiter',
         unshare: 'Freigabe aufheben',

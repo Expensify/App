@@ -1,4 +1,5 @@
 /** The draggable edge of a right-docked pane (the RHP, the side panel) on web, which relies on DOM pointer capture. */
+import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {resetPaneWidth, setPaneWidth} from '@libs/actions/PaneWidth';
@@ -50,9 +51,6 @@ type PaneResizeHandleProps = {
     /** Positions the strip that picks up a drag over the pane's left edge. */
     style: StyleProp<ViewStyle>;
 
-    /** Names the pane, so screen readers can tell the handles apart while more than one pane is open. */
-    accessibilityLabel: string;
-
     /** The handle's element. Focus goes to the range input inside it, so a focus trap has to include this element's parent. */
     ref?: Ref<HTMLDivElement>;
 };
@@ -86,8 +84,9 @@ const LINE_STYLE: React.CSSProperties = {
  * Pressing and dragging left widens the pane, a click resets it, and coming near the default snaps onto it.
  * Focused, the arrow keys step the edge and Enter or Space reset it.
  */
-function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liveWidth, style, accessibilityLabel, ref}: PaneResizeHandleProps) {
+function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liveWidth, style, ref}: PaneResizeHandleProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const [isHovered, setIsHovered] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
     const [isFocusVisible, setIsFocusVisible] = useState(false);
@@ -210,7 +209,7 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
             >
                 <input
                     {...getKeyboardInputProps(null, {size: width, min, max})}
-                    aria-label={accessibilityLabel}
+                    aria-label={translate('common.resizePanel')}
                 />
                 {(isHovered || isDragging || isFocusVisible) && (
                     <div

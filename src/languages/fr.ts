@@ -60,7 +60,6 @@ const translations: TranslationDeepObject<typeof en> = {
         dismiss: 'Fermer',
         resizeColumn: ({columnName}: {columnName: string}) => `Redimensionner la colonne ${columnName}`,
         resizePanel: 'Redimensionner le panneau',
-        resizeSidePanel: 'Redimensionner le panneau latéral',
         widthInPixels: ({width}: {width: number}) => `${width} pixels`,
         proceed: 'Continuer',
         unshare: 'Arrêter le partage',
