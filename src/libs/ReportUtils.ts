@@ -11137,13 +11137,13 @@ function generateIsEmptyReport(report: OnyxEntry<Report>, isReportArchived: bool
 }
 
 /**
- * Mark as unread stores lastReadTime exactly 1ms before the chosen action.
- * That gap is a deliberate mark, including on a device that still has the current user as the last actor.
+ * Mark as unread stores lastReadTime exactly 1ms before the chosen action, so that gap is a deliberate mark
+ * even when this device still has the current user as the last actor.
+ * A gap that lands on a loaded action is not a mark: reject writes its action at T and the comment at T+1ms, with lastReadTime at T.
  */
 function isManualMarkUnreadTime(lastReadTime: string, lastVisibleActionCreated: string | undefined, reportIDs: Array<string | undefined>): boolean {
-    if (lastVisibleActionCreated && lastReadTime === DateUtils.subtractMillisecondsFromDateTime(lastVisibleActionCreated, 1)) {
-        return true;
-    }
+    const markedActionCreated = DateUtils.addMillisecondsFromDateTime(lastReadTime, 1);
+    let hasBoundaryAction = !!lastVisibleActionCreated && lastVisibleActionCreated === markedActionCreated;
 
     for (const reportID of reportIDs) {
         if (!reportID) {
@@ -11154,12 +11154,15 @@ function isManualMarkUnreadTime(lastReadTime: string, lastVisibleActionCreated: 
             if (!isActionVisibleForUnreadMark(action)) {
                 continue;
             }
-            if (lastReadTime === DateUtils.subtractMillisecondsFromDateTime(action.created, 1)) {
-                return true;
+            if (action.created === lastReadTime) {
+                return false;
+            }
+            if (action.created === markedActionCreated) {
+                hasBoundaryAction = true;
             }
         }
     }
-    return false;
+    return hasBoundaryAction;
 }
 
 // We need oneTransactionThreadReport to get the correct last visible action created

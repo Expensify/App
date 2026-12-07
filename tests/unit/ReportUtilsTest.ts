@@ -12839,7 +12839,7 @@ describe('ReportUtils', () => {
             };
 
             // When checking whether the report is unread
-            // Then it is unread, because only MarkAsUnread ever writes an exact 1ms gap, so the gap proves the mark was deliberate
+            // Then it is unread, because the gap is 1ms before the newest message and no loaded action sits on lastReadTime
             expect(isUnread(report, undefined, false, false)).toBe(true);
         });
 
@@ -12923,6 +12923,43 @@ describe('ReportUtils', () => {
 
             // When checking whether the report is unread
             // Then it is read, because a one-second gap is an ordinary read followed by a reply, not a manual mark
+            expect(isUnread(report, undefined, false, false)).toBe(false);
+        });
+
+        it('returns false when lastReadTime lands on a loaded action 1ms before the newest message', async () => {
+            // Given a reject: the reject action is at T, the comment is at T+1ms, and lastReadTime is T.
+            // That is the same 1ms gap as a manual mark, but it is the user's own write, so the row must stay read
+            const rejectReportID = 'reject-pair-not-unread';
+            const rejectActionCreated = '2026-10-09 06:36:10.802';
+            const commentCreated = DateUtils.addMillisecondsFromDateTime(rejectActionCreated, 1);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rejectReportID}`, {
+                'reject-action': {
+                    reportActionID: 'reject-action',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID,
+                    created: rejectActionCreated,
+                    message: [{type: 'COMMENT', text: 'Rejected', html: 'Rejected'}],
+                },
+                'reject-comment': {
+                    reportActionID: 'reject-comment',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID,
+                    created: commentCreated,
+                    message: [{type: 'COMMENT', text: 'Reason', html: 'Reason'}],
+                },
+            });
+            await waitForBatchedUpdates();
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: rejectReportID,
+                lastReadTime: rejectActionCreated,
+                lastVisibleActionCreated: commentCreated,
+                lastMessageText: 'Reason',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is read, because a read time that equals a loaded action is a paired write, not a manual mark
             expect(isUnread(report, undefined, false, false)).toBe(false);
         });
 

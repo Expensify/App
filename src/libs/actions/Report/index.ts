@@ -3492,59 +3492,50 @@ function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEn
     API.write(WRITE_COMMANDS.MARK_AS_UNREAD, parameters, {optimisticData, successData, failureData});
     DeviceEventEmitter.emit(`unreadAction_${reportID}`, lastReadTime);
 
-    // The LHN row of a one-transaction report follows the newest of the parent and thread cursors, and the parent
-    // write above never moves the thread's. When the thread's newest action is the row's newest line and the thread
-    // already read it, isUnread() picks the thread cursor over the parent's rolled-back one, so the row stays read on
-    // every device. The thread needs its own mark, sent with the thread id because the server derives the read time
-    // from the action in the request's report. The write is skipped when that action isn't loaded: without its id the
-    // server can't anchor the boundary, and a thread the user read on another device isn't loaded here.
+    // The row follows the newer of the two cursors, so a thread read past the newest line hides the parent mark.
+    // The server stores the time on the report in the request, so the rewind has to be a thread action.
     const threadLastVisibleActionCreated = transactionThreadReport?.lastVisibleActionCreated;
-    if (
-        transactionThreadReportID &&
-        threadLastVisibleActionCreated &&
-        threadLastVisibleActionCreated > (report?.lastVisibleActionCreated ?? '') &&
-        (transactionThreadReport?.lastReadTime ?? '') >= threadLastVisibleActionCreated
-    ) {
+    const threadReadTime = transactionThreadReport?.lastReadTime ?? '';
+    if (transactionThreadReportID && lastVisibleActionCreated && threadReadTime >= lastVisibleActionCreated) {
         const threadActions = ReportActionsUtils.getAllReportActions(transactionThreadReportID);
-        const threadBoundaryAction = findActionAtLastVisibleTime([threadActions], threadLastVisibleActionCreated);
-        if (!threadBoundaryAction) {
-            return;
+        const threadBoundaryAction = findThreadMarkAnchor(threadActions, lastVisibleActionCreated, threadLastVisibleActionCreated);
+        if (threadBoundaryAction) {
+            const threadLastReadTime = DateUtils.subtractMillisecondsFromDateTime(threadBoundaryAction.created, 1);
+            const threadOptimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+                    value: {lastReadTime: threadLastReadTime},
+                },
+            ];
+            const threadSuccessData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+                    value: {lastReadTime: threadLastReadTime},
+                },
+            ];
+            const threadFailureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+                    value: {lastReadTime: transactionThreadReport?.lastReadTime ?? null},
+                },
+            ];
+            // Read state is stored per report, so the thread's cursor can only move through a MarkAsUnread of its own
+            // report. The two writes are independent, not chained.
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            API.write(
+                WRITE_COMMANDS.MARK_AS_UNREAD,
+                {
+                    reportID: transactionThreadReportID,
+                    lastReadTime: threadLastReadTime,
+                    reportActionID: threadBoundaryAction.reportActionID,
+                },
+                {optimisticData: threadOptimisticData, successData: threadSuccessData, failureData: threadFailureData},
+            );
+            DeviceEventEmitter.emit(`unreadAction_${transactionThreadReportID}`, threadLastReadTime);
         }
-        const threadLastReadTime = DateUtils.subtractMillisecondsFromDateTime(threadBoundaryAction.created, 1);
-        const threadOptimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
-                value: {lastReadTime: threadLastReadTime},
-            },
-        ];
-        const threadSuccessData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
-                value: {lastReadTime: threadLastReadTime},
-            },
-        ];
-        const threadFailureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
-                value: {lastReadTime: transactionThreadReport?.lastReadTime ?? null},
-            },
-        ];
-        // Read state is stored per report, so the thread's cursor can only move through a MarkAsUnread of its own
-        // report. The two writes are independent, not chained.
-        // eslint-disable-next-line rulesdir/no-multiple-api-calls
-        API.write(
-            WRITE_COMMANDS.MARK_AS_UNREAD,
-            {
-                reportID: transactionThreadReportID,
-                lastReadTime: threadLastReadTime,
-                reportActionID: threadBoundaryAction.reportActionID,
-            },
-            {optimisticData: threadOptimisticData, successData: threadSuccessData, failureData: threadFailureData},
-        );
-        DeviceEventEmitter.emit(`unreadAction_${transactionThreadReportID}`, threadLastReadTime);
     }
 }
 
@@ -3564,6 +3555,23 @@ function findActionAtLastVisibleTime(actionGroups: Array<OnyxEntry<ReportActions
         }
     }
     return undefined;
+}
+
+// When the parent's line is newer there is no thread action at the combined boundary, so the thread's own newest
+// action is the latest id that still puts its cursor behind that line.
+function findThreadMarkAnchor(
+    threadActions: OnyxEntry<ReportActions>,
+    combinedLastVisibleActionCreated: string,
+    threadLastVisibleActionCreated: string | undefined,
+): ReportAction | undefined {
+    const atCombinedBoundary = findActionAtLastVisibleTime([threadActions], combinedLastVisibleActionCreated);
+    if (atCombinedBoundary) {
+        return atCombinedBoundary;
+    }
+    if (!threadLastVisibleActionCreated || threadLastVisibleActionCreated >= combinedLastVisibleActionCreated) {
+        return undefined;
+    }
+    return findActionAtLastVisibleTime([threadActions], threadLastVisibleActionCreated);
 }
 
 /** Toggles the pinned state of the report. */
