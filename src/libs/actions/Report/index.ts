@@ -8492,10 +8492,18 @@ function convertIOUReportToExpenseReport(
         policies: undefined,
     });
 
-    // Auth recalculates the total after repricing. Expenses in another currency need a conversion, so only same-currency differences apply here.
+    const repricedTransactionIDs: string[] = [];
     for (const [index, transaction] of negatedTransactions.entries()) {
         const updatedTransaction = updatedTransactions.at(index);
-        if (!updatedTransaction || getCurrency(transaction) !== iouReport.currency || getCurrency(updatedTransaction) !== iouReport.currency) {
+        if (!updatedTransaction) {
+            continue;
+        }
+        if (getAmount(transaction, true) !== getAmount(updatedTransaction, true) || getCurrency(transaction) !== getCurrency(updatedTransaction)) {
+            repricedTransactionIDs.push(transaction.transactionID);
+        }
+
+        // Auth recalculates the total after repricing. Expenses in another currency need a conversion, so only same-currency differences apply here.
+        if (getCurrency(transaction) !== iouReport.currency || getCurrency(updatedTransaction) !== iouReport.currency) {
             continue;
         }
         const difference = getAmount(transaction, true) - getAmount(updatedTransaction, true);
@@ -8545,6 +8553,15 @@ function convertIOUReportToExpenseReport(
     });
     // The repriced values apply on top of the negated amounts.
     optimisticData.push(...distanceRateOptimisticData);
+    // A cached conversion is for the old price, so the Total column would show it until Auth converts the new price.
+    // The failure data below restores the original transactions, conversions included.
+    for (const transactionID of repricedTransactionIDs) {
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+            value: {convertedAmount: null},
+        });
+    }
     successData.push(...distanceRateSuccessData);
     // The rollback restores the original IOU transactions last, because the repricing rollback holds negated amounts.
     failureData.push(...distanceRateFailureData);

@@ -7983,6 +7983,23 @@ describe('actions/Report', () => {
             expect(expenseReport?.nonReimbursableTotal).toBeCloseTo(0);
         });
 
+        it('clears the cached conversion of a repriced expense and restores it when the move fails', async () => {
+            // Given an IOU distance expense with a cached conversion of its $5.00 price
+            // When the IOU report moves to a workspace that reprices the expense to $8.00
+            await moveIOUReport({transaction: {...createP2PDistanceTransaction(), convertedAmount: 500}});
+
+            // Then the old conversion is gone, so the Total column doesn't show $5.00 next to an $8.00 report total
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the expense gets its original conversion back
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBe(500);
+        });
+
         it('keeps the price of an expense that matches a workspace rate and sends no Concierge action IDs', async () => {
             // Given a workspace rate equal to the expense's $0.50 P2P rate
             // When the IOU report moves to that workspace
