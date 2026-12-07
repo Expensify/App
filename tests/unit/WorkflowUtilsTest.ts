@@ -4454,6 +4454,41 @@ describe('WorkflowUtils', () => {
                 });
             });
 
+            it('names NetSuite when an HR provider in custom mode leaves the approvers to it', () => {
+                // Given Workday in custom mode alongside a NetSuite connection that imports employees and sets approvers
+                const policy = createMock<Policy>({
+                    id: POLICY_ID,
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {config: {integration: 'workday', approvalMode: CONST.MERGE.APPROVAL_MODE.CUSTOM, groups: []}},
+                        [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {options: {config: {syncOptions: {syncPeople: true, syncApprovalWorkflow: true, setFinalApprover: false}}}},
+                    },
+                });
+
+                // When we check where the approval workflow comes from
+                // Then it's NetSuite, since it's what locks the workflows and where admins change who approves
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toEqual({
+                    providerName: 'NetSuite',
+                    settingsRoute: ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(POLICY_ID),
+                });
+            });
+
+            it('names the HR provider when its approval mode sets the approvers alongside NetSuite', () => {
+                // Given Gusto in a mode that sets approvers alongside a NetSuite connection that sets them too
+                const policy = createMock<Policy>({
+                    id: POLICY_ID,
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.GUSTO]: {config: {approvalMode: CONST.GUSTO.APPROVAL_MODE.BASIC}},
+                        [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {options: {config: {syncOptions: {syncPeople: true, syncApprovalWorkflow: true, setFinalApprover: false}}}},
+                    },
+                });
+
+                // When we check where the approval workflow comes from
+                // Then it's Gusto, since its approval mode is what NewDot shows as the source of the approvers
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)?.settingsRoute).toBe(
+                    ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
+                );
+            });
+
             it('leaves the workflows editable when approval workflow rules route the reports', () => {
                 // Given a NetSuite connection that imports employees and sets approvers, on a workspace that still has
                 // approval workflow rules

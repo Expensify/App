@@ -75,7 +75,9 @@ function doesNetSuiteOwnApprovalWorkflow(policy: OnyxEntry<Policy>, hasPolicyApp
 }
 
 function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined, hasPolicyApprovalWorkflowRules: boolean): ApprovalWorkflowSource | undefined {
-    if (isAnyHRConnected(policy)) {
+    // An HR provider in custom mode leaves the approvers to the workspace, so NetSuite setting them is what locks the
+    // workflows then, and admins need to change NetSuite's settings to edit them
+    if (isAnyHRConnected(policy) && (isAnyHRReadOnlyWorkflowMode(policy) || !doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules))) {
         return {
             providerName: getConnectedHRProvider(policy)?.displayName ?? '',
             settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
