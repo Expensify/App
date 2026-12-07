@@ -7,22 +7,18 @@ import {buildOptimisticCreatedReportAction, buildOptimisticIOUReportAction} from
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
-// Onyx replaces changed actions. Weak keys retain decoration only while its source is still used.
-const pendingCreatedActions = new WeakMap<OnyxTypes.ReportAction, OnyxTypes.ReportAction>();
-
 type GetReportActionsToDisplayParams = {
     /** The report's own actions in the loaded window, newest first. */
     reportViewActions: OnyxTypes.ReportAction[];
-
-    isMoneyRequestReport: boolean;
-
-    hasPendingExpense: boolean;
 
     /** A placeholder CREATED action to add when the loaded window doesn't reach the report's own one. */
     placeholderCreatedAction: OnyxTypes.ReportAction | undefined;
 
     /** A placeholder expense, for a report with a total, to add while fewer expense actions are loaded than the report preview counts. */
     placeholderExpenseAction: OnyxTypes.ReportAction | undefined;
+
+    /** A pending copy of the CREATED action that replaces it while one of the expenses is pending. */
+    pendingCreatedAction: OnyxTypes.ReportAction | undefined;
 };
 
 /**
@@ -30,44 +26,33 @@ type GetReportActionsToDisplayParams = {
  * because these actions only arrive with the `OpenReport` response. This adds a placeholder CREATED action, and a
  * placeholder expense when fewer expense actions are loaded than the report preview counts, so the total can show.
  */
-function getReportActionsToDisplay({
-    reportViewActions,
-    isMoneyRequestReport,
-    hasPendingExpense,
-    placeholderCreatedAction,
-    placeholderExpenseAction,
-}: GetReportActionsToDisplayParams): OnyxTypes.ReportAction[] {
-    const actions = placeholderCreatedAction ? [...reportViewActions, placeholderCreatedAction] : [...reportViewActions];
-
-    if (!isMoneyRequestReport || !reportViewActions.length) {
-        return actions;
+function getReportActionsToDisplay({reportViewActions, placeholderCreatedAction, placeholderExpenseAction, pendingCreatedAction}: GetReportActionsToDisplayParams): OnyxTypes.ReportAction[] {
+    if (!placeholderCreatedAction && !placeholderExpenseAction && !pendingCreatedAction) {
+        return reportViewActions;
     }
 
+    const actions = [...reportViewActions];
+    if (placeholderCreatedAction) {
+        actions.push(placeholderCreatedAction);
+    }
     if (placeholderExpenseAction) {
-        actions.splice(actions.length - 1, 0, placeholderExpenseAction);
+        actions.splice(-1, 0, placeholderExpenseAction);
     }
-
-    // Show the CREATED action as pending while one of the expenses is. Replace it with a copy, because it may be the action Onyx stores.
-    const createdAction = actions.at(-1);
-    if (createdAction && (hasPendingExpense || placeholderExpenseAction?.pendingAction)) {
-        let pendingCreatedAction = pendingCreatedActions.get(createdAction);
-        if (!pendingCreatedAction) {
-            pendingCreatedAction = {...createdAction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-            pendingCreatedActions.set(createdAction, pendingCreatedAction);
-        }
+    if (pendingCreatedAction) {
         actions[actions.length - 1] = pendingCreatedAction;
     }
-
     return actions;
 }
 
 /** A CREATED action placed just before the oldest loaded action. */
 function buildPlaceholderCreatedAction(reportID: string | undefined, ownerAccountID: number | undefined, oldestActionCreated: string | undefined): OnyxTypes.ReportAction {
-    const placeholderCreatedAction = buildOptimisticCreatedReportAction({
+    const placeholderCreatedAction: OnyxTypes.ReportAction = buildOptimisticCreatedReportAction({
         emailCreatingAction: String(ownerAccountID),
         created: oldestActionCreated && DateUtils.subtractMillisecondsFromDateTime(oldestActionCreated, 1),
     });
-    return {...placeholderCreatedAction, reportID, pendingAction: null};
+    placeholderCreatedAction.reportID = reportID;
+    placeholderCreatedAction.pendingAction = null;
+    return placeholderCreatedAction;
 }
 
 /** An empty expense action placed just before the report's CREATED action. */
@@ -76,20 +61,18 @@ function buildPlaceholderExpenseAction(
     createdActionCreated: string | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> {
-    return {
-        ...buildOptimisticIOUReportAction({
-            type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
-            amount: 0,
-            currency: CONST.CURRENCY.USD,
-            comment: '',
-            participants: [],
-            transactionID: rand64(),
-            iouReportID: reportID,
-            created: DateUtils.subtractMillisecondsFromDateTime(createdActionCreated ?? '', 1),
-            getCurrencyDecimals,
-        }),
-        reportID,
-    };
+    // The builder sets reportID from iouReportID, although its return type omits it.
+    return buildOptimisticIOUReportAction({
+        type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+        amount: 0,
+        currency: CONST.CURRENCY.USD,
+        comment: '',
+        participants: [],
+        transactionID: rand64(),
+        iouReportID: reportID,
+        created: DateUtils.subtractMillisecondsFromDateTime(createdActionCreated ?? '', 1),
+        getCurrencyDecimals,
+    });
 }
 
 export default getReportActionsToDisplay;

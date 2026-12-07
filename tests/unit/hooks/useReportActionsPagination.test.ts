@@ -91,6 +91,14 @@ it('decorates a stored CREATED action without leaking pending state through ackn
     });
     expect(result.current.reportActions.at(-1)).toBe(pendingCreated);
 
+    // When a newer action arrives, the stored CREATED action is unchanged, so its decorated copy stays the same object.
+    const newer: ReportAction = {...expense, reportActionID: '999', created: '2026-11-02 12:00:00.000', pendingAction: null};
+    await act(async () => {
+        await Onyx.merge(actionsKey, {[newer.reportActionID]: newer});
+    });
+    await waitFor(() => expect(result.current.reportActions.at(0)?.reportActionID).toBe('999'));
+    expect(result.current.reportActions.at(-1)).toBe(pendingCreated);
+
     // When the server acknowledges the expense, the displayed action returns to the stored value.
     await act(async () => {
         await Onyx.merge(actionsKey, {[expense.reportActionID]: {pendingAction: null}});

@@ -78,17 +78,12 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
         shouldAddExpenseAction: hasMissingExpenses && isEmptyObject(thread.transactionThreadReport),
     });
 
-    // When we are offline before opening an IOU/Expense report,
-    // the total of the report and sometimes the expense aren't displayed because these actions aren't returned until `OpenReport` API is complete.
-    // We generate a fake created action here if it doesn't exist to display the total whenever possible because the total just depends on report data
-    // and we also generate an expense action if the number of expenses in allReportActions is less than the total number of expenses
-    // to display at least one expense action to match the total data.
+    const pendingCreatedAction = usePendingCreatedAction(placeholderCreatedAction ?? allReportActions.at(-1), hasPendingExpense || !!placeholderExpenseAction?.pendingAction);
     const reportActionsToDisplay = getReportActionsToDisplay({
         reportViewActions: allReportActions,
-        isMoneyRequestReport: isMoneyRequestReport(report),
-        hasPendingExpense,
         placeholderCreatedAction,
         placeholderExpenseAction,
+        pendingCreatedAction,
     });
 
     const reportActions = reportActionsToDisplay
@@ -158,6 +153,16 @@ function usePlaceholderReportActions({reportID, ownerAccountID, oldestActionCrea
         originalMessage: {...getOriginalMessage(expenseAction), participantAccountIDs: accountID ? [accountID] : []},
     };
     return {placeholderCreatedAction, placeholderExpenseAction};
+}
+
+/**
+ * Shows the CREATED action as pending while one of the expenses is. It copies the action, because it may be the one Onyx stores.
+ * As a separate compiled hook, the copy stays the same object while the CREATED action does, even when newer actions arrive.
+ */
+function usePendingCreatedAction(createdAction: ReportAction | undefined, isExpensePending: boolean) {
+    'use memo';
+
+    return createdAction && isExpensePending ? {...createdAction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : undefined;
 }
 
 function usePlaceholderExpenseAction(reportID: string | undefined, created: string | undefined, shouldAddExpenseAction: boolean) {
