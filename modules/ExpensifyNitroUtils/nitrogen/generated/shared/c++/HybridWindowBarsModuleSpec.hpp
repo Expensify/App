@@ -22,7 +22,6 @@ namespace margelo::nitro::utils { struct TopBarRegion; }
 #include "TopBarRegion.hpp"
 #include <optional>
 #include <functional>
-#include <string>
 
 namespace margelo::nitro::utils {
 
@@ -57,7 +56,6 @@ namespace margelo::nitro::utils {
     public:
       // Methods
       virtual std::function<void()> addChangeListener(const std::function<void()>& onChange) = 0;
-      virtual std::function<void()> removeBarItemWhileFoldedForKeyboard(const std::string& nativeID, const std::function<void(bool /* isRemoved */)>& onChange) = 0;
 
     protected:
       // Hybrid Setup

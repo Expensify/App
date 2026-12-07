@@ -15,7 +15,6 @@ public protocol HybridWindowBarsModuleSpec_protocol: HybridObject {
 
   // Methods
   func addChangeListener(onChange: @escaping () -> Void) throws -> () -> Void
-  func removeBarItemWhileFoldedForKeyboard(nativeID: String, onChange: @escaping (_ isRemoved: Bool) -> Void) throws -> () -> Void
 }
 
 public extension HybridWindowBarsModuleSpec_protocol {

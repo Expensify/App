@@ -56,7 +56,6 @@ namespace margelo::nitro::utils {
   public:
     // Methods
     std::function<void()> addChangeListener(const std::function<void()>& onChange) override;
-    std::function<void()> removeBarItemWhileFoldedForKeyboard(const std::string& nativeID, const std::function<void(bool /* isRemoved */)>& onChange) override;
 
   private:
     jni::global_ref<JHybridWindowBarsModuleSpec::JavaPart> _javaPart;

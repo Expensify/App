@@ -21,7 +21,6 @@
 #include "JHybridShareActionHandlerSpec.hpp"
 #include "JHybridWindowBarsModuleSpec.hpp"
 #include "JFunc_void.hpp"
-#include "JFunc_void_bool.hpp"
 #include <NitroModules/DefaultConstructableObject.hpp>
 
 namespace margelo::nitro::utils {
@@ -84,7 +83,6 @@ void registerAllNatives() {
   margelo::nitro::utils::JHybridShareActionHandlerSpec::CxxPart::registerNatives();
   margelo::nitro::utils::JHybridWindowBarsModuleSpec::CxxPart::registerNatives();
   margelo::nitro::utils::JFunc_void_cxx::registerNatives();
-  margelo::nitro::utils::JFunc_void_bool_cxx::registerNatives();
 
   // Register Nitro Hybrid Objects
   HybridObjectRegistry::registerHybridObjectConstructor(

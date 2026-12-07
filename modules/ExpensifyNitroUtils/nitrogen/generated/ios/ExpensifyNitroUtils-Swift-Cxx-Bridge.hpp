@@ -538,28 +538,6 @@ namespace margelo::nitro::utils::bridge::swift {
     return Func_void_Wrapper(std::move(value));
   }
   
-  // pragma MARK: std::function<void(bool /* isRemoved */)>
-  /**
-   * Specialized version of `std::function<void(bool)>`.
-   */
-  using Func_void_bool = std::function<void(bool /* isRemoved */)>;
-  /**
-   * Wrapper class for a `std::function<void(bool / * isRemoved * /)>`, this can be used from Swift.
-   */
-  class Func_void_bool_Wrapper final {
-  public:
-    explicit Func_void_bool_Wrapper(std::function<void(bool /* isRemoved */)>&& func): _function(std::make_unique<std::function<void(bool /* isRemoved */)>>(std::move(func))) {}
-    inline void call(bool isRemoved) const noexcept {
-      _function->operator()(isRemoved);
-    }
-  private:
-    std::unique_ptr<std::function<void(bool /* isRemoved */)>> _function;
-  } SWIFT_NONCOPYABLE;
-  Func_void_bool create_Func_void_bool(void* NON_NULL swiftClosureWrapper) noexcept;
-  inline Func_void_bool_Wrapper wrap_Func_void_bool(Func_void_bool value) noexcept {
-    return Func_void_bool_Wrapper(std::move(value));
-  }
-  
   // pragma MARK: std::shared_ptr<HybridWindowBarsModuleSpec>
   /**
    * Specialized version of `std::shared_ptr<HybridWindowBarsModuleSpec>`.

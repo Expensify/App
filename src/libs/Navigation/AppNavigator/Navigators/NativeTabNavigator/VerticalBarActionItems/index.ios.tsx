@@ -1,5 +1,6 @@
 import FloatingCameraButton from '@components/FloatingCameraButton';
 
+import useKeyboardState from '@hooks/useKeyboardState';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
@@ -13,39 +14,11 @@ import variables from '@styles/variables';
 import type {ParamListBase} from '@react-navigation/native';
 import type {NativeStackHeaderItem, NativeStackNavigationProp} from '@react-navigation/native-stack';
 
-import {WindowBarsNitroModule} from '@expensify/nitro-utils';
 import {useNavigation} from '@react-navigation/native';
-import React, {useEffectEvent, useLayoutEffect, useSyncExternalStore} from 'react';
+import React, {useEffectEvent, useLayoutEffect} from 'react';
 import {View} from 'react-native';
 
 import type VerticalBarActionItemsProps from './types';
-
-/** Finds the view of the scan item where UIKit put it, to take the item out of the bar once a keyboard leaves no room for it. */
-const SCAN_ITEM_NATIVE_ID = 'verticalBarScanItem';
-
-/** Whether the native module has the scan item out of the bar, as it last said. */
-let isScanItemRemoved = false;
-
-/** Has the native module take the scan item out once UIKit folds the items for a keyboard, for as long as it is in the bar. */
-function subscribeToScanItemRemoval(onChange: () => void) {
-    const stopRemovingItem = WindowBarsNitroModule.removeBarItemWhileFoldedForKeyboard(SCAN_ITEM_NATIVE_ID, (isRemoved) => {
-        isScanItemRemoved = isRemoved;
-        onChange();
-    });
-    return () => {
-        stopRemovingItem();
-        isScanItemRemoved = false;
-    };
-}
-
-/** Leaves the scan item in the bar, where a keyboard leaves room for it. */
-function leaveScanItemInBar() {
-    return () => {};
-}
-
-function getIsScanItemRemoved() {
-    return isScanItemRemoved;
-}
 
 type VerticalBarCreateButtonProps = {
     /** Gets the button, which the create menu gives focus back to when it closes */
@@ -89,14 +62,13 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
     // UIKit never drops an item, so in a bar too short for all of them it draws the last over the tab bar. The bar of a
     // phone folded in landscape has room for one item above the tab bar. The create button is the one that stays.
     const hasRoomForScanItem = windowHeight >= variables.iosVerticalBarSeveralItemsMinHeight;
+    const {isKeyboardActive} = useKeyboardState();
     // A keyboard takes the lower part of the bar. When the buttons no longer fit above it, UIKit puts a "more" button in
     // their place, which does nothing on a press, as its menu has no entry for a custom view. Only the bar of a phone folded
-    // in portrait, the one tall window with a vertical bar, is short enough for that. There, once UIKit folds the buttons
-    // for a keyboard, the native module takes the scan item out before UIKit draws its button, so the create button alone
-    // fits again, and this keeps the scan item out of the items whenever they are set again before it puts it back.
+    // in portrait, the one tall window with a vertical bar, is short enough for that, and the create button alone still
+    // fits there, so the scan button leaves the bar while a keyboard is open.
     const isBarShortOfRoomForKeyboard = windowHeight > windowWidth;
-    const isScanItemOutForKeyboard = useSyncExternalStore(isBarShortOfRoomForKeyboard ? subscribeToScanItemRemoval : leaveScanItemInBar, getIsScanItemRemoved);
-    const shouldShowScanItem = hasRoomForScanItem && !(isBarShortOfRoomForKeyboard && isScanItemOutForKeyboard);
+    const shouldShowScanItem = hasRoomForScanItem && !(isBarShortOfRoomForKeyboard && isKeyboardActive);
     // The handler gets a new identity on every render. Read through an effect event, a press runs the latest one without
     // the items being set again, which would make UIKit lay them out again.
     const pressCreateButton = useEffectEvent(onCreateButtonPress);
@@ -117,15 +89,10 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
         const scanItem: NativeStackHeaderItem = {
             type: 'custom',
             element: (
-                <View
-                    nativeID={SCAN_ITEM_NATIVE_ID}
+                <FloatingCameraButton
                     style={styles.verticalBarItem}
-                >
-                    <FloatingCameraButton
-                        style={styles.verticalBarItem}
-                        buttonStyle={styles.verticalBarItemButton}
-                    />
-                </View>
+                    buttonStyle={styles.verticalBarItemButton}
+                />
             ),
             hidesSharedBackground: true,
         };

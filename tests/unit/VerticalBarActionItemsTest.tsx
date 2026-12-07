@@ -19,8 +19,7 @@ const mockSetOptions = jest.fn<void, [BarOptions]>();
 // The navigation of the screen that holds the tabs. Its bar is shared with the back button, which finds it by this object.
 const mockNavigation = {setOptions: mockSetOptions, getParent: () => undefined, isFocused: () => true, addListener: () => () => {}};
 let mockWindow = {windowWidth: 951, windowHeight: 669};
-const mockStopRemovingBarItem = jest.fn();
-const mockRemoveBarItemWhileFoldedForKeyboard = jest.fn<() => void, [string, (isRemoved: boolean) => void]>(() => mockStopRemovingBarItem);
+let mockIsKeyboardActive = false;
 const createButtonRef = {current: null};
 
 jest.mock('@react-navigation/native', () => ({
@@ -29,11 +28,7 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 jest.mock('@hooks/useWindowDimensions', () => () => mockWindow);
-jest.mock('@expensify/nitro-utils', () => ({
-    WindowBarsNitroModule: {
-        removeBarItemWhileFoldedForKeyboard: (nativeID: string, onChange: (isRemoved: boolean) => void) => mockRemoveBarItemWhileFoldedForKeyboard(nativeID, onChange),
-    },
-}));
+jest.mock('@hooks/useKeyboardState', () => () => ({isKeyboardActive: mockIsKeyboardActive}));
 jest.mock('@components/VerticalBarBackButton', () => () => null);
 // The buttons stand in for the floating ones, which need Onyx and a navigator. The items only have to hold them.
 jest.mock('@components/FloatingCameraButton', () => {
@@ -85,6 +80,7 @@ describe('VerticalBarActionItems', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockWindow = {windowWidth: 951, windowHeight: 669};
+        mockIsKeyboardActive = false;
     });
 
     it.each([
@@ -154,46 +150,7 @@ describe('VerticalBarActionItems', () => {
         expect(mockSetOptions).not.toHaveBeenCalledWith(expect.objectContaining({headerShown: false}));
     });
 
-    it('leaves only the create button on a phone folded in portrait while the native module has the scan item out, and gives the scan button back once it is back', () => {
-        // Given the create and scan buttons in the vertical bar of the iPhone Duo's cover panel in portrait
-        mockWindow = {windowWidth: 466, windowHeight: 678};
-        render(
-            <VerticalBarActionItems
-                createButtonRef={createButtonRef}
-                onCreateButtonPress={() => {}}
-            />,
-        );
-        const setIsScanItemRemoved = mockRemoveBarItemWhileFoldedForKeyboard.mock.calls.at(0)?.[1];
-
-        // When a keyboard opens that UIKit folds the buttons for, so the native module takes the scan item out, and then
-        // the native module puts it back once the keyboard closes
-        act(() => setIsScanItemRemoved?.(true));
-        const buttonsWhileFolded = getBarItemButtons();
-        act(() => setIsScanItemRemoved?.(false));
-
-        // Then the bar held only the create button while the scan item was out, because UIKit would otherwise show its own
-        // "more" button for both, which does nothing for custom views, and both buttons are back once the scan item is
-        expect(buttonsWhileFolded).toEqual([mockCreateButtonTestID]);
-        expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
-    });
-
-    it('keeps both buttons on a phone folded in portrait while the native module leaves the scan item in the bar', () => {
-        // Given the iPhone Duo's cover panel in portrait, with a keyboard UIKit still fits the buttons above
-        mockWindow = {windowWidth: 466, windowHeight: 678};
-
-        // When the items are set and the native module never takes the scan item out
-        render(
-            <VerticalBarActionItems
-                createButtonRef={createButtonRef}
-                onCreateButtonPress={() => {}}
-            />,
-        );
-
-        // Then both buttons stay, because the scan button only goes when UIKit has really folded the buttons
-        expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
-    });
-
-    it('has the scan item taken out of the bar for a keyboard only on a phone folded in portrait', () => {
+    it('leaves only the create button on a phone folded in portrait while a keyboard is open, and gives the scan button back once it closes', () => {
         // Given the create and scan buttons in the vertical bar of the iPhone Duo's cover panel in portrait
         mockWindow = {windowWidth: 466, windowHeight: 678};
         const {rerender} = render(
@@ -202,16 +159,17 @@ describe('VerticalBarActionItems', () => {
                 onCreateButtonPress={() => {}}
             />,
         );
-        const removedNativeID = mockRemoveBarItemWhileFoldedForKeyboard.mock.calls.at(0)?.[0];
-        const scanItem = getOptions().unstable_headerRightItems?.({canGoBack: false}).at(0);
-        if (scanItem?.type !== 'custom') {
-            throw new Error('The bar has no scan button');
-        }
-        render(scanItem.element);
-        const doesScanItemHoldRemovedView = !!screen.UNSAFE_queryByProps({nativeID: removedNativeID});
 
-        // When the phone is opened in landscape
-        mockWindow = {windowWidth: 951, windowHeight: 669};
+        // When a keyboard opens, and then closes again
+        mockIsKeyboardActive = true;
+        rerender(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
+        const buttonsWithKeyboard = getBarItemButtons();
+        mockIsKeyboardActive = false;
         rerender(
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
@@ -219,11 +177,26 @@ describe('VerticalBarActionItems', () => {
             />,
         );
 
-        // Then the native module was asked to take out the item that holds the scan button, once, only while the bar was
-        // short, and the open phone keeps both buttons, because its taller bar has room for them beside any keyboard
-        expect(mockRemoveBarItemWhileFoldedForKeyboard).toHaveBeenCalledTimes(1);
-        expect(doesScanItemHoldRemovedView).toBe(true);
-        expect(mockStopRemovingBarItem).toHaveBeenCalledTimes(1);
+        // Then the bar held only the create button while the keyboard was open, because UIKit would otherwise fold both
+        // into its own "more" button, which does nothing for custom views, and both buttons are back once it closed
+        expect(buttonsWithKeyboard).toEqual([mockCreateButtonTestID]);
+        expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
+    });
+
+    it('keeps both buttons on a phone open in landscape while a keyboard is open', () => {
+        // Given the iPhone Duo open in landscape, whose taller bar has room for both buttons beside any keyboard
+        mockWindow = {windowWidth: 951, windowHeight: 669};
+        mockIsKeyboardActive = true;
+
+        // When the items are set while a keyboard is open
+        render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
+
+        // Then both buttons stay, because UIKit never folds them there
         expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
     });
 

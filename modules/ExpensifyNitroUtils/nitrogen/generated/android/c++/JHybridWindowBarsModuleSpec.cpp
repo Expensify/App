@@ -20,8 +20,6 @@ namespace margelo::nitro::utils { struct TopBarRegion; }
 #include <functional>
 #include "JFunc_void.hpp"
 #include <NitroModules/JNICallable.hpp>
-#include <string>
-#include "JFunc_void_bool.hpp"
 
 namespace margelo::nitro::utils {
 
@@ -68,19 +66,6 @@ namespace margelo::nitro::utils {
   std::function<void()> JHybridWindowBarsModuleSpec::addChangeListener(const std::function<void()>& onChange) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JFunc_void::javaobject>(jni::alias_ref<JFunc_void::javaobject> /* onChange */)>("addChangeListener_cxx");
     auto __result = method(_javaPart, JFunc_void_cxx::fromCpp(onChange));
-    return [&]() -> std::function<void()> {
-      if (__result->isInstanceOf(JFunc_void_cxx::javaClassStatic())) [[likely]] {
-        auto downcast = jni::static_ref_cast<JFunc_void_cxx::javaobject>(__result);
-        return downcast->cthis()->getFunction();
-      } else {
-        auto __resultRef = jni::make_global(__result);
-        return JNICallable<JFunc_void, void()>(std::move(__resultRef));
-      }
-    }();
-  }
-  std::function<void()> JHybridWindowBarsModuleSpec::removeBarItemWhileFoldedForKeyboard(const std::string& nativeID, const std::function<void(bool /* isRemoved */)>& onChange) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JFunc_void::javaobject>(jni::alias_ref<jni::JString> /* nativeID */, jni::alias_ref<JFunc_void_bool::javaobject> /* onChange */)>("removeBarItemWhileFoldedForKeyboard_cxx");
-    auto __result = method(_javaPart, jni::make_jstring(nativeID), JFunc_void_bool_cxx::fromCpp(onChange));
     return [&]() -> std::function<void()> {
       if (__result->isInstanceOf(JFunc_void_cxx::javaClassStatic())) [[likely]] {
         auto downcast = jni::static_ref_cast<JFunc_void_cxx::javaobject>(__result);

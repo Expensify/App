@@ -39,19 +39,6 @@ interface WindowBarsModule extends HybridObject<{ios: 'swift'; android: 'kotlin'
 
     /** Calls back whenever either of them changes, as they do when the phone folds or rotates. Returns the function that stops the calls. */
     addChangeListener(onChange: () => void): () => void;
-
-    /**
-     * Takes the navigation bar item whose view holds the view with this `nativeID` out of its bar once UIKit folds it for a
-     * keyboard, and puts it back once no field is editing and no keyboard is shown. In the vertical bar, UIKit folds every
-     * item into its own "more" button once they don't all fit above the keyboard. It decides that before the app hears of
-     * the keyboard but draws the button later, so items taken out at the first keyboard notification leave a bar without
-     * it. A field that is covered, as by a menu, hides the keyboard and gets it back without starting to edit again, so the
-     * item stays out while it edits. Asked while a keyboard is shown, it takes the item out at once if UIKit has folded it.
-     * React sets the items again when its options change, and the item is not put back over those, so `onChange` tells
-     * whether the item is out, for React to leave it out of the items it sets. Returns the function that stops it. Does
-     * nothing on Android.
-     */
-    removeBarItemWhileFoldedForKeyboard(nativeID: string, onChange: (isRemoved: boolean) => void): () => void;
 }
 
 export {VERTICAL_BAR_EDGE};

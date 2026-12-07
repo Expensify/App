@@ -33,7 +33,6 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
     /// Only touched on the main thread.
     private var listeners: [UUID: () -> Void] = [:]
     private weak var probe: WindowBarsProbeView?
-    private var keyboardFoldedBarItemRemover: KeyboardFoldedBarItemRemover?
 
     override init() {
         super.init()
@@ -69,22 +68,6 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
         }
         return { [weak self] in
             DispatchQueue.main.async { self?.listeners.removeValue(forKey: id) }
-        }
-    }
-
-    func removeBarItemWhileFoldedForKeyboard(nativeID: String, onChange: @escaping (Bool) -> Void) -> () -> Void {
-        let id = UUID()
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                let remover = self.keyboardFoldedBarItemRemover ?? KeyboardFoldedBarItemRemover()
-                self.keyboardFoldedBarItemRemover = remover
-                remover.add(nativeID: nativeID, id: id, onChange: onChange)
-            }
-        }
-        return { [weak self] in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.keyboardFoldedBarItemRemover?.remove(id: id) }
-            }
         }
     }
 

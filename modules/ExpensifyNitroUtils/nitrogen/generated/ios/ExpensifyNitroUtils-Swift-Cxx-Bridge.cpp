@@ -141,14 +141,6 @@ namespace margelo::nitro::utils::bridge::swift {
     };
   }
   
-  // pragma MARK: std::function<void(bool /* isRemoved */)>
-  Func_void_bool create_Func_void_bool(void* NON_NULL swiftClosureWrapper) noexcept {
-    auto swiftClosure = ExpensifyNitroUtils::Func_void_bool::fromUnsafe(swiftClosureWrapper);
-    return [swiftClosure = std::move(swiftClosure)](bool isRemoved) mutable -> void {
-      swiftClosure.call(isRemoved);
-    };
-  }
-  
   // pragma MARK: std::shared_ptr<HybridWindowBarsModuleSpec>
   std::shared_ptr<HybridWindowBarsModuleSpec> create_std__shared_ptr_HybridWindowBarsModuleSpec_(void* NON_NULL swiftUnsafePointer) noexcept {
     ExpensifyNitroUtils::HybridWindowBarsModuleSpec_cxx swiftPart = ExpensifyNitroUtils::HybridWindowBarsModuleSpec_cxx::fromUnsafe(swiftUnsafePointer);

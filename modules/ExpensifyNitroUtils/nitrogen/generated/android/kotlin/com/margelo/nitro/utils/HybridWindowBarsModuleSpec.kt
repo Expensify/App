@@ -43,15 +43,6 @@ abstract class HybridWindowBarsModuleSpec: HybridObject() {
     val __result = addChangeListener(onChange)
     return Func_void_java(__result)
   }
-  
-  abstract fun removeBarItemWhileFoldedForKeyboard(nativeID: String, onChange: (isRemoved: Boolean) -> Unit): () -> Unit
-  
-  @DoNotStrip
-  @Keep
-  private fun removeBarItemWhileFoldedForKeyboard_cxx(nativeID: String, onChange: Func_void_bool): Func_void {
-    val __result = removeBarItemWhileFoldedForKeyboard(nativeID, onChange)
-    return Func_void_java(__result)
-  }
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {

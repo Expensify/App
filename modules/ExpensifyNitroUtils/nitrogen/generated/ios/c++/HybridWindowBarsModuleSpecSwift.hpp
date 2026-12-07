@@ -21,7 +21,6 @@ namespace margelo::nitro::utils { struct TopBarRegion; }
 #include "TopBarRegion.hpp"
 #include <optional>
 #include <functional>
-#include <string>
 
 #include "ExpensifyNitroUtils-Swift-Cxx-Umbrella.hpp"
 
@@ -82,14 +81,6 @@ namespace margelo::nitro::utils {
     // Methods
     inline std::function<void()> addChangeListener(const std::function<void()>& onChange) override {
       auto __result = _swiftPart.addChangeListener(onChange);
-      if (__result.hasError()) [[unlikely]] {
-        std::rethrow_exception(__result.error());
-      }
-      auto __value = std::move(__result.value());
-      return __value;
-    }
-    inline std::function<void()> removeBarItemWhileFoldedForKeyboard(const std::string& nativeID, const std::function<void(bool /* isRemoved */)>& onChange) override {
-      auto __result = _swiftPart.removeBarItemWhileFoldedForKeyboard(nativeID, onChange);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

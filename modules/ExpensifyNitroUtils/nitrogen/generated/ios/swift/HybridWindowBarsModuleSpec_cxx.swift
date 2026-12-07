@@ -161,24 +161,4 @@ open class HybridWindowBarsModuleSpec_cxx {
       return bridge.create_Result_std__function_void____(__exceptionPtr)
     }
   }
-  
-  @inline(__always)
-  public final func removeBarItemWhileFoldedForKeyboard(nativeID: std.string, onChange: bridge.Func_void_bool) -> bridge.Result_std__function_void____ {
-    do {
-      let __result = try self.__implementation.removeBarItemWhileFoldedForKeyboard(nativeID: String(nativeID), onChange: { () -> (Bool) -> Void in
-        let __wrappedFunction = bridge.wrap_Func_void_bool(onChange)
-        return { (__isRemoved: Bool) -> Void in
-          __wrappedFunction.call(__isRemoved)
-        }
-      }())
-      let __resultCpp = { () -> bridge.Func_void in
-        let __closureWrapper = Func_void(__result)
-        return bridge.create_Func_void(__closureWrapper.toUnsafe())
-      }()
-      return bridge.create_Result_std__function_void____(__resultCpp)
-    } catch (let __error) {
-      let __exceptionPtr = __error.toCpp()
-      return bridge.create_Result_std__function_void____(__exceptionPtr)
-    }
-  }
 }
