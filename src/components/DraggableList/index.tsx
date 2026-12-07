@@ -28,6 +28,9 @@ const minimumActivationDistance = 5; // pointer must move at least this much bef
 // and it fires before the browser's own long-press text selection.
 const touchActivationDelayMs = 250;
 
+// A touch that moves more than this before the delay ends is a scroll, not a drag
+const touchScrollTolerance = 5;
+
 /**
  * Draggable (vertical) list using dnd-kit. Dragging is restricted to the vertical axis only.
  *
@@ -166,7 +169,7 @@ function DraggableList<T>({
         useSensor(TouchSensor, {
             activationConstraint: {
                 delay: touchActivationDelayMs,
-                tolerance: minimumActivationDistance,
+                tolerance: touchScrollTolerance,
             },
         }),
         useSensor(KeyboardSensor, {

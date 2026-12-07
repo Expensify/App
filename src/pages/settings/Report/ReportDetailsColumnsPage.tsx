@@ -5,7 +5,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 
 import {setReportDetailsColumns} from '@libs/actions/ReportLayout';
-import getReportDetailsColumns from '@libs/getReportDetailsColumns';
+import getReportDetailsColumns, {getConfiguredReportDetailsColumns} from '@libs/getReportDetailsColumns';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {hasVendorFeature} from '@libs/PolicyUtils';
@@ -103,7 +103,7 @@ function ReportDetailsColumnsPage() {
 
     // Saving the default selection would still count as customized columns, which keep the table at medium width, so
     // reset clears the saved columns instead. With nothing saved, the list resets its unsaved changes in place.
-    const hasSavedColumns = savedColumns.length > 0;
+    const hasSavedColumns = getConfiguredReportDetailsColumns(reportDetailsColumns, isVendorColumnAvailable).length > 0;
     const resetColumns = () => {
         setReportDetailsColumns([], reportDetailsColumns);
         Navigation.goBack();
