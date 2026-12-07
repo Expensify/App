@@ -86,10 +86,11 @@ type UseLifecycleActionsResult = {
     shouldShowApproveSubMenu: boolean;
 };
 
-const billingOnyxKeys = [
+const approveAndSubmitOnyxKeys = [
     ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
     ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
     ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+    ONYXKEYS.ACCOUNT,
 ] as const;
 
 /**
@@ -116,9 +117,6 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
     }, [allTransactionViolations]);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {
-        selector: delegateEmailSelector,
-    });
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const delegateAccountID = useDelegateAccountID();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {
@@ -221,7 +219,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         }
         // Bills don't show Pay, so nothing would end the approved animation on a bill.
         const shouldAnimateApproval = !skipAnimation && !isBillReport(moneyRequestReport);
-        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet(billingOnyxKeys);
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, account] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
+        const delegateEmail = delegateEmailSelector(account);
         confirmApproveReportViolations(() => {
             if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
                 startApprovedAnimation();
@@ -335,7 +334,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             return;
         }
 
-        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet(billingOnyxKeys);
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, account] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
+        const delegateEmail = delegateEmailSelector(account);
         confirmSubmitReportViolations((shouldResolveAcknowledgedViolations) => {
             submitReport({
                 getCurrencyDecimals,
@@ -491,6 +491,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     }
                 }
 
+                const account = await Onyx.get(ONYXKEYS.ACCOUNT);
+                const delegateEmail = delegateEmailSelector(account);
                 unapproveExpenseReport(
                     moneyRequestReport,
                     policy,
@@ -557,6 +559,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     }
                 }
 
+                const account = await Onyx.get(ONYXKEYS.ACCOUNT);
+                const delegateEmail = delegateEmailSelector(account);
                 retractReport(moneyRequestReport, chatReport, policy, accountID, email ?? '', hasViolations, isASAPSubmitBetaEnabled, delegateEmail, isTrackIntentUser, rules);
             },
         },

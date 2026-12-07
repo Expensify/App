@@ -2,7 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useLifecycleActions from '@hooks/useLifecycleActions';
 
-import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
+import {approveMoneyRequest, retractReport, unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -13,6 +13,7 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const ACCOUNT_ID = 12345;
 const REPORT_ID = '1';
+const STORED_DELEGATE_EMAIL = 'copilot@expensify.com';
 
 jest.mock('@libs/actions/IOU/ReportWorkflow', () => ({
     approveMoneyRequest: jest.fn(),
@@ -112,6 +113,37 @@ describe('useLifecycleActions', () => {
 
         // Then the header plays the approved animation, which AnimatedSettlementButton ends
         expect(startApprovedAnimation).toHaveBeenCalled();
+    });
+
+    it.each([
+        {action: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE, reportAction: unapproveExpenseReport, delegateEmailArgIndex: 6},
+        {action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT, reportAction: retractReport, delegateEmailArgIndex: 7},
+    ] as const)('passes the stored delegate email to $action', async ({action, reportAction, delegateEmailArgIndex}) => {
+        // Given a report and a copilot whose stored account holds the delegate email the action records
+        await Onyx.multiSet({
+            [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const]: {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, managerID: ACCOUNT_ID},
+            [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
+        });
+        await waitForBatchedUpdates();
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startAnimation: jest.fn(),
+                startSubmittingAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+
+        // When the user picks the action from the More menu
+        await act(async () => {
+            await result.current.actions[action].onSelected?.();
+        });
+
+        // Then the stored delegate email still reaches the action
+        expect(reportAction).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(reportAction).mock.lastCall?.[delegateEmailArgIndex]).toBe(STORED_DELEGATE_EMAIL);
     });
 
     it('does not start the approved animation for a bill', async () => {

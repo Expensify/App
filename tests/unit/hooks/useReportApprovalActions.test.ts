@@ -160,13 +160,14 @@ describe('useLifecycleActions', () => {
     it.each([
         {handler: 'confirmApproval', action: approveMoneyRequest, actionName: 'approval'},
         {handler: 'handleSubmitReport', action: submitReport, actionName: 'submission'},
-    ] as const)('passes the stored billing data to the $actionName', async ({handler, action}) => {
-        // Given an open report with no warnings, and stored billing data with non-default values, which the billing check in approval and submission uses
+    ] as const)('passes the stored billing data and delegate email to the $actionName', async ({handler, action}) => {
+        // Given an open report with no warnings, and stored billing data and a copilot's delegate email with non-default values
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`, []);
         await Onyx.multiSet({
             [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: STORED_OWNER_BILLING_GRACE_PERIOD_END,
             [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: STORED_AMOUNT_OWED,
             [STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END,
+            [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
         });
         jest.mocked(useTransactionsAndViolationsForReport).mockReturnValue({
             transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${unheldTransaction.transactionID}`]: unheldTransaction},
@@ -190,9 +191,10 @@ describe('useLifecycleActions', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the stored billing data still reaches the action
+        // Then the stored billing data and delegate email still reach the action
         expect(action).toHaveBeenCalledWith(
             expect.objectContaining({
+                delegateEmail: STORED_DELEGATE_EMAIL,
                 ownerBillingGracePeriodEnd: STORED_OWNER_BILLING_GRACE_PERIOD_END,
                 amountOwed: STORED_AMOUNT_OWED,
                 userBillingGracePeriodEnds: {[STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END},
