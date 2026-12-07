@@ -105,14 +105,13 @@ function AddPersonalBankAccountPage() {
     const openReport = useOpenReport();
 
     const savedPhoneNumber = privatePersonalDetails?.phoneNumber ?? '';
-    const formattedSavedPhoneNumber = formatE164PhoneNumber(savedPhoneNumber, countryCode);
     const formattedPhoneNumber = formatE164PhoneNumber(personalBankAccount?.phoneNumber ?? savedPhoneNumber, countryCode);
 
     // A Limited Copilot using the saved phone number shouldn't be asked to verify a formatting change.
-    const phoneNumber = isDelegateAccessRestricted && formattedPhoneNumber === formattedSavedPhoneNumber ? savedPhoneNumber : formattedPhoneNumber;
+    const shouldUseSavedPhoneNumber = isDelegateAccessRestricted && !!formattedPhoneNumber && formattedPhoneNumber === formatE164PhoneNumber(savedPhoneNumber, countryCode);
+    const phoneNumber = shouldUseSavedPhoneNumber ? savedPhoneNumber : formattedPhoneNumber;
 
-    // Saving a changed phone number to the user's private personal details requires a magic code, because it is used to verify Expensify Card transactions. The backend compares
-    // the submitted phone number with the saved one as stored, so a saved phone number that isn't in E.164 format is replaced by the formatted one and needs a code too.
+    // The backend requires a magic code when the submitted number differs from the stored value, even if only the formatting changed.
     const hasPhoneNumberChange = (phoneNumber ?? '') !== savedPhoneNumber;
 
     const exit = () => {

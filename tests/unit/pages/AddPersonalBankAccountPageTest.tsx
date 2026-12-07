@@ -373,6 +373,23 @@ describe('AddPersonalBankAccountPage', () => {
             expect(navigateSpy).not.toHaveBeenCalled();
         });
 
+        it('blocks a Limited Copilot when neither phone number can be parsed', async () => {
+            // Given a Limited Copilot whose draft and saved phone numbers differ but neither can be parsed
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {...SAVED_PRIVATE_PERSONAL_DETAILS, phoneNumber: 'invalid saved number'});
+                await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {...MANUAL_BANK_ACCOUNT_DRAFT, phoneNumber: 'invalid draft number'});
+            });
+            await renderPageOverTab(settingsTabIndex, SUB_PAGE_NAMES.CONFIRMATION);
+
+            // When they confirm the restored draft
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the failed parses do not count as a match, so the bank account is not submitted
+            expect(showDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+            expect(addPersonalBankAccount).not.toHaveBeenCalled();
+        });
+
         it('adds the bank account without a magic code when only the legal name and address change', async () => {
             // Given a user who entered a new legal name and address but kept their saved phone number
             await act(async () => {
