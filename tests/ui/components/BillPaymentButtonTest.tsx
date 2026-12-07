@@ -1,9 +1,13 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import BillPaymentButton from '@components/BillPaymentButton';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
+
+import {payBill} from '@libs/actions/BillPay';
+import type * as BillPayActions from '@libs/actions/BillPay';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import type * as Localize from '@libs/Localize';
 
@@ -26,6 +30,8 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 const mockTranslate = <TPath extends TranslationPaths>(key: TPath, ...parameters: TranslationParameters<TPath>) =>
     jest.requireActual<typeof Localize>('@libs/Localize').translate(CONST.LOCALES.EN, key, ...parameters);
 
+const mockVerifyAccountAndResume = jest.fn<void, [(() => void | Promise<void>) | undefined]>();
+
 jest.mock('@components/ButtonWithDropdownMenu', () => ({__esModule: true, default: jest.fn(() => null)}));
 jest.mock('@components/OfflineWithFeedback', () => ({__esModule: true, default: jest.fn(({children}: {children: ReactNode}) => children)}));
 jest.mock('@hooks/useLocalize', () => () => ({
@@ -33,6 +39,14 @@ jest.mock('@hooks/useLocalize', () => () => ({
 }));
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: () => ({convertToDisplayString: (amount: number, currency: string) => `${currency} ${(amount / 100).toFixed(2)}`}),
+}));
+jest.mock('@hooks/useVerifyAccountAndResume', () => ({
+    __esModule: true,
+    default: jest.fn(() => ({isUserValidated: true, verifyAccountAndResume: mockVerifyAccountAndResume})),
+}));
+jest.mock('@libs/actions/BillPay', () => ({
+    ...jest.requireActual<typeof BillPayActions>('@libs/actions/BillPay'),
+    payBill: jest.fn(),
 }));
 
 const businessBankAccount: BankAccountList = {
@@ -66,6 +80,7 @@ describe('BillPaymentButton', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: true, verifyAccountAndResume: mockVerifyAccountAndResume});
         await Onyx.clear();
     });
 
@@ -148,5 +163,58 @@ describe('BillPaymentButton', () => {
             },
         });
         expect(storedBill?.errorFields?.reimbursed).toBeUndefined();
+    });
+
+    it('has an unvalidated payer verify their account before paying by bank account and resumes payment afterward', async () => {
+        // Given an unvalidated payer with an open USD business bank account
+        jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: false, verifyAccountAndResume: mockVerifyAccountAndResume});
+        await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, businessBankAccount);
+        const bill = makeBill(CONST.CURRENCY.USD);
+        const {options} = await renderOptions(bill);
+
+        // When the payer chooses the bank account option
+        act(() => {
+            options.at(0)?.onSelected?.();
+        });
+        await waitForBatchedUpdates();
+
+        // Then account verification starts before any bank payment is sent
+        expect(mockVerifyAccountAndResume).toHaveBeenCalledTimes(1);
+        expect(payBill).not.toHaveBeenCalled();
+
+        // And once verification completes, the resumed callback pays the bill with that bank account
+        await act(async () => {
+            await mockVerifyAccountAndResume.mock.calls.at(0)?.at(0)?.();
+        });
+        expect(payBill).toHaveBeenCalledWith(
+            expect.objectContaining({
+                report: bill,
+                paymentMethodType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                bankAccountID: 7992,
+            }),
+        );
+    });
+
+    it('lets an unvalidated payer mark a bill as paid without verifying their account', async () => {
+        // Given an unvalidated payer with an open USD business bank account
+        jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: false, verifyAccountAndResume: mockVerifyAccountAndResume});
+        await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, businessBankAccount);
+        const bill = makeBill(CONST.CURRENCY.USD);
+        const {options} = await renderOptions(bill);
+
+        // When the payer chooses Mark as paid
+        await act(async () => {
+            options.at(1)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the bill is marked as paid immediately without triggering account verification
+        expect(mockVerifyAccountAndResume).not.toHaveBeenCalled();
+        expect(payBill).toHaveBeenCalledWith(
+            expect.objectContaining({
+                report: bill,
+                paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+            }),
+        );
     });
 });

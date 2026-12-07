@@ -5,6 +5,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {clearBillPaymentError, payBill} from '@libs/actions/BillPay';
 import Navigation from '@libs/Navigation/Navigation';
@@ -66,16 +67,11 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
+    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((retry?: () => void | Promise<void>) => {
+        retry?.();
+    });
 
-    const pay = async (paymentMethod: PaymentMethodType, bankAccountID?: number) => {
-        if (isAccountLocked) {
-            showLockedAccountModal();
-            return;
-        }
-        if (isDelegateAccessRestricted) {
-            showDelegateNoAccessModal();
-            return;
-        }
+    const executePay = async (paymentMethod: PaymentMethodType, bankAccountID?: number) => {
         const [introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
         payBill({
             report,
@@ -87,6 +83,25 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
             isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
             rules,
         });
+    };
+
+    const pay = (paymentMethod: PaymentMethodType, bankAccountID?: number) => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+
+        // Paying outside Expensify doesn't move money, so only bank payments need a validated account.
+        if (!isUserValidated && paymentMethod !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {
+            verifyAccountAndResume(() => executePay(paymentMethod, bankAccountID));
+            return;
+        }
+
+        executePay(paymentMethod, bankAccountID);
     };
 
     const markAsPaidOption: DropdownOption<string> = {
