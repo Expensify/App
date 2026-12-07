@@ -218,7 +218,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
         reportActions,
     });
     const optimisticTransactionID = trackingState.optimisticWatchKey?.toString().replace(ONYXKEYS.COLLECTION.TRANSACTION, '');
-    // Scope the live actions to the reports shown, so a write to any other report's actions skips the selector work and the re-render.
+    // Scope the live actions to the reports shown, so the selector filters only their actions and actions written to other reports never change the result.
     // The data already holds the optimistic transaction, so its report is included before the server returns it.
     const searchDataReportIDs = useStableArrayReference(getReportIDsFromSearchData(searchDataWithOptimisticTransaction));
     const exportReportActions = useLiveFilteredReportActions(searchDataReportIDs);
