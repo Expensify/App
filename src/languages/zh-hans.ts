@@ -1245,7 +1245,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `平均 ${amount}`,
+            averageExpense: (amount: string) => `每笔报销 ${amount}`,
             flaggedExpenses: ({formattedCount}) => ({one: `涉及 ${formattedCount} 笔费用`, other: `涉及 ${formattedCount} 笔费用`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} 项违规`, other: `${formattedCount} 项违规`}),
             timeToSubmit: (time) => `提交用时 ${time}`,
@@ -1287,6 +1287,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: '所有审批人平均值',
             allPayerAverage: '所有付款方平均值',
             allStageAverage: '所有阶段平均值',
+            dailyAverageValue: (amount: string) => `每日平均 ${amount}`,
+            weeklyAverageValue: (amount: string) => `每周平均 ${amount}`,
+            monthlyAverageValue: (amount: string) => `每月平均 ${amount}`,
+            quarterlyAverageValue: (amount: string) => `${amount} 季度平均`,
+            yearlyAverageValue: (amount: string) => `每年平均 ${amount}`,
         },
         compliance: '合规',
         runningTotal: '累计总额',
@@ -1345,6 +1350,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: '审批人',
             chartTitle: (title: string, stage: string) => `${title}（${stage}）`,
         },
+        explainChart: (chartTitle: string) => `解释 ${chartTitle}`,
+        moreForChart: (chartTitle: string) => `${chartTitle} 的更多选项`,
         recentHistory: {
             title: '最近记录',
             dayAverageFor: (count: number, item: string) => `${item} 的 ${count} 日平均值`,
@@ -1546,7 +1553,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: '已开启收据增强',
         processingReceipt: '正在处理收据...',
         receiptCaptured: '已拍摄收据',
-        shutter: '快门',
+        shutter: '拍照',
         gallery: '图库',
         deleteReceipt: '删除收据',
         deleteConfirmation: '确定要删除这张收据吗？',
@@ -1563,6 +1570,7 @@ const translations: TranslationDeepObject<typeof en> = {
         viewOriginal: '查看原文',
         translationDisclaimer: 'AI 可能会出错。请再次核对原文。',
         translationError: {unreadable: '我们无法清晰读取此收据，因而无法对其进行翻译。', alreadyInLanguage: '该收据已经是你的语言了。', generic: '我们无法翻译此收据。请重试。'},
+        translationCurrency: ({currency}: {currency: string}) => `货币：${currency}`,
     },
     quickAction: {
         scanReceipt: '扫描收据',
@@ -4483,6 +4491,10 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         subtitle: `我们未能加载您的所有数据。我们已收到通知并正在调查此问题。如果问题仍然存在，请联系`,
         refreshAndTryAgain: '刷新后重试',
     },
+    cloudflareChallengeModal: {
+        title: '安全检查',
+        body: '请完成检查以继续',
+    },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `我们暂时无法向 ${login} 发送短信，因此已暂时停用该号码。请尝试验证您的号码：`,
         validationSuccess: '您的号码已验证！点击下方发送新的安全登录验证码。',
@@ -6846,6 +6858,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '自付报销将在支付后导出',
                 },
             },
+            autoCreateVendor: '自动创建供应商',
+            autoCreateVendorDescription: '如果供应商尚未在 DualEntry 中存在，Expensify 将自动创建这些供应商。',
             syncReimbursedReports: '同步已报销报表',
             syncReimbursedReportsDescription: '当报告通过 ACH 支付或被标记为已支付时，将在此账户中生成一笔账单付款。',
             billPaymentAccount: {label: '账单付款账户', description: '选择从哪里支付账单，我们会在 DualEntry 中创建该付款。'},
@@ -7695,7 +7709,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 deleteFailureMessage: '删除税率时出错。请重试或向 Concierge 寻求帮助。',
                 updateFailureMessage: '更新税率时发生错误。请重试或向 Concierge 寻求帮助。',
                 createFailureMessage: '创建税率时出错。请重试或向 Concierge 寻求帮助。',
-                updateTaxClaimableFailureMessage: '可报销部分必须小于里程费率金额',
+                updateTaxClaimableFailureMessage: '可报销部分不能超过里程费率金额',
             },
             deleteTaxConfirmation: '确定要删除此税项吗？',
             deleteMultipleTaxConfirmation: (taxAmount: number) => `确定要删除 ${taxAmount} 个税额吗？`,
@@ -8492,6 +8506,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 nameRequired: '姓名为必填项。',
                 startDateMustBeBeforeEndDate: '开始日期必须早于结束日期',
                 amountRequired: '金额为必填项。',
+                taxReclaimableRequired: '需要填写可回收税额。',
+                taxReclaimableMoreThanRate: (rate: string) => `可退税金额不能超过费率（${rate}）。`,
             },
             amountPerUnit: (unit: string) => `每${unit}金额`,
             startDate: '开始日期',
@@ -8571,6 +8587,15 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 },
                 governmentRateIndexedQuarterly: (date: string) => `每季度调整一次。这是自 ${date} 起的利率`,
                 governmentRatePerSwedishMil: (amount: string) => `瑞典税务局按瑞典英里（10 公里）公布标准：每辆车每瑞典英里 ${amount}`,
+                tax: '税',
+                reclaimVATOnFuel: '申请燃油增值税退税',
+                fuelType: '燃料类型',
+                taxOnlyReclaimableOnFuel: '只有燃油可以抵扣税款',
+                savingTurnsOnTaxes: '保存后将为此工作区启用税费，并添加一个标准增值税（20%）税率。',
+                savingTurnsOffTrackTax: '保存后将关闭此工作区中所有里程费率的“跟踪税费”功能。',
+                addTaxRateInIntegration: (integrationName: string) => `在 ${integrationName} 中添加一个 20% 的税率以申请退还增值税。我们会自动将其关联到这些费率。`,
+                savingTurnsOnTaxesOnly: '保存后将为此工作区启用税费。',
+                savingAddsUKFuelVATTaxRate: '保存后将添加标准增值税税率（20%）。',
             },
         },
         editor: {
@@ -9931,6 +9956,35 @@ ${reportName}`,
             travelBillingSettlementAccount: {label: '合并差旅账单结算账户', description: '选择你的结算账户，我们会在 Digits 中创建付款。'},
             travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
             missingSettlementAccount: (accountName: string) => `在你选择 ${accountName} 之前，结算将不会同步。`,
+            exportToMultipleAccounts: '配置导出到多个账户',
+            cardProgramAccount: {
+                label: '卡计划账户',
+                description: '为这些银行卡计划覆盖工作区账户。',
+                descriptionLevel2: '覆盖此卡计划的工作区账户。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return '所有计划使用默认账户';
+                    }
+                    return {
+                        one: `${count} 个包含自定义账户的项目`,
+                        other: `包含自定义账户的 ${count} 个方案`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: '按卡计费账户',
+                description: '为单张卡片覆盖默认项目账户。',
+                descriptionLevel2: '为这些卡片覆盖程序账户。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return '所有卡都使用项目账户';
+                    }
+                    return {
+                        one: `${count} 张带有自定义账户的卡`,
+                        other: `${count} 张带有自定义账户的卡片`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo 设置',
@@ -11058,6 +11112,12 @@ ${reportName}`,
             }),
             editMultipleDescription: '更改将应用于所有选中的报销，并覆盖任何先前设置的值。',
             approve: '批准',
+            unapprove: '取消批准',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '其中 1 份报表已导出至会计集成。更改它可能会导致数据不一致。确定要取消批准吗？',
+                other: `其中 ${count} 份报表已导出至会计集成。更改它们可能会导致数据不一致。确定要取消批准吗？`,
+            }),
+            unapproveMayIncludeExportedReportsWarning: '其中部分报表可能已导出至会计集成。更改它们可能会导致数据不一致。确定要取消批准吗？',
             pay: '支付',
             delete: '删除',
             hold: '暂挂',
@@ -11666,6 +11726,7 @@ ${reportName}`,
         selectAllMembers: '全选所有成员',
         selectAllValues: '选择所有值',
         selectAllRules: '选择所有规则',
+        openConciergeActionsMenu: '打开 Concierge 操作菜单',
         chatDetails: (chatName: string) => `${chatName} 详情`,
     },
     parentReportAction: {
@@ -13093,6 +13154,7 @@ ${reportName}`,
     },
     bulkAction: {
         approvingTitle: '正在批准报表…',
+        unapprovingTitle: '正在取消批准报表…',
         submittingTitle: '正在提交报表…',
         payingTitle: '正在将报表标记为已支付…',
         payingWithBankTitle: '正在支付报表…',
@@ -13110,6 +13172,10 @@ ${reportName}`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `已批准 ${count} 份报表中的 ${doneCount} 份`,
             other: `已批准 ${count} 份报表中的 ${doneCount} 份`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `已取消批准 ${count} 份报表中的 ${doneCount} 份`,
+            other: `已取消批准 ${count} 份报表中的 ${doneCount} 份`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `已提交 ${count} 份报表中的 ${doneCount} 份`,
@@ -13156,6 +13222,10 @@ ${reportName}`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1 份报表无法批准。',
             other: `${count} 份报表无法批准。`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: '1 份报表无法取消批准。',
+            other: `${count} 份报表无法取消批准。`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1 份报表无法提交。',
