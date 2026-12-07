@@ -7,6 +7,7 @@ import fileDownload from '@libs/fileDownload';
 import {clearExportDownload, sendExportFileFromConcierge} from '@userActions/Export';
 import * as Modal from '@userActions/Modal';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
@@ -393,6 +394,43 @@ describe('ExportDownloadStatusModal', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(screen.queryByText('exportDownload.truncatedBody')).toBeNull();
+    });
+
+    it('lists why reports were left out of a ready ABA file', async () => {
+        // Given a ready Pay via ABA export where some submitters had no deposit account and some reports had nothing to pay
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {
+            state: 'ready',
+            fileName: ABA_FILE_NAME,
+            skippedReportIDs: {
+                [CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: ['1'],
+                [CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]: ['2'],
+            },
+        });
+
+        // When the modal shows the ready state
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then each reason is shown
+        expect(screen.getByText('exportDownload.readyTitle')).toBeTruthy();
+        expect(screen.getByText('iou.submittersMissingABADepositAccount')).toBeTruthy();
+        expect(screen.getByText('iou.reportsWithNothingToPayViaABA')).toBeTruthy();
+        expect(screen.getByText('exportDownload.readyBody')).toBeTruthy();
+    });
+
+    it('does not mention left-out reports when every report made it into the ABA file', async () => {
+        // Given a ready Pay via ABA export that skipped no reports
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'ready', fileName: ABA_FILE_NAME, skippedReportIDs: {}});
+
+        // When the modal shows the ready state
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the standard ready copy is shown
+        expect(screen.getByText('exportDownload.readyBody')).toBeTruthy();
+        expect(screen.queryByText('iou.submittersMissingABADepositAccount')).toBeNull();
+        expect(screen.queryByText('iou.reportsWithNothingToPayViaABA')).toBeNull();
+        expect(screen.queryByText('iou.reportsLeftOutOfABAFile')).toBeNull();
     });
 
     it('Download file button downloads and closes the modal, delegating the clear to the parent', async () => {

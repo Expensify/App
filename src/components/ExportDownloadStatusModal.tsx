@@ -13,6 +13,7 @@ import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {isMobileSafari} from '@libs/Browser';
 import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
 import fileDownload from '@libs/fileDownload';
+import {getSkippedABAReportsMessages} from '@libs/PaymentUtils';
 import {buildSecureDownloadURL} from '@libs/UrlUtils';
 
 import {sendExportFileFromConcierge} from '@userActions/Export';
@@ -237,6 +238,14 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                 <>
                     <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.readyTitle')}</Text>
                     {isTruncated && <Text style={styles.mb2}>{translate('exportDownload.truncatedBody')}</Text>}
+                    {getSkippedABAReportsMessages(displayedExport?.skippedReportIDs, translate).map((message) => (
+                        <Text
+                            key={message}
+                            style={styles.mb2}
+                        >
+                            {message}
+                        </Text>
+                    ))}
                     {renderPartialBody()}
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.DOWNLOAD_FILE}
