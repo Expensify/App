@@ -190,6 +190,7 @@ function useReportActionsListRenderItem({
                 {row}
                 {shouldShowSkeletonBelowLinkedAction && (
                     <SkeletonBelowLinkedAction
+                        linkedAction={reportAction}
                         linkedActionIndex={index}
                         hasNewerRows={hasRowsBelowLinkedAction}
                         onNewerRowMeasured={hideSkeletonBelowLinkedAction}

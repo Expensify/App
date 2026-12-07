@@ -306,7 +306,8 @@ function useReportActionsListScroll({
         onViewableItemsChanged(info);
     };
 
-    // Runs when the row is hovered, because recycled containers aren't always mounted at their index when viewability changes.
+    // Runs when a row needs it (on hover, or for the skeleton below a linked action), because recycled containers aren't
+    // always mounted at their index when viewability changes.
     const allowActionOverflow = (action: OnyxTypes.ReportAction) => {
         const index = legendListRef.current?.getState().indexByKey(getReportActionKey(action));
         if (index !== undefined) {

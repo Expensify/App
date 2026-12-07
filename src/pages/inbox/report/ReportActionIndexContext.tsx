@@ -30,7 +30,7 @@ const ReportActionRecyclingContext = createContext(false);
 /** Lets shared list implementations provide their own reliable way to reach the newest action. */
 const ReportActionScrollToNewestContext = createContext<(() => void) | undefined>(undefined);
 
-/** Lets a list whose rows clip their content allow the hovered action's inline menu to overflow its row. */
+/** Lets a list whose rows clip their content allow an action to render outside its row, like the hovered action's inline menu. */
 const ReportActionAllowOverflowContext = createContext<((reportAction: ReportAction) => void) | undefined>(undefined);
 
 /**

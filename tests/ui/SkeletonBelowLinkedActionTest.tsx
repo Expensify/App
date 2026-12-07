@@ -1,14 +1,18 @@
 import {act, render, screen} from '@testing-library/react-native';
 
 import {ActionListContext, INITIAL_SCROLL_METRICS} from '@pages/inbox/ActionListContext';
+import {ReportActionAllowOverflowContext} from '@pages/inbox/report/ReportActionIndexContext';
 import SkeletonBelowLinkedAction from '@pages/inbox/report/ReportActionsList/SkeletonBelowLinkedAction';
 
 import React from 'react';
 import {makeMutable} from 'react-native-reanimated';
 
+import createRandomReportAction from '../utils/collections/reportActions';
+
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 
 const LINKED_ACTION_INDEX = 4;
+const linkedAction = createRandomReportAction(LINKED_ACTION_INDEX);
 const pendingFrames: FrameRequestCallback[] = [];
 const renderedRowIndices = new Set<number>();
 const measuredRowSizes = new Map<number, number>();
@@ -53,6 +57,7 @@ function renderSkeleton(hasNewerRows: boolean, onNewerRowMeasured: () => void) {
     return render(
         <ActionListContext.Provider value={buildActionListContextValue()}>
             <SkeletonBelowLinkedAction
+                linkedAction={linkedAction}
                 linkedActionIndex={LINKED_ACTION_INDEX}
                 hasNewerRows={hasNewerRows}
                 onNewerRowMeasured={onNewerRowMeasured}
@@ -83,6 +88,7 @@ describe('SkeletonBelowLinkedAction', () => {
         view.rerender(
             <ActionListContext.Provider value={buildActionListContextValue()}>
                 <SkeletonBelowLinkedAction
+                    linkedAction={linkedAction}
                     linkedActionIndex={LINKED_ACTION_INDEX}
                     hasNewerRows
                     onNewerRowMeasured={onNewerRowMeasured}
@@ -102,6 +108,29 @@ describe('SkeletonBelowLinkedAction', () => {
         // Then the skeleton hides at once, because the revealed row now fills the area, and it calls back so the list stops rendering it.
         expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
         expect(onNewerRowMeasured).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the linked row render the skeleton outside its box', () => {
+        // Given a list whose rows clip everything outside their own box, as LegendList rows do on web.
+        const allowRowOverflow = jest.fn();
+
+        // When the skeleton renders below the linked action while its newer page loads.
+        render(
+            <ReportActionAllowOverflowContext.Provider value={allowRowOverflow}>
+                <ActionListContext.Provider value={buildActionListContextValue()}>
+                    <SkeletonBelowLinkedAction
+                        linkedAction={linkedAction}
+                        linkedActionIndex={LINKED_ACTION_INDEX}
+                        hasNewerRows={false}
+                        onNewerRowMeasured={jest.fn()}
+                    />
+                </ActionListContext.Provider>
+            </ReportActionAllowOverflowContext.Provider>,
+        );
+
+        // Then it asks the list to stop clipping the linked row. The skeleton sits below that row and the list hides
+        // its footer skeleton meanwhile, so a clipped skeleton would leave the area below the linked action blank.
+        expect(allowRowOverflow).toHaveBeenCalledWith(linkedAction);
     });
 
     it('goes away when the first newer row is off screen', () => {

@@ -9,11 +9,17 @@ import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {useActionListContext} from '@pages/inbox/ActionListContext';
+import {ReportActionAllowOverflowContext} from '@pages/inbox/report/ReportActionIndexContext';
 
-import React, {useEffect, useState} from 'react';
+import type {ReportAction} from '@src/types/onyx';
+
+import React, {useContext, useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 type SkeletonBelowLinkedActionProps = {
+    /** The linked action, whose row has to let this skeleton render outside it */
+    linkedAction: ReportAction;
+
     /** The linked action's index in the LegendList data. The skeleton waits on the row at the next index. */
     linkedActionIndex: number;
 
@@ -24,11 +30,18 @@ type SkeletonBelowLinkedActionProps = {
     onNewerRowMeasured: () => void;
 };
 
-function SkeletonBelowLinkedAction({linkedActionIndex, hasNewerRows, onNewerRowMeasured}: SkeletonBelowLinkedActionProps) {
+function SkeletonBelowLinkedAction({linkedAction, linkedActionIndex, hasNewerRows, onNewerRowMeasured}: SkeletonBelowLinkedActionProps) {
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
     const {getListRef} = useActionListContext();
     const [isNewerRowMeasured, setIsNewerRowMeasured] = useState(false);
+    const allowRowOverflow = useContext(ReportActionAllowOverflowContext);
+
+    // LegendList clips each web row to its own box. This skeleton renders below the linked row, so it would be clipped
+    // away and leave the area blank, because the list hides its footer skeleton while this one is shown.
+    useEffect(() => {
+        allowRowOverflow?.(linkedAction);
+    }, [allowRowOverflow, linkedAction]);
 
     useEffect(() => {
         if (!hasNewerRows) {
