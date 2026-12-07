@@ -3822,25 +3822,30 @@ function getCardSections(
             // Presence in the non-personal list definitively identifies workspace/company-feed cards as NOT personal.
             const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
 
-            // Personal-card renames live in the per-viewer NVP; company cards share one authoritative cardTitle so the
-            // per-viewer map must not override it.
-            let formattedCardName = isPersonal ? customCardNames?.[cardGroup.cardID] : undefined;
+            // Personal-card renames live in the per-viewer NVP. For company cards, cardTitle is the authoritative
+            // source; the per-viewer NVP is a legacy fallback for cards not yet reached by the backfill or absent
+            // from the viewer's card lists.
+            let formattedCardName = isPersonal ? customCardNames?.[cardGroup.cardID] : (card?.nameValuePairs?.cardTitle ?? customCardNames?.[cardGroup.cardID]);
             if (formattedCardName === undefined) {
                 const cached = cardDescriptionByCardID.get(cardGroup.cardID);
                 if (cached !== undefined) {
                     formattedCardName = cached;
                 } else {
-                    formattedCardName = getCardDescriptionForSearchTable(
-                        {
-                            cardID: cardGroup.cardID,
-                            bank: cardGroup.bank,
-                            cardName: cardGroup.cardName,
-                            lastFourPAN: cardGroup.lastFourPAN,
-                            nameValuePairs: card?.nameValuePairs,
-                        } as OnyxTypes.Card,
-                        translate,
-                        personalDetails?.displayName,
-                    );
+                    if (cardGroup.feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US) {
+                        formattedCardName = translate('cardTransactions.travelBilling');
+                    } else {
+                        formattedCardName = getCardDescriptionForSearchTable(
+                            {
+                                cardID: cardGroup.cardID,
+                                bank: cardGroup.bank,
+                                cardName: cardGroup.cardName,
+                                lastFourPAN: cardGroup.lastFourPAN,
+                                nameValuePairs: {cardTitle: card?.nameValuePairs?.cardTitle},
+                            } as OnyxTypes.Card,
+                            translate,
+                            personalDetails?.displayName,
+                        );
+                    }
                     cardDescriptionByCardID.set(cardGroup.cardID, formattedCardName);
                 }
             } else if (cardGroup.lastFourPAN) {

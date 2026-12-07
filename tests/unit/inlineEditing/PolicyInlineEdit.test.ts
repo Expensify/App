@@ -375,15 +375,17 @@ describe('PolicyInlineEdit', () => {
             expect(mockWrite).not.toHaveBeenCalled();
         });
 
-        it('passes nameValuePairs.cardTitle as the rollback value so a failed rename restores the authoritative title', () => {
-            // Given a card whose nameValuePairs.cardTitle is "Corporate Visa" (the authoritative source)
-            // while the legacy NVP alias map might hold a different stale value
-            const actualCardTitle = 'Corporate Visa';
+        it('rolls back nameValuePairs.cardTitle to the authoritative value, not the displayed alias, and leaves alias maps untouched', () => {
+            // Given a card whose cell shows "Custom Alias" (from the alias map) but whose
+            // authoritative cardTitle is "Corporate Visa" — the two values are intentionally different
+            // so the test can distinguish which one reaches failureData.
+            const displayedName = 'Custom Alias';
+            const cardTitle = 'Corporate Visa';
 
             // When the user renames it to "New Name"
-            renameCompanyCardInline(translate, WORKSPACE_ACCOUNT_ID, CARD_ID, 'New Name', BANK_NAME, actualCardTitle, actualCardTitle);
+            renameCompanyCardInline(translate, WORKSPACE_ACCOUNT_ID, CARD_ID, 'New Name', BANK_NAME, displayedName, cardTitle);
 
-            // Then failureData restores nameValuePairs.cardTitle to the actual previous title
+            // Then failureData restores nameValuePairs.cardTitle to the authoritative cardTitle, not the displayed alias.
             const {onyxData} = getWriteCall(WRITE_COMMANDS.UPDATE_COMPANY_CARD_NAME);
             const onyxDataRecord = requireRecord(onyxData, 'Missing onyx data');
             const rawFailureData = Array.isArray(onyxDataRecord.failureData) ? onyxDataRecord.failureData : [];
@@ -391,8 +393,14 @@ describe('PolicyInlineEdit', () => {
                 (item): item is {key: string; value: Record<string, unknown>} => isRecord(item) && typeof item.key === 'string' && item.key === WORKSPACE_CARDS_KEY,
             );
             expect(cardListRollback?.value?.[CARD_ID]).toMatchObject({
-                nameValuePairs: expect.objectContaining({cardTitle: actualCardTitle}),
+                nameValuePairs: expect.objectContaining({cardTitle}),
             });
+
+            // And the alias map keys are absent from failureData — they are never written optimistically
+            // so there is nothing to roll back in them.
+            const failureKeys = rawFailureData.map((item) => (isRecord(item) ? item.key : ''));
+            expect(failureKeys).not.toContain(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
+            expect(failureKeys).not.toContain(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${WORKSPACE_ACCOUNT_ID}`);
         });
 
         it('persists the sanitized new name', () => {

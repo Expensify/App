@@ -57,7 +57,7 @@ function WorkspaceCompanyCardEditCardNamePage({route, navigation}: WorkspaceComp
     const [previousCardTitle] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainOrWorkspaceAccountID}_${bankName}`, {
         selector: (cardsList) => cardsList?.[cardID]?.nameValuePairs?.cardTitle,
     });
-    const defaultValue = getCompanyCardCustomName(cardID, sharedCardCustomNames, customCardNames);
+    const defaultValue = getCompanyCardCustomName(cardID, sharedCardCustomNames, customCardNames, previousCardTitle);
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_WORKSPACE_COMPANY_CARD_NAME_FORM>) => {
         updateCompanyCardName(domainOrWorkspaceAccountID, cardID, StringUtils.sanitizeName(values[INPUT_IDS.NAME]), bankName, previousCardTitle);

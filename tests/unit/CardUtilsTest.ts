@@ -5628,6 +5628,8 @@ describe('getCompanyCardCustomName', () => {
     });
 
     it('prefers the shared NVP name over the personal NVP name', () => {
+        // Given a card with entries in both alias maps but no cardTitle
+        // When the name is resolved
         expect(getCompanyCardCustomName('1234', sharedCardCustomNames, customCardNames)).toBe('Shared name');
     });
 
@@ -5637,6 +5639,20 @@ describe('getCompanyCardCustomName', () => {
 
     it('returns undefined when neither NVP has a name for the card', () => {
         expect(getCompanyCardCustomName('9999', sharedCardCustomNames, customCardNames)).toBeUndefined();
+    });
+
+    it('prefers cardTitle over both alias maps', () => {
+        // Given a card with an authoritative cardTitle and conflicting entries in both alias maps
+        // When the name is resolved
+        // Then cardTitle wins because it is the single authoritative value post-backfill
+        expect(getCompanyCardCustomName('1234', sharedCardCustomNames, customCardNames, 'Authoritative Title')).toBe('Authoritative Title');
+    });
+
+    it('falls back to the shared NVP when cardTitle is not set', () => {
+        // Given a card with no cardTitle but an entry in the shared alias map
+        // When the name is resolved without a cardTitle
+        // Then the shared alias is used as a legacy fallback for cards the backfill has not yet reached
+        expect(getCompanyCardCustomName('1234', sharedCardCustomNames, customCardNames, undefined)).toBe('Shared name');
     });
 });
 
