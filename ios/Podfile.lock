@@ -156,6 +156,9 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - ExpoAppIntents (0.5.19):
+    - ExpoModulesCore
+    - ExpoUI
   - ExpoAsset (58.0.16):
     - ExpoModulesCore
   - ExpoAudio (58.0.9):
@@ -221,6 +224,10 @@ PODS:
   - ExpoTaskManager (58.0.12):
     - ExpoModulesCore
     - UMAppLoader
+  - ExpoUI (58.0.30):
+    - ExpoModulesCore
+    - ExpoModulesWorklets
+    - React-RCTFabric
   - ExpoVideo (58.0.11):
     - ExpoModulesCore
   - ExpoWebBrowser (58.0.6):
@@ -3546,6 +3553,7 @@ DEPENDENCIES:
   - "expensify-react-native-background-task (from `../node_modules/@expensify/react-native-background-task`)"
   - "ExpensifyNitroUtils (from `../node_modules/@expensify/nitro-utils`)"
   - Expo (from `../node_modules/expo`)
+  - ExpoAppIntents (from `../node_modules/expo-app-intents/ios`)
   - ExpoAsset (from `../node_modules/expo-asset/ios`)
   - ExpoAudio (from `../node_modules/expo-audio/ios`)
   - "ExpoDomWebView (from `../node_modules/@expo/dom-webview/ios`)"
@@ -3561,6 +3569,7 @@ DEPENDENCIES:
   - ExpoModulesWorkletsAdapter (from `../node_modules/expo-modules-core`)
   - ExpoStoreReview (from `../node_modules/expo-store-review/ios`)
   - ExpoTaskManager (from `../node_modules/expo-task-manager/ios`)
+  - "ExpoUI (from `../node_modules/@expo/ui/ios`)"
   - ExpoVideo (from `../node_modules/expo-video/ios`)
   - ExpoWebBrowser (from `../node_modules/expo-web-browser/ios`)
   - fast_float (from `build/rndeps-facades/fast_float`)
@@ -3771,6 +3780,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@expensify/nitro-utils"
   Expo:
     :path: "../node_modules/expo"
+  ExpoAppIntents:
+    :path: "../node_modules/expo-app-intents/ios"
   ExpoAsset:
     :path: "../node_modules/expo-asset/ios"
   ExpoAudio:
@@ -3801,6 +3812,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-store-review/ios"
   ExpoTaskManager:
     :path: "../node_modules/expo-task-manager/ios"
+  ExpoUI:
+    :path: "../node_modules/@expo/ui/ios"
   ExpoVideo:
     :path: "../node_modules/expo-video/ios"
   ExpoWebBrowser:
@@ -4111,6 +4124,7 @@ SPEC CHECKSUMS:
   expensify-react-native-background-task: 80a396d787da554e3ad3d5eecf85f5c0a46993a5
   ExpensifyNitroUtils: 6b08ef1e2254e567a89e0c5129b4a13042abf6ef
   Expo: 5bcab06812bd25b7818f0d0b01382a5bfc18158e
+  ExpoAppIntents: dc4dca968266a98bfccf2850eef3d2abc202b068
   ExpoAsset: 7c69bf16ddb143a238c9d6a55b9f699cc60b72cf
   ExpoAudio: 7963cae3818d0a9f9b6ac927b7f5401b2539daa6
   ExpoDomWebView: b2a6d681b9d34c23b1f584321386ca8da1d36afb
@@ -4126,6 +4140,7 @@ SPEC CHECKSUMS:
   ExpoModulesWorkletsAdapter: 0ce5b924ef8b77205b388606d2fcf046542e3895
   ExpoStoreReview: baec43b9560cbe6e03171afb26a011ffdd68cad5
   ExpoTaskManager: a9a9c3ccecdf3e0b76d11c35893a5ee0989ccd7a
+  ExpoUI: c99698900f1643a9c76967a8165218783667adb6
   ExpoVideo: 1281a010245cad04faf0106cbfeb2c643bbdc403
   ExpoWebBrowser: 2999ed3f2ee8c06985cb37b4ac566328ca0e4c7a
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4

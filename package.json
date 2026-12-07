@@ -149,6 +149,7 @@
     "domhandler": "^5.0.3",
     "expensify-common": "2.0.234",
     "expo": "58.0.14",
+    "expo-app-intents": "0.5.19",
     "expo-asset": "58.0.16",
     "expo-audio": "58.0.9",
     "expo-font": "58.0.8",
@@ -466,6 +467,12 @@
         "expo-keep-awake"
       ],
       "android": {
+        "exclude": [
+          "expo-file-system",
+          "@react-native-google-signin/google-signin",
+          "expo-keep-awake",
+          "@expo/ui"
+        ],
         "buildFromSource": [
           "expo-task-manager",
           "unimodules-app-loader"
