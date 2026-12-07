@@ -1,4 +1,5 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -35,6 +36,7 @@ import InsightsTopExpenses from './InsightsTopExpenses';
 import useBiggestChangesGroupBy from './useBiggestChangesGroupBy';
 import useInsightsDetailsItem from './useInsightsDetailsItem';
 import useInsightsDetailsQueries from './useInsightsDetailsQueries';
+import useInsightsTopExpenses from './useInsightsTopExpenses';
 import useRequestInsightsDetails from './useRequestInsightsDetails';
 
 type InsightsDetailsPageProps = PlatformStackScreenProps<InsightsDetailsParamList, typeof SCREENS.INSIGHTS_DETAILS>;
@@ -82,7 +84,20 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         biggestChangesQuery && {query: biggestChangesQuery, groupBy: biggestChangesGroupBy},
     );
     const [details] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${detailsQuery?.hash}`);
-    const sectionStates = getInsightsDetailsSectionStates(details, isOffline, biggestChangesGroupBy);
+    const topExpenses = useInsightsTopExpenses(topExpensesQueryJSON);
+
+    const shouldShowSummary = !!detailsQuery;
+    const shouldShowRecentHistory = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY);
+    const shouldShowBiggestChanges = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES);
+    const shouldShowTopExpenses = !!topExpensesQueryJSON && (!isTopSpenders || !!detailsQuery);
+
+    const shownSections = [
+        shouldShowSummary ? CONST.INSIGHTS.DETAILS_SECTION.SUMMARY : undefined,
+        shouldShowRecentHistory ? CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY : undefined,
+        shouldShowBiggestChanges ? CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES : undefined,
+        shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
+    ].filter((section) => section !== undefined);
+    const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
     const hasDetailsFailed = !!detailsQuery && !isOffline && sectionStates.hasErrors;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
@@ -121,14 +136,16 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                         </Text>
                         <Text variant="h1">{item.title}</Text>
                     </View>
-                    {hasDetailsFailed ? (
+                    {sectionStates.isEverySectionOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
+                    {hasDetailsFailed && (
                         <InsightsDetailsSectionError
                             isStale={details?.responseJsonCode === CONST.JSON_CODE.NO_RESPONSE}
                             onRetry={requestDetails}
                         />
-                    ) : (
+                    )}
+                    {!sectionStates.isEverySectionOffline && !hasDetailsFailed && (
                         <>
-                            {!!detailsQuery && (
+                            {shouldShowSummary && (
                                 <InsightsSummary
                                     query={detailsQuery}
                                     graphKey={chartSpec.graphKey}
@@ -137,7 +154,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     state={sectionStates.summary}
                                 />
                             )}
-                            {!!detailsQuery && !!chartSpec.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY) && (
+                            {shouldShowRecentHistory && (
                                 <InsightsRecentHistory
                                     query={detailsQuery}
                                     history={details?.recentHistory}
@@ -150,7 +167,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
                                 />
                             )}
-                            {!!detailsQuery && !!chartSpec.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES) && (
+                            {shouldShowBiggestChanges && (
                                 <InsightsBiggestChanges
                                     changes={details?.biggestChanges?.[biggestChangesGroupBy]}
                                     summary={details?.summary}
@@ -164,9 +181,11 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     periodGroupBy={detailsQuery.periodGroupBy}
                                 />
                             )}
-                            {!!topExpensesQueryJSON && (!isTopSpenders || !!detailsQuery) && (
+                            {shouldShowTopExpenses && (
                                 <InsightsTopExpenses
-                                    queryJSON={topExpensesQueryJSON}
+                                    expenses={topExpenses.expenses}
+                                    violationsByTransactionID={topExpenses.violationsByTransactionID}
+                                    state={sectionStates.topExpenses}
                                     title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
                                     emptyText={isCompliance ? translate('insightsPage.noFlaggedExpensesInRange') : undefined}
                                     viewAllQuery={!item.shouldHideViewAll && topExpensesViewAllQueryJSON ? buildViewOnSpendQuery(topExpensesViewAllQueryJSON) : undefined}

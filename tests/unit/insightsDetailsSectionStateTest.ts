@@ -1,9 +1,20 @@
+import type {InsightsDetailsSectionState} from '@pages/Insights/details/insightsDetailsSectionState';
 import {getInsightsDetailsSectionStates, INSIGHTS_DETAILS_SECTION_STATE} from '@pages/Insights/details/insightsDetailsSectionState';
 
 import CONST from '@src/CONST';
-import type {InsightsDetails} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDetails} from '@src/types/onyx';
 
 const SUMMARY = {total: 100, count: 1, shareOfTotal: 10, average: 50, averagePeriodCount: 4};
+const SPEND_SECTIONS = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES];
+
+function getStates(
+    details: InsightsDetails | undefined,
+    isOffline: boolean,
+    biggestChangesGroupBy: InsightsBiggestChangesGroupBy,
+    topExpensesState: InsightsDetailsSectionState = INSIGHTS_DETAILS_SECTION_STATE.READY,
+) {
+    return getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState, shownSections: SPEND_SECTIONS});
+}
 
 describe('getInsightsDetailsSectionStates', () => {
     it('shows each section as ready only once its own data arrives', () => {
@@ -11,8 +22,8 @@ describe('getInsightsDetailsSectionStates', () => {
         const details: InsightsDetails = {summary: SUMMARY, biggestChanges: {[CONST.SEARCH.GROUP_BY.CATEGORY]: []}};
 
         // When the states are resolved for categories, then for merchants
-        const byCategory = getInsightsDetailsSectionStates(details, false, CONST.SEARCH.GROUP_BY.CATEGORY);
-        const byMerchant = getInsightsDetailsSectionStates(details, false, CONST.SEARCH.GROUP_BY.MERCHANT);
+        const byCategory = getStates(details, false, CONST.SEARCH.GROUP_BY.CATEGORY);
+        const byMerchant = getStates(details, false, CONST.SEARCH.GROUP_BY.MERCHANT);
 
         // Then the Summary is ready, Recent history still loads since a cached Summary doesn't mean it was fetched,
         // and Biggest changes is ready only for the grouping that came back, even when its list is empty
@@ -21,6 +32,8 @@ describe('getInsightsDetailsSectionStates', () => {
             summary: INSIGHTS_DETAILS_SECTION_STATE.READY,
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.LOADING,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.READY,
+            topExpenses: INSIGHTS_DETAILS_SECTION_STATE.READY,
+            isEverySectionOffline: false,
         });
         expect(byMerchant.biggestChanges).toBe(INSIGHTS_DETAILS_SECTION_STATE.LOADING);
     });
@@ -30,7 +43,7 @@ describe('getInsightsDetailsSectionStates', () => {
         const details: InsightsDetails = {summary: SUMMARY};
 
         // When the device is offline
-        const states = getInsightsDetailsSectionStates(details, true, CONST.SEARCH.GROUP_BY.CATEGORY);
+        const states = getStates(details, true, CONST.SEARCH.GROUP_BY.CATEGORY);
 
         // Then the Summary stays on screen, while the sections without data show they can't load
         expect(states).toEqual({
@@ -38,6 +51,8 @@ describe('getInsightsDetailsSectionStates', () => {
             summary: INSIGHTS_DETAILS_SECTION_STATE.READY,
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
+            topExpenses: INSIGHTS_DETAILS_SECTION_STATE.READY,
+            isEverySectionOffline: false,
         });
     });
 
@@ -51,7 +66,7 @@ describe('getInsightsDetailsSectionStates', () => {
         };
 
         // When the states are resolved
-        const states = getInsightsDetailsSectionStates(details, false, CONST.SEARCH.GROUP_BY.MERCHANT);
+        const states = getStates(details, false, CONST.SEARCH.GROUP_BY.MERCHANT);
 
         // Then only Biggest changes offers a refresh, and the rest of the panel stays on screen
         expect(states).toEqual({
@@ -59,6 +74,43 @@ describe('getInsightsDetailsSectionStates', () => {
             summary: INSIGHTS_DETAILS_SECTION_STATE.READY,
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.LOADING,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.STALE,
+            topExpenses: INSIGHTS_DETAILS_SECTION_STATE.READY,
+            isEverySectionOffline: false,
         });
+    });
+
+    it('shows one offline message for the panel when no shown section has data offline', () => {
+        // Given nothing is cached for the panel, and its Top expenses can't load either
+        // When the device is offline
+        const states = getStates(undefined, true, CONST.SEARCH.GROUP_BY.CATEGORY, INSIGHTS_DETAILS_SECTION_STATE.OFFLINE);
+
+        // Then the panel replaces its sections with a single offline message
+        expect(states.isEverySectionOffline).toBe(true);
+    });
+
+    it('keeps the sections when only Top expenses is cached offline', () => {
+        // Given only the Top expenses snapshot is cached
+        // When the device is offline
+        const states = getStates(undefined, true, CONST.SEARCH.GROUP_BY.CATEGORY, INSIGHTS_DETAILS_SECTION_STATE.READY);
+
+        // Then the cached expenses stay on screen instead of being hidden by the panel's offline message
+        expect(states.isEverySectionOffline).toBe(false);
+    });
+
+    it('only counts the sections the panel shows', () => {
+        // Given Summary and Biggest changes are cached but Recent history isn't
+        const details: InsightsDetails = {summary: SUMMARY, biggestChanges: {[CONST.SEARCH.GROUP_BY.CATEGORY]: []}};
+
+        // When the device is offline and the panel shows only Recent history
+        const onlyRecentHistory = getInsightsDetailsSectionStates({
+            details,
+            isOffline: true,
+            biggestChangesGroupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
+            topExpensesState: INSIGHTS_DETAILS_SECTION_STATE.READY,
+            shownSections: [CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY],
+        });
+
+        // Then the panel is offline, since the cached sections aren't on screen
+        expect(onlyRecentHistory.isEverySectionOffline).toBe(true);
     });
 });
