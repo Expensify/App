@@ -1296,6 +1296,18 @@ describe('actions/Report', () => {
         // When the user marks the expense report unread from the inbox
         Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
 
+        // Then the parent request omits the thread action id. That id belongs to another report, and the server
+        // rejects it, which rolls the optimistic mark back. With no id, the server keeps lastReadTime.
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID,
+                reportActionID: undefined,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(threadLastVisibleActionCreated, 1),
+            }),
+            expect.anything(),
+        );
+
         // Then the thread gets its own MarkAsUnread with the thread id, because the server stores the read time
         // on the report in the request, derived from the thread action at the boundary
         expect(apiWriteSpy).toHaveBeenCalledWith(

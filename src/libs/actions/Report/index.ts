@@ -3471,15 +3471,15 @@ function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEn
         },
     ];
 
-    // The id must belong to the action whose created time we used. The server derives lastReadTime from this id.
+    // An id from another report is rejected, and failureData then rolls the optimistic mark back. Only an action on
+    // this report can be sent. When the boundary action is not loaded here, omit the id so the server keeps lastReadTime.
     let boundaryAction: ReportAction | undefined;
     if (reportAction?.created) {
         boundaryAction = reportAction;
     } else if (otherUserActionTime && lastVisibleActionCreated && otherUserActionTime <= lastVisibleActionCreated) {
         boundaryAction = latestReportActionFromOtherUsers ?? undefined;
     } else if (lastVisibleActionCreated) {
-        const threadActions = transactionThreadReportID ? ReportActionsUtils.getAllReportActions(transactionThreadReportID) : undefined;
-        boundaryAction = findActionAtLastVisibleTime([reportActions, threadActions], lastVisibleActionCreated);
+        boundaryAction = findActionAtLastVisibleTime([reportActions], lastVisibleActionCreated);
     }
     const reportActionID = boundaryAction?.reportActionID;
 
@@ -3541,9 +3541,10 @@ function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEn
 
 /**
  * The server sets lastReadTime from reportActionID (created minus 1ms) and ignores the lastReadTime in the request.
- * The id has to be the action exactly at lastVisibleActionCreated. An older action would move the server's boundary
- * behind the one the optimistic and success data write, so when no exact action is loaded the request goes without an id
- * and the server keeps the lastReadTime parameter instead.
+ * The id has to belong to the report in that request. An id from another report is rejected, and failureData rolls the
+ * mark back. It also has to be the action exactly at lastVisibleActionCreated. An older action would move the server's
+ * boundary behind the one the optimistic and success data write, so when no exact action is loaded the request goes
+ * without an id and the server keeps the lastReadTime parameter instead.
  */
 function findActionAtLastVisibleTime(actionGroups: Array<OnyxEntry<ReportActions> | undefined>, lastVisibleActionCreated: string): ReportAction | undefined {
     for (const actions of actionGroups) {
