@@ -150,20 +150,28 @@ export default {
     nativeTabIconPillEdgeAccessoryInset: 6,
     /** Space between the More menu card and the top of the native tab bar. */
     moreMenuCardGap: 8,
-    /** How long the More menu card takes to come in above the native tab bar. */
-    moreMenuCardInDuration: 175,
+    /** The stiffness of the spring the More menu card comes in on, which settles it with a slight overshoot, as iOS menus do. */
+    moreMenuCardSpringStiffness: 380,
+    /** The damping of the spring the More menu card comes in on. */
+    moreMenuCardSpringDamping: 28,
     /** How long the More menu card takes to animate out once the menu closes. */
-    moreMenuCardOutDuration: 100,
+    moreMenuCardOutDuration: 280,
     /** How far below its place the hidden More menu card sits, which it comes in from and goes back to. */
     moreMenuCardHiddenOffset: 24,
     /** The scale of the hidden More menu card, which it grows from and shrinks back to. */
     moreMenuCardHiddenScale: 0.85,
     /** The scale of the hidden More menu card drawn in liquid glass, which stays opaque, so it grows from further out of the More item. */
     moreMenuCardGlassHiddenScale: 0.6,
-    /** The share of the More menu card's entry and exit spent fading in or out, at the start of the entry and the end of the exit. */
+    /** The share of the More menu card's entry spent fading it in. */
     moreMenuCardFadeShare: 0.4,
-    /** The share of the liquid glass More menu card's entry and exit spent fading the glass itself, before its rows fade in and after they fade out. */
+    /** The share of the liquid glass More menu card's entry spent fading the glass itself in, before its rows fade in. */
     moreMenuCardGlassFadeShare: 0.1,
+    /** The share of the liquid glass More menu card's entry after which its rows are fully shown. */
+    moreMenuCardGlassRowsFadeShare: 0.4,
+    /** The share of the More menu card's exit, at its end, spent fading it out. */
+    moreMenuCardExitFadeShare: 0.45,
+    /** How far through the liquid glass More menu card's exit its rows start fading out, counted from its end, so they are gone before the glass fades. */
+    moreMenuCardGlassRowsExitFadeStart: 0.8,
     /** How strongly the card color tints the liquid glass of the More menu card. */
     moreMenuCardGlassTintOpacity: 0.5,
     /** Above the floating buttons the native tab bar overlay draws at zIndex 10. */

@@ -5,7 +5,6 @@
  */
 import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import FocusableMenuItem from '@components/FocusableMenuItem';
-import {EASING_CONTROL_POINTS} from '@components/Modal/ReanimatedModal/utils';
 import IconWithStatusIndicator from '@components/Navigation/IconWithStatusIndicator';
 import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
 import getTabIconFill from '@components/Navigation/NavigationTabBar/getTabIconFill';
@@ -51,7 +50,9 @@ import React, {useEffect} from 'react';
 // Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
 // per frame, which Reanimated pauses while React commits, so the exit stalled while the tab a bar press opens rendered.
 // eslint-disable-next-line no-restricted-imports
-import {BackHandler, Easing as NativeDrivenEasing, Animated as NativeDrivenAnimated, StyleSheet, View} from 'react-native';
+import {BackHandler, Animated as NativeDrivenAnimated, StyleSheet, View} from 'react-native';
+
+import {getMoreMenuCardMotionStyles, startMoreMenuCardEntry} from './moreMenuCardMotion';
 
 type MoreMenuPopoverProps = {
     isVisible: boolean;
@@ -70,15 +71,6 @@ const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
     [MORE_MENU.ITEM.INSIGHTS]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.INSIGHTS,
     [MORE_MENU.ITEM.WORKSPACES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.WORKSPACES,
 };
-
-// The visibility runs linearly in time, so the modal curve is applied where it is read, and the native driver samples it there.
-const CARD_MOTION_EASING = NativeDrivenEasing.bezier(...EASING_CONTROL_POINTS);
-
-// iOS hides the blur of liquid glass under a parent that is not fully opaque, so a fading glass card showed the rows of
-// the screen through its own. The glass grows from smaller and fades only at the very start of the entry and the very
-// end of the exit, while its rows are already gone, so they never show over a see-through card.
-const CARD_HIDDEN_SCALE = isFloatingButtonGlassAvailable ? variables.moreMenuCardGlassHiddenScale : variables.moreMenuCardHiddenScale;
-const CARD_FADE_SHARE = isFloatingButtonGlassAvailable ? variables.moreMenuCardGlassFadeShare : variables.moreMenuCardFadeShare;
 
 function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: MoreMenuPopoverProps) {
     const {translate} = useLocalize();
@@ -156,20 +148,11 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
         return () => subscription.remove();
     }, [isVisible, onClose]);
 
-    // The card comes in as it mounts, and the opener runs the same value back down when the menu closes, so the exit plays
-    // the entry backwards. The fade takes the start of the entry and the end of the exit, since a slide and scale that run
-    // while the card is still faint can't be seen in so short an animation.
+    // The card comes in as it mounts, and the opener runs the same value back down when the menu closes.
     useEffect(() => {
-        NativeDrivenAnimated.timing(visibility, {toValue: 1, duration: variables.moreMenuCardInDuration, easing: NativeDrivenEasing.linear, useNativeDriver: true}).start();
+        startMoreMenuCardEntry(visibility);
     }, [visibility]);
-    const cardFadeStyle = {opacity: visibility.interpolate({inputRange: [0, CARD_FADE_SHARE, 1], outputRange: [0, 1, 1]})};
-    const rowsFadeStyle = {opacity: visibility.interpolate({inputRange: [0, variables.moreMenuCardGlassFadeShare, variables.moreMenuCardFadeShare, 1], outputRange: [0, 0, 1, 1]})};
-    const motionStyle = {
-        transform: [
-            {translateY: visibility.interpolate({inputRange: [0, 1], outputRange: [variables.moreMenuCardHiddenOffset, 0], easing: CARD_MOTION_EASING})},
-            {scale: visibility.interpolate({inputRange: [0, 1], outputRange: [CARD_HIDDEN_SCALE, 1], easing: CARD_MOTION_EASING})},
-        ],
-    };
+    const {cardStyle, rowsStyle} = getMoreMenuCardMotionStyles(visibility, isFloatingButtonGlassAvailable);
 
     return (
         // The area ends above the bar, or beside it when the bar is a column, so a tap on the bar reaches it: the tab opens and the menu closes.
@@ -201,8 +184,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
                         styles.moreMenuCardTransformOrigin,
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
                         styles.p2,
-                        motionStyle,
-                        cardFadeStyle,
+                        cardStyle,
                     ]}
                 >
                     {/* The card above the glass bar is made of the same material as the bar and the floating buttons. */}
@@ -212,7 +194,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
                         style={styles.moreMenuCardGlass}
                         isInteractive={false}
                     />
-                    <NativeDrivenAnimated.View style={isFloatingButtonGlassAvailable && rowsFadeStyle}>
+                    <NativeDrivenAnimated.View style={rowsStyle}>
                         {items.map((item, index) => {
                             const indicatorColor = 'indicatorColor' in item ? item.indicatorColor : undefined;
                             const text = translate(item.translationPath);

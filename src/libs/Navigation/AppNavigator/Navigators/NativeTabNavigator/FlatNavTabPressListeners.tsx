@@ -3,6 +3,7 @@
  * the query the user last left that search with, and More opens the More menu. The router never focuses these
  * placeholders, see tabRouterOverride, so their own navigation does nothing and the press is the whole tap.
  */
+import {startMoreMenuCardExit} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
@@ -12,8 +13,6 @@ import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
 import {navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
-
-import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -26,7 +25,7 @@ import React, {useEffect, useRef, useState} from 'react';
 // Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
 // per frame, which Reanimated pauses while React commits, so the exit stalled while the tab a bar press opens rendered.
 // eslint-disable-next-line no-restricted-imports
-import {Animated, Easing} from 'react-native';
+import {Animated} from 'react-native';
 
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
@@ -131,7 +130,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         if (moreMenuState !== 'open') {
             return;
         }
-        Animated.timing(moreMenuVisibility, {toValue: 0, duration: variables.moreMenuCardOutDuration, easing: Easing.linear, useNativeDriver: true}).start(({finished}) => {
+        startMoreMenuCardExit(moreMenuVisibility, ({finished}) => {
             if (!finished) {
                 return;
             }
