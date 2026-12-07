@@ -799,6 +799,16 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationPromptThisDevice: '本当によろしいですか？このデバイスで次回の認証を行うには、セキュリティコードが必要になります。',
             confirmationPromptMultiple: 'よろしいですか？その端末で次回の認証を行うには、セキュリティコードが必要になります。',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: 'この取引に心当たりはありますか？',
+            weDeclinedSuspiciousTransaction: 'お客様のExpensify カードで不審な取引があったため、承認を拒否しました。詳細を確認し、心当たりがあるかどうかをお知らせください。',
+            unrecognizedButton: 'いいえ、心当たりはありません',
+            recognizedButton: 'はい、心当たりがあります',
+            tryAgain: '再試行',
+            giveItAnotherTry: 'もう一度お試しください',
+            thankYouForConfirming: 'ご自身の取引であることをご確認いただきありがとうございます。加盟店でもう一度お試しください。',
+            ifYouCloseWeWillFreezeCard: 'この画面を閉じると、カードを一時停止する必要があります。再び使用するには、一時停止を解除する必要があります。',
+        },
         unsupportedDevice: {
             unsupportedDevice: '未対応のデバイス',
             pleaseDownloadMobileApp: `この操作はお使いのデバイスではサポートされていません。<a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> または <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Playストア</a> からExpensifyアプリをダウンロードして、もう一度お試しください。`,
@@ -1264,7 +1274,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `平均${amount}`,
+            averageExpense: (amount: string) => `経費ごとに ${amount}`,
             flaggedExpenses: ({formattedCount}) => ({one: `${formattedCount}件の経費`, other: `${formattedCount}件の経費`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount}件の違反事項`, other: `${formattedCount}件の違反事項`}),
             timeToSubmit: (time) => `提出まで${time}`,
@@ -1306,6 +1316,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: '全承認者の平均',
             allPayerAverage: '全支払者平均',
             allStageAverage: '全ステージ平均',
+            dailyAverageValue: (amount: string) => `${amount} の日次平均`,
+            weeklyAverageValue: (amount: string) => `週平均 ${amount}`,
+            monthlyAverageValue: (amount: string) => `毎月平均 ${amount}`,
+            quarterlyAverageValue: (amount: string) => `四半期平均 ${amount}`,
+            yearlyAverageValue: (amount: string) => `年間平均 ${amount}`,
         },
         compliance: 'コンプライアンス',
         runningTotal: '累計合計',
@@ -1368,6 +1383,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: '承認者',
             chartTitle: (title: string, stage: string) => `${title}（${stage}）`,
         },
+        explainChart: (chartTitle: string) => `${chartTitle} を説明`,
+        moreForChart: (chartTitle: string) => `${chartTitle} のその他のオプション`,
         recentHistory: {
             title: '最近の履歴',
             dayAverageFor: (count: number, item: string) => `${count} 日間の${item}の平均`,
@@ -1568,13 +1585,13 @@ const translations: TranslationDeepObject<typeof en> = {
         dropTitle: '手放して',
         dropMessage: 'ここにファイルをドロップしてください',
         flash: 'フラッシュ',
-        flipCamera: 'カメラを反転',
+        flipCamera: 'カメラを切り替え',
         multiScan: 'マルチスキャン',
         receiptEnhancements: 'レシート補正',
         receiptEnhancementsEnabled: 'レシート補正をオンにしました',
         processingReceipt: 'レシートを処理しています...',
         receiptCaptured: 'レシートを取り込みました',
-        shutter: 'シャッター',
+        shutter: '写真を撮る',
         gallery: 'ギャラリー',
         deleteReceipt: '領収書を削除',
         deleteConfirmation: 'この領収書を削除してもよろしいですか？',
@@ -1595,6 +1612,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'このレシートはすでにお使いの言語になっています。',
             generic: 'この領収書を翻訳できませんでした。もう一度お試しください。',
         },
+        translationCurrency: ({currency}: {currency: string}) => `通貨：${currency}`,
     },
     quickAction: {
         scanReceipt: 'レシートをスキャン',
@@ -2042,9 +2060,18 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 件のレポート',
                 other: `${count} 件のレポート`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) => `Wise で支払える上限は ${limit} です。別の方法で支払い、レポートに支払済みとしてマークしてください。`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) => `Wise で支払える最低金額は ${limit} です。別の方法で支払い、このレポートを支払済みにしてください。`,
+            amountTooSmallForWise: 'この金額は Wise で支払うには小さすぎます。別の方法で支払い、このレポートを支払済みにしてください。',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `この支払いを設定できませんでした。現在、決済パートナーが${currency}の銀行口座に送金できないため、当社に通知が届いています。今すぐ支払うには、別の方法で支払いを行い、レポートに支払い済みとしてマークしてください。`,
             downloadReceipt: '領収書をダウンロード',
             paymentServicesProvidedByWise: 'Wise によって提供される決済サービス',
             companyPaid: '会社負担',
+            vet: 'VET（実効為替レート）',
+            floatingRateNote: ({currency}: {currency: string}) => `${currency}の為替レートは保証されていないため、従業員が受け取る金額は概算となります。`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `この宛先に送金できる上限金額は ${limit} です。`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `1 つのレポートあたりの精算上限は ${limit} です。支払うには、レポートを分割して複数のレポートにしてください。`,
         },
         confirmPayAmount: '保留されていない金額のみ支払うか、レポート全額を支払ってください。',
         confirmPayAllHoldAmount: () => ({
@@ -6996,6 +7023,8 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払われるとエクスポートされます',
                 },
             },
+            autoCreateVendor: 'ベンダーを自動作成',
+            autoCreateVendorDescription: 'Expensify は、存在しない場合は DualEntry にベンダーを自動的に作成します。',
             syncReimbursedReports: '精算済みレポートを同期',
             syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みにマークされると、この口座に支払い伝票が作成されます。',
             billPaymentAccount: {label: '請求支払口座', description: '請求書の支払元を選択すると、DualEntry 内に支払いを作成します。'},
@@ -7869,7 +7898,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 deleteFailureMessage: '税率の削除中にエラーが発生しました。もう一度お試しいただくか、Concierge にヘルプを依頼してください。',
                 updateFailureMessage: '税率の更新中にエラーが発生しました。もう一度お試しいただくか、Concierge にヘルプを依頼してください。',
                 createFailureMessage: '税率の作成中にエラーが発生しました。もう一度お試しいただくか、Concierge にヘルプを依頼してください。',
-                updateTaxClaimableFailureMessage: '返金可能額は距離レート額より小さくなければなりません',
+                updateTaxClaimableFailureMessage: '返金可能な金額は、走行距離レートによる金額を超えることはできません',
             },
             deleteTaxConfirmation: 'この税を削除してもよろしいですか？',
             deleteMultipleTaxConfirmation: (taxAmount: number) => `${taxAmount} 件の税額を削除してもよろしいですか？`,
@@ -8688,6 +8717,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 nameRequired: '名前は必須です。',
                 startDateMustBeBeforeEndDate: '開始日は終了日より前でなければなりません',
                 amountRequired: '金額は必須です。',
+                taxReclaimableRequired: '税の還付対象についての入力が必要です。',
+                taxReclaimableMoreThanRate: (rate: string) => `税還付可能額はレート（${rate}）を超えることはできません。`,
             },
             amountPerUnit: (unit: string) => `${unit}あたりの金額`,
             startDate: '開始日',
@@ -8768,6 +8799,15 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 },
                 governmentRateIndexedQuarterly: (date: string) => `四半期ごとに連動します。こちらは${date}時点の金利です`,
                 governmentRatePerSwedishMil: (amount: string) => `Skatteverket は、スウェーデン・マイル（10km）ごとに公表しています：車の場合は 1 マイルあたり ${amount} です`,
+                tax: '税金',
+                reclaimVATOnFuel: '燃料のVATを還付申請する',
+                fuelType: '燃料タイプ',
+                taxOnlyReclaimableOnFuel: '税金は燃料に対してのみ払い戻し可能です',
+                savingTurnsOnTaxes: '保存すると、このワークスペースの税金が有効になり、標準 VAT（20％）の税率が追加されます。',
+                savingTurnsOffTrackTax: '保存すると、このワークスペース内のすべての走行距離レートで税の追跡がオフになります。',
+                addTaxRateInIntegration: (integrationName: string) => `VAT を還付するには、${integrationName} で 20％の税率を追加してください。これらのレートに自動的にリンクします。`,
+                savingTurnsOnTaxesOnly: '保存すると、このワークスペースで税金が有効になります。',
+                savingAddsUKFuelVATTaxRate: '保存すると標準付加価値税（20％）の税率が追加されます。',
             },
         },
         editor: {
@@ -10181,6 +10221,35 @@ ${reportName}`,
             travelBillingSettlementAccount: {label: '集中管理された出張請求の決済口座', description: '清算口座を選択すると、Digits で支払いを作成します。'},
             travelBillingPayableAccount: {label: '統合旅行請求支払勘定'},
             missingSettlementAccount: (accountName: string) => `${accountName} を選択するまで決済は同期されません。`,
+            exportToMultipleAccounts: '複数アカウントへのエクスポートを設定',
+            cardProgramAccount: {
+                label: 'カードプログラム口座',
+                description: 'これらのカードプログラムのワークスペースアカウントを上書きします。',
+                descriptionLevel2: 'このカードプログラムのワークスペース口座を上書きします。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'すべてのプログラムがデフォルト口座を使用します';
+                    }
+                    return {
+                        one: `カスタムアカウント付きプログラム ${count} 件`,
+                        other: `カスタムアカウント付きプログラムが ${count} 件あります`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'カードごとの口座',
+                description: '個々のカードに対してプログラム口座を上書きします。',
+                descriptionLevel2: 'これらのカードのプログラム口座を上書きします。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'すべてのカードはプログラムアカウントを使用します';
+                    }
+                    return {
+                        one: `カスタムアカウント付きカードが ${count} 件あります`,
+                        other: `カスタムアカウントのカードが ${count} 枚`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo 設定',
@@ -11336,6 +11405,13 @@ ${reportName}`,
             }),
             editMultipleDescription: '変更は選択されたすべての経費に適用され、以前に設定された値は上書きされます。',
             approve: '承認',
+            unapprove: '承認を取り消す',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: 'これらのレポートのうち 1 件は、すでに会計連携にエクスポートされています。変更するとデータの不整合が発生する可能性があります。本当に承認を取り消しますか？',
+                other: `これらのレポートのうち ${count} 件は、すでに会計連携にエクスポートされています。変更するとデータの不整合が発生する可能性があります。本当に承認を取り消しますか？`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'これらのレポートの一部は、すでに会計連携にエクスポートされている可能性があります。変更するとデータの不整合が発生する可能性があります。本当に承認を取り消しますか？',
             pay: '支払う',
             delete: '削除',
             hold: '保留',
@@ -11962,6 +12038,7 @@ ${reportName}`,
         selectAllMembers: 'すべてのメンバーを選択',
         selectAllValues: 'すべての値を選択',
         selectAllRules: 'すべてのルールを選択',
+        openConciergeActionsMenu: 'Concierge のアクションメニューを開きます',
         chatDetails: (chatName: string) => `${chatName}の詳細`,
     },
     parentReportAction: {
@@ -13417,6 +13494,7 @@ ${reportName}`,
     },
     bulkAction: {
         approvingTitle: 'レポートを承認しています…',
+        unapprovingTitle: 'レポートの承認を取り消しています…',
         submittingTitle: 'レポートを送信しています…',
         payingTitle: 'レポートを支払済みにしています…',
         payingWithBankTitle: 'レポートを支払い中…',
@@ -13434,6 +13512,10 @@ ${reportName}`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${count} 件中 ${doneCount} 件のレポートを承認しました`,
             other: `${count} 件中 ${doneCount} 件のレポートを承認しました`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `${count} 件中 ${doneCount} 件のレポートの承認を取り消しました`,
+            other: `${count} 件中 ${doneCount} 件のレポートの承認を取り消しました`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${count} 件中 ${doneCount} 件のレポートを提出しました`,
@@ -13480,6 +13562,10 @@ ${reportName}`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1件のレポートを承認できませんでした。',
             other: `${count} 件のレポートを承認できませんでした。`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: '1件のレポートの承認を取り消せませんでした。',
+            other: `${count}件のレポートの承認を取り消せませんでした。`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1件のレポートを提出できませんでした。',

@@ -1108,6 +1108,9 @@ const CONST = {
         ELECTRONIC_COMMUNICATIONS_POLICY_URL: 'https://wise.com/electronic-communications-policy',
         PRIVACY_URL: 'https://wise.com/gb/legal/global-privacy-policy-en',
 
+        /** Brazil's Central Bank requires payments to or from this currency to show the VET, the exchange rate after all fees and taxes */
+        VET_CURRENCY: 'BRL',
+
         /** The query param Wise adds to the redirect URL when its hosted KYC form ends, saying how it ended */
         KYC_REVIEW_REDIRECT_STATUS_PARAM: 'status',
 
@@ -1153,6 +1156,15 @@ const CONST = {
             'YE',
             'ZW',
         ] as string[],
+
+        /** Why Wise refused to price a payment, sent by GetWiseQuote in `wiseQuoteError.code` */
+        QUOTE_ERROR_CODE: {
+            MAX_AMOUNT: 'maxAmount',
+            MIN_AMOUNT: 'minAmount',
+            UNAVAILABLE: 'unavailable',
+            RECIPIENT_MAX_AMOUNT: 'recipientMaxAmount',
+            REPORT_LIMIT: 'reportLimit',
+        },
 
         /** Server-derived state of the Wise onboarding */
         ONBOARDING_STATUS: {
@@ -2652,6 +2664,7 @@ const CONST = {
         CANCEL_PAYMENT_REASONS: {
             ADMIN: 'CANCEL_REASON_ADMIN',
             USER: 'CANCEL_REASON_USER',
+            PAYMENT_FAILED: 'CANCEL_REASON_PAYMENT_FAILED',
         },
         ACTIONABLE_MENTION_WHISPER_RESOLUTION: {
             INVITE: 'invited',
@@ -3065,6 +3078,8 @@ const CONST = {
         BREADCRUMB_CATEGORY_MFA: 'mfa',
         BREADCRUMB_CATEGORY_3DS_NAVIGATION: '3ds.navigation',
         BREADCRUMB_CATEGORY_3DS_AUTHORIZE: '3ds.authorize',
+        BREADCRUMB_CATEGORY_FRAUD_REVIEW_NAVIGATION: 'fraudReview.navigation',
+        BREADCRUMB_CATEGORY_FRAUD_REVIEW_SCREEN: 'fraudReview.screen',
         BREADCRUMB_CATEGORY_SAML_AUTH_SESSION: 'saml.auth_session',
         BREADCRUMB_CATEGORY_BOOTSPLASH_FLOW: 'bootsplash.flow',
         BREADCRUMB_CATEGORY_MODULE_INIT: 'module.init',
@@ -4759,6 +4774,7 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         TRAVEL_BILLING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
         ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_CREATE_VENDOR: 'autoCreateVendor',
         AUTO_SYNC: 'autoSync',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         BILL_PAYMENT_ACCOUNT_ID: 'billPaymentAccountID',
@@ -6300,6 +6316,10 @@ const CONST = {
         },
         // The country that publishes fuel-band rates, which replace its standard rate on workspaces tracking distance tax
         GOVERNMENT_RATE_FUEL_BAND_COUNTRY: 'GB',
+        // The VAT rate on fuel, which the fuel-band rates and UK custom rates reclaim tax at
+        UK_FUEL_VAT_PERCENTAGE: 20,
+        // Named the same as the tax rate the backend adds for fuel-band rates, so both flows leave the workspace with one
+        UK_FUEL_VAT_TAX_RATE_NAME: 'Standard VAT (20%)',
         // EUR is shared by several supported countries, so an EUR workspace picks the country itself
         GOVERNMENT_RATE_SUPPORTED_EUR_COUNTRIES: ['AT', 'BE', 'FI', 'DE', 'NL', 'PT', 'ES'] as const,
         // Every country that uses the euro, offered when an EUR workspace picks the country a new distance rate is for
@@ -6781,6 +6801,11 @@ const CONST = {
             NVP_CAMPFIRE_EXPORT_ACCOUNT: 'campfire_export_account',
 
             /**
+             * Name of Card NVP for Digits custom export accounts
+             */
+            NVP_DIGITS_EXPORT_ACCOUNT: 'digits_export_account',
+
+            /**
              * Name of Card NVP for Zoho Books custom export accounts
              */
             NVP_ZOHO_BOOKS_EXPORT_ACCOUNT: 'zohobooks_export_account',
@@ -6856,6 +6881,11 @@ const CONST = {
              * Name of Card NVP for Campfire custom export accounts
              */
             NVP_CAMPFIRE_EXPORT_ACCOUNT_POLICY_ID: 'campfire_export_account_policy_id',
+
+            /**
+             * Name of Card NVP for Digits custom export accounts
+             */
+            NVP_DIGITS_EXPORT_ACCOUNT_POLICY_ID: 'digits_export_account_policy_id',
 
             /**
              * Name of Card NVP for Zoho Books custom export accounts
@@ -8829,6 +8859,7 @@ const CONST = {
             DOWNLOAD_RECEIPTS: 'downloadReceipts',
             DOWNLOAD_STATEMENT_PDF: 'downloadStatementPDF',
             APPROVE: 'approve',
+            UNAPPROVE: 'unapprove',
             CHANGE_APPROVER: 'changeApprover',
             PAY: 'pay',
             SUBMIT: 'submit',
