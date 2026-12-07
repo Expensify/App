@@ -467,12 +467,6 @@
         "expo-keep-awake"
       ],
       "android": {
-        "exclude": [
-          "expo-file-system",
-          "@react-native-google-signin/google-signin",
-          "expo-keep-awake",
-          "@expo/ui"
-        ],
         "buildFromSource": [
           "expo-task-manager",
           "unimodules-app-loader"

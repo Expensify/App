@@ -40,5 +40,9 @@ if(settings.extensions.patchedArtifacts.buildFromSource) {
 expoAutolinking {
     projectRoot = file('../')
     searchPaths = ['node_modules']
+    // expo-app-intents is Apple-only, but its @expo/ui dependency also has an Android module that would bring in
+    // material3, bump Compose for the whole app and turn on Compose in expo-modules-core. Unlike package.json's
+    // expo.autolinking.android.exclude, this list is added to the shared exclude list instead of replacing it.
+    exclude = ['@expo/ui']
     useExpoModules()
 }
