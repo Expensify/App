@@ -1,5 +1,6 @@
 /** Turns key presses on a focused resize handle into what they do to the pane or column it sizes. */
 import {hasKeyModifier} from '@libs/RangeInputUtils';
+import type {KeyPress} from '@libs/RangeInputUtils';
 
 import CONST from '@src/CONST';
 
@@ -11,7 +12,7 @@ import CONST from '@src/CONST';
 type KeyboardResizeAction = {type: 'moveEdge'; travel: number} | {type: 'activate'};
 
 /** `undefined` for keys a handle leaves alone. */
-function getKeyboardResizeAction(event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>): KeyboardResizeAction | undefined {
+function getKeyboardResizeAction(event: KeyPress): KeyboardResizeAction | undefined {
     if (hasKeyModifier(event)) {
         return undefined;
     }

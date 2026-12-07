@@ -23,7 +23,10 @@ const COLUMN_KEY = 'merchant';
 
 /** A controller whose handle and input props are plain markers, so the test sees where the handle puts each of them. */
 function createController(overrides?: Partial<ColumnResizeController>): ColumnResizeController {
-    const handleProps = {onPointerDown: jest.fn(), inputProps: {type: 'range', value: 200, tabIndex: 0, onKeyDown: jest.fn(), onChange: jest.fn()}};
+    const handleProps = {
+        handleProps: {onPointerDown: jest.fn()},
+        inputProps: {type: 'range', value: 200, tabIndex: 0, onKeyDown: jest.fn(), onChange: jest.fn()},
+    };
 
     return {
         setScopeElement: jest.fn(),
@@ -51,23 +54,22 @@ describe('ColumnResizeHandle', () => {
     it('puts the pointer handling on the handle and the keyboard handling on a range input inside it, named after the column', () => {
         // Given a table whose Merchant column has a resizable edge
         const controller = createController();
-        const handleProps = controller.getHandleProps(COLUMN_KEY);
-        const inputProps = handleProps?.inputProps;
+        const props = controller.getHandleProps(COLUMN_KEY);
 
         // When the column's heading renders the edge
         const screen = renderHandle(controller);
 
         // Then the handle takes the pointer, since dragging relies on its pointer capture, and holds no focus of its own
         const handle = screen.UNSAFE_root.findAll((node) => node.type === 'div').at(0);
-        expect(handle?.props.onPointerDown).toBe(handleProps?.onPointerDown);
+        expect(handle?.props.onPointerDown).toBe(props?.handleProps.onPointerDown);
         expect(handle?.props.tabIndex).toBeUndefined();
 
         // And the range input inside it takes the keyboard and is named after the column, so a screen reader user knows which
         // edge the arrow keys move
         const input = handle?.findAll((node) => node.type === 'input').at(0);
         expect(input).toBeDefined();
-        expect(input?.props.onKeyDown).toBe(inputProps?.onKeyDown);
-        expect(input?.props.onChange).toBe(inputProps?.onChange);
+        expect(input?.props.onKeyDown).toBe(props?.inputProps.onKeyDown);
+        expect(input?.props.onChange).toBe(props?.inputProps.onChange);
         expect(input?.props.tabIndex).toBe(0);
         expect(input?.props['aria-label']).toBe('Resize Merchant column');
     });

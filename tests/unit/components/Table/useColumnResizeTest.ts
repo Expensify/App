@@ -144,7 +144,7 @@ function renderColumnResize(params?: Partial<UseColumnResizeParams>) {
             throw new Error('Expected the hook to return a controller');
         }
 
-        const handleProps = controller.getHandleProps(columnKey);
+        const handleProps = controller.getHandleProps(columnKey)?.handleProps;
 
         if (!handleProps) {
             throw new Error('Expected the column to be resizable');

@@ -70,7 +70,7 @@ function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
         return null;
     }
 
-    const {inputProps, ...handleProps} = props;
+    const {handleProps, inputProps} = props;
 
     return (
         <Hoverable>

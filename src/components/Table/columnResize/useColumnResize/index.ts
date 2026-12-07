@@ -20,7 +20,7 @@ import type React from 'react';
 
 import {useRef} from 'react';
 
-import type {ColumnResizeController, ColumnResizeHandleDOMProps, UseColumnResizeParams} from './types';
+import type {ColumnResizeController, ColumnResizeHandleParts, UseColumnResizeParams} from './types';
 
 import useLiveColumnWidths from './useLiveColumnWidths';
 import useResizeIndicator, {setGripHovered, trackHeadingHover} from './useResizeIndicator';
@@ -228,16 +228,18 @@ function useColumnResize({
 
     const hasHandle = (columnKey: string) => resizableColumnKeys.includes(columnKey);
 
-    const getHandleProps = (columnKey: string): ColumnResizeHandleDOMProps | undefined => {
+    const getHandleProps = (columnKey: string): ColumnResizeHandleParts | undefined => {
         if (!hasHandle(columnKey)) {
             return undefined;
         }
 
         return {
-            style: {...getHandleStyle(columnGap), ...styles.cursorColResize},
-            ref: trackHeadingHover,
-            onPointerDown: (event) => handlePointerDown(columnKey, event),
-            ...pointerDrag.handlers,
+            handleProps: {
+                style: {...getHandleStyle(columnGap), ...styles.cursorColResize},
+                ref: trackHeadingHover,
+                onPointerDown: (event) => handlePointerDown(columnKey, event),
+                ...pointerDrag.handlers,
+            },
             // Columns have no widest width, and a range input's maximum otherwise defaults to 100.
             inputProps: getKeyboardInputProps(columnKey, {size: readColumnWidth(columnKey) ?? 0, min: getMinWidth(columnKey), max: Number.MAX_SAFE_INTEGER}),
         };

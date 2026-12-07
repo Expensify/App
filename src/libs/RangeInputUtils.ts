@@ -20,6 +20,9 @@ const RANGE_INPUT_KEYS = new Set<string>([
 
 type KeyModifiers = Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>;
 
+/** The parts of a keyboard event that the range input and resize handle key checks read. */
+type KeyPress = KeyModifiers & Pick<KeyboardEvent, 'key'>;
+
 function isRangeInput(target: EventTarget | null | undefined): target is HTMLInputElement {
     // `isHTMLElement` first, since `HTMLInputElement` doesn't exist on native, where `instanceof` would throw.
     return isHTMLElement(target) && target instanceof HTMLInputElement && target.type === 'range';
@@ -36,7 +39,7 @@ function hasKeyModifier({altKey, ctrlKey, metaKey, shiftKey}: KeyModifiers): boo
 }
 
 /** Whether the key moves a range input's own value. */
-function isRangeInputKey(event: KeyModifiers & Pick<KeyboardEvent, 'key'>): boolean {
+function isRangeInputKey(event: KeyPress): boolean {
     return !hasKeyModifier(event) && RANGE_INPUT_KEYS.has(event.key);
 }
 
@@ -54,4 +57,5 @@ function isTextEntryElement(target: EventTarget | null | undefined): boolean {
     return isTextFieldElement(target) || (isHTMLElement(target) && target.contentEditable === 'true');
 }
 
+export type {KeyPress};
 export {RANGE_INPUT_KEYS, getRangeInput, hasKeyModifier, isRangeInput, isRangeInputKey, isTextEntryElement, isTextFieldElement};

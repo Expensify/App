@@ -277,15 +277,16 @@ describe('ExpenseFlatSearchView', () => {
         {rowIndex: 0, control: 'checkbox', role: CONST.ROLE.CHECKBOX},
         {rowIndex: 1, control: 'checkbox', role: CONST.ROLE.CHECKBOX},
         {rowIndex: 0, control: "column's resize handle", role: CONST.ROLE.SLIDER},
+        {rowIndex: 0, control: 'button such as Filters', role: CONST.ROLE.BUTTON},
     ])('does not open remembered row $rowIndex while a $control is focused, and restores Enter after leaving it', async ({rowIndex, role}) => {
-        // Given a previously focused expense, Enter must not activate that retained row from a checkbox or a resize handle.
+        // Given a previously focused expense, Enter must not activate that retained row from a control that handles Enter itself.
         const data = createMockData(2);
         const onSelectRow = jest.fn();
         const {setActiveRole} = renderView({data, onSelectRow});
         await waitForBatchedUpdates();
         fireEvent(screen.getByTestId(`row-transaction-${rowIndex}`), 'focus', {nativeEvent: {}});
 
-        // When focus moves to the select-all checkbox or a column's resize handle, the list must leave Enter to that control.
+        // When focus moves to such a control, the list must leave Enter to it.
         setActiveRole(role);
         pressEnter();
 
