@@ -12056,7 +12056,7 @@ type ShouldReportBeInOptionListParams = {
     /** Pre-computed isEmpty flag from reportAttributes derived value. When provided, skips the module-level reportAttributesDerivedValue read inside isEmptyReport. */
     derivedIsEmptyReport: boolean | undefined;
     hasGuidesEmails: boolean;
-    /** Whether the app is offline. In focus mode, a deleted expense still pending deletion counts towards the one-transaction thread while offline. */
+    /** Whether the app is offline. While offline, an expense pending deletion still counts, so it changes which report is a one-transaction report: it decides whether the thread gets its own row and, in focus mode, which thread the unread check reads. */
     isOffline: boolean;
 };
 
