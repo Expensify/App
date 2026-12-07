@@ -52,7 +52,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {ExpenseRuleForm, FlagForReviewRuleForm, MerchantRuleForm, MerchantTypeRuleForm, RequireFieldsRuleForm, SpendRuleForm} from '@src/types/form';
-import type {AppReview, Beta, BlockedFromConcierge, CustomStatusDraft, ExpenseRule, NewLogin, ReportAttributesDerivedValue, Session} from '@src/types/onyx';
+import type {AppReview, Beta, BlockedFromConcierge, Credentials, CustomStatusDraft, ExpenseRule, NewLogin, ReportAttributesDerivedValue, Session} from '@src/types/onyx';
 import type {AccountingIntegrationWaitlistConnectionName} from '@src/types/onyx/AccountingIntegrationWaitlist';
 import type Login from '@src/types/onyx/Login';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
@@ -1048,14 +1048,14 @@ function storeActiveServer(server: Server) {
  * Switches the server the app sends requests to, and signs the user out when the new server doesn't share the current
  * one's database.
  */
-function setActiveServer(server: Server, currentServer: Server, session: OnyxEntry<Session>) {
+function setActiveServer(server: Server, currentServer: Server, session: OnyxEntry<Session>, credentials: OnyxEntry<Credentials>) {
     if (doServersShareDatabase(currentServer, server)) {
         storeActiveServer(server);
         return;
     }
 
     // Stored only after the clear, so other tabs never pair the new server with the old session, and a cancelled SAML sign-out keeps the old one
-    signOutForServerSwitch(session, currentServer)
+    signOutForServerSwitch(session, credentials, currentServer)
         .then(() => storeActiveServer(server))
         .catch((error: unknown) => {
             Log.warn('[setActiveServer] The server switch did not finish', {error});

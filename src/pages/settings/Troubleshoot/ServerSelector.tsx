@@ -56,9 +56,9 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
     const goBack = () => Navigation.goBack(backToRoute, {compareParams: false});
 
     const saveAndGoBack = async () => {
-        // The session is only needed on Save, so read it once here instead of subscribing to every session update
-        const session = await Onyx.get(ONYXKEYS.SESSION);
-        setActiveServer(selectedServer, activeServer, session);
+        // The session and credentials are only needed on Save, so read them once here instead of subscribing to every update
+        const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
+        setActiveServer(selectedServer, activeServer, session, credentials);
         goBack();
     };
 

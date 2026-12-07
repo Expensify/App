@@ -651,7 +651,7 @@ function signOutAndRedirectToSignIn(session: OnyxEntry<Session>, credentials?: O
  * Unlike `signOutAndRedirectToSignIn`, it never restores a stashed session or keeps an anonymous one, because those
  * belong to the server being left too. It resolves once Onyx is cleared, and rejects when the user cancels the SAML sign-out.
  */
-function signOutForServerSwitch(session: OnyxEntry<Session>, serverBeingLeft: Server): Promise<void> {
+function signOutForServerSwitch(session: OnyxEntry<Session>, credentials: OnyxEntry<Credentials>, serverBeingLeft: Server): Promise<void> {
     hideContextMenu(false);
 
     if (CONFIG.IS_HYBRID_APP) {
