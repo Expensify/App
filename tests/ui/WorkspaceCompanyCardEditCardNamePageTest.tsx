@@ -41,7 +41,11 @@ jest.mock('@libs/CardUtils', () => ({
 
 jest.mock('@libs/StringUtils', () => ({
     __esModule: true,
-    default: {sanitizeName: jest.fn((name: string) => name)},
+    default: {
+        sanitizeName: jest.fn((name: string) => name),
+        escapeRegExp: (str: string) => str.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+        camelToHyphenCase: (str: string) => str.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase(),
+    },
 }));
 
 jest.mock('@navigation/Navigation', () => ({goBack: jest.fn()}));

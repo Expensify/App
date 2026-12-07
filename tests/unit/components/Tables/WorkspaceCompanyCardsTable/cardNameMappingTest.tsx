@@ -35,8 +35,6 @@ const FEED_NAME = `${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}#${DOMAIN_OR_WORKSPA
 const BANK_NAME = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA as CompanyCardFeedWithNumber;
 const ACCOUNT_ID = 1;
 
-const LOADED_METADATA = {status: 'loaded'} as const;
-
 let capturedData: WorkspaceCompanyCardTableItemData[] = [];
 
 jest.mock('@hooks/useLazyAsset', () => ({
@@ -150,15 +148,9 @@ function buildCompanyCards(assignedCard?: Card): UseCompanyCardsResult {
         ],
         workspaceCardFeedsStatus: {[DOMAIN_OR_WORKSPACE_ACCOUNT_ID]: {isLoading: false}},
         selectedFeed: {feed: BANK_NAME, status: {}},
-        isInitiallyLoadingFeeds: false,
         isNoFeed: false,
         isFeedPending: false,
         isFeedAdded: true,
-        onyxMetadata: {
-            cardListMetadata: LOADED_METADATA,
-            allCardFeedsMetadata: LOADED_METADATA,
-            lastSelectedFeedMetadata: LOADED_METADATA,
-        },
     });
 }
 
