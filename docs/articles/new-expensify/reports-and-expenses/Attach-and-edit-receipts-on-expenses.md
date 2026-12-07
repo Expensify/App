@@ -82,7 +82,7 @@ When someone attaches or replaces the primary receipt on an existing expense, Ex
 
 ## How do I troubleshoot a missing receipt?
 
-[Learn how to troubleshoot receipts that are missing from an expense, didn’t arrive by email or text, or are missing from an export](/articles/new-expensify/reports-and-expenses/find-a-missing-receipt-or-expense).
+[Learn how to troubleshoot receipts that are missing from an expense, didn’t arrive by email or text, or are missing from an export](/articles/new-expensify/reports-and-expenses/ind-a-Missing-Receipt-or-Expense).
 
 ## Why don’t I see the option to add or edit a receipt?
 
