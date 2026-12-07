@@ -774,6 +774,7 @@ describe('TransactionUtils', () => {
 
             // When the merchant is edited and marked pending while offline
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'Zero Scan edited'},
@@ -800,6 +801,7 @@ describe('TransactionUtils', () => {
 
             // When the merchant is edited and marked pending while offline
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'Failed Scan edited'},
@@ -820,6 +822,7 @@ describe('TransactionUtils', () => {
 
             // When its amount is edited
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {amount: 2500},
@@ -838,6 +841,7 @@ describe('TransactionUtils', () => {
 
             // When its amount is edited
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {amount: 2500},
@@ -856,6 +860,7 @@ describe('TransactionUtils', () => {
 
             // When only its merchant is edited
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'New merchant'},
@@ -971,6 +976,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: undefined,
@@ -1018,6 +1024,7 @@ describe('TransactionUtils', () => {
 
             // When: changing the rate while waypoints are still pending
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1066,6 +1073,7 @@ describe('TransactionUtils', () => {
 
             // When: changing the rate while waypoints are still pending
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1080,7 +1088,7 @@ describe('TransactionUtils', () => {
             expect(updatedTransaction.modifiedAmount).not.toBe(20);
         });
 
-        it('defers amount/merchant recalculation on a rate change when the pending waypoint edit invalidated the amount', () => {
+        it('defers amount/merchant recalculation on a rate change after a waypoint edit cleared the prior route', () => {
             // Given: a policy with two mileage rates
             const fakePolicy: Policy = {
                 ...createRandomPolicy(0),
@@ -1098,18 +1106,15 @@ describe('TransactionUtils', () => {
                     },
                 },
             };
-            // And: the waypoints of an existing distance expense were just edited, so the amount/merchant were
-            // zeroed out while the server computes the new route. The quantity/routes left over from the
-            // pre-edit route are stale and must not be used to recalculate.
+            // And: an existing distance expense with a known route
             const transaction = generateTransaction({
-                amount: CONST.IOU.DEFAULT_AMOUNT,
-                modifiedAmount: CONST.IOU.DEFAULT_AMOUNT,
                 comment: {
                     customUnit: {
                         customUnitRateID: 'rate1',
                         distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
                         quantity: 10,
                     },
+                    waypoints: {waypoint0: {lat: 0, lng: 0}, waypoint1: {lat: 1, lng: 1}},
                 },
                 routes: {
                     route0: {
@@ -1124,12 +1129,28 @@ describe('TransactionUtils', () => {
                     },
                 },
                 currency: CONST.CURRENCY.USD,
-                pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
             });
 
-            // When: changing the rate before the new route arrives
-            const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+            // When: the waypoints are edited and the new route hasn't arrived from the server yet
+            const transactionAfterWaypointEdit = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
+                isFromExpenseReport: false,
+                policy: fakePolicy,
+                transactionChanges: {waypoints: {waypoint0: {lat: 2, lng: 2}, waypoint1: {lat: 3, lng: 3}}},
+                personalPolicyOutputCurrency: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then: the prior route's distance is cleared, since it no longer describes the edited trip
+            expect(transactionAfterWaypointEdit.comment?.customUnit?.quantity).toBeFalsy();
+            expect(transactionAfterWaypointEdit.routes).toBeFalsy();
+
+            // When: the rate is changed before the new route arrives
+            const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
+                transaction: transactionAfterWaypointEdit,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
                 transactionChanges: {customUnitRateID: 'rate2'},
@@ -1138,7 +1159,7 @@ describe('TransactionUtils', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
             });
 
-            // Then: the rate id updates, but the stale distance is not turned into an amount/merchant
+            // Then: the rate id updates, but there is no local distance left to recalculate from
             expect(updatedTransaction.comment?.customUnit?.customUnitRateID).toBe('rate2');
             expect(updatedTransaction.modifiedAmount).toBe(CONST.IOU.DEFAULT_AMOUNT);
         });
@@ -1192,6 +1213,7 @@ describe('TransactionUtils', () => {
                 });
 
                 const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction,
                     isFromExpenseReport: false,
                     policy: fakePolicy,
@@ -1261,6 +1283,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1339,6 +1362,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1410,6 +1434,7 @@ describe('TransactionUtils', () => {
 
             const updateRate = (transactionToUpdate: Transaction, policy: Policy | undefined, policies?: OnyxCollection<Policy>) =>
                 TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction: transactionToUpdate,
                     isFromExpenseReport: false,
                     policy,
@@ -1490,6 +1515,7 @@ describe('TransactionUtils', () => {
                 });
 
                 const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction,
                     isFromExpenseReport: false,
                     policy: undefined,
@@ -1532,6 +1558,7 @@ describe('TransactionUtils', () => {
 
                 // 32186.88 m ≈ 20 mi; at the EUR P2P rate of 30¢ the amount is 600.
                 const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction,
                     isFromExpenseReport: false,
                     policy: undefined,
@@ -1598,6 +1625,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1653,6 +1681,7 @@ describe('TransactionUtils', () => {
 
             // When its waypoints are edited to a 20 mile trip, the preview having been cleared with the routes
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1708,6 +1737,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1732,6 +1762,7 @@ describe('TransactionUtils', () => {
             const newAmount = 500;
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {amount: newAmount},
@@ -1748,6 +1779,7 @@ describe('TransactionUtils', () => {
             const newAmount = 500;
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {amount: newAmount},
@@ -1763,6 +1795,7 @@ describe('TransactionUtils', () => {
             const transaction = generateTransaction();
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {taxCode: 'id_TAX_RATE_1', taxAmount: 50, taxValue: '5%'},
@@ -1780,6 +1813,7 @@ describe('TransactionUtils', () => {
             const transaction = generateTransaction({taxValue: '10%'});
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {taxValue: '5%'},
@@ -1799,6 +1833,7 @@ describe('TransactionUtils', () => {
 
             // When the category is edited, which an existing expense does without passing through the confirmation page
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {category: 'Advertising'},
@@ -1823,6 +1858,7 @@ describe('TransactionUtils', () => {
 
             // When the category is cleared
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {category: ''},
@@ -7516,6 +7552,25 @@ describe('buildOptimisticTransaction distance customUnit', () => {
         expect(optimisticTransaction.comment?.customUnit?.customUnitRateID).toBe('newRateID');
         expect(existingTransaction.comment?.customUnit?.customUnitRateID).toBe(existingRateID);
         expect(existingTransaction.comment?.customUnit?.quantity).toBe(10);
+    });
+});
+
+describe('getTransactionsByID', () => {
+    it('returns the transaction find would return for every ID', () => {
+        // Given two transactions sharing an ID, because callers replaced transactions.find with this index and find returns the first match
+        const first = {...createRandomTransaction(1), transactionID: 'shared', amount: 100};
+        const duplicate = {...createRandomTransaction(2), transactionID: 'shared', amount: 200};
+        const other = {...createRandomTransaction(3), transactionID: 'other'};
+        const transactions = [first, duplicate, other];
+
+        // When indexing the transactions
+        const transactionsByID = TransactionUtils.getTransactionsByID(transactions);
+
+        // Then each ID, including a missing one, gives the same transaction as find
+        for (const transactionID of ['shared', 'other', 'missing']) {
+            expect(transactionsByID.get(transactionID)).toBe(transactions.find((transaction) => transaction.transactionID === transactionID));
+        }
+        expect(transactionsByID.get('shared')?.amount).toBe(100);
     });
 });
 

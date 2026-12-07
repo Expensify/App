@@ -123,6 +123,20 @@ import {
 } from './violations';
 
 /**
+ * Index transactions by ID for callers that look up many IDs in the same list.
+ * Each entry is the first transaction with that ID, the one `transactions.find` would return.
+ */
+function getTransactionsByID(transactions: Transaction[]): Map<string, Transaction> {
+    const transactionsByID = new Map<string, Transaction>();
+    for (const transaction of transactions) {
+        if (!transactionsByID.has(transaction.transactionID)) {
+            transactionsByID.set(transaction.transactionID, transaction);
+        }
+    }
+    return transactionsByID;
+}
+
+/**
  * Check if the transaction is pending or has a pending rter violation.
  */
 function hasPendingUI(transaction: OnyxEntry<Transaction>, transactionViolations?: TransactionViolations | null): boolean {
@@ -664,13 +678,18 @@ function getMerchantName(transaction: TransactionWithOptionalSearchFields, trans
     return merchantName !== CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT && merchantName !== CONST.TRANSACTION.DEFAULT_MERCHANT ? (merchantName ?? '') : '';
 }
 
-/** Names a transaction for its selection control. The description is stored as HTML, so it is read as plain text. */
-function getTransactionSelectionAccessibilityLabel(transaction: TransactionWithOptionalSearchFields, translate: (key: TranslationPaths) => string): string {
+/** Names a transaction for screen readers: its merchant, else its description. The description is stored as HTML, so it is read as plain text. */
+function getTransactionAccessibilityName(transaction: TransactionWithOptionalSearchFields, translate: (key: TranslationPaths) => string): string {
     const merchant = getMerchantName(transaction, translate);
     if (merchant) {
         return merchant;
     }
-    return StringUtils.lineBreaksToSpaces(Parser.htmlToText(getDescription(transaction))) || translate('common.select');
+    return StringUtils.lineBreaksToSpaces(Parser.htmlToText(getDescription(transaction)));
+}
+
+/** Names a transaction for its selection control, so a row without a merchant or description still has a name. */
+function getTransactionSelectionAccessibilityLabel(transaction: TransactionWithOptionalSearchFields, translate: (key: TranslationPaths) => string): string {
+    return getTransactionAccessibilityName(transaction, translate) || translate('common.select');
 }
 
 function getReportOwnerAsAttendee(creatorDetails: OnyxEntry<PersonalDetails>): Attendee | undefined {
@@ -1589,6 +1608,7 @@ function isTransactionOwner(transaction: OnyxEntry<Transaction>, cardList: OnyxE
 
 export {
     buildOptimisticTransaction,
+    getTransactionsByID,
     calculateTaxAmount,
     getWorkspaceTaxesSettingsName,
     getDefaultTaxCode,
@@ -1624,6 +1644,7 @@ export {
     getMerchantName,
     hasAnyTransactionWithoutRTERViolation,
     getMerchantOrDescription,
+    getTransactionAccessibilityName,
     getTransactionSelectionAccessibilityLabel,
     getMCCGroup,
     getCreated,

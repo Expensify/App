@@ -2,7 +2,7 @@ diff --git a/node_modules/react-native-pdf/android/build.gradle b/node_modules/r
 index 7a70e6e..0e94f9c 100644
 --- a/node_modules/react-native-pdf/android/build.gradle
 +++ b/node_modules/react-native-pdf/android/build.gradle
-@@ -141,8 +141,14 @@ dependencies {
+@@ -141,8 +141,16 @@ dependencies {
      }
      // NOTE: The original repo at com.github.barteksc is abandoned by the maintainer; there will be no more updates coming from that repo.
      // The repo from zacharee is based on PdfiumAndroidKt, a much newer fork of PdfiumAndroid, with better maintenance and updated native libraries.
@@ -17,6 +17,8 @@ index 7a70e6e..0e94f9c 100644
 +    implementation('com.github.zacharee:AndroidPdfViewer:4.0.1') {
 +        exclude group: 'io.legere', module: 'pdfiumandroid'
 +    }
-+    implementation 'com.github.Expensify:PdfiumAndroidKt:e6c06c2905d1adf8b76f28c7440a2006033ca4c8'
++    // The fork also replaces the prebuilt PDFium libraries that 1.0.35 ships, which date from August 2025, with
++    // PDFium chromium/8193 from bblanchon/pdfium-binaries. See details.md for the source and the checksums.
++    implementation 'com.github.Expensify:PdfiumAndroidKt:7d95aca33e7912f04d6d50536d14a44c74e938b2'
      implementation 'com.google.code.gson:gson:2.13.2'
  }

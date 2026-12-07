@@ -120,6 +120,24 @@ describe('insightsQueries', () => {
             });
         });
 
+        it('sends the exclusions and stores the dashboard and the affected chart under their own hashes', () => {
+            // Given the spend dashboard with and without a spender excluded from Top spenders
+            const exclusions = {[CONST.INSIGHTS.GRAPH.TOP_SPENDERS]: ['12345']};
+            const plain = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, SPEND_SPEC.supportingCharts);
+
+            // When the request with exclusions is built
+            const excluded = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, SPEND_SPEC.supportingCharts, {}, exclusions);
+
+            // Then the backend gets the exclusions, and since it leaves the excluded items out of the graph and the AI cards, the dashboard and Top spenders move to new entries while the other charts keep theirs
+            expect(parsePayload(excluded)).toMatchObject({exclusions});
+            expect(parsePayload(plain)).not.toHaveProperty('exclusions');
+            expect(excluded?.hash).not.toBe(plain?.hash);
+            const chartHash = (query: typeof plain, graphKey: string) =>
+                [query?.headlineChart, ...(query?.supportingCharts ?? [])].find((chart) => chart?.chart.graphKey === graphKey)?.queryJSON?.hash;
+            expect(chartHash(excluded, CONST.INSIGHTS.GRAPH.TOP_SPENDERS)).not.toBe(chartHash(plain, CONST.INSIGHTS.GRAPH.TOP_SPENDERS));
+            expect(chartHash(excluded, CONST.INSIGHTS.GRAPH.TOP_MERCHANTS)).toBe(chartHash(plain, CONST.INSIGHTS.GRAPH.TOP_MERCHANTS));
+        });
+
         it('requests Compliance by submission or approval dates without sharing Spend snapshots', () => {
             // Given Spend and Compliance using the same year-to-date picker selections
             const spend = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, []);
