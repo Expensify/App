@@ -810,7 +810,7 @@ const translations: TranslationDeepObject<typeof en> = {
             ifYouCloseWeWillFreezeCard: 'この画面を閉じると、カードを一時停止する必要があります。再び使用するには、一時停止を解除する必要があります。',
         },
         unconfirmed: {
-            retrying: '接続が切断されました。再試行しています…',
+            retrying: '再試行しています…',
             title: '完了したかどうかを確認できませんでした',
             retrySubtitle: '応答を受け取る前に接続が切断されました。完了したことを確認するために、もう一度お試しください。',
             checkSubtitle: '応答を受け取る前に接続が切断されたため、すでに完了している可能性があります。もう一度試す前にご確認ください。',

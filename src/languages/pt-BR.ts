@@ -817,7 +817,7 @@ const translations: TranslationDeepObject<typeof en> = {
             ifYouCloseWeWillFreezeCard: 'Se você fechar esta tela, teremos que bloquear seu cartão. Você precisará desbloqueá-lo para usá-lo novamente.',
         },
         unconfirmed: {
-            retrying: 'Conexão perdida. Tentando novamente…',
+            retrying: 'Tentando novamente…',
             title: 'Não conseguimos confirmar que foi concluído',
             retrySubtitle: 'A conexão caiu antes de recebermos uma resposta. Tente novamente para garantir que foi concluído.',
             checkSubtitle: 'A conexão caiu antes de recebermos uma resposta, então pode ser que já tenha sido concluído. Verifique antes de tentar novamente.',

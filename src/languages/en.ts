@@ -839,7 +839,7 @@ const translations = {
             ifYouCloseWeWillFreezeCard: "If you close this screen, we'll have to freeze your card. You'll need to unfreeze it to use it again.",
         },
         unconfirmed: {
-            retrying: 'Connection lost. Trying again…',
+            retrying: 'Trying again…',
             title: "We couldn't confirm it went through",
             retrySubtitle: "The connection dropped before we heard back. Try again to make sure it's done.",
             checkSubtitle: 'The connection dropped before we heard back, so it may already be done. Please check before trying again.',

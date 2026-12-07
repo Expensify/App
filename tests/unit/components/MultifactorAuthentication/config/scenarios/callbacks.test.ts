@@ -300,7 +300,7 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
             expect(forgetLocallyProcessed3DSTransactionReview).toHaveBeenCalledWith(TRANSACTION_ID);
         });
 
-        it('keeps the local decision after an answered failure', async () => {
+        it('keeps the local decision after a failure that is not unconfirmed', async () => {
             await runScenario(SCENARIO.AUTHORIZE_TRANSACTION, {error: createLocalMFAError(REASON.LOCAL_ERRORS.HSM.CANCELED, undefined), payload});
 
             expect(forgetLocallyProcessed3DSTransactionReview).not.toHaveBeenCalled();

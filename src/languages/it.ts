@@ -819,7 +819,7 @@ const translations: TranslationDeepObject<typeof en> = {
             ifYouCloseWeWillFreezeCard: 'Se chiudi questa schermata, dovremo bloccare la tua carta. Dovrai sbloccarla per poterla usare di nuovo.',
         },
         unconfirmed: {
-            retrying: 'Connessione persa. Nuovo tentativo…',
+            retrying: 'Nuovo tentativo…',
             title: 'Non siamo riusciti a confermare che sia andato a buon fine',
             retrySubtitle: 'La connessione si è interrotta prima di ricevere una risposta. Riprova per assicurarti che sia completato.',
             checkSubtitle: 'La connessione si è interrotta prima di ricevere una risposta, quindi potrebbe essere già completato. Controlla prima di riprovare.',

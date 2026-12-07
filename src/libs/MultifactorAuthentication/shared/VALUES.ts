@@ -446,7 +446,9 @@ const SHARED_VALUES = {
 
     /**
      * How long the scenario action waits for its answer before the flow treats it as lost and re-sends it. Above the
-     * slowest command's p99: a re-send while the first copy still runs can only end on "couldn't confirm".
+     * slowest command's p99: the server checks a challenge when the request arrives and removes it when the command
+     * ends, so a re-send while the first copy still runs isn't refused and can run next to it.
+     * A lost deny is re-sent only within the same time.
      */
     REQUEST_TIMEOUT_MS: 30 * 1000,
 

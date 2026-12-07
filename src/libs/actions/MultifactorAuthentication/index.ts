@@ -421,19 +421,30 @@ async function sendDenyTransaction({transactionID}: DenyTransactionParams) {
     }
 }
 
-/** Resolves once the device is online, right away when it already is. */
-function waitUntilOnline(): Promise<void> {
+/** Resolves with whether the device is online before `deadline` (a timestamp), waiting for it until then. */
+function waitUntilOnline(deadline: number): Promise<boolean> {
+    const isBeforeDeadline = () => Date.now() < deadline;
+    if (!isBeforeDeadline()) {
+        return Promise.resolve(false);
+    }
     if (!getIsOffline()) {
-        return Promise.resolve();
+        return Promise.resolve(true);
     }
     return new Promise((resolve) => {
+        let timeoutID: ReturnType<typeof setTimeout> | undefined;
         const unsubscribe = subscribeToNetworkState(() => {
             if (getIsOffline()) {
                 return;
             }
+            clearTimeout(timeoutID);
             unsubscribe();
-            resolve();
+            // A timer doesn't run while the app is suspended, so the network can be the first to report back after the deadline.
+            resolve(isBeforeDeadline());
         });
+        timeoutID = setTimeout(() => {
+            unsubscribe();
+            resolve(false);
+        }, deadline - Date.now());
     });
 }
 
@@ -447,20 +458,23 @@ function forgetLocallyProcessed3DSTransactionReview(transactionID: string) {
 
 /**
  * A deny needs no challenge and a repeated one answers "already denied", so a deny whose answer was lost is sent once
- * more when the device is online. If that answer is lost too, the Review can come back while the transaction is pending.
+ * more when the device is online. Only within `REQUEST_TIMEOUT_MS` of the first one though, so no deny goes out long
+ * after the user asked for it, when they may have decided again. When no answer arrives, the Review can come back while
+ * the transaction is pending.
  */
 async function denyTransaction({transactionID}: DenyTransactionParams) {
+    const resendDeadline = Date.now() + CONST.MULTIFACTOR_AUTHENTICATION.REQUEST_TIMEOUT_MS;
     const result = await sendDenyTransaction({transactionID});
     if (result.reason !== CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE) {
         return result;
     }
-    Log.info('[MFA] Deny answer lost, re-sending it once online', false, {transactionID});
-    await waitUntilOnline();
-    const resendResult = await sendDenyTransaction({transactionID});
-    if (resendResult.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE) {
+    const canResend = await waitUntilOnline(resendDeadline);
+    Log.info(`[MFA] Deny answer lost, ${canResend ? 're-sending it' : 'too late to re-send it'}`, false, {transactionID});
+    const finalResult = canResend ? await sendDenyTransaction({transactionID}) : result;
+    if (finalResult.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE) {
         forgetLocallyProcessed3DSTransactionReview(transactionID);
     }
-    return resendResult;
+    return finalResult;
 }
 
 /** Attempt to deny the transaction without handling errors or waiting for a response. We use this to clean up after something unexpected happened trying to authorize or deny a challenge */

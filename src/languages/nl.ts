@@ -818,7 +818,7 @@ const translations: TranslationDeepObject<typeof en> = {
             ifYouCloseWeWillFreezeCard: 'Als je dit scherm sluit, moeten we je kaart blokkeren. Je moet de kaart deblokkeren om deze weer te kunnen gebruiken.',
         },
         unconfirmed: {
-            retrying: 'Verbinding verbroken. Opnieuw proberen…',
+            retrying: 'Opnieuw proberen…',
             title: 'We konden niet bevestigen dat het is gelukt',
             retrySubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen. Probeer het opnieuw om zeker te weten dat het is gelukt.',
             checkSubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen, dus het is misschien al gelukt. Controleer dit voordat je het opnieuw probeert.',

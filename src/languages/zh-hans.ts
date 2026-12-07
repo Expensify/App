@@ -799,7 +799,7 @@ const translations: TranslationDeepObject<typeof en> = {
             ifYouCloseWeWillFreezeCard: '如果您关闭此页面，我们将不得不冻结您的卡片。您需要先解冻才能再次使用。',
         },
         unconfirmed: {
-            retrying: '连接已断开。正在重试…',
+            retrying: '正在重试…',
             title: '我们无法确认操作是否已完成',
             retrySubtitle: '在收到回复之前连接已断开。请重试以确保操作已完成。',
             checkSubtitle: '在收到回复之前连接已断开，因此操作可能已经完成。请先检查后再重试。',

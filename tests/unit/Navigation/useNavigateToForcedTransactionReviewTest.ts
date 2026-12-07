@@ -149,6 +149,48 @@ describe('useNavigateToForcedTransactionReview', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.MULTIFACTOR_AUTHENTICATION_AUTHORIZE_TRANSACTION.getRoute(THREE_DS_TRANSACTION_ID));
     });
 
+    describe('for a 3DS transaction this device already decided on', () => {
+        beforeEach(async () => {
+            mockBiometrics.deviceVerificationType = CONST.MULTIFACTOR_AUTHENTICATION.TYPE.BIOMETRICS_HSM;
+            mockBiometrics.doesDeviceSupportAuthenticationMethod = () => Promise.resolve(true);
+            await Onyx.merge(ONYXKEYS.TRANSACTIONS_PENDING_3DS_REVIEW, {[THREE_DS_TRANSACTION_ID]: THREE_DS_REVIEW});
+            await Onyx.set(ONYXKEYS.LOCALLY_PROCESSED_3DS_TRANSACTION_REVIEWS, {
+                [THREE_DS_TRANSACTION_ID]: CONST.MULTIFACTOR_AUTHENTICATION.LOCALLY_PROCESSED_TRANSACTION_ACTION.APPROVE,
+            });
+        });
+
+        it('opens the review again once the decision is forgotten and the server still has it pending', async () => {
+            // Given the review stays closed while the device remembers its decision
+            renderHook(() => useNavigateToForcedTransactionReview());
+            await waitForBatchedUpdates();
+            expect(isTransactionStillPending3DSReview).not.toHaveBeenCalled();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+
+            // When the decision's answer was lost, so the device forgets it
+            await Onyx.merge(ONYXKEYS.LOCALLY_PROCESSED_3DS_TRANSACTION_REVIEWS, {[THREE_DS_TRANSACTION_ID]: null});
+            await waitForBatchedUpdates();
+
+            // Then the server is asked, and the review opens because the transaction is still pending
+            expect(isTransactionStillPending3DSReview).toHaveBeenCalledWith(THREE_DS_TRANSACTION_ID);
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.MULTIFACTOR_AUTHENTICATION_AUTHORIZE_TRANSACTION.getRoute(THREE_DS_TRANSACTION_ID));
+        });
+
+        it('keeps the review closed when the server no longer has the transaction pending', async () => {
+            // Given the lost decision did reach the server
+            jest.mocked(isTransactionStillPending3DSReview).mockResolvedValueOnce(false);
+            renderHook(() => useNavigateToForcedTransactionReview());
+            await waitForBatchedUpdates();
+
+            // When the device forgets its decision
+            await Onyx.merge(ONYXKEYS.LOCALLY_PROCESSED_3DS_TRANSACTION_REVIEWS, {[THREE_DS_TRANSACTION_ID]: null});
+            await waitForBatchedUpdates();
+
+            // Then the server is asked, and no review opens
+            expect(isTransactionStillPending3DSReview).toHaveBeenCalledWith(THREE_DS_TRANSACTION_ID);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+    });
+
     it('opens the fraud review when the 3DS review was already answered on another device', async () => {
         // Given a device that can complete 3DS, but the server reports the 3DS review as already reviewed
         mockBiometrics.deviceVerificationType = CONST.MULTIFACTOR_AUTHENTICATION.TYPE.BIOMETRICS_HSM;
