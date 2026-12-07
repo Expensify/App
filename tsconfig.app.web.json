@@ -18,7 +18,6 @@
     "include": [
         "src",
         "assets",
-        "prompts",
         ".storybook/**/*",
         "types/env.d.ts",
         // Not app directories, but the web program reaches into them: `src/App.tsx` imports
