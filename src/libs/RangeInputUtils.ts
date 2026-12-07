@@ -1,8 +1,4 @@
-/**
- * A focused range input is a slider, not a text field: nothing gets typed into it, but it moves its own value with the arrow
- * keys and Home, End, Page Up and Page Down. Code that stands down while the user types treats it as a non-text element,
- * and keyboard shortcuts leave those keys to it, the way they leave a text field's caret keys alone.
- */
+/** A range input takes no typing, but moves its own value with the arrows, Home, End and the Page keys. */
 import CONST from '@src/CONST';
 
 import isHTMLElement from './isHTMLElement';
@@ -38,12 +34,11 @@ function hasKeyModifier({altKey, ctrlKey, metaKey, shiftKey}: KeyModifiers): boo
     return altKey || ctrlKey || metaKey || shiftKey;
 }
 
-/** Whether the key moves a range input's own value. */
 function isRangeInputKey(event: KeyPress): boolean {
     return !hasKeyModifier(event) && RANGE_INPUT_KEYS.has(event.key);
 }
 
-/** Whether the element is a text input or a textarea. A range input isn't one, since nothing gets typed into it. */
+/** Whether the element is a text input or a textarea. */
 function isTextFieldElement(target: EventTarget | null | undefined): boolean {
     if (!isHTMLElement(target)) {
         return false;

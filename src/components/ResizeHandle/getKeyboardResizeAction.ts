@@ -5,9 +5,8 @@ import type {KeyPress} from '@libs/RangeInputUtils';
 import CONST from '@src/CONST';
 
 /**
- * The arrows move the edge, so which way widens depends on the side the edge is on. Up and down move it the way right and
- * left do, the same as they change a range input's value, so they match a screen reader's increase and decrease commands.
- * Enter and Space stand in for a click.
+ * The arrows move the edge, so which way widens depends on its side. Up and down move it like right and left, matching a
+ * range input. Enter and Space stand in for a click.
  */
 type KeyboardResizeAction = {type: 'moveEdge'; travel: number} | {type: 'activate'};
 

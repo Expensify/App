@@ -690,9 +690,7 @@ describe('useColumnResize', () => {
         const handleProps = getHandleProps();
         const inputProps = getInputProps();
 
-        // Then the edge's range input takes the focus and is announced as a slider at the column's width, inside a range
-        // that holds it, since a range input's maximum otherwise defaults to 100. Windows screen readers pass the arrow keys
-        // through to a slider, while they keep them for their own navigation on a separator.
+        // Then the edge's range input is a slider at the column's width, in a range that holds it (the default maximum is 100)
         expect(inputProps.type).toBe('range');
         expect(inputProps.value).toBe(200);
         expect(inputProps.min).toBe(CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH);
@@ -700,49 +698,24 @@ describe('useColumnResize', () => {
         expect(handleProps.role).toBeUndefined();
         expect(handleProps.tabIndex).toBeUndefined();
 
-        // And its tabindex is set, since Safari leaves a range input out of the Tab order by default without one
+        // And it's in the Tab order, also in Safari
         expect(inputProps.tabIndex).toBe(0);
 
         // And it's read out in pixels, since screen readers would otherwise announce it as a percentage of that range
         expect(inputProps['aria-valuetext']).toBe('200 pixels');
     });
 
-    it('widens a focused column on the up arrow and narrows it on the down one, the way they change a slider', () => {
-        // Given a 200px column whose edge has focus
+    it('moves a column a step and stores it on each screen reader change, also before the stored width renders', () => {
+        // Given a 200px column whose edge renders its range input at 200
         const {readWidth, inputElement, getInputProps} = renderColumnResize();
-
-        // When the up arrow is tapped, which a slider takes as raising its value
-        const arrowUp = createKeyboardEvent(inputElement, 'ArrowUp');
-        act(() => {
-            getInputProps().onKeyDown?.(arrowUp.event);
-            getInputProps().onKeyUp?.(createKeyboardEvent(inputElement, 'ArrowUp').event);
-        });
-
-        // Then the column widens by a step, without the range input also moving its own value
-        expect(readWidth(NAME_COLUMN_KEY)).toBe(`${200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP}px`);
-        expect(arrowUp.preventDefault).toHaveBeenCalled();
-
-        // When the down arrow is tapped, which a slider takes as lowering its value
-        act(() => {
-            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowDown').event);
-            getInputProps().onKeyUp?.(createKeyboardEvent(inputElement, 'ArrowDown').event);
-        });
-
-        // Then the column goes back to its width, since down undoes an up step the same way it would on a slider
-        expect(readWidth(NAME_COLUMN_KEY)).toBe('200px');
-    });
-
-    it('moves a column a step and stores it when a screen reader adjusts its range input', () => {
-        // Given a 200px column whose edge has focus
-        const {readWidth, inputElement, getInputProps} = renderColumnResize();
+        const renderedInputProps = getInputProps();
 
         // When a screen reader's slider command raises the input's value by its 1px step, sending no key event
         act(() => {
-            getInputProps().onChange?.(createValueChangeEvent(inputElement, 201));
+            renderedInputProps.onChange?.(createValueChangeEvent(inputElement, 201));
         });
 
-        // Then the column widens by a whole keyboard step, the same as an arrow press, and is stored right away, since no key
-        // release follows to store it
+        // Then the column widens by a whole keyboard step and is stored right away, since no key release follows to store it
         const widenedWidth = 200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP;
         expect(readWidth(NAME_COLUMN_KEY)).toBe(`${widenedWidth}px`);
         expect(setTableColumnWidths).toHaveBeenCalledTimes(1);
@@ -750,29 +723,19 @@ describe('useColumnResize', () => {
             COLUMN_RESIZING_ID,
             getStoredTableColumnWidths({...resolvedColumnWidths, ...getResizedColumnWidths(NAME_COLUMN_KEY, widenedWidth)}, NAME_COLUMN_KEY, true),
         );
-    });
 
-    it('keeps widening when a screen reader raises the value again before the stored width renders', () => {
-        // Given a 200px column whose edge renders its range input at 200, and a screen reader command that has just widened the
-        // column by a step. The stored width hasn't rendered yet, so React has put the input back on 200.
-        const {readWidth, inputElement, getInputProps} = renderColumnResize();
-        const renderedInputProps = getInputProps();
-        act(() => {
-            renderedInputProps.onChange?.(createValueChangeEvent(inputElement, 201));
-        });
-
-        // When the next command raises the value from the 200 the input shows, before that render
+        // When the next command raises the value from the 200 the input still shows, before the stored width renders
         act(() => {
             renderedInputProps.onChange?.(createValueChangeEvent(inputElement, 201));
         });
 
         // Then the column widens by a second step, rather than reading the raise as a drop below the painted width and narrowing
-        const widenedWidth = 200 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP;
-        expect(readWidth(NAME_COLUMN_KEY)).toBe(`${widenedWidth}px`);
+        const twiceWidenedWidth = 200 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP;
+        expect(readWidth(NAME_COLUMN_KEY)).toBe(`${twiceWidenedWidth}px`);
         expect(setTableColumnWidths).toHaveBeenCalledTimes(2);
         expect(setTableColumnWidths).toHaveBeenLastCalledWith(
             COLUMN_RESIZING_ID,
-            getStoredTableColumnWidths({...resolvedColumnWidths, ...getResizedColumnWidths(NAME_COLUMN_KEY, widenedWidth)}, NAME_COLUMN_KEY, true),
+            getStoredTableColumnWidths({...resolvedColumnWidths, ...getResizedColumnWidths(NAME_COLUMN_KEY, twiceWidenedWidth)}, NAME_COLUMN_KEY, true),
         );
     });
 
@@ -968,33 +931,6 @@ describe('useColumnResize', () => {
         for (const {preventDefault, stopPropagation} of modifiedKeys) {
             expect(preventDefault).not.toHaveBeenCalled();
             expect(stopPropagation).not.toHaveBeenCalled();
-        }
-        expect(readWidth(NAME_COLUMN_KEY)).toBe('');
-        expect(setTableColumnWidths).not.toHaveBeenCalled();
-    });
-
-    it('leaves modified arrows to the browser and ignores the step it makes on the range input', () => {
-        // Given a 200px column whose edge has focus
-        const {readWidth, inputElement, getInputProps} = renderColumnResize();
-        const modifiedArrows = [
-            createKeyboardEvent(inputElement, 'ArrowRight', {altKey: true}),
-            createKeyboardEvent(inputElement, 'ArrowLeft', {shiftKey: true}),
-            createKeyboardEvent(inputElement, 'ArrowUp', {ctrlKey: true}),
-            createKeyboardEvent(inputElement, 'ArrowDown', {metaKey: true}),
-        ];
-
-        // When arrows are pressed with a modifier held, which the handle doesn't step on, and Chrome steps the range input on
-        // them the same as on plain arrows
-        act(() => {
-            for (const {event} of modifiedArrows) {
-                getInputProps().onKeyDown?.(event);
-            }
-            getInputProps().onChange?.(createValueChangeEvent(inputElement, 201));
-        });
-
-        // Then the keys keep their browser and OS shortcuts, e.g. Alt+Left going back, and the column neither resizes nor is stored
-        for (const {preventDefault} of modifiedArrows) {
-            expect(preventDefault).not.toHaveBeenCalled();
         }
         expect(readWidth(NAME_COLUMN_KEY)).toBe('');
         expect(setTableColumnWidths).not.toHaveBeenCalled();

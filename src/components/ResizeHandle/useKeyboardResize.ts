@@ -2,11 +2,8 @@
  * Resizing from a focused handle on web: the arrow keys move its edge in fixed steps, and Enter or Space do what a click
  * does. Shared by panes and table columns, so both read the same to assistive technology.
  *
- * Keyboard focus goes to a hidden native range input inside the handle rather than to the handle itself. Windows screen
- * readers in browse mode keep the arrow keys for their own navigation on a focusable separator, so the keys never reach
- * the page, while on a range input they switch to focus mode and pass them through. Screen readers also adjust a range
- * input with their own slider commands, which set its value without sending any key events. Narrator does that even in scan
- * mode, where it keeps the arrow keys: its left arrow lowers the value and its right arrow raises it.
+ * Keyboard focus goes to a hidden range input inside the handle: Windows screen readers keep the arrow keys on a separator
+ * but pass them to a slider, and their slider commands set its value with no key event.
  */
 import useLocalize from '@hooks/useLocalize';
 
@@ -62,10 +59,7 @@ type UseKeyboardResizeParams<Target> = {
     onBlur: () => void;
 };
 
-/**
- * A left edge's range input holds where the edge sits, mirrored between the bounds, so it needs an upper bound. Without one
- * every size would map to the lower bound and the input couldn't move.
- */
+/** A left edge's input value is mirrored between the bounds, so it needs an upper bound. */
 type EdgeBounds<Target> =
     | {
           /** The handle sits on its target's left edge, so the left arrow widens the target. */
@@ -132,10 +126,8 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
     };
 
     /**
-     * Turns a size into the range input's value, and a value back into a size. On a left edge the value is where the edge
-     * sits, as in a window splitter, so lowering it widens the target the way the left arrow does, also when a screen reader
-     * lowers it with its own left arrow or slider command. That mirror is its own inverse, so one function goes both ways.
-     * Elsewhere the value is the size itself.
+     * Size to input value and back. On a left edge the value is where the edge sits, as in a window splitter, so lowering it
+     * widens the target the way the left arrow does. Elsewhere the value is the size.
      */
     const mirrorOnLeftEdge = (target: Target, sizeOrValue: number) => {
         // Read from `params`, not the destructured values, so TypeScript narrows to the left edge's bounds, whose `max` is required.
@@ -188,9 +180,8 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
                 return;
             }
 
-            // A modified key keeps its browser and OS shortcut, e.g. Alt+Left goes back in Chrome, so it isn't prevented. Chrome
-            // also steps the range input on a modified arrow the same as on a plain one, which `resizeFromValue` ignores until the
-            // key is released.
+            // A modified key keeps its browser shortcut, e.g. Alt+Left goes back. Chrome still steps the range input on it, which
+            // `resizeFromValue` ignores until the key is released.
             if (RANGE_INPUT_KEYS.has(event.key)) {
                 isModifiedKeyHeldRef.current = true;
             }
@@ -220,11 +211,7 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
         onActivate(target);
     };
 
-    /**
-     * A screen reader's own slider commands, e.g. VoiceOver's or Narrator's, set the value without sending any key event.
-     * Each change moves one keyboard step its way, the same as an arrow press, and is stored right away, since no key
-     * release follows.
-     */
+    /** A screen reader's slider command sets the value with no key event. It moves one keyboard step and is stored right away. */
     const resizeFromValue = (target: Target, renderedSize: number, event: React.ChangeEvent<HTMLInputElement>) => {
         if (isDragging() || isModifiedKeyHeldRef.current) {
             return;

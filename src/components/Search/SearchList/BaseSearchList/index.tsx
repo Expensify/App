@@ -168,9 +168,8 @@ function BaseSearchList({
         onSelectRow(focusedItem);
     };
 
-    // Any focused control that handles Enter itself, e.g. a checkbox, a button or a column's resize handle, can have focus while
+    // A control that handles Enter itself (checkbox, button, resize handle, or a row, which opens itself) can have focus while
     // focusedIndex still points to an expense row. Disable row activation so Enter on it cannot open that remembered expense.
-    // A focused row is a button too, which opens itself.
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedOption, {
         captureOnInputs: true,
         shouldBubble: false,

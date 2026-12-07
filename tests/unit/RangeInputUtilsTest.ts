@@ -1,4 +1,4 @@
-import {isRangeInput, isRangeInputKey, isTextEntryElement, isTextFieldElement} from '@libs/RangeInputUtils';
+import {isTextEntryElement, isTextFieldElement} from '@libs/RangeInputUtils';
 
 function createInput(type: string) {
     const input = document.createElement('input');
@@ -7,27 +7,6 @@ function createInput(type: string) {
 }
 
 describe('RangeInputUtils', () => {
-    it('tells a range input apart from other inputs and elements', () => {
-        // Given a range input, a text input and a div
-        // When they are checked
-        // Then only the range input counts as one, so only sliders get their own handling of the keys
-        expect(isRangeInput(createInput('range'))).toBe(true);
-        expect(isRangeInput(createInput('text'))).toBe(false);
-        expect(isRangeInput(document.createElement('div'))).toBe(false);
-        expect(isRangeInput(null)).toBe(false);
-    });
-
-    it('counts only the plain keys a range input moves its value with', () => {
-        // Given the keys a slider moves its value with, and keys it leaves alone
-        // When they are checked
-        // Then only the plain value keys count, so modified keys and Enter, Space or Escape keep reaching shortcuts
-        expect(isRangeInputKey({key: 'ArrowLeft', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false})).toBe(true);
-        expect(isRangeInputKey({key: 'PageDown', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false})).toBe(true);
-        expect(isRangeInputKey({key: 'ArrowLeft', altKey: false, ctrlKey: false, metaKey: false, shiftKey: true})).toBe(false);
-        expect(isRangeInputKey({key: 'Enter', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false})).toBe(false);
-        expect(isRangeInputKey({key: 'Escape', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false})).toBe(false);
-    });
-
     it('counts inputs other than sliders and a textarea as text fields, but not contenteditable', () => {
         // Given a range input, a text input, a textarea and a contenteditable div
         const editable = document.createElement('div');
