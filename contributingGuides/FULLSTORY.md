@@ -160,7 +160,7 @@ The classes render even when FullStory isn't running.
 
 ### A real recording
 
-`shouldInitializeFullstory` (`src/libs/Fullstory/common.ts`) starts FullStory in production for everyone, and in any environment for test accounts whose email starts with `fullstory` on the QA domain. It never starts for `@expensify.com` accounts, and on web it shuts down for support logins (`src/libs/Fullstory/index.ts`). FullStory's "Capture data by domain" setting then decides which hosts are recorded: local web (`dev.new.expensify.com`) and staging aren't. So to record a change before it ships, sign in with a `fullstory*` QA-domain account on a host FullStory captures:
+`shouldInitializeFullstory` (`src/libs/Fullstory/common.ts`) starts FullStory in production for everyone, and in any environment for test accounts whose email starts with `fullstory` on the QA domain. It never starts for `@expensify.com` accounts, and on web it shuts down for support logins (`src/libs/Fullstory/index.web.ts`). FullStory's "Capture data by domain" setting then decides which hosts are recorded: local web (`dev.new.expensify.com`) and staging aren't. So to record a change before it ships, sign in with a `fullstory*` QA-domain account on a host FullStory captures:
 
 - **AdHoc build:** open a draft PR and ask for an AdHoc build. Test on `https://<PR number>.adhoc.expensify.com` and on the AdHoc native apps.
 - **Local web**, with a hostname the capture settings allow:
