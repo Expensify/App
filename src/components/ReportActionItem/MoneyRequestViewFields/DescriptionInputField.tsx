@@ -7,6 +7,7 @@ import TextInput from '@components/TextInput';
 import useLocalize from '@hooks/useLocalize';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
+import useSaveEditOnScreenClose from '@hooks/useSaveEditOnScreenClose';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUpdateTransactionDescription from '@hooks/useUpdateTransactionDescription';
 
@@ -51,7 +52,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     // The saved description is HTML, so it is compared and edited as markdown.
     const savedDescription = Parser.htmlToMarkdown(getDescription(transaction));
     const [inputError, setInputError] = useState('');
-    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
+    const {inputValue, setInputValue, isFocused, startEditing, finishEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
 
     const saveDescription = () => {
         const typedDescription = finishEditing();
@@ -75,6 +76,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
         }
         updateDescription(newDescription);
     };
+    useSaveEditOnScreenClose(isFocused, saveDescription);
 
     return (
         <View style={[styles.mh4, styles.mv2]}>

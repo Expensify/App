@@ -68,6 +68,7 @@ import {getCategoryDescriptionHint, getDecodedLeafCategoryName, isCategoryMissin
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {insertTagIntoTransactionTagsString} from '@libs/IOUUtils';
+import isInlineAmountEditingSupported from '@libs/isInlineAmountEditingSupported';
 import {getRateFromMerchant} from '@libs/MergeTransactionUtils';
 import {isBillableEnabledOnPolicy} from '@libs/MoneyRequestReportUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -135,6 +136,7 @@ import {
     hasMissingSmartscanFields,
     hasReservationList,
     hasRoute as hasRouteTransactionUtils,
+    hasValidModifiedAmount,
     isCardTransactionReimbursableEditable,
     isFromCreditCardImport as isCardTransactionTransactionUtils,
     isCategoryBeingAnalyzed,
@@ -149,6 +151,7 @@ import {
     isMapDistanceRequest as isMapDistanceRequestTransactionUtils,
     isOdometerDistanceRequest as isOdometerDistanceRequestTransactionUtils,
     isPerDiemRequest as isPerDiemRequestTransactionUtils,
+    isReceiptBeingScanned,
     isScanning,
     isTimeRequest as isTimeRequestTransactionUtils,
     shouldShowAttendees as shouldShowAttendeesTransactionUtils,
@@ -1194,15 +1197,6 @@ function MoneyRequestView({
         }
     };
 
-    const openMerchantPage = () => {
-        if (!transaction?.transactionID || !transactionThreadReport?.reportID) {
-            return;
-        }
-        Navigation.navigate(
-            createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_MERCHANT.getRoute(CONST.IOU.ACTION.EDIT, iouType, transaction.transactionID, transactionThreadReport.reportID)),
-        );
-    };
-
     const openVendorPage = () => {
         if (!transaction?.transactionID || !transactionThreadReport?.reportID) {
             return;
@@ -1397,10 +1391,14 @@ function MoneyRequestView({
 
     const shouldShowReceipt = !isInWideRHP || isSmallScreenWidth || isFromReviewDuplicates || isFromMergeTransaction;
 
-    // A per diem amount comes from its rates, a distance amount waits for its route, a scanning receipt's amount comes
-    // from SmartScan and a split amount is edited across its splits, so those keep the row that opens their own page.
-    const canEditAmountInline =
-        canEditAmount && shouldDisplayTransactionAmount && !isPerDiemRequest && !isTransactionScanning && !hasFailedScanAmountPlaceholder && !(shouldShowSplitIndicator && isSplitAvailable);
+    // A per diem amount comes from its rates, a distance amount waits for its route and a split amount is edited across
+    // its splits, so those keep the row that opens their own page.
+    const canEditAmountInline = isInlineAmountEditingSupported && canEditAmount && shouldDisplayTransactionAmount && !isPerDiemRequest && !(shouldShowSplitIndicator && isSplitAvailable);
+    // A receipt that is still scanning, or whose scan failed, has no amount until SmartScan or the user fills it in, so
+    // its input starts empty, as the amount page does, rather than show a zero amount. This reads the receipt's own
+    // state rather than isTransactionScanning, which turns false as soon as the user edits the merchant.
+    const transactionForAmount = updatedTransaction ?? transaction;
+    const isAmountUnset = (isReceiptBeingScanned(transactionForAmount) && !hasValidModifiedAmount(transactionForAmount) && !actualAmount) || hasFailedScanAmountPlaceholder;
     // Only an amount or date saved in place checks the expense against its duplicates, so a view where neither can be
     // edited doesn't look them up.
     const duplicates = useDuplicateTransactionsAndViolations((canEditAmountInline || canEditDate) && transaction?.transactionID ? [transaction.transactionID] : []);
@@ -1530,12 +1528,15 @@ function MoneyRequestView({
                         policy={policy}
                         policyCategories={policyCategories}
                         amount={actualAmount ?? 0}
+                        isAmountUnset={isAmountUnset}
                         currency={actualCurrency ?? CONST.CURRENCY.USD}
                         label={amountDescription}
                         iouType={iouType}
                         allowNegative={allowNegativeAmount}
                         isP2P={isIOUReport(moneyRequestReport)}
-                        isCurrencyEditable={!(isDistanceRequest && isExpenseUnreported)}
+                        // Picking a currency saves it together with the amount. An expense with no amount yet would then get
+                        // a zero amount saved as if the user had typed it, so the currency waits until the amount is set.
+                        isCurrencyEditable={!(isDistanceRequest && isExpenseUnreported) && !isAmountUnset}
                         hintText={amountHintText}
                         errorText={getErrorForField('amount')}
                     />
@@ -1585,7 +1586,7 @@ function MoneyRequestView({
                 distanceRequestFields
             ) : (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('merchant')}>
-                    {canEditMerchant && !isTransactionScanning ? (
+                    {canEditMerchant ? (
                         <MerchantInputField
                             transaction={transaction}
                             updateParams={updateParams}
@@ -1600,11 +1601,9 @@ function MoneyRequestView({
                                     name={translate('common.merchant')}
                                     value={updatedMerchantTitle}
                                     numberOfLinesValue={0}
-                                    // A merchant still being scanned can't be typed over in place, so it keeps its page.
-                                    onPress={openMerchantPage}
                                     copyValue={merchantCopyValue}
                                     errorText={getErrorForField('merchant')}
-                                    isInteractive={canEditMerchant}
+                                    isInteractive={false}
                                     sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.MERCHANT_FIELD}
                                 />
                             </ExpenseFieldContainer>
@@ -1787,8 +1786,9 @@ function MoneyRequestView({
                             onPress={openReportPage}
                             copyValue={reportCopyValue ? Parser.htmlToText(reportCopyValue) : undefined}
                             isInteractive={canEditReport}
-                            // An upgrade, and a per diem expense moving to a workspace with other rates, each go on to a page of their own.
-                            shouldOpenInDropdown={!shouldNavigateToUpgradePath && !isPerDiemRequest}
+                            // An upgrade goes on to a page of its own. A per diem expense opens the list too, since the list
+                            // and the report page share the picker that keeps it to workspaces that can take its rates.
+                            shouldOpenInDropdown={!shouldNavigateToUpgradePath}
                             listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                             renderDropdown={(dropdownProps) => (
                                 <ReportFieldDropdown

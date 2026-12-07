@@ -7,6 +7,7 @@ import TextInput from '@components/TextInput';
 import useLocalize from '@hooks/useLocalize';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
+import useSaveEditOnScreenClose from '@hooks/useSaveEditOnScreenClose';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUpdateTransactionMerchant from '@hooks/useUpdateTransactionMerchant';
 
@@ -46,7 +47,7 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     const merchant = getTransactionDetails(transaction)?.merchant;
     const savedMerchant = isInvalidMerchantValue(merchant) ? '' : (merchant ?? '');
     const [inputError, setInputError] = useState('');
-    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedMerchant, () => setInputError(''));
+    const {inputValue, setInputValue, isFocused, startEditing, finishEditing} = useMirroredInputValue(savedMerchant, () => setInputError(''));
 
     const saveMerchant = () => {
         const typedMerchant = finishEditing();
@@ -69,6 +70,7 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
         }
         updateMerchant(newMerchant);
     };
+    useSaveEditOnScreenClose(isFocused, saveMerchant);
 
     return (
         <View style={[styles.mh4, styles.mv2]}>
