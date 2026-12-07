@@ -131,6 +131,22 @@ describe('trackSearchSnapshotAccess', () => {
         expect(await getSnapshotHashes()).toContain(500);
     });
 
+    it('keeps snapshots that separate views hide at the same time', async () => {
+        // Given Two views each show a cached query while more searches than the cap run elsewhere
+        await Promise.all([500, 600].map(writeSnapshot));
+        const hideFirst = showSearchSnapshots([500]);
+        const hideSecond = showSearchSnapshots([600]);
+        await cacheSearches(range(2000, MAX + 5));
+
+        // When Both views hide their query in the same render, e.g. a page with several sections unmounts
+        hideFirst();
+        hideSecond();
+        await cacheSearches([MAX + 1]);
+
+        // Then The first view's update doesn't evict the second's snapshot before its recency is refreshed
+        expect(await getSnapshotHashes()).toEqual(expect.arrayContaining([500, 600]));
+    });
+
     it('keeps a hidden saved search over saved searches opened while it was shown', async () => {
         // Given A saved search is shown while as many other saved searches as their cap allows are opened
         await writeSnapshot(7000);

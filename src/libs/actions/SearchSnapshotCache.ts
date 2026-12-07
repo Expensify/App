@@ -84,22 +84,21 @@ function showSearchSnapshots(hashes: number[], isPinned = false) {
     accessQueue = accessQueue.then(() => updateCachedSnapshotAccess(hashes, isPinned));
 
     return () => {
-        const hiddenHashes: number[] = [];
-        for (const hash of hashes) {
-            const count = shownSnapshotCounts.get(String(hash)) ?? 0;
-            if (count > 1) {
-                shownSnapshotCounts.set(String(hash), count - 1);
-            } else {
+        // Hidden snapshots stay protected until their own update runs, so another view's update can't evict them first.
+        // A snapshot is in use until hidden, so recency counts from then. Otherwise searches run while it was shown would outrank it
+        accessQueue = accessQueue.then(() => {
+            const hiddenHashes = hashes.filter((hash) => {
+                const count = shownSnapshotCounts.get(String(hash)) ?? 0;
+                if (count > 1) {
+                    shownSnapshotCounts.set(String(hash), count - 1);
+                    return false;
+                }
                 shownSnapshotCounts.delete(String(hash));
                 shownPinnedHashes.delete(String(hash));
-                hiddenHashes.push(hash);
-            }
-        }
-        if (hiddenHashes.length === 0) {
-            return;
-        }
-        // A snapshot is in use until hidden, so recency counts from then. Otherwise searches run while it was shown would outrank it
-        accessQueue = accessQueue.then(() => updateCachedSnapshotAccess(hiddenHashes, isPinned));
+                return true;
+            });
+            return updateCachedSnapshotAccess(hiddenHashes, isPinned);
+        });
     };
 }
 
