@@ -17,6 +17,7 @@ import {
     getMimeType,
     getMimeTypeFromUri,
     isErrorResponseForFileDownload,
+    readBlobAsBase64,
     showGeneralErrorAlert,
     showPermissionErrorAlert,
     showSuccessAlert,
@@ -58,10 +59,12 @@ function handleDownload(
             fetchedAttachment = RNFetchBlob.config({
                 fileCache: true,
                 path: `${path}/${attachmentName}`,
-                addAndroidDownloads: {
-                    useDownloadManager: true,
-                    notification: false,
-                    path: `${path}/Expensify/${attachmentName}`,
+                android: {
+                    downloadManager: {
+                        useDownloadManager: true,
+                        notification: false,
+                        path: `${path}/Expensify/${attachmentName}`,
+                    },
                 },
             }).fetch('GET', url);
         }
@@ -74,7 +77,7 @@ function handleDownload(
                 }
 
                 if (!isLocalFile) {
-                    attachmentPath = (attachment as FetchBlobResponse).path();
+                    attachmentPath = (attachment as FetchBlobResponse).path() ?? undefined;
                 }
 
                 return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName, mimeType);
@@ -114,13 +117,13 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             if (isErrorResponseForFileDownload(contentType, fileName)) {
                 throw new Error();
             }
-            return response.text();
+            return response.blob().then(readBlobAsBase64);
         })
         .then((fileData) => {
             const resolvedFileName = fileName ?? 'Expensify';
             const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
             const downloadPath = `${RNFS.DownloadDirectoryPath}/${finalFileName}`;
-            return RNFS.writeFile(downloadPath, fileData, 'utf8').then(() => downloadPath);
+            return RNFS.writeFile(downloadPath, fileData, 'base64').then(() => downloadPath);
         })
         .then((downloadPath) => saveLocalFileToGallery(downloadPath, getFileName(downloadPath)).then(() => downloadPath))
         .then((downloadPath) => {

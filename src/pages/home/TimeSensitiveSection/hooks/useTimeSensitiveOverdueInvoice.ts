@@ -9,7 +9,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
  * policy owner, so this is inherently scoped to billing owners.
  */
 function useTimeSensitiveOverdueInvoice() {
-    const [amountOwed, amountOwedResult] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
+    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
 
     // Only amountOwed/grace-period drive the invoicing statuses we care about, so other inputs are undefined. Travel
@@ -19,9 +19,7 @@ function useTimeSensitiveOverdueInvoice() {
     const isWithinGracePeriod = subscriptionStatus?.status === PAYMENT_STATUS.OWNER_OF_POLICY_UNDER_INVOICING;
     const isOverdue = subscriptionStatus?.status === PAYMENT_STATUS.OWNER_OF_POLICY_UNDER_INVOICING_OVERDUE;
 
-    // Wait for amountOwed to load: an unloaded NVP reads as 0, which qualifies as under-invoicing and would briefly
-    // surface this reminder to an owner who actually owes money.
-    const shouldShowOverdueInvoiceReminder = amountOwedResult.status === 'loaded' && (isWithinGracePeriod || isOverdue);
+    const shouldShowOverdueInvoiceReminder = isWithinGracePeriod || isOverdue;
 
     return {
         shouldShowOverdueInvoiceReminder,

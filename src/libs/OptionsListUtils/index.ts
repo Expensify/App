@@ -19,7 +19,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getIsOffline} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import type {OptionData as PersonalDetailOptionData} from '@libs/PersonalDetailOptionsListUtils/types';
-import {getLoginByAccountID, getPersonalDetailByEmail, getPersonalDetailForAccountID, getPersonalDetailsForAccountIDs, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import {getPersonalDetailByEmail, getPersonalDetailForAccountID, getPersonalDetailsForAccountIDs, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from '@libs/PhoneNumber';
 import {
     canCreateExpensesOnPolicy,
@@ -27,10 +27,9 @@ import {
     canSubmitPerDiemExpenseFromWorkspace,
     getCountOfEnabledTagsOfList,
     getCountOfRequiredTagLists,
-    getSubmitToAccountID,
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
-import {getIOUReportIDFromReportActionPreview, getOneTransactionThreadReportID, isActionOfType} from '@libs/ReportActionsUtils';
+import {getIOUReportIDFromReportActionPreview, getOneTransactionThreadReportID, getOriginalMessage, isActionOfType, isSplitBillAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {getReportAlternateText, resolveLastActionContext} from '@libs/ReportAlternateTextUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import type {OptionData} from '@libs/ReportUtils';
@@ -90,6 +89,7 @@ import type {
     ReportAction,
     ReportAttributesDerivedValue,
     Rule,
+    Transaction,
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
@@ -237,6 +237,7 @@ type GetAlternateTextConfig = {
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
     rules: OnyxCollection<Rule>;
+    splitAndTrackTransactions?: Transaction[];
 };
 
 /**
@@ -282,6 +283,7 @@ function getAlternateText(
         localeCompare,
         formatPhoneNumber,
         rules,
+        splitAndTrackTransactions,
     }: GetAlternateTextConfig,
 ) {
     const isAdminRoom = reportUtilsIsAdminRoom(report);
@@ -301,6 +303,7 @@ function getAlternateText(
                 currentUserAccountID,
                 oneTransactionThreadReportID,
             );
+            const splitOrTrackTransactionID = isSplitBillAction(lastAction) || isTrackExpenseAction(lastAction) ? getOriginalMessage(lastAction)?.IOUTransactionID : undefined;
             return getReportAlternateText({
                 report,
                 lastAction,
@@ -332,6 +335,7 @@ function getAlternateText(
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency: convertToDisplayStringWithoutCurrency ?? fallbackConvertToDisplayStringWithoutCurrency,
                 rules,
+                lastActionTransaction: splitOrTrackTransactionID ? splitAndTrackTransactions?.find((transaction) => transaction.transactionID === splitOrTrackTransactionID) : undefined,
             });
         }
         if (option.lastMessageText) {
@@ -673,32 +677,18 @@ function getReportOption({
         // `lastActions` is only read to build the chat preview line, which `showChatPreviewLine: false` disables, so we pass undefined.
         lastActions: undefined,
         // `transactionThreadIDs` is only read to resolve the chat preview's last action. With `showChatPreviewLine: false` the preview is never built
-        // (and `alternateText` is overwritten below), so we pass undefined instead of threading it from every caller.
+        // (and the row components set the subtitle themselves), so we pass undefined instead of threading it from every caller.
         transactionThreadIDs: undefined,
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
     });
 
-    // Update text & alternateText because createOption returns workspace name only if report is owned by the user
-    if (option.isSelfDM) {
-        option.alternateText = translate('reportActionsView.yourSpace');
-    } else if (option.isInvoiceRoom) {
+    // Update text because createOption returns workspace name only if report is owned by the user
+    if (option.isInvoiceRoom) {
         option.text = getReportName(report, report?.reportID ? reportAttributesDerived?.[report.reportID]?.reportName : undefined);
-        option.alternateText = translate('workspace.common.invoices');
-    } else {
+    } else if (!option.isSelfDM) {
         option.text = getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
-        option.alternateText = translate('workspace.common.workspace');
-
-        if (report?.policyID) {
-            const submitToAccountID = getSubmitToAccountID(policy, report, getLoginByAccountID(report?.ownerAccountID, personalDetails), rules);
-            const submitsToAccountDetails = personalDetails?.[submitToAccountID];
-            const subtitle = submitsToAccountDetails?.displayName ?? submitsToAccountDetails?.login;
-
-            if (subtitle) {
-                option.alternateText = translate('iou.submitsTo', subtitle ?? '');
-            }
-        }
     }
     option.isDisabled = !!reportDraft;
     option.isSelected = participant.selected;
@@ -952,19 +942,40 @@ function hasEnabledOptions(options: PolicyCategories | PolicyTag[] | null | unde
     return Object.values(options).some(isOptionEnabled);
 }
 
+type SelectedReportKeys = {
+    accountIDs: Set<number>;
+    reportIDs: Set<string>;
+};
+
+/**
+ * Collects the non-empty accountIDs and reportIDs of the selected options, so each report option can be checked in O(1).
+ */
+function getSelectedReportKeys(selectedOptions: ReadonlyArray<Partial<SearchOptionData>>): SelectedReportKeys {
+    const accountIDs = new Set<number>();
+    const reportIDs = new Set<string>();
+    for (const option of selectedOptions) {
+        if (option.accountID) {
+            accountIDs.add(option.accountID);
+        }
+        if (option.reportID) {
+            reportIDs.add(option.reportID);
+        }
+    }
+    return {accountIDs, reportIDs};
+}
+
 /**
  * Checks if a report option is selected based on matching accountID or reportID.
  *
  * @param reportOption - The report option to be checked.
- * @param selectedOptions - Array of selected options to compare with.
+ * @param selectedReportKeys - The accountIDs and reportIDs of the selected options, from getSelectedReportKeys.
  * @returns true if the report option matches any of the selected options by accountID or reportID, false otherwise.
  */
-function isReportSelected(reportOption: SearchOptionData, selectedOptions: ReadonlyArray<Partial<SearchOptionData>>) {
-    if (!selectedOptions || selectedOptions.length === 0) {
-        return false;
-    }
-
-    return selectedOptions.some((option) => (option.accountID && option.accountID === reportOption.accountID) || (option.reportID && option.reportID === reportOption.reportID));
+function isReportSelected(reportOption: SearchOptionData, selectedReportKeys: SelectedReportKeys) {
+    return (
+        (reportOption.accountID !== undefined && selectedReportKeys.accountIDs.has(reportOption.accountID)) ||
+        (reportOption.reportID !== undefined && selectedReportKeys.reportIDs.has(reportOption.reportID))
+    );
 }
 
 function processReport(
@@ -2241,9 +2252,11 @@ function prepareReportOptionsForDisplay(
         formatPhoneNumber,
         transactionThreadIDs,
         lastActions,
+        splitAndTrackTransactions,
     } = config;
 
     const validOptions: Array<SearchOption<Report>> = [];
+    const selectedReportKeys = getSelectedReportKeys(selectedOptions);
 
     const preferRecentExpenseReports = action === CONST.IOU.ACTION.CREATE;
 
@@ -2257,6 +2270,7 @@ function prepareReportOptionsForDisplay(
         sortedActions,
         transactionThreadIDs,
         lastActions,
+        splitAndTrackTransactions,
         rules,
         conciergeReportID,
         isTrackIntentUser,
@@ -2317,10 +2331,11 @@ function prepareReportOptionsForDisplay(
                     localeCompare,
                     formatPhoneNumber,
                     rules,
+                    splitAndTrackTransactions,
                 },
             ),
         );
-        const isSelected = isReportSelected(option, selectedOptions);
+        const isSelected = isReportSelected(option, selectedReportKeys);
 
         let isOptionUnread = option.isUnread;
         if (shouldUnreadBeBold) {
@@ -2367,16 +2382,8 @@ function prepareReportOptionsForDisplay(
 
         if (shouldSeparateWorkspaceChat && newReportOption.isPolicyExpenseChat && !newReportOption.private_isArchived) {
             newReportOption.text = getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
-            newReportOption.alternateText = translate('workspace.common.workspace');
 
             if (report?.policyID) {
-                const submitToAccountID = getSubmitToAccountID(policy, report, getLoginByAccountID(report?.ownerAccountID, personalDetails), rules);
-                const submitsToAccountDetails = personalDetails?.[submitToAccountID];
-                const subtitle = submitsToAccountDetails?.displayName ?? submitsToAccountDetails?.login;
-
-                if (subtitle) {
-                    newReportOption.alternateText = translate('iou.submitsTo', subtitle ?? '');
-                }
                 const canSubmitPerDiemExpense = canSubmitPerDiemExpenseFromWorkspace(policy);
                 if (!canSubmitPerDiemExpense && isPerDiemRequest) {
                     continue;
@@ -2808,6 +2815,7 @@ type SearchOptionsConfig = {
     sortedActions: Record<string, ReportAction[]> | undefined;
     transactionThreadIDs?: Record<string, string | undefined>;
     lastActions: Record<string, ReportAction> | undefined;
+    splitAndTrackTransactions?: Transaction[];
     currentUserLogin?: string;
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
@@ -2849,6 +2857,7 @@ function getSearchOptions({
     sortedActions,
     transactionThreadIDs,
     lastActions,
+    splitAndTrackTransactions,
     currentUserLogin,
     localeCompare,
     formatPhoneNumber,
@@ -2900,6 +2909,7 @@ function getSearchOptions({
             sortedActions,
             transactionThreadIDs,
             lastActions,
+            splitAndTrackTransactions,
             currentUserLogin: currentUserLogin ?? currentUserEmail,
             localeCompare,
             excludeFromSuggestionsOnly,
