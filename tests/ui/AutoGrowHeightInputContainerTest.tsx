@@ -1063,6 +1063,114 @@ describe('AutoGrowHeightInputContainer', () => {
         await waitFor(() => expect(screen.getByTestId('android-exact-height').props.accessibilityLabel).toBe('776'));
     });
 
+    it('sizes the input for the opening Android keyboard before the slot shrinks', async () => {
+        // Given an Android input that fills an 800px slot, with 24px of content below it
+        platformReplaceProperty.replaceValue('android');
+        let isKeyboardActive = false;
+        let keyboardHeight = 0;
+        let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
+        mockUseKeyboardState.mockImplementation(() => ({
+            isKeyboardShown: keyboardHeight !== 0,
+            isKeyboardActive,
+            keyboardHeight,
+            keyboardActiveHeight: isKeyboardActive ? 300 : 0,
+            isKeyboardAnimatingRef: {current: isKeyboardActive && keyboardHeight === 0},
+        }));
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback(renderedMaxAutoGrowHeight === variables.componentSizeLarge ? 76 : renderedMaxAutoGrowHeight + 24);
+        });
+        const renderInput = () => (
+            <AutoGrowHeightInputContainer>
+                {(maxAutoGrowHeight) => {
+                    renderedMaxAutoGrowHeight = maxAutoGrowHeight;
+                    return (
+                        <View
+                            testID="android-opening-keyboard-height"
+                            accessibilityLabel={String(maxAutoGrowHeight)}
+                        />
+                    );
+                }}
+            </AutoGrowHeightInputContainer>
+        );
+        const {rerender} = render(renderInput());
+        const container = screen.UNSAFE_getByType(ScrollView);
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 800, width: 300}}});
+        await waitFor(() => expect(screen.getByTestId('android-opening-keyboard-height').props.accessibilityLabel).toBe('776'));
+        const measurementCount = mockMeasureContent.mock.calls.length;
+
+        // When a 300px keyboard starts to open, before Android shrinks the slot
+        isKeyboardActive = true;
+        rerender(renderInput());
+
+        // Then the input already leaves room for the keyboard and the content below it, without measuring again,
+        // because measuring grew it to the whole slot and then shrank it to one row before it settled
+        expect(screen.getByTestId('android-opening-keyboard-height').props.accessibilityLabel).toBe('476');
+        expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
+
+        // When Android emits the slot's old height again, and then shrinks it for the keyboard
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 800, width: 300}}});
+        expect(screen.getByTestId('android-opening-keyboard-height').props.accessibilityLabel).toBe('476');
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 500, width: 300}}});
+        keyboardHeight = 300;
+        rerender(renderInput());
+
+        // Then the input keeps the size it already has, so it does not grow back over the content below it
+        expect(screen.getByTestId('android-opening-keyboard-height').props.accessibilityLabel).toBe('476');
+        expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
+    });
+
+    it('restores the input when the Android keyboard does not shrink its slot', async () => {
+        // Given an Android input that fills an 800px slot, with 24px of content below it
+        platformReplaceProperty.replaceValue('android');
+        let isKeyboardActive = false;
+        let keyboardHeight = 0;
+        let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
+        mockUseKeyboardState.mockImplementation(() => ({
+            isKeyboardShown: keyboardHeight !== 0,
+            isKeyboardActive,
+            keyboardHeight,
+            keyboardActiveHeight: isKeyboardActive ? 300 : 0,
+            isKeyboardAnimatingRef: {current: isKeyboardActive && keyboardHeight === 0},
+        }));
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback(renderedMaxAutoGrowHeight === variables.componentSizeLarge ? 76 : renderedMaxAutoGrowHeight + 24);
+        });
+        const renderInput = () => (
+            <AutoGrowHeightInputContainer>
+                {(maxAutoGrowHeight) => {
+                    renderedMaxAutoGrowHeight = maxAutoGrowHeight;
+                    return (
+                        <View
+                            testID="android-unresized-height"
+                            accessibilityLabel={String(maxAutoGrowHeight)}
+                        />
+                    );
+                }}
+            </AutoGrowHeightInputContainer>
+        );
+        const {rerender} = render(renderInput());
+        const container = screen.UNSAFE_getByType(ScrollView);
+        const nativeScrollViewElement = container.children.at(0);
+        if (!nativeScrollViewElement || typeof nativeScrollViewElement === 'string') {
+            throw new Error('Expected the container to render a native scroll view');
+        }
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the test renderer types mounted instances as any; this is React Native's mocked scroll view, whose native node the container measures once the keyboard is shown
+        const nativeScrollView = nativeScrollViewElement.instance as {getNativeScrollRef: jest.Mock};
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 800, width: 300}}});
+        await waitFor(() => expect(screen.getByTestId('android-unresized-height').props.accessibilityLabel).toBe('776'));
+        isKeyboardActive = true;
+        rerender(renderInput());
+        expect(screen.getByTestId('android-unresized-height').props.accessibilityLabel).toBe('476');
+
+        // When the keyboard is shown and the slot still measures 800px, so Android emitted no new layout
+        nativeScrollView.getNativeScrollRef.mockReturnValueOnce({measure: (callback: MeasureOnSuccessCallback) => callback(0, 0, 300, 800, 0, 0)});
+        keyboardHeight = 300;
+        rerender(renderInput());
+
+        // Then the input fills the slot again instead of staying sized for a keyboard that did not shrink it
+        await waitFor(() => expect(screen.getByTestId('android-unresized-height').props.accessibilityLabel).toBe('776'));
+    });
+
     it('does not re-measure when settled content differs from the allocation only by rounding', async () => {
         // Given a settled input whose content layout rounds to a fraction above the allocation.
         platformReplaceProperty.replaceValue('android');
