@@ -18,6 +18,12 @@ type UseSavedAmountInputParams = {
     /** Saved amount, signed and in the smallest currency unit */
     amount: number;
 
+    /**
+     * Whether the amount is a placeholder the user has yet to enter, e.g. while its receipt is scanned or after the scan
+     * failed. The input then starts empty and saves any amount typed, even one equal to the placeholder.
+     */
+    isAmountPlaceholder?: boolean;
+
     /** Currency of the amount. An edit in progress is dropped when it changes, since what was typed was an amount in the old one */
     currency: string;
 
@@ -57,8 +63,8 @@ type UseSavedAmountInputResult = {
     blurInput: () => void;
 };
 
-function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave}: UseSavedAmountInputParams): UseSavedAmountInputResult {
-    const savedValue = `${amount < 0 ? '-' : ''}${convertToFrontendAmountAsString(Math.abs(amount), decimals)}`;
+function useSavedAmountInput({amount, isAmountPlaceholder = false, currency, decimals, getAmountError, onSave}: UseSavedAmountInputParams): UseSavedAmountInputResult {
+    const savedValue = isAmountPlaceholder ? '' : `${amount < 0 ? '-' : ''}${convertToFrontendAmountAsString(Math.abs(amount), decimals)}`;
     const {inputValue, setInputValue, isFocused, startEditing, finishEditing} = useMirroredInputValue(savedValue);
     const [inputError, setInputError] = useState('');
     const [shownSavedValue, setShownSavedValue] = useState(savedValue);
@@ -102,7 +108,7 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
             return;
         }
         setInputError('');
-        if (newAmount === amount) {
+        if (newAmount === amount && !isAmountPlaceholder) {
             showSavedAmount();
             return;
         }
@@ -132,7 +138,7 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
         // save it. The input also reformats an amount it can't hold as it mounts, e.g. one with too many digits loses its
         // cents, and that is not an edit, so anything but a change of sign is left out of the expense.
         const typedBackendAmount = getBackendAmountFromInput(typedAmount);
-        const isSignFlip = typedBackendAmount !== null && typedBackendAmount === -amount;
+        const isSignFlip = !isAmountPlaceholder && typedBackendAmount !== null && typedBackendAmount === -amount;
         if (!isSignFlip) {
             return;
         }

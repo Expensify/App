@@ -93,6 +93,7 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
                     chatReport: moneyRequestReport,
                     transactionID: iouTransactionID,
                     reportAction: requestParentReportAction,
+                    transactionThreadReport: requestParentReportActionChildReport,
                     iouReport,
                     iouReportTransactions,
                     chatIOUReport,
