@@ -9527,7 +9527,7 @@ const CONST = {
             TRIP_NAME: 'tripName',
             TRAVELER: 'traveler',
         },
-        /** Current view exports put each amount in its own column as a plain number, and the backend adds one of these columns right after it with the amount's currency code */
+        /** Export columns that hold the currency code of an amount column */
         EXPORT_CURRENCY_COLUMNS: {
             CURRENCY: 'currency',
             PURCHASE_CURRENCY: 'originalCurrency',

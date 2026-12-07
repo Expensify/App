@@ -5134,8 +5134,7 @@ type ExportCurrencyColumn = {
 };
 
 /**
- * Returns the column a Current view export adds right after an amount column to hold the amount's currency code,
- * or undefined when the column is not an amount.
+ * Returns the export column that holds the currency code of the given amount column, or undefined when the column is not an amount.
  */
 function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn | undefined {
     switch (column) {

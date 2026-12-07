@@ -15493,10 +15493,10 @@ describe('SearchUIUtils', () => {
     });
 
     describe('Test getExportCurrencyColumn', () => {
-        it('pairs each amount column with the currency column the backend adds after it', () => {
+        it('returns the currency column of each amount column', () => {
             // Given amount columns from expense, report, and group rows
-            // When asking which currency column follows each one in a Current view export
-            // Then each gets a currency column that matches the key the backend writes, with its own header
+            // When getting the export currency column of each one
+            // Then each returns its currency column key and header
             expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT)).toEqual({key: 'currency', translationKey: 'common.currency'});
             expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT)).toEqual({key: 'originalCurrency', translationKey: 'search.filters.purchaseCurrency'});
             expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT)).toEqual({key: 'convertedCurrency', translationKey: 'export.convertedCurrency'});

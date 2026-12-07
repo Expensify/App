@@ -1245,7 +1245,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             for (const column of [...exportableColumns, ...exportableGroupColumns]) {
                 exportColumnLabels[column] = translate(getSearchColumnTranslationKey(column, exportSearchType));
 
-                // The backend exports amounts as plain numbers, each followed by a column with its currency code, so those columns need headers too.
                 const currencyColumn = getExportCurrencyColumn(column);
                 if (currencyColumn) {
                     exportColumnLabels[currencyColumn.key] = translate(currencyColumn.translationKey);
