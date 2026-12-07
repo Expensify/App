@@ -12044,6 +12044,7 @@ ${reportName}`,
                     other: `${count} αναφορές απέτυχαν να εξαχθούν. Διορθώστε το ζήτημα στις <a href="${workspaceAccountingLink}">ρυθμίσεις του χώρου εργασίας</a>.`,
                 }),
                 reExportFailedReports: 'Επανεξαγωγή αποτυχημένων αναφορών',
+                reExportQueued: 'Η επανάληψη είναι σε αναμονή',
                 reportsAlreadyExporting: 'Η εξαγωγή αυτών των αναφορών ήταν ήδη σε εξέλιξη.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `Η σύνδεση ${feedName} δεν λειτουργεί. Για να επαναφέρετε τις εισαγωγές καρτών, <a href='${workspaceCompanyCardRoute}'>συνδεθείτε στην τράπεζά σας</a>.`,

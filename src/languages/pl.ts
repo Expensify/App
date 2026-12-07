@@ -11810,6 +11810,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     other: `Nie udało się wyeksportować ${count} raportu. Napraw problem w <a href="${workspaceAccountingLink}">ustawieniach przestrzeni roboczej</a>.`,
                 }),
                 reExportFailedReports: 'Ponownie eksportuj nieudane raporty',
+                reExportQueued: 'Ponowna próba w kolejce',
                 reportsAlreadyExporting: 'Eksport tych raportów był już w toku.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `Połączenie ${feedName} jest przerwane. Aby przywrócić importy kart, <a href='${workspaceCompanyCardRoute}'>zaloguj się do swojego banku</a>.`,

@@ -7,6 +7,7 @@ import ActionableItemButtons from '@components/ReportActionItem/ActionableItemBu
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
@@ -37,6 +38,7 @@ type ExportFailedContentProps = {
 
 function ExportFailedContent({action, policyID, reportID}: ExportFailedContentProps) {
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const {accountID} = useCurrentUserPersonalDetails();
     const [didSkipRetry, setDidSkipRetry] = useState(false);
     const isReportArchived = useReportIsArchived(reportID);
@@ -56,6 +58,7 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
     const canRetry = !!reportID && !isReportArchived && !!originalMessage?.failedReportCount && originalMessage.actionableForAccountIDs?.includes(accountID);
     const skippedRetryMessage = canRetry && didSkipRetry ? translate('report.actions.type.reportsAlreadyExporting') : undefined;
     useAccessibilityAnnouncement(skippedRetryMessage, !!skippedRetryMessage, {shouldAnnounceOnWeb: true, shouldAnnounceOnNative: true, politeness: 'polite'});
+    const isRetryQueuedOffline = isOffline && !!retryState?.isLoading;
 
     const retryFailedExports = async () => {
         if (!canRetry || !exportDestination) {
@@ -87,12 +90,13 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
             {!!canRetry && !!exportDestination && failedReportIDs.length > 0 && (
                 <ActionableItemButtons>
                     <Button
-                        isLoading={retryState?.isLoading}
+                        isLoading={!isOffline && retryState?.isLoading}
+                        isDisabled={isRetryQueuedOffline}
                         shouldShowLoadingImmediatelyOnPress
                         onPress={retryFailedExports}
                         sentryLabel={CONST.SENTRY_LABEL.REPORT.RE_EXPORT_FAILED_REPORTS_BUTTON}
                     >
-                        <Button.Text>{translate('report.actions.type.reExportFailedReports')}</Button.Text>
+                        <Button.Text>{translate(isRetryQueuedOffline ? 'report.actions.type.reExportQueued' : 'report.actions.type.reExportFailedReports')}</Button.Text>
                     </Button>
                 </ActionableItemButtons>
             )}

@@ -12263,6 +12263,7 @@ const translations = {
                     other: `${count} reports failed to export. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,
                 }),
                 reExportFailedReports: 'Re-export failed reports',
+                reExportQueued: 'Retry queued',
                 reportsAlreadyExporting: 'These reports were already being exported.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `The ${feedName} connection is broken. To restore card imports, <a href='${workspaceCompanyCardRoute}'>log into your bank</a>.`,

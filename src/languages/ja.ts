@@ -11598,6 +11598,7 @@ ${reportName}`,
                     return {one: message, other: message};
                 },
                 reExportFailedReports: '失敗したレポートを再エクスポート',
+                reExportQueued: '再試行を予約済み',
                 reportsAlreadyExporting: 'これらのレポートはすでにエクスポート処理中でした。',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `${feedName} との接続が切断されています。カードの取引明細の取込を再開するには、<a href='${workspaceCompanyCardRoute}'>銀行にログイン</a>してください。`,
