@@ -298,7 +298,8 @@ describe('navigateAfterExpenseCreate', () => {
             shouldFlagNewTransactionForChatPreview: false,
         });
 
-        // Then it opens the invoice search with its search key, so the flat nav highlights the Invoices row
+        // Then it opens the invoice search with its search key, so the flat nav highlights the Invoices row. Without flatNav
+        // or the Invoices section, Search drops the key
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: 'type:invoice', searchKey: CONST.SEARCH.SEARCH_KEYS.INVOICES}), {forceReplace: true});
     });
 

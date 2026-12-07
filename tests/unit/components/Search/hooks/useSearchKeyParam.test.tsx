@@ -32,6 +32,7 @@ type FocusedScreen = {name: string; params: {searchKey?: string}};
 let mockFocusedScreen: FocusedScreen | undefined;
 let mockAccountID = 1;
 let mockIsFlatNavBetaEnabled = true;
+let mockCanSendInvoice = true;
 const mockUseOnyx = jest.fn<[unknown], [key: string]>();
 
 // Mirrors `CommonActions.setParams`, which merges into the focused route's params, so that a param the hook
@@ -70,6 +71,11 @@ jest.mock('@hooks/usePermissions', () => ({
     default: () => ({isBetaEnabled: () => mockIsFlatNavBetaEnabled}),
 }));
 
+jest.mock('@hooks/useCanSendInvoice', () => ({
+    __esModule: true,
+    default: () => mockCanSendInvoice,
+}));
+
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
     default: () => ({accountID: mockAccountID}),
@@ -99,9 +105,13 @@ function mockSearchFilter(query: string) {
  * Renders the hook for `query` on a focused search screen carrying `searchKey`. `rerender` takes the next query,
  * the way a `setParams({q})` reaches the hook through its caller, and leaves the route param as it is.
  */
-function renderSearchKeyParam(query: string, {searchKey, isFlatNavBetaEnabled = true}: {searchKey?: string; isFlatNavBetaEnabled?: boolean} = {}) {
+function renderSearchKeyParam(
+    query: string,
+    {searchKey, isFlatNavBetaEnabled = true, canSendInvoice = true}: {searchKey?: string; isFlatNavBetaEnabled?: boolean; canSendInvoice?: boolean} = {},
+) {
     mockSearchScreenFocused({searchKey});
     mockIsFlatNavBetaEnabled = isFlatNavBetaEnabled;
+    mockCanSendInvoice = canSendInvoice;
     return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), getSuggestedSearches()), {initialProps: query});
 }
 
@@ -216,6 +226,25 @@ describe('useSearchKeyParam', () => {
 
             // Then it is the Invoices search, so the flat nav highlights the Invoices row
             expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+        });
+
+        it('stays keyless for an invoice search with the flatNav beta when the user cannot send invoices', () => {
+            // Given a user with the flatNav beta who cannot send invoices, so the Invoices section is hidden
+            // When an invoice search is opened, e.g. from the Type filter for an invoice they received
+            const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.INVOICE}`, {canSendInvoice: false});
+
+            // Then it has no search key, so the tab bar doesn't highlight More for a section the More menu doesn't list
+            expect(result.current.currentSearchKey).toBeUndefined();
+        });
+
+        it('ignores an Invoices route param with the flatNav beta when the user cannot send invoices', () => {
+            // Given a user with the flatNav beta who cannot send invoices, sent to an invoice search with the Invoices key by a link
+            // When the search is opened
+            const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.INVOICE}`, {searchKey: CONST.SEARCH.SEARCH_KEYS.INVOICES, canSendInvoice: false});
+
+            // Then the key is dropped from the search and the route, since the user does not see the Invoices section
+            expect(result.current.currentSearchKey).toBeUndefined();
+            expect(getRouteSearchKey()).toBeUndefined();
         });
 
         it.each([

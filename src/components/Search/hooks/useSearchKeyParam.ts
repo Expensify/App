@@ -1,5 +1,6 @@
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import useCanSendInvoice from '@hooks/useCanSendInvoice';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -59,10 +60,18 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
     const {isBetaEnabled} = usePermissions();
+    const canSendInvoices = useCanSendInvoice();
+    const isFlatNavEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV);
 
-    // Some searches, like Invoices, exist only for the flatNav beta. Without it such a search stays keyless, as it was
-    // before, so its last query and column widths are not stored under a search the user doesn't have.
-    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => !isFlatNavOnlySearchKey(searchKey) || isBetaEnabled(CONST.BETAS.FLAT_NAV));
+    // Some searches, like Invoices, exist only for the flatNav beta, and Invoices only for users who see its section. Without
+    // them such a search stays keyless, as it was before, so its last query and column widths are not stored under a search
+    // the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
+    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => {
+        if (!isFlatNavOnlySearchKey(searchKey)) {
+            return true;
+        }
+        return isFlatNavEnabled && (searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices);
+    });
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 
     const getSearchKeyForQuery = (queryJSON: SearchQueryJSON | undefined) => {
