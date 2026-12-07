@@ -27,7 +27,7 @@ If you added the receipt recently, open **Home** and check **Recently added** fo
 
 To narrow your results, select **Filters** and add more criteria. To start over, select **Reset**. [Learn how to use search operators to filter expenses](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze).
 
-![Spend page with filters exposed and Describe your search filled in]({{site.url}}/assets/images/Spend_filters_describe-your-search.png){:width="100%"}
+![Spend page with filters exposed and Describe your search filled in]({{site.url}}/assets/images/spend_filters_describe-your-search.png){:width="100%"}
 
 ## How to find a receipt added as an attachment
 
