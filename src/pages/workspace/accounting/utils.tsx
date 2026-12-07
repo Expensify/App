@@ -887,9 +887,16 @@ function getAccountingIntegrationData(
                     CONST.ODOO_CONFIG.SYNC_TAX_RATES,
                     ...(policy?.connections?.odoo?.data?.analyticPlans?.map((analyticPlan) => `${CONST.ODOO_CONFIG.FIELD_MAPPING_PREFIX}${analyticPlan.id}`) ?? []),
                 ],
-                // The Export and Advanced pages are added in later releases.
-                onExportPagePress: () => null,
-                subscribedExportSettings: [],
+                onExportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT.getRoute(policyID)),
+                subscribedExportSettings: [
+                    CONST.ODOO_CONFIG.EXPORTER,
+                    CONST.ODOO_CONFIG.EXPORT_DATE,
+                    CONST.ODOO_CONFIG.REIMBURSABLE,
+                    CONST.ODOO_CONFIG.NON_REIMBURSABLE,
+                    CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID,
+                    CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                ],
+                // The Advanced page is added in a later release.
                 onAdvancedPagePress: () => null,
                 subscribedAdvancedSettings: [],
                 pendingFields: policy?.connections?.odoo?.config?.pendingFields,
