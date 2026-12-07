@@ -21,6 +21,7 @@ const mockNavigation = {setOptions: mockSetOptions, getParent: () => undefined, 
 let mockWindow = {windowWidth: 951, windowHeight: 669};
 let mockIsKeyboardActive = false;
 const createButtonRef = {current: null};
+const BACK_BUTTON_APPEARANCE = {accessibilityLabel: 'Back', arrowImageName: 'VerticalBarBackArrowDark', tintColor: '#224F41'};
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
@@ -29,7 +30,6 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('@hooks/useWindowDimensions', () => () => mockWindow);
 jest.mock('@hooks/useKeyboardState', () => () => ({isKeyboardActive: mockIsKeyboardActive}));
-jest.mock('@components/VerticalBarBackButton', () => () => null);
 // The buttons stand in for the floating ones, which need Onyx and a navigator. The items only have to hold them.
 jest.mock('@components/FloatingCameraButton', () => {
     const MockReact = jest.requireActual<typeof React>('react');
@@ -139,7 +139,7 @@ describe('VerticalBarActionItems', () => {
         // When a header of a tab screen puts its back button in the bar, and then takes it away again
         let removeBackButton = () => {};
         act(() => {
-            removeBackButton = addVerticalBarBackButton(barNavigation, () => {});
+            removeBackButton = addVerticalBarBackButton(barNavigation, () => {}, BACK_BUTTON_APPEARANCE);
         });
         const buttonsBesideBackButton = getBarItemButtons();
         act(() => removeBackButton());
