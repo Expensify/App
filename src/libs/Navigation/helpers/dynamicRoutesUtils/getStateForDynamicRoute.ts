@@ -80,7 +80,7 @@ function getStateForDynamicRoute(path: string, dynamicRouteName: keyof typeof DY
 
             // Parent params may already be parsed, but URL strings must match the leaf screen's configured types.
             for (const [key, value] of Object.entries(cleanedParams)) {
-                const parse = parseConfig?.[key];
+                const parse = parseConfig && Object.hasOwn(parseConfig, key) ? parseConfig[key] : undefined;
                 if (parse && typeof value === 'string') {
                     cleanedParams[key] = parse(value);
                 }
