@@ -23,6 +23,13 @@ type CompanyCardEntry = {
     assignedCard?: Card;
 };
 
+/** cardList entries with the lookups built from them once, so resolving each assigned card doesn't scan the whole cardList. */
+type CardListIndex = {
+    cardListEntries: Array<[string, string]>;
+    cardListEncryptedCardNumbers: Set<string>;
+    cardListEntryByNormalizedName: Map<string, [string, string]>;
+};
+
 type UseCompanyCardsProps = {
     policyID: string | undefined;
     feedName?: CompanyCardFeedWithDomainID;
@@ -73,11 +80,25 @@ function areVisibleCardDigitsCompatible(cardName: string, otherCardName: string)
 }
 
 /**
+ * Indexes cardList entries by their name once special characters are removed, keeping the first entry for each name.
+ */
+function getCardListEntriesByNormalizedName(cardListEntries: Array<[string, string]>): Map<string, [string, string]> {
+    const cardListEntryByNormalizedName = new Map<string, [string, string]>();
+    for (const entry of cardListEntries) {
+        const normalizedName = normalizeCardName(entry[0]);
+        if (!cardListEntryByNormalizedName.has(normalizedName)) {
+            cardListEntryByNormalizedName.set(normalizedName, entry);
+        }
+    }
+    return cardListEntryByNormalizedName;
+}
+
+/**
  * Finds the cardList entry whose name matches the card's name once special characters are removed.
  */
-function findCardListEntryByName(cardName: string | undefined, cardListEntries: Array<[string, string]>): [string, string] | undefined {
+function findCardListEntryByName(cardName: string | undefined, cardListEntryByNormalizedName: Map<string, [string, string]>): [string, string] | undefined {
     const normalizedCardName = cardName ? normalizeCardName(cardName) : undefined;
-    return normalizedCardName ? cardListEntries.find(([name]) => normalizeCardName(name) === normalizedCardName) : undefined;
+    return normalizedCardName ? cardListEntryByNormalizedName.get(normalizedCardName) : undefined;
 }
 
 /**
@@ -89,13 +110,17 @@ function findCardListEntryByName(cardName: string | undefined, cardListEntries: 
  * The name and lastFourPAN lookups skip entries that another cardholder's card matches by encryptedCardNumber or by name,
  * because those entries already belong to a different card.
  */
-function resolveCardListEntry(card: Card, cardListEntries: Array<[string, string]>, accountIDsByLinkedEncryptedCardNumber: Map<string, number | undefined>): Card {
+function resolveCardListEntry(
+    card: Card,
+    {cardListEntries, cardListEncryptedCardNumbers, cardListEntryByNormalizedName}: CardListIndex,
+    accountIDsByLinkedEncryptedCardNumber: Map<string, number | undefined>,
+): Card {
     const {cardName, encryptedCardNumber, lastFourPAN} = card;
 
     // Using || instead of ?? because an empty-string lastFourPAN should fall through to cardName
     const panSuffix = lastFourPAN || cardName;
 
-    const isLinkedByEncrypted = encryptedCardNumber && cardListEntries.some(([, entryEncryptedCardNumber]) => entryEncryptedCardNumber === encryptedCardNumber);
+    const isLinkedByEncrypted = encryptedCardNumber && cardListEncryptedCardNumbers.has(encryptedCardNumber);
     if (isLinkedByEncrypted) {
         return card;
     }
@@ -103,7 +128,7 @@ function resolveCardListEntry(card: Card, cardListEntries: Array<[string, string
     const isLinkedToOtherCardholder = (entryEncryptedCardNumber: string) =>
         accountIDsByLinkedEncryptedCardNumber.has(entryEncryptedCardNumber) && accountIDsByLinkedEncryptedCardNumber.get(entryEncryptedCardNumber) !== card.accountID;
 
-    const matchedByName = findCardListEntryByName(cardName, cardListEntries);
+    const matchedByName = findCardListEntryByName(cardName, cardListEntryByNormalizedName);
     if (matchedByName) {
         return isLinkedToOtherCardholder(matchedByName[1]) ? card : {...card, encryptedCardNumber: matchedByName[1]};
     }
@@ -143,6 +168,8 @@ function buildCompanyCardEntries(
 
     const cardListEntries = Object.entries(cardList ?? {});
     const cardListEncryptedCardNumbers = new Set(Object.values(cardList ?? {}));
+    const cardListEntryByNormalizedName = getCardListEntriesByNormalizedName(cardListEntries);
+    const cardListIndex: CardListIndex = {cardListEntries, cardListEncryptedCardNumbers, cardListEntryByNormalizedName};
 
     // Cards linked to a cardList entry by encryptedCardNumber or by exact name have priority over cards that just match by last four even if the latter comes first in the list.
     // An encryptedCardNumber link wins over a name match, since it identifies the card for certain.
@@ -153,7 +180,7 @@ function buildCompanyCardEntries(
             continue;
         }
 
-        const matchedByName = findCardListEntryByName(card?.cardName, cardListEntries);
+        const matchedByName = findCardListEntryByName(card?.cardName, cardListEntryByNormalizedName);
         if (matchedByName && !accountIDsByLinkedEncryptedCardNumber.has(matchedByName[1])) {
             accountIDsByLinkedEncryptedCardNumber.set(matchedByName[1], card?.accountID);
         }
@@ -166,7 +193,7 @@ function buildCompanyCardEntries(
             continue;
         }
 
-        const {cardName = card.cardName, encryptedCardNumber = card.cardName} = resolveCardListEntry(card, cardListEntries, accountIDsByLinkedEncryptedCardNumber);
+        const {cardName = card.cardName, encryptedCardNumber = card.cardName} = resolveCardListEntry(card, cardListIndex, accountIDsByLinkedEncryptedCardNumber);
         const normalizedName = normalizeCardName(cardName);
         const cardEntryID = encryptedCardNumber ?? normalizedName;
 
