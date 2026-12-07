@@ -50,6 +50,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
         canWriteAccounting,
         overflowMenu,
         connectionDetails,
+        connectionIdentifiers,
         qboTokenExpiryHint,
         netSuiteOAuthMigrationHint,
         oldDotPolicyConnectionsURL,
@@ -134,6 +135,29 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                 </MenuItem.Root>
                             </OfflineWithFeedback>
                         )}
+                        {!hasUnsupportedNDIntegration &&
+                            connectionIdentifiers.map((identifier) => (
+                                <OfflineWithFeedback
+                                    key={identifier.description}
+                                    pendingAction={identifier.pendingAction}
+                                    shouldDisableStrikeThrough
+                                >
+                                    <MenuItem.Root>
+                                        <MenuItem.Row>
+                                            <MenuItem.Content>
+                                                <MenuItem.FieldName>{identifier.description}</MenuItem.FieldName>
+                                                <MenuItem.FieldValue
+                                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                                    numberOfLines={0}
+                                                    style={[styles.fontWeightNormal, styles.breakWord]}
+                                                >
+                                                    {identifier.value}
+                                                </MenuItem.FieldValue>
+                                            </MenuItem.Content>
+                                        </MenuItem.Row>
+                                    </MenuItem.Root>
+                                </OfflineWithFeedback>
+                            ))}
                         {!hasUnsupportedNDIntegration &&
                             configurationRows.map((menuItem) => {
                                 const pressProps = menuItem.onPress ? {onPress: callIfAuthenticated(menuItem.onPress, session), sentryLabel: menuItem.sentryLabel} : {};

@@ -3588,6 +3588,11 @@ type QBDConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     {
         apiProvider: string;
 
+        /** Only accounting readers receive these fields; other roles can receive null. */
+        credentials?: {
+            companyFileName?: string | null;
+        } | null;
+
         /** Configuration of automatic synchronization from QuickBooks Desktop to the app */
         autoSync: {
             /** Job ID of the synchronization */

@@ -45,6 +45,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
+import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -542,7 +543,51 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         const entityRow = hasAccountingConnection && (!hasAuthError || shouldKeepEntityRowOnAuthError) ? integrationEntityRow : undefined;
         return {icon: integrationData?.icon, title: integrationData?.title, connectionMessage, entityRow, configurationRows};
     };
+    const getConnectionIdentifiers = () => {
+        if (!hasAccountingConnection) {
+            return [];
+        }
+
+        let identifiers: Array<{description: string; value?: string | null; pendingAction?: PendingAction}> = [];
+        // Read only these non-secret fields, never the entire credentials object.
+        switch (connectedIntegration) {
+            case CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT:
+                identifiers = [
+                    {description: translate('common.companyID'), value: policy?.connections?.intacct?.config?.credentials?.companyID},
+                    {description: translate('common.userID'), value: policy?.connections?.intacct?.config?.credentials?.userID},
+                ];
+                break;
+            case CONST.POLICY.CONNECTIONS.NAME.NETSUITE:
+                identifiers = [
+                    {description: translate('workspace.netsuite.tokenInput.formSteps.enterCredentials.formInputs.netSuiteAccountID'), value: policy?.connections?.netsuite?.accountID},
+                ];
+                break;
+            case CONST.POLICY.CONNECTIONS.NAME.QBO:
+                identifiers = [
+                    {
+                        description: translate('common.companyID'),
+                        value: policy?.connections?.quickbooksOnline?.config?.realmId,
+                        pendingAction: policy?.connections?.quickbooksOnline?.config?.pendingFields?.realmId,
+                    },
+                ];
+                break;
+            case CONST.POLICY.CONNECTIONS.NAME.QBD:
+                identifiers = [{description: translate('workspace.qbd.companyFile'), value: policy?.connections?.quickbooksDesktop?.config?.credentials?.companyFileName}];
+                break;
+            case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
+                identifiers = [{description: translate('common.environmentName'), value: policy?.connections?.businessCentral?.config?.credentials?.environmentName}];
+                break;
+            case CONST.POLICY.CONNECTIONS.NAME.CERTINIA:
+                identifiers = [{description: translate('workspace.certinia.salesforceInstanceURL'), value: policy?.connections?.financialforce?.config?.credentials?.enterpriseUrl}];
+                break;
+            default:
+                break;
+        }
+
+        return identifiers.flatMap(({value, ...identifier}) => (value?.trim() ? [{...identifier, value: value.trim()}] : []));
+    };
     const connectionDetails = getConnectionDetails();
+    const connectionIdentifiers = getConnectionIdentifiers();
 
     let qboTokenExpiryHint;
     if (qboTokenExpiryDate && canWriteAccounting) {
@@ -601,6 +646,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         showReadOnlyModal,
         overflowMenu,
         connectionDetails,
+        connectionIdentifiers,
         qboTokenExpiryHint,
         netSuiteOAuthMigrationHint,
         oldDotPolicyConnectionsURL,
