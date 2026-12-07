@@ -1,6 +1,7 @@
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import {useModal} from '@components/Modal/Global/ModalContext';
 import PayViaABADownloadModal from '@components/PayViaABADownloadModal';
+import type {SearchQueryString} from '@components/Search/types';
 
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import type HttpsError from '@libs/Errors/HttpsError';
@@ -8,7 +9,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getDisplayNameForParticipant} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
-import {payViaABA} from '@userActions/IOU/PayMoneyRequest';
+import {payViaABA, payViaABAOnSearch} from '@userActions/IOU/PayMoneyRequest';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -35,9 +36,10 @@ type PayReportsViaABAOptions = {
 };
 
 /**
- * Returns a function that pays reports by downloading their ABA file, showing its progress in a download modal.
+ * Returns functions that pay reports via ABA. One downloads the ABA file for the given reports and shows its progress in a
+ * download modal, the other pays all reports matching a search and builds the file in the background.
  * Locked accounts are shown the locked account modal instead, workspaces with overdue billing go to the restricted action
- * page, and unvalidated accounts verify before it downloads.
+ * page, and unvalidated accounts verify before paying.
  * Also returns whether a payment is still in progress, so the Pay button can show a loader.
  */
 function usePayViaABA() {
@@ -87,7 +89,7 @@ function usePayViaABA() {
     };
 
     // Pay via ABA is always picked from a menu, so anything blocking it is shown once that menu has closed
-    const payReportsViaABA = (reports: ReportToPayViaABA[], policy: OnyxEntry<Policy>, options: PayReportsViaABAOptions = {}) => {
+    const payIfAllowed = (policy: OnyxEntry<Policy>, pay: () => void) => {
         if (isAccountLocked) {
             deferModalPresentationAfterPopoverDismiss(showLockedAccountModal);
             return;
@@ -97,13 +99,21 @@ function usePayViaABA() {
             return;
         }
         if (!isUserValidated) {
-            deferModalPresentationAfterPopoverDismiss(() => verifyAccountAndResume(() => downloadABAFile(reports, options)));
+            deferModalPresentationAfterPopoverDismiss(() => verifyAccountAndResume(pay));
             return;
         }
-        downloadABAFile(reports, options);
+        pay();
     };
 
-    return {payReportsViaABA, isDownloadingABAFile};
+    const payReportsViaABA = (reports: ReportToPayViaABA[], policy: OnyxEntry<Policy>, options: PayReportsViaABAOptions = {}) => {
+        payIfAllowed(policy, () => downloadABAFile(reports, options));
+    };
+
+    const payAllMatchingReportsViaABA = (jsonQuery: SearchQueryString, policy: OnyxEntry<Policy>) => {
+        payIfAllowed(policy, () => payViaABAOnSearch(jsonQuery));
+    };
+
+    return {payReportsViaABA, payAllMatchingReportsViaABA, isDownloadingABAFile};
 }
 
 export default usePayViaABA;

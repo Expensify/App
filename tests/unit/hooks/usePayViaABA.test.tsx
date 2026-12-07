@@ -13,7 +13,7 @@ import usePayViaABA from '@hooks/usePayViaABA';
 import HttpsError from '@libs/Errors/HttpsError';
 import Navigation from '@libs/Navigation/Navigation';
 
-import {payViaABA} from '@userActions/IOU/PayMoneyRequest';
+import {payViaABA, payViaABAOnSearch} from '@userActions/IOU/PayMoneyRequest';
 import type {PayViaABAResult} from '@userActions/IOU/PayMoneyRequest';
 
 import CONST from '@src/CONST';
@@ -66,6 +66,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 jest.mock('@userActions/IOU/PayMoneyRequest', () => ({
     ...jest.requireActual<Record<string, unknown>>('@userActions/IOU/PayMoneyRequest'),
     payViaABA: jest.fn(() => Promise.resolve()),
+    payViaABAOnSearch: jest.fn(),
 }));
 
 const ACCOUNT_ID = 1;
@@ -253,5 +254,38 @@ describe('usePayViaABA', () => {
 
         // Then the Pay button is usable again, so the admin can retry
         expect(result.current.isDownloadingABAFile).toBe(false);
+    });
+
+    it('pays every report matching the search via ABA without opening the download modal', async () => {
+        // Given the hook's pay function for Select all
+        const {result} = renderHook(() => usePayViaABA(), {wrapper: Wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // When every report matching a search is paid via ABA
+        act(() => result.current.payAllMatchingReportsViaABA('{"type":"expense-report"}', policy));
+
+        // Then the backend pays them from the search query, and the export download modal shows the file's progress instead
+        expect(payViaABAOnSearch).toHaveBeenCalledWith('{"type":"expense-report"}');
+        expect(payViaABA).not.toHaveBeenCalled();
+        expect(mockShowModal).not.toHaveBeenCalled();
+    });
+
+    it('pays every report matching the search once an unvalidated user has verified their account', async () => {
+        // Given a user who hasn't validated their account
+        mockIsUserValidated = false;
+        const {result} = renderHook(() => usePayViaABA(), {wrapper: Wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // When every report matching a search is paid via ABA
+        act(() => result.current.payAllMatchingReportsViaABA('{"type":"expense-report"}', policy));
+
+        // Then they're asked to verify their account first, same as when paying selected reports
+        expect(payViaABAOnSearch).not.toHaveBeenCalled();
+
+        // When they've verified it
+        act(() => mockVerifyAccountAndResume.mock.calls.at(0)?.at(0)?.());
+
+        // Then the reports are paid
+        expect(payViaABAOnSearch).toHaveBeenCalledWith('{"type":"expense-report"}');
     });
 });
