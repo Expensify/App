@@ -1,7 +1,7 @@
 /**
  * Runtime globals that React Native provides on iOS and Android but doesn't type, so the native program can use them
- * without the DOM lib. Each one was confirmed on iOS and Android debug builds (Hermes). Only the parts the App uses are
- * declared, so anything else from the web versions of these APIs stays a native type error on purpose.
+ * without the DOM lib. Only a small part of each API is declared, so anything else from the web versions of these APIs
+ * stays a native type error on purpose.
  */
 
 // These classes only declare the shape of runtime globals; there is no implementation to split into files.
