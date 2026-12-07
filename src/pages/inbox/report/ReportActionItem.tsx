@@ -47,7 +47,7 @@ import {
     getIOUReportIDFromReportActionPreview,
     getOriginalMessage,
     getPaymentMessageWithExpectedDate,
-    getReportActionMessage,
+    getModerationFlagState,
     getReportActionText,
     getWhisperedTo,
     isActionOfType,
@@ -56,7 +56,6 @@ import {
     getVisibleReportActionErrors,
     isMessageDeleted,
     isMoneyRequestAction,
-    isPendingRemove,
     isTripPreview,
     isWhisperActionTargetedToOthers,
     shouldHidePayAction,
@@ -100,7 +99,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {displayNameOrDefaultSelector} from '@selectors/PersonalDetails';
 import {agentZeroProcessingAgentIDsSelector, isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 import mapValues from 'lodash/mapValues';
-import React, {useContext, useEffect, useRef} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -263,7 +262,23 @@ function ReportActionItem({
     const [isContextMenuActive, setIsContextMenuActive] = useReportActionItemState(() => isActiveReportAction(action.reportActionID));
     const [isEmojiPickerActive, setIsEmojiPickerActive] = useReportActionItemState<boolean | undefined>(undefined);
     const [isPaymentMethodPopoverActive, setIsPaymentMethodPopoverActive] = useReportActionItemState<boolean | undefined>(undefined);
-    const [isHidden, setIsHidden] = useReportActionItemState(false);
+    const {latestDecision, hasBeenFlagged} = getModerationFlagState(action);
+    // A reveal belongs to this action and its current decision. A reaction replaces the action
+    // object without changing that decision, so the reveal has to survive the new object. A new
+    // decision, or a recycled row for another action, starts hidden again.
+    const [moderationReveal, setModerationReveal] = useState(() => ({
+        reportActionID: action.reportActionID,
+        decision: latestDecision,
+        isRevealed: false,
+    }));
+    if (moderationReveal.reportActionID !== action.reportActionID || moderationReveal.decision !== latestDecision) {
+        setModerationReveal({
+            reportActionID: action.reportActionID,
+            decision: latestDecision,
+            isRevealed: false,
+        });
+    }
+    const isHidden = hasBeenFlagged && !moderationReveal.isRevealed;
     const {isActiveReportAction: isActiveReactionListReportAction, hideReactionList} = useContext(ReactionListContext);
     const {updateHiddenAttachments} = useContext(AttachmentModalContext);
     const popoverAnchorRef = useRef<ComponentRef<typeof View>>(null);
@@ -293,7 +308,12 @@ function ReportActionItem({
     const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(isSendingMoney ? iouReport?.policyID : undefined)}`);
 
     const updateHiddenState = (isHiddenValue: boolean) => {
-        setIsHidden(isHiddenValue);
+        setModerationReveal({
+            reportActionID: action.reportActionID,
+            decision: latestDecision,
+            isRevealed: !isHiddenValue,
+        });
+
         const message = Array.isArray(action.message) ? action.message?.at(-1) : action.message;
         const isAttachment = (message?.html ?? '').search(CONST.REGEX.ATTACHMENT.ATTACHMENT_REGEX) !== -1 || isReportMessageAttachment(message);
         if (!isAttachment) {
@@ -394,27 +414,6 @@ function ReportActionItem({
 
         hideEmojiPicker(true);
     }, [isDeletedParentAction, action.reportActionID]);
-
-    // Hide the message if it is being moderated for a higher offense, or is hidden by a moderator
-    // Removed messages should not be shown anyway and should not need this flow
-    const latestDecision = getReportActionMessage(action)?.moderationDecision?.decision ?? '';
-    useEffect(() => {
-        if (action.actionName !== CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT) {
-            return;
-        }
-
-        // Hide reveal message button and show the message if latestDecision is changed to empty
-        if (!latestDecision) {
-            setIsHidden(false);
-            return;
-        }
-
-        if (![CONST.MODERATION.MODERATOR_DECISION_APPROVED, CONST.MODERATION.MODERATOR_DECISION_PENDING].some((item) => item === latestDecision) && !isPendingRemove(action)) {
-            setIsHidden(true);
-            return;
-        }
-        setIsHidden(false);
-    }, [latestDecision, action, setIsHidden]);
 
     const toggleContextMenuFromActiveReportAction = () => {
         setIsContextMenuActive(isActiveReportAction(action.reportActionID));

@@ -1278,7 +1278,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `${amount} de media`,
+            averageExpense: (amount: string) => `${amount} por gasto`,
             flaggedExpenses: ({formattedCount}) => ({one: `En ${formattedCount} gasto`, other: `En ${formattedCount} gastos`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} infracción`, other: `${formattedCount} infracciones`}),
             timeToSubmit: (time) => `${time} para enviar`,
@@ -1320,6 +1320,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Media de todos los aprobadores',
             allPayerAverage: 'Promedio de todos los pagadores',
             allStageAverage: 'Promedio de todas las etapas',
+            dailyAverageValue: (amount: string) => `promedio diario de ${amount}`,
+            weeklyAverageValue: (amount: string) => `${amount} promedio semanal`,
+            monthlyAverageValue: (amount: string) => `${amount} promedio mensual`,
+            quarterlyAverageValue: (amount: string) => `${amount} promedio trimestral`,
+            yearlyAverageValue: (amount: string) => `Promedio anual de ${amount}`,
         },
         compliance: 'Cumplimiento',
         runningTotal: 'Total acumulado',
@@ -1616,6 +1621,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Este recibo ya está en tu idioma.',
             generic: 'No pudimos traducir este recibo. Por favor, inténtalo de nuevo.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Moneda: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Escanear recibo',
@@ -7984,7 +7990,7 @@ ${amount} para ${merchant} - ${date}`,
                 deleteFailureMessage: 'Se ha producido un error al intentar eliminar la tasa de impuesto. Por favor, inténtalo más tarde.',
                 updateFailureMessage: 'Se ha producido un error al intentar modificar la tasa de impuesto. Por favor, inténtalo más tarde.',
                 createFailureMessage: 'Se ha producido un error al intentar crear la tasa de impuesto. Por favor, inténtalo más tarde.',
-                updateTaxClaimableFailureMessage: 'La porción recuperable debe ser menor al importe por distancia',
+                updateTaxClaimableFailureMessage: 'La parte recuperable no puede ser superior al importe de la tasa por distancia',
             },
             deleteTaxConfirmation: '¿Estás seguro de que quieres eliminar este impuesto?',
             deleteMultipleTaxConfirmation: (taxAmount) => `¿Estás seguro de que quieres eliminar ${taxAmount} impuestos?`,
@@ -8971,6 +8977,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 nameRequired: 'El nombre es obligatorio.',
                 startDateMustBeBeforeEndDate: 'La fecha de inicio debe ser anterior a la fecha de fin',
                 amountRequired: 'El importe es obligatorio.',
+                taxReclaimableRequired: 'El impuesto recuperable en es obligatorio.',
+                taxReclaimableMoreThanRate: (rate: string) => `El impuesto recuperable no puede ser mayor que la tasa (${rate}).`,
             },
             amountPerUnit: (unit: string) => `Importe por ${unit}`,
             startDate: 'Fecha de inicio',
@@ -9052,6 +9060,16 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 },
                 governmentRateIndexedQuarterly: (date: string) => `Indexada cada trimestre. Esta es la tasa desde ${date}`,
                 governmentRatePerSwedishMil: (amount: string) => `Skatteverket publica por milla sueca (10 km): ${amount} por milla para un coche`,
+                tax: 'Impuesto',
+                reclaimVATOnFuel: 'Recupera el IVA del combustible',
+                fuelType: 'Tipo de combustible',
+                taxOnlyReclaimableOnFuel: 'Solo se puede recuperar el impuesto sobre el combustible',
+                savingTurnsOnTaxes: 'Al guardar, se activan los impuestos para este espacio de trabajo y se añade un impuesto estándar de IVA (20%).',
+                savingTurnsOffTrackTax: 'Al guardar se desactiva la opción “Registrar impuestos” para todas las tasas de distancia de este espacio de trabajo.',
+                addTaxRateInIntegration: (integrationName: string) =>
+                    `Añade una tasa de impuesto del 20 % en ${integrationName} para recuperar el IVA. La vincularemos automáticamente a estas tasas.`,
+                savingTurnsOnTaxesOnly: 'Al guardar, se activan los impuestos para este espacio de trabajo.',
+                savingAddsUKFuelVATTaxRate: 'Al guardar se añade una tasa de IVA estándar (20%).',
             },
         },
         editor: {
@@ -10311,6 +10329,35 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Cuenta por pagar de facturación de viajes consolidada'},
             missingSettlementAccount: (accountName: string) => `Los pagos no se sincronizarán hasta que elijas ${accountName}.`,
+            exportToMultipleAccounts: 'Configura la exportación a varias cuentas',
+            cardProgramAccount: {
+                label: 'Cuenta del programa de tarjetas',
+                description: 'Sobrescribe la cuenta del espacio de trabajo para estos programas de tarjetas.',
+                descriptionLevel2: 'Anula la cuenta del espacio de trabajo para este programa de tarjetas.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Todos los programas usan la cuenta predeterminada';
+                    }
+                    return {
+                        one: `${count} programa con cuenta personalizada`,
+                        other: `${count} programas con cuentas personalizadas`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Cuenta por tarjeta',
+                description: 'Sobrescribe la cuenta del programa para tarjetas individuales.',
+                descriptionLevel2: 'Sobrescribe la cuenta del programa para estas tarjetas.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Todas las tarjetas usan cuentas de programa';
+                    }
+                    return {
+                        one: `${count} tarjeta con cuenta personalizada`,
+                        other: `${count} tarjetas con cuentas personalizadas`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Configuración de Odoo',
@@ -11529,6 +11576,13 @@ ${reportName}`,
             }),
             editMultipleDescription: 'Los cambios se aplicarán a todos los gastos seleccionados y sustituirán cualquier valor establecido previamente.',
             approve: 'Aprobar',
+            unapprove: 'Desaprobar',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 de estos informes ya se ha exportado a una integración contable. Modificarlo puede provocar discrepancias en los datos. ¿Estás seguro de que deseas cancelar su aprobación?',
+                other: `${count} de estos informes ya se han exportado a una integración contable. Modificarlos puede provocar discrepancias en los datos. ¿Estás seguro de que deseas cancelar su aprobación?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Es posible que algunos de estos informes ya se hayan exportado a una integración contable. Modificarlos puede provocar discrepancias en los datos. ¿Estás seguro de que deseas cancelar su aprobación?',
             pay: 'Pagar',
             delete: 'Eliminar',
             hold: 'Retener',
@@ -13709,6 +13763,10 @@ ${reportName}`,
         subtitle: `No hemos podido cargar todos sus datos. Hemos sido notificados y estamos investigando el problema. Si esto persiste, por favor comuníquese con`,
         refreshAndTryAgain: 'Actualizar e intentar de nuevo',
     },
+    cloudflareChallengeModal: {
+        title: 'Control de seguridad',
+        body: 'Complete el control para continuar',
+    },
     domain: {
         notVerified: 'No verificado',
         retry: 'Reintentar',
@@ -14037,6 +14095,7 @@ ${reportName}`,
     },
     bulkAction: {
         approvingTitle: 'Aprobando informes...',
+        unapprovingTitle: 'Desaprobando informes...',
         submittingTitle: 'Enviando informes...',
         payingTitle: 'Marcando informes como pagados...',
         payingWithBankTitle: 'Pagando informes...',
@@ -14054,6 +14113,10 @@ ${reportName}`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Aprobados ${doneCount} de ${count} informe`,
             other: `Aprobados ${doneCount} de ${count} informes`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Desaprobados ${doneCount} de ${count} informe`,
+            other: `Desaprobados ${doneCount} de ${count} informes`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Enviados ${doneCount} de ${count} informe`,
@@ -14100,6 +14163,10 @@ ${reportName}`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: 'No se pudo aprobar 1 informe.',
             other: `No se pudieron aprobar ${count} informes.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'No se pudo desaprobar 1 informe.',
+            other: `No se pudieron desaprobar ${count} informes.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: 'No se pudo enviar 1 informe.',
