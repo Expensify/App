@@ -70,6 +70,8 @@ function useReportActionsListScroll({
     const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats, handleShowPreviousMessages} = useReportActionsListActions();
     const showHiddenHistory = isConciergeHiddenHistory && !showFullHistory;
     const lastRequestedOldestActionIDRef = useRef<string | undefined>(undefined);
+    const lastRequestedNewestActionIDRef = useRef<string | undefined>(undefined);
+    const newestRenderedActionID = listData.at(-1)?.reportActionID;
     const emitComposerScrollEvents = useEmitComposerScrollEvents({enabled: true});
     const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
 
@@ -96,6 +98,7 @@ function useReportActionsListScroll({
     const listRef = useActionListRef();
     const legendListRef = useRef<LegendListRef>(null);
     const headerSizeRef = useRef(0);
+    const footerSizeRef = useRef(0);
 
     useImperativeHandle(
         listRef,
@@ -334,6 +337,30 @@ function useReportActionsListScroll({
         loadOlderChats(false);
     };
 
+    const loadNewerChatsAfterTransitions = () => {
+        if (!isSearchTopmostFullScreenRoute()) {
+            loadNewerChats(false);
+            return;
+        }
+
+        TransitionTracker.runAfterTransitions({
+            callback: () => {
+                requestAnimationFrame(() => loadNewerChats(false));
+            },
+        });
+    };
+
+    // LegendList, the scroll check and the linked-action request below can all ask for the same page.
+    const loadNewerChatsOnEndReached = () => {
+        const shouldSkipNewerPageRequest = isOffline || !hasNewerActions || !newestRenderedActionID || lastRequestedNewestActionIDRef.current === newestRenderedActionID;
+        if (shouldSkipNewerPageRequest) {
+            return;
+        }
+
+        lastRequestedNewestActionIDRef.current = newestRenderedActionID;
+        loadNewerChatsAfterTransitions();
+    };
+
     const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         recordScrollForFrameDrops();
         if (deferScrollUntilViewportCorrected(event)) {
@@ -365,32 +392,22 @@ function useReportActionsListScroll({
             loadOlderChatsOnStartReached();
         }
 
+        // onEndReachedThreshold counts the footer, and the newer-messages skeleton there is a screen tall, so measure
+        // from the newest loaded message to start loading the next page as soon as the skeleton comes into view.
+        if (distanceFromBottom - footerSizeRef.current > layoutMeasurement.height * PAGINATION_THRESHOLD) {
+            lastRequestedNewestActionIDRef.current = undefined;
+        } else if (readyEndListIDRef.current === listID) {
+            loadNewerChatsOnEndReached();
+        }
+
         trackVerticalScrolling(event);
         onScrolledOverThresholdChange(distanceFromBottom >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
         emitComposerScrollEvents();
     };
 
-    const loadNewerChatsAfterTransitions = () => {
-        if (!isSearchTopmostFullScreenRoute()) {
-            loadNewerChats(false);
-            return;
-        }
-
-        TransitionTracker.runAfterTransitions({
-            callback: () => {
-                requestAnimationFrame(() => loadNewerChats(false));
-            },
-        });
-    };
-
     // The skeleton below a linked final action can keep the list end outside onEndReachedThreshold once the link sits at
-    // the top, so request the newer page directly unless LegendList already did.
-    const loadNewerChatsBelowLinkedAction = useEffectEvent(() => {
-        if (legendListRef.current?.getState()?.isEndReached) {
-            return;
-        }
-        loadNewerChatsAfterTransitions();
-    });
+    // the top, so request the newer page directly.
+    const loadNewerChatsBelowLinkedAction = useEffectEvent(loadNewerChatsOnEndReached);
     const isInitialViewportLoaded = loadedInitialViewportListID === listID;
     useEffect(() => {
         const shouldSkipLinkedPageRequest = !isInitialViewportLoaded || !shouldShowNewerActionsSkeleton;
@@ -443,7 +460,7 @@ function useReportActionsListScroll({
             ref: legendListRef,
             keyExtractor: getReportActionKey,
             getItemType: getReportActionItemType,
-            onEndReached: loadNewerChatsAfterTransitions,
+            onEndReached: loadNewerChatsOnEndReached,
             onEndReachedThreshold: PAGINATION_THRESHOLD,
             onLayout: keepViewportBottomOnResize,
             onScroll: trackScrollPositionAndThreshold,
@@ -461,8 +478,9 @@ function useReportActionsListScroll({
             renderScrollComponent,
             onItemSizeChanged,
             onContentSizeChange: () => trackVerticalScrolling(undefined),
-            onMetricsChange: ({headerSize}: {headerSize: number}) => {
+            onMetricsChange: ({headerSize, footerSize}: {headerSize: number; footerSize: number}) => {
                 headerSizeRef.current = headerSize;
+                footerSizeRef.current = footerSize;
             },
         },
     };

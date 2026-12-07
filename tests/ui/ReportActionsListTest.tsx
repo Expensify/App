@@ -176,14 +176,16 @@ const defaultSidePanelState: ReturnType<typeof useSidePanelState> = {
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn());
 const mockLoadOlderChats = jest.fn();
+const mockLoadNewerChats = jest.fn();
 jest.mock('@hooks/useLoadReportActions', () =>
     jest.fn(({reportActions}: {reportActions: OnyxTypes.ReportAction[]}) => ({
         loadOlderChats: mockLoadOlderChats,
-        loadNewerChats: jest.fn(),
+        loadNewerChats: mockLoadNewerChats,
         currentReportOldestActionID: reportActions.at(-1)?.reportActionID,
     })),
 );
 jest.mock('@hooks/usePrevious', () => jest.fn());
+jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn(() => false));
 
 const mockUseCurrentUserPersonalDetails = useCurrentUserPersonalDetails as jest.MockedFunction<typeof useCurrentUserPersonalDetails>;
 
@@ -299,6 +301,7 @@ type MockLegendListProps = {
     onReady?: () => void;
     onUserScroll?: () => void;
     onStartReachedThreshold?: number;
+    onEndReached?: () => void;
     onContentSizeChange?: (width: number, height: number) => void;
     onItemSizeChanged?: ReturnType<typeof useReportActionsScroll>['onItemSizeChanged'];
     onMetricsChange?: (metrics: LegendListMetrics) => void;
@@ -1633,6 +1636,57 @@ describe('ReportActionsList (body)', () => {
             getCapturedListProps()?.onScroll?.(createScrollEvent(0));
         });
         expect(mockLoadOlderChats).toHaveBeenCalledTimes(2);
+    });
+
+    it('loads the next newer page once the newer-messages skeleton below the newest message comes into view', () => {
+        // Given a page with newer actions still to load and a screen-tall skeleton in the footer below its newest message.
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        mockUsePaginatedReportActions.mockReturnValue({
+            ...defaultPaginatedReportActionsResult,
+            reportActions: mockReportActions,
+            hasNewerActions: true,
+        });
+        const view = renderReportActionsList();
+        act(() => getCapturedListProps()?.onMetricsChange?.({headerSize: 0, footerSize: 600}));
+        const createScrollEvent = (offset: number) => createListScrollEvent({offset, contentHeight: 2000, viewportHeight: 500});
+
+        // When the reader is far from the newest message.
+        act(() => getCapturedListProps()?.onScroll?.(createScrollEvent(0)));
+
+        // Then no newer page is requested yet.
+        expect(mockLoadNewerChats).not.toHaveBeenCalled();
+
+        // When the skeleton comes into view while the end of the footer is still beyond LegendList's onEndReachedThreshold.
+        act(() => getCapturedListProps()?.onScroll?.(createScrollEvent(700)));
+
+        // Then the newer page loads right away, instead of only once the reader scrolls to the end of the skeleton.
+        expect(mockLoadNewerChats).toHaveBeenCalledTimes(1);
+
+        // When more scroll events arrive and LegendList also reports the end for the same page.
+        act(() => getCapturedListProps()?.onScroll?.(createScrollEvent(900)));
+        act(() => getCapturedListProps()?.onEndReached?.());
+
+        // Then the page is not requested twice.
+        expect(mockLoadNewerChats).toHaveBeenCalledTimes(1);
+
+        // When that page arrives and the reader keeps scrolling towards the skeleton below it.
+        const newerMockReportAction: OnyxTypes.ReportAction = {...olderMockReportAction, reportActionID: '3', created: '2023-01-03'};
+        mockUsePaginatedReportActions.mockReturnValue({
+            ...defaultPaginatedReportActionsResult,
+            reportActions: [newerMockReportAction, ...mockReportActions],
+            hasNewerActions: true,
+        });
+        view.rerender(
+            <ReportActionsList
+                reportID={mockReport.reportID}
+                onLayout={jest.fn()}
+            />,
+        );
+        act(() => getCapturedListProps()?.onScroll?.(createScrollEvent(700)));
+
+        // Then the following page is requested too.
+        expect(getCapturedVisibleActions()?.at(-1)?.reportActionID).toBe('3');
+        expect(mockLoadNewerChats).toHaveBeenCalledTimes(2);
     });
 
     it('does not load older pages from scroll events before the list is positioned', () => {
