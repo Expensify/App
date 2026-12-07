@@ -19,6 +19,7 @@ import {getEnvironmentURL} from '@libs/Environment/Environment';
 import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
+import getPlatform from '@libs/getPlatform';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -1793,10 +1794,15 @@ const ContextMenuActions: ContextMenuAction[] = [
                 return;
             }
             // The iOS share sheet can't be presented while the context menu is still closing, so the download starts once it is hidden
-            hideContextMenu(false, () => {
-                startDownload();
-                ReportActionComposeFocusManager.focus();
-            });
+            if (getPlatform() === CONST.PLATFORM.IOS) {
+                hideContextMenu(false, () => {
+                    startDownload();
+                    ReportActionComposeFocusManager.focus();
+                });
+                return;
+            }
+            startDownload();
+            hideContextMenu(true, ReportActionComposeFocusManager.focus);
         },
         getDescription: () => {},
         shouldDisable: (download) => download?.isDownloading ?? false,
