@@ -72,31 +72,43 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+  resolve_refs:
+    name: Resolve HybridApp build refs
+    if: ${{ !github.event.pull_request.head.repo.fork && github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && github.actor != 'os-botify[bot]' }}
+    uses: ./.github/workflows/resolveBuildRefs.yml
+    with:
+      # Rerun this workflow after changing the companion PR link so both checks use the new ref.
+      APP_PULL_REQUEST_URL: ${{ github.event.pull_request.html_url }}
+    secrets:
+      OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}
+
   verify_android:
     name: Verify Android HybridApp builds on main
+    needs: resolve_refs
     permissions:
       contents: read
       id-token: write
       pull-requests: write
-    if: ${{ !github.event.pull_request.head.repo.fork && github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && github.actor != 'os-botify[bot]' }}
     cache-mode: read
     uses: ./.github/workflows/buildAndroid.yml
     with:
       ref: ${{ github.event.pull_request.head.sha }}
+      mobile-expensify-ref: ${{ needs.resolve_refs.outputs.MOBILE_EXPENSIFY_REF }}
       variant: Release
     secrets: inherit
 
   verify_ios:
     name: Verify iOS HybridApp builds on main
+    needs: resolve_refs
     permissions:
       contents: read
       id-token: write
       pull-requests: write
-    if: ${{ !github.event.pull_request.head.repo.fork && github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && github.actor != 'os-botify[bot]' }}
     cache-mode: read
     uses: ./.github/workflows/buildIOS.yml
     with:
       ref: ${{ github.event.pull_request.head.sha }}
+      mobile-expensify-ref: ${{ needs.resolve_refs.outputs.MOBILE_EXPENSIFY_REF }}
       variant: Release
       download-dsyms: true
     secrets: inherit

@@ -138,6 +138,9 @@ type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
 // spelling compiles on both 0.86 and 0.88. The return types of Animated.add/subtract do.
 type OverlayPositionValue = number | Animated.Value | ReturnType<typeof Animated.add> | ReturnType<typeof Animated.subtract>;
 
+/** A strip along the container's top or bottom edge, `height` px tall */
+type OverlayEdgeBand = {edge: 'top' | 'bottom'; height: number};
+
 type TwoFactorAuthCodesBoxParams = {isExtraSmallScreenWidth: boolean; isSmallScreenWidth: boolean};
 type WorkspaceUpgradeIntroBoxParams = {isExtraSmallScreenWidth: boolean};
 
@@ -6915,7 +6918,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         wideRHPMoneyRequestReceiptViewScrollViewContainer: {
-            ...spacing.pt3,
+            ...spacing.pt4,
             ...spacing.pb2,
             minHeight: '100%',
         },
@@ -6936,6 +6939,16 @@ const staticStyles = (theme: ThemeColors) =>
             height: 12,
             width: 12,
             zIndex: 10,
+        },
+        searchDisplayIndicator: {
+            right: -5,
+            top: -5,
+        },
+        searchDisplayIndicatorSmall: {
+            height: 10,
+            width: 10,
+            right: -4,
+            top: -4,
         },
         navigationTabBarStatusIndicator: {
             borderColor: theme.sidebar,
@@ -7456,23 +7469,25 @@ const dynamicStyles = (theme: ThemeColors) =>
             progress,
             positionLeftValue,
             positionRightValue,
-            positionTopValue,
-            positionBottomValue,
+            edgeBand,
             maxOpacity,
         }: {
             progress: OverlayStylesParams;
             positionLeftValue: OverlayPositionValue;
             positionRightValue: OverlayPositionValue;
-            positionTopValue: number;
-            positionBottomValue: number;
+            edgeBand?: OverlayEdgeBand;
             maxOpacity: number;
         }) =>
             ({
                 // We need to stretch the overlay to cover the sidebar and the translate animation distance.
                 left: positionLeftValue,
                 right: positionRightValue,
-                top: positionTopValue,
-                bottom: positionBottomValue,
+                // A band takes a height instead of an inset from the opposite edge. That inset would come from the window height, which
+                // on iOS shrinks to the visible area when the keyboard opens while this fixed overlay still spans the page, so the band
+                // would grow over the content it borders.
+                top: edgeBand?.edge === 'bottom' ? undefined : 0,
+                bottom: edgeBand?.edge === 'top' ? undefined : 0,
+                height: edgeBand?.height,
                 opacity: progress.interpolate({
                     inputRange: [0, 0.5],
                     outputRange: [0, maxOpacity],
@@ -8182,4 +8197,4 @@ const styles = (theme: ThemeColors) =>
 type ThemeStyles = ReturnType<typeof styles>;
 
 export default styles;
-export type {ThemeStyles, StatusBarStyle, ColorScheme, AnchorPosition, AnchorDimensions, OverlayStylesParams, OverlayPositionValue};
+export type {ThemeStyles, StatusBarStyle, ColorScheme, AnchorPosition, AnchorDimensions, OverlayStylesParams, OverlayPositionValue, OverlayEdgeBand};
