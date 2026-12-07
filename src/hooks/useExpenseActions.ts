@@ -34,6 +34,7 @@ import {
     getChildTransactions,
     getDeleteConfirmationPrompt,
     getDeleteExpenseTitle,
+    getDescription,
     getOriginalTransactionWithSplitInfo,
     hasCustomUnitOutOfPolicyViolation as hasCustomUnitOutOfPolicyViolationTransactionUtils,
     hasAppliedCommuterExclusion,
@@ -61,6 +62,7 @@ import {validTransactionDraftsSelector} from '@selectors/TransactionDraft';
 import {useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
+import {useMentionedAccountIDToNameMap} from './useAccountIDToNameMap';
 import useBlockDistanceRequest from './useBlockDistanceRequest';
 import useConfirmModal from './useConfirmModal';
 import {useCurrencyListActions} from './useCurrencyList';
@@ -146,6 +148,8 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const personalPolicy = usePersonalPolicy();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(policy);
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(iouTransactionID)}`);
+    // Only the users mentioned in the descriptions that can be duplicated are looked up, keyed by accountID.
+    const accountIDToName = useMentionedAccountIDToNameMap([transaction, ...nonPendingDeleteTransactions].map(getDescription).join(' '));
     const [originalTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transaction?.comment?.originalTransactionID)}`);
     const {iouReport, chatReport: chatIOUReport, isChatIOUReportArchived} = useGetIOUReportFromReportAction(requestParentReportAction);
     const iouReportTransactions = useReportTransactions(iouReport?.reportID);
@@ -328,6 +332,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 participantsPolicyTags,
                 conciergeChat,
                 rules,
+                accountIDToName,
             });
         }
     };
@@ -520,6 +525,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     participantsPolicyTags: reportDuplicateParticipantsPolicyTags,
                     conciergeChat,
                     rules,
+                    accountIDToName,
                 });
             },
         },
