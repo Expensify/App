@@ -2,6 +2,7 @@ import {render} from '@testing-library/react-native';
 
 import ReportActionsListRow from '@pages/inbox/report/ReportActionsList/ReportActionsListRow';
 import type ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
+import type ShowPreviousMessagesButton from '@pages/inbox/report/ShowPreviousMessagesButton';
 
 import CONST from '@src/CONST';
 import type {Report, ReportAction} from '@src/types/onyx';
@@ -13,12 +14,13 @@ jest.mock('@pages/inbox/report/CollapsedSystemMessages', () => jest.fn(() => nul
 jest.mock('@pages/inbox/report/ShowPreviousMessagesButton', () => jest.fn(() => null));
 
 const mockReportActionsListItemRenderer: jest.MockedFunction<typeof ReportActionsListItemRenderer> = jest.requireMock('@pages/inbox/report/ReportActionsListItemRenderer');
+const mockShowPreviousMessagesButton: jest.MockedFunction<typeof ShowPreviousMessagesButton> = jest.requireMock('@pages/inbox/report/ShowPreviousMessagesButton');
 
 const report: Report = {reportID: '1', type: CONST.REPORT.TYPE.CHAT};
 
-const buildReportAction = (reportActionID: string): ReportAction => ({
+const buildReportAction = (reportActionID: string, actionName: ReportAction['actionName'] = CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT): ReportAction => ({
     reportActionID,
-    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+    actionName,
     created: '2026-01-01 00:00:00.000',
     actorAccountID: 1,
 });
@@ -50,6 +52,19 @@ const buildRow = (index: number, reportAction: ReportAction) => (
 describe('ReportActionsListRow', () => {
     beforeEach(() => {
         mockReportActionsListItemRenderer.mockClear();
+        mockShowPreviousMessagesButton.mockClear();
+    });
+
+    it('should mount the show previous messages button only on the created row', () => {
+        // Given a comment row and the created row
+        render(buildRow(0, buildReportAction('1')));
+        expect(mockShowPreviousMessagesButton).not.toHaveBeenCalled();
+
+        // When the created row renders
+        render(buildRow(1, buildReportAction('2', CONST.REPORT.ACTIONS.TYPE.CREATED)));
+
+        // Then only the created row mounts the button, so other rows don't keep its Onyx subscription
+        expect(mockShowPreviousMessagesButton).toHaveBeenCalledTimes(1);
     });
 
     it('should not render the row content again when only the row index changes', () => {

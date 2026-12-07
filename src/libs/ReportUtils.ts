@@ -15316,7 +15316,7 @@ function getReportLastMessage(
     return result;
 }
 
-function getReportLastVisibleActionCreated(report: OnyxEntry<Report>, oneTransactionThreadReport: OnyxEntry<Report>) {
+function getReportLastVisibleActionCreated(report: OnyxEntry<Pick<Report, 'lastVisibleActionCreated'>>, oneTransactionThreadReport: OnyxEntry<Pick<Report, 'lastVisibleActionCreated'>>) {
     const reportLastVisibleActionCreated = report?.lastVisibleActionCreated ?? '';
     const threadLastVisibleActionCreated = oneTransactionThreadReport?.lastVisibleActionCreated ?? '';
     return reportLastVisibleActionCreated > threadLastVisibleActionCreated ? reportLastVisibleActionCreated : threadLastVisibleActionCreated;

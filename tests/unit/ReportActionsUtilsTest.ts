@@ -10281,6 +10281,19 @@ describe('ReportActionsUtils', () => {
             expect(actionIDs).toEqual(['200']);
         });
 
+        it('returns the same empty list for every report without a comment to rate', () => {
+            // Given two renders of a chat where only a person wrote, so no comment can carry the prompt
+            const sorted = [conciergeComment('100', '2026-09-01 00:00:00.000', {actorAccountID: 12345})];
+
+            // When the comments that show the prompt are picked on each render
+            const firstActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+            const secondActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+
+            // Then both renders get the same empty list, because a new list on each render makes the report list re-render every row
+            expect(firstActionIDs).toHaveLength(0);
+            expect(secondActionIDs).toBe(firstActionIDs);
+        });
+
         it('picks the newest comment of the given author out of a report actions collection', () => {
             // Given a parent report where an agent wrote twice after Concierge
             const agentAccountID = 1001;
