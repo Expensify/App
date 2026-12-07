@@ -53,6 +53,7 @@ function EmailUBO({onNext, onMove, isEditing, beneficialOwnerBeingModifiedID}: E
             sentryLabel={CONST.SENTRY_LABEL.BANK_ACCOUNT.BENEFICIAL_OWNER_EMAIL}
             defaultValue={SafeString(emailDraft)}
             shouldShowHelpLinks={false}
+            enabledWhenOffline
         />
     );
 }
