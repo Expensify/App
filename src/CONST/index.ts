@@ -763,6 +763,7 @@ const CONST = {
         ZOHO_BOOKS: 'Zoho Books',
         BUSINESS_CENTRAL: 'Dynamics 365 Business Central',
         ODOO: 'Odoo',
+        COUNT: 'COUNT',
     },
 
     REVERSED_TRANSACTION_ATTRIBUTE: 'is-reversed-transaction',
@@ -6123,6 +6124,7 @@ const CONST = {
                 businessCentral: 'https://help.expensify.com/new-expensify/hubs/connections/',
                 digits: 'https://help.expensify.com/new-expensify/hubs/connections/',
                 odoo: 'https://help.expensify.com/new-expensify/hubs/connections/',
+                count: 'https://help.expensify.com/new-expensify/hubs/connections/',
             },
             SYNC_STAGE_NAME: {
                 STARTING_IMPORT_QBO: 'startingImportQBO',
@@ -9620,8 +9622,6 @@ const CONST = {
             EXPENSE: 'expense',
             REPORT: 'report',
         },
-        // Auth supports COUNT exports even though App does not list the connection.
-        COUNT_EXPORT_LABEL: 'COUNT',
         SYNTAX_FILTER_KEYS: {
             TYPE: 'type',
             STATUS: 'status',

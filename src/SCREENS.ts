@@ -820,6 +820,8 @@ const SCREENS = {
             ODOO_EXISTING_CONNECTIONS: 'Policy_Accounting_Odoo_Existing_Connections',
             ODOO_SUBSIDIARY_SELECTOR: 'Policy_Accounting_Odoo_Subsidiary_Selector',
             ODOO_IMPORT: 'Policy_Accounting_Odoo_Import',
+            COUNT_OAUTH: 'Policy_Accounting_Count_OAuth',
+            COUNT_EXISTING_CONNECTIONS: 'Policy_Accounting_Count_Existing_Connections',
             BUSINESS_CENTRAL_COMPANY_SELECTOR: 'Policy_Accounting_Business_Central_Company_Selector',
             BUSINESS_CENTRAL_IMPORT: 'Policy_Accounting_Business_Central_Import',
             BUSINESS_CENTRAL_EXPORT: 'Policy_Accounting_Business_Central_Export',

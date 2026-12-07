@@ -41,6 +41,7 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
         'DigitsSquare',
         'ZohoBooksSquare',
         'OdooSquare',
+        'CountSquare',
     ]);
 
     let isExportedToStandardTemplate = false;
@@ -58,6 +59,7 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
     let isExportedToDigits = false;
     let isExportedToZohoBooks = false;
     let isExportedToOdoo = false;
+    let isExportedToCount = false;
     let isExportedToBillCom = false;
     let isExportedToZenefits = false;
 
@@ -93,6 +95,7 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
             isExportedToDigits = isExportedToDigits || label === CONST.EXPORT_LABELS.DIGITS;
             isExportedToZohoBooks = isExportedToZohoBooks || label === CONST.EXPORT_LABELS.ZOHO_BOOKS;
             isExportedToOdoo = isExportedToOdoo || label === CONST.EXPORT_LABELS.ODOO;
+            isExportedToCount = isExportedToCount || label === CONST.EXPORT_LABELS.COUNT;
             isExportedToIntacct = isExportedToIntacct || label === CONST.EXPORT_LABELS.INTACCT || label === CONST.EXPORT_LABELS.SAGE_INTACCT;
         }
     }
@@ -195,6 +198,13 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
             {isExportedToOdoo && (
                 <Icon
                     src={icons.OdooSquare}
+                    size={CONST.ICON_SIZE.SMALL}
+                    additionalStyles={[integrationIconStyle]}
+                />
+            )}
+            {isExportedToCount && (
+                <Icon
+                    src={icons.CountSquare}
                     size={CONST.ICON_SIZE.SMALL}
                     additionalStyles={[integrationIconStyle]}
                 />

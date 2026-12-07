@@ -5908,6 +5908,14 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/odoo/import',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/import` as const,
     },
+    POLICY_ACCOUNTING_COUNT_OAUTH: {
+        route: 'workspaces/:policyID/accounting/count/oauth',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/oauth` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_EXISTING_CONNECTIONS: {
+        route: 'workspaces/:policyID/accounting/count/existing-connections',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/existing-connections` as const,
+    },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/business-central/company-selector` as const,

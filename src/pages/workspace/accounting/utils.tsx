@@ -1,6 +1,7 @@
 import ConnectToBusinessCentralFlow from '@components/ConnectToBusinessCentralFlow';
 import ConnectToCampfireFlow from '@components/ConnectToCampfireFlow';
 import ConnectToCertiniaFlow from '@components/ConnectToCertiniaFlow';
+import ConnectToCountFlow from '@components/ConnectToCountFlow';
 import ConnectToDigitsFlow from '@components/ConnectToDigitsFlow';
 import ConnectToDualEntryFlow from '@components/ConnectToDualEntry';
 import ConnectToNetSuiteFlow from '@components/ConnectToNetSuiteFlow';
@@ -83,7 +84,8 @@ type AccountingIntegrationIcons = Record<
     | 'DigitsSquare'
     | 'BusinessCentralSquare'
     | 'ZohoBooksSquare'
-    | 'OdooSquare',
+    | 'OdooSquare'
+    | 'CountSquare',
     IconAsset
 >;
 
@@ -894,6 +896,26 @@ function getAccountingIntegrationData(
                 subscribedAdvancedSettings: [],
                 pendingFields: policy?.connections?.odoo?.config?.pendingFields,
                 errorFields: policy?.connections?.odoo?.config?.errorFields,
+            };
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+            return {
+                title: translate('workspace.accounting.count'),
+                icon: expensifyIcons?.CountSquare,
+                setupConnectionFlow: (
+                    <ConnectToCountFlow
+                        policyID={policyID}
+                        key={key}
+                    />
+                ),
+                // The Import, Export and Advanced pages are added in later releases.
+                onImportPagePress: () => null,
+                subscribedImportSettings: [],
+                onExportPagePress: () => null,
+                subscribedExportSettings: [],
+                onAdvancedPagePress: () => null,
+                subscribedAdvancedSettings: [],
+                pendingFields: policy?.connections?.count?.config?.pendingFields,
+                errorFields: policy?.connections?.count?.config?.errorFields,
             };
         default:
             return undefined;
