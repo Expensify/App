@@ -131,10 +131,10 @@ function setActiveTransactionIDs(ids: string[], {source, snapshotHash, descripto
     lastSetSource = nextSource;
     lastSetSnapshotHash = nextSnapshotHash;
     lastSetDescriptors = nextDescriptors;
-    saveJSONToSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, nextSource === CAROUSEL_SOURCE.homeReviewFlagged ? ids : null);
     if (isUnchanged) {
         return Promise.resolve();
     }
+    saveJSONToSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, nextSource === CAROUSEL_SOURCE.homeReviewFlagged ? ids : null);
     return Promise.all([
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, ids),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH, nextSnapshotHash),
