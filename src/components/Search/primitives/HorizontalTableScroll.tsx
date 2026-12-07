@@ -3,7 +3,7 @@ import usePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVa
 import useTableScrollOffset from '@components/Search/hooks/useTableScrollOffset';
 import type HorizontalScrollOffsetStore from '@components/Search/hooks/useTableScrollOffset/types';
 import {PINNED_TABLE_SCROLLER_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import type {SearchColumnType, SearchQueryJSON} from '@components/Search/types';
+import type {SearchQueryJSON, SearchTableColumn} from '@components/Search/types';
 import {TABLE_COLUMN_SCROLLER_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -43,7 +43,7 @@ type HorizontalTableScrollProps = {
     children: React.ReactNode;
 
     /** Columns to render, drives the minimum table width. */
-    columns: SearchColumnType[];
+    columns: SearchTableColumn[];
 
     /** Search data type, drives the action-column sizing in getTableMinWidth. */
     type: SearchQueryJSON['type'];
@@ -58,14 +58,14 @@ type HorizontalTableScrollProps = {
     dataKey: unknown;
 
     /** Known minimums for the columns that have one, replacing the estimates `getTableMinWidth` assumes for them. */
-    columnMinWidths?: Partial<Record<SearchColumnType, number>>;
+    columnMinWidths?: Partial<Record<SearchTableColumn, number>>;
 
     /**
      * What each column wants rather than the least it can take. Used to size the scrolled content, so that once the
      * table scrolls its columns are laid out from what they hold instead of staying squeezed to the widths that only a
      * table short of room would have needed.
      */
-    columnContentWidths?: Partial<Record<SearchColumnType, number>>;
+    columnContentWidths?: Partial<Record<SearchTableColumn, number>>;
 
     /**
      * Measured width of the area the table lays out into. The page is inset from the window, so the window is wider and
