@@ -268,10 +268,10 @@ describe('insightsAccess', () => {
             const stages = getEnabledEfficiencyStages([policy]);
 
             // Then both charts leave out only the Paid stage, matching Most time to pay, which is hidden when payments are off
-            const unpaidStages = [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED, CONST.SEARCH.WORKFLOW_STAGES.SUBMITTED_APPROVED];
+            const expectedStages = [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED, CONST.SEARCH.WORKFLOW_STAGES.SUBMITTED_APPROVED];
             expect(stages).toEqual({
-                headline: unpaidStages,
-                processingTime: unpaidStages,
+                headline: expectedStages,
+                processingTime: expectedStages,
             });
         });
 
