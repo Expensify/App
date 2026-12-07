@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Bitte fülle das obige Formular aus, um fortzufahren',
             pleaseSelectOne: 'Bitte wähle oben eine Option aus',
             invalidRateError: 'Bitte einen gültigen Satz eingeben',
-            lowRateError: 'Der Satz muss größer als 0 sein',
+            lowRateError: 'Der Satz darf nicht negativ sein',
             email: 'Bitte gib eine gültige E-Mail-Adresse ein',
             login: 'Beim Anmelden ist ein Fehler aufgetreten. Bitte versuche es erneut.',
         },
@@ -808,6 +808,17 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationPromptThisDevice: 'Sind Sie sicher? Sie benötigen einen Sicherheitscode für die nächste Verifizierung auf diesem Gerät.',
             confirmationPromptMultiple: 'Sind Sie sicher? Sie benötigen einen Sicherheitscode für die nächste Verifizierung auf diesen Geräten.',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: 'Erkennen Sie diese Transaktion wieder?',
+            weDeclinedSuspiciousTransaction:
+                'Wir haben eine verdächtige Transaktion mit Ihrer Expensify Karte abgelehnt. Bitte prüfen Sie die Details und teilen Sie uns mit, ob Sie die Transaktion wiedererkennen.',
+            unrecognizedButton: 'Nein, das war ich nicht',
+            recognizedButton: 'Ja, ich erkenne sie wieder',
+            tryAgain: 'Erneut versuchen',
+            giveItAnotherTry: 'Versuchen Sie es noch einmal',
+            thankYouForConfirming: 'Vielen Dank für Ihre Bestätigung, dass Sie die Transaktion veranlasst haben. Bitte versuchen Sie es beim Händler erneut.',
+            ifYouCloseWeWillFreezeCard: 'Wenn Sie diesen Bildschirm schließen, müssen wir Ihre Karte sperren. Sie müssen sie entsperren, um sie wieder nutzen zu können.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Nicht unterstütztes Gerät',
             pleaseDownloadMobileApp: `Diese Aktion wird auf deinem Gerät nicht unterstützt. Bitte lade die Expensify-App aus dem <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> oder dem <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> herunter und versuche es erneut.`,
@@ -1174,6 +1185,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Prüfen Sie 1 Domain-Admin-Anfrage',
                 other: `Prüfen Sie ${count} Domain-Admin-Anfragen`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '1 Kontozusammenführungsanfrage genehmigen',
+                other: `${count} Kontozusammenführungsanfragen genehmigen`,
+            }),
             reportSubmitted: 'Bericht eingereicht',
             reportApproved: 'Bericht genehmigt',
             reportPaid: 'Bericht bezahlt',
@@ -1262,7 +1277,6 @@ const translations: TranslationDeepObject<typeof en> = {
             emptyStateTitle: 'Keine aktuellen Ausgaben',
             emptyStateMessage: 'Erstellen Sie eine oder ziehen Sie eine Quittung hierher',
         },
-        insightsSection: {chartUnavailable: 'Diagramm nicht verfügbar', notEnoughData: 'Wir haben noch nicht genügend Daten, um dieses Diagramm auszufüllen'},
         conciergePrompt: {
             goodMorning: ({name}: {name?: string}) => (name ? `Guten Morgen, ${name}.` : 'Guten Morgen.'),
             goodAfternoon: ({name}: {name?: string}) => (name ? `Guten Tag, ${name}.` : 'Guten Tag.'),
@@ -1282,8 +1296,6 @@ const translations: TranslationDeepObject<typeof en> = {
             vsPreviousPeriod: (change) => `${change} gegenüber dem vorherigen Zeitraum`,
         },
         tagLevel: (level: string) => `Tag-Stufe ${level}`,
-        noTaggedExpenses: 'Keine Ausgaben mit Tags',
-        noExpensesForTagLevel: (tagLevelName: string) => `Für ${tagLevelName} gibt es in diesem Zeitraum keine Ausgaben.`,
         tagLevelLabel: 'Tag-Ebene',
         parent: 'Übergeordnet',
         shareOfTotal: 'Anteil am Gesamtwert (%)',
@@ -1379,6 +1391,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Genehmigende',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `${chartTitle} erläutern`,
+        moreForChart: (chartTitle: string) => `Weitere Optionen für ${chartTitle}`,
         recentHistory: {
             title: 'Letzte Aktivitäten',
             dayAverageFor: (count: number, item: string) => `${count}-Tage-Durchschnitt für ${item}`,
@@ -1388,6 +1402,52 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Markierte Ausgaben',
         noFlaggedExpensesInRange: 'Keine markierten Ausgaben in diesem Zeitraum',
+        chartEmptyState: {
+            noExpenses: 'Keine Ausgaben',
+            noTaggedExpenses: 'Keine getaggten Ausgaben',
+            noSubmittedReports: 'Keine eingereichten Berichte',
+            noApprovedReports: 'Keine genehmigten Berichte',
+            noPaidReports: 'Keine bezahlten Berichte',
+            noViolations: 'Keine Verstöße',
+            noApprovedViolations: 'Keine genehmigten Verstöße',
+            tryDifferentDateOrWorkspace: 'Versuchen Sie ein anderes Datum oder einen anderen Arbeitsbereich.',
+            tryDifferentDate: 'Versuchen Sie ein anderes Datum.',
+            noExpensesBrokeRule: 'Keine Spesen haben gegen eine Regel verstoßen.',
+            noApprovedExpensesBrokeRule: 'Niemand hat Ausgaben genehmigt, die eine Regel verletzt haben.',
+        },
+        exclude: {
+            title: 'Ausschließen',
+            titleWithCount: (count: number) => `Ausschließen (${count})`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Wählen Sie Ausgebende aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Wählen Sie Händler aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Wählen Sie Kategorien aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Tags zum Ausschließen wählen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wählen Sie Einreichende aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wählen Sie Genehmigende aus, die ausgeschlossen werden sollen. Summen in anderen Grafiken ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wählen Sie Zahler aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 Ausgebender ausgeschlossen', other: `${count} Ausgebende ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: '1 Händler ausgeschlossen', other: `${count} Händler ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: '1 Kategorie ausgeschlossen', other: `${count} Kategorien ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: '1 Tag ausgeschlossen', other: `${count} Tags ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 Einreichender ausgeschlossen', other: `${count} Einreichende ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 Genehmigender ausgeschlossen', other: `${count} Genehmigende ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 Zahlender ausgeschlossen', other: `${count} Zahlende ausgeschlossen`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Alle Ausgebenden sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Alle Händler sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Alle Kategorien sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Alle Tags sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Alle Einreichenden sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Alle Genehmigenden sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Alle Zahlenden sind ausgeschlossen',
+            },
+            removeAnExclusion: 'Entfernen Sie einen Ausschluss, um sie hier zu sehen.',
+            editExclusions: 'Ausschlüsse bearbeiten',
+        },
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -1540,13 +1600,13 @@ const translations: TranslationDeepObject<typeof en> = {
         dropTitle: 'Lass es los',
         dropMessage: 'Datei hierher ziehen',
         flash: 'Blitz',
-        flipCamera: 'Kamera wechseln',
+        flipCamera: 'Kamera drehen',
         multiScan: 'Mehrfachscan',
         receiptEnhancements: 'Beleg-Optimierungen',
         receiptEnhancementsEnabled: 'Beleg-Optimierungen aktiviert',
         processingReceipt: 'Beleg wird verarbeitet...',
         receiptCaptured: 'Beleg erfasst',
-        shutter: 'Verschluss',
+        shutter: 'Foto aufnehmen',
         gallery: 'Galerie',
         deleteReceipt: 'Beleg löschen',
         deleteConfirmation: 'Sind Sie sicher, dass Sie diesen Beleg löschen möchten?',
@@ -1622,6 +1682,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Der Gesamtbetrag ist um ${amount} höher als die ursprüngliche Ausgabe.`,
         totalAmountLessThanOriginal: (amount: string) => `Der Gesamtbetrag ist um ${amount} geringer als die ursprüngliche Ausgabe.`,
         splitExpenseZeroAmount: 'Bitte gib einen gültigen Betrag ein, bevor du fortfährst.',
+        splitExpenseZeroDistance: 'Bitte gib eine gültige Entfernung ein, bevor du fortfährst.',
         splitExpenseOneMoreSplit: 'Keine Aufteilungen hinzugefügt. Füge mindestens eine hinzu, um zu speichern.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `${amount} für ${merchant} bearbeiten`,
         removeSplit: 'Aufteilung entfernen',
@@ -2020,9 +2081,22 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 Bericht',
                 other: `${count} Berichte`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) =>
+                `Das meiste, was Sie über Wise bezahlen können, ist ${limit}. Bezahlen Sie auf einem anderen Weg und markieren Sie den Bericht als bezahlt.`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) =>
+                `Der Mindestbetrag, den Sie über Wise bezahlen können, beträgt ${limit}. Bezahlen Sie auf eine andere Weise und markieren Sie den Bericht als bezahlt.`,
+            amountTooSmallForWise: 'Dieser Betrag ist zu gering, um über Wise bezahlt zu werden. Bezahlen Sie auf einem anderen Weg und markieren Sie den Bericht als bezahlt.',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `Wir konnten diese Zahlung nicht einrichten. Unser Zahlungspartner kann derzeit kein Geld auf ein ${currency}-Bankkonto senden und wurde darüber informiert. Um jetzt zu bezahlen, wählen Sie eine andere Zahlungsmethode und markieren Sie den Bericht als bezahlt.`,
             downloadReceipt: 'Beleg herunterladen',
             paymentServicesProvidedByWise: 'Zahlungsdienste bereitgestellt von Wise',
             companyPaid: 'Vom Unternehmen bezahlt',
+            vet: 'VET (effektiver Kurs)',
+            floatingRateNote: ({currency}: {currency: string}) =>
+                `Der Wechselkurs für ${currency} ist nicht garantiert, daher ist der Betrag, den die/der Mitarbeitende erhält, nur ein Schätzwert.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `Der Höchstbetrag, den Sie an diesen Empfänger senden können, beträgt ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) =>
+                `Das Erstattungslimit für einen einzelnen Bericht beträgt ${limit}. Teilen Sie den Bericht in kleinere Berichte auf, um ihn zu bezahlen.`,
         },
         confirmPayAmount: 'Bezahle, was nicht zurückgestellt ist, oder bezahle den gesamten Bericht.',
         confirmPayAllHoldAmount: () => ({
@@ -2832,6 +2906,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Konto sperren',
         lockMyAccount: 'Sperren Sie mein Konto',
         unlockAccount: 'Konto entsperren',
+        pendingUnlockRequest: 'Ausstehende Entsperranfrage',
         findYourSituation: 'Die meisten Probleme erfordern keine Sperrung Ihres Kontos! Finden Sie Ihre Situation unten:',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">Karte verloren oder unbekannte Abbuchungen</a>: Sperren Sie Ihre Karte und kontaktieren Sie Concierge, um unbekannte Transaktionen anzufechten.',
@@ -3833,6 +3908,7 @@ ${amount} für ${merchant} – ${date}`,
         error: {
             thatDidNotMatch: 'Das stimmt nicht mit den letzten 4 Ziffern Ihrer Karte überein. Bitte versuchen Sie es erneut.',
         },
+        fillInAllDetails: 'Bitte füllen Sie alle Details unten aus',
     },
     getPhysicalCard: {
         header: 'Physische Karte bestellen',
@@ -7077,6 +7153,8 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen werden beim Bezahlen exportiert',
                 },
             },
+            autoCreateVendor: 'Lieferanten automatisch erstellen',
+            autoCreateVendorDescription: 'Expensify erstellt in DualEntry automatisch Lieferanten, wenn sie noch nicht vorhanden sind.',
             syncReimbursedReports: 'Abgerechnete Berichte synchronisieren',
             syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt oder als bezahlt markiert wird, wird in diesem Konto eine Rechnungszahlung erzeugt.',
             billPaymentAccount: {
@@ -8279,6 +8357,15 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 createNew: 'Neu erstellen',
                 spendRulesEmptyStateTitle: 'Keine Regeln zur Auswahl',
                 spendRulesEmptyStateSubtitle: 'Noch keine Regeln. Sie können eine auf dem vorherigen Bildschirm erstellen.',
+                enterShippingAddress: 'Versandadresse eingeben',
+                shippingAddressDescription: 'Teilen Sie uns mit, wohin wir die neue Karte schicken sollen.',
+                promptCardholder: 'Karteninhaber auffordern',
+                promptCardholderDescription: 'Der Karteninhaber bzw. die Karteninhaberin wird aufgefordert, seine bzw. ihre Lieferadresse einzugeben oder zu bestätigen.',
+                enterAddress: 'Adresse eingeben',
+                enterAddressDescription: 'Geben Sie eine Versandadresse für die Karte ein (z. B. die Privatadresse der Karteninhaberin bzw. des Karteninhabers oder eine Geschäftsadresse).',
+                shippingAddress: 'Lieferadresse',
+                enterPhoneNumber: 'Telefonnummer eingeben',
+                phoneNumberDescription: 'Der*die Karteninhaber*in hat noch keine Telefonnummer, und wir benötigen eine, um die Karte zu versenden.',
             },
             deactivateCardModal: {
                 deactivate: 'Deaktivieren',
@@ -8325,6 +8412,8 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8571,6 +8660,14 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Anbieter werden synchronisiert';
                         case 'odooSyncConnection':
                             return 'Verbindung zu Odoo wird initialisiert';
+                        case 'countSyncTitle':
+                            return 'COUNT-Daten werden synchronisiert';
+                        case 'countSyncConnection':
+                            return 'Verbindung zu COUNT wird initialisiert';
+                        case 'countSyncImportData':
+                            return 'Daten werden geladen';
+                        case 'countSyncPayments':
+                            return 'Synchronisiere Lieferantenzahlungen';
                         case 'campfireSyncImportData':
                             return 'Daten werden geladen';
                         case 'campfireSyncPayments':
@@ -8645,6 +8742,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 '<muted-text-label>Die fortlaufende Abstimmung wird pro Kartenfeed konfiguriert. Wählen Sie einen Feed aus, um zu ändern, welchen Sie konfigurieren.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung läuft am ${date} ab.`,
             qboConnectionExpired: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung ist am ${date} abgelaufen.`,
             netSuiteOAuthMigrationRequired: 'Aktualisieren Sie Ihre NetSuite-Verbindung bis Februar 2027 auf OAuth 2.0.',
@@ -11525,6 +11623,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         },
         filtersHeader: 'Filter',
         filters: {
+            requiredWithViolationFilter: 'Bei Verstoßfilter erforderlich',
+            notAvailableWithViolationFilter: 'Mit Verstoßfilter nicht verfügbar',
             date: {
                 before: (date?: string) => `Vor ${date ?? ''}`,
                 after: (date?: string) => `Nach ${date ?? ''}`,
@@ -11735,6 +11835,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             description: 'Wow, das sind aber viele Elemente! Wir bündeln sie, und Concierge schickt dir in Kürze eine Datei.',
         },
         exportedTo: 'Exportiert nach',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, Integration`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, Exportvorlage`,
         exportAll: {
             selectAllMatchingItems: 'Alle passenden Einträge auswählen',
             allMatchingItemsSelected: 'Alle passenden Elemente ausgewählt',
@@ -11829,6 +11931,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
     },
     paidStatus: {markedAsPaid: 'Als bezahlt markiert', withdrawing: 'Wird abgehoben', confirmed: 'Bestätigt'},
     reportLayout: {
+        switchToTableView: 'Zur Tabellenansicht wechseln',
+        switchToExpenseView: 'Zur Ausgabenansicht wechseln',
         reportLayout: 'Berichts-Layout',
         groupByLabel: 'Gruppieren nach:',
         selectGroupByOption: 'Wähle aus, wie die Berichtsausgaben gruppiert werden sollen',
@@ -12132,6 +12236,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         selectAllMembers: 'Alle Mitglieder auswählen',
         selectAllValues: 'Alle Werte auswählen',
         selectAllRules: 'Alle Regeln auswählen',
+        openConciergeActionsMenu: 'Concierge-Aktionsmenü öffnen',
         chatDetails: (chatName: string) => `${chatName}-Details`,
     },
     parentReportAction: {

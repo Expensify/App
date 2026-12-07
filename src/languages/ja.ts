@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: '続行するには上のフォームに入力してください',
             pleaseSelectOne: '上からオプションを選択してください',
             invalidRateError: '有効なレートを入力してください',
-            lowRateError: 'レートは0より大きくなければなりません',
+            lowRateError: 'レートを負の値にすることはできません',
             email: '有効なメールアドレスを入力してください',
             login: 'ログイン中にエラーが発生しました。もう一度お試しください。',
         },
@@ -799,6 +799,16 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationPromptThisDevice: '本当によろしいですか？このデバイスで次回の認証を行うには、セキュリティコードが必要になります。',
             confirmationPromptMultiple: 'よろしいですか？その端末で次回の認証を行うには、セキュリティコードが必要になります。',
         },
+        fraudReview: {
+            doYouRecognizeTransaction: 'この取引に心当たりはありますか？',
+            weDeclinedSuspiciousTransaction: 'お客様のExpensify カードで不審な取引があったため、承認を拒否しました。詳細を確認し、心当たりがあるかどうかをお知らせください。',
+            unrecognizedButton: 'いいえ、心当たりはありません',
+            recognizedButton: 'はい、心当たりがあります',
+            tryAgain: '再試行',
+            giveItAnotherTry: 'もう一度お試しください',
+            thankYouForConfirming: 'ご自身の取引であることをご確認いただきありがとうございます。加盟店でもう一度お試しください。',
+            ifYouCloseWeWillFreezeCard: 'この画面を閉じると、カードを一時停止する必要があります。再び使用するには、一時停止を解除する必要があります。',
+        },
         unsupportedDevice: {
             unsupportedDevice: '未対応のデバイス',
             pleaseDownloadMobileApp: `この操作はお使いのデバイスではサポートされていません。<a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> または <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Playストア</a> からExpensifyアプリをダウンロードして、もう一度お試しください。`,
@@ -1162,6 +1172,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `${count} 件のドメイン管理者リクエストを確認`,
                 other: `${count} 件のドメイン管理者リクエストを確認`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '1件のアカウント統合リクエストを承認',
+                other: `${count} 件のアカウント統合リクエストを承認します`,
+            }),
             reportSubmitted: 'レポートを送信しました',
             reportApproved: 'レポートを承認しました',
             reportPaid: 'レポートは支払済みです',
@@ -1250,7 +1264,6 @@ const translations: TranslationDeepObject<typeof en> = {
             emptyStateTitle: '最近の経費はありません',
             emptyStateMessage: '新規作成するか、レシートをここにドラッグしてください',
         },
-        insightsSection: {chartUnavailable: 'グラフを表示できません', notEnoughData: 'このチャートを表示するためのデータがまだ十分にありません'},
         conciergePrompt: {
             goodMorning: ({name}: {name?: string}) => (name ? `${name}さん、おはようございます。` : 'おはようございます。'),
             goodAfternoon: ({name}: {name?: string}) => (name ? `${name}さん、こんにちは。` : 'こんにちは。'),
@@ -1270,8 +1283,6 @@ const translations: TranslationDeepObject<typeof en> = {
             vsPreviousPeriod: (change) => `前期間比 ${change}`,
         },
         tagLevel: (level: string) => `タグレベル ${level}`,
-        noTaggedExpenses: 'タグが付いた経費がありません',
-        noExpensesForTagLevel: (tagLevelName: string) => `この期間には${tagLevelName}の経費がありません。`,
         tagLevelLabel: 'タグレベル',
         parent: '親',
         shareOfTotal: '全体に占める割合（％）',
@@ -1367,6 +1378,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: '承認者',
             chartTitle: (title: string, stage: string) => `${title}（${stage}）`,
         },
+        explainChart: (chartTitle: string) => `${chartTitle} を説明`,
+        moreForChart: (chartTitle: string) => `${chartTitle} のその他のオプション`,
         recentHistory: {
             title: '最近の履歴',
             dayAverageFor: (count: number, item: string) => `${count} 日間の${item}の平均`,
@@ -1376,6 +1389,52 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'フラグ付き経費',
         noFlaggedExpensesInRange: 'この範囲にはフラグ付き経費はありません',
+        chartEmptyState: {
+            noExpenses: '経費がありません',
+            noTaggedExpenses: 'タグ付き経費はありません',
+            noSubmittedReports: '提出済みレポートはありません',
+            noApprovedReports: '承認済みレポートはありません',
+            noPaidReports: '有料レポートはありません',
+            noViolations: '違反はありません',
+            noApprovedViolations: '承認された違反はありません',
+            tryDifferentDateOrWorkspace: '別の日付またはワークスペースをお試しください。',
+            tryDifferentDate: '別の日付をお試しください。',
+            noExpensesBrokeRule: 'いずれの経費もルール違反はありませんでした。',
+            noApprovedExpensesBrokeRule: 'ルールに違反した経費を承認した人はいません。',
+        },
+        exclude: {
+            title: '除外',
+            titleWithCount: (count: number) => `除外（${count}）`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: '除外する支出者を選択してください。他のグラフの合計には影響しません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: '除外する加盟店を選択します。他のグラフの合計は変わりません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: '除外するカテゴリを選択してください。他のグラフの合計は変わりません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: '除外するタグを選択します。他のグラフの合計は変わりません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: '除外する申請者を選択します。他のグラフの合計は変わりません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: '除外する承認者を選択します。他のグラフの合計は変更されません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: '除外する支払者を選択してください。他のグラフの合計は変わりません。',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 名の支出者を除外中', other: `${count} 名の支出者を除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: '1 件の加盟店を除外中', other: `${count} 件の加盟店を除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: '1 件のカテゴリを除外中', other: `${count} 件のカテゴリを除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: '1 件のタグを除外中', other: `${count} 件のタグを除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 名の提出者を除外中', other: `${count} 名の提出者を除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 名の承認者を除外中', other: `${count} 名の承認者を除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 名の支払者を除外中', other: `${count} 名の支払者を除外中`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'すべての支出者が除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'すべての加盟店が除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'すべてのカテゴリが除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'すべてのタグが除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'すべての提出者が除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'すべての承認者が除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'すべての支払者が除外されています',
+            },
+            removeAnExclusion: '除外を解除すると、ここに表示されます。',
+            editExclusions: '除外設定を編集',
+        },
     },
     allSettingsScreen: {
         subscription: 'サブスクリプション',
@@ -1521,13 +1580,13 @@ const translations: TranslationDeepObject<typeof en> = {
         dropTitle: '手放して',
         dropMessage: 'ここにファイルをドロップしてください',
         flash: 'フラッシュ',
-        flipCamera: 'カメラを反転',
+        flipCamera: 'カメラを切り替え',
         multiScan: 'マルチスキャン',
         receiptEnhancements: 'レシート補正',
         receiptEnhancementsEnabled: 'レシート補正をオンにしました',
         processingReceipt: 'レシートを処理しています...',
         receiptCaptured: 'レシートを取り込みました',
-        shutter: 'シャッター',
+        shutter: '写真を撮る',
         gallery: 'ギャラリー',
         deleteReceipt: '領収書を削除',
         deleteConfirmation: 'この領収書を削除してもよろしいですか？',
@@ -1603,6 +1662,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `合計金額が元の経費よりも${amount}多くなっています。`,
         totalAmountLessThanOriginal: (amount: string) => `合計金額は元の経費より${amount}少なくなっています。`,
         splitExpenseZeroAmount: '続行する前に有効な金額を入力してください。',
+        splitExpenseZeroDistance: '続行する前に有効な距離を入力してください。',
         splitExpenseOneMoreSplit: '分割が追加されていません。保存するには少なくとも 1 件追加してください。',
         splitExpenseEditTitle: (amount: string, merchant: string) => `${merchant} の ${amount} を編集`,
         removeSplit: '分割を削除',
@@ -1994,9 +2054,18 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 件のレポート',
                 other: `${count} 件のレポート`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) => `Wise で支払える上限は ${limit} です。別の方法で支払い、レポートに支払済みとしてマークしてください。`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) => `Wise で支払える最低金額は ${limit} です。別の方法で支払い、このレポートを支払済みにしてください。`,
+            amountTooSmallForWise: 'この金額は Wise で支払うには小さすぎます。別の方法で支払い、このレポートを支払済みにしてください。',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `この支払いを設定できませんでした。現在、決済パートナーが${currency}の銀行口座に送金できないため、当社に通知が届いています。今すぐ支払うには、別の方法で支払いを行い、レポートに支払い済みとしてマークしてください。`,
             downloadReceipt: '領収書をダウンロード',
             paymentServicesProvidedByWise: 'Wise によって提供される決済サービス',
             companyPaid: '会社負担',
+            vet: 'VET（実効為替レート）',
+            floatingRateNote: ({currency}: {currency: string}) => `${currency}の為替レートは保証されていないため、従業員が受け取る金額は概算となります。`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `この宛先に送金できる上限金額は ${limit} です。`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `1 つのレポートあたりの精算上限は ${limit} です。支払うには、レポートを分割して複数のレポートにしてください。`,
         },
         confirmPayAmount: '保留されていない金額のみ支払うか、レポート全額を支払ってください。',
         confirmPayAllHoldAmount: () => ({
@@ -2801,6 +2870,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'アカウントをロック',
         lockMyAccount: 'アカウントをロックする',
         unlockAccount: 'アカウントのロック解除',
+        pendingUnlockRequest: '保留中のロック解除リクエスト',
         findYourSituation: 'ほとんどの問題ではアカウントをロックする必要はありません。以下からご自身の状況をお探しください。',
         lostCardOrCharges:
             '<a href="https://help.expensify.com/articles/expensify-classic/expensify-card/Dispute-Transaction">カードの紛失または身に覚えのない請求</a>：カードを解約し、不明な取引について異議申し立てをするために Concierge へご連絡ください。',
@@ -3774,6 +3844,7 @@ ${date} の ${merchant} への ${amount}`,
         error: {
             thatDidNotMatch: 'カードの下4桁が一致しませんでした。もう一度お試しください。',
         },
+        fillInAllDetails: '以下のすべての項目を入力してください',
     },
     getPhysicalCard: {
         header: '物理カードを取得',
@@ -6946,6 +7017,8 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払われるとエクスポートされます',
                 },
             },
+            autoCreateVendor: 'ベンダーを自動作成',
+            autoCreateVendorDescription: 'Expensify は、存在しない場合は DualEntry にベンダーを自動的に作成します。',
             syncReimbursedReports: '精算済みレポートを同期',
             syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みにマークされると、この口座に支払い伝票が作成されます。',
             billPaymentAccount: {label: '請求支払口座', description: '請求書の支払元を選択すると、DualEntry 内に支払いを作成します。'},
@@ -8114,6 +8187,15 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 createNew: '新規作成',
                 spendRulesEmptyStateTitle: '選択できるルールがありません',
                 spendRulesEmptyStateSubtitle: 'まだルールがありません。前の画面から作成できます。',
+                enterShippingAddress: '配送先住所を入力してください',
+                shippingAddressDescription: '新しいカードの送付先住所を入力してください。',
+                promptCardholder: 'カード保有者に確認',
+                promptCardholderDescription: 'カード名義人に、配送先住所の入力または確認が求められます。',
+                enterAddress: '住所を入力してください',
+                enterAddressDescription: 'カードの配送先住所を入力してください（例：カード所有者の自宅住所または勤務先住所）。',
+                shippingAddress: '配送先住所',
+                enterPhoneNumber: '電話番号を入力してください',
+                phoneNumberDescription: 'カード名義人にはまだ電話番号がなく、カードを発送するには電話番号が必要です。',
             },
             deactivateCardModal: {
                 deactivate: '無効化',
@@ -8160,6 +8242,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8407,6 +8491,14 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return '取引先を同期しています';
                         case 'odooSyncConnection':
                             return 'Odoo への接続を初期化しています';
+                        case 'countSyncTitle':
+                            return 'COUNT データを同期しています';
+                        case 'countSyncConnection':
+                            return 'COUNT への接続を初期化しています';
+                        case 'countSyncImportData':
+                            return 'データを読み込んでいます';
+                        case 'countSyncPayments':
+                            return 'ベンダー支払いを同期しています';
                         case 'campfireSyncImportData':
                             return 'データを読み込んでいます';
                         case 'campfireSyncPayments':
@@ -8480,6 +8572,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 '<muted-text-label>継続的な照合はカードフィードごとに設定されます。設定するフィードを変更するには、フィードを選択してください。</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に有効期限が切れます。`,
             qboConnectionExpired: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に期限切れになりました。`,
             netSuiteOAuthMigrationRequired: '2027年2月までに、NetSuite 接続を OAuth 2.0 にアップグレードしてください。',
@@ -11288,6 +11381,8 @@ ${reportName}`,
         },
         filtersHeader: 'フィルター',
         filters: {
+            requiredWithViolationFilter: '違反フィルター使用時に必須',
+            notAvailableWithViolationFilter: '違反フィルター使用時は利用できません',
             date: {
                 before: (date?: string) => `${date ?? ''} より前`,
                 after: (date?: string) => `${date ?? ''} の後`,
@@ -11492,6 +11587,8 @@ ${reportName}`,
             description: 'おっと、アイテムがたくさんありますね！まとめて整理して、間もなくConciergeからファイルをお送りします。',
         },
         exportedTo: 'エクスポート先',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}、インテグレーション`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}、エクスポートテンプレート`,
         exportAll: {selectAllMatchingItems: '一致する項目をすべて選択', allMatchingItemsSelected: '一致する項目をすべて選択済み', selectAllOnThisPage: 'このページのすべてを選択'},
         errors: {
             pleaseSelectDatesForBothFromAndTo: '開始日と終了日の両方を選択してください',
@@ -11581,6 +11678,8 @@ ${reportName}`,
     },
     paidStatus: {markedAsPaid: '支払い済みにマークしました', withdrawing: '出金中', confirmed: '確認済み'},
     reportLayout: {
+        switchToTableView: 'テーブル表示に切り替え',
+        switchToExpenseView: '経費表示に切り替え',
         reportLayout: 'レポートレイアウト',
         groupByLabel: 'グループ化基準:',
         selectGroupByOption: 'レポート内の経費のグループ化方法を選択',
@@ -11882,6 +11981,7 @@ ${reportName}`,
         selectAllMembers: 'すべてのメンバーを選択',
         selectAllValues: 'すべての値を選択',
         selectAllRules: 'すべてのルールを選択',
+        openConciergeActionsMenu: 'Concierge のアクションメニューを開きます',
         chatDetails: (chatName: string) => `${chatName}の詳細`,
     },
     parentReportAction: {
