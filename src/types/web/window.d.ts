@@ -4,7 +4,7 @@ import type Transaction from '@src/types/onyx/Transaction';
 import type {Receipt} from '@src/types/onyx/Transaction';
 
 declare global {
-    // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
+    // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- merges into the global DOM `Window` interface, which only an `interface` can do
     interface Window {
         setSupportToken: (token: string, email: string, accountID: number) => void;
         policy?: Promise<Policy | undefined>;

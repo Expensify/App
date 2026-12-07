@@ -3,7 +3,7 @@
 import 'react-native';
 
 declare module 'react-native' {
-    // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
+    // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- merges into react-native's `ViewProps` interface, which only an `interface` can do
     interface ViewProps {
         fsClass?: string;
         fsTagName?: string;
@@ -12,7 +12,7 @@ declare module 'react-native' {
         dataComponent?: string;
     }
 
-    // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
+    // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- merges into react-native's `TextProps` interface, which only an `interface` can do
     interface TextProps {
         fsClass?: string;
         fsTagName?: string;
