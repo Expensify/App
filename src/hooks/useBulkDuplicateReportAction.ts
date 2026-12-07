@@ -91,6 +91,7 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
             recentWaypoints,
             currentUserLogin: currentUserPersonalDetails.login ?? '',
             currentUserAccountID: currentUserPersonalDetails?.accountID,
+            getActiveSessionAccountID: () => Onyx.get(ONYXKEYS.SESSION).then((session) => session?.accountID),
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             delegateAccountID,
             formatPhoneNumber,
