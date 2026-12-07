@@ -3,8 +3,8 @@ import {renderHook} from '@testing-library/react-native';
 import useSearchKeyParam from '@components/Search/hooks/useSearchKeyParam';
 
 import {savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
-import {buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {getSuggestedSearches} from '@libs/SearchUIUtils';
+import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches, omitFlatNavOnlySuggestedSearches} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,7 +31,6 @@ type FocusedScreen = {name: string; params: {searchKey?: string}};
 
 let mockFocusedScreen: FocusedScreen | undefined;
 let mockAccountID = 1;
-let mockIsFlatNavBetaEnabled = true;
 let mockCanSendInvoice = true;
 const mockUseOnyx = jest.fn<[unknown], [key: string]>();
 
@@ -63,12 +62,6 @@ jest.mock('@hooks/useRootNavigationState', () => ({
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: (key: string) => mockUseOnyx(key),
-}));
-
-jest.mock('@hooks/usePermissions', () => ({
-    __esModule: true,
-    // The hook checks only the flatNav beta
-    default: () => ({isBetaEnabled: () => mockIsFlatNavBetaEnabled}),
 }));
 
 jest.mock('@hooks/useCanSendInvoice', () => ({
@@ -110,9 +103,10 @@ function renderSearchKeyParam(
     {searchKey, isFlatNavBetaEnabled = true, canSendInvoice = true}: {searchKey?: string; isFlatNavBetaEnabled?: boolean; canSendInvoice?: boolean} = {},
 ) {
     mockSearchScreenFocused({searchKey});
-    mockIsFlatNavBetaEnabled = isFlatNavBetaEnabled;
     mockCanSendInvoice = canSendInvoice;
-    return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), getSuggestedSearches()), {initialProps: query});
+    // Without the beta the provider hands the hook the suggested searches without the flatNav only ones
+    const getAvailableSuggestedSearches = () => (isFlatNavBetaEnabled ? getSuggestedSearches() : omitFlatNavOnlySuggestedSearches(getSuggestedSearches()));
+    return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), getAvailableSuggestedSearches()), {initialProps: query});
 }
 
 describe('useSearchKeyParam', () => {
@@ -635,6 +629,120 @@ describe('useSearchKeyParam', () => {
             const {result} = renderSearchKeyParam(RECONCILIATION_QUERY);
 
             expect(result.current.getSearchKeyForQuery(buildSearchQueryJSON(query))).toBe(savedSearchIDToSearchKey(SAVED_SEARCH_ID));
+        });
+    });
+    describe('My expenses', () => {
+        const ACCOUNT_ID = 7;
+        const OTHER_ACCOUNT_ID = 8;
+        const MY_EXPENSES_KEY = CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES;
+        const myExpensesQuery = getSuggestedSearches(ACCOUNT_ID)[MY_EXPENSES_KEY].searchQuery;
+        const otherPersonQuery = buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE, from: [`${OTHER_ACCOUNT_ID}`]});
+
+        function renderWithSuggestedSearches(query: string, {isMyExpensesAvailable = true, searchKey}: {isMyExpensesAvailable?: boolean; searchKey?: string} = {}) {
+            const allSuggestedSearches = getSuggestedSearches(ACCOUNT_ID);
+            const suggestedSearches = isMyExpensesAvailable ? allSuggestedSearches : omitFlatNavOnlySuggestedSearches(allSuggestedSearches);
+            mockSearchScreenFocused({searchKey});
+            return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {initialProps: query});
+        }
+
+        it('resolves the query of the user to My expenses when the user has it', () => {
+            // Given a user who has My expenses
+            // When their own expenses query is opened without a search key
+            const {result} = renderWithSuggestedSearches(myExpensesQuery);
+
+            // Then it resolves to My expenses
+            expect(result.current.currentSearchKey).toBe(MY_EXPENSES_KEY);
+        });
+
+        it('does not resolve the expenses of another person to My expenses', () => {
+            // Given a user who has My expenses
+            // When the expenses of another person are opened without a search key, as a pasted router query would
+            const {result} = renderWithSuggestedSearches(otherPersonQuery);
+
+            // Then it is plain Expenses, because the From filter holds a different person and the search would show someone else's expenses
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+        });
+
+        it('resolves the query of the user to My expenses even when Expenses last held a From filter', () => {
+            // Given the last query of Expenses has a From filter, so it has the same similar search hash as My expenses
+            mockOnyx({[ONYXKEYS.SEARCH_FILTERS]: {[CONST.SEARCH.SEARCH_KEYS.EXPENSES]: mockSearchFilter(otherPersonQuery)}});
+
+            // When the user's own expenses query is opened without a search key
+            const {result} = renderWithSuggestedSearches(myExpensesQuery);
+
+            // Then My expenses is tested before Expenses and wins
+            expect(result.current.currentSearchKey).toBe(MY_EXPENSES_KEY);
+        });
+
+        it('leaves a saved search with more filters than My expenses to the saved search', () => {
+            // Given a saved search of the user's expenses with one more filter
+            const savedQuery = `${myExpensesQuery} category:Travel`;
+            mockOnyx({[ONYXKEYS.SAVED_SEARCHES]: {[SAVED_SEARCH_ID]: {query: savedQuery, name: 'Travel expenses'}}});
+
+            // When that query is opened without a search key
+            const {result} = renderWithSuggestedSearches(savedQuery);
+
+            // Then it still resolves to the saved search, because the extra filter changes the similar search hash
+            expect(result.current.currentSearchKey).toBe(savedSearchIDToSearchKey(SAVED_SEARCH_ID));
+        });
+
+        it('resolves the seeded saved search to its own key when the user does not have My expenses', () => {
+            // Given a user without the beta or the dual role, who still has the seeded saved search
+            mockOnyx({[ONYXKEYS.SAVED_SEARCHES]: {[SAVED_SEARCH_ID]: {query: myExpensesQuery, name: 'My expenses'}}});
+
+            // When its query is opened without a search key
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {isMyExpensesAvailable: false});
+
+            // Then the saved search is the one that is active
+            expect(result.current.currentSearchKey).toBe(savedSearchIDToSearchKey(SAVED_SEARCH_ID));
+        });
+
+        it('ignores a My expenses search key when the user does not have it', () => {
+            // Given a shared link that carries the key of My expenses, opened by a user who does not have it
+            // When the link is opened
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {isMyExpensesAvailable: false, searchKey: MY_EXPENSES_KEY});
+
+            // Then the key is dropped and the one the query resolves to takes its place
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+        });
+
+        it('drops the My expenses key once the From filter names another person', () => {
+            // Given the user is on My expenses
+            // When the From filter is changed to another person
+            const {result} = renderWithSuggestedSearches(otherPersonQuery, {searchKey: MY_EXPENSES_KEY});
+
+            // Then the search no longer belongs to My expenses
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+        });
+
+        it('keeps the My expenses key while other filters are added on top of it', () => {
+            // Given the user is on My expenses
+            // When another filter is added to the query
+            const {result} = renderWithSuggestedSearches(`${myExpensesQuery} category:Travel`, {searchKey: MY_EXPENSES_KEY});
+
+            // Then they are still on My expenses, as with any search whose default filters stay
+            expect(result.current.currentSearchKey).toBe(MY_EXPENSES_KEY);
+        });
+
+        it('keeps Expenses when its query holds the user in the From filter', () => {
+            // Given the user opens All expenses, whose last query holds the user in the From filter, so it is the query of My expenses
+            // When the query reaches the hook with the Expenses key
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES});
+
+            // Then the user stays on All expenses, because they picked it, and their next query is saved for All expenses again rather than for My expenses
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+            expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+        });
+
+        it('keeps a saved search with the query of My expenses on its own key', () => {
+            // Given the user saved a search with the same query as My expenses and opened it
+            mockOnyx({[ONYXKEYS.SAVED_SEARCHES]: {[SAVED_SEARCH_ID]: {query: myExpensesQuery, name: 'Mine'}}});
+
+            // When the user also has My expenses
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {searchKey: savedSearchIDToSearchKey(SAVED_SEARCH_ID)});
+
+            // Then the saved search they opened stays active, because the user picked it
+            expect(result.current.currentSearchKey).toBe(savedSearchIDToSearchKey(SAVED_SEARCH_ID));
         });
     });
 });

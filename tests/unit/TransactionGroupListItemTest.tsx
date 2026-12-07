@@ -21,6 +21,7 @@ import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRout
 import Navigation from '@libs/Navigation/Navigation';
 import type * as SearchKeyUtils from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import type * as SearchUIUtilsModule from '@libs/SearchUIUtils';
 
 import TransactionGroupListItem from '@src/components/Search/SearchList/ListItem/TransactionGroupListItem';
 import CONST from '@src/CONST';
@@ -51,6 +52,7 @@ jest.mock('@libs/SearchKeyUtils', () => ({
 }));
 
 jest.mock('@libs/SearchUIUtils', () => ({
+    ...jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils'),
     getSections: jest.fn(() => []),
     isCorrectSearchUserName: jest.fn(() => true),
     getTableMinWidth: jest.fn(() => 0),

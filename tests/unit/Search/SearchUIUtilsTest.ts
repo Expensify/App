@@ -12575,6 +12575,97 @@ describe('SearchUIUtils', () => {
         });
     });
 
+    describe('My expenses search', () => {
+        const createSections = (approvalMode: OnyxTypes.Policy['approvalMode']) =>
+            SearchUIUtils.createTypeMenuSections({
+                currentUserEmail: adminEmail,
+                currentUserAccountID: adminAccountID,
+                cardFeedsByPolicy: {},
+                defaultCardFeed: undefined,
+                policies: {
+                    policy1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                        approvalMode,
+                        approver: adminEmail,
+                    },
+                },
+                savedSearches: {},
+                isOffline: false,
+                defaultExpensifyCard: undefined,
+                draftTransactionIDs: [],
+                isTrackIntentUser: false,
+                session: undefined,
+            });
+        const getMenuKeys = (sections: SearchUIUtils.SearchTypeMenuSection[]) => sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+        it('should list My expenses right after Expenses for a user who both submits and approves', () => {
+            // Given a user who is a member of a workspace with an approval flow and is its approver
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.BASIC);
+
+            // When we read the keys of the Spend menu
+            const menuKeys = getMenuKeys(sections);
+
+            // Then My expenses follows Expenses, which is where flat nav lists it
+            const expensesIndex = menuKeys.indexOf(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+            expect(menuKeys.at(expensesIndex + 1)).toBe(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+        });
+
+        it('should not list My expenses for a user who only submits', () => {
+            // Given a user in a workspace without an approval flow, so nobody approves
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL);
+
+            // When we read the keys of the Spend menu
+            // Then My expenses is not there, which is who the saved search was never seeded for either
+            expect(getMenuKeys(sections)).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+        });
+
+        it('should remove My expenses from the menu of a user without the flatNav beta and keep the rest', () => {
+            // Given the menu of a user who both submits and approves
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.BASIC);
+
+            // When the menu drops the items behind the flatNav beta, as it does when the beta is off
+            const menuKeys = getMenuKeys(SearchUIUtils.omitFlatNavOnlyMenuItems(sections));
+
+            // Then only My expenses is gone
+            expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+            expect(menuKeys).toEqual(getMenuKeys(sections).filter((key) => key !== CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES));
+        });
+
+        it('should leave the menu as it is when there is no My expenses to remove', () => {
+            // Given the menu of a user who only submits
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL);
+
+            // When the flatNav only items are removed
+            // Then the sections are the same objects, so nothing re-renders for nothing
+            expect(SearchUIUtils.omitFlatNavOnlyMenuItems(sections)).toStrictEqual(sections);
+        });
+
+        it('should remove flatNav-only searches from the suggested searches and keep the others with their query', () => {
+            // Given all the suggested searches of a user
+            const suggestedSearches = SearchUIUtils.getSuggestedSearches(adminAccountID);
+
+            // When the flatNav only searches are removed
+            const availableSearches = SearchUIUtils.omitFlatNavOnlySuggestedSearches(suggestedSearches);
+
+            // Then My expenses and Invoices are gone and Expenses is untouched
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.INVOICES]).toBeUndefined();
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]?.searchQuery).toBe(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES].searchQuery);
+            expect(Object.keys(availableSearches)).toHaveLength(Object.keys(suggestedSearches).length - 2);
+        });
+
+        it('should keep My expenses selected after the user changes its sort, like Expenses', () => {
+            // Given the My expenses menu item and a sort that differs from its default
+            const myExpensesKey = CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES;
+
+            // When we check whether the item still matches the sort the user picked
+            const matchesChangedSort = SearchUIUtils.doesSearchItemMatchSort(myExpensesKey, 'date', 'desc', 'amount', 'asc');
+
+            // Then it does, as a sort change does not make it another search
+            expect(matchesChangedSort).toBe(true);
+        });
+    });
+
     describe('Test isSearchDataLoaded', () => {
         const queryJSON = buildSearchQueryJSON('type:expense');
 

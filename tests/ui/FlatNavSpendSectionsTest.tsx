@@ -312,6 +312,41 @@ describe('FlatNavSpendSections', () => {
             ).toBeNull();
         });
 
+        it('should list All expenses and My expenses under Expenses and mark My expenses while it is open', async () => {
+            // Given a user who has My expenses, with that search open
+            jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
+                {
+                    translationPath: 'search.tabs.expenseReports',
+                    menuItems: [suggestedSearches[SEARCH_KEYS.EXPENSES], suggestedSearches[SEARCH_KEYS.MY_EXPENSES], suggestedSearches[SEARCH_KEYS.REPORTS]],
+                },
+            ]);
+            mockCurrentSearchKey = SEARCH_KEYS.MY_EXPENSES;
+
+            // When the bar renders
+            await renderSections();
+
+            // Then Expenses is the selected section, its subnav lists both searches, and only My expenses is selected in it
+            expect(getRow(EXPENSES())).toBeSelected();
+            expect(getRow(translateLocal('search.tabs.allExpenses'))).toBeOnTheScreen();
+            expect(getRow(translateLocal('search.tabs.allExpenses'))).not.toBeSelected();
+            expect(getRow(translateLocal('search.tabs.myExpenses'))).toBeSelected();
+        });
+
+        it('should list no subnav under Expenses for a user without My expenses', async () => {
+            // Given a user without My expenses, on all expenses
+            jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
+                {translationPath: 'search.tabs.expenseReports', menuItems: [suggestedSearches[SEARCH_KEYS.EXPENSES], suggestedSearches[SEARCH_KEYS.REPORTS]]},
+            ]);
+            mockCurrentSearchKey = SEARCH_KEYS.EXPENSES;
+
+            // When the bar renders
+            await renderSections();
+
+            // Then Expenses lists a single search, which its row already opens
+            expect(getRow(EXPENSES())).toBeSelected();
+            expect(querySubnav()).toBeNull();
+        });
+
         it('should select Saved and its search for a saved search', async () => {
             // Given the current search is a saved search
             mockCurrentSearchKey = SAVED_ITEM.key;

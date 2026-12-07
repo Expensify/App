@@ -149,6 +149,7 @@ describe('FlatNavUtils', () => {
     describe('getFlatNavSectionIDForSearchKey', () => {
         it.each([
             [SEARCH_KEYS.EXPENSES, FLAT_NAV.SECTION.EXPENSES],
+            [SEARCH_KEYS.MY_EXPENSES, FLAT_NAV.SECTION.EXPENSES],
             [SEARCH_KEYS.REPORTS, FLAT_NAV.SECTION.REPORTS],
             [SEARCH_KEYS.SUBMIT, FLAT_NAV.SECTION.REPORTS],
             [SEARCH_KEYS.APPROVE, FLAT_NAV.SECTION.REPORTS],
@@ -390,6 +391,35 @@ describe('FlatNavUtils', () => {
             expect(translationPathByKey[SEARCH_KEYS.APPROVE]).toBe(suggestedSearches[SEARCH_KEYS.APPROVE].translationPath);
         });
 
+        it('should list "My expenses" after "All expenses" under Expenses when the Spend menu has it', () => {
+            // Given the Spend menu of a user who both submits and approves
+            const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS]);
+
+            // When we build the sections
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()});
+
+            // Then Expenses holds both searches, and the first reads "All expenses" because the section's own label would repeat itself
+            const expensesItems = getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES).items;
+            expect(expensesItems.map((item) => item.key)).toEqual([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES]);
+            expect(expensesItems.map((item) => (item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH ? item.translationPath : undefined))).toEqual([
+                'search.tabs.allExpenses',
+                'search.tabs.myExpenses',
+            ]);
+        });
+
+        it('should keep only the Expenses item for a user the Spend menu has no "My expenses" for', () => {
+            // Given the Spend menu of a user without the dual role
+            const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]);
+
+            // When we build the sections
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()});
+
+            // Then Expenses lists a single search, so it has no subnav of its own to show
+            const expenses = getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES);
+            expect(expenses.items.map((item) => item.key)).toEqual([SEARCH_KEYS.EXPENSES]);
+            expect(shouldShowFlatNavSectionSubnav(expenses)).toBe(false);
+        });
+
         it('should carry the default query and icon of each search', () => {
             // Given the Spend menu with the expenses search
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]);
@@ -573,6 +603,22 @@ describe('FlatNavUtils', () => {
             });
         });
 
+        it('should find the Expenses item of "My expenses" when the user has it', () => {
+            // Given the sections of a user who has "My expenses"
+            const sectionsWithMyExpenses = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS]),
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            });
+
+            // When we resolve the active item of its key
+            // Then its own item is active in the Expenses section, not the item of all expenses
+            expect(getActiveFlatNavItem(sectionsWithMyExpenses, SEARCH_KEYS.MY_EXPENSES)).toEqual({
+                sectionID: FLAT_NAV.SECTION.EXPENSES,
+                itemKey: SEARCH_KEYS.MY_EXPENSES,
+            });
+        });
+
         it('should find the section and item of a visible saved search', () => {
             // Given the key of a saved search that has a row
             // When we resolve the active item
@@ -635,6 +681,21 @@ describe('FlatNavUtils', () => {
 
             // Then it is the first item
             expect(defaultItem?.key).toBe(SEARCH_KEYS.REPORTS);
+        });
+
+        it('should open all expenses from the Expenses section even when "My expenses" is listed', () => {
+            // Given the Expenses section of a user who has "My expenses"
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS]),
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            });
+
+            // When we resolve what the section opens
+            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES));
+
+            // Then it is all expenses, as before "My expenses" existed
+            expect(defaultItem?.key).toBe(SEARCH_KEYS.EXPENSES);
         });
 
         it('should skip a saved search that is pending delete', () => {

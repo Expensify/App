@@ -1,0 +1,184 @@
+import {renderHook} from '@testing-library/react-native';
+
+import useDeleteSeededMyExpensesSearch from '@hooks/useDeleteSeededMyExpensesSearch';
+
+import {deleteSavedSearch, getMyExpensesSeedQuery, getMyExpensesSeedSavedSearchID} from '@libs/actions/Search';
+import type * as SearchActions from '@libs/actions/Search';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Policy, SaveSearch} from '@src/types/onyx';
+
+import {act} from 'react';
+import Onyx from 'react-native-onyx';
+
+import createRandomPolicy from '../../utils/collections/policies';
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
+
+jest.mock('@libs/actions/Search', () => ({
+    ...jest.requireActual<typeof SearchActions>('@libs/actions/Search'),
+    deleteSavedSearch: jest.fn(),
+}));
+
+const ACCOUNT_ID = 12345;
+const EMAIL = 'approver@test.com';
+const SEED_ID = getMyExpensesSeedSavedSearchID(ACCOUNT_ID) ?? '';
+const OTHER_SAVED_SEARCH_ID = 'otherSearch';
+
+function createDualRolePolicy(): Policy {
+    return {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: EMAIL};
+}
+
+function createSubmitOnlyPolicy(): Policy {
+    return {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, approver: undefined};
+}
+
+async function setupOnyx({policy = createDualRolePolicy(), savedSearches, hasSeeded = true}: {policy?: Policy; savedSearches?: SaveSearch; hasSeeded?: boolean} = {}) {
+    await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: EMAIL});
+    await Onyx.set(ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH, hasSeeded);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+    await Onyx.set(ONYXKEYS.SAVED_SEARCHES, savedSearches ?? {[SEED_ID]: {name: 'My expenses', query: getMyExpensesSeedQuery(ACCOUNT_ID)}});
+    await waitForBatchedUpdates();
+}
+
+describe('useDeleteSeededMyExpensesSearch', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+        await waitForBatchedUpdates();
+    });
+
+    it('deletes the seeded search once for a user who has the fixed My expenses item', async () => {
+        // Given a dual-role user whose seeded saved search is untouched
+        await setupOnyx();
+
+        // When the cleanup is enabled, as it is once the app has loaded with the beta on
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then the seeded search is deleted under its own ID
+        expect(deleteSavedSearch).toHaveBeenCalledTimes(1);
+        expect(deleteSavedSearch).toHaveBeenCalledWith(SEED_ID);
+    });
+
+    it('does not delete while it is disabled', async () => {
+        // Given a dual-role user with the seeded search, before the app has loaded or without the beta
+        await setupOnyx();
+
+        // When the cleanup is disabled
+        renderHook(() => useDeleteSeededMyExpensesSearch(false));
+        await waitForBatchedUpdates();
+
+        // Then nothing is deleted
+        expect(deleteSavedSearch).not.toHaveBeenCalled();
+    });
+
+    it('deletes once the cleanup is enabled after being disabled', async () => {
+        // Given a dual-role user with the seeded search and a cleanup that starts disabled, as it does while the app loads
+        await setupOnyx();
+        const {rerender} = renderHook((isEnabled: boolean) => useDeleteSeededMyExpensesSearch(isEnabled), {initialProps: false});
+        await waitForBatchedUpdates();
+        expect(deleteSavedSearch).not.toHaveBeenCalled();
+
+        // When the app finishes loading and it gets enabled
+        rerender(true);
+        await waitForBatchedUpdates();
+
+        // Then the search is deleted
+        expect(deleteSavedSearch).toHaveBeenCalledWith(SEED_ID);
+    });
+
+    it('keeps the saved search of a user who does not have the fixed item', async () => {
+        // Given a user who only submits, so flat nav shows no My expenses to replace the saved search
+        await setupOnyx({policy: createSubmitOnlyPolicy()});
+
+        // When the cleanup runs
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then the saved search stays as their only My expenses
+        expect(deleteSavedSearch).not.toHaveBeenCalled();
+    });
+
+    it('keeps a saved search with the same query that the user saved themselves', async () => {
+        // Given a dual-role user who saved the same query under their own name, so the app never seeded one
+        await setupOnyx({hasSeeded: false, savedSearches: {[SEED_ID]: {name: 'Mine', query: getMyExpensesSeedQuery(ACCOUNT_ID)}}});
+
+        // When the cleanup runs
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then the user's own search stays, because the decision covers only the search the app seeded
+        expect(deleteSavedSearch).not.toHaveBeenCalled();
+    });
+
+    it('keeps a saved search the user edited to other filters', async () => {
+        // Given a dual-role user who changed the seeded search, which keeps its ID, to also filter by merchant
+        await setupOnyx({savedSearches: {[SEED_ID]: {name: 'My expenses', query: `${getMyExpensesSeedQuery(ACCOUNT_ID)} merchant:Amazon`}}});
+
+        // When the cleanup runs
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then the search is theirs now and is left alone
+        expect(deleteSavedSearch).not.toHaveBeenCalled();
+    });
+
+    it('deletes a seeded search the user renamed', async () => {
+        // Given a dual-role user who renamed the seeded search but left its query as it was
+        await setupOnyx({savedSearches: {[SEED_ID]: {name: 'Mine', query: getMyExpensesSeedQuery(ACCOUNT_ID)}}});
+
+        // When the cleanup runs
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then it is still the same search as the fixed item, so it is deleted
+        expect(deleteSavedSearch).toHaveBeenCalledWith(SEED_ID);
+    });
+
+    it('does not delete a search that is already pending delete', async () => {
+        // Given a seeded search whose delete is already on its way, such as one made offline
+        await setupOnyx({savedSearches: {[SEED_ID]: {name: 'My expenses', query: getMyExpensesSeedQuery(ACCOUNT_ID), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}});
+
+        // When the cleanup runs
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then it does not delete it a second time
+        expect(deleteSavedSearch).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when there is no seeded search', async () => {
+        // Given a dual-role user with other saved searches only
+        await setupOnyx({savedSearches: {[OTHER_SAVED_SEARCH_ID]: {name: 'Other', query: 'type:expense merchant:Amazon'}}});
+
+        // When the cleanup runs
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then nothing is deleted
+        expect(deleteSavedSearch).not.toHaveBeenCalled();
+    });
+
+    it('deletes only once when the data changes afterwards', async () => {
+        // Given a dual-role user whose seeded search has just been deleted by the hook
+        await setupOnyx();
+        const {rerender} = renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+        expect(deleteSavedSearch).toHaveBeenCalledTimes(1);
+
+        // When an unrelated saved search is added, which makes the hook run again with the seeded one still there
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SAVED_SEARCHES, {[OTHER_SAVED_SEARCH_ID]: {name: 'Other', query: 'type:expense merchant:Amazon'}});
+        });
+        rerender({});
+        await waitForBatchedUpdates();
+
+        // Then it does not send a second delete
+        expect(deleteSavedSearch).toHaveBeenCalledTimes(1);
+    });
+});

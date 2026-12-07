@@ -7881,6 +7881,46 @@ describe('SearchQueryUtils', () => {
             expect(getValidLastQuery(query, todoDefaultQuery, CONST.SEARCH.SEARCH_KEYS.APPROVE)).toBe(todoDefaultQuery);
         });
 
+        it('keeps My expenses while the From filter names the same person', () => {
+            // Given the default query of My expenses and a query that adds a filter on top of it
+            const myExpensesDefaultQuery = 'type:expense from:123';
+            const editedQuery = 'type:expense from:123 merchant:Amazon';
+
+            // When the edited query is validated and restored with the My expenses key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(myExpensesDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+
+            // Then it stays on My expenses, as the default filters are all still there
+            expect(matches).toBe(true);
+            expect(getValidLastQuery(editedQuery, myExpensesDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES)).toBe(editedQuery);
+        });
+
+        it.each(['type:expense from:456', 'type:expense from:123,456', 'type:expense -from:123', 'type:expense merchant:Amazon'])(
+            'does not keep a last query of My expenses that is not the expenses of the user: %s',
+            (lastQuery) => {
+                // Given the default query of My expenses and a last query whose From filter is another person, several people, negated or missing
+                const myExpensesDefaultQuery = 'type:expense from:123';
+
+                // When the last query is validated with the My expenses key
+                const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(lastQuery), buildSearchQueryJSON(myExpensesDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+
+                // Then it is rejected, so the item never reopens on someone else's expenses
+                expect(matches).toBe(false);
+                expect(getValidLastQuery(lastQuery, myExpensesDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES)).toBe(myExpensesDefaultQuery);
+            },
+        );
+
+        it('does not apply the From check to the ordinary Expenses search', () => {
+            // Given the default query of Expenses and a last query with a From filter
+            const myExpensesDefaultQuery = 'type:expense';
+            const lastQuery = 'type:expense from:456';
+
+            // When the last query is validated with the Expenses key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(lastQuery), buildSearchQueryJSON(myExpensesDefaultQuery), CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+
+            // Then it is kept, because Expenses can be filtered by anyone
+            expect(matches).toBe(true);
+        });
+
         it('does not relax validation without a to-do key', () => {
             // Given a query missing a filter from the default
             const todoDefaultQuery = 'type:expense-report action:approve to:123';
