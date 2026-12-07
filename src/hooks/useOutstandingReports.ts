@@ -4,10 +4,12 @@ import {getOutstandingReportsForUser, isSelfDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report} from '@src/types/onyx';
+import type {OutstandingReportsByPolicyIDDerivedValue, Policy, Report} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
+
+import {loginListSelector} from '@selectors/PersonalDetails';
 
 import useMappedPolicies from './useMappedPolicies';
 import useOnyx from './useOnyx';
@@ -18,6 +20,13 @@ const createEligiblePolicyIdMapper = (reportOwnerLogin: string | undefined) => (
     policy && canCreateExpensesOnPolicy(policy, reportOwnerLogin) ? policy.id : null;
 
 export {createEligiblePolicyIdMapper};
+
+function useManagerLogins(policyIDs: Array<string | undefined>, outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyIDDerivedValue>) {
+    return usePersonalDetailsByIDs(
+        policyIDs.flatMap((policyID) => Object.values(outstandingReportsByPolicyID?.[policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {}).map((report) => report?.managerID)),
+        loginListSelector,
+    );
+}
 
 /** Whether the outstanding reports of every workspace are listed, instead of those of the selected workspace only */
 function shouldListAllPolicies(selectedPolicyID: string | undefined, personalPolicyID: string | undefined, selectedReport: OnyxEntry<Report>) {
@@ -38,9 +47,10 @@ export default function useOutstandingReports(
     const shouldUseAllPolicies = shouldListAllPolicies(selectedPolicyID, personalPolicyID, selectedReport);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [managersPersonalDetails] = usePersonalDetailsByIDs(
-        Object.values(outstandingReportsByPolicyID ?? {}).flatMap((reports) => Object.values(reports ?? {}).map((report) => report?.managerID)),
+    const eligibleWorkspacePolicyIDs = Object.values(eligiblePoliciesID ?? {}).filter(
+        (policyID): policyID is string => !!policyID && policyID !== personalPolicyID && !isTeachersUnitePolicyID(policyID),
     );
+    const [managersPersonalDetails] = useManagerLogins(shouldUseAllPolicies ? eligibleWorkspacePolicyIDs : [selectedPolicyID], outstandingReportsByPolicyID);
 
     // Early return if no reports are available to prevent useless loop
     if (!outstandingReportsByPolicyID || isEmptyObject(outstandingReportsByPolicyID)) {
@@ -48,25 +58,9 @@ export default function useOutstandingReports(
     }
 
     if (shouldUseAllPolicies) {
-        const result = [];
-        for (const policyID of Object.values(eligiblePoliciesID ?? {})) {
-            // Teachers Unite only supports expenses via split expense, so its reports can never be a move-expense destination.
-            if (!policyID || policyID === personalPolicyID || isTeachersUnitePolicyID(policyID)) {
-                continue;
-            }
-
-            const reports = getOutstandingReportsForUser(
-                policyID,
-                ownerAccountID,
-                rules,
-                managersPersonalDetails,
-                reportNameValuePairs,
-                outstandingReportsByPolicyID[policyID] ?? {},
-                isEditing,
-            );
-            result.push(...reports);
-        }
-        return result;
+        return eligibleWorkspacePolicyIDs.flatMap((policyID) =>
+            getOutstandingReportsForUser(policyID, ownerAccountID, rules, managersPersonalDetails, reportNameValuePairs, outstandingReportsByPolicyID[policyID] ?? {}, isEditing),
+        );
     }
 
     if (isTeachersUnitePolicyID(selectedPolicyID)) {

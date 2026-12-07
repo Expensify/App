@@ -37,6 +37,7 @@ import type {Participant} from '@src/types/onyx/IOU';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {loginListSelector} from '@selectors/PersonalDetails';
 import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 import React from 'react';
 
@@ -85,10 +86,10 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const iouReportIDFromMain = mainReport?.iouReportID;
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${iouReportIDFromMain}`);
 
-    const [managersPersonalDetails] = usePersonalDetailsByIDs([
-        transactionReportEntry?.managerID,
-        ...Object.values(outstandingReportsForPolicy ?? {}).map((outstandingReport) => outstandingReport?.managerID),
-    ]);
+    const [managersPersonalDetails] = usePersonalDetailsByIDs(
+        [transactionReportEntry?.managerID, ...Object.values(outstandingReportsForPolicy ?? {}).map((outstandingReport) => outstandingReport?.managerID)],
+        loginListSelector,
+    );
 
     const isUnreported = transactionReportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const isCreatingExpense = action === CONST.IOU.ACTION.CREATE;
