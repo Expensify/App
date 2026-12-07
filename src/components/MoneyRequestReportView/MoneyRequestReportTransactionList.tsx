@@ -263,8 +263,17 @@ function MoneyRequestReportTransactionList({
             visualOrderTransactions,
         });
 
-    const {columnsToShow, dateColumnSize, postedColumnSize, amountColumnSize, taxAmountColumnSize, minTableWidth, shouldScrollHorizontally, isExpenseReportViewFromIOUReport} =
-        useMoneyRequestReportColumns({report, policy, transactions, reportActions});
+    const {
+        columnsToShow,
+        dateColumnSize,
+        postedColumnSize,
+        amountColumnSize,
+        taxAmountColumnSize,
+        minTableWidth,
+        shouldScrollHorizontally,
+        shouldShowTableAtMediumWidth,
+        isExpenseReportViewFromIOUReport,
+    } = useMoneyRequestReportColumns({report, policy, transactions, reportActions});
 
     // The toggle is rebuilt whenever the ordered transactions change, so rows read the latest one through a ref instead of re-rendering every time
     const toggleTransactionRef = useRef(toggleTransaction);
@@ -400,7 +409,7 @@ function MoneyRequestReportTransactionList({
                         taxAmountColumnSize={taxAmountColumnSize}
                         onArrowRightPress={handleArrowRightPress}
                         isLastItem={!showPendingExpensePlaceholder && transaction.transactionID === lastTransactionID}
-                        shouldScrollHorizontally={shouldScrollHorizontally}
+                        shouldShowTableAtMediumWidth={shouldShowTableAtMediumWidth}
                         transactionThreadReportID={transactionThreadReportIDByTransactionID.get(transaction.transactionID)}
                     />
                 </View>
@@ -468,7 +477,7 @@ function MoneyRequestReportTransactionList({
                 postedColumnSize={postedColumnSize}
                 amountColumnSize={amountColumnSize}
                 taxAmountColumnSize={taxAmountColumnSize}
-                shouldScrollHorizontally={shouldScrollHorizontally}
+                shouldShowTableAtMediumWidth={shouldShowTableAtMediumWidth}
             >
                 {isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS) && (
                     <SortableColumnMenu

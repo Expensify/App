@@ -13,7 +13,7 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as RNScrollView} from 'react-native';
 
-import {closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors} from '@dnd-kit/core';
+import {closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors} from '@dnd-kit/core';
 import {restrictToParentElement, restrictToVerticalAxis} from '@dnd-kit/modifiers';
 import {arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import React, {useEffect, useId, useRef} from 'react';
@@ -23,6 +23,10 @@ import type DraggableListProps from './types';
 import SortableItem from './SortableItem';
 
 const minimumActivationDistance = 5; // pointer must move at least this much before starting to drag
+
+// A touch that moves sooner is a scroll. Holding still this long starts a drag instead, like the long-press on native,
+// and it fires before the browser's own long-press text selection.
+const touchActivationDelayMs = 250;
 
 /**
  * Draggable (vertical) list using dnd-kit. Dragging is restricted to the vertical axis only.
@@ -154,9 +158,15 @@ function DraggableList<T>({
     });
 
     const sensors = useSensors(
-        useSensor(PointerSensor, {
+        useSensor(MouseSensor, {
             activationConstraint: {
                 distance: minimumActivationDistance,
+            },
+        }),
+        useSensor(TouchSensor, {
+            activationConstraint: {
+                delay: touchActivationDelayMs,
+                tolerance: minimumActivationDistance,
             },
         }),
         useSensor(KeyboardSensor, {

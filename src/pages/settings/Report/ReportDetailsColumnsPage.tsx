@@ -101,6 +101,14 @@ function ReportDetailsColumnsPage() {
         Navigation.goBack();
     };
 
+    // Saving the default selection would still count as customized columns, which keep the table at medium width, so
+    // reset clears the saved columns instead. With nothing saved, the list resets its unsaved changes in place.
+    const hasSavedColumns = savedColumns.length > 0;
+    const resetColumns = () => {
+        setReportDetailsColumns([], reportDetailsColumns);
+        Navigation.goBack();
+    };
+
     if (isLoading) {
         return null;
     }
@@ -112,6 +120,9 @@ function ReportDetailsColumnsPage() {
             currentColumns={currentColumns}
             requiredColumns={requiredColumns}
             onSave={handleSave}
+            onReset={hasSavedColumns ? resetColumns : undefined}
+            // Undefined lets the list show the link only when the selection differs from the defaults
+            shouldShowResetColumns={hasSavedColumns || undefined}
         />
     );
 }
