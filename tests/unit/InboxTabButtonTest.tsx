@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import InboxTabButton from '@components/Navigation/NavigationTabBar/InboxTabButton';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
@@ -10,14 +10,19 @@ import SCREENS from '@src/SCREENS';
 import type {ComponentType, ReactNode} from 'react';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const mockDispatch = jest.fn();
 const mockNavigate = jest.fn();
 const mockStartOpenReportSpan = jest.fn();
 const mockStartSpan = jest.fn();
 const mockSetSpanAttribute = jest.fn();
+const mockFindLastAccessedReport = jest.fn();
+let multiGetSpy: jest.SpyInstance;
 
-let mockOnyxEntry: {reportID: string} | undefined = {reportID: '123'};
+type MockReportEntry = {reportID: string; isOwnPolicyExpenseChat?: boolean} | undefined;
+
+let mockOnyxEntry: MockReportEntry = {reportID: '123'};
 let mockRootState: unknown;
 let mockLastRoute: {params: {reportID: string}} | undefined = {params: {reportID: '123'}};
 
@@ -64,7 +69,7 @@ jest.mock('@hooks/useThemeStyles', () => () => ({
 
 jest.mock('@hooks/useRootNavigationState', () => (selector: (state: unknown) => unknown) => selector(mockRootState));
 
-jest.mock('@hooks/useOnyx', () => (_key: string, options?: {selector?: (entry: {reportID: string} | undefined) => unknown}) => {
+jest.mock('@hooks/useOnyx', () => (_key: string, options?: {selector?: (entry: MockReportEntry) => unknown}) => {
     return [options?.selector ? options.selector(mockOnyxEntry) : mockOnyxEntry];
 });
 
@@ -88,6 +93,10 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     startOpenReportSpan: (route: string) => {
         mockStartOpenReportSpan(route);
     },
+}));
+
+jest.mock('@libs/ReportUtils', () => ({
+    findLastAccessedReport: (...args: unknown[]) => mockFindLastAccessedReport(...args) as unknown,
 }));
 
 jest.mock('@libs/telemetry/activeSpans', () => ({
@@ -138,6 +147,8 @@ describe('InboxTabButton', () => {
         mockOnyxEntry = {reportID: '123'};
         mockRootState = buildRootState();
         mockLastRoute = {params: {reportID: '123'}};
+        mockFindLastAccessedReport.mockReturnValue({reportID: '456'});
+        multiGetSpy = jest.spyOn(Onyx, 'multiGet').mockResolvedValue([{}, undefined, {}]);
     });
 
     it('starts ManualOpenReport and requests defer on the first report jump', () => {
@@ -301,6 +312,93 @@ describe('InboxTabButton', () => {
         expect(mockNavigate).toHaveBeenCalledWith(ROUTES.INBOX);
         expect(mockDispatch).not.toHaveBeenCalled();
         expect(mockStartOpenReportSpan).not.toHaveBeenCalled();
+    });
+
+    it('opens the last accessed report in the preloaded tab when its report left Onyx', async () => {
+        // Given a preloaded Reports tab whose report was removed from Onyx while the tab was frozen
+        mockOnyxEntry = undefined;
+        mockRootState = buildRootState(['reports-route']);
+
+        render(
+            <InboxTabButton
+                selectedTab={NAVIGATION_TABS.HOME}
+                isWideLayout
+            />,
+        );
+
+        // When the user taps Inbox
+        fireEvent.press(screen.getByTestId('inbox-tab-button'));
+
+        // Then the preloaded route is pointed at the last accessed report before it is revealed, so the stale
+        // report never fires its held OpenReport and only one report opens
+        await waitFor(() =>
+            expect(mockDispatch).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    target: 'tab-state',
+                    payload: expect.objectContaining({
+                        name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR,
+                        params: {screen: SCREENS.REPORT, params: {reportID: '456'}},
+                    }),
+                }),
+            ),
+        );
+        expect(mockFindLastAccessedReport).toHaveBeenCalledWith(expect.any(Boolean), undefined, false, false, '123', {}, {});
+        expect(mockStartOpenReportSpan).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('456'));
+        expect(mockSetSpanAttribute).toHaveBeenCalledWith('waited_on_open_report', true);
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('navigates to Inbox when the preloaded report left Onyx and there is no other report to open', async () => {
+        // Given a preloaded Reports tab whose report left Onyx and no other report the user can land on
+        mockOnyxEntry = undefined;
+        mockRootState = buildRootState(['reports-route']);
+        mockFindLastAccessedReport.mockReturnValue(undefined);
+
+        render(
+            <InboxTabButton
+                selectedTab={NAVIGATION_TABS.HOME}
+                isWideLayout
+            />,
+        );
+
+        // When the user taps Inbox
+        fireEvent.press(screen.getByTestId('inbox-tab-button'));
+
+        // Then it falls back to the Inbox route, which lets the report screen handle the missing report as before
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(ROUTES.INBOX));
+        expect(mockDispatch).not.toHaveBeenCalled();
+        expect(mockStartOpenReportSpan).not.toHaveBeenCalled();
+    });
+
+    it('reveals the preloaded tab as before when the missing report is the own workspace chat', () => {
+        // Given a preloaded Reports tab built on the user's own workspace chat
+        mockRootState = buildRootState(['reports-route']);
+        mockOnyxEntry = {reportID: '123', isOwnPolicyExpenseChat: true};
+        const {rerender} = render(
+            <InboxTabButton
+                selectedTab={NAVIGATION_TABS.HOME}
+                isWideLayout
+            />,
+        );
+
+        // And a vacation delegate split wiped that chat from Onyx while the user moved to another tab. The report
+        // screen fetches it back on reveal. The tab change re-renders the button, as the Onyx update would in the app.
+        mockOnyxEntry = undefined;
+        rerender(
+            <InboxTabButton
+                selectedTab={NAVIGATION_TABS.SETTINGS}
+                isWideLayout
+            />,
+        );
+
+        // When the user taps Inbox
+        fireEvent.press(screen.getByTestId('inbox-tab-button'));
+
+        // Then the chat is not treated as deleted: the tab is revealed through the Inbox route so its held
+        // OpenReport restores the chat, instead of sending the user to another report
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.INBOX);
+        expect(multiGetSpy).not.toHaveBeenCalled();
+        expect(mockDispatch).not.toHaveBeenCalled();
     });
 
     it('navigates to Inbox when the tab navigator is not ready', () => {
