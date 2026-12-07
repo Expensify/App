@@ -427,32 +427,28 @@ diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/r
 index 0000000..0000001 100644
 --- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt
 +++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt
-@@ -137,7 +137,10 @@
-   private var contentSizeWatcher: ContentSizeWatcher? = null
+@@ -132,6 +132,10 @@
    private var scrollWatcher: ScrollWatcher?
-   private var pasteWatcher: PasteWatcher?
--  private var keyListener: InternalKeyListener? = null
 +  internal var acceptsPasteHTML: Boolean = false
 +  private var htmlPasteListener: ((Int, String, String) -> Unit)? = null
 +  private var nextPasteRequestId = 0
 +  private val pendingHTMLPastes = HashMap<Int, PendingHTMLPaste>()
+   private var keyListener: InternalKeyListener? = null
    private var detectScrollMovement = false
    private var onKeyPress = false
-   private val textAttributes: TextAttributes
-@@ -393,6 +396,9 @@
-    * React Native replaces copy (as rich text) with copy as plain text.
-    */
-   override fun onTextContextMenuItem(id: Int): Boolean {
-+    if (id == android.R.id.paste && acceptsPasteHTML && consumeHTMLPaste()) {
-+      return true
-+    }
-     val modifiedId = if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
-         android.R.id.pasteAsPlainText
-     } else {
-@@ -437,6 +443,68 @@
-     return super.onTextContextMenuItem(modifiedId)
-  }
- 
+@@ -386,7 +390,79 @@
+   override fun onTextContextMenuItem(id: Int): Boolean =
+-      super.onTextContextMenuItem(
+-          if (id == android.R.id.paste) android.R.id.pasteAsPlainText else id,
+-      )
++      if (id == android.R.id.paste && acceptsPasteHTML && consumeHTMLPaste()) {
++        true
++      } else {
++        super.onTextContextMenuItem(
++            if (id == android.R.id.paste) android.R.id.pasteAsPlainText else id,
++        )
++      }
++
 +  fun setHTMLPasteListener(listener: ((Int, String, String) -> Unit)?) {
 +    htmlPasteListener = listener
 +  }
@@ -465,7 +461,7 @@ index 0000000..0000001 100644
 +  private class PendingHTMLPaste(val start: PasteMark, val end: PasteMark)
 +
 +  private fun consumeHTMLPaste(): Boolean {
-+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
++    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return false
 +    val clip = clipboard.primaryClip ?: return false
 +    if (clip.itemCount == 0) {
 +      return false
@@ -514,42 +510,39 @@ index 0000000..0000001 100644
 +    }
 +    pendingHTMLPastes.clear()
 +  }
-+
+ 
    internal fun clearFocusAndMaybeRefocus() {
      if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P || !isInTouchMode) {
-       super.clearFocus()
-
 diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt
 index 0000000..0000001 100644
 --- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt
 +++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt
-@@ -151,6 +151,8 @@
-         mapOf(ReactTextClearEvent.EVENT_NAME to mapOf("registrationName" to "onClear")))
+@@ -144,6 +144,8 @@
      eventTypeConstants.putAll(
-         mapOf("topPaste" to mapOf("registrationName" to "onPaste")))
+         mapOf(getJSEventName(ScrollEventType.SCROLL) to mapOf("registrationName" to "onScroll")),
+     )
 +    eventTypeConstants.putAll(
 +        mapOf(ReactTextInputPasteHTMLEvent.EVENT_NAME to mapOf("registrationName" to "onPasteHTML")))
      return eventTypeConstants
    }
  
-@@ -193,8 +195,12 @@
+@@ -185,6 +187,11 @@
+           reactEditText.maybeSetTextFromJS(getReactTextUpdate(text, mostRecentEventCount))
          }
-         reactEditText.maybeSetSelection(mostRecentEventCount, start, end)
-       }
+        reactEditText.maybeSetSelection(mostRecentEventCount, start, end)
+      }
 +      "completePasteHTML" -> {
 +        val requestId = checkNotNull(args).getInt(0)
 +        val text = if (args.isNull(1)) "" else args.getString(1) ?: ""
 +        reactEditText.completePasteHTML(requestId, text)
 +      }
-       "clear" -> {
--        // Capture the current text
-         val text: Editable? = reactEditText.text
- 
-         // Reset the edit text
-@@ -353,6 +359,23 @@
      }
    }
- 
+@@ -329,6 +336,22 @@
+   @ReactProp(name = "onKeyPress", defaultBoolean = false)
+   public fun setOnKeyPress(view: ReactEditText, onKeyPress: Boolean) {
+     view.setOnKeyPress(onKeyPress)
+   }
 +
 +  @ReactProp(name = "acceptsPasteHTML", defaultBoolean = false)
 +  public fun setAcceptsPasteHTML(view: ReactEditText, acceptsPasteHTML: Boolean) {
@@ -559,18 +552,16 @@ index 0000000..0000001 100644
 +      view.cancelPendingHTMLPastes()
 +      return
 +    }
-+    val reactContext = getReactContext(view)
++    val reactContext = view.context as ReactContext
 +    val dispatcher = getEventDispatcher(reactContext, view)
 +    val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
 +    view.setHTMLPasteListener { requestId, html, plainText ->
 +      dispatcher?.dispatchEvent(ReactTextInputPasteHTMLEvent(surfaceId, view.id, requestId, html, plainText))
 +    }
 +  }
-+
-   @ReactProp(name = "onPaste", defaultBoolean = false)
-   public fun setOnPaste(view: ReactEditText, onPaste: Boolean) {
-     if (onPaste) {
-
+ 
+   // Sets the letter spacing as an absolute point size.
+ 
 diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputPasteHTMLEvent.kt b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputPasteHTMLEvent.kt
 new file mode 100644
 index 0000000..0000001 100644
