@@ -116,9 +116,17 @@ describe('useLifecycleActions', () => {
     });
 
     it.each([
-        {action: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE, reportAction: unapproveExpenseReport, delegateEmailArgIndex: 6},
-        {action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT, reportAction: retractReport, delegateEmailArgIndex: 7},
-    ] as const)('passes the stored delegate email to $action', async ({action, reportAction, delegateEmailArgIndex}) => {
+        {
+            action: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE,
+            reportAction: unapproveExpenseReport,
+            getRecordedDelegateEmail: () => jest.mocked(unapproveExpenseReport).mock.lastCall?.at(0)?.delegateEmail,
+        },
+        {
+            action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT,
+            reportAction: retractReport,
+            getRecordedDelegateEmail: () => jest.mocked(retractReport).mock.lastCall?.[7],
+        },
+    ] as const)('passes the stored delegate email to $action', async ({action, reportAction, getRecordedDelegateEmail}) => {
         // Given a report and a copilot whose stored account holds the delegate email the action records
         await Onyx.multiSet({
             [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const]: {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, managerID: ACCOUNT_ID},
@@ -143,7 +151,7 @@ describe('useLifecycleActions', () => {
 
         // Then the stored delegate email still reaches the action
         expect(reportAction).toHaveBeenCalledTimes(1);
-        expect(jest.mocked(reportAction).mock.lastCall?.[delegateEmailArgIndex]).toBe(STORED_DELEGATE_EMAIL);
+        expect(getRecordedDelegateEmail()).toBe(STORED_DELEGATE_EMAIL);
     });
 
     it('does not start the approved animation for a bill', async () => {
