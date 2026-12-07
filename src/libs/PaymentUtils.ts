@@ -386,8 +386,27 @@ function canPayOffline(paymentType: string | undefined, areAllMatchingItemsSelec
     return paymentType === CONST.IOU.PAYMENT_TYPE.ELSEWHERE && !areAllMatchingItemsSelected;
 }
 
+const KNOWN_SKIPPED_ABA_REPORT_REASONS = new Set<string>(Object.values(CONST.ABA_SKIPPED_REPORT_REASON));
+
+/** Returns the reasons why reports were left out of an ABA file */
+function getSkippedABAReportsMessages(skippedReportIDs: Record<string, Array<string | number>> | undefined, translate: LocalizedTranslate): string[] {
+    const messages = [];
+    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]?.length) {
+        messages.push(translate('iou.submittersMissingABADepositAccount'));
+    }
+    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]?.length) {
+        messages.push(translate('iou.reportsWithNothingToPayViaABA'));
+    }
+    // Fall back to a generic message if there are skipped reports where we don't have the reason in App yet
+    if (Object.keys(skippedReportIDs ?? {}).some((reason) => !KNOWN_SKIPPED_ABA_REPORT_REASONS.has(reason))) {
+        messages.push(translate('iou.reportsLeftOutOfABAFile'));
+    }
+    return messages;
+}
+
 export {
     canPayOffline,
+    getSkippedABAReportsMessages,
     hasExpensifyPaymentMethod,
     getWalletTransferBankAccounts,
     getPaymentMethodDescription,
