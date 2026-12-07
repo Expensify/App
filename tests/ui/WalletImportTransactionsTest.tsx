@@ -123,7 +123,8 @@ describe('Wallet import transactions to an existing card', () => {
             await importFunction?.();
         });
 
-        // Then the transactions go to the stored account and card, keeping the card's renamed title and its first import settings
+        // Then the transactions go to the signed-in account and the card.
+        // The custom name and reimbursable flag come from the card, and the currency and amount sign come from its saved layout
         expect(importTransactionsFromCSV).toHaveBeenCalledWith(SPREADSHEET, ACCOUNT_ID, CARD_ID, SAVED_LAYOUT, EXISTING_CARD_SETTINGS);
     });
 
@@ -145,7 +146,8 @@ describe('Wallet import transactions to an existing card', () => {
             await pickStatement?.(file);
         });
 
-        // Then the statement goes to the stored account and card, with the stored settings step currency and the card's name and reimbursable flag
+        // Then the statement goes to the signed-in account and the card.
+        // It keeps the currency from the imported spreadsheet settings and takes the custom name and reimbursable flag from the card
         expect(uploadOFXStatement).toHaveBeenCalledWith(file, {cardDisplayName: CUSTOM_CARD_NAME, currency: 'USD', isReimbursable: false}, ACCOUNT_ID, CARD_ID);
     });
 });

@@ -240,14 +240,19 @@ describe('PersonalCardDetailsPage card deletion', () => {
         await Onyx.clear();
     });
 
+    afterEach(() => {
+        jest.mocked(Navigation.goBack).mockReset();
+    });
+
     it('passes the stored saved column layout to the card delete after the confirmation', async () => {
-        // Given a CSV imported personal card with a saved column layout
+        // Given a CSV imported personal card with a saved column layout, read through the real useOnyx so the stored values reach the page
         const savedColumnLayout = createMock<SavedCSVColumnLayoutData>({name: 'Original upload'});
-        setUpServer(
-            {environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.PRODUCTION, isUsingLocalWeb: false},
-            {[CARD_ID]: createCard(CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD)},
-        );
-        await Onyx.set(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST, {[CARD_ID]: savedColumnLayout});
+        setUpServer({environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.PRODUCTION, isUsingLocalWeb: false});
+        jest.mocked(useOnyx).mockImplementation(jest.requireActual<{default: typeof useOnyx}>('@hooks/useOnyx').default);
+        await Onyx.multiSet({
+            [ONYXKEYS.CARD_LIST]: {[CARD_ID]: createCard(CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD)},
+            [ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST]: {[CARD_ID]: savedColumnLayout},
+        });
         mockShowConfirmModal.mockResolvedValue({action: 'CONFIRM'});
         jest.mocked(Navigation.goBack).mockImplementation((_backToRoute, options) => {
             options?.afterTransition?.();

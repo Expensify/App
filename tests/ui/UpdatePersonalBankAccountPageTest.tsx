@@ -42,8 +42,8 @@ describe('UpdatePersonalBankAccountPage', () => {
     });
 
     it('sends the stored drafts, personal details and country code when the last step finishes', async () => {
-        // Given a bank account whose first name is in the form draft, last name and phone in the personal details,
-        // address in the home address draft, and a UK country code because the phone has no calling code
+        // Given each value is stored in a different place: the first name in the bank account form draft, the last name and phone in the private personal details, and the address in the home address draft
+        // The phone has no calling code, so the stored country code decides it
         await Onyx.multiSet({
             [ONYXKEYS.PERSONAL_BANK_ACCOUNT]: {bankAccountID: BANK_ACCOUNT_ID},
             [ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT]: {legalFirstName: 'Jane'},
@@ -54,7 +54,7 @@ describe('UpdatePersonalBankAccountPage', () => {
         render(<UpdatePersonalBankAccountPage />);
         await waitForBatchedUpdatesWithAct();
 
-        // When the last step finishes without forwarding an address
+        // When the last step finishes and passes no address
         const finishLastStep = jest.mocked(useSubPage).mock.lastCall?.[0].onFinished;
         await act(async () => {
             await finishLastStep?.();
