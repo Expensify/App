@@ -427,7 +427,7 @@ diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/r
 index 0000000..0000001 100644
 --- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt
 +++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt
-@@ -132,6 +132,10 @@
+@@ -132,4 +132,8 @@
    private var scrollWatcher: ScrollWatcher?
 +  internal var acceptsPasteHTML: Boolean = false
 +  private var htmlPasteListener: ((Int, String, String) -> Unit)? = null
@@ -436,7 +436,7 @@ index 0000000..0000001 100644
    private var keyListener: InternalKeyListener? = null
    private var detectScrollMovement = false
    private var onKeyPress = false
-@@ -386,7 +390,79 @@
+@@ -386,7 +390,73 @@
    override fun onTextContextMenuItem(id: Int): Boolean =
 -      super.onTextContextMenuItem(
 -          if (id == android.R.id.paste) android.R.id.pasteAsPlainText else id,
@@ -529,8 +529,8 @@ index 0000000..0000001 100644
 @@ -185,6 +187,11 @@
            reactEditText.maybeSetTextFromJS(getReactTextUpdate(text, mostRecentEventCount))
          }
-        reactEditText.maybeSetSelection(mostRecentEventCount, start, end)
-      }
+         reactEditText.maybeSetSelection(mostRecentEventCount, start, end)
+       }
 +      "completePasteHTML" -> {
 +        val requestId = checkNotNull(args).getInt(0)
 +        val text = if (args.isNull(1)) "" else args.getString(1) ?: ""
