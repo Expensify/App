@@ -1408,7 +1408,8 @@ describe('buildChartSeries labels for compared time buckets', () => {
 
     it('orders compared days the way the date language does', () => {
         // cspell:ignore März
-        // Given the same comparison of 2029 against 2028 by day, with German dates
+        // Given the same comparison of 2029 against 2028 by day
+        // When the days are named with German dates
         const rows = buildDays(
             ['2029-02-28', '2029-03-01'],
             ['2028-02-28', '2028-02-29', '2028-03-01'],

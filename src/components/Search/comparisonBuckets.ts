@@ -79,9 +79,6 @@ function isTimeGroupBy(groupBy: SearchGroupBy): groupBy is TimeGroupBy {
 /** A date-fns pattern naming a bucket, or a function for a name date-fns can't localize, like a month and day (see `DateUtils.formatToMonthDay`) */
 type CalendarNameFormat = string | ((date: Date, dateFnsLocale: LocaleContextProps['dateFnsLocale']) => string);
 
-/** Names a day by its abbreviated month and day, e.g. "Oct 5", in the language's own order */
-const formatMonthDay: CalendarNameFormat = (date, dateFnsLocale) => DateUtils.formatToMonthDay(date, dateFnsLocale);
-
 /** Applies either kind of calendar name format, so callers don't need to check which one a bucket uses */
 function formatCalendarName(date: Date, calendarNameFormat: CalendarNameFormat, dateFnsLocale: LocaleContextProps['dateFnsLocale']): string {
     return typeof calendarNameFormat === 'string' ? format(date, calendarNameFormat, {locale: dateFnsLocale}) : calendarNameFormat(date, dateFnsLocale);
@@ -117,7 +114,7 @@ function getCalendarNamePatterns(
             if (isSameMonth(periodStart, periodEnd)) {
                 return {label: 'do', shortLabel: 'do', seriesLabel: 'LLLL yyyy'};
             }
-            return periodEnd < addYears(periodStart, 1) ? {label: formatMonthDay, shortLabel: formatMonthDay, seriesLabel: 'yyyy'} : undefined;
+            return periodEnd < addYears(periodStart, 1) ? {label: DateUtils.formatToMonthDay, shortLabel: DateUtils.formatToMonthDay, seriesLabel: 'yyyy'} : undefined;
         case CONST.SEARCH.GROUP_BY.MONTH:
             return differenceInCalendarMonths(periodEnd, periodStart) < 12 ? {label: 'LLLL', shortLabel: 'LLL', seriesLabel: 'yyyy'} : undefined;
         case CONST.SEARCH.GROUP_BY.QUARTER:
