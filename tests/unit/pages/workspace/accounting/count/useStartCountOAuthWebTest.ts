@@ -12,8 +12,8 @@ const POLICY_ID = '123';
 // explicitly (with its `.ts` extension) to exercise the web implementation.
 const useStartCountOAuthModule: unknown = require('@pages/workspace/accounting/count/useStartCountOAuth/index.ts');
 
-// The `require` above yields `any`, and narrowing it to the module shape needs a type assertion that
-// can't be avoided for this test-only web-entry-point escape hatch, so disable the rule on this line.
+// The `require` above yields `any`, so typing it as the module needs a type assertion. Tests have no other way to load the
+// web entry point, so the rule is disabled on this line.
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
 const useStartCountOAuth = (useStartCountOAuthModule as {default: typeof useStartCountOAuthType}).default;
 

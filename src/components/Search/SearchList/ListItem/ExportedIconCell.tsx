@@ -72,15 +72,16 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
             const message = getOriginalMessage(action);
             const label = message?.label;
             const type = message?.type;
-            const isStandardExportTemplate = !!label && isStandardExportTemplateLabel(label);
-
-            if (type === CONST.EXPORT_TEMPLATE && isStandardExportTemplate) {
-                isExportedToStandardTemplate = true;
+            // CSV template exports reuse this action with the template name as the label, so a template named after an integration must not show that integration's icon
+            if (type === CONST.EXPORT_TEMPLATE) {
+                if (!!label && isStandardExportTemplateLabel(label)) {
+                    isExportedToStandardTemplate = true;
+                } else {
+                    isExportedToCustomTemplate = true;
+                }
+                continue;
             }
 
-            if (type === CONST.EXPORT_TEMPLATE && !isStandardExportTemplate) {
-                isExportedToCustomTemplate = true;
-            }
             isExportedToXero = isExportedToXero || label === CONST.EXPORT_LABELS.XERO;
             isExportedToNetsuite = isExportedToNetsuite || label === CONST.EXPORT_LABELS.NETSUITE;
             isExportedToQuickbooksOnline = isExportedToQuickbooksOnline || label === CONST.EXPORT_LABELS.QBO;
