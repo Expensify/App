@@ -1107,8 +1107,9 @@ describe('AutoGrowHeightInputContainer', () => {
         expect(screen.getByTestId('android-opening-keyboard-height').props.accessibilityLabel).toBe('476');
         expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
 
-        // When Android emits the slot's old height again, and then shrinks it for the keyboard
+        // When Android emits the slot's old height again and a step of the shrink, and then shrinks it for the keyboard
         fireEvent(container, 'layout', {nativeEvent: {layout: {height: 800, width: 300}}});
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 650, width: 300}}});
         expect(screen.getByTestId('android-opening-keyboard-height').props.accessibilityLabel).toBe('476');
         fireEvent(container, 'layout', {nativeEvent: {layout: {height: 500, width: 300}}});
         keyboardHeight = 300;
@@ -1117,6 +1118,15 @@ describe('AutoGrowHeightInputContainer', () => {
         // Then the input keeps the size it already has, so it does not grow back over the content below it
         expect(screen.getByTestId('android-opening-keyboard-height').props.accessibilityLabel).toBe('476');
         expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
+
+        // When the keyboard starts to hide and opens again before it has finished hiding, while the slot is still shrunk
+        isKeyboardActive = false;
+        rerender(renderInput());
+        isKeyboardActive = true;
+        rerender(renderInput());
+
+        // Then the keyboard is not subtracted a second time from the slot it already shrank
+        expect(screen.getByTestId('android-opening-keyboard-height').props.accessibilityLabel).toBe('476');
     });
 
     it('restores the input when the Android keyboard does not shrink its slot', async () => {

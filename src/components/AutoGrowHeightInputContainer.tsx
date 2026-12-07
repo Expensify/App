@@ -98,8 +98,8 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
     const settledNativeLayoutChangeRef = useRef<SettledNativeLayoutChange | null>(null);
     const androidKeyboardHeightRef = useRef(androidKeyboardHeight);
     const lastAndroidSlotShrinkTimeRef = useRef(0);
-    // The slot height from before the keyboard opened, while the input is already sized for the keyboard but Android has not shrunk the slot yet.
-    const slotHeightBeforeAndroidKeyboardRef = useRef<number | null>(null);
+    // The slot height the input is sized for while the keyboard opens, until Android shrinks the slot to it or the keyboard is shown.
+    const predictedAndroidSlotHeightRef = useRef<number | null>(null);
     // The height of the content around the input, from the last measurement that probed it. Unknown until a probe runs.
     const reservedContentHeightRef = useRef<number | null>(null);
     const nativeKeyboardFallbackRef = useRef(false);
@@ -248,33 +248,33 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
     useLayoutEffect(() => {
         const previousAndroidKeyboardHeight = androidKeyboardHeightRef.current;
         androidKeyboardHeightRef.current = androidKeyboardHeight;
-        // A slot that shrank just before this already accounts for the keyboard. Subtracting it again would leave the input too short.
-        if (previousAndroidKeyboardHeight !== 0 || androidKeyboardHeight <= 0 || Date.now() - lastAndroidSlotShrinkTimeRef.current < KEYBOARD_LAYOUT_LEAD_TIME) {
+        // A slot that shrank just before this, or that is still shrunk for a keyboard that has not finished hiding, already accounts for the keyboard.
+        // Subtracting it again would leave the input too short.
+        if (previousAndroidKeyboardHeight !== 0 || androidKeyboardHeight <= 0 || keyboardHeight !== 0 || Date.now() - lastAndroidSlotShrinkTimeRef.current < KEYBOARD_LAYOUT_LEAD_TIME) {
             return;
         }
 
-        const slotHeightBeforeKeyboard = availableHeightRef.current;
-        const predictedSlotHeight = Math.max(slotHeightBeforeKeyboard - androidKeyboardHeight, variables.componentSizeLarge);
-        if (areHeightsEqual(predictedSlotHeight, slotHeightBeforeKeyboard) || !applyAndroidSlotHeight(predictedSlotHeight)) {
+        const predictedSlotHeight = Math.max(availableHeightRef.current - androidKeyboardHeight, variables.componentSizeLarge);
+        if (areHeightsEqual(predictedSlotHeight, availableHeightRef.current) || !applyAndroidSlotHeight(predictedSlotHeight)) {
             return;
         }
-        slotHeightBeforeAndroidKeyboardRef.current = slotHeightBeforeKeyboard;
-    }, [androidKeyboardHeight, applyAndroidSlotHeight]);
+        predictedAndroidSlotHeightRef.current = predictedSlotHeight;
+    }, [androidKeyboardHeight, applyAndroidSlotHeight, keyboardHeight]);
 
     // Android emits no layout when the slot keeps its size, as in a form the keyboard does not resize. Once the keyboard is shown, or starts to hide
     // before the slot shrank, measure the slot so the input does not stay sized for a keyboard that did not shrink it.
     useLayoutEffect(() => {
-        if (slotHeightBeforeAndroidKeyboardRef.current === null || (isKeyboardActive && keyboardHeight === 0)) {
+        if (predictedAndroidSlotHeightRef.current === null || (isKeyboardActive && keyboardHeight === 0)) {
             return;
         }
 
         let isCancelled = false;
         containerRef.current?.getNativeScrollRef()?.measure((_x, _y, _width, measuredHeight) => {
-            if (isCancelled || slotHeightBeforeAndroidKeyboardRef.current === null) {
+            if (isCancelled || predictedAndroidSlotHeightRef.current === null) {
                 return;
             }
 
-            slotHeightBeforeAndroidKeyboardRef.current = null;
+            predictedAndroidSlotHeightRef.current = null;
             const slotHeight = Math.max(measuredHeight, variables.componentSizeLarge);
             if (areHeightsEqual(slotHeight, availableHeightRef.current) || applyAndroidSlotHeight(slotHeight)) {
                 return;
@@ -480,13 +480,14 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                 }
 
                 if (isAndroid && !didWidthChange) {
-                    const slotHeightBeforeKeyboard = slotHeightBeforeAndroidKeyboardRef.current;
-                    // The input is already sized for the opening keyboard. The slot's old height, emitted again before Android shrinks it, would regrow it.
-                    if (slotHeightBeforeKeyboard !== null && areHeightsEqual(availableHeight, slotHeightBeforeKeyboard)) {
+                    const predictedSlotHeight = predictedAndroidSlotHeightRef.current;
+                    // The input is already sized for the opening keyboard. A taller layout before the slot reaches that size, such as the old height
+                    // emitted again or a step of the shrink, would grow it back over the content below it. The slot is measured once the keyboard is shown.
+                    if (predictedSlotHeight !== null && availableHeight > predictedSlotHeight + 1) {
                         viewportHeightRef.current = windowHeight;
                         return;
                     }
-                    slotHeightBeforeAndroidKeyboardRef.current = null;
+                    predictedAndroidSlotHeightRef.current = null;
                     if (availableHeight < previousAvailableHeight - 1) {
                         lastAndroidSlotShrinkTimeRef.current = Date.now();
                     }
