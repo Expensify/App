@@ -1,7 +1,7 @@
-import {getDocumentDetectorNitroModule} from '@expensify/nitro-utils';
+import getDocumentDetector from './getDocumentDetector';
 
 function isDocumentDetectionSupported(): boolean {
-    return getDocumentDetectorNitroModule() !== null;
+    return getDocumentDetector() !== null;
 }
 
 export default isDocumentDetectionSupported;

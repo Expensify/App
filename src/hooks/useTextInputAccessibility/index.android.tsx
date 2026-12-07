@@ -11,9 +11,10 @@ import type TextInputAccessibilityResult from './type';
 /**
  * Android implementation: omits accessibilityValue (Android's EditText natively exposes its text to TalkBack)
  * and instead uses a hidden Text element with accessibilityLabelledBy so TalkBack always announces the label,
- * even when the input already contains a value.
+ * even when the input already contains a value. `shouldHideValue` has nothing to hide here, because no value is set.
  */
-function useTextInputAccessibility(value: string | undefined, accessibilityLabel: string): TextInputAccessibilityResult {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function useTextInputAccessibility(value: string | undefined, accessibilityLabel: string, _shouldHideValue = false): TextInputAccessibilityResult {
     const styles = useThemeStyles();
     const labelId = useId();
     const labelNativeID = accessibilityLabel ? `label-${labelId}` : undefined;

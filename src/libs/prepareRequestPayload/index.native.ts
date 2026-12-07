@@ -48,10 +48,9 @@ const prepareRequestPayload: PrepareRequestPayload = (command, data, initiatedOf
                 return Promise.resolve();
             }
 
-            // The assertion is FormData's signature being narrower than what request data can hold.
             const appendValueAsIs = () => {
                 validateFormDataParameter(command, key, value);
-                formData.append(key, value as string | Blob);
+                formData.append(key, value);
             };
 
             if (key === 'receipt') {
@@ -77,7 +76,7 @@ const prepareRequestPayload: PrepareRequestPayload = (command, data, initiatedOf
                             type,
                         };
                         validateFormDataParameter(command, key, receiptFormData);
-                        formData.append(key, receiptFormData as File);
+                        formData.append(key, receiptFormData);
                     });
                 }
 
@@ -90,7 +89,7 @@ const prepareRequestPayload: PrepareRequestPayload = (command, data, initiatedOf
                 const {uri: path = '', source, name, type} = value as File;
                 if (!source) {
                     validateFormDataParameter(command, key, value);
-                    formData.append(key, value as string | Blob);
+                    formData.append(key, value);
 
                     return Promise.resolve();
                 }

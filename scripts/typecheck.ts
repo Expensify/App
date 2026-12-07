@@ -12,11 +12,24 @@
  * Every project is checked even after one fails, so a single run reports every error in the repo.
  * Projects are checked concurrently, which is why this fans out `tsc --build` per project instead of
  * running `tsc --build tsconfig.json` once: build mode walks a solution sequentially.
+ *
+ * Every project must have 0 errors, except the native app project, which is compared with a per-file
+ * baseline of known errors (see scripts/utils/TypecheckBaseline.ts), must never load the DOM lib, and
+ * must resolve every import.
+ *
+ *   TYPECHECK_BASELINE_UPDATE=src/a.ts,src/b.ts bun scripts/typecheck.ts -> set the baseline rows for those files to their current errors
+ *   TYPECHECK_BASELINE_UPDATE=ALL bun scripts/typecheck.ts               -> rewrite every baseline row to the current errors
+ *   TYPECHECK_BASELINE_RECORD_INCREASES=1 bun scripts/typecheck.ts       -> record higher counts in the baseline instead of failing (the `main` run)
  */
 import {$} from 'bun';
 import CLI from 'expensify-common/CLI';
-import {readdirSync} from 'fs';
+import {existsSync, readdirSync} from 'fs';
 import path from 'path';
+
+import type {UpdateScope} from './utils/TypecheckBaseline';
+
+import findDomLibraries from './utils/findDomLibraries';
+import TypecheckBaseline from './utils/TypecheckBaseline';
 
 const projectRoot = `${import.meta.dir}/..`;
 
@@ -24,6 +37,16 @@ const projectRoot = `${import.meta.dir}/..`;
 // (see the patches under patches/@typescript-eslint/). The root `typescript` package is TypeScript 7.
 // Invoke that bin by path so a leftover `.bin/tsc` from `@typescript/old` cannot win.
 const tsc = `${projectRoot}/node_modules/typescript/bin/tsc`;
+
+const NATIVE_PROJECT = 'tsconfig.app.native.json';
+const NATIVE_BASELINE_PATH = 'config/typescript/native-baseline.tsv';
+const UPDATE_FILES_COMMAND = 'TYPECHECK_BASELINE_UPDATE=<path>[,<path>...] npm run typecheck';
+const UPDATE_ALL_COMMAND = 'TYPECHECK_BASELINE_UPDATE=ALL npm run typecheck';
+
+type ProjectOutcome = {
+    passed: boolean;
+    output: string;
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
@@ -89,10 +112,171 @@ function assertEveryRootProjectIsReferenced(references: string[]) {
     }
 }
 
-/** Type-check one project. Build mode skips it entirely when its build info file is already current. */
-async function typecheckProject(project: string) {
+function pluralize(count: number, noun: string): string {
+    return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+function isNativeProject(project: string): boolean {
+    return path.normalize(project) === NATIVE_PROJECT;
+}
+
+/**
+ * Compare the native project's errors with the checked-in baseline.
+ *
+ * Only errors in files over their recorded count are printed: the known ones would bury the new ones.
+ * Lower counts are written back only in CI, so the `main` run can commit them, the same way the lint
+ * seatbelt is tightened (contributingGuides/LINTING.md#seatbelt). Locally the worktree stays clean.
+ *
+ * `TYPECHECK_BASELINE_UPDATE` rewrites the rows it names before the comparison, so every other file is
+ * still held to its row. Imports that don't resolve fail in every mode and are never written.
+ *
+ * `TYPECHECK_BASELINE_RECORD_INCREASES` is for the run on `main`. A pull request is only type-checked when it is
+ * opened or updated, so one that was green before another change landed can merge with native errors nobody saw.
+ * Failing on `main` would stop every deploy until someone re-baselined, so that run records the higher counts and
+ * reports them, and pull requests stay the place where new errors are refused.
+ */
+async function checkNativeBaseline(output: string, exitCode: number): Promise<ProjectOutcome> {
+    const {errorsByFile, unlocatedErrors} = TypecheckBaseline.parseErrors(output);
+
+    // A non-zero exit without a single error we can read means tsc itself failed, so show everything it printed.
+    if (unlocatedErrors.length > 0 || (exitCode !== 0 && errorsByFile.size === 0)) {
+        return {passed: false, output};
+    }
+
+    let updateScope: UpdateScope | undefined;
+    try {
+        updateScope = TypecheckBaseline.parseUpdateScope(process.env.TYPECHECK_BASELINE_UPDATE);
+    } catch (error) {
+        return {passed: false, output: error instanceof Error ? error.message : String(error)};
+    }
+
+    const {baselineErrorsByFile, missingModuleErrors} = TypecheckBaseline.separateMissingModuleErrors(errorsByFile);
+    const counts = TypecheckBaseline.countErrors(baselineErrorsByFile);
+    const totalErrors = [...counts.values()].reduce((sum, count) => sum + count, 0);
+    const lines: string[] = [];
+
+    if (missingModuleErrors.length > 0) {
+        lines.push(
+            ...missingModuleErrors,
+            '',
+            `${pluralize(missingModuleErrors.length, 'import')} in the native project ${missingModuleErrors.length === 1 ? "doesn't" : "don't"} resolve.`,
+            'Web-only files are named `.web`, so shared code that imports one breaks the iOS and Android bundles.',
+            `These errors always fail and are never added to ${NATIVE_BASELINE_PATH}. Import a file that exists on every platform,`,
+            'or move the import into a `.web` file.',
+            '',
+        );
+    }
+
+    const baselineFile = Bun.file(`${projectRoot}/${NATIVE_BASELINE_PATH}`);
+    const hasBaselineFile = await baselineFile.exists();
+    if (!hasBaselineFile && updateScope !== TypecheckBaseline.UPDATE_ALL) {
+        return {passed: false, output: [...lines, `${NATIVE_BASELINE_PATH} is missing. Run \`${UPDATE_ALL_COMMAND}\` to create it.`].join('\n')};
+    }
+
+    let baseline = hasBaselineFile ? TypecheckBaseline.parseBaseline(await baselineFile.text()) : new Map<string, number>();
+
+    if (updateScope) {
+        const update = TypecheckBaseline.updateBaseline(baseline, counts, updateScope);
+        // A file with no errors and no row is fine when it exists, which is what running the same update twice looks like.
+        const missingFiles = update.unknownFiles.filter((file) => !existsSync(`${projectRoot}/${file}`));
+        if (missingFiles.length > 0) {
+            lines.push(
+                `TYPECHECK_BASELINE_UPDATE names files that don't exist and have no row in ${NATIVE_BASELINE_PATH}:`,
+                ...missingFiles.map((file) => `    ${file}`),
+                `Nothing was written. ${TypecheckBaseline.UPDATE_FORMS}. Paths are relative to the repo root.`,
+            );
+            return {passed: false, output: lines.join('\n')};
+        }
+        baseline = update.baseline;
+        await Bun.write(baselineFile, TypecheckBaseline.serializeBaseline(baseline));
+        lines.push(
+            `Updated ${pluralize(update.changed.length, 'row')} in ${NATIVE_BASELINE_PATH}${update.changed.length > 0 ? '. Commit it with your change.' : ': it already matched.'}`,
+            ...(updateScope === TypecheckBaseline.UPDATE_ALL ? [] : update.changed.map(({file, count, allowed}) => `    ${file}: ${allowed} -> ${count}`)),
+        );
+    }
+
+    const comparison = TypecheckBaseline.compareWithBaseline(counts, baseline);
+    const recorded = process.env.TYPECHECK_BASELINE_RECORD_INCREASES ? comparison.exceeded : [];
+    const exceeded = recorded.length > 0 ? [] : comparison.exceeded;
+    const {improved} = comparison;
+
+    if (recorded.length > 0) {
+        baseline = TypecheckBaseline.updateBaseline(baseline, counts, new Set(recorded.map(({file}) => file))).baseline;
+        await Bun.write(baselineFile, TypecheckBaseline.serializeBaseline(baseline));
+        const summary = `Recorded ${pluralize(recorded.length, 'file')} with more native type errors than ${NATIVE_BASELINE_PATH} allowed`;
+        if (process.env.GITHUB_ACTIONS) {
+            // A workflow command, so the increase shows up as an annotation on the run instead of only in its log.
+            lines.push(`::warning title=Native typecheck baseline raised::${summary}: ${recorded.map(({file}) => file).join(', ')}`);
+        }
+        lines.push(`${summary}:`, ...recorded.map(({file, count, allowed}) => `    ${file}: ${allowed} -> ${count}`), '');
+    }
+
+    if (exceeded.length > 0) {
+        lines.push(
+            ...exceeded.flatMap(({file}) => baselineErrorsByFile.get(file) ?? []),
+            '',
+            `These files have more native type errors than ${NATIVE_BASELINE_PATH} allows:`,
+            ...exceeded.map(({file, count, allowed}) => `    ${file}: ${pluralize(count, 'error')}, ${allowed} allowed`),
+            '',
+            'Fix the new errors. If you moved or renamed a file that already had errors, name it in',
+            `\`${UPDATE_FILES_COMMAND}\` and commit the baseline with your change.`,
+        );
+    }
+
+    if (improved.length > 0) {
+        if (process.env.CI) {
+            await Bun.write(baselineFile, TypecheckBaseline.serializeBaseline(TypecheckBaseline.tightenBaseline(baseline, counts)));
+            lines.push(`Tightened ${NATIVE_BASELINE_PATH} for ${pluralize(improved.length, 'file')} with fewer errors.`);
+        } else {
+            lines.push(
+                `${pluralize(improved.length, 'file')} with fewer native type errors than ${NATIVE_BASELINE_PATH} records.`,
+                `The baseline is tightened automatically on main after merge; to do it now, name the files in \`${UPDATE_FILES_COMMAND}\`.`,
+            );
+        }
+    }
+
+    if (exceeded.length === 0) {
+        lines.push(`${pluralize(totalErrors, 'known native type error')} in ${pluralize(counts.size, 'file')}, all within the baseline.`);
+    }
+
+    return {passed: exceeded.length === 0 && missingModuleErrors.length === 0, output: lines.join('\n')};
+}
+
+/**
+ * Fail when the native project loads the DOM lib.
+ *
+ * A dependency's `/// <reference lib="dom" />` makes every DOM global type-check in native code without a single error
+ * to show for it, so the baseline can't catch it. `--listFilesOnly` skips type-checking, which keeps this to about a second.
+ */
+async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
+    const result = await $`${tsc} -p ${NATIVE_PROJECT} --listFilesOnly --explainFiles`.cwd(projectRoot).quiet().nothrow();
+    const output = `${result.stdout.toString()}${result.stderr.toString()}`;
+    if (result.exitCode !== 0) {
+        return {passed: false, output: `Could not list the files in ${NATIVE_PROJECT}:\n${output}`};
+    }
+
+    const domLibraries = findDomLibraries(output);
+    if (domLibraries.length === 0) {
+        return {passed: true, output: ''};
+    }
+    return {
+        passed: false,
+        output: [
+            `${NATIVE_PROJECT} loads the DOM lib, so DOM globals would type-check in native code:`,
+            ...domLibraries.flatMap(({file, reasons}) => [`    ${file}`, ...reasons.map((reason) => `        ${reason}`)]),
+            'Remove the reference, or patch the dependency that adds it.',
+        ].join('\n'),
+    };
+}
+
+/** Type-check one project. Build mode skips it entirely when its build info file is already current, and still reports its errors. */
+async function typecheckProject(project: string): Promise<ProjectOutcome> {
     const result = await $`${tsc} --build ${project}`.cwd(projectRoot).quiet().nothrow();
-    return {project, result};
+    const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();
+    if (isNativeProject(project)) {
+        return checkNativeBaseline(output, result.exitCode);
+    }
+    return {passed: result.exitCode === 0, output};
 }
 
 const cli = new CLI({
@@ -111,17 +295,20 @@ const projects = cli.positionalArgs.projects.length > 0 ? cli.positionalArgs.pro
 // All projects are checked concurrently. Projects share source files but each writes its own build
 // info file (`tsBuildInfoFile`), so there is nothing for concurrent builds to race over.
 // `--noEmit` lives in the configs because build mode rejects it as a flag.
-const results = await Promise.all(projects.map(typecheckProject));
+const checks = projects.map(async (project) => ({name: project, outcome: await typecheckProject(project)}));
+if (projects.some(isNativeProject)) {
+    checks.push(checkNativeDomLibraries().then((outcome) => ({name: `${NATIVE_PROJECT} (DOM lib)`, outcome})));
+}
+const results = await Promise.all(checks);
 
 const failed: string[] = [];
-for (const {project, result} of results) {
-    console.log(`\nType checking ${project}...`);
-    const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();
-    if (output) {
-        console.log(output);
+for (const {name, outcome} of results) {
+    console.log(`\nType checking ${name}...`);
+    if (outcome.output) {
+        console.log(outcome.output);
     }
-    if (result.exitCode !== 0) {
-        failed.push(project);
+    if (!outcome.passed) {
+        failed.push(name);
     }
 }
 

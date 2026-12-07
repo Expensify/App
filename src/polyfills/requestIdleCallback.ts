@@ -22,7 +22,7 @@ if (typeof g.requestIdleCallback !== 'function') {
                     didTimeout: false,
                     timeRemaining: () => 0,
                 });
-            }, 1) as unknown as number;
+            }, 1);
         },
         configurable: true,
         writable: true,
@@ -32,7 +32,7 @@ if (typeof g.requestIdleCallback !== 'function') {
 if (typeof g.cancelIdleCallback !== 'function') {
     Object.defineProperty(g, 'cancelIdleCallback', {
         value(handle: number) {
-            clearTimeout(handle as unknown as ReturnType<typeof setTimeout>);
+            clearTimeout(handle);
         },
         configurable: true,
         writable: true,
