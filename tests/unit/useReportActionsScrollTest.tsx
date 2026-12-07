@@ -37,7 +37,9 @@ jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback: FrameR
 // --- useReportScrollManager ---
 const mockScrollToBottom = jest.fn();
 const mockScrollToIndex = jest.fn();
+const mockAnchorVisibleContent = jest.fn();
 let mockLinkedActionPosition = 40;
+let mockListMetrics: {scroll: number; contentLength: number; scrollLength: number} | undefined;
 jest.mock('@hooks/useReportScrollManager', () => ({
     __esModule: true,
     default: () => ({
@@ -225,7 +227,8 @@ function buildActionListContextValue() {
                 scrollToIndex: mockScrollToIndex,
                 scrollToEnd: mockScrollToBottom,
                 scrollToOffset: jest.fn(),
-                getState: () => ({positionByKey: () => mockLinkedActionPosition}),
+                anchorVisibleContent: mockAnchorVisibleContent,
+                getState: () => ({positionByKey: () => mockLinkedActionPosition, ...mockListMetrics}),
             },
         }),
     };
@@ -261,6 +264,7 @@ describe('useReportActionsScroll', () => {
         mockTransitionCallbacks.length = 0;
         mockRouteParams = {};
         mockLinkedActionPosition = 40;
+        mockListMetrics = undefined;
         mockIsFocused = true;
         mockReportRHPActiveRoute = undefined;
         mockIsFloatingMessageCounterVisible = false;
@@ -615,6 +619,63 @@ describe('useReportActionsScroll', () => {
             // measured layout, so a native adjustment that already moved the list is not applied a second time.
             expect(mockScrollToIndex).toHaveBeenCalledWith(1, {animated: false, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
             platform.restore();
+        });
+
+        it('holds a linked message near the top as the list anchor once the list is ready', async () => {
+            // Given a chat opens at a linked report preview that has newer messages below it.
+            mockRouteParams = {reportActionID: LINKED_ACTION_ID};
+            const {result} = await renderScroll({renderedVisibleReportActions: [makeAction('123'), makeAction(LINKED_ACTION_ID), makeAction('999')]});
+
+            // When LegendList has positioned its first rows.
+            act(() => result.current.onLoad());
+
+            // Then the linked row becomes the anchor, so a resize after its first measurement moves the rows below it.
+            // With the default anchor at the last visible row, the linked row itself moved for a frame instead.
+            expect(mockAnchorVisibleContent).toHaveBeenCalledWith({key: LINKED_ACTION_ID});
+        });
+
+        it('leaves the anchor at the end of the list for a final linked message', async () => {
+            // Given a chat opens at its newest message, which is shown at the bottom of the viewport.
+            mockRouteParams = {reportActionID: LINKED_ACTION_ID};
+            const {result} = await renderScroll({renderedVisibleReportActions: [makeAction('123'), makeAction(LINKED_ACTION_ID)]});
+
+            // When LegendList has positioned its first rows.
+            act(() => result.current.onLoad());
+
+            // Then the row is not held near the top, because it has to stay at the end while its own height settles.
+            expect(mockAnchorVisibleContent).not.toHaveBeenCalled();
+        });
+
+        it('sends no scroll when an older page loads above a linked message that LegendList kept in place', async () => {
+            // Given a linked message is positioned near the top of a short cached page.
+            mockRouteParams = {reportActionID: LINKED_ACTION_ID};
+            mockLinkedActionPosition = 148;
+            const cachedActions = [makeAction('123'), makeAction(LINKED_ACTION_ID), makeAction('999')];
+            const {result, rerender} = await renderScroll({renderedVisibleReportActions: cachedActions});
+            act(() => result.current.onLoad());
+            flushTransitions();
+            mockScrollToIndex.mockClear();
+
+            // When an older page is prepended and LegendList has already moved its scroll offset by the height of that
+            // page, so the linked message is still at its target offset while the new rows are measured.
+            mockLinkedActionPosition = 1572;
+            mockListMetrics = {scroll: 1572 - CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET, contentLength: 2609, scrollLength: 648};
+            rerender(buildParams({renderedVisibleReportActions: [makeAction('121'), makeAction('122'), ...cachedActions]}));
+            flushTransitions();
+            act(() => result.current.onItemSizeChanged({index: 0, previous: 50, size: 44}));
+            flushTransitions();
+
+            // Then no scroll is sent. On Android it reached the native list before LegendList's adjustment and was moved
+            // by it as well, which showed the end of the chat until the link was positioned again.
+            expect(mockScrollToIndex).not.toHaveBeenCalled();
+
+            // When a later resize does move the linked message away from its target offset.
+            mockLinkedActionPosition = 1622;
+            act(() => result.current.onItemSizeChanged({index: 1, previous: 44, size: 94}));
+            flushTransitions();
+
+            // Then the link is positioned again, because LegendList does not correct that on its own.
+            expect(mockScrollToIndex).toHaveBeenCalledWith(3, {animated: false, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
         });
 
         it('restores a linked message moved out of view by a late native scroll adjustment', async () => {

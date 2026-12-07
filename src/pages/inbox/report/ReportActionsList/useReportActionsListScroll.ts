@@ -112,6 +112,9 @@ function useReportActionsListScroll({
                 }
                 return {startIndex: state.start, endIndex: state.end};
             },
+            anchorVisibleContent: (options) => {
+                legendListRef.current?.anchorVisibleContent(options);
+            },
             scrollToEnd: (options) => {
                 legendListRef.current?.scrollToEnd(options);
             },

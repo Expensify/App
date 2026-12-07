@@ -20,6 +20,9 @@ type LinkedReportActionScrollParams = {
     shouldAlignToStart: boolean;
 };
 
+// Offsets this close are the same position: native lists report whole pixels.
+const POSITIONED_OFFSET_TOLERANCE = 1;
+
 function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex, isLastAction, shouldAlignToStart}: LinkedReportActionScrollParams) {
     const isFocused = useIsFocused();
     const {getListRef} = useActionListContext();
@@ -29,6 +32,7 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
     const shouldPositionRef = useRef(false);
     const wasLastActionRef = useRef(false);
     const cancelPositionRef = useRef<(() => void) | undefined>(undefined);
+    const shouldAlignToEnd = isLastAction && !shouldAlignToStart;
 
     const stopPositioning = () => {
         shouldPositionRef.current = false;
@@ -58,10 +62,21 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
         if (shouldSkipPositioning) {
             return;
         }
-        reportScrollManager.scrollToIndex(
-            targetIndex,
-            isLastAction && !shouldAlignToStart ? {animated: false, viewPosition: 1} : {animated: false, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET},
-        );
+        if (shouldAlignToEnd) {
+            reportScrollManager.scrollToIndex(targetIndex, {animated: false, viewPosition: 1});
+            return;
+        }
+        const state = getListRef()?.current?.getState?.();
+        const position = linkedReportActionID ? state?.positionByKey(linkedReportActionID) : undefined;
+        if (position !== undefined && state?.scroll !== undefined && state.contentLength !== undefined && state.scrollLength !== undefined) {
+            const targetOffset = getLinkedActionOffset(position, state.headerSize ?? 0, state.contentLength - state.scrollLength);
+            // LegendList keeps the linked action in place itself when a page loads or rows resize above it. On Android, a
+            // scroll sent before that adjustment reaches the native list is moved by it as well, past the linked action.
+            if (Math.abs(targetOffset - state.scroll) <= POSITIONED_OFFSET_TOLERANCE) {
+                return;
+            }
+        }
+        reportScrollManager.scrollToIndex(targetIndex, {animated: false, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
     });
 
     // Positioning scrolls LegendList imperatively, so it runs here where it can be cancelled. The size and scroll
@@ -98,9 +113,18 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
         return cancel;
     }, [isFocused, linkedReportActionID, listID, readyListID, targetIndex, isLastAction, shouldAlignToStart, measurementVersion]);
 
-    const onReady = () => setReadyListID(listID);
+    const onReady = () => {
+        setReadyListID(listID);
+        if (!linkedReportActionID || shouldAlignToEnd) {
+            return;
+        }
+        // LegendList otherwise keeps the last visible row in place. A linked row that resizes after its first
+        // measurement, like a report preview replacing its placeholder, would then move for a frame before it is
+        // positioned again. Holding the linked row keeps it in place instead, until the reader scrolls.
+        getListRef()?.current?.anchorVisibleContent?.({key: linkedReportActionID});
+    };
     const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const shouldIgnoreLinkedActionScroll = !shouldPositionRef.current || readyListID !== listID || !linkedReportActionID || (isLastAction && !shouldAlignToStart);
+        const shouldIgnoreLinkedActionScroll = !shouldPositionRef.current || readyListID !== listID || !linkedReportActionID || shouldAlignToEnd;
         if (shouldIgnoreLinkedActionScroll) {
             return;
         }
@@ -110,12 +134,10 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
             return;
         }
         const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
-        const linkedActionOffset = position + (state?.headerSize ?? 0) - CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET;
-        const maximumScrollOffset = contentSize.height - layoutMeasurement.height;
-        const targetOffset = Math.max(0, Math.min(linkedActionOffset, maximumScrollOffset));
+        const targetOffset = getLinkedActionOffset(position, state?.headerSize ?? 0, contentSize.height - layoutMeasurement.height);
         // Native anchoring can commit after the row-size correction. Check the resulting viewport
         // as well, so that late adjustment cannot move a successfully positioned link out of view.
-        if (Math.abs(targetOffset - contentOffset.y) > 1) {
+        if (Math.abs(targetOffset - contentOffset.y) > POSITIONED_OFFSET_TOLERANCE) {
             setMeasurementVersion((version) => version + 1);
         }
     };
@@ -128,6 +150,11 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
     };
 
     return {onReady, onItemSizeChanged, onScroll, stopPositioning};
+}
+
+/** Returns the scroll offset that shows a linked action near the top of the viewport, within the list's scroll range. */
+function getLinkedActionOffset(position: number, headerSize: number, maximumScrollOffset: number) {
+    return Math.max(0, Math.min(position + headerSize - CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET, maximumScrollOffset));
 }
 
 export default useLinkedReportActionScroll;

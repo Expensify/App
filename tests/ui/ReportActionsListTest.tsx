@@ -224,6 +224,7 @@ jest.mock('@legendapp/list/react-native', () => {
                 scrollToEnd: mockLegendScrollToEnd,
                 scrollToOffset: mockLegendScrollToOffset,
                 scrollToIndex: mockLegendScrollToIndex,
+                anchorVisibleContent: jest.fn(),
                 getState: mockLegendGetState,
                 getScrollableNode: mockLegendGetScrollableNode,
             }),

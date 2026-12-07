@@ -23,6 +23,8 @@ type ActionListRef = {
     scrollToEnd: (params?: ScrollToEndParams) => void;
     getNativeScrollRef?: () => {scrollToEnd?: (params?: ScrollToEndParams) => void} | null | undefined;
     computeVisibleIndices?: () => {startIndex: number; endIndex: number} | undefined;
+    /** Keeps the item with this key at its place in the viewport while rows around it load or resize, until the next scroll. */
+    anchorVisibleContent?: (options: {key: string}) => void;
     /** Measured item positions supplied by LegendList. Other list implementations can omit this. */
     getState?: () =>
         | {
@@ -30,6 +32,10 @@ type ActionListRef = {
               sizeAtIndex?: (index: number) => number | undefined;
               elementAtIndex?: (index: number) => unknown;
               headerSize?: number;
+              /** The list's current scroll offset, including adjustments LegendList has requested but the native list has not reported yet. */
+              scroll?: number;
+              contentLength?: number;
+              scrollLength?: number;
           }
         | undefined;
 };
