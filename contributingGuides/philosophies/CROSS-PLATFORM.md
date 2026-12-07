@@ -53,7 +53,7 @@ Both include all of `src`, so a shared file is checked once as web and once as n
 Callers import `./foo`, and each platform resolves it to a different file, so nothing else checks that `foo.native.ts` exports what `foo.ts` does. Define the shared types in a `types.ts` next to the platform files and type each implementation with them, as described in [STYLE.md](../STYLE.md).
 
 ### - Native globals MUST match what React Native provides
-React Native provides some web APIs as globals without typing them, like `performance.now()`, `queueMicrotask`, `requestIdleCallback`, `atob` / `btoa` and `TextEncoder` / `TextDecoder`. They're declared in `src/types/native/globals.d.ts`. Only add a global there once you've confirmed it exists on iOS and Android, and only declare the parts the App uses. On native, `window` is the global object itself, with no `document`, and `navigator` is just `{product: 'ReactNative'}`.
+React Native provides some web APIs as globals without typing them, like `performance.now()`, `queueMicrotask`, `atob` / `btoa` and `TextEncoder` / `TextDecoder`. They're declared in `src/types/native/globals.d.ts`. Only add a global there once you've confirmed it exists on iOS and Android, and only declare the parts the App uses. On native, `window` is the global object itself, with no `document`, and `navigator` is just `{product: 'ReactNative'}`.
 
 ### Native typecheck baseline
 The native program still has known errors, so instead of a hard gate at 0 it's compared with a per-file baseline, `config/typescript/native-baseline.tsv`. Every other project must have no errors.

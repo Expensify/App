@@ -9,6 +9,7 @@
 import type {Pusher as MobilePusher} from '@pusher/pusher-websocket-react-native';
 
 declare global {
+    // React Native types `requestIdleCallback` and `cancelIdleCallback` with inline types; these names are what src/polyfills/requestIdleCallback uses.
     type IdleDeadline = {
         readonly didTimeout: boolean;
         timeRemaining: () => number;
@@ -28,10 +29,6 @@ declare global {
     };
 
     function queueMicrotask(callback: () => void): void;
-
-    // Also guaranteed by src/polyfills/requestIdleCallback, which index.js imports before anything else.
-    function requestIdleCallback(callback: IdleRequestCallback, options?: IdleRequestOptions): number;
-    function cancelIdleCallback(handle: number): void;
 
     function atob(data: string): string;
     function btoa(data: string): string;
