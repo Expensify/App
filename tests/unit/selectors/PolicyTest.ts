@@ -1,4 +1,5 @@
 import CONST from '@src/CONST';
+import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {FullPolicySnapshot, Policy} from '@src/types/onyx';
 
@@ -257,6 +258,54 @@ describe('createTimeSensitiveAdminPoliciesSelector', () => {
         expect(createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, undefined)(policies).brokenConnections).toEqual([
             {policyID: 'policy1', policyName: 'Broken Xero', connectionName: CONST.POLICY.CONNECTIONS.NAME.XERO, integrationName: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero},
         ]);
+    });
+
+    it.each([
+        {config: {integration: 'greenhouse' as const}, integrationName: 'Greenhouse'},
+        {config: {integration: 'ashby' as const}, integrationName: 'Ashby'},
+        {config: undefined, integrationName: 'Merge ATS'},
+        {config: {}, integrationName: 'Merge ATS'},
+        // Simulate a server slug that is not yet included in the client's provider list
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This fixture deliberately exercises an unknown slug outside the client type.
+        {config: {integration: 'unknown-provider' as MergeATSProviderSlug}, integrationName: 'Merge ATS'},
+    ])('names a broken Merge ATS connection $integrationName with config $config', ({config, integrationName}) => {
+        // Given a failed ATS connection whose provider may be known, absent, or unrecognized
+        const policies: OnyxCollection<Policy> = {
+            policy1: buildSelectorPolicy(1, {
+                id: 'policy1',
+                name: 'Broken ATS',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: createMock<Policy['connections']>({
+                    [CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS]: {lastSync: {isSuccessful: false, errorDate: '2026-08-01'}, config},
+                }),
+            }),
+        };
+
+        // When Home selects the broken connections
+        const result = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, undefined)(policies);
+
+        // Then the card receives the provider name or the generic fallback
+        expect(result.brokenConnections).toEqual([{policyID: 'policy1', policyName: 'Broken ATS', connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, integrationName}]);
+    });
+
+    it('preserves the provider name for a broken Merge HR connection', () => {
+        // Given a failed HR connection with a recognized provider
+        const policies: OnyxCollection<Policy> = {
+            policy1: buildSelectorPolicy(1, {
+                id: 'policy1',
+                name: 'Broken HR',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: createMock<Policy['connections']>({
+                    [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {lastSync: {isSuccessful: false, errorDate: '2026-08-01'}, config: {integration: 'bamboohr'}},
+                }),
+            }),
+        };
+
+        // When Home selects the broken connections
+        const result = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, undefined)(policies);
+
+        // Then adding ATS support does not replace the existing HR provider name
+        expect(result.brokenConnections).toEqual([{policyID: 'policy1', policyName: 'Broken HR', connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, integrationName: 'BambooHR'}]);
     });
 
     it('suppresses the error while a sync for that policy is in progress', () => {

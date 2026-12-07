@@ -122,6 +122,7 @@ describe('libs/NextStepUtils', () => {
                 };
                 const result = buildOptimisticNextStep({
                     rules: undefined,
+                    personalDetailsByLogins,
                     report: emptyReport,
                     policy,
                     currentUserAccountIDParam: currentUserAccountID,
@@ -148,6 +149,7 @@ describe('libs/NextStepUtils', () => {
                 };
                 const result = buildOptimisticNextStep({
                     rules: undefined,
+                    personalDetailsByLogins,
                     report,
                     policy,
                     currentUserAccountIDParam: currentUserAccountID,
@@ -173,6 +175,7 @@ describe('libs/NextStepUtils', () => {
                 };
                 const result = buildOptimisticNextStep({
                     rules: undefined,
+                    personalDetailsByLogins,
                     report,
                     policy,
                     currentUserAccountIDParam: currentUserAccountID,
@@ -204,6 +207,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy: {
                             ...policy,
@@ -237,6 +241,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy: {
                             ...policy,
@@ -271,6 +276,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy: {
                             ...policy,
@@ -297,6 +303,7 @@ describe('libs/NextStepUtils', () => {
                     const buildMonthlyOnThe2ndNextStep = () =>
                         buildOptimisticNextStep({
                             rules: undefined,
+                            personalDetailsByLogins,
                             report,
                             policy: {
                                 ...policy,
@@ -364,6 +371,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy: {
                             ...policy,
@@ -398,6 +406,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy: {
                             ...policy,
@@ -433,6 +442,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy: {
                             ...policy,
@@ -464,6 +474,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy: {
                             ...policy,
@@ -498,6 +509,7 @@ describe('libs/NextStepUtils', () => {
                 };
                 const result = buildOptimisticNextStep({
                     rules: undefined,
+                    personalDetailsByLogins,
                     report,
                     policy,
                     currentUserAccountIDParam: currentUserAccountID,
@@ -527,6 +539,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy,
                         currentUserAccountIDParam: currentUserAccountID,
@@ -565,6 +578,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy,
                         currentUserAccountIDParam: currentUserAccountID,
@@ -598,6 +612,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy,
                         currentUserAccountIDParam: currentUserAccountID,
@@ -625,6 +640,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy,
                         currentUserAccountIDParam: currentUserAccountID,
@@ -654,6 +670,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy,
                         currentUserAccountIDParam: currentUserAccountID,
@@ -683,6 +700,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy,
                         currentUserAccountIDParam: currentUserAccountID,
@@ -711,6 +729,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy: {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO},
                         currentUserAccountIDParam: currentUserAccountID,
@@ -738,6 +757,7 @@ describe('libs/NextStepUtils', () => {
                 // When the report is approved
                 const result = buildOptimisticNextStep({
                     rules: undefined,
+                    personalDetailsByLogins,
                     report,
                     policy: manualPolicy,
                     currentUserAccountIDParam: currentUserAccountID,
@@ -759,6 +779,32 @@ describe('libs/NextStepUtils', () => {
                 expect(result).toMatchObject(expectedResult);
             });
 
+            test('a bill on a policy with manual reimbursements still waits for the payer', () => {
+                // Given a bill on a policy that reimburses expense reports outside Expensify (Indirect)
+                const manualPolicy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL};
+                const bill = {...report, type: CONST.REPORT.TYPE.BILL};
+
+                // When the bill is approved
+                const result = buildOptimisticNextStep({
+                    rules: undefined,
+                    personalDetailsByLogins,
+                    report: bill,
+                    policy: manualPolicy,
+                    currentUserAccountIDParam: currentUserAccountID,
+                    currentUserEmailParam: currentUserEmail,
+                    hasViolations: false,
+                    isASAPSubmitBetaEnabled: false,
+                    predictedNextStatus: CONST.REPORT.STATUS_NUM.APPROVED,
+                    shouldFixViolations: false,
+                    isUnapprove: false,
+                    isReopen: false,
+                    isTrackIntentUser: false,
+                });
+
+                // Then the bill waits for the payer, as the server says, because manual reimbursement only skips expense reports
+                expect(result).toMatchObject({messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY, icon: CONST.NEXT_STEP.ICONS.HOURGLASS});
+            });
+
             test('non-payer still waits for an admin to pay', () => {
                 return Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
                     reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
@@ -771,6 +817,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy,
                         currentUserAccountIDParam: currentUserAccountID,
@@ -800,6 +847,7 @@ describe('libs/NextStepUtils', () => {
                 };
                 const result = buildOptimisticNextStep({
                     rules: undefined,
+                    personalDetailsByLogins,
                     report,
                     policy,
                     currentUserAccountIDParam: currentUserAccountID,
@@ -833,6 +881,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy,
                         currentUserAccountIDParam: currentUserAccountID,
@@ -858,6 +907,7 @@ describe('libs/NextStepUtils', () => {
                     };
                     const result = buildOptimisticNextStep({
                         rules: undefined,
+                        personalDetailsByLogins,
                         report,
                         policy,
                         currentUserAccountIDParam: currentUserAccountID,
@@ -1454,7 +1504,7 @@ describe('libs/NextStepUtils', () => {
 
     describe('buildNextStepMessage', () => {
         describe.each([
-            {reportType: CONST.REPORT.UNSUPPORTED_TYPE.BILL, approveTarget: 'approve the bill', payTarget: 'pay this bill'},
+            {reportType: CONST.REPORT.TYPE.BILL, approveTarget: 'approve the bill', payTarget: 'pay this bill'},
             {reportType: CONST.REPORT.TYPE.EXPENSE, approveTarget: 'approve expenses', payTarget: 'pay expenses'},
             {reportType: undefined, approveTarget: 'approve expenses', payTarget: 'pay expenses'},
         ])('approve and pay wording for report type $reportType', ({reportType, approveTarget, payTarget}) => {
@@ -1875,6 +1925,7 @@ describe('libs/NextStepUtils', () => {
 
             const result = buildOptimisticNextStep({
                 rules: undefined,
+                personalDetailsByLogins: undefined,
                 report,
                 policy,
                 currentUserAccountIDParam: currentUserAccountID,
@@ -1896,6 +1947,7 @@ describe('libs/NextStepUtils', () => {
 
             const result = buildOptimisticNextStep({
                 rules: undefined,
+                personalDetailsByLogins: undefined,
                 report,
                 policy,
                 currentUserAccountIDParam: currentUserAccountID,
@@ -1980,6 +2032,7 @@ describe('libs/NextStepUtils', () => {
             // When the optimistic next step is built for the report's next status
             const result = buildOptimisticNextStep({
                 rules: undefined,
+                personalDetailsByLogins: undefined,
                 report,
                 policy,
                 currentUserAccountIDParam: currentUserAccountID,
