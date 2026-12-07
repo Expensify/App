@@ -1,6 +1,7 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOneTransactionThreadLinkedAction from '@hooks/useOneTransactionThreadLinkedAction';
 import useOnyx from '@hooks/useOnyx';
+import useReportAction from '@hooks/useReportAction';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -9,12 +10,9 @@ import {isReportActionVisible, isWhisperAction} from '@libs/ReportActionsUtils';
 import {canUserPerformWriteAction} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import {getReportActionByIDSelector} from '@src/selectors/ReportAction';
 import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
-import type {ReportActions} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {useNavigation, useRoute} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
@@ -63,9 +61,7 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
     const [isLoadingInitialReportActions = true] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportIDFromRoute}`, {
         selector: isLoadingInitialReportActionsSelector,
     });
-    const [reportLinkedAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportIDFromRoute}`, {
-        selector: (actions: OnyxEntry<ReportActions>) => getReportActionByIDSelector(actions, reportActionIDFromRoute),
-    });
+    const reportLinkedAction = useReportAction(reportIDFromRoute, reportActionIDFromRoute);
     // A one-expense report shows its transaction thread's comments inline, so the linked comment can live in that thread
     const oneTransactionThreadLinkedAction = useOneTransactionThreadLinkedAction(reportIDFromRoute, reportActionIDFromRoute);
     const linkedAction = reportLinkedAction ?? oneTransactionThreadLinkedAction;

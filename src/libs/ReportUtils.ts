@@ -12957,8 +12957,7 @@ function navigateToLinkedReportAction(
         const rhpIndex = rhpState?.index ?? (rhpState?.routes.length ? rhpState.routes.length - 1 : -1);
         const routesBelow = rhpIndex > 0 ? (rhpState?.routes.slice(0, rhpIndex) ?? []) : [];
 
-        // Only needed when no screen below shows the ancestor report itself, and it reads the report's actions, so it is
-        // looked up once and only then
+        // Only needed when a one-expense report is below, and it reads report actions, so it is looked up once and only then
         let displayedAncestorReportID: string | undefined;
         const getDisplayedAncestorReportID = () => {
             displayedAncestorReportID ??= getDisplayedReportID(ancestor.report.reportID, isOffline);
@@ -12979,7 +12978,7 @@ function navigateToLinkedReportAction(
 
             // A one-expense report shows the comments of its transaction thread inline, so a screen below can show the
             // ancestor's comment while its reportID is the expense report's, not the thread's.
-            return reportIDBelow === getDisplayedAncestorReportID() && isOneTransactionReport(getReport(reportIDBelow, deprecatedAllReports));
+            return isOneTransactionReport(getReport(reportIDBelow, deprecatedAllReports)) && reportIDBelow === getDisplayedAncestorReportID();
         });
         if (ancestorRoute?.key) {
             Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, ancestorRoute.key, rhpState?.key);
