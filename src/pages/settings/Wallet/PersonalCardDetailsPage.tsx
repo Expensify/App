@@ -48,6 +48,7 @@ import type SCREENS from '@src/SCREENS';
 import {format} from 'date-fns';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import CardDetailsActionButtons, {CardDetailsActionButton} from './CardDetailsActionButtons';
 import PersonalCardDetailsHeaderMenu from './PersonalCardDetailsHeaderMenu';
@@ -72,7 +73,6 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [savedColumnLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
 
     const card = cardList?.[cardID];
     const cardBank = card?.bank ?? '';
@@ -143,9 +143,12 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
             if (result.action !== ModalActions.CONFIRM) {
                 return;
             }
-            const savedColumnLayout = savedColumnLayouts?.[card.cardID];
             Navigation.goBack(backPath, {
-                afterTransition: () => deletePersonalCard({cardID: card.cardID, card, allTransactions, allReports, savedColumnLayout}),
+                afterTransition: async () => {
+                    const savedColumnLayouts = await Onyx.get(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
+                    const savedColumnLayout = savedColumnLayouts?.[card.cardID];
+                    deletePersonalCard({cardID: card.cardID, card, allTransactions, allReports, savedColumnLayout});
+                },
             });
         });
     };

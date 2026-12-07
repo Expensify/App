@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {render, waitFor} from '@testing-library/react-native';
 
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 
@@ -6,19 +6,25 @@ import useCardsList from '@hooks/useCardsList';
 import useEnvironment from '@hooks/useEnvironment';
 import useOnyx from '@hooks/useOnyx';
 
+import Navigation from '@navigation/Navigation';
+
 import PersonalCardDetailsHeaderMenu from '@pages/settings/Wallet/PersonalCardDetailsHeaderMenu';
 import PersonalCardDetailsPage from '@pages/settings/Wallet/PersonalCardDetailsPage';
 import DynamicWorkspaceCompanyCardDetailsPage from '@pages/workspace/companyCards/DynamicWorkspaceCompanyCardDetailsPage';
+
+import {deletePersonalCard} from '@userActions/Card';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CompanyCardFeed} from '@src/types/onyx';
+import type {SavedCSVColumnLayoutData} from '@src/types/onyx/SavedCSVColumnLayout';
 
 import type {ComponentProps} from 'react';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 
@@ -39,7 +45,8 @@ jest.mock('@components/Text', () => jest.fn(() => null));
 jest.mock('@hooks/useCardFeeds', () => () => [undefined]);
 jest.mock('@hooks/useCardsList', () => jest.fn());
 jest.mock('@hooks/useCompanyCardIcons', () => ({useCompanyCardFeedIcons: () => ({})}));
-jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: jest.fn()}));
+const mockShowConfirmModal = jest.fn();
+jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({}));
 jest.mock('@hooks/useDynamicBackPath', () => () => '');
 jest.mock('@hooks/useEnvironment', () => jest.fn());
@@ -222,5 +229,35 @@ describe('Card details "Break connection" visibility', () => {
             // Then "Break connection" stays hidden because it only exists to test Mock Bank feeds
             expect(isBreakConnectionShown).toBe(false);
         });
+    });
+});
+
+describe('PersonalCardDetailsPage card deletion', () => {
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+    });
+
+    it('passes the stored saved column layout to the card delete after the confirmation', async () => {
+        // Given a CSV imported personal card with a saved column layout
+        const savedColumnLayout = createMock<SavedCSVColumnLayoutData>({name: 'Original upload'});
+        setUpServer(
+            {environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.PRODUCTION, isUsingLocalWeb: false},
+            {[CARD_ID]: createCard(CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD)},
+        );
+        await Onyx.set(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST, {[CARD_ID]: savedColumnLayout});
+        mockShowConfirmModal.mockResolvedValue({action: 'CONFIRM'});
+        jest.mocked(Navigation.goBack).mockImplementation((_backToRoute, options) => {
+            options?.afterTransition?.();
+        });
+        renderPersonalCardDetailsPage();
+
+        // When the user deletes the card and confirms
+        jest.mocked(PersonalCardDetailsHeaderMenu).mock.lastCall?.[0].onDeleteCard();
+
+        // Then the delete gets the stored saved layout, so a failed delete can put the layout back
+        await waitFor(() => expect(deletePersonalCard).toHaveBeenCalledWith(expect.objectContaining({cardID: Number(CARD_ID), savedColumnLayout})));
     });
 });
