@@ -8749,7 +8749,7 @@ function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, gro
         return isTransactionDayGroupListItemType(groupItem) && transactionDateString.substring(0, 10) === groupItem.day;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.MONTH) {
-        if (!('year' in groupItem) || !('month' in groupItem) || typeof groupItem.year !== 'number' || typeof groupItem.month !== 'number') {
+        if (!isTransactionMonthGroupListItemType(groupItem)) {
             return false;
         }
         const transactionDateString = transaction.modifiedCreated ?? transaction.created ?? '';
