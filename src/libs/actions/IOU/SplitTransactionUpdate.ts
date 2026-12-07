@@ -770,6 +770,12 @@ function updateSplitTransactions({
     // Reports whose totals the optimistic pass rewrites, keyed by reportID, so the pre-split values can be restored on failure
     const reportsToRestoreOnFailure = new Map<string, OnyxTypes.Report>();
 
+    // Creation and deletion use separate total calculations. For edits that keep every child, reuse each
+    // report's preceding optimistic state so sibling updates don't each start from the cached total.
+    const existingChildIDs = new Set(allChildTransactions.map((transaction) => transaction?.transactionID));
+    const isEditingExistingSplits = !isReverseSplitOperation && splitExpenses.length === existingChildIDs.size && splitExpenses.every((split) => existingChildIDs.has(split.transactionID));
+    const optimisticReportsByID = new Map<string, OnyxTypes.Report>();
+
     // SelfDM reports that splits are routed to, keyed by reportID, so the chat preview the optimistic pass points at a split can be restored on failure
     const selfDMReportsToRestoreOnFailure = new Map<string, OnyxTypes.Report>();
 
@@ -1168,7 +1174,7 @@ function updateSplitTransactions({
                     transactionID: existingTransactionID,
                     transaction: splitTransaction,
                     transactionThreadReport,
-                    iouReport: transactionIOUReport,
+                    iouReport: (transactionIOUReport && optimisticReportsByID.get(transactionIOUReport.reportID)) ?? transactionIOUReport,
                     iouReportOwnerLogin: getLoginByAccountID(transactionIOUReport?.ownerAccountID, personalDetails),
                     transactionChanges,
                     policy,
@@ -1190,6 +1196,17 @@ function updateSplitTransactions({
                     getCurrencySymbol,
                     rules,
                 });
+                if (isEditingExistingSplits && transactionIOUReport && newTransactionReportID === transactionIOUReport.reportID) {
+                    const reportUpdate = moneyRequestParamsOnyxData.optimisticData?.find(
+                        (update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${transactionIOUReport.reportID}` && update.value && 'total' in update.value,
+                    );
+                    if (reportUpdate?.value) {
+                        // The update helper writes a complete report here, not a partial Onyx patch.
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+                        optimisticReportsByID.set(transactionIOUReport.reportID, reportUpdate.value as OnyxTypes.Report);
+                        reportsToRestoreOnFailure.set(transactionIOUReport.reportID, transactionIOUReport);
+                    }
+                }
                 if (currentSplit) {
                     currentSplit.modifiedExpenseReportActionID = params.reportActionID;
                 }
@@ -2346,10 +2363,17 @@ function updateSplitTransactions({
     }
 
     for (const [reportID, reportToRestore] of reportsToRestoreOnFailure) {
+        // Later siblings may have received a pending total or a formula title from an earlier edit.
+        // Cleanup and rollback must use the original report, not that intermediate optimistic state.
+        const accumulatedReportCleanup = optimisticReportsByID.has(reportID) ? {pendingFields: {total: reportToRestore.pendingFields?.total ?? null}} : {};
+        if (optimisticReportsByID.has(reportID)) {
+            onyxData.successData?.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: accumulatedReportCleanup});
+        }
         onyxData.failureData?.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
             value: {
+                ...(optimisticReportsByID.has(reportID) ? {...reportToRestore, ...accumulatedReportCleanup} : {}),
                 total: reportToRestore.total ?? null,
                 unheldTotal: reportToRestore.unheldTotal ?? null,
                 nonReimbursableTotal: reportToRestore.nonReimbursableTotal ?? null,

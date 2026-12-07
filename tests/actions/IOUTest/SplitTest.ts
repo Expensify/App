@@ -23,6 +23,7 @@ import {rand64} from '@libs/NumberUtils';
 import {getIOUActionForReportID, getIOUActionForTransactionID, getOriginalMessage, isActionOfType, isAddCommentAction, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, getAncestors, getParsedComment, getReportOrDraftReport} from '@libs/ReportUtils';
 import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getAmount} from '@libs/TransactionUtils';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
 
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
@@ -8014,6 +8015,133 @@ describe('updateSplitTransactions', () => {
             expect(await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling', originalTransactionID]);
         });
     });
+
+    it.each([
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], unrelatedAmount: 0},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000]},
+        {reverseOrder: true, mixedSubtotals: false, amounts: [4000, 8000]},
+        {reverseOrder: false, mixedSubtotals: true, amounts: [4000, 8000]},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000]},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 6000]},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], foreignCurrency: true},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], foreignCurrency: true, shouldFail: false},
+    ])(
+        'should accumulate existing split report totals and restore pending state (%j)',
+        async ({reverseOrder, mixedSubtotals, amounts, unrelatedAmount = 3000, foreignCurrency = false, shouldFail = true}) => {
+            // Given two $60 splits and optional unrelated spend, which need not be in the local transaction cache
+            const {expenseReport, originalTransactionID} = await createBaseExpense();
+            if (!originalTransactionID || !expenseReport?.reportID) {
+                throw new Error('Missing original transaction data');
+            }
+            const iouAction = getIOUActionForReportID(expenseReport.reportID, originalTransactionID);
+            const {splitTransactionID1, splitTransactionID2} = await splitToTwo(expenseReport, originalTransactionID, iouAction);
+            const originalTotal = -(12000 + unrelatedAmount);
+            const originalTotals = {
+                total: originalTotal,
+                nonReimbursableTotal: mixedSubtotals ? -6000 : 0,
+                reimbursableTotal: mixedSubtotals ? -(6000 + unrelatedAmount) : originalTotal,
+                unheldTotal: mixedSubtotals ? -(6000 + unrelatedAmount) : originalTotal,
+                unheldNonReimbursableTotal: mixedSubtotals ? -6000 : 0,
+                unheldReimbursableTotal: mixedSubtotals ? -unrelatedAmount : originalTotal,
+            };
+            const currency = foreignCurrency ? CONST.CURRENCY.EUR : CONST.CURRENCY.USD;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, originalTotals);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`, {currency});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`, {
+                amount: -6000,
+                modifiedAmount: null,
+                currency,
+                reimbursable: true,
+                comment: {hold: mixedSubtotals ? 'split-total-hold' : null},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`, {amount: -6000, modifiedAmount: null, currency, reimbursable: !mixedSubtotals});
+            await waitForBatchedUpdates();
+            const {allTransactions, allReports, allReportActions, allReportNameValuePairs} = await getCollections();
+            const reports = getTransactionAndExpenseReports(expenseReport.reportID);
+            const splitExpenses = [splitTransactionID1, splitTransactionID2].map((transactionID, index) => ({
+                transactionID,
+                reportID: expenseReport.reportID,
+                amount: amounts.at(index) ?? 0,
+                created: DateUtils.getDBTime(),
+                reimbursable: index === 0 || !mixedSubtotals,
+            }));
+            if (reverseOrder) {
+                splitExpenses.reverse();
+            }
+
+            // When both siblings are edited before the server responds, their deltas must be combined
+            mockFetch?.pause?.();
+            updateSplitTransactions({
+                translate: translateLocal,
+                personalDetailsByLogins: {},
+                isVendorMatchingBetaEnabled: false,
+                shouldFlagNewSplitsForReportTable: true,
+                rules: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allTransactionsList: allTransactions,
+                allReportsList: allReports,
+                reportDrafts: {},
+                allReportActionsList: allReportActions,
+                allReportNameValuePairsList: allReportNameValuePairs,
+                transactionData: {reportID: expenseReport.reportID, originalTransactionID, splitExpenses, splitExpensesTotal: 12000},
+                searchContext: {currentSearchHash: -2},
+                policyCategories: undefined,
+                policy: undefined,
+                policyRecentlyUsedCategories: [],
+                iouReport: reports.expenseReport,
+                firstIOU: undefined,
+                isASAPSubmitBetaEnabled: false,
+                currentUserPersonalDetails,
+                transactionViolations: {},
+                policyRecentlyUsedCurrencies: [],
+                quickAction: undefined,
+                allPolicyTags: await getAllPolicyTags(),
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                transactionReport: reports.transactionReport,
+                expenseReport: reports.expenseReport,
+                isOffline: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+            });
+            await waitForBatchedUpdates();
+
+            // Then every financial subtotal preserves unrelated spend and includes both edits, in either order
+            const firstAmount = amounts.at(0) ?? 0;
+            const secondAmount = amounts.at(1) ?? 0;
+            const expectedTotal = -(firstAmount + secondAmount + unrelatedAmount);
+            const expectedTotals = {
+                total: expectedTotal,
+                nonReimbursableTotal: mixedSubtotals ? -secondAmount : 0,
+                reimbursableTotal: mixedSubtotals ? -(firstAmount + unrelatedAmount) : expectedTotal,
+                unheldTotal: mixedSubtotals ? -(secondAmount + unrelatedAmount) : expectedTotal,
+                unheldNonReimbursableTotal: mixedSubtotals ? -secondAmount : 0,
+                unheldReimbursableTotal: mixedSubtotals ? -unrelatedAmount : expectedTotal,
+            };
+            const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(optimisticReport).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
+            if (foreignCurrency) {
+                expect(optimisticReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            }
+            expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(firstAmount);
+            expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(secondAmount);
+
+            // When the server settles the edit, no intermediate sibling state may survive cleanup or rollback
+            if (shouldFail) {
+                mockFetch?.fail?.();
+            }
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then rejected edits restore the original amounts and totals, and the temporary total marker is cleared
+            const settledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(settledReport).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
+            expect(settledReport?.pendingFields?.total).toBeFalsy();
+            expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(shouldFail ? 6000 : firstAmount);
+            expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(shouldFail ? 6000 : secondAmount);
+        },
+    );
 
     it('should send reportID and localized failure fallback when updating existing split transactions', async () => {
         const {expenseReport, originalTransactionID} = await createBaseExpense();
