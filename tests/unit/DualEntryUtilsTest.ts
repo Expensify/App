@@ -1,5 +1,6 @@
 import {
     getDualEntrySettlementStreamAccountOptions,
+    hasDualEntryUSExpensifyCardProgram,
     isDualEntrySettlementStreamAccountSetting,
     isDualEntrySettlementStreamAvailable,
     isDualEntrySettlementStreamCurrency,
@@ -100,6 +101,40 @@ describe('DualEntryUtils', () => {
 
             // Then the account is offered, because the backend accepts it and hiding it would leave the admin unable to pick a valid account
             expect(optionIDs).toEqual(['mixedCaseBank']);
+        });
+    });
+
+    describe('hasDualEntryUSExpensifyCardProgram', () => {
+        function buildCardSettings(settings: Partial<ExpensifyCardSettings>) {
+            return {feed: createMock<ExpensifyCardSettings>(settings)};
+        }
+
+        it('returns false when only a UK/EU or Travel program is configured', () => {
+            // Given feeds with only a UK/EU program or only a Travel program
+            const gbOnlyCardSettings = buildCardSettings({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}});
+            const travelOnlyCardSettings = buildCardSettings({[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {paymentBankAccountID: 456}});
+
+            // When checking whether a US Expensify Card program is set up
+            // Then neither triggers the US settlement section, so UK/EU-only workspaces only see their own GBP/EUR section
+            expect(hasDualEntryUSExpensifyCardProgram(true, gbOnlyCardSettings)).toBe(false);
+            expect(hasDualEntryUSExpensifyCardProgram(true, travelOnlyCardSettings)).toBe(false);
+        });
+
+        it('returns true for US, CURRENT, and legacy root card programs when Expensify Cards are enabled', () => {
+            // Given feeds configured under US, CURRENT, or legacy flat root settings, including alongside a GB program
+            const usAndGbCardSettings = buildCardSettings({
+                [CONST.COUNTRY.US]: {paymentBankAccountID: 111},
+                [CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP},
+            });
+            const currentCardSettings = buildCardSettings({[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]: {paymentBankAccountID: 222}});
+            const legacyRootCardSettings = buildCardSettings({paymentBankAccountID: 333});
+
+            // When checking US program availability while cards are enabled versus disabled
+            // Then all three US layouts return true only while Expensify Cards are enabled
+            expect(hasDualEntryUSExpensifyCardProgram(true, usAndGbCardSettings)).toBe(true);
+            expect(hasDualEntryUSExpensifyCardProgram(true, currentCardSettings)).toBe(true);
+            expect(hasDualEntryUSExpensifyCardProgram(true, legacyRootCardSettings)).toBe(true);
+            expect(hasDualEntryUSExpensifyCardProgram(false, usAndGbCardSettings)).toBe(false);
         });
     });
 

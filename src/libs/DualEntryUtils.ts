@@ -36,6 +36,25 @@ function getDualEntrySettlementStreamFeedbackKey(streamKey: DualEntrySettlementS
 }
 
 /**
+ * Returns whether the workspace has a US Expensify Card program set up for USD settlement syncing.
+ * Checks only US, CURRENT, and legacy root settings so UK/EU-only workspaces do not see the US section.
+ */
+function hasDualEntryUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined, allCardSettings: OnyxCollection<ExpensifyCardSettings>): boolean {
+    if (!areExpensifyCardsEnabled) {
+        return false;
+    }
+
+    return Object.values(allCardSettings ?? {}).some(
+        (cardSettings) =>
+            !!(
+                cardSettings?.[CONST.COUNTRY.US]?.paymentBankAccountID ||
+                cardSettings?.[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]?.paymentBankAccountID ||
+                cardSettings?.paymentBankAccountID
+            ),
+    );
+}
+
+/**
  * Returns whether a workspace can set up the settlement stream of a currency. A stream that is on is always available,
  * so an admin can still turn it off after Expensify Cards are disabled or the card program stops settling in its currency.
  */
@@ -106,6 +125,7 @@ export {
     getDualEntrySettlementStreamAccountOptions,
     getDualEntrySettlementStreamFeedbackKey,
     getDualEntrySettlementStreamKey,
+    hasDualEntryUSExpensifyCardProgram,
     isDualEntrySettlementStreamAccountSetting,
     isDualEntrySettlementStreamAvailable,
     isDualEntrySettlementStreamCurrency,

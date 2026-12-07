@@ -12,7 +12,12 @@ import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDualEntryErrorField, updateDualEntrySettlementStreamEnabled} from '@libs/actions/connections/DualEntry';
-import {getDualEntrySettlementStreamFeedbackKey, getDualEntrySettlementStreamKey, isDualEntrySettlementStreamAvailable} from '@libs/DualEntryUtils';
+import {
+    getDualEntrySettlementStreamAccountOptions,
+    getDualEntrySettlementStreamFeedbackKey,
+    getDualEntrySettlementStreamKey,
+    isDualEntrySettlementStreamAvailable,
+} from '@libs/DualEntryUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
@@ -46,15 +51,26 @@ function DualEntrySettlementStreamSection({policyID, currency}: DualEntrySettlem
     }
 
     const isEnabled = stream?.enabled ?? false;
-    const accounts = policy?.connections?.dualEntry?.data?.accounts;
+    const dualentryData = policy?.connections?.dualEntry?.data;
+    const accounts = dualentryData?.accounts;
     const bankAccount = accounts?.find((account) => account.id === stream?.bankAccountID);
     const cardAccount = accounts?.find((account) => account.id === stream?.cardAccountID);
     const enabledFeedbackKey = getDualEntrySettlementStreamFeedbackKey(streamKey, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.ENABLED);
     const bankAccountFeedbackKey = getDualEntrySettlementStreamFeedbackKey(streamKey, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
     const cardAccountFeedbackKey = getDualEntrySettlementStreamFeedbackKey(streamKey, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID);
 
-    // The backend refuses to turn a stream on before both accounts are selected, so the switch stays locked until then
-    const isLocked = !isEnabled && (!bankAccount || !cardAccount);
+    // The backend refuses to turn a stream on unless both selected accounts are active and valid for this currency
+    const hasEligibleAccounts =
+        !isEnabled &&
+        !!stream?.bankAccountID &&
+        !!stream?.cardAccountID &&
+        getDualEntrySettlementStreamAccountOptions(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, currency, dualentryConfig, dualentryData).some(
+            (account) => account.id === stream.bankAccountID,
+        ) &&
+        getDualEntrySettlementStreamAccountOptions(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, currency, dualentryConfig, dualentryData).some(
+            (account) => account.id === stream.cardAccountID,
+        );
+    const isLocked = !isEnabled && !hasEligibleAccounts;
 
     return (
         <>
@@ -63,7 +79,7 @@ function DualEntrySettlementStreamSection({policyID, currency}: DualEntrySettlem
                 title={translate('workspace.dualEntry.settlementStream.sync', currency)}
                 subtitle={isLocked ? translate('workspace.dualEntry.settlementStream.selectAccountsFirst') : translate('workspace.dualEntry.settlementStream.description', currency)}
                 switchAccessibilityLabel={translate('workspace.dualEntry.settlementStream.sync', currency)}
-                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DUAL_ENTRY.SETTLEMENT_STREAM_SWITCH}
+                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DUAL_ENTRY.SETTLEMENT_STREAM_SWITCH[currency]}
                 shouldPlaceSubtitleBelowSwitch
                 wrapperStyle={[styles.mv3, styles.mh5]}
                 isActive={isEnabled}
@@ -76,7 +92,7 @@ function DualEntrySettlementStreamSection({policyID, currency}: DualEntrySettlem
             />
             <OfflineWithFeedback pendingAction={settingsPendingAction([bankAccountFeedbackKey], dualentryConfig?.pendingFields)}>
                 <MenuItemField
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DUAL_ENTRY.SETTLEMENT_STREAM_BANK_ACCOUNT}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DUAL_ENTRY.SETTLEMENT_STREAM_BANK_ACCOUNT[currency]}
                     name={translate('workspace.dualEntry.settlementStream.bankAccount.label', currency)}
                     onPress={() =>
                         Navigation.navigate(
@@ -90,7 +106,7 @@ function DualEntrySettlementStreamSection({policyID, currency}: DualEntrySettlem
             </OfflineWithFeedback>
             <OfflineWithFeedback pendingAction={settingsPendingAction([cardAccountFeedbackKey], dualentryConfig?.pendingFields)}>
                 <MenuItemField
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DUAL_ENTRY.SETTLEMENT_STREAM_CARD_ACCOUNT}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DUAL_ENTRY.SETTLEMENT_STREAM_CARD_ACCOUNT[currency]}
                     name={translate('workspace.dualEntry.settlementStream.cardAccount.label', currency)}
                     onPress={() =>
                         Navigation.navigate(
