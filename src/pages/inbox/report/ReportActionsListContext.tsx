@@ -57,6 +57,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
+        isMissingDerivedReportActions,
         isConciergeHiddenHistory,
         showConciergeSidePanelWelcome,
         derivedIsEmptyReport,
@@ -107,10 +108,10 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
 
     const shouldShowInitialSkeleton = shouldShowSkeletonForConciergePanel || shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
 
-    const hasDerivedValueTimingIssue = reportActionsLength > 0 && isMissingReportActions;
+    const hasDerivedValueTimingIssue = reportActionsLength > 0 && isMissingDerivedReportActions;
 
     const shouldShowLoadingSkeleton = !report || !isReportReady || shouldShowInitialSkeleton;
-    const shouldShowDerivedTimingSkeleton = (hasDerivedValueTimingIssue || (!isReportTransactionThread && isMissingReportActions)) && !showConciergeSidePanelWelcome;
+    const shouldShowDerivedTimingSkeleton = (hasDerivedValueTimingIssue || (!isReportTransactionThread && isMissingDerivedReportActions)) && !showConciergeSidePanelWelcome;
 
     return {
         shouldShowLoadingSkeleton,

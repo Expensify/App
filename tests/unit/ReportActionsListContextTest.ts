@@ -48,6 +48,7 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         oldestUnreadReportAction: undefined,
         isSingleExpenseReport: false,
         isMissingReportActions: true,
+        isMissingDerivedReportActions: true,
         isConciergeHiddenHistory: false,
         showConciergeSidePanelWelcome: false,
         derivedIsEmptyReport: undefined,
@@ -265,5 +266,25 @@ describe('computeReportActionsSkeletonState', () => {
         );
 
         expect(state.shouldShowLoadingSkeleton).toBe(true);
+    });
+
+    it('shows the list for a window whose only cached action is hidden once its report load settles', () => {
+        // Given a cached window holding only an obsolete survey that the list hides, with no older or newer pages.
+        const hiddenOnlySignals = {
+            report: readReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 1,
+            isMissingReportActions: true,
+            isMissingDerivedReportActions: false,
+        };
+
+        // When OpenReport is still pending, and when it has settled (for example after a failed refresh).
+        const pendingState = computeReportActionsSkeletonState(createReadinessSignals({...hiddenOnlySignals, isReportLoadPending: true}));
+        const settledState = computeReportActionsSkeletonState(createReadinessSignals(hiddenOnlySignals));
+
+        // Then the skeleton waits only while the load is pending, so it can't stay on screen once nothing more will arrive.
+        expect(pendingState.shouldShowLoadingSkeleton).toBe(true);
+        expect(settledState.shouldShowLoadingSkeleton).toBe(false);
+        expect(settledState.shouldShowDerivedTimingSkeleton).toBe(false);
     });
 });

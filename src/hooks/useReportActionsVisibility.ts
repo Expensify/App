@@ -41,6 +41,7 @@ type UseReportActionsVisibilityResult = {
     sortedReportActions: ReportAction[];
     sortedVisibleReportActions: ReportAction[];
     visibleActionsWithHiddenSurveys: ReportAction[];
+    isMissingDerivedReportActions: boolean;
     isConciergeSidePanel: boolean;
     isConciergeHiddenHistory: boolean;
     showConciergeSidePanelWelcome: boolean;
@@ -147,6 +148,8 @@ function useReportActionsVisibility({
         sortedReportActions: removeHiddenSurveys(removeHiddenPayActions(filteredReportActions)),
         sortedVisibleReportActions: removeHiddenSurveys(visibleActionsWithHiddenSurveys),
         visibleActionsWithHiddenSurveys,
+        // A window holding only rows the list hides is loaded, so the skeleton must not wait on `VISIBLE_REPORT_ACTIONS` for it.
+        isMissingDerivedReportActions: filteredVisibleActions.length === 0,
         isConciergeSidePanel,
         isConciergeHiddenHistory,
         showConciergeSidePanelWelcome,

@@ -101,6 +101,24 @@ describe('useReportActionsVisibility scopes VISIBLE_REPORT_ACTIONS per report', 
         unmount();
     });
 
+    it('reports a survey-only window as loaded rather than missing derived data', async () => {
+        // Given the only cached action is a survey on an unresolved support ticket, which the list hides.
+        const survey = getFakeReportAction(1, {reportActionID: 'survey', actionName: CONST.REPORT.ACTIONS.TYPE.SUPPORT_SURVEY});
+        const actions = {survey};
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_A}`, {reportID: REPORT_A, type: CONST.REPORT.TYPE.SUPPORT_TICKET});
+        await setReportActions(REPORT_A, actions);
+        await waitForBatchedUpdates();
+
+        // When visibility is calculated for the skeleton decision.
+        const {result, unmount} = renderHook(() => useReportActionsVisibility(buildHookProps(REPORT_A, actions)), {wrapper});
+        await waitForBatchedUpdates();
+
+        // Then no row renders, but the derived-value check sees the survey so the skeleton can't wait on it forever.
+        expect(result.current.sortedVisibleReportActions).toEqual([]);
+        expect(result.current.isMissingDerivedReportActions).toBe(false);
+        unmount();
+    });
+
     it("does not re-render the open report when another report's existing transaction changes", async () => {
         // Given transaction data is loaded and the open report has no transactions.
         await setReportActions(REPORT_A, buildActions('a1'));
