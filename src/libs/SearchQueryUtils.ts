@@ -1040,14 +1040,11 @@ function getEffectiveSortBy(queryJSON: SearchQueryJSON | undefined): SearchSortB
     return CONST.SEARCH.TABLE_COLUMNS.DATE;
 }
 
-/** The only policy fields that resolving a workspace name to its ID reads. */
-type PolicyIDAndName = Pick<OnyxTypes.Policy, 'id' | 'name'>;
-
 /**
  * Resolves a typed workspace name to its ID. Names are not unique, so an ambiguous one is left alone rather than
  * guessing which workspace was meant.
  */
-function resolvePolicyIDFromName(value: string, policies: OnyxCollection<PolicyIDAndName>) {
+function resolvePolicyIDFromName(value: string, policies: OnyxCollection<OnyxTypes.Policy>) {
     if (policies?.[`${ONYXKEYS.COLLECTION.POLICY}${value}`]) {
         return value;
     }
@@ -1064,7 +1061,7 @@ function resolvePolicyIDFromName(value: string, policies: OnyxCollection<PolicyI
  * - for personal filters it tries to substitute any user emails with accountIDs
  * - for `POLICY_ID` it tries to substitute an unambiguous workspace name with its ID
  */
-function getUpdatedFilterValue(filterName: SyntaxFilterKey, filterValue: string | string[], shouldSkipAmountConversion = false, policies?: OnyxCollection<PolicyIDAndName>) {
+function getUpdatedFilterValue(filterName: SyntaxFilterKey, filterValue: string | string[], shouldSkipAmountConversion = false, policies?: OnyxCollection<OnyxTypes.Policy>) {
     if (AMOUNT_FILTER_KEYS.includes(filterName as SearchAmountFilterKeys)) {
         if (shouldSkipAmountConversion) {
             return filterValue;
@@ -3241,7 +3238,7 @@ function getKeywordQueryWithCurrentSearchContext(queryString: SearchQueryString,
  * The deprecated Year to date preset is mapped to This year
  * An expense query grouped by violation with no violation has value gets both violation has values
  */
-function getQueryWithUpdatedValues(query: string, shouldSkipAmountConversion = false, policies?: OnyxCollection<PolicyIDAndName>) {
+function getQueryWithUpdatedValues(query: string, shouldSkipAmountConversion = false, policies?: OnyxCollection<OnyxTypes.Policy>) {
     const queryJSON = buildSearchQueryJSON(query);
 
     if (!queryJSON) {
@@ -3513,7 +3510,7 @@ function buildFilterQueryWithSortDefaults(
     filterValues: Partial<SearchAdvancedFiltersForm>,
     previousState: Pick<Partial<SearchAdvancedFiltersForm>, 'view' | 'groupBy'>,
     currentQueryOptions: BuildQueryStringOptions,
-    policies?: OnyxCollection<PolicyIDAndName>,
+    policies?: OnyxCollection<OnyxTypes.Policy>,
 ): string | undefined {
     const resetSort = shouldResetSort({
         newGroupBy: filterValues.groupBy,
@@ -3931,6 +3928,6 @@ export {
     VIOLATION_FILTER_VALUES,
 };
 
-export type {BuildUserReadableQueryStringParams, PolicyIDAndName};
+export type {BuildUserReadableQueryStringParams};
 
 export type {SearchDateValues};
