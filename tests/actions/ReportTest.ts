@@ -15075,6 +15075,7 @@ describe('actions/Report', () => {
                 cardList: undefined,
                 destinationReportID: DESTINATION_REPORT_ID,
                 sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                derivedSourceReportNames: undefined,
                 isASAPSubmitBetaEnabled: false,
                 accountID: currentUserAccountID,
                 email: currentUserEmail,
@@ -15158,6 +15159,58 @@ describe('actions/Report', () => {
             expect(parentActionsAfterSuccess?.[REPORT_PREVIEW_ACTION_2_ID]).toBeFalsy();
         });
 
+        it('names the source reports on the optimistic MERGED_REPORTS action with their derived names', async () => {
+            // Given a source report with an empty reportName, whose name the App derives instead
+            const reportsWithEmptyName: OnyxCollection<OnyxTypes.Report> = {
+                ...allReports,
+                [`${ONYXKEYS.COLLECTION.REPORT}${SOURCE_REPORT_1_ID}`]: {...sourceReport1, reportName: ''},
+            };
+            mockFetch.pause();
+
+            // When the reports are merged with the derived names
+            Report.mergeReports({
+                isChatReportArchived: false,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                cardList: undefined,
+                destinationReportID: DESTINATION_REPORT_ID,
+                sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                derivedSourceReportNames: {[SOURCE_REPORT_1_ID]: CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME, [SOURCE_REPORT_2_ID]: sourceReport2.reportName},
+                isASAPSubmitBetaEnabled: false,
+                accountID: currentUserAccountID,
+                email: currentUserEmail,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, email: currentUserEmail},
+                policy,
+                policyTagList: {},
+                allReports: reportsWithEmptyName,
+                allReportActions,
+                allReportsTransactions,
+                bankAccountList: undefined,
+                isTrackIntentUser: false,
+                personalPolicyOutputCurrency: undefined,
+                selfDMReportActions: undefined,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+                personalDetailsByLogins,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the pending action uses the derived names, so it never shows a blank report name
+            const destinationActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsAction = Object.values(destinationActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS);
+            expect(getOriginalMessage(mergedReportsAction)).toEqual({
+                sourceReports: [
+                    {reportID: SOURCE_REPORT_1_ID, reportName: CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME},
+                    {reportID: SOURCE_REPORT_2_ID, reportName: sourceReport2.reportName},
+                ],
+                movedTransactionCount: 2,
+            });
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
         it('stores the copilot on the optimistic MERGED_REPORTS action', async () => {
             // Given a copilot merging reports on behalf of the current user
             const delegateAccountID = 999;
@@ -15171,6 +15224,7 @@ describe('actions/Report', () => {
                 cardList: undefined,
                 destinationReportID: DESTINATION_REPORT_ID,
                 sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                derivedSourceReportNames: undefined,
                 isASAPSubmitBetaEnabled: false,
                 accountID: currentUserAccountID,
                 email: currentUserEmail,
@@ -15211,6 +15265,7 @@ describe('actions/Report', () => {
                 cardList: undefined,
                 destinationReportID: DESTINATION_REPORT_ID,
                 sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                derivedSourceReportNames: undefined,
                 isASAPSubmitBetaEnabled: false,
                 accountID: currentUserAccountID,
                 email: currentUserEmail,
@@ -15293,6 +15348,7 @@ describe('actions/Report', () => {
                 cardList: undefined,
                 destinationReportID: DESTINATION_REPORT_ID,
                 sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                derivedSourceReportNames: undefined,
                 isASAPSubmitBetaEnabled: false,
                 accountID: currentUserAccountID,
                 email: currentUserEmail,
@@ -15371,6 +15427,7 @@ describe('actions/Report', () => {
                 cardList: undefined,
                 destinationReportID: DESTINATION_REPORT_ID,
                 sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                derivedSourceReportNames: undefined,
                 isASAPSubmitBetaEnabled: false,
                 accountID: currentUserAccountID,
                 email: currentUserEmail,

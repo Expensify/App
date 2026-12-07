@@ -119,6 +119,7 @@ import type {UserIsLeavingRoomEvent, UserIsTypingEvent} from '@libs/Pusher/types
 import * as ReportActionsFollowupUtils from '@libs/ReportActionFollowupUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDs, getReportIDToNameMapForRoomsInMarkdown} from '@libs/ReportIDToNameMapUtils';
+import {getReportName} from '@libs/ReportNameUtils';
 import {updateTitleFieldToMatchPolicy} from '@libs/ReportTitleUtils';
 import type {Ancestor, OptimisticAddCommentReportAction, OptimisticChatReport, SelfDMParameters} from '@libs/ReportUtils';
 import {
@@ -514,6 +515,9 @@ type AddAttachmentWithCommentParams = {
 type MergeReportsProps = {
     destinationReportID: string;
     sourceReportIDs: string[];
+
+    /** Source report names from ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, keyed by reportID */
+    derivedSourceReportNames: Record<string, string | undefined> | undefined;
     isASAPSubmitBetaEnabled: boolean;
     accountID: number;
     email: string;
@@ -9817,6 +9821,7 @@ function setViewingPublicRoomReportID(reportID: string) {
 function mergeReports({
     destinationReportID,
     sourceReportIDs,
+    derivedSourceReportNames,
     hash,
     isASAPSubmitBetaEnabled,
     accountID,
@@ -9978,7 +9983,7 @@ function mergeReports({
 
     const mergedReportsAction = buildOptimisticMergedReportsAction(
         destinationReportID,
-        allSourceReport.map((sourceReport) => ({reportID: sourceReport.reportID, reportName: sourceReport.reportName ?? ''})),
+        allSourceReport.map((sourceReport) => ({reportID: sourceReport.reportID, reportName: getReportName(sourceReport, derivedSourceReportNames?.[sourceReport.reportID])})),
         transactionIDsToMove.length,
         currentUserPersonalDetails,
         delegateAccountID,
