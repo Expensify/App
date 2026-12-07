@@ -92,6 +92,9 @@ jest.mock('@pages/iou/request/step/IOURequestStepCurrencyModal', () => ({onInput
     mockPickCurrency = onInputChange;
     return null;
 });
+// The test renderer is in portrait; a test turns this on to stand in for a phone held in landscape.
+let mockIsInLandscapeMode = false;
+jest.mock('@hooks/useIsInLandscapeMode', () => () => mockIsInLandscapeMode);
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: jest.fn(() => ({
         // Yen has no decimals, unlike the dollar the expenses here start in
@@ -300,6 +303,21 @@ describe('saved expense inline fields', () => {
             fireEvent.press(screen.getByRole('button', {name: /^Description/}), {nativeEvent: {}});
             return screen.getByLabelText('Description');
         };
+
+        it('focuses the input when the row is pressed in landscape', async () => {
+            // Given a saved description on a phone held in landscape, where inputs do not take focus on their own
+            mockIsInLandscapeMode = true;
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row is pressed
+            const input = editDescription();
+            mockIsInLandscapeMode = false;
+
+            // Then the input still asks for focus, since the press is the user asking to edit. Left unfocused it would
+            // show the description's markdown with no keyboard until the user tapped into it.
+            expect(input.props.autoFocus).toBe(true);
+        });
 
         it.each([
             ['google.com', '<a href="https://google.com">google.com</a>', '[google.com](https://google.com)'],

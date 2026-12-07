@@ -6,7 +6,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import convertToLTR from '@libs/convertToLTR';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import getPlatform from '@libs/getPlatform';
 import Parser from '@libs/Parser';
+import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
+
+import CONST from '@src/CONST';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -23,14 +27,18 @@ type MenuItemFieldValueHTMLProps = ForwardedFSClassProps & {
      * text input gives its own value rather than at full contrast.
      */
     isMuted?: boolean;
+
+    /** Whether the value can be selected and copied on web. The row needs `shouldAllowTextSelection` for a press on it to start a selection */
+    isSelectable?: boolean;
 };
 
 /**
  * Value a field holds, given as HTML. A value with no markup renders as plain text, with its entities decoded,
  * so it is safe to pass values that are only sometimes HTML.
  */
-function MenuItemFieldValueHTML({children, characterLimit, isMuted = false, forwardedFSClass}: MenuItemFieldValueHTMLProps) {
+function MenuItemFieldValueHTML({children, characterLimit, isMuted = false, isSelectable = false, forwardedFSClass}: MenuItemFieldValueHTMLProps) {
     const styles = useThemeStyles();
+    const shouldAllowTextSelection = isSelectable && getPlatform() === CONST.PLATFORM.WEB;
 
     // The row builds its label from text, so screen readers hear the content rather than the markup
     useMenuItemAccessibilityLabel('bottom', Parser.htmlToText(children));
@@ -42,7 +50,8 @@ function MenuItemFieldValueHTML({children, characterLimit, isMuted = false, forw
 
     return (
         <View
-            style={[styles.renderHTMLTitle, styles.textAlignLeft]}
+            style={[styles.renderHTMLTitle, styles.textAlignLeft, shouldAllowTextSelection && styles.userSelectText]}
+            dataSet={shouldAllowTextSelection ? COPYABLE_TEXT_DATA_SET : undefined}
             fsClass={forwardedFSClass}
         >
             {Parser.isHTML(children) ? (

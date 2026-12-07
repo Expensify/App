@@ -86,6 +86,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     const input = (
         <TextInput
             autoFocus
+            shouldAllowFocusInLandscapeMode
             value={inputValue}
             onChangeText={setInputValue}
             onFocus={startEditing}
@@ -110,6 +111,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
                 <>
                     <MenuItem.Root
                         onPress={() => setIsEditing(true)}
+                        shouldAllowTextSelection={!!descriptionHTML}
                         style={[styles.moneyRequestFieldRow, !!errorText && styles.borderColorDanger]}
                         accessibilityLabel={[descriptionLabel, Parser.htmlToText(descriptionHTML), Parser.htmlToText(hint ?? ''), errorText].filter(Boolean).join(', ')}
                         sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DESCRIPTION_FIELD}
@@ -119,7 +121,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
                                 {descriptionHTML ? (
                                     <>
                                         <MenuItem.FieldName>{descriptionLabel}</MenuItem.FieldName>
-                                        <MenuItem.FieldValueHTML>{descriptionHTML}</MenuItem.FieldValueHTML>
+                                        <MenuItem.FieldValueHTML isSelectable>{descriptionHTML}</MenuItem.FieldValueHTML>
                                     </>
                                 ) : (
                                     <MenuItem.FieldNamePlaceholder>{descriptionLabel}</MenuItem.FieldNamePlaceholder>
