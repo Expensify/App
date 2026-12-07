@@ -7,9 +7,14 @@ import useViewportBottomAnchor from '@pages/inbox/report/ReportActionsList/useVi
 import type {LegendListRef} from '@legendapp/list/react-native';
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
+import * as ReactNavigation from '@react-navigation/native';
+
 import createMock from '../../utils/createMock';
 
 jest.unmock('@components/ActionSheetAwareScrollView');
+jest.mock('@react-navigation/native', () => ({...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'), useIsFocused: jest.fn()}));
+
+const useWebViewportBottomAnchor = jest.requireActual<{default: typeof useViewportBottomAnchor}>('@pages/inbox/report/ReportActionsList/useViewportBottomAnchor/index.ts').default;
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 
@@ -316,5 +321,31 @@ describe('useViewportBottomAnchor on iOS and Android', () => {
 
         // Then the new list is not laid out for the container of the list it replaced.
         expect(layOutList).not.toHaveBeenCalled();
+    });
+});
+
+describe('useViewportBottomAnchor on web', () => {
+    it('keeps the newest message visible when the keyboard reopens after returning from a thread', () => {
+        // Given a chat at the bottom with the keyboard open when the user sends a message.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2300, scrollLength: 150, contentLength: 2450};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+
+        // When the thread covers the chat, the keyboard closes and the new message adds to the chat's height.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(false);
+        rerender(undefined);
+        Object.assign(state, {scroll: 2050, scrollLength: 500, contentLength: 2550});
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        rerender(undefined);
+        state.scrollLength = 150;
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+
+        // Then reopening the keyboard keeps the new end above the composer.
+        expect(scrollToOffset).toHaveBeenCalledWith({offset: 2400, animated: false});
     });
 });
