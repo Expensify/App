@@ -2,6 +2,7 @@ import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/us
 import {useIsListScrollingBothAxes, useListScroller} from '@components/Search/primitives/ListScrollAxesContext';
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 import SearchListScrollLockContext, {useSearchListScrollLockStyle} from '@components/Search/SearchListScrollLockContext';
+import FullWidthTableRowCell from '@components/Table/columnResize/FullWidthTableRowCell';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -9,12 +10,10 @@ import mergeRefs from '@libs/mergeRefs';
 import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import type {FlashListRef} from '@shopify/flash-list';
-import type {ComponentRef} from 'react';
-import type {LayoutChangeEvent, StyleProp, ViewProps, ViewStyle} from 'react-native';
+import type {LayoutChangeEvent} from 'react-native';
 
 import {FlashList} from '@shopify/flash-list';
 import React, {useContext, useState} from 'react';
-import {View} from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import type BaseSearchListProps from './types';
@@ -25,26 +24,6 @@ const AnimatedFlashListComponent = Animated.createAnimatedComponent(FlashList<Se
 
 /** Sticks the column header above the rows in their shared scroller. */
 const STICKY_COLUMN_HEADER_STYLE = toViewStyle({position: 'sticky', top: 0, zIndex: 1});
-
-type CellRendererComponentProps = ViewProps & {
-    ref?: React.Ref<ComponentRef<typeof View>>;
-    style?: StyleProp<ViewStyle>;
-};
-
-function CellRendererComponent({children, ref, style, ...props}: CellRendererComponentProps) {
-    const styles = useThemeStyles();
-
-    return (
-        <View
-            ref={ref}
-            {...props}
-            // Keep the FlashList cell itself tracking the animated search pane width.
-            style={[style, styles.w100]}
-        >
-            {children}
-        </View>
-    );
-}
 
 function BaseSearchList({
     data,
@@ -128,7 +107,7 @@ function BaseSearchList({
                 onViewableItemsChanged={onViewableItemsChanged}
                 onLayout={handleLayout}
                 onContentSizeChange={handleContentSizeChange}
-                CellRendererComponent={CellRendererComponent}
+                CellRendererComponent={FullWidthTableRowCell}
                 removeClippedSubviews
                 drawDistance={250}
                 {...tabRootScrollProps}
