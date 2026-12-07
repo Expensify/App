@@ -2,8 +2,8 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ApprovalWorkflowSection from '@components/ApprovalWorkflowSection';
 import FormHelpMessage from '@components/FormHelpMessage';
-import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
 import CONST from '@src/CONST';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
@@ -87,6 +87,46 @@ describe('ApprovalWorkflowSection', () => {
         expect(screen.queryByLabelText('Edit')).toBeNull();
     });
 
+    it.each([false, true])('keeps row editing separate from nested member navigation when disabled=%s', (isDisabled) => {
+        // Given enough members to show the separate Show all action.
+        const onPress = jest.fn();
+        const onShowAllMembersPress = jest.fn();
+        const workflow = {
+            ...baseWorkflow,
+            members: Array.from({length: 8}, (_, index) => ({email: `member${index}@example.com`, displayName: `Member ${index}`})),
+        };
+        renderSection({approvalWorkflow: workflow, onPress, onShowAllMembersPress, isDisabled});
+        const membersRow = screen
+            .UNSAFE_getAllByType(PressableWithoutFeedback)
+            .find((item) => item.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_EXPENSES_FROM);
+        expect(membersRow).toBeDefined();
+
+        // When the row is pressed, it edits only if the workflow is writable.
+        if (membersRow && !isDisabled) {
+            fireEvent.press(membersRow);
+        }
+        if (isDisabled) {
+            expect(membersRow?.props.onPress).toBeUndefined();
+        }
+        expect(onPress).toHaveBeenCalledTimes(isDisabled ? 0 : 1);
+        onPress.mockClear();
+
+        // Then nested navigation remains available without editing, and the row adds no tab stop.
+        expect(membersRow?.props.accessible).toBe(false);
+        expect(membersRow?.props.tabIndex).toBe(-1);
+        const showAll = screen.queryByRole('button', {name: 'common.plusMore'});
+        if (isDisabled) {
+            expect(showAll).toBeNull();
+        } else {
+            expect(showAll).not.toBeNull();
+            if (showAll) {
+                fireEvent.press(showAll);
+            }
+            expect(onShowAllMembersPress).toHaveBeenCalledTimes(1);
+            expect(onPress).not.toHaveBeenCalled();
+        }
+    });
+
     it('shows an error under an approver who is no longer a workspace member', () => {
         // Given a workflow whose approver was removed from the workspace without reassigning its members
         const brokenWorkflow: ApprovalWorkflow = {...baseWorkflow, approvers: [{email: 'removed@example.com', displayName: 'removed@example.com', isNotWorkspaceMember: true}]};
@@ -97,9 +137,9 @@ describe('ApprovalWorkflowSection', () => {
         // Then the admin sees an error telling them to fix it
         expect(screen.getByText('workflowsPage.approverNotWorkspaceMember')).toBeTruthy();
         expect(screen.getByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).toBeTruthy();
-        const approverRow = screen.UNSAFE_getAllByType(MenuItem).find((item) => item.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_APPROVER);
-        expect(approverRow?.props.brickRoadIndicator).toBeUndefined();
-        expect(approverRow?.props.shouldBeAccessible).toBe(false);
+        const approverRow = screen.UNSAFE_getAllByType(PressableWithoutFeedback).find((item) => item.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_APPROVER);
+        expect(approverRow?.props.accessible).toBe(false);
+        expect(approverRow?.props.tabIndex).toBe(-1);
     });
 
     it.each([false, true])('shows the same inline error for a removed regular or over-limit approver: %s', (isOverLimit) => {
@@ -120,12 +160,11 @@ describe('ApprovalWorkflowSection', () => {
 
         // Then the same error follows either approver row, without restoring the obsolete forwarding note
         const errorKey = 'workflowsPage.approverNotWorkspaceMember';
-        const approverRow = screen.UNSAFE_getAllByType(MenuItem).find((item) => item.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_APPROVER);
+        const approverRow = screen.UNSAFE_getAllByType(PressableWithoutFeedback).find((item) => item.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_APPROVER);
         const errorMessage = screen.UNSAFE_getAllByType(FormHelpMessage).find((message) => message.props.message === errorKey);
         expect(approverRow).toBeDefined();
         expect(errorMessage).toBeDefined();
-        expect(approverRow?.props.helperText).toBeUndefined();
-        const approverStep = approverRow?.parent?.findAll(() => true) ?? [];
+        const approverStep = approverRow?.parent?.parent?.findAll(() => true) ?? [];
         expect(approverStep.findIndex((child) => child === errorMessage)).toBeGreaterThan(approverStep.findIndex((child) => child === approverRow));
         expect(screen.getByText(errorKey)).toBeTruthy();
 
@@ -247,7 +286,8 @@ describe('ApprovalWorkflowSection', () => {
         it('shows a warning on the approver the fork leaves from, which opens the forks', () => {
             // Given the workflow card renders for an admin
             const onForkPress = jest.fn();
-            renderSection({approvalWorkflow: forkedWorkflow, onPress: jest.fn(), onForkPress});
+            const onPress = jest.fn();
+            renderSection({approvalWorkflow: forkedWorkflow, onPress, onForkPress});
 
             // When the admin presses the warning
             fireEvent.press(screen.getByLabelText('workflowsPage.approvalForkTooltip'));
@@ -255,6 +295,7 @@ describe('ApprovalWorkflowSection', () => {
             // Then only Cathy has one, since the routing her fork explains leaves from her, and it opens the forks
             expect(screen.getAllByLabelText('workflowsPage.approvalForkTooltip')).toHaveLength(1);
             expect(onForkPress).toHaveBeenCalledTimes(1);
+            expect(onPress).not.toHaveBeenCalled();
         });
 
         it('does not show the warning to someone who cannot edit the workflow', () => {
