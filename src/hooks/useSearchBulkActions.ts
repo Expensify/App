@@ -910,11 +910,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     });
 
     // Since ABA files pay from one workspace's withdrawal account, we only show it if all the reports are from one workspace.
-    // Selecting all items is not supported for now, it will be added in the second release.
+    // Selecting all items only checks the loaded reports, so the backend will fail the payment if the reports span several workspaces.
     const bulkPayPolicy = payScopedPolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${payScopedPolicyIDs.at(0)}`] : undefined;
-    const shouldShowPayViaABAOption = !areAllMatchingItemsSelected && canPayViaABA(bulkPayPolicy, isBetaEnabled(CONST.BETAS.PAY_VIA_ABA));
+    const shouldShowPayViaABAOption = canPayViaABA(bulkPayPolicy, isBetaEnabled(CONST.BETAS.PAY_VIA_ABA));
     const hasSelectedBulkPayReport = !!selectedBulkPayReportID;
-    const {payReportsViaABA} = usePayViaABA();
+    const {payReportsViaABA, payAllMatchingReportsViaABA} = usePayViaABA();
 
     // The bulk pay menus have no hook for when they open, so the payment methods are loaded when the selection is made instead
     useEffect(() => {
@@ -1773,6 +1773,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     Log.info('[BulkPay] Dropping bulk pay: the unchecked expenses cannot be left out of the matching reports');
                     return;
                 }
+                if (additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA) {
+                    payAllMatchingReportsViaABA(serializeQueryJSONForBackend(allMatchingQuery), bulkPayPolicy);
+                    clearSelectedTransactions();
+                    return;
+                }
                 queueBulkPayReports(
                     serializeQueryJSONForBackend(allMatchingQuery),
                     paymentMethod === CONST.IOU.PAYMENT_TYPE.VBBA ? {paymentType: paymentMethod, bankAccountID: expenseReportBankAccountID} : undefined,
@@ -2226,6 +2231,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             rules,
             translate,
             payReportsViaABA,
+            payAllMatchingReportsViaABA,
         ],
     );
 
