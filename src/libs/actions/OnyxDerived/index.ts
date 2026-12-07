@@ -183,7 +183,6 @@ function init() {
                 // next dependency change re-diffs the accumulated delta and self-heals.
                 let sourceValues: Record<string, unknown> | undefined;
                 const stagedBaselines: Array<[number, OnyxCollection<unknown>]> = [];
-                let unchangedCollectionCount = 0;
 
                 const commitFlush = () => {
                     for (const [index, value] of stagedBaselines) {
@@ -193,14 +192,15 @@ function init() {
                     pendingDependencyIndexes.clear();
                 };
 
-                // Every dependency that fired this flush, regardless of whether it produced a delta. Configs use
+                // Every dependency that fired this flush, except collections whose members all kept their value. Configs use
                 // this (not sourceValues) to detect which dependencies triggered — see hasKeyTriggeredCompute.
                 const triggeredKeys = new Set<OnyxKey>();
                 for (const index of pendingDependencyIndexes) {
                     triggeredKeys.add(dependencies[index]);
                 }
 
-                detectOnyxDerivedLoop(key, triggeredKeys);
+                // A copy, because the detector keeps the set and unchanged collections are removed from it below.
+                detectOnyxDerivedLoop(key, new Set(triggeredKeys));
 
                 if (hasFlushedOnce) {
                     for (const index of pendingDependencyIndexes) {
@@ -209,9 +209,9 @@ function init() {
                             const currentValue = readCollectionDependency(index);
                             const delta = getSharedCollectionDelta(dependencyOnyxKey, currentValue, lastFlushedCollectionValues.at(index));
                             stagedBaselines.push([index, currentValue]);
-                            if (delta !== undefined && isEmptyObject(delta)) {
-                                unchangedCollectionCount++;
-                            } else if (delta !== undefined) {
+                            if (delta === undefined || isEmptyObject(delta)) {
+                                triggeredKeys.delete(dependencyOnyxKey);
+                            } else {
                                 sourceValues ??= {};
                                 sourceValues[dependencyOnyxKey] = delta;
                             }
@@ -237,7 +237,8 @@ function init() {
                 // Configs read a dependency that fired without a delta as a reason to recompute everything. When every
                 // dependency that fired is a collection whose members are all deep-equal to their previous values, as
                 // after a full ReconnectApp that changed nothing, there is nothing to recompute, so the compute is skipped.
-                if (hasFlushedOnce && unchangedCollectionCount === pendingDependencyIndexes.size) {
+                // Unless a clear that preserved every dependency dropped the key without notifying this config (see runCompute).
+                if (hasFlushedOnce && triggeredKeys.size === 0 && OnyxCache.hasCacheForKey(key)) {
                     commitFlush();
                     return;
                 }
