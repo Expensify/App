@@ -30,20 +30,16 @@ const focusedElementRefs = new Set<FocusableRef>();
 let handBackFocusFrame: number | undefined;
 let isSyncingFocus = false;
 
-/**
- * Whether a focus event comes from this hook mirroring which item is focused, rather than from the user. A list that
- * moved its focus from such an event would move it back and forth between the cells it is mirrored to.
- */
-function isSyncFocusInProgress() {
+function isSyncFocusInProgress(): boolean {
     return isSyncingFocus;
 }
 
 // Keep try/finally outside the hook so React Compiler can still compile it.
-function syncFocus(element: ComponentRef<typeof View> | HTMLElement) {
+function focusWithSyncGuard(element: ComponentRef<typeof View> | HTMLElement | null): void {
     const wasSyncingFocus = isSyncingFocus;
     isSyncingFocus = true;
     try {
-        element.focus({preventScroll: true});
+        element?.focus({preventScroll: true});
     } finally {
         isSyncingFocus = wasSyncingFocus;
     }
@@ -65,7 +61,7 @@ function scheduleHandBackFocus() {
         }
         const focusedElement = [...focusedElementRefs].find((focusedRef) => focusedRef.current instanceof HTMLElement && focusedRef.current.isConnected)?.current;
         if (focusedElement) {
-            syncFocus(focusedElement);
+            focusWithSyncGuard(focusedElement);
         }
     });
 }
@@ -98,9 +94,7 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shou
             return;
         }
 
-        if (ref.current) {
-            syncFocus(ref.current);
-        }
+        focusWithSyncGuard(ref.current);
         if (!shouldBlurOnFocusLoss) {
             return;
         }
@@ -114,4 +108,3 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shou
 
 export default useSyncFocusImplementation;
 export {focusedItemRef, isSyncFocusInProgress};
-export type {UseSyncFocusOptions};

@@ -1,4 +1,3 @@
-import useSyncFocusImplementation, {isSyncFocusInProgress} from './useSyncFocusImplementation';
+import useSyncFocusImplementation from './useSyncFocusImplementation';
 
 export default useSyncFocusImplementation;
-export {isSyncFocusInProgress};

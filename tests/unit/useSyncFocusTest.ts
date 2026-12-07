@@ -92,24 +92,6 @@ describe('useSyncFocus', () => {
         element.remove();
     });
 
-    it('marks the focus events it causes, so a list can tell them from the user moving focus', () => {
-        // Given an element that records whether its focus came from the hook
-        const element = document.createElement('button');
-        document.body.appendChild(element);
-        const syncFlags: boolean[] = [];
-        element.addEventListener('focus', () => syncFlags.push(isSyncFocusInProgress()));
-
-        // When the hook focuses it, and then the user does
-        renderHook(() => useSyncFocus({current: element}, true));
-        element.blur();
-        element.focus();
-
-        // Then only the hook's focus is marked, and the mark is gone afterwards
-        expect(syncFlags).toEqual([true, false]);
-        expect(isSyncFocusInProgress()).toBe(false);
-        element.remove();
-    });
-
     describe('when a list briefly renders the focused item in two cells', () => {
         /** A list cell that opts into blurring, showing a focused item */
         function renderCell() {

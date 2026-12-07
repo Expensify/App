@@ -10,7 +10,7 @@ import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useOnyx from '@hooks/useOnyx';
 import useStableIndexedHandler from '@hooks/useStableIndexedHandler';
-import {isSyncFocusInProgress} from '@hooks/useSyncFocus';
+import {isSyncFocusInProgress} from '@hooks/useSyncFocus/useSyncFocusImplementation';
 
 import setSearchRowFocused from '@libs/actions/SearchRowFocus';
 import {isMobileChrome} from '@libs/Browser';
