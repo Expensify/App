@@ -9527,7 +9527,6 @@ const CONST = {
             TRIP_NAME: 'tripName',
             TRAVELER: 'traveler',
         },
-        /** Export columns that hold the currency code of an amount column */
         EXPORT_CURRENCY_COLUMNS: {
             CURRENCY: 'currency',
             PURCHASE_CURRENCY: 'originalCurrency',
