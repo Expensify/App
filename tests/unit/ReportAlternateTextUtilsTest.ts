@@ -707,6 +707,26 @@ describe('ReportAlternateTextUtils', () => {
             expect(alternateText).toBe('Alice: see #mentioned-room');
         });
 
+        it('builds the MERGED_REPORTS preview from originalMessage when the server sends an empty message', () => {
+            // Given a MERGED_REPORTS action from the server, which has no message text
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS, {
+                message: [],
+                originalMessage: {
+                    sourceReports: [
+                        {reportID: '201', reportName: 'Hotel stay'},
+                        {reportID: '202', reportName: 'Lunch with client'},
+                    ],
+                    movedTransactionCount: 2,
+                },
+            });
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({lastAction});
+
+            // Then the preview names the merged reports instead of being blank
+            expect(alternateText).toBe('merged 2 reports into this report: Hotel stay, Lunch with client');
+        });
+
         it('should return the plain last message for a report preview in a workspace chat', () => {
             const report = makeReport({chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Workspace chat'});
             expect(getAlternateText({report, lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW), lastMessageTextFromReport: 'owes $1.00'})).toBe('owes $1.00');
@@ -2169,6 +2189,46 @@ describe('ReportAlternateTextUtils', () => {
                     formatPhoneNumber,
                 });
                 expect(lastMessage).toBe(Parser.htmlToText(translate(CONST.LOCALES.EN, 'iou.automaticallySubmitted')));
+            });
+        });
+        describe('MERGED_REPORTS action', () => {
+            it('should build the message from originalMessage when the server sends an empty message', () => {
+                // Given a MERGED_REPORTS action from the server, which has no message text
+                const report: Report = {...createRandomReport(0, undefined), type: CONST.REPORT.TYPE.EXPENSE};
+                const mergedReportsAction: ReportAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                    message: [],
+                    originalMessage: {
+                        sourceReports: [
+                            {reportID: '201', reportName: 'Hotel stay'},
+                            {reportID: '202', reportName: 'Lunch with client'},
+                        ],
+                        movedTransactionCount: 2,
+                    },
+                };
+
+                // When the last message text is computed for the report
+                const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: undefined,
+                    translate: translateLocal,
+                    report,
+                    lastActorDetails: null,
+                    policy: undefined,
+                    isReportArchived: false,
+                    lastAction: mergedReportsAction,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                });
+
+                // Then it names the merged reports instead of being blank
+                expect(lastMessage).toBe('merged 2 reports into this report: Hotel stay, Lunch with client');
             });
         });
         describe('APPROVED action', () => {
