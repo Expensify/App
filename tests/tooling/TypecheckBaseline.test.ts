@@ -284,3 +284,182 @@ describe('TypecheckBaseline baseline file', () => {
         expect(() => TypecheckBaseline.parseBaseline(text)).toThrow('Invalid typecheck baseline row 1');
     });
 });
+
+describe('TypecheckBaseline.parseRecordIncreases', () => {
+    it('is on only for 1 or true', () => {
+        // Given the values the variable can be set to, including the ones that mean "off"
+        const onValues = ['1', 'true', 'TRUE', ' true '];
+        const offValues = [undefined, '', '0', 'false', 'no', 'yes'];
+
+        // When each is read
+        const readOn = onValues.map((value) => TypecheckBaseline.parseRecordIncreases(value));
+        const readOff = offValues.map((value) => TypecheckBaseline.parseRecordIncreases(value));
+
+        // Then only 1 and true turn recording on, so `=0` or `=false` can't make a pull request record its own new errors
+        expect(readOn).toEqual([true, true, true, true]);
+        expect(readOff).toEqual([false, false, false, false, false, false]);
+    });
+});
+
+describe('TypecheckBaseline.planBaselineRun', () => {
+    const baseline = new Map([
+        ['src/a.ts', 2],
+        ['src/b.ts', 3],
+    ]);
+    const defaults = {
+        baseline,
+        updateScope: undefined,
+        shouldRecordIncreases: false,
+        isCI: false,
+        hasMissingModuleErrors: false,
+        fileExists: () => true,
+    };
+
+    it('fails a pull request with a higher count and writes nothing', () => {
+        // Given a file with one more error than its row, in a pull request run in CI
+        const counts = new Map([
+            ['src/a.ts', 3],
+            ['src/b.ts', 3],
+        ]);
+
+        // When the run is planned
+        const run = TypecheckBaseline.planBaselineRun({...defaults, counts, isCI: true});
+
+        // Then it fails on that file, and the baseline is left alone so the new error isn't absorbed
+        expect(run.passed).toBe(false);
+        expect(run.exceeded).toEqual([{file: 'src/a.ts', count: 3, allowed: 2}]);
+        expect(run.baselineToWrite).toBeUndefined();
+    });
+
+    it('passes a lower count and writes it only in CI', () => {
+        // Given a file with one error fewer than its row
+        const counts = new Map([
+            ['src/a.ts', 1],
+            ['src/b.ts', 3],
+        ]);
+
+        // When the run is planned locally and in CI
+        const localRun = TypecheckBaseline.planBaselineRun({...defaults, counts});
+        const ciRun = TypecheckBaseline.planBaselineRun({...defaults, counts, isCI: true});
+
+        // Then both pass, the local run keeps the worktree clean, and the CI run lowers the row so `main` can commit it
+        expect(localRun.passed).toBe(true);
+        expect(localRun.baselineToWrite).toBeUndefined();
+        expect(ciRun.passed).toBe(true);
+        expect(ciRun.isTightened).toBe(true);
+        expect(ciRun.baselineToWrite).toEqual(
+            new Map([
+                ['src/a.ts', 1],
+                ['src/b.ts', 3],
+            ]),
+        );
+    });
+
+    it('records a higher count and passes when recording increases', () => {
+        // Given a file with more errors than its row and a new file with errors, in the run on main
+        const counts = new Map([
+            ['src/a.ts', 4],
+            ['src/b.ts', 3],
+            ['src/c.ts', 1],
+        ]);
+
+        // When the run is planned with recording on
+        const run = TypecheckBaseline.planBaselineRun({...defaults, counts, shouldRecordIncreases: true, isCI: true});
+
+        // Then it passes and writes the higher counts, so a stale pull request can't stop deploys
+        expect(run.passed).toBe(true);
+        expect(run.exceeded).toEqual([]);
+        expect(run.recorded).toEqual([
+            {file: 'src/a.ts', count: 4, allowed: 2},
+            {file: 'src/c.ts', count: 1, allowed: 0},
+        ]);
+        expect(run.baselineToWrite).toEqual(
+            new Map([
+                ['src/a.ts', 4],
+                ['src/b.ts', 3],
+                ['src/c.ts', 1],
+            ]),
+        );
+    });
+
+    it('writes only the named rows in a scoped update', () => {
+        // Given a renamed file whose errors moved to a new path, and an unrelated file with a new error
+        const counts = new Map([
+            ['src/b.ts', 4],
+            ['src/a.web.ts', 2],
+        ]);
+
+        // When the update names the old and new paths of the renamed file
+        const run = TypecheckBaseline.planBaselineRun({...defaults, counts, updateScope: new Set(['src/a.ts', 'src/a.web.ts'])});
+
+        // Then only those rows change, and the unrelated file still fails against its row
+        expect(run.baselineToWrite).toEqual(
+            new Map([
+                ['src/b.ts', 3],
+                ['src/a.web.ts', 2],
+            ]),
+        );
+        expect(run.passed).toBe(false);
+        expect(run.exceeded).toEqual([{file: 'src/b.ts', count: 4, allowed: 3}]);
+    });
+
+    it('rewrites every row for ALL', () => {
+        // Given counts that went up in one file, down in another, and appeared in a third
+        const counts = new Map([
+            ['src/a.ts', 5],
+            ['src/b.ts', 1],
+            ['src/c.ts', 2],
+        ]);
+
+        // When the update covers every row
+        const run = TypecheckBaseline.planBaselineRun({...defaults, counts, updateScope: TypecheckBaseline.UPDATE_ALL});
+
+        // Then the baseline is the current counts and nothing fails, as after merging main into a long-lived branch
+        expect(run.passed).toBe(true);
+        expect(run.baselineToWrite).toEqual(counts);
+    });
+
+    it('writes nothing when an update names a file that does not exist', () => {
+        // Given an update naming a path with a typo, which has no errors and no row
+        const counts = new Map(baseline);
+
+        // When the run is planned
+        const run = TypecheckBaseline.planBaselineRun({...defaults, counts, updateScope: new Set(['src/typo.ts']), fileExists: () => false});
+
+        // Then it fails and names the file, so the typo doesn't look like a successful update
+        expect(run.passed).toBe(false);
+        expect(run.missingFiles).toEqual(['src/typo.ts']);
+        expect(run.baselineToWrite).toBeUndefined();
+    });
+
+    it('fails on unresolved imports in every mode and writes nothing', () => {
+        // Given a run with an unresolved import, one file over its row and one under it
+        const counts = new Map([
+            ['src/a.ts', 3],
+            ['src/b.ts', 1],
+        ]);
+        const modes = [
+            {name: 'pull request', options: {}},
+            {name: 'CI', options: {isCI: true}},
+            {name: 'record increases', options: {shouldRecordIncreases: true, isCI: true}},
+            {name: 'scoped update', options: {updateScope: new Set(['src/a.ts'])}},
+            {name: 'update ALL', options: {updateScope: TypecheckBaseline.UPDATE_ALL}},
+        ];
+
+        // When the run is planned in each mode
+        const runs = modes.map(({name, options}) => ({name, run: TypecheckBaseline.planBaselineRun({...defaults, ...options, counts, hasMissingModuleErrors: true})}));
+
+        // Then every mode fails and writes nothing, because the unresolved import types its symbols as `any` and the counts can be too low
+        for (const {name, run} of runs) {
+            expect({name, passed: run.passed, baselineToWrite: run.baselineToWrite}).toEqual({name, passed: false, baselineToWrite: undefined});
+        }
+        // And the modes that asked for a write say it was blocked, while a local pull request run has nothing to block
+        expect(runs.map(({name, run}) => [name, run.isWriteBlocked])).toEqual([
+            ['pull request', false],
+            ['CI', true],
+            ['record increases', true],
+            ['scoped update', true],
+            ['update ALL', true],
+        ]);
+    });
+});
