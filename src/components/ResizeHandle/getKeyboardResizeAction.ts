@@ -6,7 +6,7 @@ import CONST from '@src/CONST';
 
 /**
  * The arrows move the edge, so which way widens depends on its side. Up and down move it like right and left, matching a
- * range input. Enter and Space stand in for a click.
+ * range input and a screen reader's increase and decrease commands. Enter and Space stand in for a click.
  */
 type KeyboardResizeAction = {type: 'moveEdge'; travel: number} | {type: 'activate'};
 

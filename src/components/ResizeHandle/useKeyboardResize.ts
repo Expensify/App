@@ -127,7 +127,8 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
 
     /**
      * Size to input value and back. On a left edge the value is where the edge sits, as in a window splitter, so lowering it
-     * widens the target the way the left arrow does. Elsewhere the value is the size.
+     * widens the target the way the left arrow does, also when a screen reader's own left arrow lowers it. Elsewhere the
+     * value is the size.
      */
     const mirrorOnLeftEdge = (target: Target, sizeOrValue: number) => {
         // Read from `params`, not the destructured values, so TypeScript narrows to the left edge's bounds, whose `max` is required.
@@ -211,7 +212,10 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
         onActivate(target);
     };
 
-    /** A screen reader's slider command sets the value with no key event. It moves one keyboard step and is stored right away. */
+    /**
+     * A screen reader's slider command sets the value with no key event. It moves one keyboard step and is stored right
+     * away, since no key release follows to store it.
+     */
     const resizeFromValue = (target: Target, renderedSize: number, event: React.ChangeEvent<HTMLInputElement>) => {
         if (isDragging() || isModifiedKeyHeldRef.current) {
             return;

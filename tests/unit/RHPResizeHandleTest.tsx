@@ -589,7 +589,8 @@ describe('RHPResizeHandle', () => {
         const arrowLeft = fireKey('keyDown', 'ArrowLeft');
         fireKey('keyUp', 'ArrowLeft');
 
-        // Then the drag keeps the width, nothing is saved behind its back, and the range input doesn't step its own value
+        // Then the drag keeps the width, nothing is saved behind its back, and the range input doesn't step its own value,
+        // since that would reach the handle as a value change once the drag ends
         expect(readLiveWidth()).toBe('500px');
         expect(setPaneWidth).not.toHaveBeenCalled();
         expect(arrowLeft.preventDefault).toHaveBeenCalled();

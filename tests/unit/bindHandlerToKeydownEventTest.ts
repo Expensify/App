@@ -77,4 +77,19 @@ describe('bindHandlerToKeydownEvent', () => {
         // Then the shortcut runs, since nothing is typed into a slider, the same as on any other non-text element
         expect(handler.callback).toHaveBeenCalledTimes(1);
     });
+
+    it('keeps skipping shortcuts that skip text fields while a text field has focus', () => {
+        // Given a text input and a textarea, and a shortcut that doesn't run while the user types
+        const textInput = createInput('text');
+        const textarea = document.createElement('textarea');
+        document.body.appendChild(textarea);
+        const handler = createHandler(false);
+
+        // When the arrow keys are pressed in them
+        pressKey(textInput, 'ArrowLeft', [handler]);
+        pressKey(textarea, 'ArrowLeft', [handler]);
+
+        // Then the shortcut stays out of the way, so the arrows keep moving the caret
+        expect(handler.callback).not.toHaveBeenCalled();
+    });
 });

@@ -22,7 +22,7 @@ jest.mock('@hooks/useLocalize', () => () => ({translate: mockTranslate}));
 const COLUMN_KEY = 'merchant';
 
 /** A controller whose handle and input props are plain markers, so the test sees where the handle puts each of them. */
-function createController(): ColumnResizeController {
+function createController(overrides?: Partial<ColumnResizeController>): ColumnResizeController {
     const handleProps = {
         handleProps: {onPointerDown: jest.fn()},
         inputProps: {type: 'range', value: 200, tabIndex: 0, onKeyDown: jest.fn(), onChange: jest.fn()},
@@ -33,6 +33,7 @@ function createController(): ColumnResizeController {
         getHandleProps: () => handleProps,
         hasHandle: () => true,
         resetColumnWidths: undefined,
+        ...overrides,
     };
 }
 
@@ -69,5 +70,16 @@ describe('ColumnResizeHandle', () => {
         expect(input?.props.onChange).toBe(props?.inputProps.onChange);
         expect(input?.props.tabIndex).toBe(0);
         expect(input?.props['aria-label']).toBe('Resize Merchant column');
+    });
+
+    it('renders nothing for a column whose edge has no handle', () => {
+        // Given a column the table doesn't let resize, so the controller has no props for its edge
+        const controller = createController({getHandleProps: () => undefined});
+
+        // When its heading renders
+        const screen = renderHandle(controller);
+
+        // Then no handle shows, so neither the pointer nor the Tab key stops at an edge that can't move
+        expect(screen.toJSON()).toBeNull();
     });
 });
