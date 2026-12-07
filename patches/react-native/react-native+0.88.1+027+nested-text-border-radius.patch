@@ -531,11 +531,12 @@ diff --git a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmana
 index 95ff5a0..09badce 100644
 --- a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
 +++ b/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
-@@ -205,8 +205,30 @@ inline static CGFloat RCTEffectiveFontSizeMultiplierFromTextAttributes(const Tex
+@@ -205,9 +205,31 @@ inline static CGFloat RCTEffectiveFontSizeMultiplierFromTextAttributes(const Tex
      attributes[NSForegroundColorAttributeName] = effectiveForegroundColor;
    }
  
--  if (textAttributes.backgroundColor || !isnan(textAttributes.opacity)) {
+-  // A clear background draws nothing, but TextKit still computes and fills its rects on every draw.
+-  if (textAttributes.backgroundColor && textAttributes.backgroundColor != clearColor()) {
 -    attributes[NSBackgroundColorAttributeName] = RCTEffectiveBackgroundColorFromTextAttributes(textAttributes);
 +  {
 +    const bool hasAnyRadius = textAttributes.borderRadius.has_value() ||
@@ -544,7 +545,8 @@ index 95ff5a0..09badce 100644
 +        textAttributes.borderBottomLeftRadius.has_value() ||
 +        textAttributes.borderBottomRightRadius.has_value();
 +
-+    if (textAttributes.backgroundColor || !isnan(textAttributes.opacity)) {
++    // A clear background draws nothing, but TextKit still computes and fills its rects on every draw.
++    if (textAttributes.backgroundColor && textAttributes.backgroundColor != clearColor()) {
 +      UIColor *bgColor = RCTEffectiveBackgroundColorFromTextAttributes(textAttributes);
 +      if (hasAnyRadius) {
 +        // Store color alongside radii and skip NSBackgroundColorAttributeName so

@@ -421,6 +421,8 @@ type ContextMenuActionPayload = {
     introSelected: OnyxEntry<IntroSelected>;
     isSelfTourViewed: boolean | undefined;
     hasCompletedGuidedSetupFlow: boolean | undefined;
+    /** The stored onboarding flag (`undefined` when the NVP has no flag), for actions that pass it to openReport so its own fallback still applies */
+    storedHasCompletedGuidedSetupFlow: boolean | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     isDelegateAccessRestricted?: boolean;
     showDelegateNoAccessModal?: () => void;
@@ -586,26 +588,30 @@ const ContextMenuActions: ContextMenuAction[] = [
             }
             return !isSupportTicket(report) && !isCreatedSupportTicketReportAction(reportAction) && !shouldDisableThread(reportAction, isThreadReportParentAction, isArchivedRoom);
         },
-        onPress: (closePopover, {reportAction, childReport, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, personalDetails, conciergeChat}) => {
+        onPress: (
+            closePopover,
+            {reportAction, childReport, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, storedHasCompletedGuidedSetupFlow, personalDetails, conciergeChat},
+        ) => {
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserAccountID, Number(reportAction.actorAccountID)], personalDetails);
+            const openThread = () =>
+                navigateToAndOpenChildReport(
+                    childReport,
+                    reportAction,
+                    originalReport,
+                    currentUserAccountID,
+                    introSelected,
+                    participantsPersonalDetails,
+                    isSelfTourViewed,
+                    conciergeChat,
+                    storedHasCompletedGuidedSetupFlow,
+                );
             if (closePopover) {
                 hideContextMenu(false, () => {
-                    KeyboardUtils.dismiss().then(() => {
-                        navigateToAndOpenChildReport(
-                            childReport,
-                            reportAction,
-                            originalReport,
-                            currentUserAccountID,
-                            introSelected,
-                            participantsPersonalDetails,
-                            isSelfTourViewed,
-                            conciergeChat,
-                        );
-                    });
+                    KeyboardUtils.dismiss().then(openThread);
                 });
                 return;
             }
-            navigateToAndOpenChildReport(childReport, reportAction, originalReport, currentUserAccountID, introSelected, participantsPersonalDetails, isSelfTourViewed, conciergeChat);
+            openThread();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.REPLY_IN_THREAD,
@@ -641,7 +647,19 @@ const ContextMenuActions: ContextMenuAction[] = [
         },
         onPress: (
             closePopover,
-            {reportAction, childReport, originalReport, translate, currentUserPersonalDetails, introSelected, isSelfTourViewed, delegateAccountID, personalDetails, conciergeChat},
+            {
+                reportAction,
+                childReport,
+                originalReport,
+                translate,
+                currentUserPersonalDetails,
+                introSelected,
+                isSelfTourViewed,
+                storedHasCompletedGuidedSetupFlow,
+                delegateAccountID,
+                personalDetails,
+                conciergeChat,
+            },
         ) => {
             if (!originalReport?.reportID) {
                 return;
@@ -661,6 +679,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                             introSelected,
                             conciergeChat,
                             isSelfTourViewed,
+                            hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
                             delegateAccountID,
                             participantsPersonalDetails,
                             timezone: currentUserPersonalDetails?.timezone,
@@ -679,6 +698,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 introSelected,
                 conciergeChat,
                 isSelfTourViewed,
+                hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
                 delegateAccountID,
                 participantsPersonalDetails,
                 timezone: currentUserPersonalDetails?.timezone,
@@ -735,6 +755,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportAction,
                 moneyRequestAction,
                 introSelected,
+                storedHasCompletedGuidedSetupFlow,
                 childReportActions,
                 currentUserAccountID,
                 conciergeChat,
@@ -751,7 +772,17 @@ const ContextMenuActions: ContextMenuAction[] = [
                     const childReportID = reportAction?.childReportID;
                     // The child report shares the policy of the report the action lives in
                     const fullPolicySnapshot = report?.policyID && fullPolicySnapshotLastModified ? {policyID: report.policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
-                    openReport({reportID: childReportID, introSelected, personalDetails, hasReportActions: !!childReportActions, currentUserAccountID, conciergeChat, fullPolicySnapshot});
+                    openReport({
+                        reportID: childReportID,
+                        introSelected,
+                        personalDetails,
+                        hasReportActions: !!childReportActions,
+                        currentUserAccountID,
+                        conciergeChat,
+                        // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+                        hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
+                        fullPolicySnapshot,
+                    });
                     Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(childReportID));
                 };
                 if (closePopover) {
