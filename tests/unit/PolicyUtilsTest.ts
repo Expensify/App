@@ -4736,14 +4736,53 @@ describe('PolicyUtils', () => {
                 expect(getReimburserEmail(policy)).toBe('ach@example.com');
             });
 
-            it('should prefer policy.reimburser over achAccount.reimburser', () => {
+            it('should prefer achAccount.reimburser over policy.reimburser', () => {
+                // Given a workspace that names a payer in both fields
                 const policy = createMock<Policy>({
                     id: '1',
                     reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
                     reimburser: 'reimburser@example.com',
                     achAccount: {reimburser: 'ach@example.com'},
                 });
-                expect(getReimburserEmail(policy)).toBe('reimburser@example.com');
+
+                // When the payer is resolved
+                const reimburserEmail = getReimburserEmail(policy);
+
+                // Then achAccount.reimburser wins, because it is the field the server updates on every payer change
+                expect(reimburserEmail).toBe('ach@example.com');
+            });
+
+            it('should resolve the new payer after a payer change reaches only achAccount.reimburser', () => {
+                // Given a workspace whose payer changed after the Search page last loaded it, so only achAccount.reimburser has the new payer
+                const policy = createMock<Policy>({
+                    id: '1',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+                    reimburser: 'old-payer@example.com',
+                    achAccount: {reimburser: 'new-payer@example.com'},
+                    owner: 'owner@example.com',
+                });
+
+                // When the payer is resolved
+                const reimburserEmail = getReimburserEmail(policy);
+
+                // Then the new payer is returned, so the old payer's stale policy.reimburser doesn't keep the Pay actions
+                expect(reimburserEmail).toBe('new-payer@example.com');
+            });
+
+            it('should fall back to policy.reimburser when the policy has no achAccount', () => {
+                // Given a member's copy of the workspace, which has no achAccount because they have no payments access
+                const policy = createMock<Policy>({
+                    id: '1',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+                    reimburser: 'payer@example.com',
+                    owner: 'owner@example.com',
+                });
+
+                // When the payer is resolved
+                const reimburserEmail = getReimburserEmail(policy);
+
+                // Then policy.reimburser is used, so a payments admin who is the payer still gets the Pay action
+                expect(reimburserEmail).toBe('payer@example.com');
             });
 
             it('should fall back to the owner for manual reimbursement when no reimburser is set', () => {

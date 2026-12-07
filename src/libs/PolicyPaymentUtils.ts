@@ -35,7 +35,7 @@ function canAccessPolicyBankAccount(policy: OnyxEntry<PolicyPaymentAttribution>,
 const accountIDsByLoginCache = new WeakMap<PersonalDetailsList, Map<string, number>>();
 
 function getPolicyReimburserAccountID(policy: OnyxEntry<PolicyPaymentAttribution>, personalDetails: OnyxEntry<PersonalDetailsList>): number | undefined {
-    const reimburserEmail = policy?.reimburser ?? policy?.achAccount?.reimburser;
+    const reimburserEmail = policy?.achAccount?.reimburser ?? policy?.reimburser;
     if (!reimburserEmail || !personalDetails) {
         return undefined;
     }
@@ -60,7 +60,7 @@ function getPolicyReimburserAccountID(policy: OnyxEntry<PolicyPaymentAttribution
  * account.
  */
 function wasPaidWithPolicyBankAccount(policy: OnyxEntry<PolicyPaymentAttribution>, payerAccountID: number | undefined, reimburserAccountID: number | undefined): boolean {
-    const reimburserEmail = policy?.reimburser ?? policy?.achAccount?.reimburser;
+    const reimburserEmail = policy?.achAccount?.reimburser ?? policy?.reimburser;
 
     // Without a designated payer, any admin pays from the workspace account, so it is the right guess.
     if (!reimburserEmail) {

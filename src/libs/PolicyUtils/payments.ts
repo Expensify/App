@@ -31,7 +31,9 @@ function getReimburserEmail(policy: OnyxEntry<Policy>): string | undefined {
         return undefined;
     }
 
-    return policy.reimburser ?? policy.achAccount?.reimburser ?? (isManualReimbursement ? policy.owner : undefined);
+    // Payer changes are pushed to achAccount.reimburser, while policy.reimburser only refreshes when the Search page loads.
+    // policy.reimburser stays as the fallback for members whose policy has no achAccount.
+    return policy.achAccount?.reimburser ?? policy.reimburser ?? (isManualReimbursement ? policy.owner : undefined);
 }
 
 /**
