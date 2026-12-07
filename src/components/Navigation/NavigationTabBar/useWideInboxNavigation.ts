@@ -86,10 +86,7 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
     const {isBetaEnabled} = usePermissions();
     const isAnonymousUser = useIsAnonymousUser();
 
-    // The preloaded tab was built on a report that left Onyx while the tab was frozen. Revealing it fires its held
-    // OpenReport and then the deletion handler redirects, so the tap opens two reports. Pointing the preloaded route
-    // at the last accessed report before the reveal opens only that one. It reads Onyx once at the tap instead of
-    // using useFindLastAccessedReport, which would scan every report again on each report write while the tab bar is shown.
+    // Revealing a stale preloaded report sends its OpenReport and then redirects. A read at the tap avoids useFindLastAccessedReport scanning on every report write.
     const openLastAccessedReportInPreloadedTab = async (staleReportID: string, tabNavigatorStateKey: string) => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the tab bar never renders inside a Search scope, so no snapshot redirect applies here
         const [reportNameValuePairs, guideAccountIDs, reports] = await Onyx.multiGet([
@@ -189,8 +186,7 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
         if (lastReportRouteReportID) {
             const rootState = navigationRef.getRootState();
             const tabNavigatorStateKey = getTabNavigatorStateKey(rootState);
-            // A vacation delegate split briefly wipes the user's own workspace chat and the report screen fetches it
-            // back (#84248), so that chat is not gone. Revealing the tab as before lets the held OpenReport restore it.
+            // A delegate split wipes the own workspace chat only until it is fetched again (#84248), so it keeps the old reveal.
             if (isReportsTabPreloaded(rootState) && tabNavigatorStateKey && !isLastReportOwnWorkspaceChatRef.current) {
                 openLastAccessedReportInPreloadedTab(lastReportRouteReportID, tabNavigatorStateKey);
                 return;

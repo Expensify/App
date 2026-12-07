@@ -315,7 +315,7 @@ describe('InboxTabButton', () => {
     });
 
     it('opens the last accessed report in the preloaded tab when its report left Onyx', async () => {
-        // Given a preloaded Reports tab whose report was removed from Onyx while the tab was frozen
+        // Given a preloaded Reports tab whose report left Onyx while the tab was frozen
         mockOnyxEntry = undefined;
         mockRootState = buildRootState(['reports-route']);
 
@@ -329,8 +329,7 @@ describe('InboxTabButton', () => {
         // When the user taps Inbox
         fireEvent.press(screen.getByTestId('inbox-tab-button'));
 
-        // Then the preloaded route is pointed at the last accessed report before it is revealed, so the stale
-        // report never fires its held OpenReport and only one report opens
+        // Then the route moves to the last accessed report before the reveal, so only one report opens
         await waitFor(() =>
             expect(mockDispatch).toHaveBeenCalledWith(
                 expect.objectContaining({
@@ -349,7 +348,7 @@ describe('InboxTabButton', () => {
     });
 
     it('navigates to Inbox when the preloaded report left Onyx and there is no other report to open', async () => {
-        // Given a preloaded Reports tab whose report left Onyx and no other report the user can land on
+        // Given a preloaded Reports tab whose report left Onyx and no other report to open
         mockOnyxEntry = undefined;
         mockRootState = buildRootState(['reports-route']);
         mockFindLastAccessedReport.mockReturnValue(undefined);
@@ -364,7 +363,7 @@ describe('InboxTabButton', () => {
         // When the user taps Inbox
         fireEvent.press(screen.getByTestId('inbox-tab-button'));
 
-        // Then it falls back to the Inbox route, which lets the report screen handle the missing report as before
+        // Then it falls back to the Inbox route, as before the change
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(ROUTES.INBOX));
         expect(mockDispatch).not.toHaveBeenCalled();
         expect(mockStartOpenReportSpan).not.toHaveBeenCalled();
@@ -381,8 +380,7 @@ describe('InboxTabButton', () => {
             />,
         );
 
-        // And a vacation delegate split wiped that chat from Onyx while the user moved to another tab. The report
-        // screen fetches it back on reveal. The tab change re-renders the button, as the Onyx update would in the app.
+        // And a delegate split wipes the chat while the user is on another tab, which re-renders the button like the Onyx update does
         mockOnyxEntry = undefined;
         rerender(
             <InboxTabButton
@@ -394,8 +392,7 @@ describe('InboxTabButton', () => {
         // When the user taps Inbox
         fireEvent.press(screen.getByTestId('inbox-tab-button'));
 
-        // Then the chat is not treated as deleted: the tab is revealed through the Inbox route so its held
-        // OpenReport restores the chat, instead of sending the user to another report
+        // Then the Inbox route reveals the tab so the chat's OpenReport restores it, with no redirect
         expect(mockNavigate).toHaveBeenCalledWith(ROUTES.INBOX);
         expect(multiGetSpy).not.toHaveBeenCalled();
         expect(mockDispatch).not.toHaveBeenCalled();
