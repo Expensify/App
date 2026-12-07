@@ -68,7 +68,7 @@ describe('reExportFailedReports', () => {
         }
     });
 
-    it('puts failure feedback on the workspace alert and only rolls back pending state on the expense reports', () => {
+    it('puts failure feedback on the workspace alert and rolls back the pending exports', () => {
         // Given the workspace alert covers two failed reports, including one that might not be cached
         const reportIDs = [REPORT_ID, 'report2'];
         const adminsRoomReportID = 'admins-room';
@@ -85,7 +85,7 @@ describe('reExportFailedReports', () => {
             CONST.EXPORT_LABELS.NETSUITE,
         );
 
-        // Then the whole batch is sent, retrying clears an earlier error, and only the workspace alert gets a new error on rejection
+        // Then Auth receives the optimistic action IDs it needs to reconcile the reports, and a rejection removes those same actions.
         const [command, params, updates] = writeSpy.mock.calls.at(0) ?? [];
         expect(command).toBe(WRITE_COMMANDS.REPORT_EXPORT);
         expect(params).toMatchObject({reportIDList: reportIDs, connectionName, type: 'MANUAL'});
@@ -99,10 +99,20 @@ describe('reExportFailedReports', () => {
             key: retryStateKey,
             value: {exportRetryByActionID: {[reportActionID]: {isLoading: false, hasError: true}}},
         });
+        const optimisticReportActions: Record<string, string> = {};
         for (const reportID of reportIDs) {
+            const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`;
+            const actions: unknown = updates?.optimisticData?.find(({key}) => key === actionsKey)?.value;
+            const actionIDs = Object.keys(actions && typeof actions === 'object' ? actions : {});
+            expect(actionIDs).toHaveLength(1);
+            const [actionID = ''] = actionIDs;
+            optimisticReportActions[reportID] = actionID;
+            expect(updates?.failureData?.filter(({key}) => key === actionsKey)).toEqual([{onyxMethod: 'merge', key: actionsKey, value: {[actionID]: null}}]);
+
             const key = `${ONYXKEYS.COLLECTION.REPORT}${reportID}`;
             expect(updates?.failureData?.filter((update) => update.key === key)).toEqual([{onyxMethod: 'merge', key, value: {pendingFields: {export: null}}}]);
         }
+        expect(params).toMatchObject({optimisticReportActions: JSON.stringify(optimisticReportActions)});
         expect(updates?.successData).toEqual([{onyxMethod: 'merge', key: retryStateKey, value: {exportRetryByActionID: {[reportActionID]: null}}}]);
     });
 
