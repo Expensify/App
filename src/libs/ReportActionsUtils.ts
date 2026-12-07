@@ -3771,7 +3771,8 @@ function getExportIntegrationLastMessageText(translate: LocalizedTranslate, repo
 
 function getExportIntegrationMessageHTML(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string, shouldOmitTrailingPeriod = false): string {
     const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod);
-    const htmlFragments = fragments.map((fragment) => (fragment.url ? `<a href="${fragment.url}">${fragment.text}</a>` : fragment.text));
+    // Field names in the dropped fields note come from the customer's NetSuite configuration, so the text can't be trusted as HTML
+    const htmlFragments = fragments.map((fragment) => (fragment.url ? `<a href="${fragment.url}">${Str.htmlEncode(fragment.text)}</a>` : Str.htmlEncode(fragment.text)));
     return htmlFragments.join(' ');
 }
 

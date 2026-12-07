@@ -1827,16 +1827,16 @@ describe('ReportActionsUtils', () => {
         });
 
         it('leaves the period after the dropped fields note to the caller when asked to', () => {
-            // Given a NetSuite export where NetSuite ignored the location
+            // Given a NetSuite export where NetSuite ignored a custom segment whose name, set up by the customer, has HTML characters
             const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, [], ['https://system.netsuite.com/1']);
-            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), droppedFields: ['Location']}});
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), droppedFields: ['<b>R&D</b>']}});
 
             // When the HTML is built with shouldOmitTrailingPeriod set, as ExportIntegration does before appending the "Explain" link
             const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, true);
 
-            // Then the export sentence still ends with a period, and the note leaves its own to the "Explain" link
+            // Then the export sentence still ends with a period, the note leaves its own to the "Explain" link, and the field name is shown as text
             expect(html).toBe(
-                `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses.</a> NetSuite didn't save this field: Location`,
+                `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses.</a> NetSuite didn&apos;t save this field: &lt;b&gt;R&amp;D&lt;/b&gt;`,
             );
         });
     });
