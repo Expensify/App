@@ -593,7 +593,7 @@ type TransactionListItemProps<TItem extends ListItem> = ListItemProps<TItem> &
         nonPersonalAndWorkspaceCards?: CardList;
         /** All policies' tag lists, drilled from the list level so each row can resolve its policy's tags without an Onyx subscription per row */
         policyTags?: OnyxCollection<PolicyTagLists>;
-        onUndelete?: (transaction: Transaction) => void;
+        onUndelete?: (transaction: Transaction) => Promise<void>;
     };
 
 type TransactionGroupListItemProps<TItem extends ListItem> = ListItemProps<TItem> &
@@ -606,7 +606,7 @@ type TransactionGroupListItemProps<TItem extends ListItem> = ListItemProps<TItem
         columns?: SearchColumnType[];
         /** Non-personal and workspace cards for company card display */
         nonPersonalAndWorkspaceCards?: CardList;
-        onUndelete?: (transaction: Transaction) => void;
+        onUndelete?: (transaction: Transaction) => Promise<void>;
 
         /** Owned by the list */
         isExpanded: boolean;
@@ -688,7 +688,7 @@ type GroupChildrenContentProps = {
     onCheckboxPress: (item: SearchListItem, itemTransactions?: TransactionListItemType[], shiftKey?: boolean) => void;
     onLongPressRow?: (item: SearchListItem, itemTransactions?: TransactionListItemType[]) => void;
     nonPersonalAndWorkspaceCards?: CardList;
-    onUndelete?: (transaction: Transaction) => void;
+    onUndelete?: (transaction: Transaction) => Promise<void>;
 };
 
 type UnreportedExpenseListItemType = Transaction & {
