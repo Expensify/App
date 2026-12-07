@@ -10,9 +10,6 @@ type ReportLoadingState = {
     /** Whether the user has successfully opened a report at least once in this session */
     hasOnceLoadedReportActions?: boolean;
 
-    /** The newest action of the newest page, as confirmed by a response this session. A newest page cached by an earlier session can be stale. */
-    confirmedNewestReportActionID?: string;
-
     isLoadingNewerReportActions?: boolean;
     hasLoadingNewerReportActionsError?: boolean;
     isLoadingOlderReportActions?: boolean;

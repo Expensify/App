@@ -184,7 +184,7 @@ describe('OnyxUpdateManager', () => {
         await OnyxUpdateManager.queryPromise;
 
         // Then the outdated response still reaches OnyxUpdates.apply, which applies only its request data, so the caller learns it settled.
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- deferred updates are keyed by their numeric lastUpdateID
         expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {4: waitingUpdate, 6: update6});
         expect(lastUpdateIDAppliedToClient).toBe(6);
     });
@@ -195,7 +195,7 @@ describe('OnyxUpdateManager', () => {
         const latestUpdate = OnyxUpdateMockUtils.createUpdate(160, undefined, 150);
         const afterGapUpdate = OnyxUpdateMockUtils.createUpdate(150, undefined, 140);
         DeferredOnyxUpdates.enqueue(
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- deferred updates are keyed by their numeric lastUpdateID
             {110: OnyxUpdateMockUtils.createUpdate(110, undefined, 100), 130: waitingUpdate, 150: afterGapUpdate, 160: latestUpdate},
             {shouldPauseSequentialQueue: false},
         );
@@ -206,7 +206,7 @@ describe('OnyxUpdateManager', () => {
 
         // Then the fetch covers the payload ending at 130, but it stays queued so the next validation applies its request data.
         expect(latestMissingUpdateID).toBe(140);
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- deferred updates are keyed by their numeric lastUpdateID
         expect(updatesAfterGaps).toEqual({130: waitingUpdate, 150: afterGapUpdate, 160: latestUpdate});
     });
 

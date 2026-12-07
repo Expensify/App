@@ -247,10 +247,78 @@ describe('Pagination middleware registration readiness', () => {
             `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
             `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`,
             `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${REPORT_ID}`,
-            `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`,
         ]);
         expect(result?.paginationOnyxData).toBeUndefined();
         expect(request.finallyData).toBeUndefined();
+    });
+
+    describe('newest page of a linked request', () => {
+        // Not `as const`: the response type only lists report action keys, so the pages key is compared as a plain string.
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`;
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
+        const newestPages = {[pagesKey]: [[CONST.PAGINATION_START_ID, REPORT_ACTION.reportActionID]]};
+        const linkedRequest: PaginatedRequest<ReportActionsKey> = {...createRequest(), cursorID: CACHED_REPORT_ACTION.reportActionID};
+        const createLinkedResponse = (): Response<ReportActionsKey> => ({
+            hasNewerActions: true,
+            hasOlderActions: true,
+            onyxData: [{key: actionsKey, onyxMethod: 'merge', value: {[CACHED_REPORT_ACTION.reportActionID]: CACHED_REPORT_ACTION}}],
+        });
+
+        /** Starts the middleware with the given pages on disk and returns the callback that delivers later page writes. */
+        async function loadWithPagesOnDisk(pagesOnDisk: Record<string, unknown>) {
+            let deliverPages: MockConnectOptions['callback'] | undefined;
+            mockConnectWithoutView.mockImplementation(({key, callback}) => {
+                if (key === ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES) {
+                    deliverPages = callback;
+                    callback(pagesOnDisk);
+                    return;
+                }
+                callback(key === ONYXKEYS.COLLECTION.REPORT_ACTIONS ? {[actionsKey]: {[REPORT_ACTION.reportActionID]: REPORT_ACTION}} : {});
+            });
+            const paginationModule = await loadPaginationModule();
+            await registerReportActionsPagination(paginationModule);
+            return {paginationModule, deliverPages};
+        }
+
+        async function getLinkedPages(paginationModule: PaginationModule) {
+            const result = await paginationModule.Pagination(Promise.resolve(createLinkedResponse()), linkedRequest, false);
+            return result?.paginationOnyxData?.find((update) => update.key === pagesKey)?.value;
+        }
+
+        it('drops a marker loaded from disk that no response confirmed this session', async () => {
+            // Given a newest page cached by an earlier session, while the server may have newer actions now
+            const {paginationModule} = await loadWithPagesOnDisk(newestPages);
+
+            // When a linked request returns an older slice that has newer actions
+            const pages = await getLinkedPages(paginationModule);
+
+            // Then the unconfirmed marker is dropped, so forward pagination can still fetch the newer actions
+            expect(pages).toEqual([[REPORT_ACTION.reportActionID], [CACHED_REPORT_ACTION.reportActionID]]);
+        });
+
+        it('drops a marker loaded from disk when the response that matched it never reached Onyx', async () => {
+            // Given a newest page cached by an earlier session, and a newest-page response the update manager discards as stale
+            const {paginationModule} = await loadWithPagesOnDisk(newestPages);
+            await paginationModule.Pagination(Promise.resolve(createResponse()), createRequest(), false);
+
+            // When a linked request then returns an older slice
+            const pages = await getLinkedPages(paginationModule);
+
+            // Then the discarded response confirmed nothing, because only pages that reached Onyx count
+            expect(pages).toEqual([[REPORT_ACTION.reportActionID], [CACHED_REPORT_ACTION.reportActionID]]);
+        });
+
+        it('keeps a marker that a response wrote this session', async () => {
+            // Given a chat without pages on disk, and a newest page that an accepted response wrote after startup
+            const {paginationModule, deliverPages} = await loadWithPagesOnDisk({});
+            deliverPages?.(newestPages);
+
+            // When a linked request returns an older slice that does not reach the newest page
+            const pages = await getLinkedPages(paginationModule);
+
+            // Then the newest page keeps its marker, because a historical slice says nothing about it
+            expect(pages).toEqual([[CONST.PAGINATION_START_ID, REPORT_ACTION.reportActionID], [CACHED_REPORT_ACTION.reportActionID]]);
+        });
     });
 
     it('observes a rejected response while the initial snapshots are pending', async () => {
