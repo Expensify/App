@@ -1787,6 +1787,48 @@ describe('actions/Report', () => {
         expect((await Onyx.get(resultKey))?.liveTailRequestResults).toEqual({jump: {settled: true}});
     });
 
+    it('does not treat a cached newest page as confirmed when the response that matched it was discarded as stale', async () => {
+        // Given a newest page cached by an earlier session, and a client that already applied a newer update.
+        await registerReportActionsPagination();
+        const reportID = '3';
+        const cachedNewest = TestHelper.buildTestReportComment('2026-08-21 12:00:00.000', 1);
+        const historical = TestHelper.buildTestReportComment('2026-08-21 09:00:00.000', 1);
+        const actionKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+        await Onyx.set(actionKey, {[cachedNewest.reportActionID]: cachedNewest});
+        await Onyx.set(pagesKey, [[CONST.PAGINATION_START_ID, cachedNewest.reportActionID]]);
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 10);
+        const params = {reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1};
+        const fetchMock = TestHelper.createGlobalFetchMock();
+        global.fetch = fetchMock;
+
+        // When a stale newest-page response matches the cached page, and a linked request then loads an older slice.
+        fetchMock.mockAPICommand(WRITE_COMMANDS.OPEN_REPORT, ({reportActionID}) =>
+            reportActionID
+                ? {
+                      jsonCode: 200,
+                      hasOlderActions: true,
+                      hasNewerActions: true,
+                      onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionKey, value: {[historical.reportActionID]: historical}}],
+                  }
+                : {
+                      jsonCode: 200,
+                      lastUpdateID: 5,
+                      previousUpdateID: 4,
+                      hasNewerActions: false,
+                      onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionKey, value: {[cachedNewest.reportActionID]: cachedNewest}}],
+                  },
+        );
+        Report.openReport({...params, liveTailRequestID: 'jump'});
+        await waitForBatchedUpdates();
+        Report.openReport({...params, reportActionID: historical.reportActionID});
+        await waitForBatchedUpdates();
+
+        // Then the discarded response confirmed nothing, so the cached boundary is dropped and forward pagination can still fetch newer actions.
+        const pages = await Onyx.get(pagesKey);
+        expect(pages?.flat()).not.toContain(CONST.PAGINATION_START_ID);
+    });
+
     it('keeps the newest page when a later linked openReport is processed in the same write batch', async () => {
         // Given a send and a historical link request different pages of the same report.
         const fetchMock = TestHelper.createGlobalFetchMock();

@@ -247,6 +247,7 @@ describe('Pagination middleware registration readiness', () => {
             `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
             `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`,
             `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${REPORT_ID}`,
+            `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`,
         ]);
         expect(result?.paginationOnyxData).toBeUndefined();
         expect(request.finallyData).toBeUndefined();

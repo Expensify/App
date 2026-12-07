@@ -106,6 +106,30 @@ describe('OnyxUpdatesTest', () => {
         expect(retry?.onyxData).toContainEqual(expect.objectContaining({value: expect.objectContaining({liveTailRequestResults: {jump: {newestActionID: action.reportActionID}}})}));
     });
 
+    it('computes a retried newest page only after the collection replacement it waited for has landed', async () => {
+        // Given a newest-page request was skipped because a collection replacement was buffered.
+        await registerReportActionsPagination();
+        const collection = ONYXKEYS.COLLECTION.REPORT_ACTIONS;
+        const key = `${collection}1` as const;
+        const action = {reportActionID: '5', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: '2026-08-21 12:00:00.000'};
+        const items = {[action.reportActionID]: action};
+        await Onyx.merge(key, {old: {reportActionID: 'old'}});
+        await queueOnyxUpdates([
+            {onyxMethod: Onyx.METHOD.SET_COLLECTION, key: collection, value: {}},
+            {onyxMethod: Onyx.METHOD.MULTI_SET, key, value: {[key]: items}},
+        ]);
+
+        // When the retry's response arrives while the flush that clears the queue is still writing that replacement.
+        const flush = flushQueue().then(() => 'flush');
+        const request = {command: WRITE_COMMANDS.OPEN_REPORT, resourceID: '1', isPaginated: true as const, liveTailRequestID: 'retry', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}};
+        const response = {jsonCode: 200, hasNewerActions: false, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]};
+        const retry = Pagination(Promise.resolve(response), request, true).then(() => 'retry');
+
+        // Then the middleware waits for the replacement instead of building the page from the snapshot it replaces.
+        expect(await Promise.race([flush, retry])).toBe('flush');
+        await retry;
+    });
+
     it('applies Airship Onyx updates correctly', () => {
         const reportID = NumberUtils.rand64();
         const reportActionID = NumberUtils.rand64();

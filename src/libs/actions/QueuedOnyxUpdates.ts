@@ -24,6 +24,9 @@ let flushPromise: Promise<void> | null = null;
 let resolveFlushPromise: (() => void) | undefined;
 let rejectFlushPromise: ((error: unknown) => void) | undefined;
 
+// flushQueue() empties the queue before Onyx applies it, so readers of Onyx snapshots wait on this to see a whole flush.
+let applyingFlushPromise: Promise<void> = Promise.resolve();
+
 // We use `connectWithoutView` because it is not connected to any UI component.
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
@@ -94,7 +97,7 @@ function flushQueue(): Promise<void> {
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
     // failure here keeps the watermark back and the next reconnect can refetch and reapply the missed updates.
-    return Onyx.update(copyUpdates)
+    const flush = Onyx.update(copyUpdates)
         .finally(() => endOperation(frameDropOperationID))
         .then(() => resolveCurrentFlush?.())
         .catch((error: unknown) => {
@@ -104,6 +107,14 @@ function flushQueue(): Promise<void> {
             rejectCurrentFlush?.(error);
             throw error;
         });
+    // The catch above already logs a failure, and a reader only needs to know that the flush stopped writing.
+    applyingFlushPromise = flush.catch(() => {});
+    return flush;
+}
+
+/** Settles once the last flushQueue() stopped writing to Onyx. Subscribers have seen its values by then. */
+function getApplyingFlushPromise(): Promise<void> {
+    return applyingFlushPromise;
 }
 
 /** Read a buffered pagination value. A deletion returns undefined. A whole-collection replacement makes the result indeterminate (null). */
@@ -152,4 +163,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, getQueuedCollectionMember, isEmpty};
+export {queueOnyxUpdates, flushQueue, getApplyingFlushPromise, getCurrentFlushPromise, getCurrentAccountID, getQueuedCollectionMember, isEmpty};

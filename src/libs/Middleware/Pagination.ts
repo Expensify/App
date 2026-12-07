@@ -1,4 +1,4 @@
-import {getQueuedCollectionMember} from '@libs/actions/QueuedOnyxUpdates';
+import {getApplyingFlushPromise, getQueuedCollectionMember} from '@libs/actions/QueuedOnyxUpdates';
 import type {ApiCommand} from '@libs/API/types';
 import Log from '@libs/Log';
 import {isRecord} from '@libs/ObjectUtils';
@@ -7,7 +7,7 @@ import {mergeAndSortContinuousPages, mergePagesByIDOverlap} from '@libs/Paginati
 import CONST from '@src/CONST';
 import type {OnyxCollectionKey, OnyxPagesKey, OnyxValues} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportPaginationState, Request} from '@src/types/onyx';
+import type {ReportLoadingState, ReportPaginationState, Request} from '@src/types/onyx';
 import type Pages from '@src/types/onyx/Pages';
 import type {AnyOnyxUpdate, PaginatedRequest} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -52,8 +52,14 @@ const resources = new Map<OnyxCollectionKey, OnyxCollection<OnyxValues[OnyxColle
 // Local cache of Onyx pages objects
 const pages = new Map<OnyxPagesKey, OnyxCollection<OnyxValues[OnyxPagesKey]>>();
 
-// Newest item IDs that a response confirmed during this session. A cached newest page from an earlier session can be stale.
-const confirmedNewestIDs = new Map<string, string>();
+// Read outside React by the middleware. The confirmation is written with its page, so a discarded response drops both.
+let reportLoadingStates: OnyxCollection<ReportLoadingState>;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
+    callback: (data) => {
+        reportLoadingStates = data;
+    },
+});
 
 function registerPaginationConfig<TResourceKey extends OnyxCollectionKey, TPageKey extends OnyxPagesKey>({
     initialCommand,
@@ -110,7 +116,9 @@ function isPageList(value: unknown): value is Pages {
 function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response<TKey> | void>, request: PaginatedRequest<TKey>, paginationConfig: PaginationConfigMapValue) {
     const {resourceCollectionKey, pageCollectionKey, sortItems, getItemID, type} = paginationConfig;
     const {resourceID, cursorID} = request;
-    return Promise.all([requestResponse, paginationConfig.readyPromise]).then(([response]) => {
+    // A replacement from the previous flush can still be writing. Its subscribers update the collection copies above before it settles.
+    const responseAfterFlush = Promise.all([requestResponse, paginationConfig.readyPromise]).then(([response]) => getApplyingFlushPromise().then(() => response));
+    return responseAfterFlush.then((response) => {
         if (!response?.onyxData) {
             return Promise.resolve(response);
         }
@@ -162,8 +170,11 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
 
         // A historical slice has newer actions by definition. It can only invalidate a newest page confirmed this session if it reaches that page.
         const isHistoricalSlice = type === 'initial' && !!cursorID && response.hasNewerActions === true;
-        const confirmedNewestID = confirmedNewestIDs.get(pageKey);
-        const newestPage = isHistoricalSlice && confirmedNewestID ? existingPages.find((page) => page.at(0) === CONST.PAGINATION_START_ID && page.includes(confirmedNewestID)) : undefined;
+        const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${resourceID}` as const;
+        const confirmedNewestID = isHistoricalSlice
+            ? getQueuedCollectionMember(ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE, resourceID, reportLoadingStates?.[loadingStateKey] ?? {}, isRecord)?.confirmedNewestReportActionID
+            : undefined;
+        const newestPage = typeof confirmedNewestID === 'string' ? existingPages.find((page) => page.at(0) === CONST.PAGINATION_START_ID && page.includes(confirmedNewestID)) : undefined;
         const newestKnownID = newestPage?.at(1);
         const newestKnownIndex = newestKnownID ? sortedAllItems.findIndex((item) => getItemID(item) === newestKnownID) : -1;
         const incomingNewestID = newPage.at(0);
@@ -175,13 +186,6 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
             isMiddleInitialSlice || isBeforeKnownNewest
                 ? mergePagesByIDOverlap(sortedAllItems, [...sanitizedExistingPages, newPage], getItemID)
                 : mergeAndSortContinuousPages(sortedAllItems, [...sanitizedExistingPages, newPage], getItemID);
-
-        const newestMergedID = mergedPages.find((page) => page.at(0) === CONST.PAGINATION_START_ID)?.at(1);
-        if (shouldMarkNoNewerActions && newestMergedID) {
-            confirmedNewestIDs.set(pageKey, newestMergedID);
-        } else if (shouldStripStartMarker) {
-            confirmedNewestIDs.delete(pageKey);
-        }
 
         const paginationUpdates: AnyOnyxUpdate[] = [
             {
@@ -214,6 +218,16 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
                     key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,
                     onyxMethod: Onyx.METHOD.MERGE,
                     value,
+                });
+            }
+
+            const newestMergedID = mergedPages.find((page) => page.at(0) === CONST.PAGINATION_START_ID)?.at(1);
+            const confirmedNewestReportActionID = shouldMarkNoNewerActions && newestMergedID ? newestMergedID : undefined;
+            if (confirmedNewestReportActionID || shouldStripStartMarker) {
+                paginationUpdates.push({
+                    key: loadingStateKey,
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    value: {confirmedNewestReportActionID: confirmedNewestReportActionID ?? null},
                 });
             }
         }
