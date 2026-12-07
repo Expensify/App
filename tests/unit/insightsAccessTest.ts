@@ -256,6 +256,24 @@ describe('insightsAccess', () => {
             });
         });
 
+        it('keeps only the submission stage when no workspace in scope has workflows', () => {
+            // Given an administered workspace with workflows turned off, which makes approvals optional and turns payments off
+            const policy = {
+                ...buildPolicy(1, CONST.POLICY.ROLE.ADMIN),
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+            };
+
+            // When the Efficiency stages to show are resolved
+            const stages = getEnabledEfficiencyStages([policy]);
+
+            // Then both charts leave out the Paid stage too, matching Most time to pay, which is hidden when payments are off
+            expect(stages).toEqual({
+                headline: [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED],
+                processingTime: [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED],
+            });
+        });
+
         it('keeps the approval stage for a mixed scope where any workspace has approvals', () => {
             // Given one administered workspace with approvals and one without
             const approvingPolicy = {
