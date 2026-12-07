@@ -31,6 +31,7 @@ import {
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
+import type {PolicyIDAndName} from '@libs/SearchQueryUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
@@ -39,6 +40,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
 import type {PolicyConnectionName, PolicyDetailsForNonMembers} from '@src/types/onyx/Policy';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
+import mapOnyxCollectionItems from '@src/utils/mapOnyxCollectionItems';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -817,8 +819,13 @@ const groupByPolicyAccountIDPoliciesSelector = (policies: OnyxCollection<Policy>
         return m;
     }, new Map<number, Policy>());
 
+/** Keeps only the fields that resolving a typed workspace name reads, so other workspace changes don't re-render the filters. */
+const policyIDAndNameSelector = (policies: OnyxCollection<Policy>) =>
+    mapOnyxCollectionItems(policies, (policy: OnyxEntry<Policy>): PolicyIDAndName | undefined => policy && {id: policy.id, name: policy.name});
+
 export type {MemberCustomFieldsByPolicyID, PolicySelector, TimeSensitiveAdminPolicy};
 export {
+    policyIDAndNameSelector,
     reportPreviewPolicySelector,
     createAllPolicyReportFieldsSelector,
     ownerPoliciesSelector,

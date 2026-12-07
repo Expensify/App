@@ -18,6 +18,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import KeyboardUtils from '@src/utils/keyboard';
 
+import {policyIDAndNameSelector} from '@selectors/Policy';
 // NOTE: This component has a static twin in SearchPageNarrow/StaticSearchPageInput.tsx
 // used for fast perceived performance. If you change the UI here, verify the
 // static version still looks visually identical.
@@ -30,7 +31,7 @@ type SearchPageInputProps = {
 
 function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
     const {translate} = useLocalize();
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: policyIDAndNameSelector});
     const styles = useThemeStyles();
     const theme = useTheme();
     const {shouldUseNarrowLayout} = useResponsiveLayout();

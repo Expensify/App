@@ -12,7 +12,9 @@ import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
+import useStableArrayReference from '@hooks/useStableArrayReference';
 
+import {isReportEntry} from '@libs/SearchKeyUtils';
 import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {getSections, getSortedSections, getSortedTransactionData, isSearchDataLoaded, isTransactionEntry, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
 import {shouldShowAttendees} from '@libs/TransactionUtils';
@@ -147,6 +149,22 @@ const selectNoReportNameValuePairs = (): OnyxCollection<ReportNameValuePairs> =>
 
 const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? String(queryHash) : undefined);
 
+/** IDs of the reports whose actions getSections reads: every report in the data and the report of every transaction in it. */
+function getReportIDsFromSearchData(data: Partial<SearchResults['data']> | undefined): string[] {
+    const reportIDs = new Set<string>();
+    for (const key of Object.keys(data ?? {})) {
+        if (isTransactionEntry(key)) {
+            const reportID = data?.[key]?.reportID;
+            if (reportID) {
+                reportIDs.add(reportID);
+            }
+        } else if (isReportEntry(key)) {
+            reportIDs.add(key.slice(ONYXKEYS.COLLECTION.REPORT.length));
+        }
+    }
+    return [...reportIDs];
+}
+
 /**
  * Single data layer for the Search screen.
  *
@@ -170,7 +188,6 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const {policyForMovingExpensesID, policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isAttendeesEnabledForMovingPolicy = shouldShowAttendees(CONST.IOU.TYPE.SUBMIT, policyForMovingExpenses);
 
-    const exportReportActions = useLiveFilteredReportActions();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [onyxPersonalDetailsList] = useAllPersonalDetails();
     const [cardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
@@ -200,6 +217,10 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
         reportActions,
     });
     const optimisticTransactionID = trackingState.optimisticWatchKey?.toString().replace(ONYXKEYS.COLLECTION.TRANSACTION, '');
+    // Scope the live actions to the reports shown, so a write to any other report's actions skips the selector work and the re-render.
+    // The data already holds the optimistic transaction, so its report is included before the server returns it.
+    const searchDataReportIDs = useStableArrayReference(getReportIDsFromSearchData(searchDataWithOptimisticTransaction));
+    const exportReportActions = useLiveFilteredReportActions(searchDataReportIDs);
 
     const validGroupBy = getValidGroupBy(groupBy);
     const isChat = type === CONST.SEARCH.DATA_TYPES.CHAT;
@@ -266,6 +287,10 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
         ? groupItems.map((item) => hashToString(item.transactionsQueryJSON?.hash)).filter((hashValue): hashValue is string => !!hashValue)
         : EMPTY_HASHES;
     const groupByTransactionSnapshots = useMultipleSnapshots(groupByTransactionHashes);
+    const groupReportIDs = useStableArrayReference(
+        validGroupBy && !isExpenseReportType ? Object.values(groupByTransactionSnapshots).flatMap((subSnapshot) => getReportIDsFromSearchData(subSnapshot?.data)) : [],
+    );
+    const groupReportActions = useLiveFilteredReportActions(groupReportIDs);
 
     const filteredData: SearchData =
         !validGroupBy || isExpenseReportType
@@ -292,7 +317,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       conciergeReportID,
                       onyxPersonalDetailsList,
                       convertToDisplayString,
-                      reportActions: exportReportActions,
+                      reportActions: groupReportActions,
                       reportAttributesDerivedValue: undefined,
                   });
                   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- group children are flat transactions
