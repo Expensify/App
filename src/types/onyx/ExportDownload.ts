@@ -38,6 +38,9 @@ type ExportDownload = {
 
     /** Whether the export was limited to the first 50,000 matching reports */
     truncated?: boolean;
+
+    /** Reports left out of the file, keyed by why they were left out */
+    skippedReportIDs?: Record<string, Array<string | number>>;
 };
 
 export default ExportDownload;
