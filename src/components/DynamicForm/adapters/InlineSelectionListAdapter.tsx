@@ -62,29 +62,30 @@ type InlineSelectionListAdapterMultipleProps = {
 
 type InlineSelectionListAdapterProps = InlineSelectionListAdapterBaseProps & (InlineSelectionListAdapterSingleProps | InlineSelectionListAdapterMultipleProps);
 
+function getSelectedKeys({canSelectMultiple, value}: InlineSelectionListAdapterProps): string[] {
+    if (canSelectMultiple) {
+        return Array.isArray(value) ? value : [];
+    }
+    return value ? [value] : [];
+}
+
 /** A choice list shown as the page itself, for a choice field that is alone on its page */
 function InlineSelectionListAdapter(props: InlineSelectionListAdapterProps) {
     const {items, errorText = '', isSearchable = false, searchInputLabel, forwardedFSClass, ref} = props;
     const styles = useThemeStyles();
     const [searchValue, debouncedSearchValue, setSearchValue] = useDebouncedState('');
 
-    let selectedKeys: string[] = [];
-    if (props.canSelectMultiple) {
-        selectedKeys = Array.isArray(props.value) ? props.value : [];
-    } else if (props.value) {
-        selectedKeys = [props.value];
-    }
+    // Keep the opening selection first so the keyboard cannot hide it. Tapping a row should leave the list order stable.
+    const initialSelectedKeys = useInitialValue(() => getSelectedKeys(props));
+    const selectedKeys = getSelectedKeys(props);
+    const selectedKeySet = new Set(selectedKeys);
     const options = items.map((item) => ({
         value: item.value,
         keyForList: item.value,
         text: item.label,
-        isSelected: selectedKeys.includes(item.value),
+        isSelected: selectedKeySet.has(item.value),
         searchValue: StringUtils.sanitizeString(item.label),
     }));
-    // The search input takes focus when the page opens, so the keyboard can hide an answer the field already holds.
-    // The answer the page opened with moves to the top, and it is not updated afterwards so tapping a row does not reorder the list.
-    // A searchable list always opens with the keyboard up, so the answer moves whatever the length of the list.
-    const initialSelectedKeys = useInitialValue(() => selectedKeys);
     const data: ListItem[] = isSearchable ? searchOptions(debouncedSearchValue, moveInitialSelectionToTop(options, initialSelectedKeys, 1)) : options;
 
     const selectItem = (item: ListItem) => {
