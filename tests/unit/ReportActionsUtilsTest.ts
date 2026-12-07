@@ -1570,6 +1570,19 @@ describe('ReportActionsUtils', () => {
             );
         });
 
+        it('keeps the first action when timestamps and IDs tie', () => {
+            // Given two distinct stored actions with equal ordering fields
+            const first = {...LHNTestUtils.getFakeReportAction('first@test.com', 3), reportID: 'tie', reportActionID: 'same', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT};
+            const second = {...first, actorAccountID: 123};
+            const actions = {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}tie`]: {first, second}};
+
+            // When selecting the newest visible action in insertion order
+            const result = ReportActionsUtils.getLastVisibleAction('tie', true, {}, actions);
+
+            // Then the original first-match tie behavior is preserved
+            expect(result).toBe(first);
+        });
+
         it('should skip a whisper that targets somebody else when picking the last visible action', async () => {
             const reportID = '90210';
             const comment: ReportAction = {
@@ -1644,6 +1657,18 @@ describe('ReportActionsUtils', () => {
         beforeEach(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[comment.reportActionID]: comment, [whisper.reportActionID]: whisper});
             await waitForBatchedUpdates();
+        });
+
+        it.each([WHISPER_TARGET_ACCOUNT_ID, WHISPER_TARGET_ACCOUNT_ID + 1])('reuses the last visible action for the rollback preview of account %s', (accountID) => {
+            // Given a newer whisper that only the targeted account can see
+            const expectedMessage = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, undefined, {}, undefined, undefined, accountID);
+
+            // When sending passes the action it already resolved for the same account
+            const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(REPORT_ID, undefined, {}, undefined, undefined, accountID);
+            const result = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, undefined, {}, lastVisibleAction, undefined, accountID);
+
+            // Then the rollback preview matches a fresh lookup, so the second scan is unnecessary
+            expect(result).toEqual(expectedMessage);
         });
 
         it('should take the message from the whisper when the user is the one it targets', () => {
@@ -7306,6 +7331,58 @@ describe('ReportActionsUtils', () => {
             };
             const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
             expect(actual).toBe('updated the distance rate "Default Rate" to apply for all dates (previously March 1, 2026 - April 30, 2026)');
+        });
+
+        it('should show the tax rate names instead of their codes when the log has them', () => {
+            // Given a rate moved from an integration tax rate to one created in Expensify, with both names stored
+            const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE> = {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE,
+                created: '',
+                originalMessage: {
+                    customUnitName: 'Distance',
+                    customUnitRateName: 'Default Rate',
+                    updatedField: 'taxRateExternalID',
+                    oldValue: 'INPUT2',
+                    newValue: 'id_STANDARD_VAT__20__',
+                    oldTaxPercentage: '5%',
+                    newTaxPercentage: '20%',
+                    oldTaxRateName: 'Reduced',
+                    newTaxRateName: 'Standard VAT (20%)',
+                },
+            };
+
+            // When the log message is built
+            const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
+
+            // Then the names are shown, each with its percentage once
+            expect(actual).toBe('changed the tax rate on the distance rate "Default Rate" to "Standard VAT (20%)" (previously "Reduced (5%)")');
+        });
+
+        it('should show the tax rate code when the stored name is empty', () => {
+            // Given a log whose old tax rate name is empty, which the backend stores when it can't find the tax rate's name
+            const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE> = {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE,
+                created: '',
+                originalMessage: {
+                    customUnitName: 'Distance',
+                    customUnitRateName: 'Default Rate',
+                    updatedField: 'taxRateExternalID',
+                    oldValue: 'INPUT2',
+                    newValue: 'id_VAT_20',
+                    oldTaxPercentage: '5%',
+                    newTaxPercentage: '20%',
+                    oldTaxRateName: '',
+                    newTaxRateName: 'VAT 20',
+                },
+            };
+
+            // When the log message is built
+            const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
+
+            // Then the old tax rate falls back to its code, because an empty name would leave nothing to show
+            expect(actual).toBe('changed the tax rate on the distance rate "Default Rate" to "VAT 20 (20%)" (previously "INPUT2 (5%)")');
         });
 
         it('should not repeat the percentage when a tax rate added to a rate already ends with it', () => {

@@ -179,7 +179,14 @@
 - E/App issue: [#105632](https://github.com/Expensify/App/issues/105632)
 - PR introducing patch: [#107724](https://github.com/Expensify/App/pull/107724)
 
-### [react-native-screens+4.28.0+016+tab-bar-follows-stack-transition.patch](react-native-screens+4.28.0+016+tab-bar-follows-stack-transition.patch)
+### [react-native-screens+4.28.0+016+fallback-to-react-native-status-bar.patch](react-native-screens+4.28.0+016+fallback-to-react-native-status-bar.patch)
+
+- Reason: iOS asks the active native screen for the status bar style. When the screen does not set a style, or clears its option, use React Native's `StatusBar` style so the icons stay readable against the app's background.
+- Upstream PR/issue: https://github.com/software-mansion/react-native-screens/issues/5137#issuecomment-6715750171
+- E/App issue: https://github.com/Expensify/App/issues/101427
+- PR introducing patch: https://github.com/Expensify/App/pull/108858
+
+### [react-native-screens+4.28.0+017+tab-bar-follows-stack-transition.patch](react-native-screens+4.28.0+017+tab-bar-follows-stack-transition.patch)
 
 - Reason: Posts an `RNSScreenStackWillShowViewController` notification from the stack's `willShowViewController` delegate method. The tab bar host (patch 002) listens to it to join a push or pop of the selected tab's stack with `animateAlongsideTransition:` before the transition starts. UIKit does not run the animations of a block registered after the transition has started, and the host only learns that the bar hides from a prop that arrives before the stack's push, so it cannot find the transition on its own early enough. RNScreens has no hook for code outside the stack to follow its transitions.
 - Applies after `002+fix-push-same-view-controller-twice`, whose `_pendingPushController` check in the same method is the hunk's context.
