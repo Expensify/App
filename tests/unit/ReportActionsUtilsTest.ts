@@ -1661,9 +1661,9 @@ describe('ReportActionsUtils', () => {
             // When the fragments are built
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
 
-            // Then the last fragment uses the user-friendly display name "Billable"
+            // Then the last fragment uses the singular message with the user-friendly display name "Billable"
             expect(fragments.at(-1)).toEqual({
-                text: "NetSuite ignored these fields because they aren't on your transaction form: Billable.",
+                text: "NetSuite ignored this field because it isn't on your transaction form: Billable.",
                 url: '',
             });
         });
@@ -1684,9 +1684,9 @@ describe('ReportActionsUtils', () => {
             // When the fragments are built
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
 
-            // Then the raw NetSuite field ID is shown as-is
+            // Then the singular message shows the raw NetSuite field ID as-is
             expect(fragments.at(-1)).toEqual({
-                text: "NetSuite ignored these fields because they aren't on your transaction form: custbody_qa_project.",
+                text: "NetSuite ignored this field because it isn't on your transaction form: custbody_qa_project.",
                 url: '',
             });
         });
@@ -1785,26 +1785,32 @@ describe('ReportActionsUtils', () => {
         it('maps a single well-known field name to its display label', () => {
             // Given a header with a single well-known NetSuite field name
             // When the field names are parsed
-            // Then the mapped display label is returned
-            expect(ReportActionsUtils.parseDroppedFieldNames('Unknown field name isBillable. The field does not exist on this record instance.')).toBe('Billable');
+            // Then the mapped display label and a count of 1 are returned
+            expect(ReportActionsUtils.parseDroppedFieldNames('Unknown field name isBillable. The field does not exist on this record instance.')).toEqual({
+                names: 'Billable',
+                count: 1,
+            });
         });
 
         it('returns a custom segment field name unchanged', () => {
             // Given a header with a custom body segment field name
             // When the field names are parsed
-            // Then the raw field ID is returned as-is
-            expect(ReportActionsUtils.parseDroppedFieldNames('Unknown field name custbody_qa_project. The field does not exist on this record instance.')).toBe('custbody_qa_project');
+            // Then the raw field ID and a count of 1 are returned
+            expect(ReportActionsUtils.parseDroppedFieldNames('Unknown field name custbody_qa_project. The field does not exist on this record instance.')).toEqual({
+                names: 'custbody_qa_project',
+                count: 1,
+            });
         });
 
         it('joins two parsed field names with a comma', () => {
             // Given a header with two dropped field sentences
             // When the field names are parsed
-            // Then both display names are returned joined by ", "
+            // Then both display names are returned joined by ", " and count is 2
             expect(
                 ReportActionsUtils.parseDroppedFieldNames(
                     'Unknown field name isBillable. The field does not exist on this record instance. Unknown field name location. The field does not exist on this record instance.',
                 ),
-            ).toBe('Billable, Location');
+            ).toEqual({names: 'Billable, Location', count: 2});
         });
 
         it('returns the raw string when the input does not match the expected pattern', () => {
@@ -1812,8 +1818,8 @@ describe('ReportActionsUtils', () => {
             const raw = 'Some unexpected validation message.';
 
             // When the field names are parsed
-            // Then the raw string is returned unchanged
-            expect(ReportActionsUtils.parseDroppedFieldNames(raw)).toBe(raw);
+            // Then the raw string is returned with a count of zero
+            expect(ReportActionsUtils.parseDroppedFieldNames(raw)).toEqual({names: raw, count: 0});
         });
     });
 

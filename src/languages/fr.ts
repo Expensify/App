@@ -11758,6 +11758,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     pending: (label: string) => `a commencé à exporter cette note de frais vers ${label}...`,
                     travelCardLink: 'dépenses par carte de voyage',
                     droppedFields: (fields: string) => `NetSuite a ignoré ces champs car ils ne figurent pas sur votre formulaire de transaction : ${fields}.`,
+                    droppedField: (field: string) => `NetSuite a ignoré ce champ car il ne figure pas sur votre formulaire de transaction : ${field}.`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `échec de l’exportation de cette note de frais vers ${label} (« ${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''} »)`,

@@ -11610,6 +11610,7 @@ ${reportName}`,
                     travelCardLink: 'gastos de la tarjeta de viaje',
                     pending: (label) => `comenzó a exportar este informe a ${label}...`,
                     droppedFields: (fields: string) => `NetSuite ignoró estos campos porque no están en tu formulario de transacción: ${fields}.`,
+                    droppedField: (field: string) => `NetSuite ignoró este campo porque no está en tu formulario de transacción: ${field}.`,
                 },
                 integrationsMessage: (errorMessage, label, linkText, linkURL) =>
                     `no se pudo exportar este informe a ${label} ("${errorMessage}${linkText ? ` <a href="${linkURL}">${linkText}</a>` : ''}")`,
