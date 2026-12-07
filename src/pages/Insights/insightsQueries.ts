@@ -422,7 +422,7 @@ function buildHomeInsightsJsonQuery(chart: InsightsChartSpec, filters: InsightsF
     const {payload, ...rest} = request;
     // Each Home chart keeps its own entry, so Home never replaces the dashboard's AI cards or errors, and one chart never shows another's error or averages
     const hash = hashText(JSON.stringify([rest.hash, HOME_HASH_SALT, chart.graphKey]), INSIGHTS_HASH_RANGE);
-    return {...rest, hash, jsonQuery: JSON.stringify({...payload, hash}), chartQuery};
+    return {...rest, hash, jsonQuery: JSON.stringify({...payload, hash, isHome: true}), chartQuery};
 }
 
 /** Builds a Spend table query for its largest expenses, sorted by amount. */

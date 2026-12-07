@@ -47,6 +47,7 @@ type InsightsPayload = {
     groupBy: string;
     inputQuery: string;
     insightsHashes: Record<string, unknown>;
+    isHome?: boolean;
 };
 
 /** Reads back the payload a built request sends to the backend. */
@@ -496,6 +497,18 @@ describe('insightsQueries', () => {
             expect(homeRequest?.hash).not.toBe(dashboardRequest?.hash);
             expect(parsePayload(homeRequest)?.hash).toBe(homeRequest?.hash);
             expect(homeRequest?.inputQuery).toBe(dashboardRequest?.inputQuery);
+        });
+
+        it('marks only the Home request as Home', () => {
+            // Given the Spend dashboard's request
+            const dashboardRequest = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, SPEND_SPEC.supportingCharts);
+
+            // When Home builds its request with the same filters
+            const homeRequest = buildHomeInsightsJsonQuery(SPEND_SPEC.headlineChart, FILTERS);
+
+            // Then only Home's request tells the backend it comes from Home
+            expect(parsePayload(homeRequest)?.isHome).toBe(true);
+            expect(parsePayload(dashboardRequest)?.isHome).toBeUndefined();
         });
 
         it('keeps a separate Home entry for each chart', () => {
