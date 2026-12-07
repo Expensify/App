@@ -5,7 +5,7 @@ import {isGroupEntry, isSearchDataLoaded} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {InsightsDashboard} from '@src/types/onyx';
-import type {InsightsHeadlineSummary} from '@src/types/onyx/InsightsDashboard';
+import type {InsightsGraph, InsightsHeadlineSummary} from '@src/types/onyx/InsightsDashboard';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -44,6 +44,15 @@ type InsightsDashboardChart = InsightsChartQuery & {
     /** Whether new data is on its way, so the chart shows its loading state instead of an empty one, while still showing any data it already has */
     isAwaitingData?: boolean;
 };
+
+/** Returns the averages GetInsights returned for a graph, which the Average compare mode draws. */
+function getGraphAverage(graph: InsightsGraph | undefined): ChartAverage {
+    return {
+        [CONST.SEARCH.CHART_METRIC.AMOUNT]: graph?.averageAmount,
+        [CONST.SEARCH.CHART_METRIC.COUNT]: graph?.averageCount,
+        [CONST.SEARCH.CHART_METRIC.DURATION]: graph?.averageDuration,
+    };
+}
 
 /** Checks whether GetInsights has responded for the dashboard's filters, since only its response sets `inputQuery`. */
 function hasDashboardResponse(dashboard: OnyxEntry<InsightsDashboard>): boolean {
@@ -100,5 +109,5 @@ function getDashboardState(
     return INSIGHTS_DASHBOARD_STATE.READY;
 }
 
-export {INSIGHTS_DASHBOARD_STATE, getDashboardState, hasDashboardResponse};
+export {INSIGHTS_DASHBOARD_STATE, getDashboardState, getGraphAverage, hasDashboardResponse};
 export type {InsightsDashboardState, InsightsDashboardChart};

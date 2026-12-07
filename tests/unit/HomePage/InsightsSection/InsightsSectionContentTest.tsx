@@ -10,6 +10,9 @@ import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import InsightsSectionContent from '@pages/home/InsightsSection/InsightsSectionContent';
 import useInsightData from '@pages/home/InsightsSection/useInsightData';
+import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
+import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
+import {buildInsightsQueryString} from '@pages/Insights/insightsQueries';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,12 +34,35 @@ jest.mock('@components/Search/SearchChartView', () => jest.fn(() => null));
 jest.mock('@components/WidgetHeaderMenu', () => jest.fn(() => null));
 jest.mock('@components/WidgetContainer', () => {
     const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
-    return ({children}: React.PropsWithChildren) => <MockView testID="insightsWidget">{children}</MockView>;
+    return ({titleContent, children}: React.PropsWithChildren<{titleContent?: React.ReactNode}>) => (
+        <MockView testID="insightsWidget">
+            {titleContent}
+            {children}
+        </MockView>
+    );
 });
 jest.mock('@pages/home/InsightsSection/InsightTitleDropdown', () => jest.fn(() => null));
 jest.mock('@pages/home/InsightsSection/useInsightData', () => ({__esModule: true, default: jest.fn()}));
 
 const mockUseInsightData = jest.mocked(useInsightData);
+
+const SPEND_SEARCH_KEY = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey;
+
+function renderInsightsSection() {
+    render(
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+            <InsightsSectionContent />
+        </ComposeProviders>,
+    );
+    return waitForBatchedUpdatesWithAct();
+}
+
+/** Saves the Spend dashboard's Compare mode the way the Insights page saves it */
+function saveCompare(compare: typeof CONST.SEARCH.COMPARE.AVERAGE | undefined) {
+    return Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {
+        [SPEND_SEARCH_KEY]: {query: buildInsightsQueryString({...DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND], compare, groupCurrency: CONST.CURRENCY.USD})},
+    });
+}
 
 describe('InsightsSectionContent', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
@@ -48,7 +74,11 @@ describe('InsightsSectionContent', () => {
             groupBy: CONST.SEARCH.GROUP_BY.TAG,
             view: CONST.SEARCH.VIEW.PIE,
             data: [],
+            comparison: undefined,
             state: INSIGHTS_CHART_STATE.READY,
+            shouldShowRunningTotal: false,
+            trackedFrom: undefined,
+            today: '2026-12-07',
             retry: jest.fn(),
         });
     });
@@ -73,5 +103,37 @@ describe('InsightsSectionContent', () => {
         // one read per workspace on every Home load is too costly for accounts with thousands of workspaces
         expect(screen.getByTestId('insightsWidget')).toBeTruthy();
         expect(openPolicyTagsPage).not.toHaveBeenCalled();
+    });
+
+    it('names the previous period in the subtitle when the Spend dashboard compares against it', async () => {
+        // Given the Spend dashboard's default filters, which compare this month with the previous one
+
+        // When Home renders its insight widget
+        await renderInsightsSection();
+
+        // Then the subtitle says what the lighter line stands for, since Home has no Compare pill
+        expect(screen.getByText('This month vs previous period')).toBeTruthy();
+    });
+
+    it('names the average in the subtitle when the Spend dashboard compares against it', async () => {
+        // Given the Spend dashboard saved with Compare set to Average
+        await saveCompare(CONST.SEARCH.COMPARE.AVERAGE);
+
+        // When Home renders its insight widget
+        await renderInsightsSection();
+
+        // Then the subtitle says the lighter line is the average
+        expect(screen.getByText('This month vs average')).toBeTruthy();
+    });
+
+    it('shows only the date in the subtitle when the Spend dashboard compares nothing', async () => {
+        // Given the Spend dashboard saved with Compare off
+        await saveCompare(undefined);
+
+        // When Home renders its insight widget
+        await renderInsightsSection();
+
+        // Then the subtitle names the date range alone, since nothing is drawn to compare against
+        expect(screen.getByText('This month')).toBeTruthy();
     });
 });

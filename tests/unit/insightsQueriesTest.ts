@@ -8,6 +8,7 @@ import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import {INSIGHTS_RUNNING_TOTAL_GROUP_BY} from '@pages/Insights/insightsFilters';
 import type {InsightsQuery} from '@pages/Insights/insightsQueries';
 import buildInsightsJsonQuery, {
+    buildHomeInsightsJsonQuery,
     applyInsightsFilters,
     buildFutureExpensesQueryString,
     buildInsightsQueryString,
@@ -49,7 +50,7 @@ type InsightsPayload = {
 };
 
 /** Reads back the payload a built request sends to the backend. */
-function parsePayload(request: InsightsQuery | undefined): InsightsPayload | undefined {
+function parsePayload(request: Pick<InsightsQuery, 'jsonQuery'> | undefined): InsightsPayload | undefined {
     if (!request) {
         return undefined;
     }
@@ -477,6 +478,36 @@ describe('insightsQueries', () => {
             expect(parsePayload(allWorkspaces)?.inputQuery).not.toContain('policyID');
             expect(parsePayload(twoWorkspaces)?.inputQuery).toContain('policyID:A1,B2');
             expect(parsePayload(twoWorkspaces)).toEqual(expect.objectContaining({insightsHashes: buildExpectedHashes(filters)}));
+        });
+
+        it('requests only the Home chart, under its own entry and the Spend dashboard snapshots', () => {
+            // Given the Spend dashboard's request
+            const dashboardRequest = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, SPEND_SPEC.supportingCharts);
+            const [topSpenders] = SPEND_SPEC.supportingCharts;
+
+            // When Home builds its request for Top spenders with the same filters
+            const homeRequest = buildHomeInsightsJsonQuery(topSpenders, FILTERS);
+
+            // Then it asks for that chart alone, which Home draws from the same snapshots as the Spend dashboard,
+            // and its response lands in its own dashboard entry, so neither replaces the other's AI cards or errors
+            expect(Object.keys(parsePayload(homeRequest)?.insightsHashes ?? {})).toEqual([CONST.INSIGHTS.GRAPH.TOP_SPENDERS]);
+            expect(parsePayload(homeRequest)?.insightsHashes.topSpenders).toEqual(parsePayload(dashboardRequest)?.insightsHashes.topSpenders);
+            expect(homeRequest?.chartQuery).toEqual(dashboardRequest?.supportingCharts.at(0));
+            expect(homeRequest?.hash).not.toBe(dashboardRequest?.hash);
+            expect(parsePayload(homeRequest)?.hash).toBe(homeRequest?.hash);
+            expect(homeRequest?.inputQuery).toBe(dashboardRequest?.inputQuery);
+        });
+
+        it('keeps a separate Home entry for each chart', () => {
+            // Given Home's request for Spend over time
+            const [topSpenders] = SPEND_SPEC.supportingCharts;
+            const spendOverTimeRequest = buildHomeInsightsJsonQuery(SPEND_SPEC.headlineChart, FILTERS);
+
+            // When the user switches Home to Top spenders with the same filters
+            const topSpendersRequest = buildHomeInsightsJsonQuery(topSpenders, FILTERS);
+
+            // Then each response lands in its own entry, so a late failure or the averages of one chart never show on the other
+            expect(topSpendersRequest?.hash).not.toBe(spendOverTimeRequest?.hash);
         });
     });
 

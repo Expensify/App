@@ -35,6 +35,9 @@ const RECENT_HISTORY_MONTHS_BACK = 12;
 /** Range of the numbers Search hashes its queries into, which the dashboard's hash shares */
 const INSIGHTS_HASH_RANGE = 2 ** 32;
 
+/** Mixed into the hash of the Home widget's request, so Home keeps its own dashboard entries */
+const HOME_HASH_SALT = 'home';
+
 /** The form fields each date a chart can be narrowed by is written to */
 const DATE_FORM_KEYS = {
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE]: {on: FILTER_KEYS.DATE_ON, range: FILTER_KEYS.DATE_RANGE},
@@ -286,7 +289,7 @@ function buildSnapshotHashEntry(
     return [chart.graphKey, {snapshotHash, previousPeriodSnapshotHash, averageSnapshotHash}];
 }
 
-type InsightsQuery = {
+type InsightsRequest = {
     /** Request payload for GetInsights. */
     jsonQuery: string;
 
@@ -298,19 +301,50 @@ type InsightsQuery = {
 
     /** The dashboard's filters as a query string, which the backend saves and which tells which workspaces a response covers */
     inputQuery: string;
+};
 
+/** A GetInsights payload before it's serialized, which a caller can still adjust */
+type InsightsPayload = Omit<InsightsRequest, 'jsonQuery'> & {
+    payload: Record<string, unknown>;
+};
+
+type InsightsQuery = InsightsRequest & {
     headlineChart: InsightsChartQuery;
     supportingCharts: InsightsChartQuery[];
 };
 
-/** Builds one request for the headline and supporting charts, applying each chart's picked violation stage, naming each graph's snapshots by its chart's query hashes and returns those chart queries to read the snapshots back with. */
-function buildInsightsJsonQuery(
+type HomeInsightsQuery = InsightsRequest & {
+    chartQuery: InsightsChartQuery;
+};
+
+/** Builds the queries a chart's snapshots are requested and read with, pointed at the picked violation stage and leaving out the excluded items. */
+function buildChartQuery(
+    dashboard: InsightsDashboardID,
+    declaredChart: InsightsChartSpec,
+    filters: InsightsFilters,
+    violationStages: InsightsViolationStages,
+    exclusions: InsightsExclusions,
+): InsightsChartQuery {
+    const chart = applyViolationStage(declaredChart, violationStages[declaredChart.graphKey]);
+    const excludedItemKeys = exclusions[chart.graphKey] ?? [];
+    return {
+        chart,
+        queryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, undefined, excludedItemKeys),
+        previousPeriodQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD, excludedItemKeys),
+        ...(chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS && {
+            averageQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE, excludedItemKeys),
+        }),
+    };
+}
+
+/** Builds the GetInsights payload for the given charts, naming each graph's snapshots by its chart's query hashes. */
+function buildInsightsPayload(
     dashboard: InsightsDashboardID,
     filters: InsightsFilters,
-    supportingChartSpecs: InsightsChartSpec[],
-    violationStages: InsightsViolationStages = {},
-    exclusions: InsightsExclusions = {},
-): InsightsQuery | undefined {
+    chartQueries: InsightsChartQuery[],
+    violationStages: InsightsViolationStages,
+    exclusions: InsightsExclusions,
+): InsightsPayload | undefined {
     const dashboardFilters = {...filters, tagLevel: dashboard === CONST.INSIGHTS.DASHBOARD.SPEND ? (filters.tagLevel ?? CONST.INSIGHTS.DEFAULT_TAG_LEVEL) : undefined};
     // The backend saves inputQuery as the dashboard's filters, so it keeps the Group by the user picked, not the one fitted to the date range
     const inputQuery = buildInsightsQueryString(dashboardFilters);
@@ -320,20 +354,6 @@ function buildInsightsJsonQuery(
     }
 
     const spec = INSIGHTS_DASHBOARD_SPECS[dashboard];
-    const buildChartQuery = (declaredChart: InsightsChartSpec): InsightsChartQuery => {
-        const chart = applyViolationStage(declaredChart, violationStages[declaredChart.graphKey]);
-        const excludedItemKeys = exclusions[chart.graphKey] ?? [];
-        return {
-            chart,
-            queryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, undefined, excludedItemKeys),
-            previousPeriodQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD, excludedItemKeys),
-            ...(chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS && {
-                averageQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE, excludedItemKeys),
-            }),
-        };
-    };
-    const headlineChart = buildChartQuery(spec.headlineChart);
-    const supportingCharts = supportingChartSpecs.map(buildChartQuery);
     // GetInsights counts violations from both stages unless told otherwise, so every chart of the dashboard with a stage control names its stage, even one hidden for the workspaces in scope
     const requestedViolationStages: InsightsViolationStages = Object.fromEntries(
         [spec.headlineChart, ...spec.supportingCharts].flatMap((chart) => {
@@ -348,13 +368,13 @@ function buildInsightsJsonQuery(
     if (hasViolationStages || hasExclusions) {
         hash = hashText(JSON.stringify([queryJSON.hash, ...(hasViolationStages ? [requestedViolationStages] : []), ...(hasExclusions ? [exclusions] : [])]), INSIGHTS_HASH_RANGE);
     }
-    const graphEntries = [headlineChart, ...supportingCharts]
+    const graphEntries = chartQueries
         .map((chartQuery) => buildSnapshotHashEntry(chartQuery, dashboard, filters, exclusions[chartQuery.chart.graphKey] ?? []))
         .filter((entry): entry is InsightsGraphHashEntry => !!entry);
     const insightsHashes: InsightsDashboard['graphs'] = Object.fromEntries(graphEntries);
 
     return {
-        jsonQuery: JSON.stringify({
+        payload: {
             hash,
             type: queryJSON.type,
             groupBy: queryJSON.groupBy,
@@ -367,13 +387,42 @@ function buildInsightsJsonQuery(
             ...(dashboard === CONST.INSIGHTS.DASHBOARD.SPEND && {includeExplanationContext: true}),
             ...(hasViolationStages && {violationStages: requestedViolationStages}),
             ...(hasExclusions && {exclusions}),
-        }),
+        },
         hash,
         inputQuery,
         snapshotHashes: graphEntries.flatMap(([, hashes]) => Object.values(hashes).filter((snapshotHash): snapshotHash is number => snapshotHash !== undefined)),
-        headlineChart,
-        supportingCharts,
     };
+}
+
+/** Builds one request for the headline and supporting charts, applying each chart's picked violation stage, and returns the chart queries to read the snapshots back with. */
+function buildInsightsJsonQuery(
+    dashboard: InsightsDashboardID,
+    filters: InsightsFilters,
+    supportingChartSpecs: InsightsChartSpec[],
+    violationStages: InsightsViolationStages = {},
+    exclusions: InsightsExclusions = {},
+): InsightsQuery | undefined {
+    const headlineChart = buildChartQuery(dashboard, INSIGHTS_DASHBOARD_SPECS[dashboard].headlineChart, filters, violationStages, exclusions);
+    const supportingCharts = supportingChartSpecs.map((chart) => buildChartQuery(dashboard, chart, filters, violationStages, exclusions));
+    const request = buildInsightsPayload(dashboard, filters, [headlineChart, ...supportingCharts], violationStages, exclusions);
+    if (!request) {
+        return undefined;
+    }
+    const {payload, ...rest} = request;
+    return {...rest, jsonQuery: JSON.stringify(payload), headlineChart, supportingCharts};
+}
+
+/** Builds the Home widget's request for the one Spend chart it shows, and returns the chart query to read its snapshots back with. */
+function buildHomeInsightsJsonQuery(chart: InsightsChartSpec, filters: InsightsFilters, exclusions: InsightsExclusions = {}): HomeInsightsQuery | undefined {
+    const chartQuery = buildChartQuery(CONST.INSIGHTS.DASHBOARD.SPEND, chart, filters, {}, exclusions);
+    const request = buildInsightsPayload(CONST.INSIGHTS.DASHBOARD.SPEND, filters, [chartQuery], {}, exclusions);
+    if (!request) {
+        return undefined;
+    }
+    const {payload, ...rest} = request;
+    // Each Home chart keeps its own entry, so Home never replaces the dashboard's AI cards or errors, and one chart never shows another's error or averages
+    const hash = hashText(JSON.stringify([rest.hash, HOME_HASH_SALT, chart.graphKey]), INSIGHTS_HASH_RANGE);
+    return {...rest, hash, jsonQuery: JSON.stringify({...payload, hash}), chartQuery};
 }
 
 /** Builds a Spend table query for its largest expenses, sorted by amount. */
@@ -392,6 +441,7 @@ export {
     buildDateFormValues,
     buildDetailsFiltersQueryJSON,
     buildFutureExpensesQueryString,
+    buildHomeInsightsJsonQuery,
     buildInsightsQueryString,
     buildRecentHistoryQueryString,
     buildTopExpensesQueryJSON,

@@ -1,22 +1,17 @@
-import useOnyx from '@hooks/useOnyx';
+import type {ExpensifyIconName} from '@components/Icon/ExpensifyIconLoader';
 
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
-import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
+import useOnyx from '@hooks/useOnyx';
 
 import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS, {getPoliciesInScope, getVisibleCharts} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
-import {isShowingRunningTotal} from '@pages/Insights/insightsGroupByUtils';
-import {applyInsightsFilters} from '@pages/Insights/insightsQueries';
 import useInsightsFilters from '@pages/Insights/useInsightsFilters';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {InsightsGraphKey} from '@src/types/onyx';
 import type {SentryLabel, WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-// Home only shows Spend charts, which also exist as Search menu items
 type HomeInsightGraphKey = Extract<
     InsightsGraphKey,
     | typeof CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME
@@ -28,14 +23,13 @@ type HomeInsightGraphKey = Extract<
 
 type HomeInsightChartSpec = InsightsChartSpec & {graphKey: HomeInsightGraphKey};
 
-/** A Home insight, with the label of its item in the title dropdown. */
-type HomeInsightConfig = SearchTypeMenuItem &
-    WithRequiredSentryLabel & {
-        /** Title shown when the chart has nothing to plot */
-        emptyTitleKey: TranslationPaths;
-    };
+/** A Spend dashboard chart Home can show, with the icon of its item in the title dropdown. */
+type HomeInsightConfig = WithRequiredSentryLabel & {
+    chart: HomeInsightChartSpec;
+    icon: ExpensifyIconName;
+};
 
-const HOME_INSIGHT_ICONS: Record<HomeInsightGraphKey, SearchTypeMenuItem['icon']> = {
+const HOME_INSIGHT_ICONS: Record<HomeInsightGraphKey, ExpensifyIconName> = {
     [CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME]: 'CalendarSolid',
     [CONST.INSIGHTS.GRAPH.TOP_SPENDERS]: 'User',
     [CONST.INSIGHTS.GRAPH.TOP_MERCHANTS]: 'Basket',
@@ -56,31 +50,16 @@ function isHomeInsightChart(chart: InsightsChartSpec): chart is HomeInsightChart
     return chart.graphKey in HOME_INSIGHT_ICONS;
 }
 
-/** Builds a Home insight that queries the same chart as the Insights page. */
-function buildInsightConfigFromChart(chart: HomeInsightChartSpec, filters: InsightsFilters): HomeInsightConfig {
-    const searchQuery = applyInsightsFilters(chart, filters);
-    const searchQueryJSON = buildSearchQueryJSON(searchQuery);
+type HomeInsightConfigs = {
+    /** The insights the user can pick from, in display order */
+    configs: HomeInsightConfig[];
 
-    return {
-        key: chart.graphKey,
-        translationPath: chart.titleKey,
-        emptyTitleKey: chart.emptyTitleKey,
-        type: CONST.SEARCH.DATA_TYPES.EXPENSE,
-        icon: HOME_INSIGHT_ICONS[chart.graphKey],
-        sentryLabel: HOME_INSIGHT_SENTRY_LABELS[chart.graphKey],
-        searchQuery,
-        searchQueryJSON,
-        hash: searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID,
-        similarSearchHash: searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID,
-        recentSearchHash: searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID,
-    };
-}
+    /** Filters saved on the Spend dashboard, which Home draws its charts with */
+    filters: InsightsFilters;
+};
 
-/**
- * Builds the configs for the Home insights the current user should see, in display order.
- * Home's supported charts use the Insights dashboard filters and visibility.
- */
-function useHomeInsightConfigs(): {configs: HomeInsightConfig[]; date: InsightsFilters['date']; shouldShowRunningTotal: boolean} {
+/** Builds the Home insights the current user should see, from the Spend dashboard's filters and chart visibility. */
+function useHomeInsightConfigs(): HomeInsightConfigs {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     // Home has no tag level picker, so it leaves out the workspaces that would make the filters load and check tag lists.
@@ -91,12 +70,12 @@ function useHomeInsightConfigs(): {configs: HomeInsightConfig[]; date: InsightsF
     const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
     const configs = getVisibleCharts([headlineChart, ...supportingCharts], getPoliciesInScope(policies, filters.policyIDs), session?.email)
         .filter(isHomeInsightChart)
-        .map((chart) => buildInsightConfigFromChart(chart, filters));
-    return {
-        configs,
-        date: filters.date,
-        shouldShowRunningTotal: isShowingRunningTotal(filters),
-    };
+        .map((chart): HomeInsightConfig => ({
+            chart,
+            icon: HOME_INSIGHT_ICONS[chart.graphKey],
+            sentryLabel: HOME_INSIGHT_SENTRY_LABELS[chart.graphKey],
+        }));
+    return {configs, filters};
 }
 
 export default useHomeInsightConfigs;

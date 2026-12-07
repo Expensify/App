@@ -88,8 +88,18 @@ function getResponseTagLevels<TKey extends OnyxKey>(response: Response<TKey>, ke
 /**
  * @param requestID - Identifies this request, stored with its tag levels once it succeeds so the dashboard can tell its own response from one stored earlier
  * @param inputQuery - The dashboard's filters as a query string, stored with the tag levels to tell which workspaces they cover
+ * @param isHome - Whether the Home widget sent the request
  */
-function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: string, snapshotHashes: number[], queryType: SearchDataTypes, requestID: string, inputQuery: string) {
+function getInsights(
+    dashboard: InsightsDashboardID,
+    hash: number,
+    jsonQuery: string,
+    snapshotHashes: number[],
+    queryType: SearchDataTypes,
+    requestID: string,
+    inputQuery: string,
+    isHome = false,
+) {
     const key = `${ONYXKEYS.COLLECTION.INSIGHTS}${dashboard}_${hash}` as const;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
@@ -135,7 +145,7 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
     const responseTagLevelsKey = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboard}_${hash}` as const;
     const requestedAt = Date.now();
     latestTagLevelsRequestIDs.set(responseTagLevelsKey, requestID);
-    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, key, {optimisticData, successData, failureData}, snapshotHashes).then((response) => {
+    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, key, {optimisticData, successData, failureData, isHomeInsightsRequest: isHome}, snapshotHashes).then((response) => {
         if (!response || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
             return;
         }

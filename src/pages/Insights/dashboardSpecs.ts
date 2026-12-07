@@ -423,6 +423,11 @@ function isStackedChart(chart: InsightsChartSpec): boolean {
     return !!chart.stages && chart.groupBy !== CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE;
 }
 
+/** Returns the view a chart is drawn with, where a donut draws as bars once it has something to be compared against */
+function getChartView(chart: InsightsChartSpec, isCompared: boolean): SearchView {
+    return isCompared && chart.view === CONST.SEARCH.VIEW.PIE ? CONST.SEARCH.VIEW.BAR : chart.view;
+}
+
 /** Whether the workspace filter covers the workspace. No selected workspaces means every workspace is in scope. */
 function isPolicyIDInScope(policyID: string, policyIDs: string[]): boolean {
     return policyIDs.length === 0 || policyIDs.includes(policyID);
@@ -585,6 +590,7 @@ export {
     applyViolationStage,
     getAccessibleDashboards,
     getChartSpec,
+    getChartView,
     getControlPlanCoverage,
     getEligiblePolicyIDs,
     getEnabledStages,
