@@ -1596,7 +1596,7 @@ const ONYXKEYS = {
         GUIDE_ACCOUNT_IDS: 'guideAccountIDs',
         SPEND_DATA_SIGNATURE: 'spendDataSignature',
         ONE_ON_ONE_CHAT_REPORT_IDS: 'oneOnOneChatReportIDs',
-        HAS_INVOICE_REPORT: 'hasInvoiceReport',
+        HAS_SENT_INVOICE_REPORT: 'hasSentInvoiceReport',
         RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID: 'approvalRulesByPolicyID',
     },
 
@@ -2235,7 +2235,7 @@ type OnyxDerivedValuesMapping = {
     [ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE]: OnyxTypes.SpendDataSignatureDerivedValue;
     [ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS]: OnyxTypes.GuideAccountIDsDerivedValue;
     [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: OnyxTypes.OneOnOneChatReportIDsDerivedValue;
-    [ONYXKEYS.DERIVED.HAS_INVOICE_REPORT]: boolean;
+    [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: boolean;
 };
 
 type OnyxValues = OnyxValuesMapping & OnyxCollectionValuesMapping & OnyxFormValuesMapping & OnyxFormDraftValuesMapping & OnyxDerivedValuesMapping;

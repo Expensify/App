@@ -12394,7 +12394,7 @@ describe('SearchUIUtils', () => {
             });
 
             it('should not show the Invoices section to a user who cannot send invoices', () => {
-                // Given a member of a workspace with invoices enabled, who cannot send invoices since only admins can, even if they have received some
+                // Given a member of a workspace with invoices enabled, who cannot send invoices since only admins can
                 const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true});
 
                 // When looking for the Invoices search in the Spend menu
@@ -12433,7 +12433,7 @@ describe('SearchUIUtils', () => {
     });
 
     describe('getTypeOptions', () => {
-        const getTypeValues = ({role, areInvoicesEnabled, hasAnyInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasAnyInvoiceReport: boolean}) =>
+        const getTypeValues = ({role, areInvoicesEnabled, hasSentInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasSentInvoiceReport: boolean}) =>
             SearchUIUtils.getTypeOptions(
                 translateLocal,
                 {
@@ -12446,31 +12446,31 @@ describe('SearchUIUtils', () => {
                     },
                 },
                 adminEmail,
-                hasAnyInvoiceReport,
+                hasSentInvoiceReport,
             ).map((option) => option.value);
 
         it('should offer the invoice type to an admin of a workspace with invoices enabled', () => {
             // Given an admin who can send invoices, without any invoice yet
             // When the type filter lists its options
-            const values = getTypeValues({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+            const values = getTypeValues({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasSentInvoiceReport: false});
 
             // Then the invoice type is offered, so they can find the invoices they are about to send
             expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
         });
 
-        it('should offer the invoice type to a user who only receives invoices', () => {
-            // Given a member who cannot send invoices but has an invoice report
+        it('should offer the invoice type to a user who sent invoices but cannot send them anymore', () => {
+            // Given a member who cannot send invoices anymore but has sent an invoice before
             // When the type filter lists its options
-            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasAnyInvoiceReport: true});
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasSentInvoiceReport: true});
 
-            // Then the invoice type is offered, matching the Invoices search in the Spend menu
+            // Then the invoice type is offered, so they can still find the invoices they sent, even though the Invoices search is hidden
             expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
         });
 
-        it('should hide the invoice type from a user who cannot send invoices and has none', () => {
-            // Given a member who cannot send invoices and has no invoice report
+        it('should hide the invoice type from a user who cannot send invoices and has not sent any', () => {
+            // Given a member who cannot send invoices and has not sent any, even if they have received some
             // When the type filter lists its options
-            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasSentInvoiceReport: false});
 
             // Then the invoice type is hidden while the other types stay, since there is nothing for them to filter
             expect(values).not.toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
