@@ -7,8 +7,6 @@ import type * as CardUtils from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as PolicyPaymentsUtils from '@libs/PolicyUtils/payments';
 
-import {setWorkspaceCurrencyConversionFeesPreference} from '@userActions/Policy/Policy';
-
 import {WorkspaceOverviewCurrencyPage} from '@pages/workspace/WorkspaceOverviewCurrencyPage';
 import type {WorkspaceOverviewCurrencyPageProps} from '@pages/workspace/WorkspaceOverviewCurrencyPage';
 
