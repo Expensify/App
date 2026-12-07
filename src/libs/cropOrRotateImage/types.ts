@@ -19,7 +19,14 @@ type RotateOption = {rotate: number};
 
 type Action = CropAction | RotateOption;
 
-type CustomRNImageManipulatorResult = ImageResult & {size: number; type: string; name: string};
+type CustomRNImageManipulatorResult = ImageResult & {
+    size: number;
+    type: string;
+    name: string;
+
+    /** Set when iOS could not edit the image and handed back the untouched original, which otherwise looks like a success */
+    isOriginalFallback?: boolean;
+};
 
 type CropOrRotateImage = (uri: string, actions: Action[], options: CropOrRotateImageOptions) => Promise<File | CustomRNImageManipulatorResult>;
 
