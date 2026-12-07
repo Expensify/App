@@ -201,15 +201,10 @@ function isFetchingWaypointsFromServer(transaction: OnyxInputOrEntry<Transaction
 }
 
 /**
- * Whether the transaction's route distance is already known locally (from a computed route or stored quantity),
- * so amount/merchant can be recalculated without waiting for the server.
- *
- * A waypoint edit whose route is still being computed by the server zeroes the amount but leaves the
- * quantity/routes of the pre-edit route in place, so a zero amount means the stored distance is stale.
+ * Whether the transaction's route distance is already known locally (from a computed route or stored quantity).
  */
 function hasLocallyKnownDistance(transaction: OnyxInputOrEntry<Transaction>): boolean {
-    const hasDistanceSource = !!transaction?.comment?.customUnit?.quantity || !!transaction?.routes?.route0?.distance;
-    return hasDistanceSource && !!getAmount(transaction);
+    return !!transaction?.comment?.customUnit?.quantity || !!transaction?.routes?.route0?.distance;
 }
 
 function hasAppliedCommuterExclusion(transaction: OnyxEntry<Transaction>): boolean {

@@ -19,6 +19,7 @@ import {
     getReasonAndReportActionThatRequiresAttention,
     getReportPreviewMessage,
 } from '@libs/ReportUtils';
+import type {isUnread} from '@libs/ReportUtils';
 import SidebarUtils, {_buildSortKey, _categorizeReportsForLHN, _combineReportCategories, _sortCategorizedReports} from '@libs/SidebarUtils';
 import StringUtils from '@libs/StringUtils';
 
@@ -5704,6 +5705,51 @@ describe('SidebarUtils', () => {
                 // without it a report missing from the set entirely would satisfy the isUnreadReport check.
                 expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]).toBeDefined();
                 expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]?.isUnreadReport).toBeFalsy();
+            });
+
+            it('should not check whether a muted chat is unread for the Unread tab', async () => {
+                // Given a never-read chat the current user muted, which the Unread tab never shows. The session tells which participant is the current user.
+                await act(async () => {
+                    await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_LOGIN});
+                });
+                const report: Report = {
+                    ...createRandomReport(3, undefined),
+                    type: CONST.REPORT.TYPE.CHAT,
+                    lastMessageText: 'hey',
+                    lastReadTime: undefined,
+                    lastVisibleActionCreated: '2025-01-20 12:30:03.784',
+                    participants: {
+                        [CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE},
+                        18921695: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                    },
+                };
+                const isUnreadSpy = jest.spyOn(jest.requireActual<{isUnread: typeof isUnread}>('@libs/ReportUtils'), 'isUnread');
+
+                // When the LHN report set is built
+                const result = SidebarUtils.getReportsToDisplayInLHN({
+                    currentReportId: report.reportID,
+                    policies: {},
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report},
+                    isDefaultRoomsBetaEnabled: false,
+                    priorityMode: CONST.PRIORITY_MODE.DEFAULT,
+                    draftComments: {},
+                    transactionViolations: {},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    reportNameValuePairs: {},
+                    reportAttributes: undefined,
+                    guideAccountIDs: [],
+                    conciergeReportID: undefined,
+                    session: undefined,
+                });
+
+                // Then the chat is displayed but not flagged for the Unread tab, and isUnread never runs, because the muted check alone decides the flag
+                expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]).toBeDefined();
+                expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]?.isUnreadReport).toBeFalsy();
+                expect(isUnreadSpy).not.toHaveBeenCalled();
+                isUnreadSpy.mockRestore();
             });
 
             it('should flag a single-expense report as unread for the Unread tab when only its transaction thread is unread', () => {

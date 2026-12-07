@@ -113,6 +113,7 @@ function getSecondaryActions(report: Report) {
         currentUserLogin: email,
         currentUserAccountID: accountID,
         submitterLogin: email,
+        managerLogin: undefined,
         report,
         chatReport: undefined,
         reportTransactions: [transaction],
@@ -135,6 +136,7 @@ function getTransactionThreadActions(report: Report) {
         currentUserAccountID: accountID,
         parentReport: report,
         parentReportOwnerLogin: email,
+        parentReportManagerLogin: undefined,
         parentReportActions: {[iouAction.reportActionID]: iouAction},
         reportTransaction: createTransaction(report),
         reportAction: iouAction,
@@ -285,9 +287,48 @@ describe('Bill Pay', () => {
         // Then only the expense report allows it, because a bill must keep the expenses of the vendor's invoice
         expect(canDeleteTransaction(expenseReport, undefined)).toBe(true);
         expect(canDeleteTransaction(bill, undefined)).toBe(false);
-        expect(canDeleteMoneyRequestReport(expenseReport, [expenseTransaction], [createIOUAction(expenseReport)], accountID, undefined, email, policy, undefined, true)).toBe(true);
-        expect(canDeleteMoneyRequestReport(bill, [billTransaction], [createIOUAction(bill)], accountID, undefined, email, policy, undefined, true)).toBe(false);
-        expect(canDeleteMoneyRequestReport(bill, [billTransaction], [createIOUAction(bill)], accountID, undefined, email, policy, undefined, false)).toBe(false);
+        expect(
+            canDeleteMoneyRequestReport({
+                report: expenseReport,
+                reportTransactions: [expenseTransaction],
+                reportActions: [createIOUAction(expenseReport)],
+                currentUserAccountID: accountID,
+                rules: undefined,
+                reportOwnerLogin: email,
+                reportManagerLogin: undefined,
+                policy,
+                cardList: undefined,
+                isReportLevelDelete: true,
+            }),
+        ).toBe(true);
+        expect(
+            canDeleteMoneyRequestReport({
+                report: bill,
+                reportTransactions: [billTransaction],
+                reportActions: [createIOUAction(bill)],
+                currentUserAccountID: accountID,
+                rules: undefined,
+                reportOwnerLogin: email,
+                reportManagerLogin: undefined,
+                policy,
+                cardList: undefined,
+                isReportLevelDelete: true,
+            }),
+        ).toBe(false);
+        expect(
+            canDeleteMoneyRequestReport({
+                report: bill,
+                reportTransactions: [billTransaction],
+                reportActions: [createIOUAction(bill)],
+                currentUserAccountID: accountID,
+                rules: undefined,
+                reportOwnerLogin: email,
+                reportManagerLogin: undefined,
+                policy,
+                cardList: undefined,
+                isReportLevelDelete: false,
+            }),
+        ).toBe(false);
         expect(getSecondaryActions(bill)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.DELETE);
         expect(getTransactionThreadActions(bill)).not.toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DELETE);
     });
@@ -350,6 +391,6 @@ describe('Bill Pay', () => {
         for (const action of expenseActionsToBlock) {
             expect(billExpenseActions).not.toContain(action);
         }
-        expect(canHoldUnholdReportAction(bill, createIOUAction(bill), undefined, billTransaction, policy, accountID, undefined, email).canHoldRequest).toBe(false);
+        expect(canHoldUnholdReportAction(bill, createIOUAction(bill), undefined, billTransaction, policy, accountID, undefined, email, undefined).canHoldRequest).toBe(false);
     });
 });

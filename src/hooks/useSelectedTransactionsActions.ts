@@ -334,6 +334,8 @@ function useSelectedTransactionsActions({
 
         let canHoldTransactions = selectedTransactionsList.length > 0 && isMoneyRequestReport && !isReportReimbursed;
         let canUnholdTransactions = selectedTransactionsList.length > 0 && isMoneyRequestReport;
+        const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, personalDetails);
+        const reportManagerLogin = getLoginByAccountID(report?.managerID, personalDetails);
 
         for (const selectedTransaction of selectedTransactionsList) {
             if (!canHoldTransactions && !canUnholdTransactions) {
@@ -355,7 +357,8 @@ function useSelectedTransactionsActions({
                 policy,
                 currentUserAccountID,
                 rules,
-                getLoginByAccountID(report?.ownerAccountID, personalDetails),
+                reportOwnerLogin,
+                reportManagerLogin,
             );
 
             canHoldTransactions = canHoldTransactions && canHoldRequest;
@@ -586,17 +589,7 @@ function useSelectedTransactionsActions({
             selectedTransactionsList.length === 1 &&
             report &&
             !(isExpenseSplit && hasMultipleSplits) &&
-            isSplitAction(
-                report,
-                [firstTransaction],
-                originalTransaction,
-                login ?? '',
-                currentUserAccountID,
-                rules,
-                getLoginByAccountID(report?.ownerAccountID, personalDetails),
-                policy,
-                parentReport,
-            );
+            isSplitAction(report, [firstTransaction], originalTransaction, login ?? '', currentUserAccountID, rules, reportOwnerLogin, policy, parentReport);
 
         if (canSplitTransaction) {
             options.push({
@@ -656,16 +649,17 @@ function useSelectedTransactionsActions({
                     return (
                         !!report &&
                         typeof session?.accountID === 'number' &&
-                        canDeleteMoneyRequestReport(
+                        canDeleteMoneyRequestReport({
                             report,
-                            [transaction],
-                            getCombinedReportActions(report.reportID),
-                            session.accountID,
+                            reportTransactions: [transaction],
+                            reportActions: getCombinedReportActions(report.reportID),
+                            currentUserAccountID: session.accountID,
                             rules,
-                            getLoginByAccountID(report?.ownerAccountID, personalDetails),
+                            reportOwnerLogin,
+                            reportManagerLogin,
                             policy,
                             cardList,
-                        )
+                        })
                     );
                 }
 

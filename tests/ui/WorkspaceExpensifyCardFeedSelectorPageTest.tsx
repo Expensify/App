@@ -28,7 +28,6 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => ({
     useDelegateNoAccessActions: () => ({}),
     useDelegateNoAccessState: () => ({isDelegateAccessRestricted: false}),
 }));
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/LockedAccountModalProvider', () => ({
     useLockedAccountActions: () => ({}),
     useLockedAccountState: () => ({isAccountLocked: false}),

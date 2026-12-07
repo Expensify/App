@@ -6,9 +6,6 @@ import type {CardList} from '@src/types/onyx';
 import type Card from '@src/types/onyx/Card';
 import type {AssignableCardsList} from '@src/types/onyx/Card';
 import type {CardFeedsStatusByDomainID, CombinedCardFeeds, CompanyCardFeedWithDomainID, CompanyCardFeedWithNumber, CompanyFeeds} from '@src/types/onyx/CardFeeds';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
-
-import type {ResultMetadata} from 'react-native-onyx';
 
 import type {CombinedCardFeed} from './useCardFeeds';
 
@@ -39,16 +36,9 @@ type UseCompanyCardsResult = Partial<{
     companyCardFeeds: CompanyFeeds;
     selectedFeed: CombinedCardFeed;
 }> & {
-    isInitiallyLoadingFeeds: boolean;
     isNoFeed: boolean;
     isFeedPending: boolean;
     isFeedAdded: boolean;
-
-    onyxMetadata: {
-        cardListMetadata: ResultMetadata;
-        allCardFeedsMetadata: ResultMetadata;
-        lastSelectedFeedMetadata: ResultMetadata;
-    };
 };
 
 /**
@@ -162,13 +152,13 @@ function useCompanyCards({policyID, feedName: feedNameProp}: UseCompanyCardsProp
     // If an empty string is passed, we need to use an invalid key to avoid fetching the whole collection.
     const policyIDKey = policyID || CONST.DEFAULT_MISSING_ID;
 
-    const [lastSelectedFeed, lastSelectedFeedMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${policyIDKey}`);
-    const [allCardFeeds, allCardFeedsMetadata, , workspaceCardFeedsStatus] = useCardFeeds(policyID);
+    const [lastSelectedFeed] = useOnyx(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${policyIDKey}`);
+    const [allCardFeeds, , , workspaceCardFeedsStatus] = useCardFeeds(policyID);
 
     const feedName = feedNameProp ?? getSelectedFeed(lastSelectedFeed, allCardFeeds);
     const bankName = feedName ? getCompanyCardFeed(feedName) : undefined;
 
-    const [cardsList, cardListMetadata] = useCardsList(feedName);
+    const [cardsList] = useCardsList(feedName);
 
     const companyCardFeeds = getCompanyFeeds(allCardFeeds);
     const selectedFeed = feedName && companyCardFeeds[feedName];
@@ -176,19 +166,12 @@ function useCompanyCards({policyID, feedName: feedNameProp}: UseCompanyCardsProp
     const {cardList, ...assignedCards} = cardsList ?? {};
     const companyCardEntries = buildCompanyCardEntries(selectedFeed?.accountList, cardList, assignedCards, feedName);
 
-    const onyxMetadata = {
-        cardListMetadata,
-        allCardFeedsMetadata,
-        lastSelectedFeedMetadata,
-    };
-
-    const isInitiallyLoadingFeeds = isLoadingOnyxValue(allCardFeedsMetadata);
-    const isNoFeed = !selectedFeed && !isInitiallyLoadingFeeds;
+    const isNoFeed = !selectedFeed;
     const isFeedPending = !!selectedFeed?.pending;
-    const isFeedAdded = !isInitiallyLoadingFeeds && !isFeedPending && !isNoFeed;
+    const isFeedAdded = !isFeedPending && !isNoFeed;
 
     if (!policyID) {
-        return {onyxMetadata, isInitiallyLoadingFeeds, isNoFeed, isFeedPending, isFeedAdded};
+        return {isNoFeed, isFeedPending, isFeedAdded};
     }
 
     return {
@@ -201,8 +184,6 @@ function useCompanyCards({policyID, feedName: feedNameProp}: UseCompanyCardsProp
         workspaceCardFeedsStatus,
         selectedFeed,
         bankName,
-        onyxMetadata,
-        isInitiallyLoadingFeeds,
         isNoFeed,
         isFeedPending,
         isFeedAdded,

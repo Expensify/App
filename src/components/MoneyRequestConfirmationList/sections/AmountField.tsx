@@ -1,7 +1,7 @@
+import AmountFormField from '@components/AmountFormField';
 import DropdownFieldRow from '@components/DropdownFieldRow';
 import MenuItem from '@components/MenuItem';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -379,35 +379,43 @@ function AmountField({
                     style={[styles.mh4, styles.mv2, styles.flexRow, styles.gap2]}
                 >
                     <View style={styles.flex1}>
-                        <NumberWithSymbolForm
+                        <AmountFormField
                             key={transactionID}
-                            ref={amountInputRef}
-                            displayAsTextInput
-                            autoFocus={false}
                             value={transactionAmount}
-                            decimals={decimals}
-                            currency={effectiveCurrency}
-                            symbol={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
-                            label={translate('iou.amount')}
-                            errorText={amountFieldErrorText}
                             onInputChange={handleAmountChange}
-                            allowNegativeInput={allowNegative}
-                            shouldShowFlipButton={shouldShowAmountButtons}
-                            shouldShowCurrencyButton={shouldShowAmountButtons}
-                            shouldShowBigNumberPad={false}
-                            onCurrencyButtonPress={showCurrencyPicker}
-                            currencyButtonRef={currencyButtonRef}
-                            onFocus={() => {
-                                setIsAmountInputFocused(true);
-                            }}
-                            onBlur={() => {
-                                setIsAmountInputFocused(false);
-                            }}
-                            leadingRightHandSideComponent={shouldShowAutomaticHint ? <AutomaticFieldHint /> : undefined}
-                            shouldUseBorderlessButtons
-                            disabled={isAmountFieldDisabled}
-                            readOnly={isDiscardModalVisible}
-                        />
+                            decimals={decimals}
+                            allowNegative={allowNegative}
+                            errorText={amountFieldErrorText}
+                        >
+                            <AmountFormField.Input
+                                ref={amountInputRef}
+                                label={translate('iou.amount')}
+                                accessibilityLabel={translate('iou.amount')}
+                                prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
+                                submitBehavior="blurAndSubmit"
+                                readOnly={isDiscardModalVisible}
+                                onFocus={() => {
+                                    setIsAmountInputFocused(true);
+                                }}
+                                onBlur={() => {
+                                    setIsAmountInputFocused(false);
+                                }}
+                            >
+                                {shouldShowAmountButtons ? (
+                                    <>
+                                        <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
+                                        <AmountFormField.CurrencyPickerButton
+                                            ref={currencyButtonRef}
+                                            currency={effectiveCurrency}
+                                            onPress={showCurrencyPicker}
+                                            shouldUseBorderlessStyle
+                                        />
+                                    </>
+                                ) : (
+                                    <AutomaticFieldHint />
+                                )}
+                            </AmountFormField.Input>
+                        </AmountFormField>
                     </View>
                     {amountTrailingAction}
                 </View>

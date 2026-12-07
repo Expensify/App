@@ -2,7 +2,7 @@ import {getMissingOnyxUpdates} from '@libs/actions/App';
 import Log from '@libs/Log';
 
 import type {AnyDeferredUpdatesDictionary, AnyDetectGapAndSplitResult} from '@userActions/OnyxUpdateManager/types';
-import {getEffectiveLastUpdateID} from '@userActions/OnyxUpdates';
+import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
 
 import CONST from '@src/CONST';
 
@@ -104,11 +104,26 @@ function detectGapsAndSplit(lastUpdateIDFromClient: number): AnyDetectGapAndSpli
     return {applicableUpdates, updatesAfterGaps, latestMissingUpdateID};
 }
 
+// A catch-up queued behind staged WRITE updates lands only when the SequentialQueue flushes, which waits for the
+// OnyxUpdateManager to finish. It made progress, but deferred updates applied now would land before it and get rewound by it.
+function isFetchQueuedBehindStagedWrites(response: Awaited<ReturnType<typeof getMissingOnyxUpdates>>, lastUpdateIDFromClient: number): boolean {
+    if (!response || response.jsonCode !== 200 || getPersistedLastUpdateID() > lastUpdateIDFromClient) {
+        return false;
+    }
+    const responseLastUpdateID = Number(response.lastUpdateID ?? CONST.DEFAULT_NUMBER_ID);
+    return responseLastUpdateID > lastUpdateIDFromClient && getEffectiveLastUpdateID() >= responseLastUpdateID;
+}
+
 /**
  * This function will check for gaps in the deferred updates and
- * apply the updates in order after the missing updates are fetched and applied
+ * apply the updates in order after the missing updates are fetched and applied.
+ * Resolves with the deferred updates it held back because a gap fetch got queued behind staged WRITE updates;
+ * the caller must replay them once the queue flushes.
  */
-function validateAndApplyDeferredUpdates(clientLastUpdateID?: number, previousParams?: {newLastUpdateIDFromClient: number; latestMissingUpdateID: number}): Promise<void> {
+function validateAndApplyDeferredUpdates(
+    clientLastUpdateID?: number,
+    previousParams?: {newLastUpdateIDFromClient: number; latestMissingUpdateID: number},
+): Promise<AnyDeferredUpdatesDictionary | undefined> {
     const lastUpdateIDFromClient = Math.max(clientLastUpdateID ?? CONST.DEFAULT_NUMBER_ID, getEffectiveLastUpdateID());
 
     Log.info('[DeferredUpdates] Processing deferred updates', false, {lastUpdateIDFromClient, previousParams});
@@ -118,7 +133,7 @@ function validateAndApplyDeferredUpdates(clientLastUpdateID?: number, previousPa
     // If there are no applicably deferred updates and no missing deferred updates,
     // we don't need to apply or re-fetch any updates. We can just unpause the queue by resolving.
     if (Object.values(applicableUpdates).length === 0 && latestMissingUpdateID === undefined) {
-        return Promise.resolve();
+        return Promise.resolve(undefined);
     }
 
     // If newer updates got applied, we don't need to refetch for missing updates
@@ -126,7 +141,7 @@ function validateAndApplyDeferredUpdates(clientLastUpdateID?: number, previousPa
     if (latestMissingUpdateID) {
         Log.info('[DeferredUpdates] Gap detected in deferred updates', false, {lastUpdateIDFromClient, latestMissingUpdateID});
 
-        return new Promise((resolve, reject) => {
+        return new Promise<AnyDeferredUpdatesDictionary | undefined>((resolve, reject) => {
             clear({shouldUnpauseSequentialQueue: false, shouldResetGetMissingOnyxUpdatesPromise: false});
 
             applyUpdates(applicableUpdates).then(() => {
@@ -142,9 +157,7 @@ function validateAndApplyDeferredUpdates(clientLastUpdateID?: number, previousPa
                 // If lastUpdateIDAppliedToClient got updated, we will just re-trigger the validation
                 // and application of the current deferred updates.
                 if (latestMissingUpdateID <= newLastUpdateIDFromClient) {
-                    validateAndApplyDeferredUpdates(undefined, {newLastUpdateIDFromClient, latestMissingUpdateID})
-                        .then(() => resolve(undefined))
-                        .catch(reject);
+                    validateAndApplyDeferredUpdates(undefined, {newLastUpdateIDFromClient, latestMissingUpdateID}).then(resolve).catch(reject);
                     return;
                 }
 
@@ -157,8 +170,17 @@ function validateAndApplyDeferredUpdates(clientLastUpdateID?: number, previousPa
 
                 // Then we can fetch the missing updates and apply them
                 getMissingOnyxUpdates(newLastUpdateIDFromClient, latestMissingUpdateID)
-                    .then(() => validateAndApplyDeferredUpdates(undefined, {newLastUpdateIDFromClient, latestMissingUpdateID}))
-                    .then(() => resolve(undefined))
+                    .then((response) => {
+                        if (isFetchQueuedBehindStagedWrites(response, newLastUpdateIDFromClient)) {
+                            Log.info('[DeferredUpdates] GetMissingOnyxMessages response is queued behind staged WRITE updates, holding back deferred updates until it flushes', false, {
+                                newLastUpdateIDFromClient,
+                                responseLastUpdateID: response?.lastUpdateID,
+                            });
+                            return getUpdates();
+                        }
+                        return validateAndApplyDeferredUpdates(undefined, {newLastUpdateIDFromClient, latestMissingUpdateID});
+                    })
+                    .then(resolve)
                     .catch(reject);
             });
         });
@@ -168,4 +190,4 @@ function validateAndApplyDeferredUpdates(clientLastUpdateID?: number, previousPa
     return applyUpdates(applicableUpdates).then(() => undefined);
 }
 
-export {applyUpdates, detectGapsAndSplit, validateAndApplyDeferredUpdates};
+export {applyUpdates, detectGapsAndSplit, isFetchQueuedBehindStagedWrites, validateAndApplyDeferredUpdates};

@@ -134,6 +134,11 @@ function getConnectionCompanyID(policy: Policy | undefined, connectionName: Conn
             const companyID = connections[CONST.POLICY.CONNECTIONS.NAME.DIGITS]?.data?.company?.id;
             return companyID || undefined;
         }
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT: {
+            // A COUNT sign-in covers exactly one COUNT workspace, so its ID is only known once the sync has returned it
+            const workspaceID = connections[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.data?.workspace?.id;
+            return workspaceID || undefined;
+        }
         default:
             return undefined;
     }

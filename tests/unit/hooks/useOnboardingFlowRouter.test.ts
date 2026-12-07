@@ -104,6 +104,8 @@ describe('useOnboardingFlowRouter', () => {
             [ONYXKEYS.IS_LOADING_APP]: false,
             [ONYXKEYS.HAS_LOADED_APP]: true,
             [ONYXKEYS.ACCOUNT]: {isFromPublicDomain: true},
+            // The router only trusts the cached onboarding NVP once this page load's OpenApp or ReconnectApp has landed
+            [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: true,
         });
         await waitForBatchedUpdates();
     });

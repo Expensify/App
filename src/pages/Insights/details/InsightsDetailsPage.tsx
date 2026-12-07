@@ -28,6 +28,7 @@ import {
     scopeInsightsDrillDownQuery,
     withInsightsSnapshotHash,
 } from '@pages/Insights/insightsQueries';
+import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 import useInsightsFilters from '@pages/Insights/useInsightsFilters';
 
 import CONST from '@src/CONST';
@@ -73,7 +74,8 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const memberAccountID = isMemberItem ? Number(itemKey) : undefined;
     const [storedMember] = usePersonalDetail(memberAccountID);
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
-    const chartQueryJSON = dashboardID && chartSpec ? buildChartSnapshotQueryJSON(dashboardID, chartSpec, filters) : undefined;
+    const excludedItemKeys = useInsightsExclusions(chartSpec?.rankedItems ? chartSpec.graphKey : undefined);
+    const chartQueryJSON = dashboardID && chartSpec ? buildChartSnapshotQueryJSON(dashboardID, chartSpec, filters, undefined, excludedItemKeys) : undefined;
     const [chartMember] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQueryJSON?.hash}`, {
         selector: (snapshot) => (memberAccountID === undefined ? undefined : snapshot?.data?.personalDetailsList?.[memberAccountID]),
     });

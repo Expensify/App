@@ -746,7 +746,9 @@ describe('PopoverMenu integration — focus policy and close lifecycle', () => {
 
     it('commits DELETE focus policy before close and invokes marked action after hide', () => {
         const order: string[] = [];
-        const onSelected = jest.fn(() => order.push('selected'));
+        const onSelected = jest.fn(() => {
+            order.push('selected');
+        });
         const onItemSelected = jest.fn(() => order.push('visibility-change'));
         mockPopoverWithMeasuredContent.mockImplementation((props) => {
             if (props.restoreFocusType !== CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE) {

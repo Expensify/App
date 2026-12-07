@@ -19,7 +19,7 @@ import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchBackPress from '@hooks/useSearchBackPress';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
@@ -45,9 +45,10 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
-import {domainNameSelector, memberAccountIDsSelector, memberPendingActionSelector, selectSecurityGroupForAccount} from '@selectors/Domain';
+import {domainNameSelector, domainValidatedSelector, memberAccountIDsSelector, memberPendingActionSelector, selectSecurityGroupForAccount} from '@selectors/Domain';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type DomainMembersPageProps = PlatformStackScreenProps<DomainSplitNavigatorParamList, typeof SCREENS.DOMAIN.MEMBERS>;
 
@@ -73,14 +74,14 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const [domainPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: memberPendingActionSelector});
     const {showConfirmModal} = useConfirmModal();
     const {showCloseAccountModal: showCloseDomainAccountModal} = useCloseDomainAccountModal();
-    const [personalDetails] = useAllPersonalDetails();
-    const [domain] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`);
+    const [isDomainValidated] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainValidatedSelector});
     const [domainName] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainNameSelector});
     useDomainDocumentTitle(domainName, 'domain.domainMembers');
 
     const [memberIDs] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
         selector: memberAccountIDsSelector,
     });
+    const [personalDetails] = usePersonalDetailsByIDs(memberIDs);
 
     const {filterConfig, isItemInFilter, shouldShowGroupFilter, shouldShowGroupColumn, groups} = useDomainGroupFilter(domainAccountID);
 
@@ -125,6 +126,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
             return;
         }
 
+        const domain = await Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`);
         for (const accountIDString of selectedMembers) {
             const accountID = Number(accountIDString);
             const memberLogin = personalDetails?.[accountID]?.login;
@@ -248,7 +250,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         );
     };
 
-    if (!domain?.validated) {
+    if (!isDomainValidated) {
         return (
             <DomainNotFoundPageWrapper domainAccountID={domainAccountID}>
                 <ScreenWrapper

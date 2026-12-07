@@ -2701,6 +2701,39 @@ function convertApprovalWorkflowRulesToWorkflows({
     return {approvalWorkflows: sortedApprovalWorkflows, usedApproverEmails: [...usedApproverEmails], availableMembers};
 }
 
+/**
+ * Every login the approval workflows can show, read straight from the policy and its rules without building the workflows.
+ * It can hold logins no workflow shows, but never misses one.
+ */
+function getApprovalWorkflowLogins(policy: OnyxEntry<Policy>, rules: Record<string, ApprovalWorkflowRule>): string[] {
+    const logins = new Set<string>();
+    const addLogin = (email: string | null | undefined) => {
+        if (!email) {
+            return;
+        }
+        logins.add(email);
+    };
+    addLogin(getHRFinalApprover(policy) ?? getDefaultApprover(policy));
+    addLogin(getHRAdvancedModeFinalApprover(policy));
+
+    for (const employee of Object.values(policy?.employeeList ?? {})) {
+        addLogin(employee?.email);
+        addLogin(employee?.submitsTo);
+        addLogin(employee?.forwardsTo);
+        addLogin(employee?.overLimitForwardsTo);
+    }
+
+    for (const rule of Object.values(rules)) {
+        for (const action of fromIndexMap(rule.actions)) {
+            if (action.name === CONST.RULES.ACTIONS.FORWARD_TO) {
+                addLogin(action.approver);
+            }
+        }
+    }
+
+    return [...logins];
+}
+
 type HasApprovalWorkflowWithNonMemberApproverParams = {
     /** Policy whose approval workflows are checked */
     policy: OnyxEntry<Policy>;
@@ -2832,6 +2865,7 @@ export {
     getFirstApproverByMemberEmail,
     getEnforcedApprovalWorkflows,
     getEnforcedApprovalWorkflowsForMembers,
+    getApprovalWorkflowLogins,
     getApprovalWorkflowRulesOfflineFeedback,
     getApprovalWorkflowSource,
     getNonMemberApproverError,

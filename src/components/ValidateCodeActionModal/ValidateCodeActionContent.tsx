@@ -8,7 +8,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
@@ -39,12 +38,11 @@ function ValidateCodeActionContent({
 }: ValidateCodeActionContentProps) {
     const themeStyles = useThemeStyles();
     const validateCodeFormRef = useRef<ValidateCodeFormHandle>(null);
-    const [validateCodeAction, validateCodeActionMetadata] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
+    const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
     const firstRenderRef = useRef(true);
 
     useEffect(() => {
-        // Wait for Onyx to hydrate before deciding, otherwise on reload we read undefined and wrongly re-send
-        if (isLoadingOnyxValue(validateCodeActionMetadata) || !firstRenderRef.current) {
+        if (!firstRenderRef.current) {
             return;
         }
         firstRenderRef.current = false;
@@ -59,9 +57,9 @@ function ValidateCodeActionContent({
         }
 
         sendValidateCode();
-        // We only want to decide whether to send once Onyx has hydrated, so we depend on the hydration metadata rather than the value
+        // We decide whether to send once, on mount, so later changes to the last request must not run it again
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sendValidateCode, validateCodeActionMetadata]);
+    }, [sendValidateCode]);
 
     const hide = () => {
         if (shouldClearErrorOnClose) {

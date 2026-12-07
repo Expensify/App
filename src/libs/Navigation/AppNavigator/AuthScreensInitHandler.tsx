@@ -89,7 +89,7 @@ function initializePusher(
  * and all Onyx subscriptions that are only consumed during initialization.
  *
  * Extracted from AuthScreens to isolate useOnyx subscriptions:
- * - SESSION, NVP_INTRO_SELECTED, NVP_ACTIVE_POLICY_ID,
+ * - SESSION, CREDENTIALS, NVP_INTRO_SELECTED, NVP_ACTIVE_POLICY_ID,
  *   NVP_ONBOARDING (guided-setup and tour status selector), ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT (x2),
  *   IS_LOADING_APP
  */
@@ -104,6 +104,7 @@ function AuthScreensInitHandler() {
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
 
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [initialLastUpdateIDAppliedToClient] = useOnyx(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
@@ -190,7 +191,7 @@ function AuthScreensInitHandler() {
                 isSupportalTransition,
             });
             // The new user comes from Expensify Classic, so its web session there has to stay
-            Session.signOutAndRedirectToSignIn(session, {
+            Session.signOutAndRedirectToSignIn(session, credentials, {
                 shouldStashSession: isSupportalTransition,
                 signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
                 shouldEndClassicBrowserSession: false,

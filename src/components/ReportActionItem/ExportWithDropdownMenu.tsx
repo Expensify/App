@@ -74,6 +74,7 @@ function ExportWithDropdownMenu({
         'ZohoBooksSquare',
         'BusinessCentralSquare',
         'OdooSquare',
+        'CountSquare',
         'GustoSquare',
     ]);
 

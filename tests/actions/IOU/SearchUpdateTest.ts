@@ -654,6 +654,31 @@ describe('actions/IOU', () => {
             }
         });
 
+        it('records access for every snapshot it writes, in the same batch as the snapshots', () => {
+            // Given an active merchant search the new expense matches
+            const queryJSON = buildSearchQueryJSON('type:expense merchant:Unique');
+            if (!queryJSON) {
+                throw new Error('Expected a valid merchant query');
+            }
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(queryJSON);
+
+            // When the expense creation builds its optimistic data
+            const result = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(1), merchant: 'Unique', modifiedMerchant: undefined},
+                participant: {accountID: 42, login: 'test@test.com'},
+                transactionThreadReportID: undefined,
+                isInvoice: false,
+            });
+
+            // Then each written snapshot gets an access record applied with it, so one evicted before the deferred write lands is still tracked
+            const writtenHashes = (result?.optimisticData ?? [])
+                .filter((update) => update.key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT))
+                .map((update) => update.key.slice(ONYXKEYS.COLLECTION.SNAPSHOT.length));
+            const accessUpdate = result?.optimisticData?.find((update) => update.key === ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
+            expect(writtenHashes).toContain(String(queryJSON.hash));
+            expect(Object.keys(accessUpdate?.value ?? {}).sort()).toEqual(writtenHashes.sort());
+        });
+
         it('returns undefined when the participant has no accountID', () => {
             const result = getSearchOnyxUpdate({
                 transaction: {...createRandomTransaction(1)},
@@ -963,6 +988,35 @@ describe('actions/IOU', () => {
             const {update, transactionKey} = getSnapshotUpdateForModifiedMerchant('Edited Merchant');
             expect(update).toBeDefined();
             expect(update?.value).toHaveProperty(['data', transactionKey, 'modifiedMerchant'], 'Edited Merchant');
+        });
+
+        it('writes the given current user details as the sender in the snapshot', () => {
+            // Given an expense search and current user details whose display name and avatar differ from the stored personal details
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(buildSearchQueryJSON('type:expense'));
+            const transaction = createRandomTransaction(1);
+            const currentUserPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Given', avatar: 'https://example.com/rory.png'};
+
+            // When the search update is built for an expense from Rory to another user
+            const result = getSearchOnyxUpdate({
+                transaction,
+                participant: {accountID: RORY_ACCOUNT_ID + 1, login: 'other@expensifail.com'},
+                iouReport: undefined,
+                iouAction: undefined,
+                policy: undefined,
+                transactionThreadReportID: undefined,
+                isFromOneTransactionReport: false,
+                isInvoice: false,
+                currentUserPersonalDetails,
+            });
+
+            // Then the snapshot lists Rory with the given display name, avatar and login
+            const snapshotUpdate = result?.optimisticData?.find((update) => String(update.key).startsWith(ONYXKEYS.COLLECTION.SNAPSHOT));
+            expect(snapshotUpdate?.value).toHaveProperty(['data', ONYXKEYS.PERSONAL_DETAILS_LIST, String(RORY_ACCOUNT_ID)], {
+                accountID: RORY_ACCOUNT_ID,
+                avatar: 'https://example.com/rory.png',
+                displayName: 'Rory Given',
+                login: RORY_EMAIL,
+            });
         });
 
         it('writes the money-request action under the self-DM chat when there is no iouReport', () => {

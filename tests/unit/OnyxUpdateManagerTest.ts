@@ -735,6 +735,53 @@ describe('OnyxUpdateManager', () => {
         expect(lastUpdateIDAppliedToClient).toBe(3);
     });
 
+    it('should hold back deferred updates after a further gap when its catch-up is queued behind staged WRITE updates', async () => {
+        // Given a WRITE staged for the deferred flush, so the persisted watermark (1) lags the pending marker (2)
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // Given deferred update4 and update6, so after the first fetch closes the gap to 3 and update4 applies, validation finds a further gap to 5
+        // When that second fetch gets its catch-up queued behind the staged WRITE instead of advancing the persisted watermark
+        const firstFetch = App.getMissingOnyxUpdates.getMockImplementation();
+        const catchUpResponse = {jsonCode: 200, previousUpdateID: 4, lastUpdateID: 5, onyxData: []};
+        App.getMissingOnyxUpdates.mockImplementationOnce((updateIDFrom, updateIDTo) => firstFetch?.(updateIDFrom, updateIDTo) ?? Promise.resolve());
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await ActualOnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 4,
+                lastUpdateID: 5,
+                request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: 4, updateIDTo: 5}},
+                response: catchUpResponse,
+            });
+            return catchUpResponse;
+        });
+        OnyxUpdateManager.handleMissingOnyxUpdates(update4);
+        OnyxUpdateManager.handleMissingOnyxUpdates(update6);
+        await OnyxUpdateManager.queryPromise;
+
+        // Then the second fetch was fired from 4 for the gap up to 5
+        expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(2);
+        expect(App.getMissingOnyxUpdates).toHaveBeenLastCalledWith(4, 5);
+
+        // Then update6 waits: applied now, it would land before the queued catch-up and be rewound by it
+        expect(ApplyUpdates.applyUpdates).toHaveBeenCalledTimes(1);
+        expect(ApplyUpdates.applyUpdates).toHaveBeenCalledWith({[update4.lastUpdateID]: update4});
+
+        // When the staged updates flush
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then update6 is applied after the catch-up instead of being dropped
+        expect(ApplyUpdates.applyUpdates).toHaveBeenLastCalledWith({[update6.lastUpdateID]: update6});
+        expect(lastUpdateIDAppliedToClient).toBe(6);
+    });
+
     it('should drop the held deferred updates when the user signs out before the queued catch-up flushes', async () => {
         // Given a signed-in user with a WRITE staged for the deferred flush
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});

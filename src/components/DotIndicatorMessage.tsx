@@ -51,7 +51,7 @@ type DotIndicatorMessageProps = {
     // eslint-disable-next-line react/no-unused-prop-types
     dismissError?: () => void;
 
-    onRetryReceiptUpload?: () => void;
+    onRetryReceiptUpload?: () => void | Promise<void>;
 };
 
 function DotIndicatorMessage({messages = {}, style, type, textStyles, isSelectable, onRetryReceiptUpload}: DotIndicatorMessageProps) {

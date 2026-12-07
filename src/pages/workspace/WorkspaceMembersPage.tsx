@@ -78,6 +78,7 @@ import {
     canRolePay,
     getConnectionExporters,
     getMemberAccountIDsForWorkspace,
+    getPolicyApproverLogins,
     getReimburserEmail,
     getSelectableRoles,
     goBackFromInvalidPolicy,
@@ -86,7 +87,6 @@ import {
     isGroupPolicy,
     isPaidGroupPolicy,
     isPolicyAdmin,
-    isPolicyApprover,
     isPolicyOwner,
     canLeaveWorkspace,
     isSubmitPolicy,
@@ -94,7 +94,7 @@ import {
     shouldHideDynamicExternalWorkflowPeople,
 } from '@libs/PolicyUtils';
 import type {MemberEmailsToAccountIDs} from '@libs/PolicyUtils';
-import {getDisplayNameForParticipant, isApproverOfOutstandingPolicyReports} from '@libs/ReportUtils';
+import {getApproverAccountIDsOfOutstandingPolicyReports, getDisplayNameForParticipant} from '@libs/ReportUtils';
 import getShouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 import {generateAccountID} from '@libs/UserUtils';
 import {getFirstApproverByMemberEmail, hasMultiLevelApprovalWorkflow, updateWorkflowDataOnApproverRemoval} from '@libs/WorkflowUtils';
@@ -263,10 +263,12 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
 
     let confirmModalPrompt;
     const hiddenText = translate('common.hidden');
+    // Every member can be selected at once, so both lookups are built once instead of scanning the employee list
+    // and the outstanding reports for each selected member.
+    const policyApproverLogins = getPolicyApproverLogins(policy);
+    const outstandingReportApproverAccountIDs = getApproverAccountIDsOfOutstandingPolicyReports(outstandingReportsForPolicy, privateIsArchivedMap);
     const approverEmail = selectedEmployees.find(
-        (selectedEmployee) =>
-            isPolicyApprover(policy, selectedEmployee) ||
-            isApproverOfOutstandingPolicyReports(policyMemberEmailsToAccountIDs[selectedEmployee], outstandingReportsForPolicy, privateIsArchivedMap),
+        (selectedEmployee) => policyApproverLogins.has(selectedEmployee) || outstandingReportApproverAccountIDs.has(policyMemberEmailsToAccountIDs[selectedEmployee]),
     );
     if (approverEmail) {
         const approverAccountID = policyMemberEmailsToAccountIDs[approverEmail];
@@ -326,7 +328,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
      */
     const removeUsers = () => {
         // Check if any of the members are approvers
-        const hasApprovers = selectedEmployees.some((email) => isPolicyApprover(policy, email));
+        const hasApprovers = selectedEmployees.some((email) => policyApproverLogins.has(email));
 
         if (hasApprovers) {
             // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
@@ -334,7 +336,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             const ownerEmail = ownerDetails?.login ?? policy?.owner;
             let currentWorkflows = approvalWorkflows;
             for (const login of selectedEmployees) {
-                if (!isPolicyApprover(policy, login) || !ownerEmail) {
+                if (!policyApproverLogins.has(login) || !ownerEmail) {
                     continue;
                 }
 
@@ -483,7 +485,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     // Role assignment is a Collect/Control capability. Submit locks every member to Editor.
     const canAssignMemberRole = isGroupPolicy(policy) && !isSubmitWorkspace;
 
-    const assignablePayerRoles = PAYER_ROLES.filter((payerRole) => canMemberAssignRole(policy, currentUserLogin ?? '', payerRole));
+    const selectablePayerRoles = getSelectableRoles(policy, currentUserLogin ?? '', [...PAYER_ROLES]);
     const policyRoles = Object.values(CONST.POLICY.ROLE);
     const data: WorkspaceMemberRowData[] = filteredMembers.map(({policyEmployee, accountID, details}) => {
         const isPendingDeleteOrError = canEditWorkspaceSettings && (policyEmployee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !isEmptyObject(policyEmployee.errors));
@@ -500,7 +502,6 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         });
         const isCurrentUser = accountID === session?.accountID;
         const isReimburser = isPolicyReimburser(policy, login);
-        const canReimburserChangeRole = assignablePayerRoles.some((payerRole) => payerRole !== policyEmployee.role);
         const canEditRole =
             canAssignMemberRole &&
             !isSelectionModeActive &&
@@ -508,7 +509,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             !isOwner &&
             !isCurrentUser &&
             canMemberAssignRole(policy, currentUserLogin ?? '', policyEmployee.role) &&
-            (!isReimburser || canReimburserChangeRole);
+            (!isReimburser || selectablePayerRoles.some((payerRole) => payerRole !== policyEmployee.role));
         const approver = shouldShowApproverColumn ? firstApproverByMemberEmail[login] : undefined;
         const approverAccountID = approver ? resolveMemberAccountID(approver.email, policyMemberEmailsToAccountIDs) : undefined;
         const approverDisplayName = approver && Str.isSMSLogin(approver.displayName) ? formatPhoneNumber(approver.displayName) : (approver?.displayName ?? '');

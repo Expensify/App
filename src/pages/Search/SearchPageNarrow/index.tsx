@@ -31,6 +31,7 @@ import useMarkPreloadedTabContentReady from '@hooks/useMarkPreloadedTabContentRe
 import useNetwork from '@hooks/useNetwork';
 import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
+import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useScrollEventEmitter from '@hooks/useScrollEventEmitter';
 import useSearchListContentContainerStyle from '@hooks/useSearchListContentContainerStyle';
 import useSearchLoadingState from '@hooks/useSearchLoadingState';
@@ -118,6 +119,7 @@ function SearchPageNarrow({
     const {pageGutterMargin} = useLayoutSpacing();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.SEARCH);
     const tabBarCoveredHeight = useTabBarCoveredHeight();
+    const {paddingBottom: safeAreaPaddingBottom} = useSafeAreaPaddings(true);
     // The footer is shown and hidden by its own selection state, so its height is read from layout.
     const [footerHeight, setFooterHeight] = useState(0);
     const StyleUtils = useStyleUtils();
@@ -385,6 +387,8 @@ function SearchPageNarrow({
                     shouldShowOfflineIndicator={!!searchResults}
                     {...tabRootScreenWrapperProps}
                     offlineIndicatorStyle={[styles.mtAuto, footerHeight > 0 ? styles.offlineIndicatorAboveFooter(footerHeight) : tabRootScreenWrapperProps.offlineIndicatorStyle]}
+                    // The keyboard covers the tab bar the footer pads past, so the lift drops that band and adds back the safe area the KeyboardAvoidingView takes off.
+                    keyboardVerticalOffset={footerHeight > 0 && tabBarCoveredHeight > 0 ? safeAreaPaddingBottom - tabBarCoveredHeight : undefined}
                 >
                     <View style={[styles.flex1, styles.overflowHidden, horizontalSafeAreaClipBleedStyle]}>
                         {!shouldScrollMainHeader && !isMobileSelectionModeEnabled && (

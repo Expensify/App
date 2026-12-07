@@ -9,7 +9,8 @@ name: Resolve build refs
 # Mobile-Expensify head ref (MOBILE_EXPENSIFY_REF), resolution order:
 #   1. An explicit Mobile-Expensify PR URL (MOBILE_EXPENSIFY_PULL_REQUEST_URL), if provided.
 #   2. Otherwise, if MOBILE_EXPENSIFY_MAIN is true, empty — callers build against Mobile-Expensify main.
-#   3. Otherwise, a `MOBILE-EXPENSIFY: <pr-url>` entry in the body of the App PR (APP_PULL_REQUEST_URL),
+#   3. Otherwise, a `MOBILE-EXPENSIFY: <pr-url>` entry in the body of the App PR. On a branch push,
+#      the open App PR targeting `main` is looked up by its head branch when no App PR URL is supplied.
 #      If that PR is already merged, its head commit is stale, so Mobile-Expensify main (which contains the change) is used instead.
 #   4. Otherwise, empty — callers fall back to the pinned submodule commit.
 # Providing both MOBILE_EXPENSIFY_PULL_REQUEST_URL and MOBILE_EXPENSIFY_MAIN fails the run.
@@ -33,7 +34,7 @@ on:
         default: false
     outputs:
       APP_PR_NUMBER:
-        description: PR number extracted from the App PR URL (empty if none).
+        description: App PR number from the URL or pushed branch (empty if none).
         value: ${{ jobs.resolve.outputs.APP_PR_NUMBER }}
       APP_REF:
         description: Resolved Expensify/App head SHA (empty to use the triggering ref).
@@ -65,20 +66,31 @@ jobs:
           echo "::error::❌ MOBILE_EXPENSIFY_PULL_REQUEST_URL and MOBILE_EXPENSIFY_MAIN cannot be used together. Provide a Mobile-Expensify PR URL to build against that PR, or set MOBILE_EXPENSIFY_MAIN to build against Mobile-Expensify main."
           exit 1
 
-      - name: Extract App PR number from URL
+      - name: Resolve App PR number
         id: extractAppPRNumber
-        if: ${{ inputs.APP_PULL_REQUEST_URL != '' }}
+        env:
+          APP_PULL_REQUEST_URL: ${{ inputs.APP_PULL_REQUEST_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          PR_NUMBER=$(echo '${{ inputs.APP_PULL_REQUEST_URL }}' | sed -E 's|.*/pull/([0-9]+).*|\1|')
-          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
-            echo "::error::❌ Could not extract PR number from the App PR URL. Please provide a valid GitHub PR URL (e.g., https://github.com/Expensify/App/pull/12345)"
-            exit 1
+          if [[ -n "$APP_PULL_REQUEST_URL" ]]; then
+            PR_NUMBER=$(sed -E 's|.*/pull/([0-9]+).*|\1|' <<< "$APP_PULL_REQUEST_URL")
+            if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+              echo "::error::❌ Could not extract PR number from the App PR URL. Please provide a valid GitHub PR URL (e.g., https://github.com/Expensify/App/pull/12345)"
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch && "$GITHUB_REF_NAME" != main && "$GITHUB_REPOSITORY" == Expensify/App ]]; then
+            # A branch can have multiple open PRs, so use its PR targeting main for the push build.
+            PR_NUMBER=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$GITHUB_REF_NAME" --base main \
+              --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository == false) | .number][0] // empty')
+          else
+            exit 0
           fi
           echo "PR_NUMBER=$PR_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Resolve App head ref from PR number
         id: getAppHeadRef
-        if: ${{ steps.extractAppPRNumber.outputs.PR_NUMBER != '' }}
+        # A push must build its triggering commit, even if the App PR head has moved.
+        if: ${{ inputs.APP_PULL_REQUEST_URL != '' && steps.extractAppPRNumber.outputs.PR_NUMBER != '' }}
         run: |
           set -e
           echo "REF=$(gh pr view ${{ steps.extractAppPRNumber.outputs.PR_NUMBER }} -R Expensify/App --json headRefOid --jq '.headRefOid')" >> "$GITHUB_OUTPUT"

@@ -63,7 +63,7 @@ type OfflineWithFeedbackProps = Partial<ChildrenProps> & {
     shouldForceOpacity?: boolean;
     dismissError?: () => void;
 
-    onRetryReceiptUpload?: () => void;
+    onRetryReceiptUpload?: () => void | Promise<void>;
 };
 
 type StrikethroughProps = Partial<ChildrenProps> & {style: AllStyles[]};

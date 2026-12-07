@@ -134,7 +134,7 @@ function FABPopoverMenu({
         onClose();
     };
 
-    const onItemPress = (onSelected: () => void, options?: {shouldCallAfterModalHide?: boolean}) => {
+    const onItemPress = (onSelected: () => void | Promise<void>, options?: {shouldCallAfterModalHide?: boolean}) => {
         onClose();
         if (options?.shouldCallAfterModalHide && !isSafari()) {
             close(() => {

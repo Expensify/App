@@ -62,11 +62,10 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '', undefined, reportTransactions);
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const canMemberReassignApprover = canReassignAsApprover({
         report,
         currentUserAccountID: currentUserDetails.accountID,
-        isLoadingSecurityGroup,
         areStrictPolicyRulesEnabled,
     });
 

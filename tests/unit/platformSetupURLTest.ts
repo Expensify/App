@@ -27,6 +27,17 @@ jest.mock('@src/CONFIG', () => ({
 
 const {default: platformSetup} = jest.requireActual<{default: typeof platformSetupImpl}>('../../src/setup/platformSetup/index.ts');
 
+const root = document.createElement('div');
+root.id = 'root';
+
+beforeEach(() => {
+    document.body.append(root);
+});
+
+afterEach(() => {
+    root.remove();
+});
+
 describe('web startup URL', () => {
     const originalURL = window.location.href;
     const originalState: unknown = window.history.state;
@@ -56,7 +67,7 @@ describe('web startup URL', () => {
         platformSetup();
 
         // Then routing sees the original app URL and future reloads use the normal offline timeout
-        expect(runApplication).toHaveBeenCalled();
+        expect(runApplication).toHaveBeenCalledWith('test-app', {rootTag: root});
         expect(new URL(window.location.href).searchParams.has(APP_UPDATE_QUERY_PARAM)).toBe(false);
     });
 

@@ -7,6 +7,7 @@ import type useOnyx from '@hooks/useOnyx';
 
 import {replaceReceipt} from '@libs/actions/IOU/Receipt';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
+import Log from '@libs/Log';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import type * as ReportActionsUtils from '@libs/ReportActionsUtils';
 
@@ -134,5 +135,36 @@ describe('TransactionReceiptModalContent', () => {
         const replacementFile = jest.mocked(replaceReceipt).mock.calls.at(0)?.[0].file;
         expect(replacementFile).not.toBeInstanceOf(File);
         expect(replacementFile).toEqual({uri: durableUri, source: durableUri, width: 640, height: 480, size: 12, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+    });
+
+    it('logs rotateFailed when iOS returns the original image', async () => {
+        // Given iOS could not rotate the image and returned the original
+        const logAlertSpy = jest.spyOn(Log, 'alert');
+        jest.mocked(cropOrRotateImage).mockResolvedValueOnce({
+            uri: originalUri,
+            width: 480,
+            height: 640,
+            size: 12,
+            name: receiptName,
+            type: CONST.IMAGE_FILE_FORMAT.JPEG,
+            isOriginalFallback: true,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, createMock<Report>({reportID, type: CONST.REPORT.TYPE.EXPENSE}));
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+        render(
+            <TransactionReceiptModalContent
+                navigation={createMock<ReceiptScreenProps['navigation']>({goBack: jest.fn()})}
+                route={{key: 'receipt', name: SCREENS.TRANSACTION_RECEIPT, params: {reportID, transactionID}}}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user rotates the receipt
+        fireEvent.press(screen.getByText('common.rotate'));
+
+        // Then the receipt is still saved, and the rotate is logged as failed because the image did not change
+        await waitFor(() => expect(replaceReceipt).toHaveBeenCalledTimes(1));
+        expect(logAlertSpy).toHaveBeenCalledWith('[Receipt] rotateFailed', expect.objectContaining({reason: 'originalFallback'}));
+        logAlertSpy.mockRestore();
     });
 });

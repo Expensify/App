@@ -53,11 +53,12 @@ function CategoryVisibilitySelectionList({categories, initialSelectedCategoryNam
     const {selectedKeys: selectedCategories, toggleKey: toggleCategoryName, toggleVisibleKeys} = useOverridableSelection(initialSelectedCategoryNames);
     const initialSelectedCategories = useInitialSelection(initialSelectedCategoryNames, {resetOnFocus: true});
 
+    const selectedCategorySet = new Set(selectedCategories);
     const categoryItems: CategoryListItem[] = categories.map((category) => ({
         keyForList: category.name,
         text: getDecodedCategoryName(category.name),
         value: category.name,
-        isSelected: selectedCategories.includes(category.name),
+        isSelected: selectedCategorySet.has(category.name),
     }));
 
     const filterCategory = (item: CategoryListItem, searchInput: string) => tokenizedSearch([item], searchInput, (category) => [category.text ?? '']).length > 0;
@@ -75,7 +76,7 @@ function CategoryVisibilitySelectionList({categories, initialSelectedCategoryNam
 
     const saveSelection = () => {
         // Only categories still on the list count, so one deleted or disabled since the list opened isn't saved.
-        const categoryNames = categories.filter((category) => selectedCategories.includes(category.name)).map((category) => category.name);
+        const categoryNames = categories.filter((category) => selectedCategorySet.has(category.name)).map((category) => category.name);
         if (categoryNames.length === 0) {
             showConfirmModal({
                 title: translate('workspace.people.categoryVisibilityRequiredModal.title'),

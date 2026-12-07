@@ -748,6 +748,147 @@ describe('ProfilePage - See chat history', () => {
     });
 });
 
+describe('ProfilePage - own profile self DM', () => {
+    const STORED_SELF_DM_REPORT_ID = '9001';
+    const FOUND_SELF_DM_REPORT_ID = '9002';
+
+    beforeAll(async () => {
+        Onyx.init({
+            keys: ONYXKEYS,
+        });
+
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, 'en' as const);
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    async function setUpOwnProfile() {
+        await TestHelper.signInWithTestUser(CURRENT_USER_ACCOUNT_ID, CURRENT_USER_EMAIL);
+
+        const personalDetails: PersonalDetailsList = {
+            [CURRENT_USER_ACCOUNT_ID]: {
+                accountID: CURRENT_USER_ACCOUNT_ID,
+                login: CURRENT_USER_EMAIL,
+                displayName: CURRENT_USER_EMAIL,
+            },
+        };
+
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
+        });
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    async function addSelfDMReport(reportID: string) {
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                reportID,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                type: CONST.REPORT.TYPE.CHAT,
+                participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    async function setStoredSelfDMReportID(reportID: string) {
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, reportID);
+        });
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    function renderOwnProfilePage() {
+        return render(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
+                <PortalProvider>
+                    <NavigationContainer>
+                        <PublicProfileStack.Navigator>
+                            <PublicProfileStack.Screen
+                                name={SCREENS.DYNAMIC_PROFILE}
+                                component={PublicProfilePage}
+                                initialParams={{accountID: String(CURRENT_USER_ACCOUNT_ID), reportID: ''}}
+                            />
+                        </PublicProfileStack.Navigator>
+                    </NavigationContainer>
+                </PortalProvider>
+            </ComposeProviders>,
+        );
+    }
+
+    async function pressMessage() {
+        // MenuItem only forwards the press to onPress when it receives an event, so pass a minimal one.
+        fireEvent.press(screen.getByText('Message'), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    it('opens the self DM from the stored self DM report ID', async () => {
+        // Given the current user's stored self DM report ID and its report, plus another self DM-like report in the collection
+        await setUpOwnProfile();
+        await addSelfDMReport(STORED_SELF_DM_REPORT_ID);
+        await addSelfDMReport(FOUND_SELF_DM_REPORT_ID);
+        await setStoredSelfDMReportID(STORED_SELF_DM_REPORT_ID);
+
+        // When the user opens their own profile and presses Message
+        renderOwnProfilePage();
+        await waitForBatchedUpdatesWithAct();
+        await pressMessage();
+
+        // Then the stored self DM opens, because the stored ID takes precedence over scanning the report collection
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(STORED_SELF_DM_REPORT_ID));
+    });
+
+    it('opens the self DM found in the report collection when no self DM report ID is stored', async () => {
+        // Given a self DM in the report collection but no stored self DM report ID
+        await setUpOwnProfile();
+        await addSelfDMReport(FOUND_SELF_DM_REPORT_ID);
+
+        // When the user opens their own profile and presses Message
+        renderOwnProfilePage();
+        await waitForBatchedUpdatesWithAct();
+        await pressMessage();
+
+        // Then the self DM from the collection opens, so accounts that loaded reports before the ID still reach their personal space
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(FOUND_SELF_DM_REPORT_ID));
+    });
+
+    it('hides the Message action when the user has no self DM', async () => {
+        // Given an account without a self DM
+        await setUpOwnProfile();
+
+        // When the user opens their own profile
+        renderOwnProfilePage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Message is hidden, because a self DM must not be created optimistically from the profile
+        expect(screen.queryByText('Message')).not.toBeOnTheScreen();
+    });
+
+    it('shows the Message action once the self DM report ID arrives after the page is open', async () => {
+        // Given the own profile is open before the self DM report ID is known
+        await setUpOwnProfile();
+        renderOwnProfilePage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText('Message')).not.toBeOnTheScreen();
+
+        // When the self DM report and its stored ID are loaded
+        await addSelfDMReport(STORED_SELF_DM_REPORT_ID);
+        await setStoredSelfDMReportID(STORED_SELF_DM_REPORT_ID);
+        await pressMessage();
+
+        // Then the stored self DM opens without remounting the page, because the self DM can finish loading after the profile is shown
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(STORED_SELF_DM_REPORT_ID));
+    });
+});
+
 describe('ProfilePage - SMS domain handling', () => {
     beforeAll(async () => {
         Onyx.init({

@@ -141,10 +141,9 @@ jest.mock('@hooks/useTheme', () => ({
 }));
 
 let mockAreStrictPolicyRulesEnabled = false;
-let mockIsLoadingSecurityGroup = false;
 jest.mock('@hooks/useStrictPolicyRules', () => ({
     __esModule: true,
-    default: () => ({areStrictPolicyRulesEnabled: mockAreStrictPolicyRulesEnabled, isLoadingSecurityGroup: mockIsLoadingSecurityGroup}),
+    default: () => ({areStrictPolicyRulesEnabled: mockAreStrictPolicyRulesEnabled}),
 }));
 
 let mockIsOffline = false;
@@ -381,7 +380,6 @@ describe('useSearchBulkActions - CSV export flow', () => {
         jest.clearAllMocks();
         mockIsOffline = false;
         mockAreStrictPolicyRulesEnabled = false;
-        mockIsLoadingSecurityGroup = false;
         mockAreAllMatchingItemsSelected = false;
         await Onyx.clear();
         mockSelectedTransactions = {};
@@ -403,12 +401,9 @@ describe('useSearchBulkActions - CSV export flow', () => {
         [false, 2, false, CONST.REPORT.STATUS_NUM.SUBMITTED, false],
         [true, 2, true, CONST.REPORT.STATUS_NUM.SUBMITTED, true],
         [false, CURRENT_USER_ACCOUNT_ID, false, CONST.REPORT.STATUS_NUM.APPROVED, false],
-        [false, CURRENT_USER_ACCOUNT_ID, false, CONST.REPORT.STATUS_NUM.SUBMITTED, false, true],
-        [false, CURRENT_USER_ACCOUNT_ID, true, CONST.REPORT.STATUS_NUM.SUBMITTED, true, true],
-    ])('change approver visibility: enforcement=%s, manager=%s, admin=%s, status=%s', (enforcement, managerID, canChangeApprover, statusNum, expected, isLoadingSecurityGroup = false) => {
+    ])('change approver visibility: enforcement=%s, manager=%s, admin=%s, status=%s', (enforcement, managerID, canChangeApprover, statusNum, expected) => {
         // Given a selected report on a workspace where the user may or may not be an admin.
         mockAreStrictPolicyRulesEnabled = enforcement;
-        mockIsLoadingSecurityGroup = isLoadingSecurityGroup;
         mockSelectedTransactions = {transaction1: makeSelectedTransaction()};
         mockSelectedReports = [
             {

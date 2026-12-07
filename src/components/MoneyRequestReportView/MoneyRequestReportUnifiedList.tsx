@@ -2,6 +2,7 @@ import FlashList from '@components/FlashList';
 import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
 
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
@@ -30,6 +31,7 @@ import type {MoneyRequestReportTransactionListController, TransactionListItemDat
 import ExternalScrollFlashListTable, {createScrollOffsetStore} from './ExternalScrollFlashListTable';
 import MoneyRequestViewReportFields from './MoneyRequestViewReportFields';
 import ReportActionsListLoadingSkeleton from './ReportActionsListLoadingSkeleton';
+import ReportTableColumnSizing from './ReportTableColumnSizing';
 import StickyReportTableHeader from './StickyReportTableHeader';
 import useScrollToNewTransaction from './useScrollToNewTransaction';
 
@@ -240,6 +242,7 @@ function MoneyRequestReportUnifiedList({
     // A subscribe/notify store carries the scroll offset to the nested table FlashList with zero parent re-renders.
     // Lazy useState initializer (not useRef.current) so it is created exactly once without reading a ref during render.
     const [scrollOffsetStore] = useState(createScrollOffsetStore);
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
     const [tableEndOffsetStore] = useState(createScrollOffsetStore);
 
     const updateInlineTableEndOffset = () => {
@@ -276,6 +279,7 @@ function MoneyRequestReportUnifiedList({
         // when the table overflows horizontally.
         scrollOffsetStore.setOffset(event.nativeEvent.contentOffset.y);
         onScroll(event);
+        recordScrollForFrameDrops();
     };
 
     const handleLayout = (event: LayoutChangeEvent) => {
@@ -423,20 +427,27 @@ function MoneyRequestReportUnifiedList({
                             {reportFieldsHeader}
                             {controller.beforeListContent}
                         </View>
-                        <ExternalScrollFlashListTable<TransactionListItemData>
-                            items={controller.transactionListItems}
-                            keyExtractor={unifiedListKeyExtractor}
-                            getItemType={unifiedListItemType}
-                            renderItem={(item, _index, meta) => controller.renderTransactionListItem(item, meta)}
-                            renderHeader={() => tableColumnHeader}
-                            estimatedRowHeight={variables.tableRowHeight}
-                            contentWidth={controller.tableMinWidth}
-                            store={scrollOffsetStore}
-                            viewportHeight={viewportHeight}
-                            offsetTop={columnHeaderOffsetTop}
-                            onTableEndOffsetChange={tableEndOffsetStore.setOffset}
-                            ref={tableRef}
-                        />
+                        <ReportTableColumnSizing
+                            {...controller.columnSizing}
+                            minTableWidth={controller.tableMinWidth}
+                        >
+                            {(contentWidth) => (
+                                <ExternalScrollFlashListTable<TransactionListItemData>
+                                    items={controller.transactionListItems}
+                                    keyExtractor={unifiedListKeyExtractor}
+                                    getItemType={unifiedListItemType}
+                                    renderItem={(item, _index, meta) => controller.renderTransactionListItem(item, meta)}
+                                    renderHeader={() => tableColumnHeader}
+                                    estimatedRowHeight={variables.tableRowHeight}
+                                    contentWidth={contentWidth}
+                                    store={scrollOffsetStore}
+                                    viewportHeight={viewportHeight}
+                                    offsetTop={columnHeaderOffsetTop}
+                                    onTableEndOffsetChange={tableEndOffsetStore.setOffset}
+                                    ref={tableRef}
+                                />
+                            )}
+                        </ReportTableColumnSizing>
                         {/* Rendered outside the horizontal scroller so the totals/add-expense summary stays pinned to the viewport. */}
                         {controller.afterListContent}
                     </>

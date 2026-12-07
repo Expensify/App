@@ -13,13 +13,12 @@ type BulkDuplicateReportHandlerProps = {
     allReports: OnyxCollection<Report> | undefined;
     allTransactions: OnyxCollection<Transaction>;
     searchData: Record<string, unknown> | undefined;
-    onHandlerReady: (handler: () => void) => void;
+    onHandlerReady: (handler: () => void | Promise<void>) => void;
 };
 
 /**
- * Invisible component that subscribes to action-time Onyx data for bulk report duplication.
- * Only mounted when the duplicate report option is visible, avoiding unnecessary global
- * subscriptions on the search page for users who aren't duplicating.
+ * Invisible component that builds the bulk duplicate report handler. It is mounted only while the
+ * duplicate report option is visible, so the Onyx subscriptions in useBulkDuplicateReportAction exist only while that option is shown.
  */
 function BulkDuplicateReportHandler({selectedReports, allReports, allTransactions, searchData, onHandlerReady}: BulkDuplicateReportHandlerProps) {
     const handleDuplicateReports = useBulkDuplicateReportAction({selectedReports, allReports, allTransactions, searchData});

@@ -33,6 +33,7 @@ import {
     getChildTransactions,
     getDeleteConfirmationPrompt,
     getDeleteExpenseTitle,
+    getDescription,
     getOriginalTransactionWithSplitInfo,
     hasCustomUnitOutOfPolicyViolation as hasCustomUnitOutOfPolicyViolationTransactionUtils,
     hasAppliedCommuterExclusion,
@@ -58,7 +59,9 @@ import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
 import {validTransactionDraftsSelector} from '@selectors/TransactionDraft';
 import {useRef} from 'react';
+import Onyx from 'react-native-onyx';
 
+import {useMentionedAccountIDToNameMap} from './useAccountIDToNameMap';
 import useBlockDistanceRequest from './useBlockDistanceRequest';
 import useConfirmModal from './useConfirmModal';
 import {useCurrencyListActions} from './useCurrencyList';
@@ -73,7 +76,7 @@ import useLocalize from './useLocalize';
 import useMoneyRequestPolicyTagsForReport from './useMoneyRequestPolicyTagsForReport';
 import useOnyx from './useOnyx';
 import useParentReportAction from './useParentReportAction';
-import useParticipantsPolicyTags, {getPolicyTagsSelector} from './useParticipantsPolicyTags';
+import {getPolicyTagsSelector} from './useParticipantsPolicyTags';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {usePersonalDetailsByIDs} from './usePersonalDetails';
@@ -114,7 +117,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const delegateAccountID = useDelegateAccountID();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {login: currentUserLogin, accountID, email} = currentUserPersonalDetails;
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const {currentSearchHash} = useSearchQueryContext();
     const {removeTransaction} = useSearchSelectionActions();
 
@@ -144,6 +147,8 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const personalPolicy = usePersonalPolicy();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(policy);
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(iouTransactionID)}`);
+    // Only the users mentioned in the descriptions that can be duplicated are looked up, keyed by accountID.
+    const accountIDToName = useMentionedAccountIDToNameMap([transaction, ...nonPendingDeleteTransactions].map(getDescription).join(' '));
     const [originalTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transaction?.comment?.originalTransactionID)}`);
     const {iouReport, chatReport: chatIOUReport, isChatIOUReportArchived} = useGetIOUReportFromReportAction(requestParentReportAction);
     const iouReportTransactions = useReportTransactions(iouReport?.reportID);
@@ -152,24 +157,24 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     // Global collections
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
     const [transactionDrafts] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftsSelector});
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const draftTransactionIDs = Object.keys(transactionDrafts ?? {});
-    const [recentWaypoints] = useOnyx(ONYXKEYS.NVP_RECENT_WAYPOINTS);
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
-    const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`);
     const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const duplicateOnyxKeys = [
+        ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+        ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+        ONYXKEYS.RECENTLY_USED_CURRENCIES,
+        ONYXKEYS.NVP_RECENT_WAYPOINTS,
+        `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+        ONYXKEYS.NVP_INTRO_SELECTED,
+        ONYXKEYS.NVP_ONBOARDING,
+        ONYXKEYS.COLLECTION.POLICY_TAGS,
+    ] as const;
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
 
     // Billing keys
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
@@ -270,21 +275,24 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     };
     const [isDuplicateActive, temporarilyDisableDuplicateAction] = useThrottledButtonState(handleDuplicateReset);
 
-    const targetPolicyTags = duplicateTargetPolicy ? (allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${duplicateTargetPolicy.id}`] ?? {}) : {};
-
     const policyTagList = useMoneyRequestPolicyTagsForReport({report: duplicateTargetReport, currentUserAccountID: accountID});
     const participants = getMoneyRequestParticipantsFromReport(duplicateTargetReport, accountID);
-    const participantsPolicyTags = useParticipantsPolicyTags(participants);
     const [personalDetails] = usePersonalDetailsByIDs([
         participants.at(0)?.accountID,
         getMoneyRequestParticipantsFromReport(chatReport, accountID).at(0)?.accountID,
         getMoneyRequestParticipantsFromReport(activePolicyExpenseChat, accountID).at(0)?.accountID,
     ]);
 
-    const duplicateExpenseTransaction = (transactionList: OnyxTypes.Transaction[]) => {
+    const duplicateExpenseTransaction = async (transactionList: OnyxTypes.Transaction[]) => {
         if (!transactionList.length) {
             return;
         }
+        const [allPolicyCategories, quickAction, policyRecentlyUsedCurrencies, recentWaypoints, conciergeChat, introSelected, onboarding, allPolicyTags] =
+            await Onyx.multiGet(duplicateOnyxKeys);
+        const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
+        const isSelfTourViewed = hasSeenTourSelector(onboarding);
+        const targetPolicyTags = duplicateTargetPolicy ? (allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${duplicateTargetPolicy.id}`] ?? {}) : {};
+        const participantsPolicyTags = getPolicyTagsSelector(participants)(allPolicyTags);
         const optimisticChatReportID = generateReportID();
         const optimisticIOUReportID = generateReportID();
         const activePolicyCategories = allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${duplicateTargetPolicy?.id}`] ?? {};
@@ -323,6 +331,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 participantsPolicyTags,
                 conciergeChat,
                 rules,
+                accountIDToName,
             });
         }
     };
@@ -462,7 +471,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.DUPLICATE_REPORT,
             shouldShow: !!defaultExpensePolicy,
             shouldCloseModalOnSelect: false,
-            onSelected: () => {
+            onSelected: async () => {
                 if (!isDuplicateReportActive) {
                     return;
                 }
@@ -479,6 +488,9 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 temporarilyDisableDuplicateReportAction();
                 wasDuplicateReportTriggeredRef.current = true;
 
+                const [allPolicyCategories, quickAction, policyRecentlyUsedCurrencies, recentWaypoints, conciergeChat, introSelected, onboarding, allPolicyTags] =
+                    await Onyx.multiGet(duplicateOnyxKeys);
+                const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
                 const targetChatForDuplicate = isSourcePolicyValid ? chatReport : activePolicyExpenseChat;
                 const activePolicyCategories = allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${targetPolicyForDuplicate?.id}`] ?? {};
                 const reportDuplicateParticipants = getMoneyRequestParticipantsFromReport(targetChatForDuplicate, currentUserPersonalDetails?.accountID);
@@ -499,7 +511,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     personalDetails,
                     quickAction,
                     policyRecentlyUsedCurrencies: policyRecentlyUsedCurrencies ?? [],
-                    isSelfTourViewed,
+                    isSelfTourViewed: hasSeenTourSelector(onboarding),
                     transactionViolations: allTransactionViolations,
                     translate,
                     recentWaypoints: recentWaypoints ?? [],
@@ -512,6 +524,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     participantsPolicyTags: reportDuplicateParticipantsPolicyTags,
                     conciergeChat,
                     rules,
+                    accountIDToName,
                 });
             },
         },
@@ -564,7 +577,6 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     canReassignAsApprover({
                         report: moneyRequestReport,
                         currentUserAccountID: accountID,
-                        isLoadingSecurityGroup,
                         areStrictPolicyRulesEnabled,
                     });
                 if (canMemberReassignApprover) {
@@ -663,6 +675,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 if (result.action !== ModalActions.CONFIRM) {
                     return;
                 }
+                const bankAccountList = await Onyx.get(ONYXKEYS.BANK_ACCOUNT_LIST);
                 const backToRoute = backTo ?? (chatReport?.reportID ? ROUTES.REPORT_WITH_ID.getRoute(chatReport.reportID) : undefined);
                 const deleteNavigateBackUrl = backToRoute ?? Navigation.getActiveRoute();
                 setDeleteTransactionNavigateBackUrl(deleteNavigateBackUrl);

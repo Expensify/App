@@ -2,7 +2,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {InsightsDashboardID} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsExclusions} from '@src/types/onyx';
 
 import {deepEqual} from 'fast-equals';
 import {useState} from 'react';
@@ -19,6 +19,7 @@ type LoadedDashboardEntry = {
     hash: number;
     filters: InsightsFilters;
     violationStages: InsightsViolationStages;
+    exclusions: InsightsExclusions;
 };
 
 /** Checks whether two sets of filters give the same averages */
@@ -34,6 +35,7 @@ function canReuseAverage(
     dashboardID: InsightsDashboardID,
     filters: InsightsFilters,
     violationStages: InsightsViolationStages,
+    exclusions: InsightsExclusions,
     chart: InsightsChartSpec,
 ): boolean {
     return (
@@ -41,6 +43,8 @@ function canReuseAverage(
         loadedEntry.dashboardID === dashboardID &&
         haveSameAverageFilters(loadedEntry.filters, filters) &&
         getViolationStage(chart, loadedEntry.violationStages) === getViolationStage(chart, violationStages) &&
+        // A chart's average leaves out the items excluded from it, and the items excluded from other charts don't change it
+        deepEqual(loadedEntry.exclusions[chart.graphKey] ?? [], exclusions[chart.graphKey] ?? []) &&
         (!!chart.groupBy || getQueryGroupBy(loadedEntry.filters) === getQueryGroupBy(filters)) &&
         (chart.groupBy !== CONST.SEARCH.GROUP_BY.TAG || loadedEntry.filters.tagLevel === filters.tagLevel)
     );
@@ -52,14 +56,17 @@ type ReusableAverageGraphParams = {
     isCurrentDashboardLoaded: boolean;
     filters: InsightsFilters;
     violationStages: InsightsViolationStages;
+
+    /** Excluded item keys by graph, each list sorted */
+    exclusions: InsightsExclusions | undefined;
 };
 
-function useReusableAverageGraph({dashboardID, hash, isCurrentDashboardLoaded, filters, violationStages}: ReusableAverageGraphParams) {
+function useReusableAverageGraph({dashboardID, hash, isCurrentDashboardLoaded, filters, violationStages, exclusions = {}}: ReusableAverageGraphParams) {
     const [lastLoadedEntry, setLastLoadedEntry] = useState<LoadedDashboardEntry>();
     const isNewEntryLoaded = isCurrentDashboardLoaded && hash !== undefined && (lastLoadedEntry?.hash !== hash || lastLoadedEntry.dashboardID !== dashboardID);
 
     if (isNewEntryLoaded) {
-        setLastLoadedEntry({dashboardID, hash, filters, violationStages});
+        setLastLoadedEntry({dashboardID, hash, filters, violationStages, exclusions});
     }
 
     const lastLoadedKey = `${ONYXKEYS.COLLECTION.INSIGHTS}${lastLoadedEntry?.dashboardID}_${lastLoadedEntry?.hash}` as const;
@@ -69,7 +76,7 @@ function useReusableAverageGraph({dashboardID, hash, isCurrentDashboardLoaded, f
 
     return {
         getReusableAverageGraph: (chart: InsightsChartSpec) =>
-            canReuseAverage(lastLoadedEntry, dashboardID, filters, violationStages, chart) ? lastLoadedEntryData?.graphs?.[chart.graphKey] : undefined,
+            canReuseAverage(lastLoadedEntry, dashboardID, filters, violationStages, exclusions, chart) ? lastLoadedEntryData?.graphs?.[chart.graphKey] : undefined,
         reusableAsOfDate: canReuseAsOfDate ? lastLoadedEntryData?.asOfDate : undefined,
     };
 }

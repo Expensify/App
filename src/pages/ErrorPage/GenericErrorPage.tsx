@@ -89,7 +89,8 @@ function GenericErrorPage({error}: {error?: Error}) {
                                             <Button
                                                 sentryLabel={CONST.SENTRY_LABEL.ERROR_PAGE.SIGN_OUT}
                                                 onPress={async () => {
-                                                    signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION));
+                                                    const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
+                                                    signOutAndRedirectToSignIn(session, credentials);
                                                     refreshPage();
                                                 }}
                                             >

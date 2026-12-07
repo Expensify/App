@@ -3,7 +3,6 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useEffect, useState} from 'react';
 
@@ -23,11 +22,10 @@ function useRulesPrefetch(policyID: string | undefined, enabled = true): {areRul
             getPolicyRules(policyID);
         },
     });
-    const [status, statusResult] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${getNonEmptyStringOnyxID(policyID)}`);
+    const [status] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${getNonEmptyStringOnyxID(policyID)}`);
     const {FAILED, LOADED, LOADING} = CONST.RULES.FETCH_STATUS;
-    const isStatusLoading = isLoadingOnyxValue(statusResult);
     // A mounted screen tries once after a failure; a new workspace or cleared cache still needs its own fetch.
-    const isFetchNeeded = isEnabled && !isOffline && !isStatusLoading && (!status || (status === FAILED && requestedPolicyID !== policyID));
+    const isFetchNeeded = isEnabled && !isOffline && (!status || (status === FAILED && requestedPolicyID !== policyID));
 
     useEffect(() => {
         if (!isFetchNeeded) {
@@ -38,7 +36,7 @@ function useRulesPrefetch(policyID: string | undefined, enabled = true): {areRul
         setRequestedPolicyID(policyID);
     }, [isFetchNeeded, policyID]);
 
-    return {areRulesLoading: isEnabled && !isOffline && (isStatusLoading || isFetchNeeded || status === LOADING), haveRulesLoaded: status === LOADED};
+    return {areRulesLoading: isEnabled && !isOffline && (isFetchNeeded || status === LOADING), haveRulesLoaded: status === LOADED};
 }
 
 export default useRulesPrefetch;

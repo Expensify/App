@@ -28,6 +28,9 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const MOCK_REPORT: Report = {
     ...createRandomReport(0, undefined),
+
+    // A random report never holds a Wise refusal, so the validator's wiseQuoteError case only runs with one set here
+    wiseQuoteError: {code: CONST.WISE.QUOTE_ERROR_CODE.MAX_AMOUNT, limit: 100000000, limitCurrency: CONST.CURRENCY.GBP, paymentCurrency: CONST.CURRENCY.GBP},
 };
 
 const MOCK_REPORT_ACTION: ReportAction = {

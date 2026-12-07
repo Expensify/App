@@ -11,7 +11,7 @@ import WisePaymentSummaryHeader from './components/WisePaymentSummaryHeader';
 import WisePaymentSummaryRow from './components/WisePaymentSummaryRow';
 
 /** The report and the amounts of a Wise payment, shown before Pay and in the payment details afterwards */
-function WisePaymentSummary({reportID, report, rows, placeholderRowCount = 0, errors}: WisePaymentSummaryProps) {
+function WisePaymentSummary({reportID, report, rows, placeholderRowCount = 0, errors, children}: WisePaymentSummaryProps) {
     const styles = useThemeStyles();
 
     return (
@@ -36,6 +36,7 @@ function WisePaymentSummary({reportID, report, rows, placeholderRowCount = 0, er
                     value=" "
                 />
             ))}
+            {children}
             {!!errors && (
                 <DotIndicatorMessage
                     messages={errors}
