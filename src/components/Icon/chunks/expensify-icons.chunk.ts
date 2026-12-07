@@ -252,6 +252,7 @@ import ReceiptSlash from '@assets/images/receipt-slash.svg';
 import Receipt from '@assets/images/receipt.svg';
 import RemoveMembers from '@assets/images/remove-members.svg';
 import ReportCopy from '@assets/images/report-copy.svg';
+import WorkspaceCopy from '@assets/images/workspace-copy.svg';
 import Rotate from '@assets/images/rotate-image.svg';
 import RotateLeft from '@assets/images/rotate-left.svg';
 import Scan from '@assets/images/scan.svg';
@@ -523,6 +524,7 @@ const Expensicons = {
     ReceiptSlash,
     RemoveMembers,
     ReportCopy,
+    WorkspaceCopy,
     ReplaceReceipt,
     ReceiptMultiple,
     RilletSquare,
