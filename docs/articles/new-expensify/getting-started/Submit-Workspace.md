@@ -97,6 +97,8 @@ To submit expenses to an approver:
 3. Select an existing workspace member, or enter the email address of your approver.
 4. Select **Confirm** to submit the report.
 
+**Note:** You can't approve your own reports in a Submit workspace, even if you select your own name or enter your own email as the approver. Submit the report to a different approver, or use **Submit via PDF** to share it with them outside of Expensify.
+
 ---
 
 ## How to submit an expense to an approver as a PDF
@@ -198,6 +200,10 @@ If they don't upgrade:
 ---
 
 # FAQ
+
+## Can I approve my own report in a Submit workspace?
+
+No. You can't approve your own reports in a Submit workspace, including reports you submit to yourself. To get a report approved, submit it to a different approver. You can also use **Submit via PDF** to share the report with your approver outside of Expensify.
 
 ## Can I downgrade a paid workspace back to a Submit workspace?
 
