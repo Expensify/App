@@ -9,6 +9,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import interceptWindowNavigation from '../utils/interceptWindowNavigation';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const LEGACY_ORIGIN = 'https://dev.new.expensify.com:8082';
@@ -43,13 +44,12 @@ const SIGNED_IN_SESSION: Session = {authToken: 'authToken', email: 'user+beta@ex
 const EXPERIENCE_VALUES = [CONST.EXPERIENCE_COOKIE.VALUES.NEW, CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC];
 
 const mockReplace = jest.fn<void, [string]>();
-let realLocation: Location;
+let realURL: string;
+let restoreNavigation: () => void;
 let cookieGetter: jest.SpyInstance<string, []>;
 
-/** Points jsdom at the given URL without triggering a real navigation */
 function arrangeLocation(href: string) {
-    const {origin, pathname, search, hash} = new URL(href);
-    Object.defineProperty(window, 'location', {value: {origin, pathname, search, hash, replace: mockReplace}, writable: true, configurable: true});
+    setDocumentURL(href);
 }
 
 function arrangeCookies(cookies: string) {
@@ -69,7 +69,8 @@ beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 beforeEach(async () => {
     jest.clearAllMocks();
     await Onyx.set(ONYXKEYS.SESSION, SIGNED_IN_SESSION);
-    realLocation = window.location;
+    realURL = window.location.href;
+    restoreNavigation = interceptWindowNavigation({replace: mockReplace});
     cookieGetter = jest.spyOn(Document.prototype, 'cookie', 'get');
     sessionStorage.clear();
     mockIsOffline = false;
@@ -85,7 +86,8 @@ afterEach(() => {
     jest.useRealTimers();
     cookieGetter.mockRestore();
     jest.restoreAllMocks();
-    Object.defineProperty(window, 'location', {value: realLocation, writable: true, configurable: true});
+    restoreNavigation();
+    setDocumentURL(realURL);
 });
 
 describe('LegacyHostHop', () => {
