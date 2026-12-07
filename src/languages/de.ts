@@ -5639,7 +5639,7 @@ ${amount} für ${merchant} – ${date}`,
         },
         memberAccessDisabledModal: {
             title: 'Reisen ist für Sie noch nicht aktiviert',
-            message: 'Ihre Workspace-Administration hat Expensify Travel für Sie noch nicht aktiviert. Bitte wenden Sie sich an Ihre Administration, um Zugriff zu erhalten.',
+            message: 'Ihre Workspace-Administration hat Expensify Travel für Sie noch nicht aktiviert. Wenden Sie sich an Ihre Administration, um Zugriff zu erhalten.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Sie können noch keine Reisen buchen',

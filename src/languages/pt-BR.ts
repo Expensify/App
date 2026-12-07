@@ -5604,8 +5604,8 @@ ${amount} para ${merchant} - ${date}`,
                 'Você sabia que pode reservar e gerenciar viagens em grupo como esta direto no Expensify? Poupe-se do transtorno da próxima vez e experimente nossa ferramenta de <a href="https://help.expensify.com/travel/hubs/event-management/">Eventos de Viagem</a>.',
         },
         memberAccessDisabledModal: {
-            title: 'As viagens ainda não estão ativadas para você',
-            message: 'O administrador do seu workspace ainda não ativou o Expensify Travel para você. Entre em contato com o administrador para obter acesso.',
+            title: 'Viagem ainda não está ativado para você',
+            message: 'O administrador do seu workspace ainda não ativou o Expensify Travel para você. Entre em contato com o seu administrador para obter acesso.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Você ainda não pode reservar viagens',

@@ -5602,7 +5602,7 @@ ${amount} voor ${merchant} - ${date}`,
         },
         memberAccessDisabledModal: {
             title: 'Reizen is nog niet voor je ingeschakeld',
-            message: 'Je workspacebeheerder heeft Expensify Travel nog niet voor je ingeschakeld. Neem contact op met je beheerder voor toegang.',
+            message: 'Je beheerder van de workspace heeft Expensify Travel nog niet voor je ingeschakeld. Neem contact op met je beheerder om toegang te krijgen.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Je kunt nog geen reizen boeken',

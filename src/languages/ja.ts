@@ -5552,8 +5552,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 'Expensify では、このようなグループ旅行の予約と管理を直接行えることをご存じでしたか？次回は面倒を省くために、ぜひ <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a> ツールをお試しください。',
         },
         memberAccessDisabledModal: {
-            title: 'まだ出張機能が有効になっていません',
-            message: 'ワークスペース管理者があなたのExpensify Travelをまだ有効にしていません。アクセスするには管理者にお問い合わせください。',
+            title: 'まだ「出張」機能が有効になっていません',
+            message: 'ご利用のワークスペース管理者が、まだお客様向けに Expensify Travel を有効にしていません。アクセス権を得るには、管理者に連絡してください。',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'まだ旅行を予約できません',
