@@ -211,7 +211,7 @@ describe('useMergeReportsSuggestion', () => {
         expect(mockShowFeatureTrainingModal).not.toHaveBeenCalled();
     });
 
-    it.each([false, true])('uses snapshot report state unless the live workflow changed: %s', async (didWorkflowChange) => {
+    it.each([false, true])('uses live report state over the Search snapshot and blocks workflow changes while open: %s', async (didWorkflowChange) => {
         // Given search snapshots contain the selected reports but live Onyx contains current policy, NVP, and report fields
         const liveSourceReport = createMock<Report>({...sourceReport, reportName: 'live source', fieldList: {}});
         const liveDestinationReport = createMock<Report>({...destinationReport, reportName: 'live destination', fieldList: {}});
@@ -264,10 +264,20 @@ describe('useMergeReportsSuggestion', () => {
             hash: mockSearchHash,
         });
 
-        // Then Search uses snapshot report state unless a live workflow change has made the suggestion stale
+        // Then live report fields override stale Search snapshot fields, while snapshot-only data is retained
         const expectedEligibility = expect.objectContaining({
-            sourceReport: expect.objectContaining({...snapshotSourceReport, fieldList: liveSourceReport.fieldList}),
-            destinationReport: expect.objectContaining({...snapshotDestinationReport, fieldList: liveDestinationReport.fieldList}),
+            sourceReport: expect.objectContaining({
+                ...snapshotSourceReport,
+                ...liveSourceReport,
+                fieldList: liveSourceReport.fieldList ?? snapshotSourceReport.fieldList,
+                transactionCount: liveSourceReport.transactionCount,
+            }),
+            destinationReport: expect.objectContaining({
+                ...snapshotDestinationReport,
+                ...liveDestinationReport,
+                fieldList: liveDestinationReport.fieldList ?? snapshotDestinationReport.fieldList,
+                transactionCount: liveDestinationReport.transactionCount,
+            }),
             sourceReportExportData: expect.objectContaining({snapshotReport: snapshotSourceReport}),
             destinationReportExportData: expect.objectContaining({snapshotReport: snapshotDestinationReport}),
             policy: livePolicy,
