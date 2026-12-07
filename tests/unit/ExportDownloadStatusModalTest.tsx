@@ -70,6 +70,7 @@ const mockModalClose = jest.mocked(Modal.close);
 const EXPORT_ID = 'test-export-123';
 const CSV_FILE_NAME = 'export_2026-06-09_02-41-38_6a277d629c569.csv';
 const PDF_FILE_NAME = 'test-report-file';
+const ABA_FILE_NAME = 'ABA_Report_Bulk_2026-12-07.aba';
 
 function renderModal(props: Partial<React.ComponentProps<typeof ExportDownloadStatusModal>> = {}) {
     return render(
@@ -219,6 +220,32 @@ describe('ExportDownloadStatusModal', () => {
             expect.anything(),
             expect.stringContaining(expectedURLPart),
             PDF_FILE_NAME,
+            expect.anything(),
+            expect.anything(),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            false,
+        );
+    });
+
+    it('auto-downloads an ABA file on ready state transition with abaFile secureType', async () => {
+        // Given a Pay via ABA export the modal watched go from preparing to ready
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'preparing'});
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the backend marks it ready with the .aba file name
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'ready', fileName: ABA_FILE_NAME});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it downloads with the abaFile secureType
+        const expectedURLPart = `secure?secureType=abaFile&filename=${encodeURIComponent(ABA_FILE_NAME)}&downloadName=${encodeURIComponent(ABA_FILE_NAME)}`;
+        expect(mockFileDownload).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.stringContaining(expectedURLPart),
+            ABA_FILE_NAME,
             expect.anything(),
             expect.anything(),
             undefined,

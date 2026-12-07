@@ -742,6 +742,7 @@ const CONST = {
     SECURE_DOWNLOAD_TYPE: {
         CSV_EXPORT: 'csvexport',
         PDF_REPORT: 'pdfreport',
+        ABA_FILE: 'abaFile',
     },
 
     EXPORT_LABELS: {

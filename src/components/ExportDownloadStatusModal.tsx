@@ -23,6 +23,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Session} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
@@ -34,6 +35,20 @@ import RenderHTML from './RenderHTML';
 import Text from './Text';
 
 const selectEncryptedAuthToken = (session: OnyxEntry<Session>) => session?.encryptedAuthToken;
+
+/**
+ * Determines the secure download type from the file extension, as the backend also chooses the bucket based on the
+ * file's extension.
+ */
+function getSecureDownloadType(fileName: string): ValueOf<typeof CONST.SECURE_DOWNLOAD_TYPE> {
+    if (fileName.endsWith('.csv')) {
+        return CONST.SECURE_DOWNLOAD_TYPE.CSV_EXPORT;
+    }
+    if (fileName.endsWith('.aba')) {
+        return CONST.SECURE_DOWNLOAD_TYPE.ABA_FILE;
+    }
+    return CONST.SECURE_DOWNLOAD_TYPE.PDF_REPORT;
+}
 
 type ExportDownloadStatusModalProps = {
     /** The export ID to subscribe to */
@@ -95,9 +110,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
             return;
         }
         const baseURL = getOldDotURLFromEnvironment(environment);
-        const isCSV = fileName.endsWith('.csv');
-        const secureType = isCSV ? CONST.SECURE_DOWNLOAD_TYPE.CSV_EXPORT : CONST.SECURE_DOWNLOAD_TYPE.PDF_REPORT;
-        const url = buildSecureDownloadURL({baseURL, secureType, fileName, downloadName: fileName, email: currentUserLogin});
+        const url = buildSecureDownloadURL({baseURL, secureType: getSecureDownloadType(fileName), fileName, downloadName: fileName, email: currentUserLogin});
         fileDownload(translate, addEncryptedAuthTokenToURL(url, encryptedAuthToken ?? '', true), fileName, '', isMobileSafari(), undefined, undefined, undefined, undefined, false);
     };
 
