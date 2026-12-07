@@ -56,7 +56,7 @@ function isReportAvailable(report: OnyxEntry<Report>): report is Report {
 }
 
 function getReportForMergeValidation(liveReport: Report, snapshotReport: OnyxEntry<Report>): Report {
-    const report = snapshotReport ?? liveReport;
+    const report = snapshotReport ? {...snapshotReport, ...liveReport} : liveReport;
     // Search displays the snapshot report state, while selection and report fields must reflect current edits.
     return {
         ...report,
