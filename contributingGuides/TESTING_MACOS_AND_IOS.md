@@ -8,6 +8,7 @@ The majority of the contributors need MacOS for short bursts of time for the pur
 | ----------- | ----------- |
 | **Scaleway** | **$2.7 per day 🥇** |
 | MacInCloud |$19 for 5 days, or **$35 per month** |
+| [SoloRack](https://solorack.com/pricing/) | **$99 per month** (about $3.30 per day), dedicated Mac mini M4 |
 | MacStadium | $132 per month |
 | AWS | $26 per day |
 
