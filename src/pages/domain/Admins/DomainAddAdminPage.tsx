@@ -176,6 +176,7 @@ function DomainAddAdminPage({route}: DomainAddAdminProps) {
                     onBackButtonPress={() => Navigation.goBack(ROUTES.DOMAIN_ADMINS.getRoute(domainAccountID))}
                 />
                 <SelectionListWithSections
+                    shouldUseOptionRole
                     sections={sections}
                     ListItem={SingleSelectWithAvatarListItem}
                     shouldSingleExecuteRowSelect

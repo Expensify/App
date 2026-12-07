@@ -252,6 +252,7 @@ function useTagPickerListProps({
         // Otherwise the selected-only fallback row still shows while the fetch is in flight.
         sections: isLoadingNewOptions ? getEmptyArray<never>() : sections,
         ListItem: SingleSelectListItem,
+        shouldUseOptionRole: true,
         style: {sectionTitleStyles: styles.mt5},
         textInputOptions,
         shouldShowTextInput: options.shouldShowTextInput,

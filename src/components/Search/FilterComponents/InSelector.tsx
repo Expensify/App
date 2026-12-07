@@ -290,6 +290,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
             isSearchable
         >
             <SelectionListWithSections
+                shouldUseOptionRole
                 sections={sections}
                 onSelectRow={handleParticipantSelection}
                 ListItem={InviteMemberListItem}

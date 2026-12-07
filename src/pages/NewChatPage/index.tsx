@@ -436,6 +436,7 @@ function NewChatPage({ref}: NewChatPageProps) {
             testID="NewChatPage"
         >
             <SelectionListWithSections<OptionWithKey>
+                shouldUseOptionRole
                 ref={selectionListRef}
                 ListItem={BareUserListItem}
                 sections={areOptionsInitialized ? sectionsWithRowActions : getEmptyArray<Section<OptionWithKey>>()}

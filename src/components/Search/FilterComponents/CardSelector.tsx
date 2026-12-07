@@ -143,6 +143,7 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
                 </View>
             ) : (
                 <SelectionListWithSections<CardFilterItem>
+                    shouldUseOptionRole
                     sections={sections}
                     ListItem={CardListItem}
                     titleNumberOfLines={2}

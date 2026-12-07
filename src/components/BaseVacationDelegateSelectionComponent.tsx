@@ -210,6 +210,7 @@ function BaseVacationDelegateSelectionComponent({
                 ) : (
                     <View style={[styles.flex1, styles.w100, styles.pRelative]}>
                         <SelectionList
+                            shouldUseOptionRole
                             sections={areOptionsInitialized ? sections : []}
                             ListItem={UserListItem}
                             onSelectRow={(item) => {

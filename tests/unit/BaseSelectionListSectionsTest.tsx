@@ -5,7 +5,6 @@ import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectL
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import BaseSelectionListWithSections from '@components/SelectionList/SelectionListWithSections/BaseSelectionListWithSections';
 import type {ListItem, SelectionListWithSectionsProps} from '@components/SelectionList/SelectionListWithSections/types';
-import type * as WebListboxRoleModule from '@components/SelectionList/utils/getListboxRole/index.web';
 
 import type Navigation from '@libs/Navigation/Navigation';
 
@@ -16,12 +15,8 @@ import type ReactNative from 'react-native';
 import * as NativeNavigation from '@react-navigation/native';
 import React, {useState} from 'react';
 
-// Exercise the web semantics explicitly because Jest otherwise resolves the native helper.
-jest.mock('@components/SelectionList/utils/getListboxRole', () => jest.requireActual<typeof WebListboxRoleModule>('@components/SelectionList/utils/getListboxRole/index.web'));
-
 // Captures scrollToIndex calls so tests can assert on scroll behaviour
 const mockScrollToIndex = jest.fn();
-const mockListRole = jest.fn();
 
 // Mock FlashList
 jest.mock('@shopify/flash-list', () => {
@@ -62,7 +57,6 @@ jest.mock('@shopify/flash-list', () => {
             ref,
         ) => {
             ReactLocal.useImperativeHandle(ref, () => ({scrollToIndex: mockScrollToIndex}));
-            mockListRole(scrollViewProps.role);
 
             return ReactLocal.createElement(
                 RN.ScrollView,
@@ -79,10 +73,12 @@ jest.mock('@shopify/flash-list', () => {
     return {FlashList};
 });
 
+// Only web lists are listboxes, so the list's own role is checked with the web helper
+jest.mock('@components/SelectionList/utils/getListboxRole', () => jest.requireActual<Record<string, unknown>>('@components/SelectionList/utils/getListboxRole/index.web'));
+
 type BaseSelectionListSections<TItem extends ListItem> = {
     sections: SelectionListWithSectionsProps<TItem>['sections'];
     canSelectMultiple?: boolean;
-    shouldUseListboxRole?: boolean;
     searchText?: string;
     setSearchText?: (searchText: string) => void;
 };
@@ -132,11 +128,10 @@ describe('BaseSelectionList', () => {
 
     beforeEach(() => {
         mockScrollToIndex.mockClear();
-        mockListRole.mockClear();
     });
 
     function BaseListItemRenderer<TItem extends ListItem>(props: BaseSelectionListSections<TItem>) {
-        const {sections, canSelectMultiple, shouldUseListboxRole, setSearchText, searchText} = props;
+        const {sections, canSelectMultiple, setSearchText, searchText} = props;
         const focusedKey = sections.at(0)?.data.find((item) => item.isSelected)?.keyForList;
         return (
             <OnyxListItemProvider>
@@ -152,29 +147,12 @@ describe('BaseSelectionList', () => {
                     shouldSingleExecuteRowSelect
                     shouldShowTextInput={!!setSearchText}
                     canSelectMultiple={canSelectMultiple}
-                    shouldUseListboxRole={shouldUseListboxRole}
                     initiallyFocusedItemKey={focusedKey}
+                    shouldUseOptionRole
                 />
             </OnyxListItemProvider>
         );
     }
-
-    it.each([
-        [undefined, CONST.ROLE.LISTBOX],
-        [false, undefined],
-    ])('exposes the web container role appropriately when shouldUseListboxRole=%s', (shouldUseListboxRole, expectedRole) => {
-        // Given a sectioned list used either as a normal picker or for navigational rows
-        // When the list renders with web accessibility semantics
-        render(
-            <BaseListItemRenderer
-                sections={[{data: mockSections, sectionIndex: 0}]}
-                shouldUseListboxRole={shouldUseListboxRole}
-            />,
-        );
-
-        // Then ordinary pickers remain listboxes while navigational lists opt out
-        expect(mockListRole).toHaveBeenLastCalledWith(expectedRole);
-    });
 
     it('should not trigger item press if screen is not focused', () => {
         jest.mocked(NativeNavigation.useIsFocused).mockReturnValue(false);
@@ -409,5 +387,68 @@ describe('BaseSelectionList', () => {
         );
 
         expect(screen.queryByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}0`)).toBeNull();
+    });
+
+    describe('option role', () => {
+        function renderList(shouldUseOptionRole: boolean, listFooterContent?: React.JSX.Element) {
+            return render(
+                <OnyxListItemProvider>
+                    <BaseSelectionListWithSections
+                        sections={[{data: mockSections, sectionIndex: 0}]}
+                        ListItem={SingleSelectListItem}
+                        onSelectRow={onSelectRowMock}
+                        shouldUseOptionRole={shouldUseOptionRole}
+                        listFooterContent={listFooterContent}
+                    />
+                </OnyxListItemProvider>,
+            );
+        }
+
+        function getListboxes() {
+            return screen.UNSAFE_queryAllByProps({role: CONST.ROLE.LISTBOX}).filter((element) => typeof element.type === 'string');
+        }
+
+        function getRowRoles() {
+            return mockSections.map((item) => screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${item.keyForList}`).props.role as unknown);
+        }
+
+        it('makes the list a listbox of options when its rows are choices', () => {
+            // Given a single-select list whose rows are choices
+            // When it renders
+            renderList(true);
+
+            // Then the list is a listbox and every row is one of its options, so screen readers announce each row's position and selection
+            expect(getListboxes()).toHaveLength(1);
+            expect(getRowRoles()).toEqual(mockSections.map(() => CONST.ROLE.OPTION));
+        });
+
+        it('keeps the rows as buttons outside a listbox when they are not choices', () => {
+            // Given a list whose rows are fields that open an editor, like the recipient row on the expense confirmation
+            // When it renders
+            renderList(false);
+
+            // Then the list is not a listbox and its rows stay buttons, which a row variant gets from its list without forwarding a prop
+            expect(getListboxes()).toHaveLength(0);
+            expect(getRowRoles()).toEqual(mockSections.map(() => CONST.ROLE.BUTTON));
+        });
+
+        it("does not pass the list's role to rows rendered in its footer", () => {
+            // Given a list whose rows are not choices, with a footer row from another list, like the Report field dropdown on the expense confirmation
+            const footerRow = {text: 'Footer row', keyForList: 'footer-row'};
+
+            // When it renders
+            renderList(
+                false,
+                <SingleSelectListItem
+                    item={footerRow}
+                    showTooltip={false}
+                    onSelectRow={onSelectRowMock}
+                />,
+            );
+
+            // Then the footer row keeps the option role, because only the list's own rows take its value
+            expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${footerRow.keyForList}`).props.role).toBe(CONST.ROLE.OPTION);
+            expect(getRowRoles()).toEqual(mockSections.map(() => CONST.ROLE.BUTTON));
+        });
     });
 });

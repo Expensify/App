@@ -16,6 +16,26 @@ type CalculatedAccessibilityProps = Pick<PressableWithFeedbackProps, 'role' | 't
     ariaCurrent: boolean | undefined;
 };
 
+type RowAccessibilityStateParams = {
+    role: PressableWithFeedbackProps['role'];
+    isSelected: boolean;
+    isFocused: boolean;
+    isChoice: boolean;
+};
+
+function getRowAccessibilityState({role, isSelected, isFocused, isChoice}: RowAccessibilityStateParams): PressableWithFeedbackProps['accessibilityState'] {
+    if (role === CONST.ROLE.CHECKBOX || role === CONST.ROLE.RADIO) {
+        return {checked: isSelected, selected: isFocused};
+    }
+
+    // Android announces a deselection only on an explicit selected: false, and web allows aria-selected only on an option, so only a choice reports it unselected
+    if (!isChoice && !isSelected) {
+        return undefined;
+    }
+
+    return getSelectableState(isSelected);
+}
+
 /** Computes the pressable's role, tab index, accessibility state/label and aria-current for a list item row. */
 function getListItemAccessibilityProps({
     role,
@@ -38,20 +58,16 @@ function getListItemAccessibilityProps({
     // For multi-select (checkbox/radio), keep existing role and state. Navigational lists (shouldUseOptionRole === false)
     // opt out so the row keeps its button role instead of becoming an option with no listbox container.
     const isSelectableOption = shouldUseOptionRole !== false && !canSelectMultiple && role !== CONST.ROLE.CHECKBOX && role !== CONST.ROLE.RADIO;
-    // A navigational row that does nothing on press gets no role, the same way MenuItem treats a non-interactive item
+    // A navigational row that does nothing on press gets no role and no tab stop, the same way MenuItem treats a non-interactive item
     const isInertNavigationalRow = shouldUseOptionRole === false && item.isInteractive === false;
     const effectiveRole = isInertNavigationalRow ? undefined : getItemRole(role, isSelectableOption);
 
+    // Multi-select rows are choices even when their list does not use the option role, like Search report rows
+    const isChoice = shouldUseOptionRole !== false || !!canSelectMultiple;
+
     const isCheckableRole = effectiveRole === CONST.ROLE.CHECKBOX || effectiveRole === CONST.ROLE.RADIO;
-    // Navigational rows have no selection state. Multi-select groups still expose their existing selection state.
-    const shouldExposeSelectionState = shouldUseOptionRole !== false || canSelectMultiple;
-    let accessibilityState: CalculatedAccessibilityProps['accessibilityState'];
-    if (isCheckableRole) {
-        accessibilityState = {checked: !!isSelected, selected: !!isFocused};
-    } else if (shouldExposeSelectionState) {
-        accessibilityState = getSelectableState(!!isSelected);
-    }
-    const ariaCurrent = !isCheckableRole && shouldExposeSelectionState && isSelected && getBrowser() === CONST.BROWSER.CHROME && !isMobile() ? true : undefined;
+    const accessibilityState = getRowAccessibilityState({role: effectiveRole, isSelected: !!isSelected, isFocused: !!isFocused, isChoice});
+    const ariaCurrent = !isCheckableRole && isSelected && getBrowser() === CONST.BROWSER.CHROME && !isMobile() ? true : undefined;
 
     if (accessible === false) {
         return {
@@ -65,7 +81,7 @@ function getListItemAccessibilityProps({
 
     return {
         role: effectiveRole,
-        tabIndex,
+        tabIndex: isInertNavigationalRow ? -1 : tabIndex,
         accessibilityState,
         accessibleAndAccessibilityLabel: {accessible: undefined, accessibilityLabel: accessibilityLabel ?? getAccessibilityLabel(item)},
         ariaCurrent,

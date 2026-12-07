@@ -163,6 +163,7 @@ function TaxPicker({
 
     return (
         <SelectionListWithSections
+            shouldUseOptionRole
             sections={updatedSections}
             shouldShowTextInput={shouldShowTextInput}
             textInputOptions={textInputOptions}

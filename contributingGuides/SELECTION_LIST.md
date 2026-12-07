@@ -63,6 +63,7 @@ There are two main components:
         { title: 'All Contacts', data: allContacts, sectionIndex: 1 },
     ]}
     ListItem={UserListItem}
+    shouldUseOptionRole
     onSelectRow={handleSelectContact}
     shouldShowTextInput
     textInputOptions={{
@@ -73,6 +74,8 @@ There are two main components:
     }}
 />
 ```
+
+`shouldUseOptionRole` is required. Pass `true` when pressing a row picks it, so screen readers announce the rows as options with their selected state. Pass `false` when the rows are fields that open an editor, like the recipient row on the expense confirmation, so they stay buttons.
 
 ## Pinning the pre-selected item
 

@@ -116,6 +116,7 @@ function ListUnderTest({itemCount, isVisible, onError}: ListUnderTestProps) {
                         sections={[{data: buildItems(itemCount), sectionIndex: 0}]}
                         ListItem={SingleSelectListItem}
                         onSelectRow={() => {}}
+                        shouldUseOptionRole
                     />
                 </OnyxListItemProvider>
             </Activity>

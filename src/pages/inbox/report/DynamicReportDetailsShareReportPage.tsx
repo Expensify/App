@@ -143,6 +143,7 @@ function DynamicReportDetailsShareReportPage({report, policy}: DynamicReportDeta
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
                 <SelectionListWithSections
+                    shouldUseOptionRole
                     sections={sections}
                     ListItem={SingleSelectWithAvatarListItem}
                     shouldSingleExecuteRowSelect

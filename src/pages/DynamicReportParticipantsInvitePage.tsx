@@ -205,6 +205,7 @@ function DynamicReportParticipantsInvitePage({report}: DynamicReportParticipants
                 />
 
                 <SelectionListWithSections
+                    shouldUseOptionRole
                     canSelectMultiple
                     sections={sections}
                     onSelectRow={handleToggleSelection}

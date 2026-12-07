@@ -10,6 +10,7 @@ import useSelectionListScroll from '@components/SelectionList/hooks/useSelection
 import useSelectionListShortcuts from '@components/SelectionList/hooks/useSelectionListShortcuts';
 import useSelectionListTextInput from '@components/SelectionList/hooks/useSelectionListTextInput';
 import ListItemRenderer from '@components/SelectionList/ListItem/ListItemRenderer';
+import {ListItemOptionRoleContext} from '@components/SelectionList/ListItemContext';
 import {getListboxRole} from '@components/SelectionList/utils/getListboxRole';
 import Text from '@components/Text';
 
@@ -84,7 +85,6 @@ function BaseSelectionListWithSectionsImpl({
     addBottomSafeAreaPadding,
     isLoadingNewOptions,
     canSelectMultiple = false,
-    shouldUseListboxRole = true,
     shouldShowLoadingPlaceholder = false,
     shouldShowListEmptyContent = true,
     shouldShowTooltips = true,
@@ -106,6 +106,7 @@ function BaseSelectionListWithSectionsImpl({
     selectionButtonPosition,
     shouldFooterBeInsideList = false,
     setShouldDisableHoverStyle = () => {},
+    shouldUseOptionRole,
 }: SelectionListWithSectionsProps<ListItem>) {
     const styles = useThemeStyles();
     const isScreenFocused = useIsFocused();
@@ -317,29 +318,32 @@ function BaseSelectionListWithSectionsImpl({
                 const isItemVisuallyFocused = isItemFocused && (shouldHighlightInitiallyFocusedItem || isKeyboardNavigating);
                 const isDisabled = !!item.isDisabled && !item.isSelected;
 
+                // The role wraps each row, not the whole list, so a list opened from the header or footer, such as a field's dropdown, keeps its own
                 return (
-                    <ListItemRenderer
-                        ListItem={ListItem}
-                        selectRow={selectRow}
-                        showTooltip={shouldShowTooltips}
-                        item={item}
-                        index={index}
-                        normalizedIndex={index}
-                        isFocused={isItemFocused}
-                        isFocusVisible={isItemVisuallyFocused}
-                        isDisabled={isDisabled}
-                        canSelectMultiple={canSelectMultiple}
-                        shouldSingleExecuteRowSelect={shouldSingleExecuteRowSelect}
-                        onDismissError={onDismissError}
-                        setFocusedIndex={setFocusedIndex}
-                        singleExecution={singleExecution}
-                        shouldSyncFocus={!isTextInputFocusedRef.current && isKeyboardNavigating}
-                        shouldIgnoreFocus={shouldIgnoreFocus}
-                        titleNumberOfLines={titleNumberOfLines}
-                        shouldDisableHoverStyle={shouldDisableHoverStyle}
-                        selectionButtonPosition={selectionButtonPosition}
-                        shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
-                    />
+                    <ListItemOptionRoleContext.Provider value={shouldUseOptionRole}>
+                        <ListItemRenderer
+                            ListItem={ListItem}
+                            selectRow={selectRow}
+                            showTooltip={shouldShowTooltips}
+                            item={item}
+                            index={index}
+                            normalizedIndex={index}
+                            isFocused={isItemFocused}
+                            isFocusVisible={isItemVisuallyFocused}
+                            isDisabled={isDisabled}
+                            canSelectMultiple={canSelectMultiple}
+                            shouldSingleExecuteRowSelect={shouldSingleExecuteRowSelect}
+                            onDismissError={onDismissError}
+                            setFocusedIndex={setFocusedIndex}
+                            singleExecution={singleExecution}
+                            shouldSyncFocus={!isTextInputFocusedRef.current && isKeyboardNavigating}
+                            shouldIgnoreFocus={shouldIgnoreFocus}
+                            titleNumberOfLines={titleNumberOfLines}
+                            shouldDisableHoverStyle={shouldDisableHoverStyle}
+                            selectionButtonPosition={selectionButtonPosition}
+                            shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
+                        />
+                    </ListItemOptionRoleContext.Provider>
                 );
             }
             default:
@@ -375,7 +379,7 @@ function BaseSelectionListWithSectionsImpl({
                 />
             ) : (
                 <FlashList
-                    role={shouldUseListboxRole ? getListboxRole(canSelectMultiple) : undefined}
+                    role={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
                     data={flattenedData}
                     renderItem={renderItem}
                     ref={listRef}

@@ -152,6 +152,7 @@ function renderSectionedList({data = mouseSelectedItems, confirmButtonOptions, f
                 sections={[{data, sectionIndex: 0}]}
                 ListItem={MultiSelectListItem}
                 onSelectRow={jest.fn()}
+                shouldUseOptionRole
                 canSelectMultiple
                 initiallyFocusedItemKey="0"
                 shouldShowTextInput
@@ -276,6 +277,7 @@ describe('BaseSelectionListWithSections search input press', () => {
                     sections={[{data: mouseSelectedItems, sectionIndex: 0}]}
                     ListItem={MultiSelectListItem}
                     onSelectRow={jest.fn()}
+                    shouldUseOptionRole
                     canSelectMultiple
                     initiallyFocusedItemKey="0"
                     shouldShowTextInput
