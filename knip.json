@@ -79,7 +79,8 @@
         "patch-package",
         "diff-so-fancy",
         "@babel/plugin-proposal-class-properties",
-        "@react-native/assets-registry"
+        "@react-native/assets-registry",
+        "expo-app-intents"
     ],
     "ignoreBinaries": ["mkcert", "openssl", "xdg-open", "ruby"],
     "ignoreUnresolved": ["./jest/TimezoneEnvironment.ts"],
