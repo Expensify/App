@@ -1334,6 +1334,7 @@ const SENTRY_LABEL = {
         TAX_RATE_FIELD: 'RequestConfirmationList-TaxRateField',
         TAX_AMOUNT_FIELD: 'RequestConfirmationList-TaxAmountField',
         ATTENDEES_FIELD: 'RequestConfirmationList-AttendeesField',
+        VENDOR_FIELD: 'RequestConfirmationList-VendorField',
         REPORT_FIELD: 'RequestConfirmationList-ReportField',
         DESTINATION_FIELD: 'RequestConfirmationList-DestinationField',
         TIME_FIELD: 'RequestConfirmationList-TimeField',

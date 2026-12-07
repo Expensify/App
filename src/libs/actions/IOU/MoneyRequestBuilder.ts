@@ -76,7 +76,7 @@ import type {Unit} from '@src/types/onyx/Policy';
 import type {ReportNextStep} from '@src/types/onyx/Report';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {Receipt, TransactionChanges, TransactionCustomUnit, WaypointCollection} from '@src/types/onyx/Transaction';
+import type {Receipt, TransactionChanges, TransactionCommentVendor, TransactionCustomUnit, WaypointCollection} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate} from 'react-native-onyx';
@@ -137,6 +137,7 @@ type MoneyRequestInformation = {
 
 type RequestMoneyTransactionParams = Omit<BaseTransactionParams, 'comment'> & {
     attendees?: Attendee[];
+    vendor?: TransactionCommentVendor;
     actionableWhisperReportActionID?: string;
     linkedTrackedExpenseReportAction?: OnyxTypes.ReportAction;
     linkedTrackedExpenseReportID?: string;
@@ -1386,6 +1387,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
 
     const {
         attendees,
+        vendor,
         amount,
         distance,
         modifiedAmount,
@@ -1615,6 +1617,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
             reportID: transactionReportID,
             comment,
             attendees,
+            vendor,
             created,
             merchant,
             receipt,

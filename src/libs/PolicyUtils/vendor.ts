@@ -13,6 +13,8 @@ import type {TransactionCommentVendor} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {hasAccountingConnections} from './connections';
+
 /**
  * True when the QBO connection is exporting non-reimbursables to a card account, which is the
  * mode that scopes the vendor field on QBO.
@@ -148,6 +150,7 @@ function hasVendorFeature(policy: OnyxEntry<Policy>, isVendorMatchingBetaEnabled
         return false;
     }
     if (
+        hasAccountingConnections(policy) ||
         isQBOVendorMatchingActive(policy) ||
         isIntacctVendorMatchingActive(policy) ||
         isXeroVendorMatchingActive(policy) ||
@@ -247,17 +250,33 @@ function getActiveVendorMatchingIntegration(policy: OnyxEntry<Policy>): Connecti
     if (isNetSuiteVendorMatchingActive(policy)) {
         return CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
     }
+
+    // Fall back to connected accounting integrations whose export mode does not export expense-level vendors.
+    if (policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO]) {
+        return CONST.POLICY.CONNECTIONS.NAME.QBO;
+    }
+    if (policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]) {
+        return CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT;
+    }
+    if (policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBD]) {
+        return CONST.POLICY.CONNECTIONS.NAME.QBD;
+    }
+    const netsuiteConnection = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE];
+    if (netsuiteConnection && netsuiteConnection.verified !== false) {
+        return CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
+    }
     return undefined;
 }
 
 function getActiveVendorMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] | undefined {
-    if (!policy) {
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    if (!policy || !activeIntegration) {
         return undefined;
     }
-    if (isQBOVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO) {
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO]?.data?.vendors;
     }
-    if (isIntacctVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
         const intacctVendors = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]?.data?.vendors;
         if (intacctVendors === undefined) {
             return undefined;
@@ -269,14 +288,14 @@ function getActiveVendorMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] | u
             email: '',
         }));
     }
-    if (isXeroVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.XERO) {
         const xeroContacts = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.XERO]?.data?.contacts;
         if (!xeroContacts) {
             return undefined;
         }
         return Object.values(xeroContacts).map((contact) => ({id: contact.id, name: contact.name, currency: '', email: contact.email}));
     }
-    if (isRilletVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.RILLET) {
         const rilletVendors = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.RILLET]?.data?.vendors;
         if (rilletVendors === undefined) {
             return undefined;
@@ -288,22 +307,22 @@ function getActiveVendorMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] | u
             email: vendor.email ?? '',
         }));
     }
-    if (isDualEntryVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.DUALENTRY) {
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.DUALENTRY]?.data?.vendors === undefined ? undefined : getDualEntryVendors(policy);
     }
-    if (isCampfireVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE) {
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]?.data?.vendors === undefined ? undefined : getCampfireVendors(policy);
     }
-    if (isZohoBooksVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS) {
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]?.data?.vendors === undefined ? undefined : getZohoBooksVendors(policy);
     }
-    if (isDigitsVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.DIGITS) {
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.DIGITS]?.data?.vendors === undefined ? undefined : getDigitsVendors(policy);
     }
-    if (isCertiniaVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA) {
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.CERTINIA]?.data?.vendors === undefined ? undefined : getCertiniaVendors(policy);
     }
-    if (isBusinessCentralVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
         const businessCentralVendors = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]?.data?.vendors;
         if (businessCentralVendors === undefined) {
             return undefined;
@@ -321,14 +340,14 @@ function getActiveVendorMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] | u
                 email: vendor.email,
             }));
     }
-    if (isQuickbooksDesktopVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.QBD) {
         const vendors = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBD]?.data?.vendors;
         if (!Array.isArray(vendors)) {
             return undefined;
         }
         return vendors.filter((vendor) => !!vendor.id && vendor.name !== CONST.QBD_CREDIT_CARD_DEFAULT_VENDOR_NAME);
     }
-    if (isNetSuiteVendorMatchingActive(policy)) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.NETSUITE) {
         const vendors = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]?.options?.data?.vendors;
         if (!Array.isArray(vendors)) {
             return undefined;
@@ -625,14 +644,18 @@ function getVendorEmptyState(policy: OnyxEntry<Policy>, translate: LocaleContext
                 title: translate('workspace.common.noVendorsFound'),
                 subtitle: translate('workspace.netsuite.noVendorsFoundDescription'),
             };
-        case CONST.POLICY.CONNECTIONS.NAME.QBO:
-        default: {
+        case CONST.POLICY.CONNECTIONS.NAME.QBO: {
             const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
             return {
                 title: translate('workspace.qbo.noAccountsFound'),
                 subtitle: translate('workspace.qbo.noAccountsFoundDescription', integrationName),
             };
         }
+        default:
+            return {
+                title: translate('workspace.common.noVendorsFound'),
+                subtitle: translate('workspace.common.noVendorsFoundDescription'),
+            };
     }
 }
 

@@ -1,11 +1,12 @@
 import {derivedFlagsSliceSelector} from '@components/MoneyRequestConfirmationList/sections/selectors';
 import useTransactionSelector from '@components/MoneyRequestConfirmationList/sections/useTransactionSelector';
 
+import usePermissions from '@hooks/usePermissions';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 
 import {isBillableEnabledOnPolicy} from '@libs/MoneyRequestReportUtils';
 import {shouldShowConfirmationDate} from '@libs/MoneyRequestUtils';
-import {canShowReimbursableToggleForPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
+import {canShowReimbursableToggleForPolicy, hasVendorFeature, isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasEnabledTags} from '@libs/TagsOptionsListUtils';
 import {getCurrency, isCardTransactionReimbursableEditable, isManagedCardTransaction} from '@libs/TransactionUtils';
 
@@ -69,6 +70,8 @@ function useFooterDerivedFlags({
     shouldShowSmartScanFields,
 }: UseFooterDerivedFlagsParams) {
     const {policyForMovingExpenses, shouldSelectPolicy, shouldNavigateToUpgradePath: canNavigateToUpgradePath} = usePolicyForMovingExpenses();
+    const {isBetaEnabled} = usePermissions();
+    const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
 
     const transaction = useTransactionSelector(transactionID, derivedFlagsSliceSelector);
 
@@ -80,6 +83,7 @@ function useFooterDerivedFlags({
     const isCreatingTrackExpense = action === CONST.IOU.ACTION.CREATE && iouType === CONST.IOU.TYPE.TRACK;
 
     const shouldShowTags = (isPolicyExpenseChat || isUnreported || isCreatingTrackExpense) && hasEnabledTags(policyTagLists);
+    const shouldShowVendor = (isPolicyExpenseChat || isUnreported) && !isTypeInvoice && hasVendorFeature(policy, isVendorMatchingBetaEnabled);
 
     // For distance requests, don't show the merchant as there's already another "Distance" menu item.
     const shouldShowDate = shouldShowConfirmationDate(shouldShowSmartScanFields, isDistanceRequest);
@@ -109,6 +113,7 @@ function useFooterDerivedFlags({
         isUnreported,
         isCreatingTrackExpense,
         shouldShowTags,
+        shouldShowVendor,
         shouldShowDate,
         canModifyTaxFields,
         shouldShowBillable,
