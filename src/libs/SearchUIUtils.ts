@@ -8739,10 +8739,10 @@ function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, gro
         return !!transaction.transactionID;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.CATEGORY) {
-        return (transaction.category ?? '') === ('category' in groupItem ? (groupItem.category ?? '') : '');
+        return (transaction.category ?? '') === (isTransactionCategoryGroupListItemType(groupItem) ? (groupItem.category ?? '') : '');
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.MERCHANT) {
-        return (transaction.merchant ?? '') === ('merchant' in groupItem ? (groupItem.merchant ?? '') : '');
+        return (transaction.merchant ?? '') === (isTransactionMerchantGroupListItemType(groupItem) ? (groupItem.merchant ?? '') : '');
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.DAY) {
         const transactionDateString = getTransactionCreatedDate(transaction);
@@ -8756,7 +8756,7 @@ function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, gro
         return DateUtils.isDateStringInMonth(transactionDateString, groupItem.year, groupItem.month);
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.WEEK) {
-        if (!('week' in groupItem) || typeof groupItem.week !== 'string') {
+        if (!isTransactionWeekGroupListItemType(groupItem)) {
             return false;
         }
         const transactionDateString = transaction.modifiedCreated ?? transaction.created ?? '';
@@ -8767,7 +8767,7 @@ function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, gro
     if (groupBy === CONST.SEARCH.GROUP_BY.YEAR) {
         const transactionDateString = transaction.modifiedCreated ?? transaction.created ?? '';
         const transactionYear = parseInt(transactionDateString.substring(0, 4), 10);
-        return 'year' in groupItem && transactionYear === groupItem.year;
+        return isTransactionYearGroupListItemType(groupItem) && transactionYear === groupItem.year;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.QUARTER) {
         const transactionDateString = transaction.modifiedCreated ?? transaction.created ?? '';
@@ -8775,7 +8775,7 @@ function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, gro
         const transactionMonth = parseInt(transactionDateString.substring(5, 7), 10);
         // Calculate which quarter the transaction belongs to (1-4)
         const transactionQuarter = Math.floor((transactionMonth - 1) / 3) + 1;
-        return 'year' in groupItem && 'quarter' in groupItem && transactionYear === groupItem.year && transactionQuarter === groupItem.quarter;
+        return isTransactionQuarterGroupListItemType(groupItem) && transactionYear === groupItem.year && transactionQuarter === groupItem.quarter;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.APPROVER) {
         return !!transaction.transactionID;
