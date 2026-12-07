@@ -473,11 +473,11 @@ describe('PolicyDistanceRatesPage', () => {
         ]);
     });
 
-    it.each(['10', '11'])('shows the inline error and rejects an invalid amount of %s', async (newAmount) => {
+    it.each(['10.01', '11'])('shows the inline error and rejects an invalid amount of %s', async (newAmount) => {
         // Given a ten-dollar rate with an editable reclaimable amount
         await renderPage([buildRate('cars', {attributes: {taxClaimablePercentage: 0.5, taxRateExternalID: TAX_RATE_ID}})]);
 
-        // When the amount is not strictly below the rate
+        // When the amount is more than the rate
         const input = await startEditingTax();
         fireEvent.changeText(input, newAmount);
         fireEvent(input, 'blur');
