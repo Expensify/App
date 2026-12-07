@@ -934,7 +934,8 @@ function updateNetSuiteSyncReimbursedReports(policyID: string, value: boolean) {
 /**
  * Turn importing NetSuite employees on or off.
  *
- * @param approvalWorkflowRulesToDelete The workspace's approval workflow rules, when the change has NetSuite set the approvers. The backend deletes them then.
+ * @param approvalWorkflowRulesToDelete The workspace's approval workflow rules, when the change has NetSuite set the approvers and the admin
+ *     confirmed deleting them. The backend deletes them then.
  */
 function updateNetSuiteSyncPeople(policyID: string, value: boolean, approvalWorkflowRulesToDelete?: OnyxCollection<Rule>) {
     const syncPeopleOnyxData = updateNetSuiteSyncOptionsOnyxData(policyID, CONST.NETSUITE_CONFIG.SYNC_OPTIONS.SYNC_PEOPLE, value, !value);
@@ -945,9 +946,12 @@ function updateNetSuiteSyncPeople(policyID: string, value: boolean, approvalWork
         failureData: [...syncPeopleOnyxData.failureData, ...(approvalWorkflowRulesOnyxData?.failureData ?? [])],
     };
 
+    // The backend rejects the change when it would delete rules the admin wasn't warned about, like ones another admin
+    // added while this one was offline
     const parameters = {
         policyID,
         enabled: value,
+        hasConfirmedApprovalWorkflowRulesDeletion: !!approvalWorkflowRulesToDelete,
     };
     API.write(WRITE_COMMANDS.UPDATE_NETSUITE_SYNC_PEOPLE, parameters, onyxData);
 }

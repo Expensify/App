@@ -39,13 +39,13 @@ const MOCK_CREDENTIALS = {
     netSuiteTokenSecret: 'secret-123',
 };
 
-function getFirstWriteCall(): {command: WriteCommand; onyxData?: AnyOnyxData} {
+function getFirstWriteCall(): {command: WriteCommand; parameters: unknown; onyxData?: AnyOnyxData} {
     const call = writeSpy.mock.calls.at(0);
     if (!call) {
         throw new Error('API.write was not called');
     }
-    const [command, , onyxData] = call;
-    return {command, onyxData};
+    const [command, parameters, onyxData] = call;
+    return {command, parameters, onyxData};
 }
 
 function createPolicy(options: {isAuthError?: boolean; verified?: boolean; tokenID?: string; authType?: typeof CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2}): OnyxEntry<Policy> {
@@ -443,9 +443,12 @@ describe('actions/connections/NetSuite', () => {
             // When employee import is turned on in an approval mode where NetSuite sets the approvers, so the backend deletes the rules
             updateNetSuiteSyncPeople(MOCK_POLICY_ID, true, {[approvalWorkflowRuleKey]: approvalWorkflowRule});
 
-            // Then the rule stops routing while the request is pending, and it is gone once the request succeeds or back if it fails
-            const {command, onyxData} = getFirstWriteCall();
+            // Then the request tells the backend the admin confirmed deleting the rules, so it deletes them
+            const {command, parameters, onyxData} = getFirstWriteCall();
             expect(command).toBe(WRITE_COMMANDS.UPDATE_NETSUITE_SYNC_PEOPLE);
+            expect(parameters).toEqual({policyID: MOCK_POLICY_ID, enabled: true, hasConfirmedApprovalWorkflowRulesDeletion: true});
+
+            // And the rule stops routing while the request is pending, and it is gone once the request succeeds or back if it fails
             expect(onyxData?.optimisticData).toContainEqual({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: approvalWorkflowRuleKey,
@@ -464,8 +467,10 @@ describe('actions/connections/NetSuite', () => {
             // When it is saved without rules to delete
             updateNetSuiteSyncPeople(MOCK_POLICY_ID, false);
 
-            // Then the request only updates the setting, since the backend keeps the rules too
-            const {onyxData} = getFirstWriteCall();
+            // Then the request only updates the setting, since the backend keeps the rules too, and it doesn't confirm deleting
+            // rules, so the backend rejects it if it would delete rules this device never warned about
+            const {parameters, onyxData} = getFirstWriteCall();
+            expect(parameters).toEqual({policyID: MOCK_POLICY_ID, enabled: false, hasConfirmedApprovalWorkflowRulesDeletion: false});
             expect(onyxData?.optimisticData?.some(isRuleUpdate)).toBe(false);
             expect(onyxData?.successData?.some(isRuleUpdate)).toBe(false);
             expect(onyxData?.failureData?.some(isRuleUpdate)).toBe(false);
