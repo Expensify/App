@@ -1767,13 +1767,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
+            const isABAPayment = additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA;
             if (areAllMatchingItemsSelected) {
                 const allMatchingQuery = queryJSON ? getAllMatchingReportActionQuery(queryJSON, excludedTransactions, isExpenseReportType) : undefined;
                 if (!allMatchingQuery) {
                     Log.info('[BulkPay] Dropping bulk pay: the unchecked expenses cannot be left out of the matching reports');
                     return;
                 }
-                if (additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA) {
+                if (isABAPayment) {
                     payAllMatchingReportsViaABA(serializeQueryJSONForBackend(allMatchingQuery), bulkPayPolicy);
                     clearSelectedTransactions();
                     return;
@@ -1788,7 +1789,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
 
             // A report with nothing owed can only be marked as paid, so a bank payment leaves it out and lists it for the user once the rest are paid
-            const isABAPayment = additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA;
             const bankPaySkippedReports = getSkippedReportsForPayment({paymentMethod, isABAPayment, bankAccountID: expenseReportBankAccountID});
             const bankPaySkippedReportsByID = bankPaySkippedReports.skippedReportsByID;
             if (bankPaySkippedReports.isEveryReportSkipped) {
