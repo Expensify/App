@@ -1,3 +1,4 @@
+/** Result of answering a fraud review that the cardholder can act on, e.g. by unfreezing the card */
 import Button from '@components/Button';
 import Header from '@components/Header';
 import {HTMLSubtitle} from '@components/MultifactorAuthentication/components/OutcomeScreen/OutcomeScreenBase';
@@ -29,7 +30,6 @@ type FraudReviewOutcomeScreenProps = {
     onClose: () => void;
 };
 
-/** Result of answering a fraud review that the cardholder can act on, e.g. by unfreezing the card */
 function FraudReviewOutcomeScreen({headerTitle, illustration, title, subtitle, children, onClose}: FraudReviewOutcomeScreenProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();

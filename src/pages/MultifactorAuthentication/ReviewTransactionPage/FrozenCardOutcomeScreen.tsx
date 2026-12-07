@@ -1,3 +1,4 @@
+/** Result of reporting fraud when the card gets frozen, with a way to unfreeze it */
 import cardScarf from '@assets/images/card-scarf.svg';
 
 import Button from '@components/Button';
@@ -18,7 +19,6 @@ type FrozenCardOutcomeScreenProps = {
     onClose: () => void;
 };
 
-/** Result of reporting fraud when the card gets frozen, with a way to unfreeze it */
 function FrozenCardOutcomeScreen({onUnfreezePress, onClose}: FrozenCardOutcomeScreenProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -31,7 +31,6 @@ function FrozenCardOutcomeScreen({onUnfreezePress, onClose}: FrozenCardOutcomeSc
                     <CardPreview
                         overlayImage={cardScarf}
                         overlayContainerStyle={styles.cardScarfOverlay}
-                        shouldShowCardHolder={false}
                     />
                 </View>
             }

@@ -329,7 +329,9 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                             <CardPreview
                                 overlayImage={cardScarf}
                                 overlayContainerStyle={styles.cardScarfOverlay}
-                            />
+                            >
+                                <CardPreview.CardHolder />
+                            </CardPreview>
                         }
                     >
                         <CardDetailsActionButton
@@ -344,7 +346,9 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                     </FrozenCardHeader>
                 ) : (
                     <View style={[styles.flex1, styles.mb3, styles.mt8]}>
-                        <CardPreview />
+                        <CardPreview>
+                            <CardPreview.CardHolder />
+                        </CardPreview>
                     </View>
                 )}
 
