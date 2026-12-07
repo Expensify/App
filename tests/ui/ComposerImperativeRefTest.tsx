@@ -94,6 +94,10 @@ jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/usePersonalDetails', () => ({
     ...jest.requireActual<typeof UsePersonalDetailsModule>('@hooks/usePersonalDetails'),
     useAllPersonalDetails: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => [selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList],
+    // Mention names resolve against the live list, so the composer's name map reads this one
+    useAllPersonalDetailsWithoutSnapshots: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => [
+        selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList,
+    ],
 }));
 jest.mock('@hooks/useHtmlPaste', () => jest.requireActual<typeof UseHtmlPasteModule>('@hooks/useHtmlPaste/index.ts'));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
