@@ -22,6 +22,8 @@ const homeTodoContentTranslateX = makeMutable(0);
 /** The report screen whose swap is moving the content right now */
 let activeRouteKey: string | undefined;
 let isEnterPending = false;
+/** Counts the swaps, so callbacks queued by an older swap leave a newer one alone */
+let swapID = 0;
 let enterFallbackTimeout: ReturnType<typeof setTimeout> | undefined;
 
 const contentMovingListeners = new Set<() => void>();
@@ -49,8 +51,8 @@ function setActiveRouteKey(routeKey: string | undefined) {
     }
 }
 
-function finishContentSwap() {
-    if (isEnterPending) {
+function finishContentSwap(finishedSwapID: number) {
+    if (finishedSwapID !== swapID || isEnterPending) {
         return;
     }
     setActiveRouteKey(undefined);
@@ -63,6 +65,7 @@ function playHomeTodoContentEnter() {
     }
     isEnterPending = false;
     clearTimeout(enterFallbackTimeout);
+    const enteringSwapID = swapID;
     homeTodoContentTranslateX.set(withTiming(0, {duration: CONTENT_ENTER_DURATION, easing}));
     homeTodoContentOpacity.set(
         withTiming(1, {duration: CONTENT_ENTER_DURATION, easing}, (finished) => {
@@ -70,14 +73,14 @@ function playHomeTodoContentEnter() {
             if (!finished) {
                 return;
             }
-            scheduleOnRN(finishContentSwap);
+            scheduleOnRN(finishContentSwap, enteringSwapID);
         }),
     );
 }
 
-function showNextReportAfterExit(routeKey: string, enterOffset: number, showNextReport: () => void) {
-    // The screen went away during the exit, so it must not open another report.
-    if (activeRouteKey !== routeKey) {
+function showNextReportAfterExit(exitingSwapID: number, routeKey: string, enterOffset: number, showNextReport: () => void) {
+    // A newer swap started, or the screen went away during the exit, so this one must not open another report.
+    if (exitingSwapID !== swapID || activeRouteKey !== routeKey) {
         return;
     }
     homeTodoContentTranslateX.set(enterOffset);
@@ -94,6 +97,8 @@ function showNextReportAfterExit(routeKey: string, enterOffset: number, showNext
  */
 function playHomeTodoContentSwap(routeKey: string, direction: 1 | -1, showNextReport: () => void, isReduceMotionEnabled: boolean) {
     const offset = isReduceMotionEnabled ? 0 : CONTENT_OFFSET;
+    swapID += 1;
+    const exitingSwapID = swapID;
     isEnterPending = false;
     clearTimeout(enterFallbackTimeout);
     setActiveRouteKey(routeKey);
@@ -104,7 +109,7 @@ function playHomeTodoContentSwap(routeKey: string, direction: 1 | -1, showNextRe
             if (!finished) {
                 return;
             }
-            scheduleOnRN(showNextReportAfterExit, routeKey, direction * offset, showNextReport);
+            scheduleOnRN(showNextReportAfterExit, exitingSwapID, routeKey, direction * offset, showNextReport);
         }),
     );
 }

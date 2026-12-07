@@ -5,10 +5,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
 import {playHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
+import {isHomeTodoPanelMoving, subscribeToHomeTodoPanelMoving} from '@libs/HomeTodoReportTransition';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
 import {useNavigation, useRoute} from '@react-navigation/native';
-import React from 'react';
+import React, {useSyncExternalStore} from 'react';
 import {View} from 'react-native';
 
 import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationCounter';
@@ -39,9 +40,11 @@ function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: Home
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
     const availableReportIDs = useAvailableHomeTodoReportIDs(reportID, reportIDs);
     const currentIndex = availableReportIDs.indexOf(reportID);
+    // The automatic advance after an action already picked the next report, so paging now would be undone by it.
+    const isAutoAdvancing = useSyncExternalStore(subscribeToHomeTodoPanelMoving, isHomeTodoPanelMoving);
 
     const goToReport = (nextReportID: string | undefined, direction: 1 | -1) => {
-        if (!nextReportID) {
+        if (!nextReportID || isHomeTodoPanelMoving()) {
             return;
         }
         // The report is targeted directly because another screen may be focused by the time the exit ends.
@@ -62,8 +65,8 @@ function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: Home
                 />
             )}
             <PrevNextButtons
-                isPrevButtonDisabled={currentIndex === 0}
-                isNextButtonDisabled={currentIndex === availableReportIDs.length - 1}
+                isPrevButtonDisabled={isAutoAdvancing || currentIndex === 0}
+                isNextButtonDisabled={isAutoAdvancing || currentIndex === availableReportIDs.length - 1}
                 onNext={() => goToReport(availableReportIDs.at(currentIndex + 1), 1)}
                 onPrevious={() => goToReport(availableReportIDs.at(currentIndex - 1), -1)}
             />

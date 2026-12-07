@@ -1,4 +1,4 @@
-import {homeTodoContentOpacity, isHomeTodoContentMoving, playHomeTodoContentSwap, resetHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
+import {homeTodoContentOpacity, isHomeTodoContentMoving, playHomeTodoContentEnter, playHomeTodoContentSwap, resetHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
 
 type TimingCallback = (finished: boolean) => void;
 
@@ -55,6 +55,24 @@ describe('HomeTodoReportContentSwap', () => {
         // Then only the press that owns the content navigates, so the report is not swapped twice
         expect(firstShowNextReport).not.toHaveBeenCalled();
         expect(secondShowNextReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the latest arrow press when the enter of the previous one finishes after it starts', () => {
+        // Given an arrow press whose next report is moving in
+        playHomeTodoContentSwap(ROUTE_KEY, 1, jest.fn(), false);
+        mockTimingCallbacks.at(0)?.(true);
+        playHomeTodoContentEnter();
+        const staleEnterCallback = mockTimingCallbacks.at(1);
+
+        // When another arrow press starts before the queued completion of that enter runs
+        const latestShowNextReport = jest.fn();
+        playHomeTodoContentSwap(ROUTE_KEY, 1, latestShowNextReport, false);
+        staleEnterCallback?.(true);
+        mockTimingCallbacks.at(2)?.(true);
+
+        // Then the stale completion does not take ownership away, so the latest press still opens its report
+        expect(isHomeTodoContentMoving()).toBe(true);
+        expect(latestShowNextReport).toHaveBeenCalledTimes(1);
     });
 
     it('does not open the next report once the screen went away during the exit', () => {
