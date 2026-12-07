@@ -74,15 +74,11 @@ function useDiscardChangesConfirmation({
     };
 
     usePreventRemove(shouldPreventRemove, ({data}: {data: {action: NavigationAction}}) => {
-        // The action delivered here carries react-navigation's visited-routes marker, so re-dispatching it skips this screen's prevention
-        const letThrough = () => navigationRef.current?.dispatch(getActionToReplay(data.action));
-        // The user already picked Discard in this or another guard's prompt for this navigation, so don't ask again
-        if (isReplayingDiscardedNavigation()) {
-            letThrough();
-            return;
-        }
-        if (!hasUnsavedChanges() || !shouldPromptFor(data.action)) {
-            letThrough();
+        // Let it through when the user already picked Discard for it in this or another guard's prompt, when there's nothing to lose,
+        // or when it keeps the user in the flow
+        if (isReplayingDiscardedNavigation() || !hasUnsavedChanges() || !shouldPromptFor(data.action)) {
+            // The action delivered here carries react-navigation's visited-routes marker, so re-dispatching it skips this screen's prevention
+            navigationRef.current?.dispatch(getActionToReplay(data.action));
             return;
         }
         if (isDiscardModalOpen.current) {
