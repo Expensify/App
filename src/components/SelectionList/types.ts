@@ -10,7 +10,7 @@ import type {GestureResponderEvent, InputModeOptions, StyleProp, TextStyle, View
 import type {ValueOf} from 'type-fest';
 
 import type {ListItem, ListItemComponent} from './ListItem/types';
-import type {SelectionListWithSectionsHandle, SelectionListWithSectionsProps} from './SelectionListWithSections/types';
+import type {SelectionListWithSectionsHandle} from './SelectionListWithSections/types';
 
 /**
  * Base props shared between SelectionList and SelectionListWithSections.
@@ -292,5 +292,4 @@ export type {
     ListItem,
     SelectionListStyle,
     SelectionListWithSectionsHandle,
-    SelectionListWithSectionsProps,
 };
