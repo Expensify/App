@@ -6,6 +6,9 @@ import UIKit
 enum ReceiptTones {
     private static let shrink = 2
     private static let marginShare = 0.05
+    // Faint print is looked for closer to the edge than the paper level is measured: the crop adds only about 1% padding, so
+    // a light header or footer can sit inside the 5% margin, and missing it set the white point above that print.
+    private static let strokeMarginShare = 0.02
     private static let paperColorRange = 6
     private static let noiseBelow = 25
     private static let noiseAbove = 10
@@ -274,10 +277,11 @@ enum ReceiptTones {
         let surroundingLevel = strokeSurroundingShare * Float(paper)
         var strokes = [Int](repeating: 0, count: levelCount)
         var strokeCount = 0
-        for y in margin..<(height - margin) {
+        let strokeMargin = Int(Double(min(width, height)) * strokeMarginShare)
+        for y in strokeMargin..<(height - strokeMargin) {
             let top = max(0, y - strokeRadius)
             let bottom = min(height, y + strokeRadius + 1)
-            for x in margin..<(width - margin) {
+            for x in strokeMargin..<(width - strokeMargin) {
                 let left = max(0, x - strokeRadius)
                 let right = min(width, x + strokeRadius + 1)
                 let sum = integral[bottom * (width + 1) + right] - integral[top * (width + 1) + right] - integral[bottom * (width + 1) + left] + integral[top * (width + 1) + left]

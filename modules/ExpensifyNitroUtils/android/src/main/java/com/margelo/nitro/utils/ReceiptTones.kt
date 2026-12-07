@@ -17,6 +17,10 @@ object ReceiptTones {
 
     private const val MARGIN_SHARE = 0.05
 
+    // Faint print is looked for closer to the edge than the paper level is measured: the crop adds only about 1% padding, so
+    // a light header or footer can sit inside the 5% margin, and missing it set the white point above that print.
+    private const val STROKE_MARGIN_SHARE = 0.02
+
     private const val PAPER_COLOR_RANGE = 6
 
     private const val NOISE_BELOW = 25
@@ -271,10 +275,11 @@ object ReceiptTones {
         val surroundingLevel = STROKE_SURROUNDING_SHARE * paper
         val strokes = IntArray(LEVEL_COUNT)
         var strokeCount = 0
-        for (y in margin until height - margin) {
+        val strokeMargin = (min(width, height) * STROKE_MARGIN_SHARE).toInt()
+        for (y in strokeMargin until height - strokeMargin) {
             val top = max(0, y - STROKE_RADIUS)
             val bottom = min(height, y + STROKE_RADIUS + 1)
-            for (x in margin until width - margin) {
+            for (x in strokeMargin until width - strokeMargin) {
                 val left = max(0, x - STROKE_RADIUS)
                 val right = min(width, x + STROKE_RADIUS + 1)
                 val sum = integral[bottom * (width + 1) + right] - integral[top * (width + 1) + right] - integral[bottom * (width + 1) + left] + integral[top * (width + 1) + left]
