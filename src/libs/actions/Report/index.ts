@@ -201,6 +201,7 @@ import {
     getCurrency,
     getConvertedAmount,
     getNegatedAmountTransaction,
+    getReimbursable,
     hasAppliedCommuterExclusion,
     hasValidModifiedAmount,
     isOnHold,
@@ -8762,7 +8763,7 @@ type ReportTotals = Pick<Report, 'total' | 'unheldTotal' | 'reimbursableTotal' |
 /** Adds a signed amount to each report total that counts the transaction. Totals that aren't cached stay unknown. */
 function addTransactionAmountToReportTotals(totals: ReportTotals, transaction: Transaction, amount: number): ReportTotals {
     const isUnheld = !isOnHold(transaction);
-    const isReimbursable = !!transaction.reimbursable;
+    const isReimbursable = getReimbursable(transaction);
     const add = (value: number | undefined, isCounted: boolean) => (value !== undefined && isCounted ? value + amount : value);
     return {
         total: add(totals.total, true),

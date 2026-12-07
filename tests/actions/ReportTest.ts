@@ -7853,10 +7853,12 @@ describe('actions/Report', () => {
             rate = 80,
             transaction = createP2PDistanceTransaction(),
             transactionViolations = {},
+            reportTotals = {},
         }: {
             rate?: number;
             transaction?: OnyxTypes.Transaction;
             transactionViolations?: OnyxCollection<OnyxTypes.TransactionViolations>;
+            reportTotals?: Pick<OnyxTypes.Report, 'reimbursableTotal' | 'nonReimbursableTotal'>;
         } = {}) {
             const policy = createDestinationPolicy(rate);
             const iouReport: OnyxTypes.Report = {
@@ -7867,6 +7869,7 @@ describe('actions/Report', () => {
                 currency: 'USD',
                 total: 500,
                 unheldTotal: 500,
+                ...reportTotals,
                 ownerAccountID: 1,
                 managerID: adminAccountID,
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
@@ -7963,6 +7966,21 @@ describe('actions/Report', () => {
 
             // And the expense's violations are recalculated for the workspace
             expect(requestData?.optimisticData?.some((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`)).toBe(true);
+        });
+
+        it('adds the new price to the reimbursable subtotal when the expense has no reimbursable flag', async () => {
+            // Given an IOU with cached reimbursement subtotals and an expense without the optional reimbursable flag, which defaults to reimbursable
+            // When the IOU report moves to a workspace that reprices the expense from $5.00 to $8.00
+            await moveIOUReport({
+                transaction: {...createP2PDistanceTransaction(), reimbursable: undefined},
+                reportTotals: {reimbursableTotal: 500, nonReimbursableTotal: 0},
+            });
+
+            // Then the $3.00 difference goes to the reimbursable subtotal, so the reimbursement amount matches the total
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport?.reimbursableTotal).toBe(-800);
+            // The negated IOU subtotal is -0, which toBe(0) would reject
+            expect(expenseReport?.nonReimbursableTotal).toBeCloseTo(0);
         });
 
         it('keeps the price of an expense that matches a workspace rate and sends no Concierge action IDs', async () => {
