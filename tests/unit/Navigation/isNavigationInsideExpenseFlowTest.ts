@@ -1,6 +1,6 @@
-import isNavigationInsideFlow from '@libs/Navigation/helpers/isNavigationInsideFlow';
+import isNavigationInsideExpenseFlow from '@libs/Navigation/helpers/isNavigationInsideExpenseFlow';
 
-describe('isNavigationInsideFlow', () => {
+describe('isNavigationInsideExpenseFlow', () => {
     const flowRoot = {name: 'Money_Request_Create', params: {transactionID: '1'}};
     const flowStack = {key: 'flow-stack', routeNames: [flowRoot.name, 'Money_Request_Step_Scan']};
 
@@ -13,7 +13,7 @@ describe('isNavigationInsideFlow', () => {
 
         // When checking whether it leaves the flow
         // Then it stays in the flow
-        expect(isNavigationInsideFlow(action, flowRoot, flowStack)).toBe(true);
+        expect(isNavigationInsideExpenseFlow(action, flowRoot, flowStack)).toBe(true);
     });
 
     it('treats a browser back that drops the flow root, or holds another draft, as leaving the flow', () => {
@@ -23,8 +23,8 @@ describe('isNavigationInsideFlow', () => {
 
         // When checking whether they leave the flow
         // Then both leave it
-        expect(isNavigationInsideFlow(closingReset, flowRoot, flowStack)).toBe(false);
-        expect(isNavigationInsideFlow(resetToOtherDraft, flowRoot, flowStack)).toBe(false);
+        expect(isNavigationInsideExpenseFlow(closingReset, flowRoot, flowStack)).toBe(false);
+        expect(isNavigationInsideExpenseFlow(resetToOtherDraft, flowRoot, flowStack)).toBe(false);
     });
 
     it('keeps a replace inside the flow stack in the flow', () => {
@@ -32,8 +32,8 @@ describe('isNavigationInsideFlow', () => {
         // confirmation that opens the Scan step in its place
         // When checking whether they leave the flow
         // Then only the one inside the flow stack stays in the flow
-        expect(isNavigationInsideFlow({type: 'REPLACE', target: 'flow-stack'}, flowRoot, flowStack)).toBe(true);
-        expect(isNavigationInsideFlow({type: 'REPLACE', target: 'root'}, flowRoot, flowStack)).toBe(false);
+        expect(isNavigationInsideExpenseFlow({type: 'REPLACE', target: 'flow-stack'}, flowRoot, flowStack)).toBe(true);
+        expect(isNavigationInsideExpenseFlow({type: 'REPLACE', target: 'root'}, flowRoot, flowStack)).toBe(false);
     });
 
     it('keeps a replace without a target in the flow only when the flow stack has the new screen', () => {
@@ -44,17 +44,17 @@ describe('isNavigationInsideFlow', () => {
 
         // When checking whether they leave the flow
         // Then only the one the flow stack handles stays in the flow
-        expect(isNavigationInsideFlow(replaceWithFlowStep, flowRoot, flowStack)).toBe(true);
-        expect(isNavigationInsideFlow(replaceWithOutsideScreen, flowRoot, flowStack)).toBe(false);
+        expect(isNavigationInsideExpenseFlow(replaceWithFlowStep, flowRoot, flowStack)).toBe(true);
+        expect(isNavigationInsideExpenseFlow(replaceWithOutsideScreen, flowRoot, flowStack)).toBe(false);
     });
 
     it('treats closing the RHP as leaving the flow', () => {
         // Given the actions that close the RHP or go back from the flow root
         // When checking whether they leave the flow
         // Then they do
-        expect(isNavigationInsideFlow({type: 'DISMISS_MODAL'}, flowRoot, flowStack)).toBe(false);
-        expect(isNavigationInsideFlow({type: 'GO_BACK', source: 'rhp-route'}, flowRoot, flowStack)).toBe(false);
-        expect(isNavigationInsideFlow({type: 'POP', target: 'rhp-navigator'}, flowRoot, flowStack)).toBe(false);
-        expect(isNavigationInsideFlow({type: 'GO_BACK'}, flowRoot, flowStack)).toBe(false);
+        expect(isNavigationInsideExpenseFlow({type: 'DISMISS_MODAL'}, flowRoot, flowStack)).toBe(false);
+        expect(isNavigationInsideExpenseFlow({type: 'GO_BACK', source: 'rhp-route'}, flowRoot, flowStack)).toBe(false);
+        expect(isNavigationInsideExpenseFlow({type: 'POP', target: 'rhp-navigator'}, flowRoot, flowStack)).toBe(false);
+        expect(isNavigationInsideExpenseFlow({type: 'GO_BACK'}, flowRoot, flowStack)).toBe(false);
     });
 });

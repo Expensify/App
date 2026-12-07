@@ -17,6 +17,7 @@ type UseDiscardChangesConfirmationOptions = {
      * Call it from that screen itself, not from a screen nested in it such as a tab, since the checks use the stack the caller is in.
      * Code that closes the flow on purpose from a later step, such as a submit, must call `suppressFlowDiscardPrompt` first.
      * It also acts as `shouldCloseRHPOnDiscard`, so Discard after a click outside closes the whole flow.
+     * It's built for expense flows: it tells a browser back or a replace that stays in the flow by the screen's `transactionID`.
      */
     shouldPromptWhenUnfocused?: boolean;
 };

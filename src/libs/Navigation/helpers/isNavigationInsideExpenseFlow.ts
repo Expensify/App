@@ -1,6 +1,6 @@
 /**
- * Tells whether a navigation that removes the first screen of a flow still keeps the user in the flow, so the "Discard changes?"
- * prompt shouldn't ask.
+ * Tells whether a navigation that removes the first screen of an expense flow still keeps the user in the flow, so the "Discard changes?"
+ * prompt shouldn't ask. The flow is told apart from other flows by the `transactionID` of the expense it creates.
  */
 import {isRecord} from '@libs/ObjectUtils';
 
@@ -51,7 +51,7 @@ function doesStateContainRoute(state: PartialState<NavigationState>, routeToMatc
  *   flow's own stack and for the same expense, the user is still in the flow. For example, the header back on the confirmation of a
  *   dropped receipt opens the Scan step.
  */
-function isNavigationInsideFlow(action: NavigationAction, route: GuardedRoute, stack: GuardedStack | undefined): boolean {
+function isNavigationInsideExpenseFlow(action: NavigationAction, route: GuardedRoute, stack: GuardedStack | undefined): boolean {
     if (action.type === CONST.NAVIGATION.ACTION_TYPE.REPLACE) {
         // A screen of the same stack opened for another expense still loses this one
         const guardedTransactionID = getTransactionIDFromRouteParams(route.params);
@@ -74,4 +74,4 @@ function isNavigationInsideFlow(action: NavigationAction, route: GuardedRoute, s
     return doesStateContainRoute(action.payload, route, getTransactionIDFromRouteParams(route.params));
 }
 
-export default isNavigationInsideFlow;
+export default isNavigationInsideExpenseFlow;

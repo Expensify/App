@@ -3,7 +3,7 @@
  */
 import {isFlowDiscardPromptSuppressed, releaseFlowDiscardPromptSuppression} from '@libs/Navigation/helpers/discardPromptState';
 import getNavigationActionForReplay from '@libs/Navigation/helpers/getNavigationActionForReplay';
-import isNavigationInsideFlow from '@libs/Navigation/helpers/isNavigationInsideFlow';
+import isNavigationInsideExpenseFlow from '@libs/Navigation/helpers/isNavigationInsideExpenseFlow';
 
 import type {NavigationAction} from '@react-navigation/native';
 
@@ -49,7 +49,7 @@ function useDiscardPromptGate({getHasUnsavedChanges, shouldCloseRHPOnDiscard = f
     const hasUnsavedChanges = () => isGuardActive() && !isMuted() && getHasUnsavedChanges();
 
     // Some navigations remove the flow's first screen but keep the user in the flow, so they don't prompt
-    const shouldPromptFor = (action: NavigationAction) => !shouldPromptWhenUnfocused || !isNavigationInsideFlow(action, route, navigation.getState());
+    const shouldPromptFor = (action: NavigationAction) => !shouldPromptWhenUnfocused || !isNavigationInsideExpenseFlow(action, route, navigation.getState());
 
     // The first screen of a flow guards the whole flow, so Discard after a click outside always closes the whole RHP
     const shouldReplayAtRoot = shouldCloseRHPOnDiscard || shouldPromptWhenUnfocused;
