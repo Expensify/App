@@ -41,7 +41,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsSplitNavigatorParamList} from '@libs/Navigation/types';
 import {getFormattedAddress, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
-import {translatePronounsKey} from '@libs/PronounsUtils';
+import translatePronounsKey from '@libs/translatePronounsKey';
 import {expensifyLoginsSelector, getContactMethodsOptions, getLoginListBrickRoadIndicator, hasIntegrationServerLoginError} from '@libs/UserUtils';
 import {formatVacationDelegateClearDateTime, getActiveVacationDelegate, getVacationDelegateClearDateTime} from '@libs/VacationDelegateUtils';
 

@@ -187,7 +187,6 @@ import {
     resolveCurrentTaxCode,
     shouldShowPolicy,
 } from './PolicyUtils';
-import {translatePronounsKey} from './PronounsUtils';
 import {
     didMessageMentionCurrentUser,
     formatLastMessageText,
@@ -340,6 +339,7 @@ import {
     isUnreportedTransactionOwnedByCurrentUser,
 } from './TransactionUtils';
 import hasCreateFailed from './TransactionUtils/hasCreateFailed';
+import translatePronounsKey from './translatePronounsKey';
 import {getPathFromURL, isURLOnOrigin} from './Url';
 import addTrailingForwardSlash from './UrlUtils';
 import {getDefaultAvatarURL} from './UserAvatarUtils';

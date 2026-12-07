@@ -11,4 +11,4 @@ function translatePronounsKey(translate: LocalizedTranslate, pronounsKey: string
     return IntlStore.hasTranslation(pronounsTranslationPath) ? translate(pronounsTranslationPath) : pronounsTranslationPath;
 }
 
-export {translatePronounsKey};
+export default translatePronounsKey;

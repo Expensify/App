@@ -35,7 +35,6 @@ import Parser from '@libs/Parser';
 import Permissions from '@libs/Permissions';
 import {getPhoneNumber, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime as shouldShowLocalTimeUtil} from '@libs/ProfileUtils';
-import {translatePronounsKey} from '@libs/PronounsUtils';
 import {
     getChatByParticipants,
     getReportNotificationPreference,
@@ -43,6 +42,7 @@ import {
     isHiddenForCurrentUser as isReportHiddenForCurrentUser,
     navigateToPrivateNotes,
 } from '@libs/ReportUtils';
+import translatePronounsKey from '@libs/translatePronounsKey';
 import {generateAccountID} from '@libs/UserUtils';
 import {isValidAccountRoute} from '@libs/ValidationUtils';
 
