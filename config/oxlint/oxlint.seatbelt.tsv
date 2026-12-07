@@ -1186,7 +1186,6 @@
 "../../src/pages/settings/Subscription/SubscriptionSize/index.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Troubleshoot/DynamicBetaOverridesPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Troubleshoot/ServerSelector.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/useInitialSettingsPageMenuData.ts"	"react-hooks/purity"	1
 "../../src/pages/settings/VerifyAccountPageBase.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Wallet/BankAccountPurposePage/substeps/CountrySelection.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/settings/Wallet/ChooseTransferAccountPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
