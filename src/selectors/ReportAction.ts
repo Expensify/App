@@ -1,3 +1,4 @@
+import type {PendingTurn} from '@libs/AgentZeroOptimisticStore';
 import {
     filterOutDeprecatedReportActions,
     getIOUActionForTransactionID,
@@ -6,6 +7,8 @@ import {
     getOriginalMessage,
     getSortedReportActions,
     isActionOfType,
+    isForwardedAction,
+    isSubmittedAction,
 } from '@libs/ReportActionsUtils';
 import {hasReportBeenForwardedSinceLastSubmit} from '@libs/ReportUtils';
 
@@ -187,6 +190,22 @@ const transactionThreadReportIDSelector = (transactionID: string | undefined) =>
     transactionID ? getIOUActionForTransactionID(Object.values(reportActions ?? {}), transactionID)?.childReportID : undefined;
 
 /**
+ * Returns the messages whose reply from the agent is saved under the ID the client reserved for it.
+ * A reply that is still being sent does not count, because it can still fail.
+ */
+const answeredTurnQuestionIDsSelector = (turns: PendingTurn[] | undefined, agentAccountID: number | undefined) => (reportActions: OnyxEntry<ReportActions>) => {
+    if (agentAccountID === undefined || !turns?.length) {
+        return [];
+    }
+    return turns
+        .filter((turn) => {
+            const reply = reportActions?.[turn.responseReportActionID];
+            return reply?.actorAccountID === agentAccountID && !reply.pendingAction;
+        })
+        .map((turn) => turn.questionReportActionID);
+};
+
+/**
  * Creates a selector returning the report actions `clearAllRelatedReportActionErrors` walks: the actions of every
  * report in `reportIDs` (the report whose error is dismissed, its ancestors and the original report holding the
  * dismissed action), plus the threads below `childRootReportID` that hang off actions with errors.
@@ -247,6 +266,11 @@ function forwardedSinceLastSubmitReportIDsSelector(allReportActions: OnyxCollect
     return result;
 }
 
+// hasReportBeenForwardedSinceLastSubmit only reads these two action types, so keeping just them stops every new comment from re-rendering the subscriber.
+function submittedAndForwardedActionsSelector(reportActions: OnyxEntry<ReportActions>): ReportAction[] {
+    return Object.values(reportActions ?? {}).filter((action) => isSubmittedAction(action) || isForwardedAction(action));
+}
+
 type ThreadReplyCounterFields = 'childVisibleActionCount' | 'childCommenterCount' | 'childLastVisibleActionCreated' | 'childOldestFourAccountIDs';
 
 type ReportActionWithoutThreadReplyCounters = Omit<ReportAction, ThreadReplyCounterFields>;
@@ -280,6 +304,7 @@ const reportActionsByReportIDsSelector =
     };
 
 export {
+    answeredTurnQuestionIDsSelector,
     parentActionAccountIDsSelector,
     reportActionsByReportIDsSelector,
     getBillPayHistoryParticipantSelector,
@@ -295,6 +320,7 @@ export {
     reportVisibleActionsSelector,
     relatedReportActionsSelector,
     forwardedSinceLastSubmitReportIDsSelector,
+    submittedAndForwardedActionsSelector,
     transactionThreadReportIDSelector,
     getParentReportActionWithoutThreadRepliesSelector,
 };

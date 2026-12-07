@@ -105,7 +105,10 @@ function ReportActionItemSingle({
     const hasVacationDelegate = !!getVacationer(action) || !!getManagerOnVacation(action);
 
     // A deleted report leaves no second actor to name, so skip the join rather than trail an "&".
-    const headingText = avatarType === CONST.REPORT_ACTION_AVATARS.TYPE.MULTIPLE && secondaryAvatar?.name ? `${primaryAvatar.name} & ${secondaryAvatar.name}` : primaryAvatar.name;
+    const multipleActorsHeading = avatarType === CONST.REPORT_ACTION_AVATARS.TYPE.MULTIPLE && secondaryAvatar?.name ? `${primaryAvatar.name} & ${secondaryAvatar.name}` : undefined;
+    const headingText = multipleActorsHeading ?? primaryAvatar.name;
+    // actorHint names one person, so the buttons read the visible heading when it joins two senders
+    const actorAccessibilityLabel = multipleActorsHeading ?? actorHint;
 
     // Since the display name for a report action message is delivered with the report history as an array of fragments
     // we'll need to take the displayName from personal details and have it be in the same format for now. Eventually,
@@ -194,7 +197,7 @@ function ReportActionItemSingle({
                 onPressOut={ControlSelection.unblock}
                 onPress={showActorDetails}
                 disabled={shouldDisableDetailPage}
-                accessibilityLabel={actorHint}
+                accessibilityLabel={actorAccessibilityLabel}
                 role={CONST.ROLE.BUTTON}
                 sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_ACTION_ITEM_SINGLE_AVATAR_BUTTON}
             >
@@ -209,7 +212,7 @@ function ReportActionItemSingle({
                             onPressOut={ControlSelection.unblock}
                             onPress={showActorDetails}
                             disabled={shouldDisableDetailPage}
-                            accessibilityLabel={actorHint}
+                            accessibilityLabel={actorAccessibilityLabel}
                             role={CONST.ROLE.BUTTON}
                             sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_ACTION_ITEM_SINGLE_ACTOR_BUTTON}
                         >
