@@ -1,6 +1,7 @@
 import DateUtils from '@libs/DateUtils';
 import Growl from '@libs/Growl';
 import {playHomeTodoReportExit, playHomeTodoReportTransition} from '@libs/HomeTodoReportTransition';
+import {getHomeTodoReviewPause, resumeHomeTodoReview, subscribeToHomeTodoReviewPause} from '@libs/HomeTodoReviewPause';
 import {getHomeTodoReportRoute, getLatestHomeTodoReportAction, getNextHomeTodoReportID, isHomeTodoActionComplete} from '@libs/HomeTodoReviewUtils';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import Navigation from '@libs/Navigation/Navigation';
@@ -15,7 +16,7 @@ import ROUTES from '@src/ROUTES';
 import type {HomeTodoSearchKey} from '@src/types/onyx';
 
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useRef, useState, useSyncExternalStore} from 'react';
 
 import useLocalize from './useLocalize';
 import useResponsiveLayout from './useResponsiveLayout';
@@ -100,7 +101,19 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
     // the user must also have added a new row action while it was open.
     const hasCurrentUserTakenAction =
         !!latestTodoReportAction && !!pendingReport && latestTodoReportAction.actorAccountID === currentUserAccountID && latestTodoReportAction.created > pendingReport.firstSeenPendingAt;
-    const shouldAdvance = isActionComplete && pendingReport?.reportID === reportID && hasCurrentUserTakenAction;
+    const pause = useSyncExternalStore(subscribeToHomeTodoReviewPause, getHomeTodoReviewPause);
+    const isPaused = pause?.reportID === reportID;
+    const shouldAdvance = isActionComplete && pendingReport?.reportID === reportID && hasCurrentUserTakenAction && !isPaused;
+
+    // An undone action stays paused until the report needs the action again, so the render before the undo lands
+    // doesn't move the review on.
+    const isUndoneActionReverted = isPaused && !!pause?.isUndone && !isActionComplete;
+    useEffect(() => {
+        if (!isUndoneActionReverted) {
+            return;
+        }
+        resumeHomeTodoReview(reportID);
+    }, [isUndoneActionReverted, reportID]);
 
     const getNextReportID = () => getNextHomeTodoReportID(reportIDs, reportID, filterReportIDsNeedingTodoAction(searchKey, reportIDs, todoClassificationParams));
 

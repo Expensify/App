@@ -7,13 +7,6 @@
 /* eslint-disable import/extensions -- import/extensions forbids extensions, but Node ESM needs them on relative imports */
 import {buildOxlintConfig} from 'eslint-config-expensify/oxlint';
 
-import {RULE_BY_CATEGORY} from './config/oxlint/reactCompilerRust.mjs';
-
-// React Compiler rules run as `rc/<name>` (config/oxlint/plugins/rc-rules.mjs), from the Rust compiler, instead of oxlint's
-// own `react/<name>`. react-hooks/exhaustive-deps runs hosted because, in oxlint's version, an `eslint-disable` for it also
-// hides every compiler error in that component (https://github.com/oxc-project/oxc/issues/26277).
-const rcRuleNames = new Set(Object.values(RULE_BY_CATEGORY));
-
 // An oxlint override replaces a rule's options instead of merging them, so every block that sets
 // `no-restricted-imports` restates the full list, built from these.
 const restrictedImportPaths = [
@@ -180,20 +173,13 @@ export default await buildOxlintConfig({
     // code instead. import/export and import/named use oxlint's version either way.
     withNursery: true,
     presets: ['browser', 'react', 'expensify', 'typescript', 'scripts', 'jest', 'prettier'],
-    transformRule: (ruleID, entry) => {
-        const [prefix, name] = ruleID.split('/');
-        return prefix === 'react-hooks' && rcRuleNames.has(name) ? [`rc/${name}`, entry] : undefined;
-    },
     plugins: {
         hosted: './config/oxlint/plugins/hosted-rules.mjs',
         rulesdir: './config/oxlint/plugins/expensify-rules.mjs',
     },
     env: {node: true, browser: true, audioworklet: true, jest: true},
     globals: {__DEV__: 'readonly'},
-    jsPlugins: [
-        {name: 'rc', specifier: './config/oxlint/plugins/rc-rules.mjs'},
-        {name: 'report-name-utils', specifier: './config/oxlint/plugins/report-name-utils.mjs'},
-    ],
+    jsPlugins: [{name: 'report-name-utils', specifier: './config/oxlint/plugins/report-name-utils.mjs'}],
     settings: {
         // Read by the hosted eslint-plugin-import rules; without them `no-useless-path-segments` and
         // `no-relative-packages` cannot resolve .ts/.tsx targets and stay silent. Same values as ESLint's.
@@ -252,6 +238,7 @@ export default await buildOxlintConfig({
                 'rulesdir/no-onyx-loading-status': 'error',
                 'rulesdir/no-opaque-namespace-usage': 'error',
                 'rulesdir/no-raw-typography': 'error',
+                'rulesdir/no-role-as-accessibility-label': 'error',
                 'rulesdir/no-unsafe-onyx-read': 'error',
                 'rulesdir/prefer-type-fest': 'error',
                 'rulesdir/require-a11y-disable-justification': 'error',
@@ -499,8 +486,8 @@ export default await buildOxlintConfig({
                     'error',
                     {paths: restrictedImportPaths, patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns, ...castToSentryLabelImportPatterns]},
                 ],
-                // Overrides are last-wins: keep this block above the later ones that turn this rule off
-                // or re-set `no-restricted-imports`.
+                // Overrides are last-wins: keep this block above the later ones that re-set `no-restricted-imports`.
+                // StratifyNoDeprecated.ts drops tsgolint's findings on object literal keys, which typescript-eslint never reported.
                 'typescript/no-deprecated': ['error', {allow: ['translateFn']}],
                 // tsgolint misses `<MenuItem />`; see config/oxlint/noDeprecatedSelfClosingJsx.mjs.
                 'hosted/no-deprecated-self-closing-jsx': [
@@ -593,99 +580,6 @@ export default await buildOxlintConfig({
                             'The `backTo` route param is deprecated. Do not add new `backTo` properties to screen param lists. Please look into the `How to remove backTo from URL` section in contributingGuides/NAVIGATION.md. and use alternative routing methods instead.',
                     },
                 ],
-            },
-        },
-        {
-            files: [
-                '.github/actions/javascript/checkAndroidStatus/checkAndroidStatus.ts',
-                '.github/actions/javascript/getAndroidRolloutPercentage/getAndroidRolloutPercentage.ts',
-                '__mocks__/reportData/actions.ts',
-                'config/rsbuild/rsbuild.common.ts',
-                'src/hooks/useAccessibilityAnnouncement/index.ts',
-                'src/libs/Parser.ts',
-                'src/libs/actions/Chronos.ts',
-                'src/libs/actions/IOU/DeleteMoneyRequest.ts',
-                'src/libs/actions/IOU/Duplicate.ts',
-                'src/libs/actions/IOU/Hold.ts',
-                'src/libs/actions/IOU/RejectMoneyRequest.ts',
-                'src/libs/actions/IOU/TrackExpense.ts',
-                'src/libs/actions/IOU/UpdateMoneyRequest.ts',
-                'src/libs/actions/Policy/Member.ts',
-                'src/libs/actions/Transaction.ts',
-                'src/pages/inbox/conciergeDraftState.ts',
-                'src/pages/inbox/report/ReportActionsListItemRenderer.tsx',
-                'src/utils/createDummySharedValue.ts',
-                'tests/actions/IOU/CreateDraftTransactionTest.ts',
-                'tests/actions/IOU/RequestMoneyTest.ts',
-                'tests/actions/IOUTest/BulkEditTest.ts',
-                'tests/actions/IOUTest/DeleteMoneyRequestTest.ts',
-                'tests/actions/IOUTest/DuplicateTest.ts',
-                'tests/actions/IOUTest/PayMoneyRequestTest.ts',
-                'tests/actions/IOUTest/SplitTest.ts',
-                'tests/actions/IOUTest/TrackExpenseTest.ts',
-                'tests/actions/IOUTest/UpdateMoneyRequestTest.ts',
-                'tests/actions/MergeTransactionTest.ts',
-                'tests/actions/ReplaceOptimisticReportWithActualReportTest.ts',
-                'tests/actions/ReportTest.ts',
-                'tests/actions/TransactionTest.ts',
-                'tests/ui/ChatActionableButtonsTest.tsx',
-                'tests/ui/DynamicReportDetailsPageTest.tsx',
-                'tests/ui/LHNItemsPresence.tsx',
-                'tests/ui/MoneyRequestReportViewTest.tsx',
-                'tests/ui/RecentlyAddedSectionTest.tsx',
-                'tests/ui/ReportActionItemTest.tsx',
-                'tests/ui/ReportActionsListTest.tsx',
-                'tests/ui/ReportAttachments.tsx',
-                'tests/ui/components/BaseReportActionContextMenuTest.tsx',
-                'tests/ui/components/LHNOptionsListTest.tsx',
-                'tests/unit/AgentRuleChangeLogUtilsTest.ts',
-                'tests/unit/DebugUtilsTest.ts',
-                'tests/unit/DeleteReportTest.ts',
-                'tests/unit/LHNAvatarPipelineTest.ts',
-                'tests/unit/MoneyRequestReportUtilsTest.ts',
-                'tests/unit/NextStepUtilsTest.ts',
-                'tests/unit/OnyxDerived/computeForReportTest.ts',
-                'tests/unit/OnyxDerivedTest.tsx',
-                'tests/unit/OptionsListUtilsTest.tsx',
-                'tests/unit/PolicyChangeLogContentTest.tsx',
-                'tests/unit/ReportActionsUtilsTest.ts',
-                'tests/unit/ReportPrimaryActionUtilsTest.ts',
-                'tests/unit/ReportSecondaryActionUtilsTest.ts',
-                'tests/unit/ReportUtilsTest.ts',
-                'tests/unit/Search/SearchUIUtilsTest.ts',
-                'tests/unit/SidebarUtilsTest.ts',
-                'tests/unit/SpendRuleChangeLogUtilsTest.ts',
-                'tests/unit/TransactionTest.ts',
-                'tests/unit/WhisperContentMentionContextTest.tsx',
-                'tests/unit/components/MoneyReportTransactionThreadContext.test.tsx',
-                'tests/unit/getReportPreviewSenderIDTest.ts',
-                'tests/unit/getSendMessageListWeightTest.ts',
-                'tests/unit/getSendMessageSourceTest.ts',
-                'tests/unit/hooks/useDeleteTransactionsInvoiceOfflineTest.tsx',
-                'tests/unit/hooks/useExpenseActionsInvoiceDeleteTest.tsx',
-                'tests/unit/hooks/useExpenseSubmission.test.ts',
-                'tests/unit/hooks/useOriginalReportID.test.tsx',
-                'tests/unit/hooks/useSelectedTransactionsActions.test.ts',
-                'tests/unit/hooks/useShowNotFoundPageInIOUStep.test.ts',
-                'tests/unit/hooks/useTransactionThreadReportID.test.ts',
-                'tests/unit/inlineEditing/TransactionInlineEdit.test.ts',
-                'tests/unit/isConsecutiveActionMadeByPreviousActorTest.ts',
-                'tests/unit/libs/MoneyRequestReportUtils.ts',
-                'tests/unit/pages/inbox/ConciergeDraftContext.test.tsx',
-                'tests/unit/selectors/ReportActionTest.ts',
-                'tests/unit/useGetExpensifyCardFromReportActionTest.ts',
-                'tests/unit/useOneTransactionThreadReportIDTest.ts',
-                'tests/unit/useReportActionsVisibilityTest.tsx',
-                'tests/utils/LHNTestUtils.tsx',
-                'tests/utils/ReportTestUtils.ts',
-                'tests/utils/collections/reportActions.ts',
-                'tests/utils/createSharedValueMock.ts',
-            ],
-            rules: {
-                // tsgolint also reports writes to deprecated properties (typescript-eslint#10643), which
-                // floods these files. Costs a few read-site findings ESLint reports here.
-                'typescript/no-deprecated': 'off',
-                'hosted/no-deprecated-self-closing-jsx': 'off',
             },
         },
         {

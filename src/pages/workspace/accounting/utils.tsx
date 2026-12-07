@@ -625,6 +625,7 @@ function getAccountingIntegrationData(
                 onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DUALENTRY_ADVANCED.getRoute(policyID)),
                 subscribedAdvancedSettings: [
                     CONST.DUALENTRY_CONFIG.ACCOUNTING_METHOD,
+                    CONST.DUALENTRY_CONFIG.AUTO_CREATE_VENDOR,
                     CONST.DUALENTRY_CONFIG.AUTO_SYNC,
                     CONST.DUALENTRY_CONFIG.SYNC_REIMBURSED_REPORTS,
                     CONST.DUALENTRY_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
@@ -868,9 +869,13 @@ function getAccountingIntegrationData(
                         key={key}
                     />
                 ),
-                // The Import, Export and Advanced pages are added in later releases.
-                onImportPagePress: () => null,
-                subscribedImportSettings: [],
+                onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_IMPORT.getRoute(policyID)),
+                subscribedImportSettings: [
+                    CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES,
+                    CONST.ODOO_CONFIG.SYNC_TAX_RATES,
+                    ...(policy?.connections?.odoo?.data?.analyticPlans?.map((analyticPlan) => `${CONST.ODOO_CONFIG.FIELD_MAPPING_PREFIX}${analyticPlan.id}`) ?? []),
+                ],
+                // The Export and Advanced pages are added in later releases.
                 onExportPagePress: () => null,
                 subscribedExportSettings: [],
                 onAdvancedPagePress: () => null,
@@ -952,12 +957,16 @@ function getQBDReimbursableAccounts(
 function getAvailableAccountingIntegrations(policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean) {
     const canUseBusinessCentralIntegration = isBetaEnabled(CONST.BETAS.BUSINESS_CENTRAL) || !!policy?.connections?.businessCentral;
     const canUseOdooIntegration = isBetaEnabled(CONST.BETAS.ODOO) || !!policy?.connections?.odoo;
+    const canUseCountIntegration = isBetaEnabled(CONST.BETAS.COUNT) || !!policy?.connections?.count;
     return CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => {
         if (name === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
             return canUseBusinessCentralIntegration;
         }
         if (name === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
             return canUseOdooIntegration;
+        }
+        if (name === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+            return canUseCountIntegration;
         }
         return true;
     });
