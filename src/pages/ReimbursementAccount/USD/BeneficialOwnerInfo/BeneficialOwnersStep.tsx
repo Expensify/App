@@ -91,6 +91,8 @@ function BeneficialOwnersStep({onBackButtonPress, onSubmit, currentSubPage, poli
     };
 
     const submit = () => {
+        // Older drafts may lack a valid email. Edit mode returns to confirmation
+        // after correcting it instead of repeating the remaining owner steps.
         const ownerMissingEmail = beneficialOwnerKeys.find((ownerKey) => {
             const email = getValuesForBeneficialOwner(ownerKey, reimbursementAccountDraft).email.trim();
             return !Str.isValidEmail(email);
