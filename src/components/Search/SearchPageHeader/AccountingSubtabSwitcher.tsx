@@ -1,10 +1,10 @@
 /** The narrow page title of an Accounting subtab, which opens a sheet to switch to another subtab. */
 import Icon from '@components/Icon';
+import TopBar from '@components/Navigation/TopBar';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {PressableWithFeedback} from '@components/Pressable';
 import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
-import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -58,15 +58,7 @@ function AccountingSubtabSwitcher({fallbackTitle}: AccountingSubtabSwitcherProps
     const subtabs = useAccountingSubtabs();
     const activeSubtab = getActiveAccountingSubtab(subtabs, currentSearchKey);
     const title = activeSubtab ? translate(activeSubtab.definition.translationPath) : fallbackTitle;
-    const titleText = (
-        <Text
-            numberOfLines={1}
-            style={[styles.flexShrink1, styles.topBarLabel]}
-            accessibilityRole={CONST.ROLE.HEADER}
-        >
-            {title}
-        </Text>
-    );
+    const titleText = <TopBar.Title>{title}</TopBar.Title>;
 
     // A link can open a search the user cannot see. It belongs to no subtab they can switch from, so the title stays plain.
     if (!activeSubtab) {

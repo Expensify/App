@@ -31,12 +31,12 @@ function SearchPageHeaderNarrow({queryJSON, shouldShowLoadingBar = false, isMobi
     // page is named after its subtab instead, since its tabs only list that subtab's searches.
     return (
         <CollapsibleHeaderOnKeyboardGroupMember>
-            <TopBar
-                shouldShowLoadingBar={shouldShowLoadingBar}
-                breadcrumbLabel={translate('common.spend')}
-                breadcrumb={accountingSubtabDefinition ? <AccountingSubtabSwitcher fallbackTitle={translate('common.spend')} /> : undefined}
-                shouldDisplayHelpButton
-            />
+            <TopBar.Root shouldShowLoadingBar={shouldShowLoadingBar}>
+                <TopBar.Breadcrumb>
+                    {accountingSubtabDefinition ? <AccountingSubtabSwitcher fallbackTitle={translate('common.spend')} /> : <TopBar.Title>{translate('common.spend')}</TopBar.Title>}
+                </TopBar.Breadcrumb>
+                <TopBar.Actions shouldDisplayHelpButton />
+            </TopBar.Root>
         </CollapsibleHeaderOnKeyboardGroupMember>
     );
 }
