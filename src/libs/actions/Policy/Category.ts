@@ -1396,11 +1396,9 @@ function deleteWorkspaceCategories(
         return acc;
     }, {});
 
-    // A Set avoids repeated scans and treats names such as __proto__ as ordinary strings.
+    // Use a Set so the membership check is O(1) per category instead of scanning the selection each time.
     const categoryNamesToDeleteSet = new Set(categoryNamesToDelete);
-    const shouldDisableRequiresCategory = !Object.values(policyData.categories).some(
-        (category) => !categoryNamesToDeleteSet.has(category.name) && isOptionEnabled(category),
-    );
+    const shouldDisableRequiresCategory = !Object.values(policyData.categories).some((category) => !categoryNamesToDeleteSet.has(category.name) && isOptionEnabled(category));
     const optimisticPolicyData: Partial<Policy> = shouldDisableRequiresCategory
         ? {
               requiresCategory: false,

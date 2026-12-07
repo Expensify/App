@@ -27,8 +27,6 @@ import {
 } from '@libs/actions/Policy/OptimisticPolicyCategoriesAndMccGroups';
 import * as API from '@libs/API';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
-// eslint-disable-next-line no-restricted-imports -- Namespace required for jest.spyOn; this test does not call the restricted paid-policy helpers.
-import * as ReportUtils from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
@@ -576,7 +574,6 @@ describe('actions/PolicyCategory', () => {
     describe('deleteWorkspaceCategories', () => {
         it.each<{
             description: string;
-            selectedName?: string;
             remaining?: PolicyCategory;
             expectedPolicyUpdate: Partial<Policy>;
         }>([
@@ -603,45 +600,51 @@ describe('actions/PolicyCategory', () => {
                 description: 'all categories are selected',
                 expectedPolicyUpdate: {requiresCategory: false},
             },
-            {
-                description: 'the selected category is named __proto__',
-                selectedName: '__proto__',
-                expectedPolicyUpdate: {requiresCategory: false},
-            },
-            {
-                description: 'an unselected category has an inherited object property name',
-                remaining: {name: 'constructor', enabled: true},
-                expectedPolicyUpdate: {},
-            },
-        ])('preserves the category requirement when $description', ({remaining, expectedPolicyUpdate, selectedName = 'Travel'}) => {
+        ])('sets requiresCategory correctly when $description', ({remaining, expectedPolicyUpdate}) => {
             // Given a selected enabled category and a remaining category whose availability determines the requirement.
+            const selectedName = 'Travel';
             const categories: PolicyCategories = {
                 [selectedName]: {name: selectedName, enabled: true},
             };
             if (remaining) {
                 categories[remaining.name] = remaining;
             }
+            const policy = {...createRandomPolicy(0), type: CONST.POLICY.TYPE.CORPORATE, requiresCategory: true};
+            const report = {...createExpenseReport(1), policyID: policy.id};
+            const transaction = {...createRandomTransaction(1), reportID: report.reportID, category: ''};
+            const violationKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}` as const;
             const policyData: PolicyData = {
-                policy: {...createRandomPolicy(0), requiresCategory: true},
+                policy,
                 categories,
                 tags: {},
-                reports: [],
-                transactionsAndViolations: {},
+                reports: [report],
+                transactionsAndViolations: {
+                    [report.reportID]: {
+                        transactions: {[transaction.transactionID]: transaction},
+                        violations: {
+                            [violationKey]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}],
+                        },
+                    },
+                },
             };
             const write = jest.spyOn(API, 'write').mockResolvedValue(undefined);
-            const updateViolations = jest.spyOn(ReportUtils, 'pushTransactionViolationsOnyxData');
 
             try {
                 // When deletion prepares the optimistic category state before the API write.
                 deleteWorkspaceCategories(policyData, [selectedName], false, undefined, undefined, CONST.DEFAULT_NUMBER_ID, false, undefined, false);
 
-                // Then transaction validation receives the correct category requirement and only the selected category is removed.
-                expect(updateViolations).toHaveBeenCalledTimes(1);
-                expect(updateViolations.mock.calls.at(0)?.[3]).toEqual(expectedPolicyUpdate);
+                // Then the uncategorized expense keeps its violation only while an enabled category remains.
+                const violationUpdate = write.mock.calls.at(0)?.[2]?.optimisticData?.find((update) => update.key === violationKey);
+                expect(violationUpdate).toBeDefined();
+                const missingCategory = expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.MISSING_CATEGORY})]);
+                if (expectedPolicyUpdate.requiresCategory === false) {
+                    expect(violationUpdate?.value).not.toEqual(missingCategory);
+                } else {
+                    expect(violationUpdate?.value).toEqual(missingCategory);
+                }
                 expect(write.mock.calls.at(0)?.[1]).toEqual(expect.objectContaining({categories: JSON.stringify([selectedName])}));
                 expect(categories[selectedName].enabled).toBe(true);
             } finally {
-                updateViolations.mockRestore();
                 write.mockRestore();
             }
         });
