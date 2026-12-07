@@ -10,10 +10,10 @@ import TabBarDebugBannerHeightContext from '@libs/Navigation/AppNavigator/Naviga
 
 import variables from '@styles/variables';
 
-import type {ReactElement, ReactNode} from 'react';
+import type {ReactNode} from 'react';
 import type {ViewStyle} from 'react-native';
 
-import React from 'react';
+import React, {isValidElement} from 'react';
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({shouldUseNarrowLayout: true})));
 jest.mock('@hooks/useSafeAreaInsets', () => jest.fn(() => ({top: 0, bottom: 34, left: 0, right: 0})));
@@ -84,7 +84,11 @@ describe('room for the iOS debug mode banner', () => {
 describe('room for the Android debug mode banner', () => {
     function getSpacerHeight(debugBannerHeight: number) {
         const {result} = renderHook(() => useAndroidTabRootScreenWrapperProps(), {wrapper: wrapWithDebugBanner(debugBannerHeight)});
-        return (result.current.bottomContent as ReactElement<{style: ViewStyle}>).props.style.height;
+        const bottomContent = result.current.bottomContent;
+        if (!isValidElement<{style: ViewStyle}>(bottomContent)) {
+            throw new Error('Expected the wrapper props to render a spacer under the content');
+        }
+        return bottomContent.props.style.height;
     }
 
     it('reserves the banner laid over a tab root screen along with the row of the bar', () => {
