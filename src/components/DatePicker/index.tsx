@@ -125,6 +125,9 @@ function DatePicker({
     // reachable. Returns an empty string when the date is fine, which is how the form reads "no error".
     const getRangeError = (date: string) => (date ? getDateRangeError(translate, date, rangeMinDate, rangeMaxDate) : '');
 
+    // Set whenever a date is handed over, so a key press can tell whether it was the one that finished the date
+    const hasHandedOverDateRef = useRef(false);
+
     // Updates the field without ending the selection, so the calendar stays open for whatever the user does next
     const commitDate = (newDate: string) => {
         setSelectedDate(newDate);
@@ -146,6 +149,7 @@ function DatePicker({
             return;
         }
 
+        hasHandedOverDateRef.current = true;
         onInputChange?.(newDate);
     };
 
@@ -457,9 +461,17 @@ function DatePicker({
         // entry here is what says which date the submit is waiting on, the same as leaving the field does. The
         // calendar closes with it, since it would otherwise cover the message.
         if (key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
+            hasHandedOverDateRef.current = false;
             closeDatePicker();
             const hasUnusableEntry = segmentInput.onFieldBlur();
             onFieldBlur?.(hasUnusableEntry);
+
+            // A press that finishes the date is the one the field needed, and what it settled into has reached
+            // nothing a submit reads from yet. It stops here so the next press submits the date on screen rather
+            // than the one it replaced, and so does the press that turns an entry into a message to answer.
+            if (hasHandedOverDateRef.current || hasUnusableEntry) {
+                event.stopPropagation();
+            }
             return;
         }
 

@@ -119,6 +119,18 @@ function leaveFieldByTabbing() {
     fireEvent(screen.getByLabelText(SEGMENT_LABELS.year), 'blur', {nativeEvent: {relatedTarget: undefined}});
 }
 
+/** Presses Enter on a segment, reporting back whether the key press was left to reach the submit behind the field */
+function pressEnter(label: string) {
+    const stopPropagation = jest.fn();
+    fireEvent(screen.getByLabelText(label), 'keyPress', {
+        preventDefault: jest.fn(),
+        stopPropagation,
+        nativeEvent: {key: CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey},
+    });
+
+    return {wasSubmitReached: !stopPropagation.mock.calls.length};
+}
+
 async function renderDatePicker(props: Partial<DateInputWithPickerProps> = {}) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
@@ -350,12 +362,56 @@ describe('DatePicker typing', () => {
         expect(screen.queryByText('Please select a valid date')).not.toBeOnTheScreen();
 
         // When the form is submitted from the field rather than by leaving it
-        pressKeys(SEGMENT_LABELS.year, [CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey]);
+        pressEnter(SEGMENT_LABELS.year);
         await waitForBatchedUpdatesWithAct();
 
         // Then the entry settles and is named, the way leaving the field would have named it
         expect(screen.getByText('Please select a valid date')).toBeOnTheScreen();
         expect(onFieldBlur).toHaveBeenLastCalledWith(true);
+    });
+
+    it('holds back the submit that finishes a date, and lets the next one through', async () => {
+        // Given a month typed as a single zero, which the field reads as no date at all until it settles the zero
+        // into the first month
+        const onInputChange = jest.fn();
+        await renderDatePicker({value: '2024-03-17', onInputChange, minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
+        focusSegment(SEGMENT_LABELS.month);
+        pressKeys(SEGMENT_LABELS.month, ['0']);
+        await waitForBatchedUpdatesWithAct();
+        expect(onInputChange).not.toHaveBeenCalled();
+
+        // When the form is submitted from the field
+        const finishingPress = pressEnter(SEGMENT_LABELS.month);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the date is handed over, and the submit is held back, since it would have run against the date this
+        // one replaced
+        expect(onInputChange).toHaveBeenLastCalledWith('2024-01-17');
+        expect(finishingPress.wasSubmitReached).toBe(false);
+
+        // When the form is submitted again, now that the field has nothing left to finish
+        const submittingPress = pressEnter(SEGMENT_LABELS.month);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the submit runs, against the date on screen
+        expect(submittingPress.wasSubmitReached).toBe(true);
+    });
+
+    it('leaves a submit alone when the date it is made on is already finished', async () => {
+        // Given a whole date typed into the field, which was handed over as the last digit landed
+        const onInputChange = jest.fn();
+        await renderDatePicker({value: '2024-03-17', onInputChange, minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
+        focusSegment(SEGMENT_LABELS.day);
+        pressKeys(SEGMENT_LABELS.day, ['1', '9']);
+        await waitForBatchedUpdatesWithAct();
+        expect(onInputChange).toHaveBeenLastCalledWith('2024-03-19');
+
+        // When the form is submitted from the field
+        const submittingPress = pressEnter(SEGMENT_LABELS.day);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the first press is the one that submits, since the field has nothing left to add to the date
+        expect(submittingPress.wasSubmitReached).toBe(true);
     });
 
     it('says a typed date is out of range rather than repeating the form rule it broke', async () => {
