@@ -575,17 +575,17 @@ describe('actions/PolicyCategory', () => {
         it.each<{
             description: string;
             remaining?: PolicyCategory;
-            expectedPolicyUpdate: Partial<Policy>;
+            shouldKeepMissingCategoryViolation: boolean;
         }>([
             {
                 description: 'an enabled category remains',
                 remaining: {name: 'Other', enabled: true},
-                expectedPolicyUpdate: {},
+                shouldKeepMissingCategoryViolation: true,
             },
             {
                 description: 'only a disabled category remains',
                 remaining: {name: 'Other', enabled: false},
-                expectedPolicyUpdate: {requiresCategory: false},
+                shouldKeepMissingCategoryViolation: false,
             },
             {
                 description: 'the remaining enabled category is pending deletion',
@@ -594,13 +594,13 @@ describe('actions/PolicyCategory', () => {
                     enabled: true,
                     pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                 },
-                expectedPolicyUpdate: {requiresCategory: false},
+                shouldKeepMissingCategoryViolation: false,
             },
             {
                 description: 'all categories are selected',
-                expectedPolicyUpdate: {requiresCategory: false},
+                shouldKeepMissingCategoryViolation: false,
             },
-        ])('sets requiresCategory correctly when $description', ({remaining, expectedPolicyUpdate}) => {
+        ])('sets requiresCategory correctly when $description', ({remaining, shouldKeepMissingCategoryViolation}) => {
             // Given a selected enabled category and a remaining category whose availability determines the requirement.
             const selectedName = 'Travel';
             const categories: PolicyCategories = {
@@ -637,10 +637,10 @@ describe('actions/PolicyCategory', () => {
                 const violationUpdate = write.mock.calls.at(0)?.[2]?.optimisticData?.find((update) => update.key === violationKey);
                 expect(violationUpdate).toBeDefined();
                 const missingCategory = expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.MISSING_CATEGORY})]);
-                if (expectedPolicyUpdate.requiresCategory === false) {
-                    expect(violationUpdate?.value).not.toEqual(missingCategory);
-                } else {
+                if (shouldKeepMissingCategoryViolation) {
                     expect(violationUpdate?.value).toEqual(missingCategory);
+                } else {
+                    expect(violationUpdate?.value).not.toEqual(missingCategory);
                 }
                 expect(write.mock.calls.at(0)?.[1]).toEqual(expect.objectContaining({categories: JSON.stringify([selectedName])}));
                 expect(categories[selectedName].enabled).toBe(true);
