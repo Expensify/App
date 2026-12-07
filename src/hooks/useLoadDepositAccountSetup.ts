@@ -6,6 +6,7 @@ import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 import {useRoute} from '@react-navigation/native';
 import {useEffect, useEffectEvent, useState} from 'react';
 
+import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 
 /**
@@ -23,6 +24,16 @@ function useLoadDepositAccountSetup(): boolean {
             return;
         }
         openDepositAccountSetup();
+    });
+
+    useNetwork({
+        onReconnect: () => {
+            // A read cut off by the disconnect never gets a response, so the loading flag would never clear
+            if (!isLoadingDepositAccountSetup) {
+                return;
+            }
+            openDepositAccountSetup();
+        },
     });
 
     useEffect(() => {
