@@ -366,10 +366,11 @@ function DatePicker({
     // Digits that do not add up to a date read as no date at all, so a form with no rule about this field would accept
     // the entry in silence.
     const ownError = segmentInput.hasInvalidEntry ? translate('common.error.dateInvalid') : getRangeError(selectedDate);
-    // An entry the field holds back reads as an empty date to the form, so while one is being typed the form would
-    // call a field the user has typed into blank. Once the date is finished the form is the better judge of it,
-    // because its rule for this field is more specific than a plain range check.
-    const dateErrorText = segmentInput.hasIncompleteEntry ? ownError : errorText || ownError;
+    // An entry the field holds back reads as an empty date to the form, so what the form reports is about the date
+    // from before it. The form is the better judge of a date it has been given, because its rule for this field is
+    // more specific than a plain range check.
+    const shouldPreferOwnError = segmentInput.hasIncompleteEntry || (!!ownError && selectedDate !== value);
+    const dateErrorText = shouldPreferOwnError ? ownError : errorText || ownError;
 
     // An entry part way through is never handed over, so the field still holds the date from before it. Saving that
     // would discard an edit the user is in the middle of, and the error is not shown because they are still making it.
