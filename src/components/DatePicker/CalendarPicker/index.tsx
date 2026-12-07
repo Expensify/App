@@ -3,6 +3,7 @@ import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import Text from '@components/Text';
 
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -100,6 +101,8 @@ function CalendarPicker({
     viewDateVersion = 0,
     onMonthOrYearPickerClose,
 }: CalendarPickerProps) {
+    // A masked calendar shows a date of birth, so its day, month and year stay out of the labels FullStory records
+    const isCalendarMasked = useIsFSMasked();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
     const styles = useThemeStyles();
@@ -263,7 +266,7 @@ function CalendarPicker({
                         disabled={isDisabled}
                         onPress={handleOnPress}
                         style={themeStyles.calendarDayRoot}
-                        accessibilityLabel={accessibilityDateLabel}
+                        accessibilityLabel={isCalendarMasked ? '' : accessibilityDateLabel}
                         accessibilityHint=""
                         accessibilityState={getAccessibilityState(isSelected)}
                         aria-selected={isSelected}
@@ -326,7 +329,9 @@ function CalendarPicker({
                             hoverDimmingValue={1}
                             disabled={maxMonth <= minMonth}
                             testID="currentMonthButton"
-                            accessibilityLabel={`${monthNames.at(currentMonthView)}, ${translate('common.currentMonth')}`}
+                            // A masked calendar names the button from its visible (masked) month and keeps the fixed "Current month" as the hint
+                            accessibilityLabel={isCalendarMasked ? '' : `${monthNames.at(currentMonthView)}, ${translate('common.currentMonth')}`}
+                            accessibilityHint={isCalendarMasked ? translate('common.currentMonth') : undefined}
                             role={CONST.ROLE.BUTTON}
                             sentryLabel={CONST.SENTRY_LABEL.CALENDAR_PICKER.MONTH_PICKER}
                         >
@@ -380,7 +385,8 @@ function CalendarPicker({
                             hoverDimmingValue={1}
                             disabled={maxYear <= minYear}
                             testID="currentYearButton"
-                            accessibilityLabel={`${currentYearView}, ${translate('common.currentYear')}`}
+                            accessibilityLabel={isCalendarMasked ? '' : `${currentYearView}, ${translate('common.currentYear')}`}
+                            accessibilityHint={isCalendarMasked ? translate('common.currentYear') : undefined}
                             role={CONST.ROLE.BUTTON}
                             sentryLabel={CONST.SENTRY_LABEL.CALENDAR_PICKER.YEAR_PICKER}
                         >
