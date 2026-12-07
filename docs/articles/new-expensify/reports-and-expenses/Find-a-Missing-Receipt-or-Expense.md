@@ -17,9 +17,9 @@ If you added the receipt recently, open **Home** and check **Recently added** fo
 
 ![Home page with Recently added highlighted]({{site.url}}/assets/images/home_recently-added.png){:width="100%"}
 
-## How to find a primary receipt in Spend
+## How to find a primary receipt
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Expenses**.
 2. Select **Filters**.
 3. In **Describe your search**, enter any details you remember, such as the merchant, amount, or approximate date. Concierge uses your description to apply search filters.
 4. Select **Apply**.
