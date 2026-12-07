@@ -7,9 +7,9 @@ internalScope: Audience is members, approvers, and workspace admins. Covers mana
 
 # Attach and Edit Receipts on Expenses
 
-Each expense has one primary receipt, but additional receipts can be added as attachments. To change the primary receipt on an expense use **Replace**, or to attach an additional receipt to the same expense  use **Add additional receipt**. 
+Each expense has one primary receipt, but additional receipts can be added as attachments. To change the primary receipt on an expense use **Replace**, or to attach an additional receipt to the same expense use **Add additional receipt**.
 
-This guide explains how to add manage receipts on a single expense. To create separate expenses from multiple receipts, [scan multiple receipts on mobile](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-scan-multiple-receipts-mobile-only) or [bulk upload receipts on web](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-bulk-upload-multiple-receipts-web-only).
+This guide explains how to manage receipts on a single expense. To create separate expenses from multiple receipts, [scan multiple receipts on mobile](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-scan-multiple-receipts-mobile-only) or [bulk upload receipts on web](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-bulk-upload-multiple-receipts-web-only).
 
 ## Who can attach or edit receipts on an expense
 
@@ -23,7 +23,7 @@ This guide explains how to add manage receipts on a single expense. To create se
 
 ## How to attach a primary receipt to an expense
 
-1. In the navigation tabs (on the left on web, at the bottom on mobile), select **Spend**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend**.
 2. Select the expense to open it.
 3. In the **Receipt** section, select the **+** on the receipt icon.
 4. Choose a receipt file from your device. On mobile, you can also take a photo of the receipt.
@@ -34,7 +34,7 @@ The receipt saves to the expense automatically.
 
 Replacing the primary receipt removes the original from the expense. To keep both receipts, use **Add additional receipt** instead.
 
-1. In the navigation tabs (on the left on web, at the bottom on mobile), select **Spend**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend**.
 2. Select the expense to open it.
 3. In the **Receipt** section, select the current receipt image.
 4. Select **Replace**.
@@ -53,7 +53,7 @@ On web:
 
 On mobile:
 
-1. In the navigation tabs at the bottom, select **Spend**.
+1. In the navigation tabs on the bottom, select **Spend**.
 2. Select the expense to open it.
 3. In the **Receipt** section, select **Add additional receipt**.
 4. Select **Take photo**, **Choose from gallery**, or **Choose file**.
@@ -65,7 +65,7 @@ The additional receipt appears as a comment on the expense. Only the primary rec
 
 ## How to crop or rotate a receipt
 
-1. In the navigation tabs (on the left on web, at the bottom on mobile), select **Spend**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend**.
 2. Select the expense to open it.
 3. In the **Receipt** section, select the current receipt.
 4. Select **Crop** or **Rotate**.

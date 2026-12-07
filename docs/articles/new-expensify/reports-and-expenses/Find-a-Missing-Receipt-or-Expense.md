@@ -13,13 +13,13 @@ When you scan, email, or text a receipt to Expensify, it can create a new expens
 
 Confirm you’re signed in to the Expensify account where you expected the receipt to appear. If you sent it by email or text, check that the email address or phone number you sent it from appears in **Account > Profile** under **Contact methods**.
 
-If you added the receipt recently, open **Home** and check **Recently added** for the expense. Click on any recently added expense to open it. 
+If you added the receipt recently, open **Home** and check **Recently added** for the expense. Select any recently added expense to open it.
 
 ![Home page with Recently added highlighted]({{site.url}}/assets/images/home_recently-added.png){:width="100%"}
 
 ## How to find a primary receipt in Spend
 
-1. In the navigation tabs (on the left on web, at the bottom on mobile), select **Spend**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend**.
 2. Select **Filters**.
 3. In **Describe your search**, enter any details you remember, such as the merchant, amount, or approximate date. Concierge uses your description to apply search filters.
 4. Select **Apply**.
@@ -33,7 +33,7 @@ To narrow your results, select **Filters** and add more criteria. To start over,
 
 If you know which expense you added the receipt to, open it and check the comments. If you’re unsure where you uploaded it, search for attachments you added.
 
-1. In **Spend**, select **Reset** to clear your current filters.
+![]({{site.url}}/assets/images/spend_filters_describe-your-search.png){:width="100%"}
 2. Select **Filters** and set **Type** to **Chat**, **Has** to **Attachment**, and **From** to your name.
 3. Select **Apply** and review the matching attachments for your receipt.
 
