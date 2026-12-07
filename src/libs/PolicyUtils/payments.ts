@@ -3,6 +3,7 @@
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
+import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 
 import CONST from '@src/CONST';
 import type {BankAccountList, OnyxInputOrEntry, Policy} from '@src/types/onyx';
@@ -31,9 +32,7 @@ function getReimburserEmail(policy: OnyxEntry<Policy>): string | undefined {
         return undefined;
     }
 
-    // Payer changes are pushed to achAccount.reimburser, while policy.reimburser only refreshes when the Search page loads.
-    // policy.reimburser stays as the fallback for members whose policy has no achAccount.
-    return policy.achAccount?.reimburser ?? policy.reimburser ?? (isManualReimbursement ? policy.owner : undefined);
+    return getPolicyReimburserEmail(policy) ?? (isManualReimbursement ? policy.owner : undefined);
 }
 
 /**
