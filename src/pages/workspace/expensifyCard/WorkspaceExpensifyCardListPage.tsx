@@ -337,7 +337,7 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                         shouldAlwaysShowDropdownMenu
                         isDisabled={!selectedCardIDs.length}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE_EXPENSIFY_CARD.BULK_ACTIONS_DROPDOWN}
-                        wrapperStyle={[!isInLandscapeMode && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.flexShrink1]}
+                        wrapperStyle={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.flexShrink1]}
                     />
                 </View>
             );
@@ -365,7 +365,7 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                         options={secondaryActions}
                         isSplitButton={false}
                         shouldUseOptionIcon
-                        wrapperStyle={isCardListEmpty && !isInLandscapeMode ? styles.flexGrow1 : styles.flexGrow0}
+                        wrapperStyle={isCardListEmpty && shouldDisplayButtonsInSeparateLine ? styles.flexGrow1 : styles.flexGrow0}
                         sentryLabel={secondaryActions.length > 1 ? CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.MORE_DROPDOWN : CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.MORE_MENU_SETTINGS}
                     />
                 )}
