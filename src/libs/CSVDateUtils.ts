@@ -73,7 +73,9 @@ function parseCSVDate(input: string): string | null {
 
     // Native Date parsing rolls impossible calendar dates into the following month.
     const numericDate = trimmedInput.match(/^\d{1,4}([/-])\d{1,2}\1\d{1,4}(?=[T\s]|$)/)?.[0];
-    if (numericDate && !parseWithKnownFormats(numericDate)) {
+    // Preserve the native parser's century for short years, but still validate the original month and day.
+    const yearFirstDate = numericDate?.replace(/^\d{2}(?=[/-])/, () => String(new Date(trimmedInput).getFullYear()));
+    if (numericDate && !parseWithKnownFormats(numericDate) && !parseWithKnownFormats(yearFirstDate ?? '')) {
         return null;
     }
 
