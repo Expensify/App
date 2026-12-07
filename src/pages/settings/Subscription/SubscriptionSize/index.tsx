@@ -4,7 +4,6 @@ import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import usePrivateSubscription from '@hooks/usePrivateSubscription';
 import useSubPage from '@hooks/useSubPage';
 
@@ -22,6 +21,7 @@ import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/SubscriptionSizeForm';
 
 import React, {useEffect} from 'react';
+import Onyx from 'react-native-onyx';
 
 import Confirmation from './subPages/Confirmation';
 import Size from './subPages/Size';
@@ -33,17 +33,17 @@ const pages = [
 
 function SubscriptionSizePage() {
     const privateSubscription = usePrivateSubscription();
-    const [subscriptionSizeFormDraft] = useOnyx(ONYXKEYS.FORMS.SUBSCRIPTION_SIZE_FORM_DRAFT);
     const {translate} = useLocalize();
 
-    const onFinished = () => {
+    const saveSubscriptionSize = async () => {
+        const subscriptionSizeFormDraft = await Onyx.get(ONYXKEYS.FORMS.SUBSCRIPTION_SIZE_FORM_DRAFT);
         updateSubscriptionSize(subscriptionSizeFormDraft ? Number(subscriptionSizeFormDraft[INPUT_IDS.SUBSCRIPTION_SIZE]) : 0, privateSubscription?.userCount ?? 0);
         Navigation.goBack(ROUTES.SETTINGS_SUBSCRIPTION.route);
     };
 
     const {CurrentPage, pageIndex, prevPage, nextPage, moveTo} = useSubPage({
         pages,
-        onFinished,
+        onFinished: saveSubscriptionSize,
         buildRoute: (pageName) => ROUTES.SETTINGS_SUBSCRIPTION_SIZE.getRoute(pageName),
     });
 

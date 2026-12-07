@@ -55,6 +55,7 @@ import type {GestureResponderEvent} from 'react-native';
 import debounce from 'lodash/debounce';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Dimensions, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 const accountDelegationSelector = (accountValue: Account | undefined) => ({
     delegatedAccess: accountValue?.delegatedAccess,
@@ -92,8 +93,6 @@ function CopilotPage() {
     const isAgentAccount = useIsAgentAccount();
     const actingDelegateEmail = account?.delegatedAccess?.delegate?.toLowerCase();
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [stashedCredentials = CONST.EMPTY_OBJECT] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
-    const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
     const isUserValidated = account?.validated;
     const delegateButtonRef = useRef<HTMLDivElement | null>(null);
     const switchToDelegator = useSwitchToDelegator();
@@ -374,7 +373,7 @@ function CopilotPage() {
                 modalClose(() => {
                     setShouldShowDelegatePopoverMenu(false);
                     setSelectedEmail(undefined);
-                    showRemoveCopilotModal().then((result) => {
+                    showRemoveCopilotModal().then(async (result) => {
                         if (result.action === ModalActions.CLOSE) {
                             setSelectedDelegate(undefined);
                         } else {
@@ -383,6 +382,7 @@ function CopilotPage() {
                                 return;
                             }
                             if (selectedDelegate?.email === account?.delegatedAccess?.delegate && isActingAsDelegate) {
+                                const [stashedCredentials = CONST.EMPTY_OBJECT, stashedSession] = await Onyx.multiGet([ONYXKEYS.STASHED_CREDENTIALS, ONYXKEYS.STASHED_SESSION]);
                                 removeSelfAsDelegate({
                                     delegatorEmail: session?.email ?? '',
                                     delegateEmail: selectedDelegate?.email ?? '',

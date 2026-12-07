@@ -3,8 +3,6 @@ import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
-import usePrivateSubscription from '@hooks/usePrivateSubscription';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {upgradeToCorporate} from '@libs/actions/Policy/Policy';
@@ -19,6 +17,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {PersonalPolicyTypeExcludedProps} from './SubscriptionPlanCard';
 
@@ -36,21 +35,20 @@ function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonMod
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const privateSubscription = usePrivateSubscription();
-    const ownerPolicies = getOwnedPaidPolicies(policies, currentUserAccountID);
 
-    const policy = ownerPolicies.length === 1 ? ownerPolicies.at(0) : undefined;
-    const canPerformUpgrade = !!policy && isPolicyAdmin(policy);
-
-    const handlePlanPress = (planType: PersonalPolicyTypeExcludedProps) => {
+    const changePlan = async (planType: PersonalPolicyTypeExcludedProps) => {
         closeComparisonModal?.();
+
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the Search snapshot redirection only applies inside a SearchScopeProvider, and this component is never rendered in one
+        const [policies, account, privateSubscription] = await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY, ONYXKEYS.ACCOUNT, ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION]);
+        const ownerPolicies = getOwnedPaidPolicies(policies, currentUserAccountID);
 
         // If user has no policies, return.
         if (!ownerPolicies.length) {
             return;
         }
+        const policy = ownerPolicies.length === 1 ? ownerPolicies.at(0) : undefined;
+        const canPerformUpgrade = !!policy && isPolicyAdmin(policy);
         if (
             (planType === CONST.POLICY.TYPE.TEAM && privateSubscription?.type === CONST.SUBSCRIPTION.TYPE.ANNUAL && !account?.canDowngrade) ||
             isSubscriptionTypeOfInvoicing(privateSubscription?.type)
@@ -87,7 +85,7 @@ function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonMod
             }
             return (
                 <Button
-                    onPress={() => handlePlanPress(CONST.POLICY.TYPE.TEAM)}
+                    onPress={() => changePlan(CONST.POLICY.TYPE.TEAM)}
                     sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SUBSCRIPTION.PLAN_DOWNGRADE}
                 >
                     <Button.Text>{translate('subscription.yourPlan.downgrade')}</Button.Text>
@@ -105,7 +103,7 @@ function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonMod
                 <Button
                     sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SUBSCRIPTION.PLAN_UPGRADE}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
-                    onPress={() => handlePlanPress(CONST.POLICY.TYPE.CORPORATE)}
+                    onPress={() => changePlan(CONST.POLICY.TYPE.CORPORATE)}
                 >
                     <Button.Text>{translate('subscription.yourPlan.upgrade')}</Button.Text>
                 </Button>

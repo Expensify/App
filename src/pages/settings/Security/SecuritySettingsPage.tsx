@@ -16,7 +16,6 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import usePrivateSubscription from '@hooks/usePrivateSubscription';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -42,8 +41,10 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
+import {mfaCredentialIDsSelector} from '@selectors/Account';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import useSecuritySettingsSectionIllustration from './useSecuritySettingsSectionIllustration';
 
@@ -66,15 +67,10 @@ function SecuritySettingsPage() {
     const waitForNavigate = useWaitForNavigation();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     useDocumentTitle(translate('initialSettingsPage.security'));
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [mfaCredentialIDs] = useOnyx(ONYXKEYS.ACCOUNT, {selector: mfaCredentialIDsSelector});
     const [hasDeviceManagementErrorValue] = useOnyx(ONYXKEYS.LOGINS, {selector: hasDeviceManagementError});
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [stashedCredentials = CONST.EMPTY_OBJECT] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
-    const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const {isOffline} = useNetwork();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const privateSubscription = usePrivateSubscription();
     const {getTwoFactorAuthRoute} = useTwoFactorAuthRoute();
     const {showConfirmModal} = useConfirmModal();
     const showRuleBotGuardModal = useRuleBotGuardModal();
@@ -90,7 +86,7 @@ function SecuritySettingsPage() {
     // "close account" should delete the agent and end the copilot session instead of closing a real account.
     const isCopilotingIntoAgent = isAgentAccount === true && isActingAsDelegate;
 
-    const hasEverRegisteredForMultifactorAuthentication = account?.multifactorAuthenticationPublicKeyIDs !== CONST.MULTIFACTOR_AUTHENTICATION.PUBLIC_KEYS_AUTHENTICATION_NEVER_REGISTERED;
+    const hasEverRegisteredForMultifactorAuthentication = mfaCredentialIDs !== CONST.MULTIFACTOR_AUTHENTICATION.PUBLIC_KEYS_AUTHENTICATION_NEVER_REGISTERED;
 
     useEffect(() => {
         openSecuritySettingsPage();
@@ -135,11 +131,12 @@ function SecuritySettingsPage() {
             translationKey: 'mergeAccountsPage.mergeAccount',
             icon: icons.ArrowCollapse,
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_SECURITY.MERGE_ACCOUNTS,
-            action: () => {
+            action: async () => {
                 if (isAccountLocked) {
                     showLockedAccountModal();
                     return;
                 }
+                const privateSubscription = await Onyx.get(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION);
                 if (privateSubscription?.type === CONST.SUBSCRIPTION.TYPE.INVOICING) {
                     Navigation.navigate(
                         ROUTES.SETTINGS_MERGE_ACCOUNTS_RESULT.getRoute(
@@ -214,6 +211,13 @@ function SecuritySettingsPage() {
                     });
                     return;
                 }
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the Search snapshot redirection only applies inside a SearchScopeProvider, and this page is never rendered in one
+                const [session, stashedCredentials = CONST.EMPTY_OBJECT, stashedSession, allPolicies] = await Onyx.multiGet([
+                    ONYXKEYS.SESSION,
+                    ONYXKEYS.STASHED_CREDENTIALS,
+                    ONYXKEYS.STASHED_SESSION,
+                    ONYXKEYS.COLLECTION.POLICY,
+                ]);
                 const ruleBotEnforcedPolicy = getRuleBotEnforcedPolicy(session?.accountID, allPolicies);
                 if (ruleBotEnforcedPolicy) {
                     showRuleBotGuardModal('deleteAgent', ruleBotEnforcedPolicy.id);

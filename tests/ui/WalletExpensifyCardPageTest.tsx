@@ -5,6 +5,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import {MultifactorAuthenticationContextProviders} from '@components/MultifactorAuthentication/Context';
+import type * as MultifactorAuthenticationContext from '@components/MultifactorAuthentication/Context';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
@@ -55,6 +56,12 @@ jest.mock('@expensify/react-native-wallet', () => {
         ),
     };
 });
+
+const mockExecuteScenario = jest.fn();
+jest.mock('@components/MultifactorAuthentication/Context', () => ({
+    ...jest.requireActual<typeof MultifactorAuthenticationContext>('@components/MultifactorAuthentication/Context'),
+    useMultifactorAuthentication: () => ({executeScenario: mockExecuteScenario}),
+}));
 
 // Set up a global fetch mock for API requests in tests.
 TestHelper.setupGlobalFetchMock();
@@ -568,6 +575,52 @@ describe('ExpensifyCardPage', () => {
         expect(screen.getAllByText(TestHelper.translateLocal('workspace.card.issueNewCard.limitType'))).toHaveLength(1);
 
         // Unmount the component after assertions to clean up.
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should send the stored personal details and country code when revealing a UK/EU card', async () => {
+        // Given a UK/EU virtual card, personal details saved on the account and a non-default country code, none of which the page renders
+        await TestHelper.signInWithTestUser();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.COUNTRY_CODE, 44);
+            await Onyx.merge(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {
+                legalFirstName: 'Jane',
+                legalLastName: 'Doe',
+                dob: '1990-01-01',
+                phoneNumber: '07911123456',
+                addresses: [{street: '1 Test Street', city: 'London', state: '', zip: 'SW1A 1AA', country: CONST.COUNTRY.GB, current: true}],
+            });
+            await Onyx.merge(ONYXKEYS.CARD_LIST, {
+                [userCardID]: {
+                    cardID: 1234,
+                    bank: CONST.EXPENSIFY_CARD.BANK,
+                    state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+                    fundID: '12345',
+                    domainName: 'xyz',
+                    nameValuePairs: {
+                        isVirtual: true,
+                        cardTitle: 'Test Virtual Card',
+                        feedCountry: CONST.COUNTRY.GB,
+                    },
+                    availableSpend: 50000,
+                    fraud: null,
+                },
+            });
+        });
+        const {unmount} = renderPage(SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD, {cardID: userCardID});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses Reveal
+        fireEvent.press(await screen.findByText(TestHelper.translateLocal('cardPage.cardDetails.reveal')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored details and the stored country code (+44 formats the local phone number) reach the reveal scenario
+        expect(mockExecuteScenario).toHaveBeenCalledWith(
+            CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PERSONAL_DETAILS_AND_REVEAL_CARD_DETAILS,
+            expect.objectContaining({legalFirstName: 'Jane', legalLastName: 'Doe', phoneNumber: '+447911123456', addressCity: 'London', cardID: userCardID}),
+        );
+
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
