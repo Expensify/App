@@ -122,6 +122,7 @@ import {
     getXeroSuppliers,
     hasAccountingConnections,
     hasConfiguredRules,
+    hasSetUpCategories,
     hasDependentTags,
     hasDynamicExternalWorkflow,
     hasEligibleBankAccountShareRecipient,
@@ -174,7 +175,19 @@ import {getTagArrayFromName} from '@libs/TransactionUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {BankAccount, PersonalDetailsList, Policy, PolicyEmployeeList, PolicyTags, PolicyTagLists, Report, Transaction, TravelSettings} from '@src/types/onyx';
+import type {
+    BankAccount,
+    PersonalDetailsList,
+    Policy,
+    PolicyCategories,
+    PolicyCategory,
+    PolicyEmployeeList,
+    PolicyTags,
+    PolicyTagLists,
+    Report,
+    Transaction,
+    TravelSettings,
+} from '@src/types/onyx';
 import type {ApprovalWorkflowRule} from '@src/types/onyx/ApprovalWorkflowRules';
 import type {
     CampfireVendor,
@@ -7107,6 +7120,54 @@ describe('PolicyUtils', () => {
                     ],
                     approver: 'approver@example.com',
                 });
+            });
+        });
+
+        describe('hasSetUpCategories', () => {
+            const buildCategories = (overrides: Record<string, Partial<PolicyCategory>> = {}): PolicyCategories =>
+                Object.fromEntries(Object.values(CONST.POLICY.DEFAULT_CATEGORIES).map((name) => [name, createMock<PolicyCategory>({name, enabled: true, ...overrides[name]})]));
+
+            it('returns false when the categories are not loaded', () => {
+                // Given no categories in Onyx yet
+                // When checking whether the categories were set up
+                // Then nothing counts as set up, because there is no user action to point at
+                expect(hasSetUpCategories(undefined)).toBe(false);
+            });
+
+            it('returns false when every default category is still enabled', () => {
+                // Given the categories a new workspace is created with
+                const categories = buildCategories();
+
+                // When checking whether the categories were set up
+                // Then they are not, because the user has not changed anything yet
+                expect(hasSetUpCategories(categories)).toBe(false);
+            });
+
+            it('returns true when a default category is disabled', () => {
+                // Given the default categories with one of them turned off
+                const categories = buildCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}});
+
+                // When checking whether the categories were set up
+                // Then they are, because new workspaces start with every category enabled so only the user could have disabled one
+                expect(hasSetUpCategories(categories)).toBe(true);
+            });
+
+            it('returns true when a custom category exists', () => {
+                // Given the default categories plus one the user added
+                const categories = {...buildCategories(), Custom: createMock<PolicyCategory>({name: 'Custom', enabled: true})};
+
+                // When checking whether the categories were set up
+                // Then they are, because adding a category keeps completing the setup as it did before
+                expect(hasSetUpCategories(categories)).toBe(true);
+            });
+
+            it('returns false when the only disabled category is pending deletion', () => {
+                // Given the default categories where the disabled one is being deleted
+                const categories = buildCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+
+                // When checking whether the categories were set up
+                // Then they are not, because a category that is going away is not part of the setup
+                expect(hasSetUpCategories(categories)).toBe(false);
             });
         });
 
