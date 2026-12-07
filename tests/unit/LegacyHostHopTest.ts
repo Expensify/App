@@ -350,18 +350,25 @@ describe('LegacyHostHop', () => {
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
         });
 
-        it('stays offline without waiting for the queue', async () => {
-            // Given the App knows it is offline
+        it.each([
+            ['a signed out page', undefined, `${LEGACY_ORIGIN}/r/123`],
+            ['an anonymous session', {authToken: 'anon', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}, `${LEGACY_ORIGIN}/r/123`],
+            ['a /transition link', SIGNED_IN_SESSION, `${LEGACY_ORIGIN}/transition?shortLivedAuthToken=abc`],
+            ['a signed in page', SIGNED_IN_SESSION, `${LEGACY_ORIGIN}/r/123`],
+        ])('stays with %s while the App is offline', async (_, session: Session | undefined, href) => {
+            // Given the App knows it is offline while the browser still reports a network
+            arrangeLocation(href);
             mockIsOffline = true;
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When the page hops
+            const hop = hopToSharedHost(session);
 
-            // Then it stays, because the queue can't drain and no token can be fetched
+            // Then it stays without waiting for the queue or marking the tab, so the hop can happen once the App is back online
             await expect(hop).resolves.toBe(false);
             expect(mockWaitForIdle).not.toHaveBeenCalled();
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
             expect(mockReplace).not.toHaveBeenCalled();
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP)).toBeNull();
         });
 
         it.each([

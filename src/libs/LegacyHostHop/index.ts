@@ -178,6 +178,12 @@ const hopToSharedHost: HopToSharedHost = async (session) => {
         Log.info('[LegacyHostHop] Staying on this host in a Supportal or Copilot session');
         return false;
     }
+
+    // Offline, the shared host may not open, the queue can't drain and no token can be fetched
+    if (getIsOffline()) {
+        Log.info('[LegacyHostHop] Staying on this host while offline');
+        return false;
+    }
     if (!markHopInThisTab()) {
         return false;
     }
@@ -190,12 +196,6 @@ const hopToSharedHost: HopToSharedHost = async (session) => {
         Log.info('[LegacyHostHop] Moving to the shared host without a token', false, {isTransitionLink});
         window.location.replace(`${origin}${pathname}${search}${hash}`);
         return true;
-    }
-
-    // Offline, the queue can't drain and no token can be fetched
-    if (getIsOffline()) {
-        Log.info('[LegacyHostHop] Staying on this host while offline');
-        return false;
     }
 
     const sessionWatch = watchSession(session);
