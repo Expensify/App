@@ -3,17 +3,20 @@
  * since UIKit puts a shown navigation bar's items in the vertical bar. It covers only the vertical bar, not the content,
  * because its native views would take the content's touches.
  */
-import VerticalBarBackButton from '@components/VerticalBarBackButton';
-
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerticalBarBackButtonAppearance from '@hooks/useVerticalBarBackButtonAppearance';
 import useVerticalBarEdge from '@hooks/useVerticalBarEdge';
+
+import {reportBackButtonPress} from '@libs/Navigation/verticalBarHost';
 
 import variables from '@styles/variables';
 
+import type {HeaderBarButtonItemWithAction} from 'react-native-screens';
+
 import {VERTICAL_BAR_EDGE} from '@expensify/nitro-utils';
 import React from 'react';
-import {ScreenStack, ScreenStackHeaderLeftView, ScreenStackItem} from 'react-native-screens';
+import {ScreenStack, ScreenStackItem} from 'react-native-screens';
 
 type ModalVerticalBarStripProps = {
     /** Goes back in the header shown on top; does nothing while the modal closes */
@@ -24,6 +27,7 @@ function ModalVerticalBarStrip({onBackButtonPress}: ModalVerticalBarStripProps) 
     const styles = useThemeStyles();
     const verticalBarEdge = useVerticalBarEdge();
     const insets = useSafeAreaInsets();
+    const {accessibilityLabel, arrowImageName, tintColor} = useVerticalBarBackButtonAppearance();
 
     const isOnLeftEdge = verticalBarEdge === VERTICAL_BAR_EDGE.LEADING;
     const sideInset = isOnLeftEdge ? insets.left : insets.right;
@@ -37,6 +41,18 @@ function ModalVerticalBarStrip({onBackButtonPress}: ModalVerticalBarStripProps) 
     // Negative hit slop keeps the part over the content from taking its touches.
     const contentOverlap = width - sideInset;
     const hitSlop = isOnLeftEdge ? {right: -contentOverlap} : {left: -contentOverlap};
+    // Drawn by UIKit like the back button in a screen's bar, so the two look the same.
+    const backButtonItem: HeaderBarButtonItemWithAction = {
+        type: 'button',
+        accessibilityLabel,
+        icon: {type: 'xcasset', name: arrowImageName},
+        variant: 'prominent',
+        tintColor,
+        onPress: () => {
+            reportBackButtonPress();
+            onBackButtonPress();
+        },
+    };
 
     return (
         <ScreenStack
@@ -55,12 +71,7 @@ function ModalVerticalBarStrip({onBackButtonPress}: ModalVerticalBarStripProps) 
                     hideBackButton: true,
                     hideShadow: true,
                     backgroundColor: 'transparent',
-                    children: (
-                        // The button has its own glass.
-                        <ScreenStackHeaderLeftView hidesSharedBackground>
-                            <VerticalBarBackButton onPress={onBackButtonPress} />
-                        </ScreenStackHeaderLeftView>
-                    ),
+                    headerLeftBarButtonItems: [backButtonItem],
                 }}
             >
                 {null}

@@ -7,6 +7,7 @@ import ModalVerticalBarContext from '@components/Modal/ModalVerticalBar/ModalVer
 
 import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
+import useVerticalBarBackButtonAppearance from '@hooks/useVerticalBarBackButtonAppearance';
 
 import {addVerticalBarBackButton} from '@libs/Navigation/verticalBarHost';
 
@@ -19,6 +20,7 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
     // useNavigation() throws outside a navigator, and headers are rendered there too, so read the context, which is then empty.
     const screenNavigation = useContext(NavigationContext);
     const hasVerticalBar = useHasVerticalBar();
+    const {accessibilityLabel, arrowImageName, tintColor} = useVerticalBarBackButtonAppearance();
     // A modal covers the screen and its bars, so a header in a modal puts its button in the modal's own bar.
     const isInModal = !useContext(ModalContext).default;
     const modalVerticalBar = useContext(ModalVerticalBarContext);
@@ -43,8 +45,8 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
         if (!screenNavigation) {
             return;
         }
-        return addVerticalBarBackButton(screenNavigation, () => pressBackButton());
-    }, [isInVerticalBar, isInModal, modalVerticalBar, screenNavigation, headerID]);
+        return addVerticalBarBackButton(screenNavigation, () => pressBackButton(), {accessibilityLabel, arrowImageName, tintColor});
+    }, [isInVerticalBar, isInModal, modalVerticalBar, screenNavigation, headerID, accessibilityLabel, arrowImageName, tintColor]);
 
     return isInVerticalBar;
 };

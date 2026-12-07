@@ -19,24 +19,21 @@ let mockVerticalBarEdge: VerticalBarEdge = 'trailing';
 let mockInsets: EdgeInsets = {top: 0, right: 84, bottom: 34, left: 0};
 
 const mockUseVerticalBarEdge = jest.fn(() => mockVerticalBarEdge);
+let mockLastHeaderConfig: ScreenStackHeaderConfigProps | undefined;
 
 jest.mock('@hooks/useVerticalBarEdge', () => () => mockUseVerticalBarEdge());
 jest.mock('@hooks/useHasVerticalBar', () => () => mockVerticalBarEdge !== 'unspecified');
 jest.mock('@hooks/useSafeAreaInsets', () => () => mockInsets);
-jest.mock('@components/VerticalBarBackButton', () => {
-    const {Pressable: MockPressable} = jest.requireActual<typeof ReactNative>('react-native');
-    return ({onPress}: {onPress: () => void}) => (
-        <MockPressable
-            testID="verticalBarBackButton"
-            role="button"
-            accessibilityLabel="Back"
-            onPress={onPress}
-        />
-    );
-});
-// The native stack is only a host for the bar here, so it renders the views it is given, and what its bar holds.
+jest.mock('@hooks/useVerticalBarBackButtonAppearance', () => () => ({
+    accessibilityLabel: 'Back',
+    arrowImageName: 'VerticalBarBackArrowDark',
+    tintColor: '#244C3B',
+}));
+jest.mock('@libs/telemetry/frameDrops/frameDropTimeline', () => ({recordPress: jest.fn()}));
+// The native stack is only a host for the bar here, so it renders the views it is given, and the buttons UIKit would
+// draw in its bar.
 jest.mock('react-native-screens', () => {
-    const {View: MockView} = jest.requireActual<typeof ReactNative>('react-native');
+    const {View: MockView, Pressable: MockPressable} = jest.requireActual<typeof ReactNative>('react-native');
     return {
         ScreenStack: ({children, style, hitSlop}: {children: ReactNode; style: StyleProp<ViewStyle>; hitSlop: Insets}) => (
             <MockView
@@ -47,13 +44,25 @@ jest.mock('react-native-screens', () => {
                 {children}
             </MockView>
         ),
-        ScreenStackItem: ({children, headerConfig}: {children: ReactNode; headerConfig: ScreenStackHeaderConfigProps}) => (
-            <>
-                {headerConfig.children}
-                {children}
-            </>
-        ),
-        ScreenStackHeaderLeftView: ({children}: {children: ReactNode}) => children,
+        ScreenStackItem: ({children, headerConfig}: {children: ReactNode; headerConfig: ScreenStackHeaderConfigProps}) => {
+            mockLastHeaderConfig = headerConfig;
+            return (
+                <>
+                    {headerConfig.headerLeftBarButtonItems?.map((item) =>
+                        item.type === 'button' ? (
+                            <MockPressable
+                                key="verticalBarBackButton"
+                                testID="verticalBarBackButton"
+                                role="button"
+                                accessibilityLabel={item.accessibilityLabel}
+                                onPress={item.onPress}
+                            />
+                        ) : null,
+                    )}
+                    {children}
+                </>
+            );
+        },
     };
 });
 
@@ -69,6 +78,30 @@ describe('ModalVerticalBar', () => {
     beforeEach(() => {
         mockVerticalBarEdge = 'trailing';
         mockInsets = {top: 0, right: 84, bottom: 34, left: 0};
+        mockLastHeaderConfig = undefined;
+    });
+
+    it("lets UIKit draw the button with the arrow and glass of the back button in a screen's bar, so the two look the same", () => {
+        // Given a modal on a foldable iPhone with a header that has a back button
+        // When the modal shows its bar
+        render(
+            <ModalVerticalBar>
+                <Header goBack={jest.fn()} />
+            </ModalVerticalBar>,
+        );
+
+        // Then the bar holds one prominent item with the arrow from the asset catalog and the glass tint the screen's
+        // bar uses, rather than a view React Native draws, which would look different from the screen's button
+        expect(mockLastHeaderConfig?.children).toBeUndefined();
+        expect(mockLastHeaderConfig?.headerLeftBarButtonItems).toEqual([
+            expect.objectContaining({
+                type: 'button',
+                accessibilityLabel: 'Back',
+                icon: {type: 'xcasset', name: 'VerticalBarBackArrowDark'},
+                variant: 'prominent',
+                tintColor: '#244C3B',
+            }),
+        ]);
     });
 
     it('shows a back button in a bar over the vertical bar while a header in the modal has one, and presses go to the header shown last', () => {
