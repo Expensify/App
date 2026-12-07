@@ -413,28 +413,31 @@ diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/r
 index 0000000..0000001 100644
 --- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt
 +++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt
-@@ -132,4 +132,8 @@
+@@ -136,6 +136,10 @@
+   private var selectionWatcher: SelectionWatcher? = null
+   private var contentSizeWatcher: ContentSizeWatcher? = null
    private var scrollWatcher: ScrollWatcher?
 +  internal var acceptsPasteHTML: Boolean = false
 +  private var htmlPasteListener: ((Int, String, String) -> Unit)? = null
 +  private var nextPasteRequestId = 0
 +  private val pendingHTMLPastes = HashMap<Int, PendingHTMLPaste>()
+   private var pasteWatcher: PasteWatcher?
    private var keyListener: InternalKeyListener? = null
    private var detectScrollMovement = false
-   private var onKeyPress = false
-@@ -386,7 +390,73 @@
-   override fun onTextContextMenuItem(id: Int): Boolean =
--      super.onTextContextMenuItem(
--          if (id == android.R.id.paste) android.R.id.pasteAsPlainText else id,
--      )
-+      if (id == android.R.id.paste && acceptsPasteHTML && consumeHTMLPaste()) {
-+        true
-+      } else {
-+        super.onTextContextMenuItem(
-+            if (id == android.R.id.paste) android.R.id.pasteAsPlainText else id,
-+        )
-+      }
-+
+@@ -393,6 +397,9 @@
+    * React Native replaces copy (as rich text) with copy as plain text.
+    */
+   override fun onTextContextMenuItem(id: Int): Boolean {
++    if (id == android.R.id.paste && acceptsPasteHTML && consumeHTMLPaste()) {
++      return true
++    }
+     val modifiedId = if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
+         android.R.id.pasteAsPlainText
+     } else {
+@@ -437,6 +444,68 @@
+     return super.onTextContextMenuItem(modifiedId)
+  }
+ 
 +  fun setHTMLPasteListener(listener: ((Int, String, String) -> Unit)?) {
 +    htmlPasteListener = listener
 +  }
@@ -496,24 +499,24 @@ index 0000000..0000001 100644
 +    }
 +    pendingHTMLPastes.clear()
 +  }
- 
++
    internal fun clearFocusAndMaybeRefocus() {
      if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P || !isInTouchMode) {
+       super.clearFocus()
 diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt
 index 0000000..0000001 100644
 --- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt
 +++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt
-@@ -144,6 +144,8 @@
-     eventTypeConstants.putAll(
-         mapOf(getJSEventName(ScrollEventType.SCROLL) to mapOf("registrationName" to "onScroll")),
+@@ -138,6 +138,8 @@
+                 ),
+         ),
      )
 +    eventTypeConstants.putAll(
 +        mapOf(ReactTextInputPasteHTMLEvent.EVENT_NAME to mapOf("registrationName" to "onPasteHTML")))
      return eventTypeConstants
    }
  
-@@ -185,6 +187,11 @@
-           reactEditText.maybeSetTextFromJS(getReactTextUpdate(text, mostRecentEventCount))
+@@ -193,6 +195,11 @@
          }
          reactEditText.maybeSetSelection(mostRecentEventCount, start, end)
        }
@@ -522,14 +525,13 @@ index 0000000..0000001 100644
 +        val text = if (args.isNull(1)) "" else args.getString(1) ?: ""
 +        reactEditText.completePasteHTML(requestId, text)
 +      }
-     }
-   }
-@@ -329,6 +336,22 @@
-   @ReactProp(name = "onKeyPress", defaultBoolean = false)
-   public fun setOnKeyPress(view: ReactEditText, onKeyPress: Boolean) {
+       "clear" -> {
+         // Capture the current text
+         val text: Editable? = reactEditText.text
+@@ -367,6 +374,22 @@
      view.setOnKeyPress(onKeyPress)
    }
-+
+ 
 +  @ReactProp(name = "acceptsPasteHTML", defaultBoolean = false)
 +  public fun setAcceptsPasteHTML(view: ReactEditText, acceptsPasteHTML: Boolean) {
 +    view.acceptsPasteHTML = acceptsPasteHTML
@@ -545,8 +547,10 @@ index 0000000..0000001 100644
 +      dispatcher?.dispatchEvent(ReactTextInputPasteHTMLEvent(surfaceId, view.id, requestId, html, plainText))
 +    }
 +  }
- 
++
    // Sets the letter spacing as an absolute point size.
+   // This extra handling is required for the
+   // correct display of spacing in placeholder (hint) text.
 diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputPasteHTMLEvent.kt b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputPasteHTMLEvent.kt
 new file mode 100644
 index 0000000..0000001 100644
