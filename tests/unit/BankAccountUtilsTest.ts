@@ -16,6 +16,7 @@ import {
     canLinkPlaid,
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
+    getPolicyBankAccountCurrency,
     isBankAccountPartiallySetup,
     isNonUSDBankAccountData,
     isBankAccountEligibleForGlobalReimbursements,
@@ -1627,6 +1628,26 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
 
         // Then the account is not allowed
         expect(result).toBe(false);
+    });
+
+    it('reads the currency from the linked bank account when achAccount has none', () => {
+        // Given an open achAccount without a bank currency and a linked non-US Corpay EUR account
+        const achAccountWithoutCurrency = {...achAccount, bankCurrency: undefined};
+        const bankAccountList = createMock<BankAccountList>({
+            [String(achAccount.bankAccountID)]: {
+                methodID: achAccount.bankAccountID,
+                bankCurrency: 'EUR',
+                bankCountry: 'DE',
+                accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+            },
+        });
+
+        // When the beta is on
+        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccountWithoutCurrency, true, false, bankAccountList);
+
+        // Then the account is allowed, because the list supplies the currency
+        expect(result).toBe(true);
+        expect(getPolicyBankAccountCurrency(achAccountWithoutCurrency, bankAccountList)).toBe('EUR');
     });
 
     describe('with a copy of the linked account in the bank account list', () => {

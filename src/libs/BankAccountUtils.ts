@@ -279,20 +279,31 @@ function isNonUSDBankAccountData(achData: OnyxEntry<Pick<ACHData, 'currency' | '
  * `achAccount` has no provider or country, so when the user has a copy of the linked account in `bankAccountList`, the copy must also be a non-US Corpay account.
  * Without a copy, only the state and `bankCurrency` of `achAccount` can be checked.
  */
+function getPolicyBankAccountCurrency(achAccount: OnyxEntry<ACHAccount>, bankAccountList?: OnyxEntry<OnyxTypes.BankAccountList>): string | undefined {
+    if (achAccount?.bankCurrency) {
+        return achAccount.bankCurrency;
+    }
+    if (!achAccount?.bankAccountID) {
+        return undefined;
+    }
+    const linkedBankAccount = Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.methodID === achAccount.bankAccountID);
+    return linkedBankAccount?.bankCurrency ?? undefined;
+}
+
 function canUseMismatchedCurrencyPolicyBankAccount(
     achAccount: OnyxEntry<ACHAccount>,
     isMismatchedReimbursementCurrencyBetaEnabled: boolean,
     shouldAllowLockedAccount = false,
     bankAccountList?: OnyxEntry<OnyxTypes.BankAccountList>,
 ): boolean {
-    if (!isMismatchedReimbursementCurrencyBetaEnabled || !achAccount?.bankCurrency) {
+    if (!isMismatchedReimbursementCurrencyBetaEnabled || !getPolicyBankAccountCurrency(achAccount, bankAccountList)) {
         return false;
     }
-    const isStateAllowed = achAccount.state === CONST.BANK_ACCOUNT.STATE.OPEN || (shouldAllowLockedAccount && achAccount.state === CONST.BANK_ACCOUNT.STATE.LOCKED);
+    const isStateAllowed = achAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN || (shouldAllowLockedAccount && achAccount?.state === CONST.BANK_ACCOUNT.STATE.LOCKED);
     if (!isStateAllowed) {
         return false;
     }
-    const linkedBankAccount = Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.methodID === achAccount.bankAccountID);
+    const linkedBankAccount = Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.methodID === achAccount?.bankAccountID);
     return !linkedBankAccount || isCorpayNonUSBankAccount(linkedBankAccount);
 }
 
@@ -678,6 +689,7 @@ export {
     showUnlockAlreadyRequestedModal,
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
+    getPolicyBankAccountCurrency,
     isNonUSDBankAccountData,
     PERSONAL_INFO_STEP,
 };

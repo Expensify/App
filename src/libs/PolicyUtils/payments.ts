@@ -2,7 +2,7 @@
  * The workspace reimburser and payer, the reimbursement choice, and auto-pay availability.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
-import {canUseMismatchedCurrencyPolicyBankAccount} from '@libs/BankAccountUtils';
+import {canUseMismatchedCurrencyPolicyBankAccount, getPolicyBankAccountCurrency} from '@libs/BankAccountUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 
 import CONST from '@src/CONST';
@@ -121,7 +121,7 @@ function isCurrencyChangeBlockedByDirectReimbursement(
 
     if (
         canUseMismatchedCurrencyPolicyBankAccount(policy?.achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList) &&
-        currency !== policy?.achAccount?.bankCurrency
+        currency !== getPolicyBankAccountCurrency(policy?.achAccount, bankAccountList)
     ) {
         return false;
     }

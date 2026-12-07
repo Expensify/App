@@ -177,6 +177,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {
     BankAccount,
+    BankAccountList,
     PersonalDetailsList,
     Policy,
     PolicyCategories,
@@ -4983,6 +4984,30 @@ describe('PolicyUtils', () => {
         });
 
         describe('isCurrencyChangeBlockedByDirectReimbursement', () => {
+            it('should allow a change to HKD on a NOK Direct workspace when the linked account currency only comes from the bank account list', () => {
+                // Given a NOK Direct workspace whose achAccount has no bank currency and a linked non-US Corpay EUR account in the list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: 'NOK',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 123, state: CONST.BANK_ACCOUNT.STATE.OPEN},
+                });
+                const bankAccountList = createMock<BankAccountList>({
+                    '123': {
+                        methodID: 123,
+                        bankCurrency: 'EUR',
+                        bankCountry: 'DE',
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                    },
+                });
+
+                // When the admin picks HKD with the beta on
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'HKD', true, bankAccountList);
+
+                // Then the change is allowed, because HKD differs from the EUR account currency
+                expect(isBlocked).toBe(false);
+            });
+
             it('should block a currency outside the direct reimbursement list on a Direct workspace', () => {
                 // Given a USD workspace on Direct reimbursement, which the server only lets switch to a direct reimbursement currency
                 const policy = createMock<Policy>({id: '1', outputCurrency: CONST.CURRENCY.USD, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES});

@@ -66,6 +66,23 @@ describe('useShouldBlockCurrencyChange', () => {
         expect(result.current).toBe(false);
     });
 
+    it('does not block when achAccount has no bank currency but the linked bank account has one', async () => {
+        // Given a NOK workspace whose achAccount has an open state but no bank currency
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+            id: POLICY_ID,
+            outputCurrency: 'NOK',
+            achAccount: {bankAccountID: BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.OPEN},
+        });
+        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, CORPAY_EUR_BANK_ACCOUNT_LIST);
+        await waitForBatchedUpdates();
+
+        // When the hook runs with the beta on
+        const {result} = renderHook(() => useShouldBlockCurrencyChange(POLICY_ID));
+
+        // Then the linked EUR account supplies the currency and the change is not blocked
+        expect(result.current).toBe(false);
+    });
+
     it('blocks the same workspace when the beta is off', async () => {
         // Given the same workspace and linked account
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
