@@ -1244,7 +1244,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `平均 ${amount}`,
+            averageExpense: (amount: string) => `每笔报销 ${amount}`,
             flaggedExpenses: ({formattedCount}) => ({one: `涉及 ${formattedCount} 笔费用`, other: `涉及 ${formattedCount} 笔费用`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} 项违规`, other: `${formattedCount} 项违规`}),
             timeToSubmit: (time) => `提交用时 ${time}`,
@@ -1286,6 +1286,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: '所有审批人平均值',
             allPayerAverage: '所有付款方平均值',
             allStageAverage: '所有阶段平均值',
+            dailyAverageValue: (amount: string) => `每日平均 ${amount}`,
+            weeklyAverageValue: (amount: string) => `每周平均 ${amount}`,
+            monthlyAverageValue: (amount: string) => `每月平均 ${amount}`,
+            quarterlyAverageValue: (amount: string) => `${amount} 季度平均`,
+            yearlyAverageValue: (amount: string) => `每年平均 ${amount}`,
         },
         compliance: '合规',
         runningTotal: '累计总额',
