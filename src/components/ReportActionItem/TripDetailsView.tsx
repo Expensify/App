@@ -283,6 +283,7 @@ function BookingSection({reservations, pnrID, totalFareAmount, currency, tripRoo
     return (
         <OfflineWithFeedback
             pendingAction={isTravelApprovalEnabled ? bookingApproval?.pendingAction : undefined}
+            shouldForceOpacity={isTravelApprovalEnabled && !!bookingApproval?.pendingAction}
             errors={isTravelApprovalEnabled ? errors : undefined}
             onClose={() => clearTravelBookingErrors(tripRoomReportID, pnrID)}
             errorRowStyles={[styles.mt2]}
