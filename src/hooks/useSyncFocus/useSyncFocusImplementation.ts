@@ -34,16 +34,18 @@ let isSyncingFocus = false;
  * Whether a focus event comes from this hook mirroring which item is focused, rather than from the user. A list that
  * moved its focus from such an event would move it back and forth between the cells it is mirrored to.
  */
-function isFocusSyncInProgress() {
+function isSyncFocusInProgress() {
     return isSyncingFocus;
 }
 
+// Keep try/finally outside the hook so React Compiler can still compile it.
 function syncFocus(element: ComponentRef<typeof View> | HTMLElement) {
+    const wasSyncingFocus = isSyncingFocus;
     isSyncingFocus = true;
     try {
         element.focus({preventScroll: true});
     } finally {
-        isSyncingFocus = false;
+        isSyncingFocus = wasSyncingFocus;
     }
 }
 
@@ -111,5 +113,5 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shou
 };
 
 export default useSyncFocusImplementation;
-export {focusedItemRef, isFocusSyncInProgress};
+export {focusedItemRef, isSyncFocusInProgress};
 export type {UseSyncFocusOptions};

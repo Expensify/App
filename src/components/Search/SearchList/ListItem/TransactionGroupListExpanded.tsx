@@ -132,9 +132,8 @@ function TransactionGroupListExpandedImpl({
         [transaction.report?.policyID, transaction.policy?.id].find(Boolean) ?? (transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? policyForMovingExpensesID : undefined);
 
     const {shouldDisplayShowMoreButton, shouldDisplayLoadingIndicator} = getGroupShowMoreState({
-        isExpenseReportType,
+        ...(isExpenseReportType ? {isExpenseReportType, transactionsVisibleLimit} : {isExpenseReportType}),
         transactionsCount: transactions.length,
-        transactionsVisibleLimit,
         hasMoreResults: transactionsSnapshotMetadata?.hasMoreResults,
         isLoading: transactionsSnapshotMetadata?.isLoading,
         offset: transactionsSnapshotMetadata?.offset,
