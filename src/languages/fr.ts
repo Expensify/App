@@ -5644,8 +5644,8 @@ ${amount} pour ${merchant} - ${date}`,
                 'Saviez-vous que vous pouvez réserver et gérer des voyages de groupe comme celui-ci directement dans Expensify ? Évitez-vous des ennuis la prochaine fois et essayez notre outil <a href="https://help.expensify.com/travel/hubs/event-management/">Événements de voyage</a>.',
         },
         memberAccessDisabledModal: {
-            title: 'Les voyages ne sont pas encore activés pour vous',
-            message: 'L’administrateur de votre espace de travail n’a pas encore activé Expensify Travel pour vous. Contactez votre administrateur pour obtenir l’accès.',
+            title: 'La fonctionnalité Voyage n’est pas encore activée pour vous',
+            message: 'L’administrateur de votre espace de travail n’a pas activé Expensify Travel pour vous. Contactez votre administrateur pour obtenir l’accès.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Vous ne pouvez pas encore réserver de voyage',
@@ -11437,7 +11437,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `a modifié le circuit d’approbation pour ${member} afin de transférer les notes de frais supérieures à ${limit} (auparavant ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
-            canUseTravel ? `a activé la réservation de voyages pour ${displayName}` : `a désactivé la réservation de voyages pour ${displayName}`,
+            canUseTravel ? `a activé la réservation de voyages pour ${displayName}` : `a désactivé la réservation de voyage pour ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `a modifié l’organisation du travail de ${displayName} en ${newArrangement} (auparavant ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

@@ -5602,7 +5602,7 @@ ${amount} voor ${merchant} - ${date}`,
         },
         memberAccessDisabledModal: {
             title: 'Reizen is nog niet voor je ingeschakeld',
-            message: 'Je workspacebeheerder heeft Expensify Travel nog niet voor je ingeschakeld. Neem contact op met je beheerder voor toegang.',
+            message: 'Je beheerder van de workspace heeft Expensify Travel nog niet voor je ingeschakeld. Neem contact op met je beheerder om toegang te krijgen.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Je kunt nog geen reizen boeken',
@@ -11323,7 +11323,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `heeft de goedkeuringsworkflow voor ${member} gewijzigd om rapporten boven ${limit} door te sturen (voorheen ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
-            canUseTravel ? `heeft reizen boeken ingeschakeld voor ${displayName}` : `heeft reizen boeken uitgeschakeld voor ${displayName}`,
+            canUseTravel ? `reisboeking ingeschakeld voor ${displayName}` : `heeft reisboeking uitgezet voor ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `heeft de werkregeling van ${displayName} gewijzigd naar ${newArrangement} (voorheen ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

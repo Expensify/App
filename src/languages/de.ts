@@ -5639,7 +5639,7 @@ ${amount} für ${merchant} – ${date}`,
         },
         memberAccessDisabledModal: {
             title: 'Reisen ist für Sie noch nicht aktiviert',
-            message: 'Ihre Workspace-Administration hat Expensify Travel für Sie noch nicht aktiviert. Bitte wenden Sie sich an Ihre Administration, um Zugriff zu erhalten.',
+            message: 'Ihre Workspace-Administration hat Expensify Travel für Sie noch nicht aktiviert. Wenden Sie sich an Ihre Administration, um Zugriff zu erhalten.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Sie können noch keine Reisen buchen',
@@ -11408,7 +11408,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `hat den Genehmigungsworkflow für ${member} geändert, um Berichte über ${limit} weiterzuleiten (zuvor ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
-            canUseTravel ? `hat Reisebuchungen für ${displayName} aktiviert` : `hat Reisebuchungen für ${displayName} deaktiviert`,
+            canUseTravel ? `Reisebuchung für ${displayName} aktiviert` : `Reisebuchung für ${displayName} deaktiviert`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `hat die Arbeitsregelung von ${displayName} auf ${newArrangement} geändert (zuvor ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

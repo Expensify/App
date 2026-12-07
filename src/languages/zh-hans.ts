@@ -5419,10 +5419,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             hotelBlockCard:
                 '你知道吗？你可以直接在 Expensify 中预订和管理像这样的团队行程。下次就不用再费心了，试试我们的 <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a> 工具吧。',
         },
-        memberAccessDisabledModal: {
-            title: '尚未为您开启差旅',
-            message: '您的工作区管理员尚未为您开启 Expensify Travel。请联系管理员以获取访问权限。',
-        },
+        memberAccessDisabledModal: {title: '你当前尚未开通差旅功能', message: '您的工作区管理员尚未为您启用 Expensify Travel。请联系您的管理员以获得访问权限。'},
         defaultWorkspaceTravelDisabled: {
             title: '你目前还不能预订行程',
             message: '您是已启用差旅功能的工作区成员，但该工作区不是您的默认工作区。要预订，请在您的默认工作区启用差旅功能，或将默认工作区切换为已启用差旅功能的工作区。',
@@ -10881,7 +10878,7 @@ ${reportName}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `已将 ${member} 的审批流程更改为：转交超过 ${limit} 的报销单（之前为 ${previousLimit}）`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
-            canUseTravel ? `已为 ${displayName} 开启差旅预订` : `已为 ${displayName} 关闭差旅预订`,
+            canUseTravel ? `已为 ${displayName} 启用差旅预订` : `已为 ${displayName} 关闭差旅预订`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `已将 ${displayName} 的工作安排更改为 ${newArrangement}（之前为 ${oldArrangement}）`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

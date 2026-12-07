@@ -5689,8 +5689,8 @@ ${amount} dla ${merchant} - ${date}`,
                 'Wiesz, że możesz rezerwować i zarządzać takimi wyjazdami grupowymi bezpośrednio w Expensify? Oszczędź sobie zachodu następnym razem i wypróbuj nasze narzędzie <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a>.',
         },
         memberAccessDisabledModal: {
-            title: 'Podróże nie są jeszcze dla Ciebie włączone',
-            message: 'Administrator Twojego obszaru roboczego nie włączył jeszcze dla Ciebie Expensify Travel. Skontaktuj się z administratorem, aby uzyskać dostęp.',
+            title: 'Moduł Travel nie jest jeszcze dla ciebie włączony',
+            message: 'Administrator twojej przestrzeni roboczej nie włączył dla ciebie Expensify Travel. Skontaktuj się z administratorem, żeby uzyskać dostęp.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Nie możesz jeszcze rezerwować podróży',
@@ -11406,7 +11406,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `zmienił obieg akceptacji dla ${member}, aby przekazywać raporty powyżej ${limit} (wcześniej ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
-            canUseTravel ? `włączył(a) rezerwowanie podróży dla użytkownika ${displayName}` : `wyłączył(a) rezerwowanie podróży dla użytkownika ${displayName}`,
+            canUseTravel ? `włączył(a) rezerwację podróży dla ${displayName}` : `wyłączono rezerwację podróży dla ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `zmienił(a) tryb pracy użytkownika ${displayName} na ${newArrangement} (wcześniej ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
