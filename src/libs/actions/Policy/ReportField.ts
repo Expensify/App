@@ -27,11 +27,11 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {WorkspaceReportFieldForm} from '@src/types/form/WorkspaceReportFieldForm';
 import INPUT_IDS from '@src/types/form/WorkspaceReportFieldForm';
-import type {Policy, PolicyReportField} from '@src/types/onyx';
+import type {Policy, PolicyReportField, Report} from '@src/types/onyx';
 import type {OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommon';
 import type {OnyxData} from '@src/types/onyx/Request';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
@@ -72,6 +72,7 @@ type CreateReportFieldParams = Pick<WorkspaceReportFieldForm, 'name' | 'type' | 
 type DeleteReportFieldsParams = {
     reportFieldsToUpdate: string[];
     policy: OnyxEntry<Policy>;
+    reports: OnyxCollection<Report>;
     reviewWorkspaceSettingsTaskData?: OnboardingTaskCompletionOnyxData;
 };
 
@@ -324,7 +325,7 @@ function createReportField({
     API.write(createCommand, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
-function deleteReportFields({policy, reportFieldsToUpdate, reviewWorkspaceSettingsTaskData = {}}: DeleteReportFieldsParams) {
+function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorkspaceSettingsTaskData = {}}: DeleteReportFieldsParams) {
     if (!policy) {
         Log.warn('Policy data is not present');
         return;
@@ -353,6 +354,42 @@ function deleteReportFields({policy, reportFieldsToUpdate, reviewWorkspaceSettin
         return acc;
     }, {});
 
+    const optimisticReportUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
+    const failureReportUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
+    const listFieldsToDelete = resolvedReportFieldKeys
+        .map((key) => allReportFields[key])
+        .filter((field) => field.type === CONST.REPORT_FIELD_TYPES.LIST && WorkspaceReportFieldUtils.isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE));
+
+    // Once the policy field disappears, unsettled reports fall back to their own list options.
+    // Keep option values, disabled flags, and external IDs aligned when the dropdown uses the snapshot.
+    for (const report of Object.values(reports ?? {})) {
+        if (!report || report.policyID !== policy.id || !ReportUtils.isExpenseReport(report) || ReportUtils.isSettled(report)) {
+            continue;
+        }
+
+        for (const field of listFieldsToDelete) {
+            const prefixedKey = ReportUtils.getReportFieldKey(field.fieldID);
+            const fieldKey = report.fieldList?.[prefixedKey] ? prefixedKey : field.fieldID;
+            const reportField = report.fieldList?.[fieldKey];
+            if (!reportField) {
+                continue;
+            }
+
+            optimisticReportUpdates.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`,
+                value: {fieldList: {[fieldKey]: {values: field.values, disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []}}},
+            });
+            failureReportUpdates.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`,
+                value: {
+                    fieldList: {[fieldKey]: {values: reportField.values, disabledOptions: reportField.disabledOptions ?? null, externalIDs: reportField.externalIDs ?? null}},
+                },
+            });
+        }
+    }
+
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
         optimisticData: [
             {
@@ -362,6 +399,7 @@ function deleteReportFields({policy, reportFieldsToUpdate, reviewWorkspaceSettin
                     fieldList: optimisticReportFields,
                 },
             },
+            ...optimisticReportUpdates,
         ],
         successData: [
             {
@@ -384,6 +422,7 @@ function deleteReportFields({policy, reportFieldsToUpdate, reviewWorkspaceSettin
                     },
                 },
             },
+            ...failureReportUpdates,
         ],
     };
 
