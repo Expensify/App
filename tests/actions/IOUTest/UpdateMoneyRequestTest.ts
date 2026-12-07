@@ -1205,6 +1205,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
             // so the title can only be recalculated if the RNVP entry is passed on to the write
             const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs, expectedReportName} = await setUpFormulaTitleExpense();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When the tag is edited
@@ -2876,6 +2877,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
     describe('updateMoneyRequestDate distance rate recalculation', () => {
         it('calls UpdateMoneyRequestDistanceRate with created when a workspace distance expense date change selects a different rate', async () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
             const transactionID = 'distance_date_rate_switch';
             const transactionThreadReportID = 'thread_date_rate_switch';
