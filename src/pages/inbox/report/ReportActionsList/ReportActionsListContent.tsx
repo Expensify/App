@@ -64,6 +64,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         report,
         hasOnceLoadedReportActions,
         isWaitingForOlderActions,
+        hasReportLoadFinished,
         hasNewerActions,
         oldestUnreadReportAction,
         transactionThreadReport,
@@ -128,6 +129,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
+        oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
+        hasReportLoadFinished,
     });
 
     const reportActionsListData = useReportActionsListData({
@@ -269,6 +272,9 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}
                     keyboardShouldPersistTaps="handled"
+                    // Android scrolls a focused input into view from where it would sit if its row were not flipped by the
+                    // inverted list, which throws an input in a tall row, like an expense's amount, out of view.
+                    scrollsChildToFocus={false}
                     extraData={extraData}
                     key={listID}
                 />

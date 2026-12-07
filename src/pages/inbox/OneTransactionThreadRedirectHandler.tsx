@@ -1,16 +1,22 @@
 import useIsOneTransactionThread from '@hooks/useIsOneTransactionThread';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
+import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {canUseSingleExpenseTableView, getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {isOneTransactionReport} from '@libs/ReportUtils';
+import {isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
 import {getSearchParamFromPath} from '@libs/Url';
 
 import type {ReportsSplitNavigatorParamList, RightModalNavigatorParamList} from '@navigation/types';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
@@ -70,6 +76,17 @@ function OneTransactionThreadRedirectHandler() {
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
     const parentReportID = getNonEmptyStringOnyxID(report?.parentReportID);
+    const {shouldUseSingleExpenseTableView, isLoading: isViewPreferenceLoading} = useSingleExpenseReportView();
+    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
+    const {reportActions: parentReportActions} = usePaginatedReportActions(shouldUseSingleExpenseTableView ? parentReportID : undefined);
+    const parentTransactions = useReportTransactionsCollection(shouldUseSingleExpenseTableView ? parentReportID : undefined);
+    const {isOffline} = useNetwork();
+    const visibleParentTransactions = getAllNonDeletedTransactions(parentTransactions, parentReportActions, isOffline, true).filter(
+        (transaction) => isOffline || transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+    );
+    const isParentUsingSingleExpenseTableView = shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(parentReport, visibleParentTransactions, parentReportActions);
+    // Do not redirect a table row back to its report while the parent expense is still hydrating.
+    const shouldWaitForParentTransactions = shouldUseSingleExpenseTableView && isMoneyRequestReport(parentReport) && Object.keys(parentTransactions).length === 0;
 
     // A multi-expense report still paginating in can briefly look like a single-expense one to the action-derived
     // check below, so gate on the count the server keeps on the report itself first.
@@ -88,7 +105,14 @@ function OneTransactionThreadRedirectHandler() {
     const referrer = route.name === SCREENS.REPORT ? route.params?.referrer : undefined;
     const backTo = route.params?.backTo;
 
-    const shouldRedirectToParentReport = !!parentReportID && isOneTransactionThread && !isSteppingThroughExpenses && !hasLinkedReportAction;
+    const shouldRedirectToParentReport =
+        !!parentReportID &&
+        !isViewPreferenceLoading &&
+        !shouldWaitForParentTransactions &&
+        !isParentUsingSingleExpenseTableView &&
+        isOneTransactionThread &&
+        !isSteppingThroughExpenses &&
+        !hasLinkedReportAction;
 
     useEffect(() => {
         if (!isFocused || !shouldRedirectToParentReport || !parentReportID) {

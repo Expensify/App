@@ -110,6 +110,7 @@ function DynamicIOURequestStepDistance({
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const isArchived = useReportIsArchived(report?.reportID);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
+    const [parentReportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
     const iouReportOwnerLoginSelector = personalDetailsLoginSelector(parentReport?.ownerAccountID);
     const [iouReportOwnerLogin] = useAllPersonalDetails(iouReportOwnerLoginSelector);
     const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
@@ -179,7 +180,7 @@ function DynamicIOURequestStepDistance({
     const delegateAccountID = useDelegateAccountID();
     const {nonEmptyWaypointsCount, isWaypointsNullIslandError, duplicateWaypointsError, atLeastTwoDifferentWaypointsError} = useWaypointValidation({waypoints, validatedWaypoints});
     const isCreatingNewRequest = !backTo && !isEditing;
-    const [recentWaypoints, {status: recentWaypointsStatus}] = useOnyx(ONYXKEYS.NVP_RECENT_WAYPOINTS);
+    const [recentWaypoints] = useOnyx(ONYXKEYS.NVP_RECENT_WAYPOINTS);
     const iouRequestType = getRequestType(currentTransaction);
     const shouldShowMapManualTabs = isEditing || (iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE_MAP && !isMapOrGPSRequired(policy));
     const customUnitRateID = getRateID(currentTransaction);
@@ -349,14 +350,14 @@ function DynamicIOURequestStepDistance({
     }
 
     useEffect(() => {
-        if (iouRequestType !== CONST.IOU.REQUEST_TYPE.DISTANCE || isOffline || recentWaypointsStatus === 'loading' || recentWaypoints !== undefined) {
+        if (iouRequestType !== CONST.IOU.REQUEST_TYPE.DISTANCE || isOffline || recentWaypoints !== undefined) {
             return;
         }
 
         // Only load the recent waypoints if they have been read from Onyx as undefined
         // If the account doesn't have recent waypoints they will be returned as an empty array
         openDraftDistanceExpense();
-    }, [iouRequestType, recentWaypointsStatus, recentWaypoints, isOffline]);
+    }, [iouRequestType, recentWaypoints, isOffline]);
 
     useEffect(() => {
         init();
@@ -540,6 +541,7 @@ function DynamicIOURequestStepDistance({
             // In the split flow, when editing we use SPLIT_TRANSACTION_DRAFT to save draft value in transaction with CONST.IOU.OPTIMISTIC_DISTANCE_SPLIT_TRANSACTION_ID
             if (isEditingSplit && originalSplitTransactionDraft) {
                 setDraftSplitTransaction(
+                    translate,
                     CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
                     originalSplitTransactionDraft,
                     {
@@ -607,6 +609,7 @@ function DynamicIOURequestStepDistance({
                     getCurrencyDecimals,
                     getCurrencySymbol,
                     rules,
+                    parentReportNameValuePairs,
                 });
             }
             transactionWasSaved.current = true;
@@ -673,6 +676,7 @@ function DynamicIOURequestStepDistance({
         if (isEditingSplit && transaction) {
             setMoneyRequestDistance(transactionID, distanceAsFloat, shouldUseTransactionDraft(action, iouType), distanceUnit);
             setDraftSplitTransaction(
+                translate,
                 CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
                 splitDraftTransaction ?? optimisticTransaction,
                 {distance: distanceAsFloat},
@@ -738,6 +742,7 @@ function DynamicIOURequestStepDistance({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            parentReportNameValuePairs,
         });
         transactionWasSaved.current = true;
         // Remove the backup eagerly so the parent report view reads the optimistic transaction

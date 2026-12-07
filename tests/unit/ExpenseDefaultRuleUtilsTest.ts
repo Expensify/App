@@ -42,6 +42,8 @@ const {LOWER_THAN} = CONST.SEARCH.SYNTAX_OPERATORS;
 const POLICY_ID = 'ABC123';
 const OTHER_POLICY_ID = 'DEF456';
 const TAX_KEY = 'id_TAX_RATE_1';
+const RENAMED_TAX_KEY = 'id_NEW';
+const PREVIOUS_TAX_KEY = 'id_OLD';
 
 const policy: Policy = {
     ...createRandomPolicy(1),
@@ -368,6 +370,50 @@ describe('ExpenseDefaultRuleUtils', () => {
             // When its filters are read
             // Then the single tax rate condition is the whole tree
             expect(rule?.filters).toEqual({left: TAX_RATE, operator: EQUAL_TO, right: [TAX_KEY]});
+        });
+
+        it('matches a renamed rate on every code it has answered to', () => {
+            // Given a policy whose rate was renamed from `id_OLD` to `id_NEW`, and a rule matching on it
+            const renamedPolicy: Policy = {
+                ...policy,
+                taxRates: {
+                    name: 'Tax',
+                    defaultExternalID: RENAMED_TAX_KEY,
+                    defaultValue: '10%',
+                    foreignTaxDefault: RENAMED_TAX_KEY,
+                    taxes: {[RENAMED_TAX_KEY]: {name: 'GST', value: '10%', previousTaxCodes: [PREVIOUS_TAX_KEY]}},
+                },
+            };
+            const rule = buildExpenseDefaultRule({taxRatesToMatch: [PREVIOUS_TAX_KEY], category: 'Coffee'}, renamedPolicy);
+
+            // When its filters are read
+            // Then both codes are ORed, so expenses coded before the rename still match
+            expect(rule?.filters).toEqual({left: TAX_RATE, operator: EQUAL_TO, right: [RENAMED_TAX_KEY, PREVIOUS_TAX_KEY]});
+
+            // And the editor reads the rule back as the one rate it matches on
+            expect(getExpenseDefaultFormValues(rule, renamedPolicy)?.taxRatesToMatch).toEqual([RENAMED_TAX_KEY]);
+        });
+
+        it('leaves out a previous code another rate has taken over', () => {
+            // Given a rate renamed from `id_OLD` to `id_NEW`, with a second rate since created on `id_OLD`
+            const reusedCodePolicy: Policy = {
+                ...policy,
+                taxRates: {
+                    name: 'Tax',
+                    defaultExternalID: RENAMED_TAX_KEY,
+                    defaultValue: '10%',
+                    foreignTaxDefault: RENAMED_TAX_KEY,
+                    taxes: {
+                        [RENAMED_TAX_KEY]: {name: 'GST', value: '10%', previousTaxCodes: [PREVIOUS_TAX_KEY]},
+                        [PREVIOUS_TAX_KEY]: {name: 'VAT', value: '20%'},
+                    },
+                },
+            };
+            const rule = buildExpenseDefaultRule({taxRatesToMatch: [RENAMED_TAX_KEY], category: 'Coffee'}, reusedCodePolicy);
+
+            // When its filters are read
+            // Then only the current code is matched on, so the rule leaves the other rate's expenses alone
+            expect(rule?.filters).toEqual({left: TAX_RATE, operator: EQUAL_TO, right: [RENAMED_TAX_KEY]});
         });
 
         it('builds a rule that matches on a currency alone', () => {

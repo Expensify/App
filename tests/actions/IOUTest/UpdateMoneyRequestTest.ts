@@ -8,6 +8,7 @@ import {
     updateMoneyRequestDate,
     updateMoneyRequestDescription,
     updateMoneyRequestDistance,
+    updateMoneyRequestDistanceRate,
     updateMoneyRequestMerchant,
     updateMoneyRequestReimbursable,
     updateMoneyRequestTag,
@@ -313,6 +314,164 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             // Then the now-satisfied MISSING_CATEGORY is dropped, and the backend-only notice survives the optimistic write
             const updatedViolations = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`);
             expect(updatedViolations?.map((violation) => violation.name)).toEqual([CONST.VIOLATIONS.OVER_AUTO_APPROVAL_LIMIT]);
+        });
+
+        describe('when an admin recodes a restricted member’s expense', () => {
+            const transactionID = '1';
+            const ADMIN_ACCOUNT_ID = 123;
+            const ADMIN_EMAIL = 'admin@example.com';
+            const MEMBER_ACCOUNT_ID = 456;
+            const OTHER_ACCOUNT_ID = 789;
+            const adminPolicy: Policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), role: CONST.POLICY.ROLE.ADMIN};
+            const memberReport: Report = {...createRandomReport(4, undefined), type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: MEMBER_ACCOUNT_ID};
+            // The member can use Meals, while Fuel is limited to another member
+            const policyCategories = {
+                Meals: {name: 'Meals', enabled: true, visibleTo: {[MEMBER_ACCOUNT_ID]: true}},
+                Fuel: {name: 'Fuel', enabled: true, visibleTo: {[OTHER_ACCOUNT_ID]: true}},
+            };
+
+            const recode = async (
+                category: string,
+                {
+                    currentUserAccountID = ADMIN_ACCOUNT_ID,
+                    currentUserEmail = ADMIN_EMAIL,
+                    policy = adminPolicy,
+                    parentReport = memberReport,
+                    iouReportOwnerLogin,
+                    hash,
+                }: {currentUserAccountID?: number; currentUserEmail?: string; policy?: Policy; parentReport?: Report; iouReportOwnerLogin?: string; hash?: number} = {},
+            ) => {
+                const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                updateMoneyRequestCategory({
+                    translate: translateLocal,
+                    isVendorMatchingBetaEnabled: false,
+                    rules: undefined,
+                    transactionID,
+                    transaction,
+                    transactionThreadReport: {reportID: '3'},
+                    parentReport,
+                    iouReportOwnerLogin,
+                    hash,
+                    reportPolicyTags: undefined,
+                    category,
+                    policy,
+                    policyTagList: undefined,
+                    policyCategories,
+                    policyRecentlyUsedCategories: [],
+                    currentUserAccountIDParam: currentUserAccountID,
+                    currentUserEmailParam: currentUserEmail,
+                    isASAPSubmitBetaEnabled: false,
+                    delegateAccountID: undefined,
+                    isTrackIntentUser: false,
+                    violations: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    getCurrencySymbol: getCurrencySymbolLocal,
+                });
+                await waitForBatchedUpdates();
+                return getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            };
+
+            beforeEach(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {amount: 100, transactionID, category: 'Meals'});
+            });
+
+            it('dismisses categoryNotAllowed when the new category is one the member can’t use', async () => {
+                // Given a member's expense coded to Meals, which they can use
+                // When the admin recodes it to Fuel, which the member can't use
+                mockFetch.pause();
+                const updatedTransaction = await recode('Fuel');
+
+                // Then the violation is dismissed right away under the admin, so nobody sees an override flagged as a mistake
+                expect(updatedTransaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]?.[ADMIN_EMAIL]).toBeTruthy();
+                await mockFetch.resume();
+            });
+
+            it('removes the dismissal when the admin recodes to a category the member can use', async () => {
+                // Given an expense whose categoryNotAllowed the admin already dismissed by overriding
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                    comment: {dismissedViolations: {[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]: {[ADMIN_EMAIL]: 1}}},
+                });
+
+                // When the admin recodes it to Meals, which the member can use
+                const updatedTransaction = await recode('Meals');
+
+                // Then the dismissal is gone, so a later move to a category the member can't use is flagged again
+                expect(updatedTransaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]).toBeUndefined();
+            });
+
+            it('removes the dismissal again when the request fails', async () => {
+                // Given an expense with no dismissal, and a request that will fail
+                mockFetch.fail();
+
+                // When the admin recodes it to Fuel
+                const updatedTransaction = await recode('Fuel');
+
+                // Then the optimistic dismissal is rolled back, since the override never reached the server
+                expect(updatedTransaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]).toBeUndefined();
+                mockFetch.succeed();
+            });
+
+            it('dismisses it when the owner’s workflow approver recodes an open report whose manager is stale', async () => {
+                // Given a non-admin who is the member's workflow approver, on an open report that still lists someone else as manager
+                const approverEmail = 'approver@example.com';
+                const memberEmail = 'member@example.com';
+                const approverPolicy: Policy = {
+                    ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                    role: CONST.POLICY.ROLE.USER,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    approver: approverEmail,
+                    employeeList: {[memberEmail]: {email: memberEmail, submitsTo: approverEmail}},
+                };
+                const openReport: Report = {
+                    ...memberReport,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    managerID: OTHER_ACCOUNT_ID,
+                };
+
+                // When the approver recodes it to Fuel, which the member can't use
+                mockFetch.pause();
+                const updatedTransaction = await recode('Fuel', {
+                    currentUserAccountID: 999,
+                    currentUserEmail: approverEmail,
+                    policy: approverPolicy,
+                    parentReport: openReport,
+                    iouReportOwnerLogin: memberEmail,
+                });
+
+                // Then it's dismissed like an admin's override, since they're allowed to edit the expense too
+                expect(updatedTransaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]?.[approverEmail]).toBeTruthy();
+                await mockFetch.resume();
+            });
+
+            it('mirrors the dismissal into the Search snapshot', async () => {
+                // Given the admin recoding from Search, whose rows read the transaction from the snapshot
+                const hash = 12345;
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`, {data: {}});
+
+                // When they recode the member's expense to Fuel
+                mockFetch.pause();
+                await recode('Fuel', {hash});
+
+                // Then the snapshot's copy of the transaction has the dismissal too, so the Search row hides the violation
+                const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`);
+                const snapshotTransaction = snapshot?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+                expect(
+                    snapshotTransaction && 'comment' in snapshotTransaction
+                        ? snapshotTransaction.comment?.dismissedViolations?.[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]?.[ADMIN_EMAIL]
+                        : undefined,
+                ).toBeTruthy();
+                await mockFetch.resume();
+            });
+
+            it('doesn’t dismiss anything when the member recodes their own expense', async () => {
+                // Given the member themselves, who isn't reviewing their own expense
+                // When they recode it, even to a category they can't use
+                const updatedTransaction = await recode('Fuel', {currentUserAccountID: MEMBER_ACCOUNT_ID, currentUserEmail: 'member@example.com'});
+
+                // Then nothing is dismissed, so the violation shows to them and their approver
+                expect(updatedTransaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]).toBeUndefined();
+            });
         });
     });
 
@@ -1202,6 +1361,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When waypoints change without a resolved route, the reported-expense path builds an optimistic edit
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate,
                 transaction,
                 transactionThreadReport,
@@ -1296,6 +1456,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the money request with distance and waypoints
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1397,6 +1558,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the money request WITHOUT distance (only waypoints)
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1522,6 +1684,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // First update: Add more waypoints to the expense
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1605,6 +1768,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // Call with empty waypoints - should not crash
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1659,6 +1823,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID2}`, fakeTransaction2);
 
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1755,6 +1920,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When saving the edit without touching the waypoints
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1834,6 +2000,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When the end reading is edited
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
                 personalPolicyOutputCurrency: undefined,
@@ -3564,6 +3731,279 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             expect(storedTransaction?.comment?.comment).toBe('New description');
             expect(storedTransaction?.receipt?.source).toBe('new-receipt.jpg');
             expect(storedTransaction?.receipt?.state).not.toBe(CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE);
+        });
+    });
+
+    describe('formula report title from the passed parent report RNVP', () => {
+        const transactionID = 'formulaTitleTransaction';
+        const transactionThreadReportID = 'formulaTitleThread';
+        const parentReportID = 'formulaTitleExpenseReport';
+        const policyID = 'formulaTitlePolicy';
+
+        const titleField = {
+            fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+            name: 'Title',
+            type: CONST.REPORT_FIELD_TYPES.FORMULA,
+            defaultValue: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}',
+            deletable: false,
+            target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+            values: [],
+            keys: [],
+            externalIDs: [],
+            disabledOptions: [],
+            orderWeight: 1,
+            isTax: false,
+        };
+        const policy: Policy = {
+            ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+            id: policyID,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP,
+            fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: titleField},
+        };
+        const parentReport: Report = {
+            ...createRandomReport(1, undefined),
+            reportID: parentReportID,
+            reportName: 'Original report name',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID,
+            ownerAccountID: RORY_ACCOUNT_ID,
+            total: -1000,
+            currency: CONST.CURRENCY.USD,
+        };
+        const transactionThreadReport: Report = {
+            ...createRandomReport(2, undefined),
+            reportID: transactionThreadReportID,
+            parentReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+        };
+        const transaction: Transaction = {
+            transactionID,
+            reportID: parentReportID,
+            amount: -1000,
+            currency: CONST.CURRENCY.USD,
+            created: '2025-01-10',
+            merchant: 'Old merchant',
+        };
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        const parentReportNameValuePairs = {expensify_text_title: titleField};
+
+        const sharedParams = {
+            translate: translateLocal,
+            isVendorMatchingBetaEnabled: false,
+            rules: undefined,
+            transactionID,
+            transaction,
+            transactionThreadReport,
+            parentReport,
+            iouReportOwnerLogin: undefined,
+            policy,
+            policyCategories: {},
+            reportPolicyTags: undefined,
+            currentUserAccountIDParam: RORY_ACCOUNT_ID,
+            currentUserEmailParam: RORY_EMAIL,
+            isASAPSubmitBetaEnabled: false,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            getCurrencySymbol: getCurrencySymbolLocal,
+            parentReportNameValuePairs,
+        };
+
+        beforeEach(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, parentReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await waitForBatchedUpdates();
+        });
+
+        it.each([
+            {
+                name: 'updateMoneyRequestDate',
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DATE,
+                expectedReportName: 'Trip from Jan 15 to Jan 15, 2025',
+                update: () =>
+                    updateMoneyRequestDate({
+                        ...sharedParams,
+                        transactions: {},
+                        transactionViolations: {},
+                        value: '2025-01-15',
+                        policyTags: {},
+                        isOffline: false,
+                        personalPolicyOutputCurrency: undefined,
+                    }),
+            },
+            {
+                name: 'updateMoneyRequestMerchant',
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_MERCHANT,
+                expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+                update: () =>
+                    updateMoneyRequestMerchant({
+                        ...sharedParams,
+                        value: 'New merchant',
+                        policyTagList: {},
+                        isOffline: false,
+                        violations: undefined,
+                    }),
+            },
+            {
+                name: 'updateMoneyRequestDescription',
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DESCRIPTION,
+                expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+                update: () =>
+                    updateMoneyRequestDescription({
+                        ...sharedParams,
+                        comment: 'New description',
+                        policyTagList: {},
+                        violations: undefined,
+                    }),
+            },
+        ])('$name recalculates the formula title from the passed parent report RNVP', ({command, expectedReportName, update}) => {
+            // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
+            // so the title can only be recalculated if the wrapper passes the entry on
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the expense is edited
+            update();
+
+            // Then the optimistic report update carries the recalculated title
+            expect(writeSpy).toHaveBeenCalledWith(
+                command,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`,
+                            value: expect.objectContaining({reportName: expectedReportName}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
+        });
+
+        describe('distance expenses', () => {
+            const rate2025 = 'formulaTitleRate2025';
+            const alternateRate2025 = 'formulaTitleAlternateRate2025';
+            const rate2026 = 'formulaTitleRate2026';
+            const mileageRate = (customUnitRateID: string, rate: number, startDate: string, endDate: string) => ({
+                currency: CONST.CURRENCY.USD,
+                customUnitRateID,
+                enabled: true,
+                name: customUnitRateID,
+                rate,
+                startDate,
+                endDate,
+            });
+            const distancePolicy: Policy = {
+                ...policy,
+                customUnits: {
+                    formulaTitleUnit: {
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        customUnitID: 'formulaTitleUnit',
+                        enabled: true,
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        rates: {
+                            [rate2025]: mileageRate(rate2025, 65.5, '2025-01-01', '2025-12-31'),
+                            [alternateRate2025]: mileageRate(alternateRate2025, 50, '2025-01-01', '2025-12-31'),
+                            [rate2026]: mileageRate(rate2026, 70, '2026-01-01', '2026-12-31'),
+                        },
+                    },
+                },
+            };
+            const distanceTransaction: Transaction = {
+                ...transaction,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        quantity: 10,
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        customUnitRateID: rate2025,
+                    },
+                },
+            };
+            const distanceParams = {
+                ...sharedParams,
+                transaction: distanceTransaction,
+                policy: distancePolicy,
+                personalPolicyOutputCurrency: undefined,
+            };
+
+            beforeEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, distancePolicy);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, distanceTransaction);
+                await waitForBatchedUpdates();
+            });
+
+            it.each([
+                {
+                    name: 'updateMoneyRequestDistance',
+                    command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DISTANCE,
+                    expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+                    update: () =>
+                        updateMoneyRequestDistance({
+                            ...distanceParams,
+                            distance: 20,
+                            recentWaypoints: [],
+                            policyTagList: {},
+                            transactionBackup: undefined,
+                            violations: undefined,
+                        }),
+                },
+                {
+                    name: 'updateMoneyRequestDistanceRate',
+                    command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DISTANCE_RATE,
+                    expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+                    update: () =>
+                        updateMoneyRequestDistanceRate({
+                            ...distanceParams,
+                            rateID: alternateRate2025,
+                            policyTagList: {},
+                        }),
+                },
+                {
+                    name: 'updateMoneyRequestDate, when the new date selects a different mileage rate,',
+                    command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DISTANCE_RATE,
+                    expectedReportName: 'Trip from Jun 15 to Jun 15, 2026',
+                    update: () =>
+                        updateMoneyRequestDate({
+                            ...distanceParams,
+                            transactions: {},
+                            transactionViolations: {},
+                            value: '2026-06-15',
+                            policyTags: {},
+                            isOffline: false,
+                        }),
+                },
+            ])('$name recalculates the formula title from the passed parent report RNVP', ({command, expectedReportName, update}) => {
+                // Given a distance expense on a report whose RNVP marks its title as a formula, but only the caller has the RNVP and Onyx doesn't,
+                // so the title can only be recalculated if the wrapper passes the entry on
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
+                const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+                // When the distance, the rate, or a date that switches the rate is edited
+                update();
+
+                // Then the optimistic report update carries the recalculated title
+                expect(writeSpy).toHaveBeenCalledWith(
+                    command,
+                    expect.anything(),
+                    expect.objectContaining({
+                        optimisticData: expect.arrayContaining([
+                            expect.objectContaining({
+                                key: `${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`,
+                                value: expect.objectContaining({reportName: expectedReportName}),
+                            }),
+                        ]),
+                    }),
+                );
+
+                writeSpy.mockRestore();
+            });
         });
     });
 });

@@ -112,6 +112,10 @@ const hasIssuedExpensifyCardSelector = (cardsList: OnyxEntry<WorkspaceCardsList>
 /** Reduces the card list to a boolean so consumers don't re-render on unrelated card changes. */
 const hasActiveExpensifyCardSelector = (cardList: OnyxEntry<CardList>): boolean => hasActiveExpensifyCard(cardList ?? undefined);
 
+const selectNoCardList = (): CardList | undefined => undefined;
+
+const selectNoWorkspaceCardsLists = (): OnyxCollection<WorkspaceCardsList> => undefined;
+
 export {
     filterCardsHiddenFromSearch,
     filterOutPersonalCards,
@@ -124,4 +128,6 @@ export {
     companyCardCustomNamesSelector,
     hasIssuedExpensifyCardSelector,
     hasActiveExpensifyCardSelector,
+    selectNoCardList,
+    selectNoWorkspaceCardsLists,
 };
