@@ -10,8 +10,11 @@ import MenuItem from '@components/MenuItem';
 import {ModalActions, ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
+import SelectionList from '@components/SelectionList';
+import type {SelectionListProps} from '@components/SelectionList/types';
 import ValuePickerPopover from '@components/ValuePicker/ValuePickerPopover';
 import type {ValuePickerPopoverProps} from '@components/ValuePicker/ValuePickerPopover';
+import type {ListItemType as WorkspaceMemberRoleListItem} from '@components/WorkspaceMemberRoleList';
 
 import * as useConfirmModalModule from '@hooks/useConfirmModal';
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
@@ -115,6 +118,8 @@ const hasRenderDropdown = (props: unknown): props is Pick<ComponentProps<typeof 
     typeof props === 'object' && props !== null && 'renderDropdown' in props && typeof props.renderDropdown === 'function';
 
 const isValuePickerPopover = (node: ReactNode): node is ReactElement<ValuePickerPopoverProps> => isValidElement(node) && node.type === ValuePickerPopover;
+
+const isRoleSelectionList = (node: unknown): node is ReactElement<SelectionListProps<WorkspaceMemberRoleListItem>> => isValidElement(node) && node.type === SelectionList;
 
 const pressMoreMenuItem = async (text: string) => {
     jest.spyOn(Modal, 'close').mockImplementation((callback) => {
@@ -1470,8 +1475,8 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    // Builds the list a dropdown field would open, the way the field does when pressed
-    const openFieldDropdown = (testID: string) => {
+    // Builds the container a dropdown field would open, the way the field does when pressed
+    const renderFieldDropdown = (testID: string) => {
         const fieldProps: unknown = screen.UNSAFE_getAllByType(DropdownField).find((dropdownField) => dropdownField.props.testID === testID)?.props;
         if (!hasRenderDropdown(fieldProps)) {
             throw new Error(`No dropdown field with testID ${testID}`);
@@ -1486,10 +1491,24 @@ describe('WorkspaceMemberDetailsPage', () => {
             popoverWidth: CONST.POPOVER_DROPDOWN_WIDTH,
             popoverHeight: CONST.POPOVER_DROPDOWN_MAX_HEIGHT,
         });
+        return dropdown;
+    };
+
+    const openFieldDropdown = (testID: string) => {
+        const dropdown = renderFieldDropdown(testID);
         if (!isValuePickerPopover(dropdown)) {
             throw new Error(`The ${testID} field does not open a value list`);
         }
         return dropdown.props;
+    };
+
+    const openRoleDropdown = () => {
+        const dropdown = renderFieldDropdown('member-role-menu-item');
+        const roleList: unknown = isValidElement<{children?: ReactNode}>(dropdown) ? dropdown.props.children : undefined;
+        if (!isRoleSelectionList(roleList)) {
+            throw new Error('The role field does not open a role list');
+        }
+        return roleList.props;
     };
 
     it('hides Remove from the More menu when the admin cannot remove the member', async () => {
@@ -1534,10 +1553,19 @@ describe('WorkspaceMemberDetailsPage', () => {
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
 
-        // When they pick Auditor from the role dropdown
-        const dropdown = openFieldDropdown('member-role-menu-item');
-        expect(dropdown.selectedItem?.value).toBe(CONST.POLICY.ROLE.USER);
-        act(() => dropdown.onItemSelected?.({value: CONST.POLICY.ROLE.AUDITOR, text: '', keyForList: CONST.POLICY.ROLE.AUDITOR}));
+        // When they open the role dropdown
+        const roleList = openRoleDropdown();
+        const auditorItem = roleList.data.find((item) => item.value === CONST.POLICY.ROLE.AUDITOR);
+
+        // Then the member's role is checked in its usual place rather than moved to the top, as on the role page
+        expect(roleList.data.findIndex((item) => item.isSelected)).toBeGreaterThan(0);
+        expect(roleList.data.find((item) => item.isSelected)?.value).toBe(CONST.POLICY.ROLE.USER);
+
+        // When they pick Auditor
+        if (!auditorItem) {
+            throw new Error('Auditor is not offered');
+        }
+        act(() => roleList.onSelectRow(auditorItem));
 
         // Then the role is saved in place, with no page pushed
         expect(updateRoleSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], [invitedAccountID], CONST.POLICY.ROLE.AUDITOR);
@@ -1554,7 +1582,12 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When they pick the role the member already has
-        act(() => openFieldDropdown('member-role-menu-item').onItemSelected?.({value: CONST.POLICY.ROLE.USER, text: '', keyForList: CONST.POLICY.ROLE.USER}));
+        const roleList = openRoleDropdown();
+        const currentRoleItem = roleList.data.find((item) => item.isSelected);
+        if (!currentRoleItem) {
+            throw new Error('The current role is not checked');
+        }
+        act(() => roleList.onSelectRow(currentRoleItem));
 
         // Then nothing is sent, since there is no change
         expect(updateRoleSpy).not.toHaveBeenCalled();

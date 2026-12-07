@@ -1,8 +1,9 @@
 /** The member's role on the member profile, picked from a dropdown anchored to the field */
+import AnchoredSelectionListPopover from '@components/AnchoredSelectionListPopover';
 import DropdownField from '@components/DropdownField';
 import RenderHTML from '@components/RenderHTML';
-import type {ValuePickerItem} from '@components/ValuePicker/types';
-import ValuePickerPopover from '@components/ValuePicker/ValuePickerPopover';
+import SelectionList from '@components/SelectionList';
+import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import {getAssignableWorkspaceMemberRoleItems} from '@components/WorkspaceMemberRoleList';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -48,12 +49,7 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
     const isReimburserRoleLocked = isPolicyReimburser(policy, memberLogin) && !canReimburserChangeRole(policy, currentUserLogin, role);
     const canEditRole = policy?.owner !== memberLogin && accountID !== currentUserAccountID && canMemberAssignRole(policy, currentUserLogin, role) && !isReimburserRoleLocked;
     const allowedRoles = getAllowedRolesForMember(policy, memberLogin);
-    const assignableRoleItems = getAssignableWorkspaceMemberRoleItems(translate, role, policy, currentUserLogin, allowedRoles);
-    const roleItems: ValuePickerItem[] = assignableRoleItems.map((item) => ({
-        label: item.text,
-        value: item.value,
-        description: item.alternateText,
-    }));
+    const roleItems = getAssignableWorkspaceMemberRoleItems(translate, role, policy, currentUserLogin, allowedRoles);
     const workspaceWorkflowsPageURL = policyID ? `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}` : '';
 
     // A Submit workspace has no roles to pick until it upgrades, and a field without room for its dropdown opens the role page
@@ -67,10 +63,6 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
         Navigation.navigate(ROUTES.WORKSPACE_MEMBER_DETAILS_ROLE.getRoute(policyID, accountID));
     };
 
-    const saveRole = (pickedValue: string | undefined) => {
-        saveMemberRole(assignableRoleItems.find((item) => item.value === pickedValue)?.value);
-    };
-
     return (
         <>
             <DropdownField
@@ -80,16 +72,27 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
                 shouldOpenInDropdown={!isSubmitPolicy(policy)}
                 isInteractive={canEditRole}
                 renderDropdown={(dropdownProps) => (
-                    <ValuePickerPopover
+                    <AnchoredSelectionListPopover
                         {...dropdownProps}
                         shouldFitContentHeight
                         shouldShowHeader
+                        optionCount={roleItems.length}
+                        isSearchable={false}
                         title={translate('common.role')}
                         backButtonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_ROLE_DROPDOWN_BACK_BUTTON}
-                        items={roleItems}
-                        selectedItem={roleItems.find((item) => item.value === role)}
-                        onItemSelected={(item) => saveRole(item.value)}
-                    />
+                    >
+                        <SelectionList
+                            data={roleItems}
+                            ListItem={SingleSelectListItem}
+                            onSelectRow={(item) => {
+                                saveMemberRole(item.value);
+                                dropdownProps.onClose();
+                            }}
+                            shouldSingleExecuteRowSelect
+                            initiallyFocusedItemKey={roleItems.find((item) => item.isSelected)?.keyForList}
+                            addBottomSafeAreaPadding={false}
+                        />
+                    </AnchoredSelectionListPopover>
                 )}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_ROLE}
                 testID="member-role-menu-item"
