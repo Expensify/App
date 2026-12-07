@@ -74,6 +74,7 @@ const mockedUsePolicy = jest.mocked(usePolicy);
 const mockedToggleSettingOptionRow = jest.mocked(ToggleSettingOptionRow);
 
 const POLICY_ID = 'POLICY_1';
+const mockOnPaymentsLinkPress = jest.fn();
 
 // optionItems order: 0=preventSelfApproval, 1=preventPayoutNonReimbursableReports, 2=autoApproveCompliantReports, 3=autoPayApprovedReports
 const AUTO_APPROVE_TOGGLE_INDEX = 2;
@@ -109,6 +110,7 @@ function renderSection({canWritePayments = true}: {canWritePayments?: boolean} =
             canWritePayments={canWritePayments}
             withApprovalsReadOnlyFallback={jest.fn(() => undefined)}
             withPaymentsReadOnlyFallback={jest.fn(() => undefined)}
+            onPaymentsLinkPress={mockOnPaymentsLinkPress}
         />,
     );
 }
@@ -159,6 +161,21 @@ describe('ExpenseReportRulesSection', () => {
             expect(setPolicyPreventPayoutNonReimbursableReports).not.toHaveBeenCalled();
         });
 
+        it('hands payments link presses to the page so it switches to the Payments tab in place', () => {
+            // Given payments are disabled for a member who can turn them on
+            jest.mocked(arePaymentsEnabled).mockReturnValue(false);
+            mockedUsePolicy.mockReturnValue({...PAYMENTS_ENABLED_POLICY, preventPayoutNonReimbursableReports: true});
+
+            // When the section renders
+            renderSection();
+            const row = mockedToggleSettingOptionRow.mock.calls.find(
+                ([props]) => props.switchSentryLabel === CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
+            )?.[0];
+
+            // Then the link press goes to the page's tab switch instead of the default link navigation, which would push a second Workflows page that refetches the policy
+            expect(row?.onSubtitleLinkPress).toBe(mockOnPaymentsLinkPress);
+        });
+
         it('keeps the regular subtitle without a payments link when payments are disabled and the member cannot edit payments', () => {
             // Given payments are disabled and the member can't turn them on, so a link to the Payments tab would lead nowhere useful
             jest.mocked(arePaymentsEnabled).mockReturnValue(false);
@@ -173,6 +190,7 @@ describe('ExpenseReportRulesSection', () => {
             )?.[0];
             expect(row?.subtitle).toBe('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsSubtitle');
             expect(row?.shouldParseSubtitle).toBe(false);
+            expect(row?.onSubtitleLinkPress).toBeUndefined();
             expect(row?.isActive).toBe(false);
             expect(row?.disabled).toBe(true);
             expect(row?.showLockIcon).toBe(true);
