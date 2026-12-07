@@ -2521,6 +2521,7 @@ const SENTRY_LABEL = {
                 PREREQUISITES_FFA_BUNDLE_LINK: 'WorkspaceAccountingCertinia-PrerequisitesFFABundleLink',
             },
             DUAL_ENTRY: {
+                AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingDualEntry-AutoCreateVendorSwitch',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingDualEntry-AutoSyncSwitch',
                 ACCOUNTING_METHOD: 'WorkspaceAccountingDualEntry-AccountingMethod',
                 BILL_PAYMENT_ACCOUNT: 'WorkspaceAccountingDualEntry-BillPaymentAccount',
@@ -3155,7 +3156,14 @@ const SENTRY_LABEL = {
             TIME_TRACKING: 'Onboarding-InterestedFeaturesCheckbox-TimeTracking',
         },
         ACCOUNTING_SELECT_INTEGRATION: 'OnboardingAccounting-SelectIntegration',
-        PURPOSE_ITEM: 'Onboarding-PurposeItem',
+        PURPOSE_ITEM: {
+            JOIN_WORKSPACE: 'Onboarding-PurposeItem-JoinWorkspace',
+            MANAGE_TEAM: 'Onboarding-PurposeItem-ManageTeam',
+            EMPLOYER: 'Onboarding-PurposeItem-Employer',
+            TRACK_BUSINESS: 'Onboarding-PurposeItem-TrackBusiness',
+            TRACK_PERSONAL: 'Onboarding-PurposeItem-TrackPersonal',
+            LOOKING_AROUND: 'Onboarding-PurposeItem-LookingAround',
+        },
         CONTINUE: 'Onboarding-Continue',
         SKIP: 'Onboarding-Skip',
         JOIN_WORKSPACE: 'Onboarding-JoinWorkspace',
