@@ -22,7 +22,7 @@ import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils
 import {getTransactionThreadPrimaryAction} from '@libs/ReportPrimaryActionUtils';
 import {isReportOwner} from '@libs/ReportUtils';
 import {getReviewNavigationRoute} from '@libs/TransactionPreviewUtils';
-import {hasMultipleCardImports, removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
+import {removeSettledAndApprovedTransactions, wouldDeleteCardExpense} from '@libs/TransactionUtils/duplicates';
 
 import {markAsCash as markAsCashAction} from '@userActions/Transaction';
 
@@ -93,8 +93,8 @@ function MoneyRequestHeaderPrimaryAction({reportID}: MoneyRequestHeaderPrimaryAc
     const expectedDuplicateIDs = new Set(duplicateTransactionIDs.filter((id) => id !== transaction?.transactionID));
     const {hasUnloadedReport: hasUnloadedDuplicateReport, hasSettledOrApprovedReport: hasSettledOrApprovedDuplicate} = useDuplicateReportsStatus(loadedDuplicateTransactions);
     // Same rule as Keep selected on the review page: a duplicate that is missing, approved or paid is left out of the merge and
-    // Confirm fails, and Auth rejects the owner's merge of two card expenses
-    const isCardMergeBlocked = isReportOwner(parentReport, accountID) && hasMultipleCardImports([transaction, ...loadedDuplicateTransactions]);
+    // Confirm fails, and Auth rejects an owner's merge that deletes a card expense, so a card expense can only be kept
+    const isCardMergeBlocked = isReportOwner(parentReport, accountID) && wouldDeleteCardExpense(transaction?.transactionID, [transaction, ...loadedDuplicateTransactions]);
     const canKeepThisOne = !hasUnloadedDuplicateReport && !hasSettledOrApprovedDuplicate && loadedDuplicateTransactions.length >= expectedDuplicateIDs.size && !isCardMergeBlocked;
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);

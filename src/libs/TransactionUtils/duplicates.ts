@@ -237,6 +237,14 @@ function hasMultipleCardImports(transactions: Array<OnyxEntry<Transaction>>): bo
 }
 
 /**
+ * Whether keeping the given expense would delete a card expense. Auth rejects a duplicate merge that deletes a card
+ * expense, so the card expense can only be the one that is kept.
+ */
+function wouldDeleteCardExpense(keptTransactionID: string | undefined, transactions: Array<OnyxEntry<Transaction>>): boolean {
+    return transactions.some((transaction) => transaction?.transactionID !== keptTransactionID && isFromCreditCardImport(transaction));
+}
+
+/**
  * This function compares fields of duplicate transactions and determines which fields should be kept and which should be changed.
  *
  * @returns An object with two properties: 'keep' and 'change'.
@@ -494,6 +502,7 @@ export {
     compareDuplicateTransactionFields,
     removeSettledAndApprovedTransactions,
     removeTransactionFromDuplicateTransactionViolation,
+    wouldDeleteCardExpense,
 };
 
 export type {MergeDuplicatesTransactionParams};
