@@ -645,10 +645,9 @@ function signOutAndRedirectToSignIn(session: OnyxEntry<Session>, options: SignOu
 /**
  * Signs out because the app is moving into or out of QA, whose database doesn't know the other servers' accounts.
  * Unlike `signOutAndRedirectToSignIn`, it never restores a stashed session or keeps an anonymous one, because those
- * belong to the server being left too.
- * @param onLogOutSettled runs once LogOut has its answer, even a failed one, and before the redirect clears Onyx, which only keeps the active server that's stored by then
+ * belong to the server being left too. It resolves once Onyx is cleared, and rejects when the user cancels the SAML sign-out.
  */
-function signOutForServerSwitch(session: OnyxEntry<Session>, serverBeingLeft: Server, onLogOutSettled: () => void): Promise<void> {
+function signOutForServerSwitch(session: OnyxEntry<Session>, serverBeingLeft: Server): Promise<void> {
     hideContextMenu(false);
 
     if (CONFIG.IS_HYBRID_APP) {
@@ -676,7 +675,6 @@ function signOutForServerSwitch(session: OnyxEntry<Session>, serverBeingLeft: Se
 
     return signOutPromise.then((response) => {
         finishSignOut(session);
-        onLogOutSettled();
 
         // The clear drops the stashed session too, so nothing from the server being left is restored
         const redirectPromise = redirectToSignIn(CONST.SIGN_OUT_REASON.SERVER_SWITCH).then(clearSignInData);

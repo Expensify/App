@@ -23,10 +23,7 @@ describe('setActiveServer', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        jest.mocked(signOutForServerSwitch).mockImplementation((session, server, switchServer) => {
-            switchServer();
-            return Promise.resolve();
-        });
+        jest.mocked(signOutForServerSwitch).mockResolvedValue(undefined);
         await Onyx.clear();
     });
 
@@ -42,8 +39,29 @@ describe('setActiveServer', () => {
         await waitForBatchedUpdates();
 
         // Then the user is signed out of the server being left and the new server is stored
-        expect(signOutForServerSwitch).toHaveBeenCalledWith(SESSION, from, expect.any(Function));
+        expect(signOutForServerSwitch).toHaveBeenCalledWith(SESSION, from);
         expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(to);
+    });
+
+    it('stores the new server only once the sign-out has cleared the old session', async () => {
+        // Given the app is on production and the sign-out hasn't cleared Onyx yet
+        await Onyx.set(ONYXKEYS.ACTIVE_SERVER, CONST.SERVER.PRODUCTION);
+        const signOut = Promise.withResolvers<void>();
+        jest.mocked(signOutForServerSwitch).mockReturnValue(signOut.promise);
+
+        // When the tester switches to QA
+        setActiveServer(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, SESSION);
+        await waitForBatchedUpdates();
+
+        // Then production stays while the old session is still there, so other tabs never pair QA with it
+        expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.PRODUCTION);
+
+        // When the sign-out has cleared Onyx
+        signOut.resolve();
+        await waitForBatchedUpdates();
+
+        // Then QA is stored
+        expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.QA);
     });
 
     it.each([
