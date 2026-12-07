@@ -9560,6 +9560,10 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                     one: `${count} regra não pode ser importada`,
                     other: `${count} regras não podem ser importadas`,
                 }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: `${count} regra já existe`,
+                    other: `${count} regras já existem`,
+                }),
                 fieldMappingTitle: 'Como os campos são mapeados',
                 payee: 'Beneficiário',
                 memo: 'Memorando',

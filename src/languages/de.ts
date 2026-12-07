@@ -9628,6 +9628,10 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                     one: '1 Regel kann nicht importiert werden',
                     other: `${count} Regeln können nicht importiert werden`,
                 }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: '1 Regel existiert bereits',
+                    other: `${count} Regeln existieren bereits`,
+                }),
                 fieldMappingTitle: 'Zuordnung der Felder',
                 payee: 'Zahlungsempfänger',
                 memo: 'Notiz',

@@ -183,6 +183,32 @@ describe('ImportedQuickbooksOnlineRulesPage', () => {
         expect(screen.queryByText('How fields map')).not.toBeOnTheScreen();
     });
 
+    it('counts the rules that already exist before the admin imports', async () => {
+        // Given a file imported before, whose two importable rules are already in the workspace and whose third can't be imported
+        mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(MEMO_OUTPUTS, {result: {...RESULT, fileRuleCount: 3, rules: [], skippedRuleCount: 1, duplicateRuleCount: 2}}));
+
+        // When the review screen shows the file
+        await renderPage();
+
+        // Then every rule of the file is accounted for on the review, rather than the existing ones only showing up in the summary
+        expect(screen.getByText('We found 3 rules in your file.')).toBeOnTheScreen();
+        expect(screen.getByText('0 rules will be imported')).toBeOnTheScreen();
+        expect(screen.getByText("1 rule can't be imported")).toBeOnTheScreen();
+        expect(screen.getByText('2 rules already exist')).toBeOnTheScreen();
+    });
+
+    it('leaves out the existing rules count when no rule of the file is in the workspace yet', async () => {
+        // Given a first import of a file, so none of its rules exist yet
+        mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(MEMO_OUTPUTS));
+
+        // When the review screen shows the file
+        await renderPage();
+
+        // Then only the counts that apply are shown
+        expect(screen.getByText('1 rule will be imported')).toBeOnTheScreen();
+        expect(screen.queryByText(/already exist/)).not.toBeOnTheScreen();
+    });
+
     it('keeps Import on offline when every rule already exists, and shows the summary without sending anything', async () => {
         // Given an offline review of a file whose only rule already exists, so the import has nothing to send
         const importSpy = jest.spyOn(Rules, 'importMerchantRules');

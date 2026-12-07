@@ -9648,6 +9648,10 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                     one: `${count} règle ne peut pas être importée`,
                     other: `${count} règles ne peuvent pas être importées`,
                 }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: `${count} règle existe déjà`,
+                    other: `${count} règles existent déjà`,
+                }),
                 fieldMappingTitle: 'Correspondance des champs',
                 payee: 'Bénéficiaire',
                 memo: 'Mémo',

@@ -9544,6 +9544,10 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                     one: '1 regel kan niet worden geïmporteerd',
                     other: `${count} regels kunnen niet worden geïmporteerd`,
                 }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: 'Er bestaat al 1 regel',
+                    other: `Er bestaan al ${count} regels`,
+                }),
                 fieldMappingTitle: 'Hoe velden worden gekoppeld',
                 payee: 'Begunstigde',
                 memo: 'Memo',

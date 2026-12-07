@@ -9631,6 +9631,12 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                     one: 'Nie można zaimportować 1 reguły',
                     other: `Nie można zaimportować ${count} reguł`,
                 }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: '1 reguła już istnieje',
+                    few: `${count} reguły już istnieją`,
+                    many: `${count} reguł już istnieje`,
+                    other: `${count} reguły już istnieje`,
+                }),
                 fieldMappingTitle: 'Mapowanie pól',
                 payee: 'Odbiorca płatności',
                 memo: 'Notatka',

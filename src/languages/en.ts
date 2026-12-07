@@ -10584,6 +10584,10 @@ const translations = {
                     one: "1 rule can't be imported",
                     other: `${count} rules can't be imported`,
                 }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: '1 rule already exists',
+                    other: `${count} rules already exist`,
+                }),
                 fieldMappingTitle: 'How fields map',
                 payee: 'Payee',
                 memo: 'Memo',

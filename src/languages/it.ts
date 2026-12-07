@@ -9563,6 +9563,10 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                     one: '1 regola non può essere importata',
                     other: `Impossibile importare ${count} regole`,
                 }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: '1 regola esiste già',
+                    other: `Esistono già ${count} regole`,
+                }),
                 fieldMappingTitle: 'Come corrispondono i campi',
                 payee: 'Beneficiario',
                 memo: 'Promemoria',

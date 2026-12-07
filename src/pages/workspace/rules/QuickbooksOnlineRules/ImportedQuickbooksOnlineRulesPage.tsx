@@ -166,6 +166,12 @@ function ImportedQuickbooksOnlineRulesPage({route}: ImportedQuickbooksOnlineRule
                                         text={translate('workspace.rules.quickbooksOnlineRulesImport.rulesNotImportable', {count: result.skippedRuleCount})}
                                     />
                                 )}
+                                {result.duplicateRuleCount > 0 && (
+                                    <QuickbooksOnlineRulesImportCount
+                                        icon={icons.Checkmark}
+                                        text={translate('workspace.rules.quickbooksOnlineRulesImport.rulesAlreadyInWorkspace', {count: result.duplicateRuleCount})}
+                                    />
+                                )}
                                 {hasFieldsToMap && (
                                     <>
                                         <View style={styles.sectionDividerLine} />
