@@ -16,6 +16,7 @@ import useReportTransactionsCollection from '@hooks/useReportTransactionsCollect
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
 
 import {clearReportErrors, removeFailedReport} from '@libs/actions/Report';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -101,13 +102,15 @@ function goBackFromSearchMoneyRequest(options?: {afterTransition?: () => void}) 
 
 function InitialLoadingSkeleton({styles, onLayout}: {styles: ThemeStyles; onLayout?: (event: LayoutChangeEvent) => void}) {
     const {contentHeaderHeightStyle} = useContentHeaderHeight();
+    const headerStyle = [styles.appContentHeader, contentHeaderHeightStyle, styles.borderBottom];
+    const topInsetHeaderStyle = useTopInsetHeaderStyle(headerStyle);
 
     return (
         <View
             style={[styles.flex1]}
             onLayout={onLayout}
         >
-            <View style={[styles.appContentHeader, contentHeaderHeightStyle, styles.borderBottom]}>
+            <View style={[headerStyle, topInsetHeaderStyle]}>
                 <ReportHeaderSkeletonView onBackButtonPress={() => {}} />
             </View>
             <ReportActionsAnimatedSkeletonCover />
@@ -118,6 +121,7 @@ function InitialLoadingSkeleton({styles, onLayout}: {styles: ThemeStyles; onLayo
 function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, shouldDisplayReportFooter, backToRoute, onLayout}: MoneyRequestReportViewProps) {
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
@@ -142,7 +146,6 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     const reportErrors = visibleTransactions.length === 1 && visibleTransactions.at(0)?.errors ? undefined : (allReportErrors ?? report?.errors);
     const reportTransactionIDs = visibleTransactions.map((transaction) => transaction.transactionID);
     const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
-    const {shouldUseTableViewForSingleExpense} = useSingleExpenseReportView(reportID);
 
     const isReportLoadPending = useIsReportLoadPending(reportID);
     const dismissReportCreationError = () => {
@@ -164,11 +167,11 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     const shouldShowOpenReportLoadingSkeleton = !!(isReportLoadPending && reportActions.length === 0 && !isOffline) || shouldWaitForTransactions;
 
     const isEmptyTransactionReport = visibleTransactions?.length === 0 && transactionThreadReportID === undefined;
-    const shouldDisplayMoneyRequestActionsList = !!isEmptyTransactionReport || shouldDisplayReportTableView(report, visibleTransactions ?? [], shouldUseTableViewForSingleExpense);
+    const shouldDisplayMoneyRequestActionsList =
+        !!isEmptyTransactionReport || shouldDisplayReportTableView(report, visibleTransactions ?? [], shouldUseSingleExpenseTableView, reportActions);
 
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
-    // The side-by-side receipt belongs to the single-expense view, so it's hidden when the user picks the table view
-    const shouldShowWideRHPReceipt = visibleTransactions.length === 1 && !isSmallScreenWidth && !!transactionThreadReport && !shouldUseTableViewForSingleExpense;
+    const shouldShowWideRHPReceipt = !shouldDisplayMoneyRequestActionsList && visibleTransactions.length === 1 && !isSmallScreenWidth && !!transactionThreadReport;
 
     const reportHeaderView = isTransactionThreadView ? (
         <MoneyRequestHeader

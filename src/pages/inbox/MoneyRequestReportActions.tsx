@@ -34,12 +34,12 @@ type MoneyRequestReportActionsProps = {
 
 function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
     const {isOffline} = useNetwork();
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
     const [reportLoadingState = defaultReportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${report.reportID}`);
     const isReportLoadPending = useIsReportLoadPending(report.reportID);
     const {reportActions} = usePaginatedReportActions(report.reportID);
     const allReportTransactions = useReportTransactionsCollection(report.reportID);
     const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, reportActions, isOffline, true);
-    const {shouldUseTableViewForSingleExpense} = useSingleExpenseReportView(report.reportID);
     const shouldWaitForTransactions = shouldWaitForTransactionsUtil(report, reportTransactions, reportLoadingState, isReportLoadPending, isOffline);
 
     if (shouldWaitForTransactions) {
@@ -51,7 +51,7 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
         );
     }
 
-    if (shouldDisplayReportTableView(report, reportTransactions, shouldUseTableViewForSingleExpense)) {
+    if (shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions)) {
         return <MoneyRequestReportActionsList />;
     }
 

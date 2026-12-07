@@ -30,6 +30,7 @@ type MockOnyxState = {
     reportActionsCollection: Record<string, unknown>;
     reportsCollection: Record<string, unknown>;
     modal: Record<string, unknown> | undefined;
+    onboarding: Record<string, unknown> | undefined;
 };
 
 const mockState: MockOnyxState = {
@@ -41,6 +42,7 @@ const mockState: MockOnyxState = {
     reportActionsCollection: {},
     reportsCollection: {},
     modal: undefined,
+    onboarding: undefined,
 };
 
 type KeyboardShortcutRegistration = {
@@ -95,15 +97,7 @@ jest.mock('@components/OnyxListItemProvider', () => ({
     usePersonalDetails: () => ({}),
 }));
 
-const mockShouldUseTableViewForSingleExpense = {value: false};
-
-jest.mock('@hooks/useSingleExpenseReportView', () => ({
-    __esModule: true,
-    default: () => ({shouldUseTableViewForSingleExpense: mockShouldUseTableViewForSingleExpense.value}),
-}));
-
 const mockIsOffline = {value: false};
-const mockIsFocused = {value: true};
 
 jest.mock('@hooks/useNetwork', () => ({
     __esModule: true,
@@ -113,7 +107,7 @@ jest.mock('@hooks/useNetwork', () => ({
 // Only useIsFocused is overridden; findFocusedRoute is the real one, since the teardown assertions depend on it.
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
-    useIsFocused: () => mockIsFocused.value,
+    useIsFocused: () => true,
 }));
 
 type ReactActual = {createElement: typeof React.createElement; Fragment: typeof React.Fragment};
@@ -200,12 +194,10 @@ const resetMockState = () => {
     mockState.reportActionsCollection = {};
     mockState.reportsCollection = {};
     mockState.modal = undefined;
+    mockState.onboarding = undefined;
     mockKeyboardShortcuts.clear();
     mockGetRootState.mockReturnValue(makeRootState('testRoute'));
     mockIsOffline.value = false;
-    mockIsFocused.value = true;
-    jest.mocked(Navigation.getActiveRoute).mockReturnValue('active-route');
-    mockShouldUseTableViewForSingleExpense.value = false;
 };
 
 const setupUseOnyx = () => {
@@ -234,10 +226,13 @@ const setupUseOnyx = () => {
         if (key === ONYXKEYS.MODAL) {
             return loaded(selector ? selector(mockState.modal) : mockState.modal);
         }
+        if (key === ONYXKEYS.NVP_ONBOARDING) {
+            return loaded(selector ? selector(mockState.onboarding) : mockState.onboarding);
+        }
         if (key.startsWith(ONYXKEYS.COLLECTION.REPORT)) {
             return loaded(mockState.reportsCollection[key]);
         }
-        // NVP_ONBOARDING (selector-based), NVP_INTRO_SELECTED, BETAS and anything else are not relevant to resolution.
+        // NVP_INTRO_SELECTED, BETAS and anything else are not relevant to resolution.
         return loaded(undefined);
     });
 };
@@ -309,113 +304,6 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', reportActionID: undefined, anchorTransactionID: PREV_ID}));
             expect(mockMarkReportRHPWidth).toHaveBeenCalledWith('rPrev', 'wide');
         });
-
-        it('navigates to the thread in the table view, where the report would show the expense as a row with no arrows', () => {
-            // Given the user views single-expense reports in the table view, and the next expense already has a thread
-            mockShouldUseTableViewForSingleExpense.value = true;
-            mockState.reportActionsCollection = {
-                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {actionNext: makeIOUAction(NEXT_ID, {childReportID: 'threadNext', reportID: 'rNext'})},
-            };
-            renderNavigation();
-
-            // When the user steps to the next expense, as in the duplicate review
-            press('next-button');
-
-            // Then its thread opens, so the user stays on an expense and keeps the arrows
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'threadNext', anchorTransactionID: NEXT_ID}));
-        });
-
-        it('still opens a "Pay someone" report in the table view, as it keeps the expense view', () => {
-            // Given the user views single-expense reports in the table view, and the next expense is a "Pay someone" payment
-            mockShouldUseTableViewForSingleExpense.value = true;
-            mockState.reportActionsCollection = {
-                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {
-                    actionNext: {
-                        ...makeIOUAction(NEXT_ID, {childReportID: 'threadNext', reportID: 'rNext'}),
-                        originalMessage: {IOUTransactionID: NEXT_ID, type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUDetails: {amount: 100}},
-                    },
-                },
-            };
-            renderNavigation();
-
-            // When the user steps to it
-            press('next-button');
-
-            // Then its report opens, as it shows the expense itself
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', anchorTransactionID: NEXT_ID}));
-        });
-    });
-
-    describe('uncached sent-money siblings', () => {
-        beforeEach(() => {
-            mockShouldUseTableViewForSingleExpense.value = true;
-            mockState.transactionsCollection = {
-                [`${ONYXKEYS.COLLECTION.TRANSACTION}${CURRENT_ID}`]: {transactionID: CURRENT_ID, reportID: 'rCur'},
-                [`${ONYXKEYS.COLLECTION.TRANSACTION}${PREV_ID}`]: {transactionID: PREV_ID, reportID: 'rPrev'},
-                [`${ONYXKEYS.COLLECTION.TRANSACTION}${NEXT_ID}`]: {transactionID: NEXT_ID, reportID: 'rNext'},
-            };
-            mockState.reportsCollection = {
-                [`${ONYXKEYS.COLLECTION.REPORT}rPrev`]: {reportID: 'rPrev', transactionCount: 1},
-                [`${ONYXKEYS.COLLECTION.REPORT}rNext`]: {reportID: 'rNext', transactionCount: 1},
-            };
-        });
-
-        const loadPayAction = (reportID: string, transactionID: string, legacy = false) => {
-            const payload = {IOUTransactionID: transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUDetails: {amount: 100}};
-            mockState.reportActionsCollection = {
-                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: {
-                    pay: {
-                        reportActionID: `pay_${transactionID}`,
-                        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                        reportID,
-                        ...(legacy ? {originalMessage: payload, message: [{type: 'COMMENT', text: 'Paid'}]} : {message: payload}),
-                    },
-                },
-            };
-        };
-
-        it.each([
-            {button: 'next-button', reportID: 'rNext', transactionID: NEXT_ID, legacy: false},
-            {button: 'prev-button', reportID: 'rPrev', transactionID: PREV_ID, legacy: false},
-            {button: 'next-button', reportID: 'rNext', transactionID: NEXT_ID, legacy: true},
-            {button: 'prev-button', reportID: 'rPrev', transactionID: PREV_ID, legacy: true},
-        ])('replays one $button press after PAY actions load (legacy: $legacy)', ({button, reportID, transactionID, legacy}) => {
-            // Given the sibling's transaction and report are cached, but its actions are not.
-            const {rerender} = renderNavigation();
-            press(button);
-            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID}));
-            expect(Navigation.setParams).not.toHaveBeenCalled();
-
-            // When the fetch supplies a PAY action rather than an expense-creation action.
-            loadPayAction(reportID, transactionID, legacy);
-            rerender(<MoneyRequestReportTransactionsNavigation currentTransactionID={CURRENT_ID} />);
-
-            // Then the original press opens the sent-money report without another click or fetch.
-            expect(Navigation.setParams).toHaveBeenCalledTimes(1);
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID, anchorTransactionID: transactionID}));
-            expect(openReport).toHaveBeenCalledTimes(1);
-        });
-
-        it.each(['focus', 'route'] as const)('does not replay after leaving the original %s', (changedContext) => {
-            // Given a press waiting for its sibling's actions to arrive.
-            const {rerender} = renderNavigation();
-            press('next-button');
-
-            // When the user leaves the original screen before the PAY action arrives.
-            if (changedContext === 'focus') {
-                mockIsFocused.value = false;
-            } else {
-                jest.mocked(Navigation.getActiveRoute).mockReturnValue('other-route');
-            }
-            loadPayAction('rNext', NEXT_ID);
-            rerender(<MoneyRequestReportTransactionsNavigation currentTransactionID={CURRENT_ID} />);
-            mockIsFocused.value = true;
-            jest.mocked(Navigation.getActiveRoute).mockReturnValue('active-route');
-            rerender(<MoneyRequestReportTransactionsNavigation currentTransactionID={CURRENT_ID} />);
-
-            // Then restoring focus or the route cannot revive the cancelled press.
-            expect(Navigation.setParams).not.toHaveBeenCalled();
-        });
     });
 
     describe('resolves siblings and parents from the search snapshot', () => {
@@ -447,31 +335,6 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             press('prev-button');
 
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', anchorTransactionID: PREV_ID}));
-        });
-
-        it('opens a snapshot-only "Pay someone" report in the table view on the first press', () => {
-            // Given the user views single-expense reports in the table view, and the next expense is a "Pay someone"
-            // payment whose pay action is only in the snapshot, since its parent actions were never loaded live
-            mockShouldUseTableViewForSingleExpense.value = true;
-            mockState.snapshot = {
-                data: {
-                    ...mockState.snapshot?.data,
-                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {
-                        actionNext: {
-                            ...makeIOUAction(NEXT_ID, {childReportID: 'threadNext', reportID: 'rNext'}),
-                            originalMessage: {IOUTransactionID: NEXT_ID, type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUDetails: {amount: 100}},
-                        },
-                    },
-                },
-            };
-            renderNavigation();
-
-            // When the user steps to it
-            press('next-button');
-
-            // Then its report opens right away, rather than the press being parked on a fetch that never resolves it
-            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', anchorTransactionID: NEXT_ID}));
-            expect(openReport).not.toHaveBeenCalled();
         });
     });
 
@@ -710,6 +573,71 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
                 expect.anything(),
             );
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'createdPrev', anchorTransactionID: PREV_ID}));
+        });
+    });
+
+    describe('fetching a sibling parent report whose actions are not loaded', () => {
+        beforeEach(() => {
+            // Reported siblings on multi-expense reports whose actions were never fetched, so a press has to load the parent report first.
+            mockState.transactionsCollection = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${CURRENT_ID}`]: {transactionID: CURRENT_ID, reportID: 'rCur'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${PREV_ID}`]: {transactionID: PREV_ID, reportID: 'rPrev'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${NEXT_ID}`]: {transactionID: NEXT_ID, reportID: 'rNext'},
+            };
+            mockState.reportsCollection = {
+                [`${ONYXKEYS.COLLECTION.REPORT}rPrev`]: {reportID: 'rPrev', transactionCount: 2},
+                [`${ONYXKEYS.COLLECTION.REPORT}rNext`]: {reportID: 'rNext', transactionCount: 2},
+            };
+        });
+
+        it('passes a pending guided setup to openReport so the onboarding data is still sent', () => {
+            // Given a user who hasn't finished the guided setup
+            mockState.onboarding = {hasCompletedGuidedSetupFlow: false};
+            renderNavigation();
+
+            // When they move to the next expense, whose parent report actions still need to be fetched
+            press('next-button');
+
+            // Then openReport gets the completion state from the component, not from a module-level Onyx subscription
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: false}));
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        it('passes a completed guided setup to openReport so no onboarding data is added', () => {
+            // Given a user who finished the guided setup
+            mockState.onboarding = {hasCompletedGuidedSetupFlow: true};
+            renderNavigation();
+
+            // When they move to the previous expense, whose parent report actions still need to be fetched
+            press('prev-button');
+
+            // Then openReport is told the setup is complete, so fetching the parent report doesn't post the guided setup again
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', hasCompletedGuidedSetupFlow: true}));
+        });
+
+        it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', () => {
+            // Given an onboarding NVP without the completion flag
+            mockState.onboarding = {};
+            renderNavigation();
+
+            // When they move to the next expense, whose parent report actions still need to be fetched
+            press('next-button');
+
+            // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: undefined}));
+        });
+
+        it('does not fetch the parent report while offline', () => {
+            // Given a user who is offline
+            mockState.onboarding = {hasCompletedGuidedSetupFlow: false};
+            mockIsOffline.value = true;
+            renderNavigation();
+
+            // When they move to the next expense
+            press('next-button');
+
+            // Then no fetch is staged, because there is nothing to wait for offline
+            expect(openReport).not.toHaveBeenCalled();
         });
     });
 

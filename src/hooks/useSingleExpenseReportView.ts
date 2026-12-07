@@ -1,44 +1,21 @@
-import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-
+/** Applies the rollout gate before a saved single-expense view can affect report rendering. */
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-
-import type {ValueOf} from 'type-fest';
-
-import {isSentMoneyReportSelector} from '@selectors/ReportAction';
 
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 
-type UseSingleExpenseReportViewResult = {
-    /** The view the user picked for single-expense reports, defaulting to the expense view */
-    singleExpenseReportView: ValueOf<typeof CONST.REPORT_LAYOUT.SINGLE_EXPENSE_REPORT_VIEW>;
-
-    /** Whether single-expense reports should render in the table view */
-    shouldUseTableViewForSingleExpense: boolean;
-};
-
-/**
- * Returns the user's saved view for single-expense reports (expense view or table view).
- *
- * Pass the report's ID to apply the view to that report. A "Pay someone" report always uses the expense view: its
- * expense is the report itself, so it has no expense thread for a table row to open.
- *
- * The table view is behind the singleExpenseTableView beta. Without it, every single-expense report uses the expense view.
- */
-function useSingleExpenseReportView(reportID?: string): UseSingleExpenseReportViewResult {
-    const {isBetaEnabled} = usePermissions();
-    const [singleExpenseReportView = CONST.REPORT_LAYOUT.SINGLE_EXPENSE_REPORT_VIEW.EXPENSE] = useOnyx(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW);
-    const prefersTableView = isBetaEnabled(CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW) && singleExpenseReportView === CONST.REPORT_LAYOUT.SINGLE_EXPENSE_REPORT_VIEW.TABLE;
-
-    // Only subscribe to the report's actions when the table view is otherwise on, since only then can a "Pay someone" report change the answer
-    const [isSentMoneyReport = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${prefersTableView ? getNonEmptyStringOnyxID(reportID) : undefined}`, {
-        selector: isSentMoneyReportSelector,
-    });
+function useSingleExpenseReportView() {
+    const [singleExpenseReportView, singleExpenseReportViewMetadata] = useOnyx(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW);
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
+    const isSingleExpenseTableViewEnabled = isBetaEnabled(CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW);
 
     return {
         singleExpenseReportView,
-        shouldUseTableViewForSingleExpense: prefersTableView && !isSentMoneyReport,
+        isSingleExpenseTableViewEnabled,
+        shouldUseSingleExpenseTableView: isSingleExpenseTableViewEnabled && singleExpenseReportView === CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+        // eslint-disable-next-line rulesdir/no-onyx-loading-status -- Route replacement must distinguish a missing preference from one that has not hydrated yet.
+        isLoading: singleExpenseReportViewMetadata.status === 'loading' || isBetaEnabledOrUnknown(CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW) === undefined,
     };
 }
 

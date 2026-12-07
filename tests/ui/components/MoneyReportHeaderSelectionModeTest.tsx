@@ -3,6 +3,7 @@ import {render} from '@testing-library/react-native';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import MoneyReportHeader from '@components/MoneyReportHeader';
 import MoneyReportHeaderActions from '@components/MoneyReportHeaderActions';
+import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useMoneyReportHeaderMoreContentVisibility from '@hooks/useMoneyReportHeaderMoreContentVisibility';
@@ -55,6 +56,7 @@ jest.mock('@components/HeaderWithBackButton', () => {
 
 // Siblings of the header row are stubbed to keep the render lightweight; only their mounting is asserted.
 jest.mock('@components/MoneyReportHeaderActions', () => jest.fn(() => null));
+jest.mock('@components/MoneyReportTransactionThreadContext', () => ({useMoneyReportTransactionThread: jest.fn()}));
 jest.mock('@components/MoneyReportHeaderMoreContent', () => jest.fn(() => null));
 jest.mock('@components/HeaderLoadingBar', () => jest.fn(() => null));
 
@@ -92,10 +94,6 @@ jest.mock('@hooks/useMobileSelectionMode', () => jest.fn());
 jest.mock('@hooks/useMoneyReportHeaderMoreContentVisibility', () => jest.fn());
 jest.mock('@hooks/useNetwork', () => jest.fn());
 jest.mock('@hooks/useOnyx', () => jest.fn());
-// The table view is behind a beta, so turn it on for the table view cases.
-jest.mock('@hooks/usePermissions', () =>
-    jest.fn(() => ({isBetaEnabled: (beta: string) => beta === jest.requireActual<{default: typeof CONST}>('@src/CONST').default.BETAS.SINGLE_EXPENSE_TABLE_VIEW})),
-);
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => jest.fn());
 jest.mock('@hooks/useTransactionsAndViolationsForReport', () => jest.fn());
@@ -201,6 +199,14 @@ const lastHeaderReport = () => mockHeaderWithBackButton.mock.calls.at(-1)?.at(0)
 describe('MoneyReportHeader selection mode header', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            iouTransactionID: undefined,
+            requestParentReportAction: null,
+            transactionThreadReportID: 'expense-thread',
+            transactionThreadReport: undefined,
+            isSingleExpenseTableView: false,
+            reportActions: [],
+        });
 
         mockUseNetwork.mockReturnValue({isOffline: false});
         mockUseMobileSelectionMode.mockReturnValue(true);
@@ -294,6 +300,80 @@ describe('MoneyReportHeader selection mode header', () => {
     });
 
     describe('selection mode cleanup when one or no transactions remain', () => {
+        it('preserves a single table selection when a wide RHP is resized to a narrow window and back', () => {
+            // Given a selected single-expense table in a wide RHP
+            const context = useMoneyReportTransactionThread();
+            jest.mocked(useMoneyReportTransactionThread).mockReturnValue({...context, isSingleExpenseTableView: true});
+            mockTransactions([null]);
+            mockWindow(WIDE_WINDOW_IN_RHP, 'wideRHP');
+            const {rerender} = renderHeader();
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+
+            // When resizing switches the header to its narrow selection layout
+            mockWindow(NARROW_WINDOW);
+            rerender(
+                <MoneyReportHeader
+                    reportID={REPORT_ID}
+                    onBackButtonPress={jest.fn()}
+                />,
+            );
+
+            // Then resizing does not discard the selected expense
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBe('common.selectMultiple');
+
+            // When widening the window mounts the normal header actions again
+            mockMoneyReportHeaderActions.mockClear();
+            mockWindow(WIDE_WINDOW_IN_RHP, 'wideRHP');
+            rerender(
+                <MoneyReportHeader
+                    reportID={REPORT_ID}
+                    onBackButtonPress={jest.fn()}
+                />,
+            );
+
+            // Then the table selection also survives returning to the wide header
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBeUndefined();
+            expect(mockMoneyReportHeaderActions).toHaveBeenCalled();
+        });
+
+        it('preserves selection after deleting down to one expense while staying in table view', () => {
+            // Given a selected multi-expense table
+            const {rerender} = renderHeader();
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+
+            // When another expense is deleted and the remaining expense stays in a one-row table
+            const context = useMoneyReportTransactionThread();
+            jest.mocked(useMoneyReportTransactionThread).mockReturnValue({...context, isSingleExpenseTableView: true});
+            mockTransactions([null, CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE]);
+            rerender(
+                <MoneyReportHeader
+                    reportID={REPORT_ID}
+                    onBackButtonPress={jest.fn()}
+                />,
+            );
+
+            // Then the single-expense transition must not exit selection mode
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBe('common.selectMultiple');
+        });
+
+        it.each([NARROW_WINDOW, WIDE_WINDOW_IN_RHP])('keeps a single table expense selected in layout %j', (layout) => {
+            // Given a single-expense table still has its underlying expense thread
+            const context = useMoneyReportTransactionThread();
+            jest.mocked(useMoneyReportTransactionThread).mockReturnValue({...context, isSingleExpenseTableView: true});
+            mockWindow(layout);
+            mockTransactions([null]);
+
+            // When its focused header renders with mobile selection active
+            renderHeader();
+
+            // Then the one-row table must not exit selection mode
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBe('common.selectMultiple');
+        });
+
         it.each([
             ['narrow window', NARROW_WINDOW, 'narrowPane'],
             ['wide RHP', WIDE_WINDOW_IN_RHP, 'wideRHP'],
@@ -353,43 +433,6 @@ describe('MoneyReportHeader selection mode header', () => {
 
             expect(mockTurnOffMobileSelectionMode).toHaveBeenCalled();
             expect(lastHeaderTitle()).toBeUndefined();
-        });
-
-        describe('when the user chose the table view for single-expense reports', () => {
-            beforeEach(() => {
-                mockUseOnyx.mockImplementation((key) => {
-                    if (key === `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`) {
-                        return createOnyxResult<Report>(report);
-                    }
-                    if (key === ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW) {
-                        return createOnyxResult(CONST.REPORT_LAYOUT.SINGLE_EXPENSE_REPORT_VIEW.TABLE);
-                    }
-                    return createOnyxResult(undefined);
-                });
-            });
-
-            it('keeps selection mode on in a narrow window when a single transaction is left', () => {
-                // Given a single-expense report that shows its expense in the table, where a row can be selected
-                mockTransactions([null]);
-
-                // When the header renders with selection mode on
-                renderHeader();
-
-                // Then selection mode stays on, so the user can select the only row
-                expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
-                expect(lastHeaderTitle()).toBe('common.selectMultiple');
-            });
-
-            it('turns selection mode off in a narrow window when no transactions are left', () => {
-                // Given the report's only expense was deleted, so there is no row left to select
-                mockTransactions([CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE]);
-
-                // When the header renders with selection mode on
-                renderHeader();
-
-                // Then selection mode is turned off
-                expect(mockTurnOffMobileSelectionMode).toHaveBeenCalled();
-            });
         });
     });
 });

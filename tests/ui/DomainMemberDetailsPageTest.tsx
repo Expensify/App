@@ -1,10 +1,11 @@
 import {render, waitFor} from '@testing-library/react-native';
 
-import {ModalActions} from '@components/Modal/Global/ModalContext';
+import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import VacationDelegateMenuItem from '@components/VacationDelegateMenuItem';
 
 import {closeUserAccount} from '@libs/actions/Domain';
 import {clearDraftValues} from '@libs/actions/FormActions';
+import {requestUnlockAccount} from '@libs/actions/User';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -19,16 +20,23 @@ import SCREENS from '@src/SCREENS';
 import type {BaseVacationDelegate} from '@src/types/onyx/VacationDelegate';
 
 import type {PropsWithChildren} from 'react';
+import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
+
+import createMock from '../utils/createMock';
 
 const DOMAIN_ACCOUNT_ID = 1;
 const MEMBER_ACCOUNT_ID = 2;
 const SECURITY_GROUP_KEY = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}1`;
+const mockPendingActionsKey = ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS;
+const mockMemberAccountID = MEMBER_ACCOUNT_ID;
 
-let mockDomain: Record<string, BaseVacationDelegate | {shared: Record<string, string>}> | undefined;
-const mockShowDecisionModal = jest.fn();
+let mockDomain: Record<string, boolean | BaseVacationDelegate | {shared: Record<string, string>}> | undefined;
+let mockIsOffline = false;
+let mockUnlockPendingAction: string | undefined;
 const mockShowConfirmModal = jest.fn();
+const mockShowCloseAccountModal = jest.fn();
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -39,6 +47,9 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 jest.mock('@libs/actions/FormActions', () => ({
     clearDraftValues: jest.fn(),
 }));
+
+jest.mock('@libs/actions/User', () => ({requestUnlockAccount: jest.fn(), clearUnlockAccountError: jest.fn()}));
+jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline})));
 
 jest.mock('@libs/actions/Domain', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Domain'),
@@ -58,11 +69,15 @@ jest.mock('@hooks/useThemeStyles', () => jest.fn(() => new Proxy({}, {get: () =>
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: jest.fn(() => ({}))}));
 jest.mock('@hooks/useConfirmModal', () => jest.fn(() => ({showConfirmModal: mockShowConfirmModal})));
-jest.mock('@hooks/useDecisionModal', () => jest.fn(() => ({showDecisionModal: mockShowDecisionModal})));
+jest.mock('@hooks/useCloseDomainAccountModal', () => jest.fn(() => ({showCloseAccountModal: mockShowCloseAccountModal})));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({isSmallScreenWidth: false})));
 jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetail: jest.fn(() => [{accountID: 2, login: 'member@example.com'}])}));
 // Every domain read goes through a selector, so each one is applied to the same mock domain record
-jest.mock('@hooks/useOnyx', () => jest.fn((key: string, options?: {selector?: (value: unknown) => unknown}) => [options?.selector ? options.selector(mockDomain) : undefined]));
+jest.mock('@hooks/useOnyx', () =>
+    jest.fn((key: string, options?: {selector?: (value: unknown) => unknown}) => [
+        key.startsWith(mockPendingActionsKey) ? {member: {[mockMemberAccountID]: {unlockAccount: mockUnlockPendingAction}}} : options?.selector?.(mockDomain),
+    ]),
+);
 
 type DomainMemberDetailsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.MEMBER_DETAILS>;
 
@@ -102,6 +117,8 @@ describe('DomainMemberDetailsPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockDomain = undefined;
+        mockIsOffline = false;
+        mockUnlockPendingAction = undefined;
     });
 
     it('opens the vacation delegate form when the member has no delegate', () => {
@@ -126,29 +143,91 @@ describe('DomainMemberDetailsPage', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.DOMAIN_VACATION_DELEGATE.getRoute(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID));
     });
 
+    describe('unlock account', () => {
+        beforeEach(() => {
+            mockDomain = {[`${CONST.DOMAIN.PRIVATE_LOCKED_ACCOUNT_PREFIX}${MEMBER_ACCOUNT_ID}`]: true};
+        });
+
+        function pressUnlockRow() {
+            render(
+                <DomainMemberDetailsPage
+                    route={route}
+                    navigation={navigation}
+                />,
+            );
+            jest.mocked(MenuItemAction).mock.lastCall?.[0].onPress?.(createMock<GestureResponderEvent>({}));
+        }
+
+        it('disables offline unlock requests without showing a modal or queuing a request', () => {
+            // Given a locked member and an offline admin
+            mockIsOffline = true;
+
+            // When the admin presses Unlock account
+            pressUnlockRow();
+
+            // Then the row is disabled, and the guard prevents requests or confirmation even if invoked directly
+            expect(jest.mocked(MenuItemAction).mock.lastCall?.[0].isDisabled).toBe(true);
+            expect(requestUnlockAccount).not.toHaveBeenCalled();
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        });
+
+        it('submits the online request with the domain context and shows the confirmation', () => {
+            // Given an online admin and a member with no previous unlock request
+            // When the admin presses Unlock account
+            pressUnlockRow();
+
+            // Then the request is submitted once and the next steps are explained
+            expect(jest.mocked(MenuItemAction).mock.lastCall?.[0].isDisabled).toBe(false);
+            expect(requestUnlockAccount).toHaveBeenCalledWith(MEMBER_ACCOUNT_ID, DOMAIN_ACCOUNT_ID, undefined);
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: 'lockAccountPage.unlockTitle'}));
+        });
+
+        it('reopens the confirmation without resubmitting an already received request', () => {
+            // Given a previously submitted unlock request
+            mockDomain = {...mockDomain, [`${CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX}${MEMBER_ACCOUNT_ID}`]: true};
+
+            // When the admin presses the pending row
+            pressUnlockRow();
+
+            // Then the pending label remains and no duplicate request is sent
+            expect(jest.mocked(MenuItemAction).mock.lastCall?.[0].title).toBe('lockAccountPage.pendingUnlockRequest');
+            expect(requestUnlockAccount).not.toHaveBeenCalled();
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not resubmit a request while its response is in flight', () => {
+            // Given a request whose response has not arrived
+            mockUnlockPendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
+
+            // When the admin presses Unlock account again
+            pressUnlockRow();
+
+            // Then the duplicate is blocked before the submitted marker exists
+            expect(requestUnlockAccount).not.toHaveBeenCalled();
+        });
+    });
+
     describe('close account', () => {
         beforeEach(() => {
             mockDomain = {[SECURITY_GROUP_KEY]: {shared: {[MEMBER_ACCOUNT_ID]: 'read'}}};
         });
 
-        it('does nothing when the close account choice is dismissed', async () => {
-            // Given the admin dismisses the close account choice with the backdrop, Escape, or Back
-            mockShowDecisionModal.mockResolvedValueOnce({action: ModalActions.DISMISS});
+        it('does nothing when the admin leaves the close account flow', async () => {
+            // Given the admin leaves the close account flow without confirming
+            mockShowCloseAccountModal.mockResolvedValueOnce(undefined);
 
             // When the admin presses the close account button
             pressCloseAccountButton();
 
-            // Then the choice is shown, but no confirmation follows, so the admin is not caught in a loop of modals
-            await waitFor(() => expect(mockShowDecisionModal).toHaveBeenCalledTimes(1));
-            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({shouldReportDismiss: true}));
-            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            // Then the flow is shown for one member, but the account stays open and the member page stays
+            await waitFor(() => expect(mockShowCloseAccountModal).toHaveBeenCalledWith(1));
             expect(closeUserAccount).not.toHaveBeenCalled();
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
         });
 
         it('safely closes the account after the admin confirms a safe close', async () => {
             // Given the admin picks the safe close option and then confirms
-            mockShowDecisionModal.mockResolvedValueOnce({action: ModalActions.CLOSE});
-            mockShowConfirmModal.mockResolvedValueOnce({action: ModalActions.CONFIRM});
+            mockShowCloseAccountModal.mockResolvedValueOnce(false);
 
             // When the admin presses the close account button
             pressCloseAccountButton();
@@ -161,8 +240,7 @@ describe('DomainMemberDetailsPage', () => {
 
         it('force closes the account after the admin confirms a force close', async () => {
             // Given the admin picks the force close option and then confirms
-            mockShowDecisionModal.mockResolvedValueOnce({action: ModalActions.CONFIRM});
-            mockShowConfirmModal.mockResolvedValueOnce({action: ModalActions.CONFIRM});
+            mockShowCloseAccountModal.mockResolvedValueOnce(true);
 
             // When the admin presses the close account button
             pressCloseAccountButton();
@@ -170,20 +248,6 @@ describe('DomainMemberDetailsPage', () => {
             // Then the account is force closed
             await waitFor(() => expect(closeUserAccount).toHaveBeenCalledTimes(1));
             expect(jest.mocked(closeUserAccount).mock.lastCall?.at(-1)).toBe(true);
-        });
-
-        it('returns to the close account choice when the confirmation is cancelled', async () => {
-            // Given the admin picks safe close, cancels the confirmation, and then dismisses the reopened choice
-            mockShowDecisionModal.mockResolvedValueOnce({action: ModalActions.CLOSE}).mockResolvedValueOnce({action: ModalActions.DISMISS});
-            mockShowConfirmModal.mockResolvedValueOnce({action: ModalActions.CLOSE});
-
-            // When the admin presses the close account button
-            pressCloseAccountButton();
-
-            // Then the close account choice is shown again and the account stays open
-            await waitFor(() => expect(mockShowDecisionModal).toHaveBeenCalledTimes(2));
-            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-            expect(closeUserAccount).not.toHaveBeenCalled();
         });
     });
 });

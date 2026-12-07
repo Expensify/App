@@ -1,5 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import getWisePaymentSummaryRows, {getAmountsWithoutQuote, getWisePaymentSummaryRowCount} from '@components/WisePaymentSummary/utils/getWisePaymentSummaryRows';
+import Text from '@components/Text';
+import getWisePaymentSummaryRows, {getAmountsWithoutQuote, WISE_PAYMENT_SUMMARY_ROW_COUNT} from '@components/WisePaymentSummary/utils/getWisePaymentSummaryRows';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
@@ -7,9 +8,11 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getWiseQuoteErrorMessage from '@libs/getWiseQuoteErrorMessage';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -38,14 +41,22 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const [onyxReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
-    const report = searchReport ? {...searchReport, ...onyxReport} : onyxReport;
+    // The quote and its errors are read from Onyx only, since a refetch clears them there and the copy from Search would show the old ones under the loader
+    const report = searchReport
+        ? {...searchReport, ...onyxReport, wiseQuote: onyxReport?.wiseQuote, wiseQuoteError: onyxReport?.wiseQuoteError, errorFields: onyxReport?.errorFields}
+        : onyxReport;
 
     if (!report) {
         return null;
     }
 
-    const quoteErrors = isQuoteRequired ? (report.errorFields?.wiseQuote ?? undefined) : undefined;
+    let quoteErrors: Errors | undefined;
+    if (isQuoteRequired) {
+        const refusalMessage = report.wiseQuoteError && getWiseQuoteErrorMessage(report.wiseQuoteError, translate, convertToDisplayString);
+        quoteErrors = refusalMessage ? {wiseQuoteError: refusalMessage} : (report.errorFields?.wiseQuote ?? undefined);
+    }
     const amounts = isQuoteRequired ? report.wiseQuote : getAmountsWithoutQuote({report, isPayingUnheldOnly});
+    const floatingRateCurrency = isQuoteRequired && !quoteErrors && report.wiseQuote?.isFloatingRate ? report.wiseQuote.paymentCurrency : undefined;
 
     if (amounts || quoteErrors) {
         return (
@@ -54,7 +65,9 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
                 report={report}
                 rows={amounts && !quoteErrors ? getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, translate, convertToDisplayString}) : []}
                 errors={quoteErrors}
-            />
+            >
+                {!!floatingRateCurrency && <Text style={styles.textLabelSupporting}>{translate('iou.wisePaymentSummary.floatingRateNote', {currency: floatingRateCurrency})}</Text>}
+            </WisePaymentSummary>
         );
     }
 
@@ -68,7 +81,7 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
                     reportID={reportID}
                     report={report}
                     rows={[]}
-                    placeholderRowCount={getWisePaymentSummaryRowCount({report, isPayingUnheldOnly})}
+                    placeholderRowCount={WISE_PAYMENT_SUMMARY_ROW_COUNT}
                 />
             </View>
             {shouldShowLoadingIndicator && (

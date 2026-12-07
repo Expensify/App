@@ -2,7 +2,7 @@ import type {TransactionListItemType} from '@components/Search/SearchList/ListIt
 
 import {
     EMPTY_VIOLATIONS,
-    getEffectiveTransactionThreadReportID,
+    canUseSingleExpenseTableView,
     getReportIDForTransaction,
     getReportRowCards,
     getReportRowPolicy,
@@ -12,9 +12,8 @@ import {
     isBillableEnabledOnPolicy,
     isEveryReportTransactionSelected,
     isSelectableReportTransaction,
-    shouldDisplayReportTableView,
-    shouldUseMultiExpenseReportLayout,
     shouldWaitForTransactions,
+    shouldDisplayReportTableView,
 } from '@libs/MoneyRequestReportUtils';
 
 import CONST from '@src/CONST';
@@ -124,6 +123,7 @@ const transactionItemBaseMock: TransactionListItemType = {
         displayName: undefined,
         login: undefined,
     },
+    reportManagerLogin: undefined,
     transactionID: '1',
     receipt: undefined,
     taxAmount: undefined,
@@ -138,6 +138,53 @@ const transactionItemBaseMock: TransactionListItemType = {
 const REJECTED_AT = '1700000000000';
 
 describe('MoneyRequestReportUtils', () => {
+    describe('single-expense table view', () => {
+        it('switches only an eligible single-expense report while preserving the default', () => {
+            // Given an expense attached to its expense report
+            const report = {...reportBaseMock, type: CONST.REPORT.TYPE.EXPENSE};
+            const transactions = [createMock<Transaction>({reportID: report.reportID})];
+
+            // When the effective table preference is applied or removed
+            const tableView = shouldDisplayReportTableView(report, transactions, true);
+            const expenseView = shouldDisplayReportTableView(report, transactions, false);
+
+            // Then only the effective table preference changes the single-expense layout
+            expect(canUseSingleExpenseTableView(report, transactions, [])).toBe(true);
+            expect(tableView).toBe(true);
+            expect(expenseView).toBe(false);
+            expect(shouldDisplayReportTableView(report, transactions)).toBe(false);
+        });
+
+        it('does not apply the table preference to invoices or Pay someone reports', () => {
+            // Given a saved table preference and excluded report types
+            const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID})];
+            const invoice = {...reportBaseMock, type: CONST.REPORT.TYPE.INVOICE};
+            const sentMoneyReport = {...reportBaseMock, type: CONST.REPORT.TYPE.IOU};
+            const sentMoneyAction: ReportAction = {
+                ...reportActionBaseMock,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUDetails: {amount: 100, currency: CONST.CURRENCY.USD, comment: ''}},
+            };
+
+            // When layout and menu eligibility are calculated
+            // Then neither exclusion can inherit the table preference, unlike ordinary money requests
+            expect(canUseSingleExpenseTableView(invoice, transactions, [])).toBe(false);
+            expect(shouldDisplayReportTableView(invoice, transactions, true)).toBe(false);
+            expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [sentMoneyAction])).toBe(false);
+            expect(shouldDisplayReportTableView(sentMoneyReport, transactions, true, [sentMoneyAction])).toBe(false);
+            expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [reportActionBaseMock])).toBe(true);
+        });
+
+        it('preserves table view for multiple expenses without offering the toggle', () => {
+            // Given two expenses on a report
+            const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID}), createMock<Transaction>({reportID: reportBaseMock.reportID})];
+
+            // When the single-expense preference is on or off
+            // Then the table layout is unchanged and the single-expense menu remains ineligible
+            expect(shouldDisplayReportTableView(reportBaseMock, transactions, false)).toBe(true);
+            expect(shouldDisplayReportTableView(reportBaseMock, transactions, true)).toBe(true);
+            expect(canUseSingleExpenseTableView(reportBaseMock, transactions, [])).toBe(false);
+        });
+    });
     describe('getReportIDForTransaction', () => {
         it('returns transaction thread ID if its not from one transaction report', () => {
             const transactionItem: TransactionListItemType = {...transactionItemBaseMock};
@@ -322,69 +369,6 @@ describe('MoneyRequestReportUtils', () => {
 
             // Then it still gets the shared empty array
             expect(violations).toBe(EMPTY_VIOLATIONS);
-        });
-    });
-
-    describe('shouldDisplayReportTableView', () => {
-        const singleTransaction = createMock<Transaction>({transactionID: '555', reportID: reportBaseMock.reportID});
-        const secondTransaction = createMock<Transaction>({transactionID: '556', reportID: reportBaseMock.reportID});
-
-        test('uses the single-expense view for a single-expense report by default', () => {
-            // Given a report with one expense and no saved preference
-            // Then it renders in the single-expense view
-            expect(shouldDisplayReportTableView(reportBaseMock, [singleTransaction])).toBe(false);
-        });
-
-        test('uses the table view for a single-expense report when the user picked the table view', () => {
-            // Given a report with one expense and a user who picked the table view
-            // Then it renders in the table view
-            expect(shouldDisplayReportTableView(reportBaseMock, [singleTransaction], true)).toBe(true);
-        });
-
-        test('always uses the table view for a report with more than one expense', () => {
-            // Given a report with two expenses, the preference doesn't apply
-            expect(shouldDisplayReportTableView(reportBaseMock, [singleTransaction, secondTransaction])).toBe(true);
-            expect(shouldDisplayReportTableView(reportBaseMock, [singleTransaction, secondTransaction], true)).toBe(true);
-        });
-    });
-
-    describe('shouldUseMultiExpenseReportLayout', () => {
-        test('uses the multi-expense layout for a report with more than one expense', () => {
-            // Given a report with two expenses, the preference doesn't apply
-            expect(shouldUseMultiExpenseReportLayout(2, false)).toBe(true);
-            expect(shouldUseMultiExpenseReportLayout(2, true)).toBe(true);
-        });
-
-        test('uses the multi-expense layout for a single-expense report only when the user picked the table view', () => {
-            // Given a report with one expense
-            // Then only the table view preference gives it the multi-expense layout
-            expect(shouldUseMultiExpenseReportLayout(1, false)).toBe(false);
-            expect(shouldUseMultiExpenseReportLayout(1, true)).toBe(true);
-        });
-
-        test('keeps the default layout for an empty report', () => {
-            // Given a report with no expenses, the table view preference doesn't apply
-            expect(shouldUseMultiExpenseReportLayout(0, true)).toBe(false);
-        });
-    });
-
-    describe('getEffectiveTransactionThreadReportID', () => {
-        test('sends comments to the transaction thread in the single-expense view', () => {
-            // Given a single-expense report in the single-expense view
-            // Then comments go to the transaction thread
-            expect(getEffectiveTransactionThreadReportID('123', false, false)).toBe('123');
-        });
-
-        test('sends comments to the report itself in the table view', () => {
-            // Given a single-expense report in the table view, where the thread's actions aren't shown
-            // Then comments go to the report itself
-            expect(getEffectiveTransactionThreadReportID('123', false, true)).toBeUndefined();
-        });
-
-        test('sends comments to the report itself for a sent money report', () => {
-            // Given a sent money report
-            // Then comments go to the report itself
-            expect(getEffectiveTransactionThreadReportID('123', true, false)).toBeUndefined();
         });
     });
 

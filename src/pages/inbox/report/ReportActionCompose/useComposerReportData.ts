@@ -4,7 +4,7 @@ import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
-import {getAllNonDeletedTransactions, getEffectiveTransactionThreadReportID} from '@libs/MoneyRequestReportUtils';
+import {getAllNonDeletedTransactions, shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
@@ -21,9 +21,9 @@ type ComposerReportData = {
 
 function useComposerReportData(reportID: string): ComposerReportData {
     const {isOffline} = useNetwork();
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`);
-    const {shouldUseTableViewForSingleExpense} = useSingleExpenseReportView(reportID);
     const {reportActions: unfilteredReportActions} = usePaginatedReportActions(report?.reportID);
     const filteredReportActions = getFilteredReportActionsForReportView(unfilteredReportActions);
     const allReportTransactions = useReportTransactionsCollection(reportID);
@@ -32,7 +32,8 @@ function useComposerReportData(reportID: string): ComposerReportData {
     const reportTransactionIDs = visibleTransactions?.map((t) => t.transactionID);
     const isSentMoneyReport = filteredReportActions.some((action) => isSentMoneyReportAction(action));
     const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, filteredReportActions, isOffline, reportTransactionIDs);
-    const effectiveTransactionThreadReportID = getEffectiveTransactionThreadReportID(transactionThreadReportID, isSentMoneyReport, shouldUseTableViewForSingleExpense);
+    const isTableView = shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, filteredReportActions);
+    const effectiveTransactionThreadReportID = isSentMoneyReport || isTableView ? undefined : transactionThreadReportID;
 
     return {report, filteredReportActions, effectiveTransactionThreadReportID};
 }

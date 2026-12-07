@@ -13,7 +13,7 @@ import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getAllNonDeletedTransactions, shouldDisplayReportTableView, shouldUseMultiExpenseReportLayout} from '@libs/MoneyRequestReportUtils';
+import {getAllNonDeletedTransactions, shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isInvoiceReport, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
 
@@ -48,6 +48,7 @@ function WideRHPReceiptPanelGate() {
     const routeParams = route.params as {reportID?: string; reportActionID?: string} | undefined;
     const reportIDFromRoute = getNonEmptyStringOnyxID(routeParams?.reportID);
     const {isOffline} = useNetwork();
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`);
@@ -62,21 +63,17 @@ function WideRHPReceiptPanelGate() {
     const reportTransactionIDs = visibleTransactions?.map((transaction) => transaction.transactionID);
     const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
-    const {shouldUseTableViewForSingleExpense} = useSingleExpenseReportView(report?.reportID);
 
     const isMoneyRequestOrInvoiceReport = isMoneyRequestReport(report) || isInvoiceReport(report);
-    const visibleTransactionsCount = visibleTransactions?.length ?? 0;
-    // A single-expense report in the table view gets the same layout as a multi-expense report. Empty reports keep the wide layout.
-    const hasTransactionsInTable = shouldUseMultiExpenseReportLayout(visibleTransactionsCount, shouldUseTableViewForSingleExpense);
-    const isConfirmedMultiTransactionReport =
-        isMoneyRequestOrInvoiceReport && hasTransactionsInTable && shouldDisplayReportTableView(report, visibleTransactions ?? [], shouldUseTableViewForSingleExpense);
+    const isConfirmedTableReport =
+        isMoneyRequestOrInvoiceReport && visibleTransactions.length > 0 && shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, reportActions);
 
     // A bill with no expense or several expenses keeps the narrow view because it doesn't show the expense table yet.
     // The loaded expenses can be incomplete, so this uses the count from the server.
-    const isOneExpenseBill = report?.type === CONST.REPORT.UNSUPPORTED_TYPE.BILL && isOneTransactionReport(report);
+    const isOneExpenseBill = report?.type === CONST.REPORT.TYPE.BILL && isOneTransactionReport(report);
 
     const shouldShowWideRHP =
-        !isConfirmedMultiTransactionReport &&
+        !isConfirmedTableReport &&
         (isTransactionThread(parentReportAction) ||
             parentReportAction?.childType === CONST.REPORT.TYPE.EXPENSE ||
             parentReportAction?.childType === CONST.REPORT.TYPE.IOU ||
@@ -86,7 +83,7 @@ function WideRHPReceiptPanelGate() {
             report?.type === CONST.REPORT.TYPE.INVOICE);
 
     let rhpWidth: RHPWidth = 'narrow';
-    if (isConfirmedMultiTransactionReport) {
+    if (isConfirmedTableReport) {
         rhpWidth = 'super-wide';
     } else if (shouldShowWideRHP) {
         rhpWidth = 'wide';

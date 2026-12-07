@@ -7,7 +7,7 @@ import type {ValueOf} from 'type-fest';
 import type * as OnyxCommon from './OnyxCommon';
 import type {AutoReportingOffset, PolicyReportField} from './Policy';
 import type WiseQuote from './WiseQuote';
-import type {WiseQuoteRequest} from './WiseQuote';
+import type {WiseQuoteError, WiseQuoteRequest} from './WiseQuote';
 
 /** Preference that defines how regular the chat notifications are sent to the user */
 type NotificationPreference = ValueOf<typeof CONST.REPORT.NOTIFICATION_PREFERENCE>;
@@ -152,6 +152,9 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** The payment `wiseQuote` was asked for */
         wiseQuoteRequest?: WiseQuoteRequest;
 
+        /** Why Wise refused the last quote asked for. Cleared when a new quote is asked for */
+        wiseQuoteError?: WiseQuoteError;
+
         chatType?: ValueOf<typeof CONST.REPORT.CHAT_TYPE>;
 
         /** Whether the report has a child that is an outstanding expense that is awaiting action from the current user */
@@ -211,6 +214,12 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Invoice room receiver data */
         invoiceReceiver?: InvoiceReceiver;
+
+        /** Whether the receiver must not see this invoice, because they pay it through its linked bill */
+        isHiddenForBillReceiver?: boolean;
+
+        /** Whether the current user must act on this report, like an invoice sender who must add a bank account before a payment can finish */
+        isAwaitingActionFromCurrentUser?: boolean;
 
         /** Number of transactions in the report */
         transactionCount?: number;

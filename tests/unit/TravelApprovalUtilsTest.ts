@@ -1,4 +1,12 @@
-import {canApproveBooking, getBookingDeadlineDate, getBookingStatusBadge, getEarliestOutstandingBooking, getTripDeadlineText} from '@libs/TravelApprovalUtils';
+import {
+    canApproveAnyBooking,
+    canApproveBooking,
+    getBookingDeadlineDate,
+    getBookingStatusBadge,
+    getEarliestOutstandingBooking,
+    getTripDeadlineText,
+    getTripStatusFromBookings,
+} from '@libs/TravelApprovalUtils';
 
 import type {ThemeColors} from '@styles/theme/types';
 
@@ -103,6 +111,31 @@ describe('TravelApprovalUtils', () => {
         });
     });
 
+    describe('canApproveAnyBooking', () => {
+        it('is true when any booking in the trip waits on the user', () => {
+            // Given a trip with an approved hotel and an outstanding flight the user approves
+            const tripData = buildTripData({
+                [HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED}),
+                [FLIGHT_PNR_ID]: buildBooking(),
+            });
+
+            // When we check whether the user has something to decide in the trip
+            // Then they do for the approver, which is when the trip preview asks them to review, and not for anyone else
+            expect(canApproveAnyBooking(tripData, APPROVER_ACCOUNT_ID, NOW)).toBe(true);
+            expect(canApproveAnyBooking(tripData, OTHER_ACCOUNT_ID, NOW)).toBe(false);
+        });
+
+        it('is false once nothing in the trip is left to decide', () => {
+            // Given a trip whose only outstanding booking is past its deadline, and a trip without approval data
+            const passedTrip = buildTripData({[HOTEL_PNR_ID]: buildBooking({deadline: {iso8601: '2026-12-10T09:00:00', zoneId: 'Europe/Oslo'}})});
+
+            // When we check whether the approver has something to decide
+            // Then they don't, so the preview keeps View
+            expect(canApproveAnyBooking(passedTrip, APPROVER_ACCOUNT_ID, NOW)).toBe(false);
+            expect(canApproveAnyBooking(undefined, APPROVER_ACCOUNT_ID, NOW)).toBe(false);
+        });
+    });
+
     describe('deadline', () => {
         it('reads the saved deadline in its own time zone', () => {
             // Given the same local deadline saved in two different time zones
@@ -192,6 +225,57 @@ describe('TravelApprovalUtils', () => {
             // When its badge is built
             // Then no badge shows, so the trip row renders instead of crashing on missing colors
             expect(getBookingStatusBadge(translateLocal, BADGE_COLORS, unknownStatus)).toBeUndefined();
+        });
+    });
+
+    describe('getTripStatusFromBookings', () => {
+        const {STATUS, TYPE} = CONST.TRAVEL.BOOKING_APPROVAL;
+
+        it('keeps the trip outstanding while any booking still waits', () => {
+            // Given a trip where one booking was approved and another still waits
+            const tripData = buildTripData({[HOTEL_PNR_ID]: buildBooking({status: STATUS.APPROVED}), [FLIGHT_PNR_ID]: buildBooking()});
+
+            // When its Spend status is worked out
+            // Then it stays outstanding, like the backend's status
+            expect(getTripStatusFromBookings(tripData, NOW)).toBe(CONST.SEARCH.TRIP_STATUS.OUTSTANDING);
+        });
+
+        it('rejects the trip only when every booking that needed approval was rejected', () => {
+            // Given one trip where everything needing approval was rejected, and one where a booking was approved
+            const passive = buildBooking({status: STATUS.APPROVED, approvalType: TYPE.PASSIVE});
+            const allRejected = buildTripData({[HOTEL_PNR_ID]: buildBooking({status: STATUS.REJECTED}), [FLIGHT_PNR_ID]: passive});
+            const partlyRejected = {
+                tripID: 'trip',
+                endDate: '2026-12-20',
+                bookingApprovalState: {[HOTEL_PNR_ID]: buildBooking({status: STATUS.REJECTED}), [FLIGHT_PNR_ID]: buildBooking({status: STATUS.APPROVED})},
+            };
+
+            // When their Spend statuses are worked out
+            // Then passive bookings don't keep a trip from being rejected, but an approved booking does
+            expect(getTripStatusFromBookings(allRejected, NOW)).toBe(CONST.SEARCH.TRIP_STATUS.REJECTED);
+            expect(getTripStatusFromBookings(partlyRejected, NOW)).toBe(CONST.SEARCH.TRIP_STATUS.UPCOMING);
+        });
+
+        it('falls back to where the trip is in time once nothing is left to decide', () => {
+            // Given approved trips that end after and before today
+            const bookings = {[HOTEL_PNR_ID]: buildBooking({status: STATUS.APPROVED})};
+
+            // When their Spend statuses are worked out
+            // Then a trip that hasn't ended is upcoming and one that has is done
+            expect(getTripStatusFromBookings({tripID: 'trip', endDate: '2026-12-10', bookingApprovalState: bookings}, NOW)).toBe(CONST.SEARCH.TRIP_STATUS.UPCOMING);
+            expect(getTripStatusFromBookings({tripID: 'trip', endDate: '2026-12-09', bookingApprovalState: bookings}, NOW)).toBe(CONST.SEARCH.TRIP_STATUS.DONE);
+        });
+
+        it.each(['2026-12-10', '2026-12-10T00:00:00'])('ends a trip with end date %s on the UTC date, like the backend', (endDate) => {
+            // Given an approved trip ending Dec 10. The backend compares UTC dates, and Jest always runs in UTC, so the
+            // times below sit right around UTC midnight, where a local-date comparison west or east of UTC would differ
+            const bookings = {[HOTEL_PNR_ID]: buildBooking({status: STATUS.APPROVED})};
+            const tripData = {tripID: 'trip', endDate, bookingApprovalState: bookings};
+
+            // When the Spend status is worked out in the last minute of Dec 10 UTC and the first minute of Dec 11 UTC
+            // Then the trip is upcoming until the UTC date passes the end date, and done right after
+            expect(getTripStatusFromBookings(tripData, new Date('2026-12-10T23:59:00Z'))).toBe(CONST.SEARCH.TRIP_STATUS.UPCOMING);
+            expect(getTripStatusFromBookings(tripData, new Date('2026-12-11T00:01:00Z'))).toBe(CONST.SEARCH.TRIP_STATUS.DONE);
         });
     });
 });

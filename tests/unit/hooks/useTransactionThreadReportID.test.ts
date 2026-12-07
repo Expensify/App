@@ -3,6 +3,7 @@ import {renderHook} from '@testing-library/react-native';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
+import useTransactionThreadReport from '@hooks/useTransactionThreadReport';
 import useTransactionThreadReportID from '@hooks/useTransactionThreadReportID';
 
 import CONST from '@src/CONST';
@@ -13,6 +14,12 @@ import type {OnyxKey, ResultMetadata, UseOnyxResult} from 'react-native-onyx';
 
 import createMock from '../../utils/createMock';
 
+let mockShouldUseSingleExpenseTableView = false;
+jest.mock('@hooks/useSingleExpenseReportView', () => ({
+    __esModule: true,
+    default: () => ({shouldUseSingleExpenseTableView: mockShouldUseSingleExpenseTableView}),
+}));
+
 jest.mock('@hooks/useNetwork', () => ({
     __esModule: true,
     default: () => ({isOffline: false}),
@@ -21,12 +28,6 @@ jest.mock('@hooks/useNetwork', () => ({
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: jest.fn(),
-}));
-
-// The table view is behind a beta, so turn it on for the table view cases.
-jest.mock('@hooks/usePermissions', () => ({
-    __esModule: true,
-    default: () => ({isBetaEnabled: (beta: string) => beta === jest.requireActual<{default: typeof CONST}>('@src/CONST').default.BETAS.SINGLE_EXPENSE_TABLE_VIEW}),
 }));
 
 jest.mock('@hooks/usePaginatedReportActions', () => ({
@@ -105,11 +106,8 @@ function asReportOnyxResult(report: Report | undefined): UseOnyxResult<Report> {
     return [report, loadedReportMetadata];
 }
 
-function wireReportOnyx(moneyReport: Report | undefined, chatReport: Report | undefined, hookReportID: string | undefined, singleExpenseReportView?: string): void {
+function wireReportOnyx(moneyReport: Report | undefined, chatReport: Report | undefined, hookReportID: string | undefined): void {
     mockUseOnyx.mockImplementation((key: OnyxKey) => {
-        if (key === ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW) {
-            return [singleExpenseReportView, loadedReportMetadata];
-        }
         const moneyReportKey = collectionReportKey(hookReportID);
         if (key === moneyReportKey) {
             return asReportOnyxResult(moneyReport);
@@ -132,6 +130,7 @@ function transactionsRecordForReport(transactionsInput: Transaction[]): Record<s
 
 describe('useTransactionThreadReportID', () => {
     beforeEach(() => {
+        mockShouldUseSingleExpenseTableView = false;
         mockUseOnyx.mockReset();
         mockUsePaginatedReportActions.mockReset();
         mockUseReportTransactionsCollection.mockReset();
@@ -156,6 +155,52 @@ describe('useTransactionThreadReportID', () => {
         expect(result.current.transactionThreadReportID).toBeUndefined();
         expect(result.current.effectiveTransactionThreadReportID).toBeUndefined();
         expect(result.current.reportActions).toEqual([]);
+        expect(result.current.isSingleExpenseTableView).toBe(false);
+    });
+
+    it.each([
+        [true, CONST.REPORT.TYPE.EXPENSE, 1, true],
+        [false, CONST.REPORT.TYPE.EXPENSE, 1, false],
+        [true, CONST.REPORT.TYPE.EXPENSE, 2, false],
+        [true, CONST.REPORT.TYPE.EXPENSE, 0, false],
+        [true, CONST.REPORT.TYPE.INVOICE, 1, false],
+    ] as const)('derives single-expense table state with preference=%s, type=%s, count=%s', (shouldUseTable, type, count, expected) => {
+        // Given a report with a known presentation preference and visible expense count
+        mockShouldUseSingleExpenseTableView = shouldUseTable;
+        wireReportOnyx(makeExpenseReportWithChat({type}), makeDMChatReport(), MONEY_REPORT_ID);
+        mockUseReportTransactionsCollection.mockReturnValue(
+            transactionsRecordForReport(Array.from({length: count}, (_, index) => createMock<Transaction>({transactionID: `txn-${index}`, reportID: MONEY_REPORT_ID}))),
+        );
+
+        // When the report presentation is derived
+        const {result} = renderHook(() => useTransactionThreadReportID(MONEY_REPORT_ID));
+
+        // Then only an eligible one-row table bypasses inline-expense selection behavior
+        expect(result.current.isSingleExpenseTableView).toBe(expected);
+    });
+
+    it('passes the table state through the transaction-thread report hook without losing its raw thread ID', () => {
+        // Given a table containing one expense with a child thread
+        mockShouldUseSingleExpenseTableView = true;
+        wireReportOnyx(makeExpenseReportWithChat(), makeDMChatReport(), MONEY_REPORT_ID);
+        const action = makeIOUCreatedAction({childReportID: THREAD_REPORT_ID});
+        mockUsePaginatedReportActions.mockReturnValue({
+            reportActions: [action],
+            linkedAction: undefined,
+            oldestUnreadReportAction: undefined,
+            sortedAllReportActions: undefined,
+            hasOlderActions: false,
+            hasNewerActions: false,
+            report: undefined,
+        });
+        mockUseReportTransactionsCollection.mockReturnValue(transactionsRecordForReport([createMock<Transaction>({transactionID: 'txn-1', reportID: MONEY_REPORT_ID})]));
+
+        // When the intermediate hook loads the transaction thread
+        const {result} = renderHook(() => useTransactionThreadReport(MONEY_REPORT_ID));
+
+        // Then header consumers receive both the underlying thread and the table distinction
+        expect(result.current.isSingleExpenseTableView).toBe(true);
+        expect(result.current.transactionThreadReportID).toBe(THREAD_REPORT_ID);
     });
 
     it('returns undefined thread ids when the report is not an IOU, expense, or invoice report', () => {
@@ -215,38 +260,6 @@ describe('useTransactionThreadReportID', () => {
         expect(result.current.transactionThreadReportID).toBe(THREAD_REPORT_ID);
         expect(result.current.effectiveTransactionThreadReportID).toBe(THREAD_REPORT_ID);
         expect(result.current.reportActions?.map((a) => a.reportActionID)).toEqual(['iou-created-1']);
-    });
-
-    it('returns no effective thread when the user views single-expense reports in the table view', () => {
-        // Given a single-expense report and a user who picked the table view, where the thread's actions aren't shown
-        const moneyReport = makeExpenseReportWithChat();
-
-        wireReportOnyx(moneyReport, makeDMChatReport(), MONEY_REPORT_ID, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_REPORT_VIEW.TABLE);
-        const iouCreate = makeIOUCreatedAction({childReportID: THREAD_REPORT_ID});
-        mockUsePaginatedReportActions.mockReturnValue({
-            reportActions: [iouCreate],
-            linkedAction: undefined,
-            oldestUnreadReportAction: undefined,
-            sortedAllReportActions: [iouCreate],
-            hasOlderActions: false,
-            hasNewerActions: false,
-            report: moneyReport,
-        });
-        mockUseReportTransactionsCollection.mockReturnValue(
-            transactionsRecordForReport([
-                createMock<Transaction>({
-                    transactionID: 'txn-1',
-                    reportID: MONEY_REPORT_ID,
-                }),
-            ]),
-        );
-
-        // When the hook resolves the thread
-        const {result} = renderHook(() => useTransactionThreadReportID(MONEY_REPORT_ID));
-
-        // Then the thread is still found, but comments target the report so they show up in the table view
-        expect(result.current.transactionThreadReportID).toBe(THREAD_REPORT_ID);
-        expect(result.current.effectiveTransactionThreadReportID).toBeUndefined();
     });
 
     it('uses CONST.FAKE_REPORT_ID when no childReportID is set on the lone IOU request action', () => {

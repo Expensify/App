@@ -2,6 +2,7 @@ import type {ConfirmationListLayoutProps} from '@components/MoneyRequestConfirma
 import type {DistanceRequestControllerProps} from '@components/MoneyRequestConfirmationList/DistanceRequestController';
 import type {FieldAutoSelectorProps} from '@components/MoneyRequestConfirmationList/FieldAutoSelector';
 import type {SplitBillControllerProps} from '@components/MoneyRequestConfirmationList/SplitBillController';
+import type {SplitCategoryTaxControllerProps} from '@components/MoneyRequestConfirmationList/SplitCategoryTaxController';
 import type {TaxControllerProps} from '@components/MoneyRequestConfirmationList/TaxController';
 import type {MoneyRequestConfirmationListProps} from '@components/MoneyRequestConfirmationList/types';
 import type {SharedFooterProps} from '@components/MoneyRequestConfirmationListFooter/types';
@@ -56,6 +57,9 @@ type ConfirmationListData = {
     /** Spread onto `SplitBillController` */
     splitBillControllerProps: SplitBillControllerProps;
 
+    /** Spread onto `SplitCategoryTaxController` */
+    splitCategoryTaxControllerProps: SplitCategoryTaxControllerProps;
+
     /** Spread onto `FieldAutoSelector` */
     fieldAutoSelectProps: FieldAutoSelectorProps;
 
@@ -96,9 +100,6 @@ type UseParticipantSectionParams = {
     /** Keeps the "To" header, so it pairs with the invoice "Send from" field. */
     isTypeInvoice: boolean;
 
-    /** Per diem and time participant rows can never be edited. */
-    isPerDiemRequest: boolean;
-
     /** Whether the expense is a time expense, whose participant row can never be edited. */
     isTimeRequest: boolean;
 
@@ -107,6 +108,9 @@ type UseParticipantSectionParams = {
 
     /** Whether the split rows render without editable amount inputs */
     shouldShowReadOnlySplits: boolean;
+
+    /** Whether the discard prompt covers the form, which keeps the editable split amounts read-only */
+    isDiscardModalVisible: boolean;
 
     /** Selected participants from MoneyRequestModal with login / accountID */
     selectedParticipantsProp: Participant[];
