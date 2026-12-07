@@ -6,6 +6,7 @@ import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
+import useAgentAccountID from '@hooks/useAgentAccountID';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
@@ -28,17 +29,22 @@ import React from 'react';
 
 type DynamicEditNamePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_NAME>;
 
-function DynamicEditNamePage({route}: DynamicEditNamePageProps) {
+function DynamicEditNamePage({route, navigation}: DynamicEditNamePageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const accountID = route.params.accountID;
-    const [personalDetails] = usePersonalDetail(accountID);
+    const {accountID, personalDetailsAccountID, isSettling, fallbackDisplayName} = useAgentAccountID(route.params.accountID, navigation);
+    const [personalDetails] = usePersonalDetail(personalDetailsAccountID);
+    const displayName = personalDetails?.displayName ?? fallbackDisplayName;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_EDIT_NAME.path);
 
     const {inputCallbackRef} = useAutoFocusInput(true);
 
     const handleSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_AGENT_NAME_FORM>) => {
-        updateAgentName(accountID, values[INPUT_IDS.FIRST_NAME].trim(), personalDetails?.displayName ?? '');
+        // A save while the agent is settling would write from an incomplete copy of its data.
+        if (isSettling) {
+            return;
+        }
+        updateAgentName(accountID, values[INPUT_IDS.FIRST_NAME].trim(), displayName ?? '');
         Navigation.goBack(backPath);
     };
 
@@ -61,6 +67,7 @@ function DynamicEditNamePage({route}: DynamicEditNamePageProps) {
                 submitButtonText={translate('common.save')}
                 style={[styles.flex1, styles.ph5]}
                 enabledWhenOffline
+                isSubmitDisabled={isSettling}
                 shouldHideFixErrorsAlert
             >
                 <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
@@ -73,7 +80,7 @@ function DynamicEditNamePage({route}: DynamicEditNamePageProps) {
                             role={CONST.ROLE.PRESENTATION}
                             autoCapitalize="words"
                             spellCheck={false}
-                            defaultValue={personalDetails?.displayName ?? ''}
+                            defaultValue={displayName ?? ''}
                             ref={inputCallbackRef}
                             maxAutoGrowHeight={maxAutoGrowHeight}
                             autoGrowSingleLine
