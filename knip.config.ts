@@ -98,11 +98,12 @@ const config: KnipConfig = {
         'diff-so-fancy',
         '@babel/plugin-proposal-class-properties',
         '@react-native/assets-registry',
-        // Imported directly but only installed as transitive dependencies, so knip would report them as unlisted.
+        // Imported directly by `.web` files but not listed in package.json `dependencies`, so knip would report them as
+        // unlisted. `@dnd-kit/utilities` is installed by `@dnd-kit/core`, `/modifiers` and `/sortable`, `react-pdf` by
+        // `react-fast-pdf`, and `pdfjs-dist` by `react-pdf`; `pdfjs-dist` is in package.json only under `overrides`.
         '@dnd-kit/utilities',
         'pdfjs-dist',
         'react-pdf',
-        'react-freeze',
     ],
     ignoreBinaries: ['mkcert', 'openssl', 'xdg-open', 'ruby'],
     ignoreUnresolved: ['./jest/TimezoneEnvironment.ts'],
