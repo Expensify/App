@@ -10,17 +10,21 @@ import {
     getPayOption,
     openSearch,
     openSearchTagFiltersPage,
+    openSearchUserFiltersPage,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
     rejectMoneyRequestsOnSearch,
     saveSearch,
+    saveSearchFilters,
     search,
+    setSearchUserFiltersState,
 } from '@libs/actions/Search';
 import {makeRequestWithSideEffects, waitForWrites, read, write} from '@libs/API';
-import type {OpenSearchTagFiltersPageResponse} from '@libs/API/parameters';
+import type {OpenSearchTagFiltersPageResponse, OpenSearchUserFiltersPageResponse} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import fileDownload from '@libs/fileDownload';
 import {translate} from '@libs/Localize';
+import enhanceParameters from '@libs/Network/enhanceParameters';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
@@ -28,7 +32,7 @@ import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQue
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExportTemplate, Policy, Report, SearchTagFilterItem} from '@src/types/onyx';
+import type {ExportTemplate, Policy, Report, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
 import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -54,7 +58,7 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
 }));
 jest.mock('@libs/Network/enhanceParameters', () => ({
     __esModule: true,
-    default: (_: string, params: Record<string, unknown>) => params,
+    default: jest.fn((_: string, params: Record<string, unknown>) => params),
 }));
 jest.mock('@libs/actions/IOU/RejectMoneyRequest', () => ({
     rejectMoneyRequest: jest.fn(),
@@ -213,6 +217,23 @@ describe('SearchActions', () => {
         });
     });
 
+    describe('saveSearchFilters', () => {
+        it('stores the query as the one the Spend tab restores, locally and on the server', () => {
+            // Given a query that differs from the stored one by its pins alone, a change that sends no search
+            const query = 'type:expense left-pinned-columns:category';
+
+            // When it's saved for the Expenses tab
+            saveSearchFilters(CONST.SEARCH.SEARCH_KEYS.EXPENSES, query);
+
+            // Then the tab reads it at once, and the server keeps it for the next session
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SAVE_SEARCH_FILTERS,
+                {jsonQuery: JSON.stringify({searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, inputQuery: query})},
+                {optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FILTERS, value: {[CONST.SEARCH.SEARCH_KEYS.EXPENSES]: {query}}}]},
+            );
+        });
+    });
+
     describe('search', () => {
         beforeEach(() => {
             mockWaitForWrites.mockResolvedValue(undefined);
@@ -309,6 +330,22 @@ describe('SearchActions', () => {
             });
 
             expect(mockWrite.mock.calls.at(-1)?.at(1)).not.toHaveProperty('excludedTransactionIDList');
+        });
+
+        it('leaves the session to the queue instead of baking an authToken into the persisted request', () => {
+            // Given a basic CSV export
+            // When it is queued
+            queueExportSearchItemsToCSV({
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                isBasicExport: true,
+                exportColumnLabels: '{}',
+                exportName: 'Basic export',
+            });
+
+            // Then the parameters are not enhanced up front, so a reauthenticated retry sends the current token instead of a stale one
+            expect(enhanceParameters).not.toHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_ITEMS_TO_CSV, expect.anything());
         });
     });
 
@@ -432,6 +469,7 @@ describe('SearchActions', () => {
                 comment: 'rejecting',
                 allPolicies: {},
                 allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: baseReport},
+                allReportNameValuePairs: {},
                 currentUserAccountIDParam: 1,
                 currentUserLogin: 'test@example.com',
                 isASAPSubmitBetaEnabled: false,
@@ -518,6 +556,23 @@ describe('SearchActions', () => {
 
             const options = mockWrite.mock.calls.at(-1)?.at(2);
             expect(options).toEqual({});
+        });
+
+        it('leaves the session to the queue instead of baking an authToken into the persisted request', () => {
+            // Given a template export
+            // When it is queued
+            queueExportSearchWithTemplate({
+                templateName: 'Test Template',
+                templateType: 'csv',
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                policyID: 'policy123',
+                exportName: 'Test Template',
+            });
+
+            // Then the parameters are not enhanced up front, so a reauthenticated retry sends the current token instead of a stale one
+            expect(enhanceParameters).not.toHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_WITH_TEMPLATE, expect.anything());
         });
     });
 
@@ -755,6 +810,7 @@ describe('getPayOption', () => {
             canApprove: false,
             canSubmit: false,
             canChangeApprover: false,
+            canReject: false,
         };
     }
 
@@ -772,15 +828,14 @@ describe('getPayOption', () => {
         expect(getShouldEnableBulkPayOption([makeSelectedReport('1', true), makeSelectedReport('2', true)])).toBe(true);
     });
 
-    it('keeps bulk pay enabled when only some of the selected reports are payable', () => {
-        // Given a selection mixing two payable reports with one the viewer cannot settle (it only offers View)
+    it('disables bulk pay when only some of the selected reports are payable', () => {
+        // Given a selection mixing two payable reports with one the viewer cannot pay (it only offers View)
 
         // When the bulk pay eligibility is computed
         const shouldEnableBulkPayOption = getShouldEnableBulkPayOption([makeSelectedReport('1', true), makeSelectedReport('2', true), makeSelectedReport('3', false)]);
 
-        // Then bulk pay stays available because it degrades to the payable subset instead of dropping the whole Pay
-        // group — the ineligible report is skipped at payment time rather than hiding Pay and Mark as paid for all three
-        expect(shouldEnableBulkPayOption).toBe(true);
+        // Then bulk pay is disabled, the same way Approve needs every selected report to be approvable
+        expect(shouldEnableBulkPayOption).toBe(false);
     });
 
     it('disables bulk pay when no selected report is payable', () => {
@@ -788,8 +843,7 @@ describe('getPayOption', () => {
     });
 
     it('keeps transaction selections all-or-nothing', () => {
-        // Given a transaction-level selection where one transaction cannot be paid. Individual transactions are not
-        // paid one by one, so unlike whole reports there is no payable subset to degrade to.
+        // Given a transaction-level selection where one transaction cannot be paid
         function makeSelectedTransaction(reportID: string, action: SelectedTransactions[string]['action']): SelectedTransactions[string] {
             return {
                 isSelected: true,
@@ -797,7 +851,6 @@ describe('getPayOption', () => {
                 canHold: false,
                 canSplit: false,
                 hasBeenSplit: false,
-                canChangeReport: false,
                 isHeld: false,
                 canUnhold: false,
                 action,
@@ -816,7 +869,7 @@ describe('getPayOption', () => {
 
         // When the bulk pay eligibility is computed
 
-        // Then bulk pay is unavailable, as it was before whole-report selections learned to degrade
+        // Then bulk pay is unavailable
         expect(getPayOption([], selectedTransactions, undefined, [], undefined).shouldEnableBulkPayOption).toBe(false);
     });
 
@@ -843,7 +896,7 @@ describe('getPayOption', () => {
     });
 
     it('disables bulk pay when the payable reports are of different types', async () => {
-        // Given a payable subset mixing an expense report with an IOU report. Bulk pay resolves one payment method
+        // Given payable reports mixing an expense report with an IOU report. Bulk pay resolves one payment method
         // for the whole group, so mixed types genuinely cannot be paid together.
         Onyx.init({keys: ONYXKEYS});
         await Onyx.clear();
@@ -857,6 +910,72 @@ describe('getPayOption', () => {
 
         // Then bulk pay stays disabled — scoping the type lookup to the snapshot must not drop the check itself
         expect(getShouldEnableBulkPayOption(selectedReports)).toBe(false);
+    });
+
+    describe('with transactions selected next to reports', () => {
+        function makeSelectedTransaction(reportID: string | undefined, action: SelectedTransactions[string]['action']): SelectedTransactions[string] {
+            return {
+                isSelected: true,
+                canReject: false,
+                canHold: false,
+                canSplit: false,
+                hasBeenSplit: false,
+                isHeld: false,
+                canUnhold: false,
+                action,
+                reportID,
+                policyID: 'policy1',
+                amount: 100,
+                displayAmount: 100,
+                currency: 'USD',
+                isFromOneTransactionReport: false,
+            };
+        }
+
+        it('ignores transactions that cannot be paid when they belong to a selected report', () => {
+            // Given two payable reports and an expense that cannot be paid inside one of them, so the report selection already covers it
+            const selectedReports = [makeSelectedReport('1', true), makeSelectedReport('2', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('2', CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1', '2'], undefined);
+
+            // Then bulk pay stays enabled, because only expenses outside the selected reports have to be payable on their own
+            expect(shouldEnableBulkPayOption).toBe(true);
+        });
+
+        it('disables bulk pay when a transaction that cannot be paid belongs to a report that is not selected', () => {
+            // Given a payable report plus an expense from another report and an expense without a report, neither of which can be paid
+            const selectedReports = [makeSelectedReport('1', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.VIEW),
+                tx2: makeSelectedTransaction(undefined, CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1'], undefined);
+
+            // Then bulk pay is disabled by the expense from report 3, while the expense without a report is not checked at all
+            expect(shouldEnableBulkPayOption).toBe(false);
+        });
+
+        it('enables bulk pay when every transaction outside the selected reports is payable', () => {
+            // Given a payable report plus payable expenses from another report, and an expense without a report that cannot be paid, which is never checked
+            const selectedReports = [makeSelectedReport('1', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.PAY),
+                tx2: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.PAY),
+                tx3: makeSelectedTransaction(undefined, CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1'], undefined);
+
+            // Then bulk pay is enabled
+            expect(shouldEnableBulkPayOption).toBe(true);
+        });
     });
 
     describe('openSearchTagFiltersPage', () => {
@@ -939,6 +1058,103 @@ describe('getPayOption', () => {
             connection.unsubscribe();
 
             expect(storedResults).toEqual([...existingTags, ...nextTags]);
+        });
+    });
+
+    describe('setSearchUserFiltersState', () => {
+        it('stores user filter lookup state under the policy scope key or all when unscoped', async () => {
+            // Given a workspace-scoped state and an unscoped state
+            const scopedState: SearchUserFiltersState = {
+                hasLoadedBase: true,
+                hasMore: true,
+                nextCursor: '50',
+                scopedLogins: ['removed@example.com'],
+            };
+            const unscopedState: SearchUserFiltersState = {
+                hasLoadedBase: true,
+                hasMore: false,
+                nextCursor: '',
+            };
+
+            // When setSearchUserFiltersState is called for both scopes
+            setSearchUserFiltersState('policy-1', scopedState);
+            setSearchUserFiltersState('', unscopedState);
+            await waitForBatchedUpdates();
+
+            // Then each state is saved under its RAM-only Onyx collection key
+            let storedScoped: SearchUserFiltersState | undefined;
+            let storedUnscoped: SearchUserFiltersState | undefined;
+            const scopedConnection = Onyx.connect({
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}policy-1`,
+                callback: (val) => {
+                    storedScoped = val;
+                },
+            });
+            const unscopedConnection = Onyx.connect({
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}all`,
+                callback: (val) => {
+                    storedUnscoped = val;
+                },
+            });
+            await waitForBatchedUpdates();
+            scopedConnection.unsubscribe();
+            unscopedConnection.unsubscribe();
+
+            expect(storedScoped).toEqual(scopedState);
+            expect(storedUnscoped).toEqual(unscopedState);
+        });
+    });
+
+    describe('openSearchUserFiltersPage', () => {
+        it('returns pagination and logins when the server responds with jsonCode 200', async () => {
+            // Given a successful OpenSearchUserFiltersPage response with personal details updates
+            const accountID = 101;
+            const response: Response<typeof ONYXKEYS.PERSONAL_DETAILS_LIST> & OpenSearchUserFiltersPageResponse = {
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                hasMore: true,
+                nextCursor: '50',
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: ONYXKEYS.PERSONAL_DETAILS_LIST,
+                        value: {
+                            [accountID]: {accountID, login: 'removed@example.com'},
+                        },
+                    },
+                ],
+            };
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(response);
+
+            // When openSearchUserFiltersPage is called
+            const result = await openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE, policyIDs: 'policy-1'}, true);
+
+            // Then pagination metadata and extracted logins are returned
+            expect(result).toEqual({
+                hasMore: true,
+                nextCursor: '50',
+                logins: ['removed@example.com'],
+            });
+        });
+
+        it('rejects when the request resolves with a non-success jsonCode or undefined response', async () => {
+            // Given Reauthentication resolves a network failure with UNABLE_TO_RETRY
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(
+                createMock<Response<never>>({
+                    jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY,
+                }),
+            );
+
+            // When openSearchUserFiltersPage is called
+            // Then the promise rejects instead of returning an empty page
+            await expect(openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE, policyIDs: 'policy-1'}, true)).rejects.toThrow(
+                'Failed to load search user filters',
+            );
+
+            // Given an undefined response
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(undefined);
+
+            // Then the promise also rejects
+            await expect(openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE}, true)).rejects.toThrow('Failed to load search user filters');
         });
     });
 });
