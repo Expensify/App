@@ -175,7 +175,7 @@ function useReportActionsScroll({
     const prevIsLoadingInitialReportActions = usePrevious(reportLoadingState?.isLoadingInitialReportActions);
 
     const [actionIdToHighlight, setActionIdToHighlight] = useState('');
-    const initialScrollStateRef = useRef<'awaitingLayout' | 'awaitingTransition' | 'scrolledAway' | undefined>('awaitingLayout');
+    const hasScrolledAwayRef = useRef(false);
 
     const lastAction = sortedVisibleReportActions.at(0);
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(report, transactionThreadReport);
@@ -240,8 +240,8 @@ function useReportActionsScroll({
         onTrackScrolling: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
             const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
             // Tell scheduleInitialScrollToBottom to keep the reader's place if they reach older messages (a positive offset on this inverted list).
-            if (initialScrollStateRef.current === 'awaitingTransition' && contentOffset.y > 0) {
-                initialScrollStateRef.current = 'scrolledAway';
+            if (contentOffset.y > 0) {
+                hasScrolledAwayRef.current = true;
             }
             scrollOffsetRef.current = contentOffset.y;
             syncScrollSharedValues({
@@ -328,16 +328,13 @@ function useReportActionsScroll({
 
     const scheduleInitialScrollToBottom = useEffectEvent(() => {
         if (initialScrollKey) {
-            initialScrollStateRef.current = undefined;
             return undefined;
         }
 
         return TransitionTracker.runAfterTransitions({
             callback: () => {
                 // The list can already be visible and scrollable while the opening transition is pending.
-                const hasScrolledAway = initialScrollStateRef.current === 'scrolledAway';
-                initialScrollStateRef.current = undefined;
-                if (shouldFocusToTopOnMount || hasScrolledAway) {
+                if (shouldFocusToTopOnMount || hasScrolledAwayRef.current) {
                     return;
                 }
                 setIsFloatingMessageCounterVisible(false);
@@ -463,9 +460,6 @@ function useReportActionsScroll({
 
     // Data is ready at the moment FlashList finishes its first render.
     const onLoad = () => {
-        if (initialScrollStateRef.current === 'awaitingLayout') {
-            initialScrollStateRef.current = 'awaitingTransition';
-        }
         if (shouldDisablePillTracking) {
             // Wait one frame so the initial positioning can settle, then disable it.
             requestAnimationFrame(() => {

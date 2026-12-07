@@ -620,21 +620,20 @@ describe('useReportActionsScroll', () => {
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
         });
 
-        it('preserves the viewport when the reader scrolls before the opening transition ends', async () => {
-            // Given the chat is visible while its initial alignment still waits for the transition
+        it('preserves the viewport when the reader scrolls before the list reports its first layout', async () => {
+            // Given the chat rows are visible before FlashList calls onLoad
             const {result} = await renderScroll();
-            act(() => result.current.onLoad());
-            expect(mockScrollToBottom).not.toHaveBeenCalled();
 
-            // When a reader scrolls into older messages before that transition ends
+            // When a reader scrolls into older messages before onLoad and the opening transition end
             const scrollEvent = createMock<NativeSyntheticEvent<NativeScrollEvent>>({
                 nativeEvent: {
-                    contentOffset: {x: 0, y: 80},
+                    contentOffset: {x: 0, y: 6},
                     contentSize: {width: 600, height: 1200},
                     layoutMeasurement: {width: 600, height: 800},
                 },
             });
             act(() => result.current.trackVerticalScrolling(scrollEvent));
+            act(() => result.current.onLoad());
             flushTransitions();
 
             // Then the deferred alignment should leave the reader at the older messages
