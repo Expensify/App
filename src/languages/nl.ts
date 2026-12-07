@@ -4627,6 +4627,8 @@ ${amount} voor ${merchant} - ${date}`,
             until: (date: string) => `Tot ${date}`,
             removeDelegate: 'Vertegenwoordiger tijdens vakantie verwijderen',
             unsupportedTimezone: 'Er kan geen wisdatum worden ingesteld omdat de tijdzone van het profiel niet wordt herkend. Werk de tijdzone bij in Profiel en probeer het opnieuw.',
+            unsupportedMemberTimezone:
+                'Er kan geen wisdatum worden ingesteld omdat de tijdzone in het profiel van dit lid niet wordt herkend. Vraag het lid de tijdzone in zijn Profiel bij te werken, of verwijder de wisdatum.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, voltooid`,

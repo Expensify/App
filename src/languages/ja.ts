@@ -4583,6 +4583,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             until: (date: string) => `${date}まで`,
             removeDelegate: '休暇代理人を削除',
             unsupportedTimezone: 'プロフィールのタイムゾーンを認識できないため、クリア日を設定できません。プロフィールでタイムゾーンを更新してから、もう一度お試しください。',
+            unsupportedMemberTimezone:
+                'このメンバーのプロフィールのタイムゾーンを認識できないため、クリア日を設定できません。メンバーにプロフィールでタイムゾーンを更新するよう依頼するか、クリア日を削除してください。',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}、完了`,

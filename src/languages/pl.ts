@@ -4670,6 +4670,8 @@ ${amount} dla ${merchant} - ${date}`,
             until: (date: string) => `Do ${date}`,
             removeDelegate: 'Usuń zastępcę urlopowego',
             unsupportedTimezone: 'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu nie została rozpoznana. Zaktualizuj strefę czasową w Profilu i spróbuj ponownie.',
+            unsupportedMemberTimezone:
+                'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu tego członka nie została rozpoznana. Poproś go o zaktualizowanie strefy czasowej w Profilu lub usuń datę wyczyszczenia.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, ukończony`,

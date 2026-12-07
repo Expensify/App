@@ -52,6 +52,12 @@ type VacationDelegateFormProps = {
      */
     timezone?: SelectedTimezone;
 
+    /**
+     * Error shown on the clear date when the timezone can't be read. Defaults to asking the current user to fix their own Profile timezone.
+     * A domain admin can't edit the member's Profile, so the domain page passes one that asks the member instead.
+     */
+    unsupportedTimezoneError?: string;
+
     /** Opens the member selection screen. The picked member is stored in the form draft. */
     onChangeDelegate: () => void;
 
@@ -82,6 +88,7 @@ function VacationDelegateForm({
     vacationDelegate,
     description,
     timezone: timezoneProp,
+    unsupportedTimezoneError,
     onChangeDelegate,
     onSubmit,
     onRemove,
@@ -117,9 +124,9 @@ function VacationDelegateForm({
             return formErrors;
         }
 
-        // A domain member's timezone can be any text. If it can't be converted, ask for a valid one instead of saving the wrong clear date
+        // A Profile timezone can be any text. If it can't be converted, ask for a valid one instead of saving the wrong clear date
         if (!isVacationDelegateTimezoneSupported(timezone)) {
-            formErrors[INPUT_IDS.CLEAR_AFTER_DATE] = translate('statusPage.vacationDelegate.unsupportedTimezone');
+            formErrors[INPUT_IDS.CLEAR_AFTER_DATE] = unsupportedTimezoneError ?? translate('statusPage.vacationDelegate.unsupportedTimezone');
             return formErrors;
         }
 
