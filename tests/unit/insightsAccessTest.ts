@@ -256,21 +256,22 @@ describe('insightsAccess', () => {
             });
         });
 
-        it('keeps only the submission stage when no workspace in scope has workflows', () => {
-            // Given an administered workspace with workflows turned off, which makes approvals optional and turns payments off
+        it('drops the Paid stage from every chart when no workspace in scope has payments', () => {
+            // Given an administered workspace with approvals on and payments off
             const policy = {
                 ...buildPolicy(1, CONST.POLICY.ROLE.ADMIN),
-                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
                 reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
             };
 
             // When the Efficiency stages to show are resolved
             const stages = getEnabledEfficiencyStages([policy]);
 
-            // Then both charts leave out the Paid stage too, matching Most time to pay, which is hidden when payments are off
+            // Then both charts leave out only the Paid stage, matching Most time to pay, which is hidden when payments are off
+            const unpaidStages = [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED, CONST.SEARCH.WORKFLOW_STAGES.SUBMITTED_APPROVED];
             expect(stages).toEqual({
-                headline: [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED],
-                processingTime: [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED],
+                headline: unpaidStages,
+                processingTime: unpaidStages,
             });
         });
 
