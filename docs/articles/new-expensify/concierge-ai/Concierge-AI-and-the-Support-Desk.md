@@ -10,7 +10,7 @@ internalScope: Audience is all Expensify members. Covers how Concierge AI and th
 Expensify support has two parts, and you choose which one you want:
 
 - **Concierge** is AI. Every reply is generated in real time, giving you lightning-fast support for most everyday questions, troubleshooting, and tasks. For most things, Concierge is the quickest way to get the help you need.
-- **The Support Desk** is human. If something is more complex, or you simply want some extra support and guidance, select **Talk to a human** and a member of our Support Team will pick up your conversation. They’ll investigate your issue and work with you to get it resolved. Naturally, that takes a little longer than an instant AI response, but you’ll have a real person looking into your specific situation and making sure you get the right support.
+- **The Support Desk** is human. If something is more complex, or you simply want some extra support and guidance, select **Talk to a human** and Concierge will create a support ticket that connects you to a human.  They’ll investigate your issue and work with you to get it resolved. Naturally, that takes a little longer than an instant AI response, but you’ll have a real person looking into your specific situation and making sure you get the right support.
 
 You always know which one you're talking to.
 
