@@ -4,7 +4,8 @@ import SearchSelectionFooter, {resetAnsweredFooterTotalsForTesting} from '@compo
 import type {SearchFooterCount, SearchFooterTotal, SearchQueryJSON, SelectedReports, SelectedTransactionInfo, SelectedTransactions} from '@components/Search/types';
 
 import {getFooterConvertedAmounts} from '@libs/actions/Search';
-import {buildSearchQueryJSON, isSearchQuerySavable} from '@libs/SearchQueryUtils';
+import {isSearchQuerySavable} from '@libs/SearchDisplayUtils';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
