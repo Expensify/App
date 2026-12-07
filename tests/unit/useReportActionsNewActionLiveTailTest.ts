@@ -298,6 +298,24 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
     });
 
+    it('requests a fresh newest page when a later response strips the marker from the page the jump waits for', async () => {
+        // Given a send whose request succeeded, and a delayed GetNewerActions response that then removed the start marker from its page.
+        const params = buildParams({linkedReportActionID: 'old', reportActionPages: undefined});
+        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        sendComment(9);
+        await waitForBatchedUpdates();
+        const firstID = lastLiveTailRequestID();
+        rerender({...params, liveTailRequestResults: {[firstID]: loadedNewestPage}, reportActionPages: [[newestRow.reportActionID]]});
+
+        // When the reader sends again.
+        sendComment(10);
+        await waitForBatchedUpdates();
+
+        // Then the send requests the newest page again, because the first jump can no longer finish.
+        expect(mockOpenReport).toHaveBeenCalledTimes(2);
+        expect(lastLiveTailRequestID()).not.toBe(firstID);
+    });
+
     it('requests the newest page again when a buffered collection replacement skipped it', async () => {
         // Given a send from a historical message.
         const params = buildParams({linkedReportActionID: 'old'});

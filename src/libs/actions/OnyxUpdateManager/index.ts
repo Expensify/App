@@ -21,7 +21,7 @@ import Onyx from 'react-native-onyx';
 
 import type {AnyDeferredUpdatesDictionary} from './types';
 
-import {isFetchQueuedBehindStagedWrites, validateAndApplyDeferredUpdates} from './utils';
+import {isFetchQueuedBehindStagedWrites, settleDroppedRequests, validateAndApplyDeferredUpdates} from './utils';
 import {
     clear as clearDeferredOnyxUpdates,
     enqueue as enqueueDeferredOnyxUpdates,
@@ -162,7 +162,7 @@ function fetchMissingUpdates(lastUpdateIDFromClient: number, updateIDTo: number 
                 return;
             }
             if (escalateIfFetchStalled(response, lastUpdateIDFromClient)) {
-                return;
+                return settleDroppedRequests(getDeferredOnyxUpdates());
             }
             return validateAndReplayHeldUpdates(clientLastUpdateID);
         }),
@@ -324,6 +324,10 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
 
         // Checked before enqueueing: a skipped cycle finalizes right away, which would wipe the just-deferred update anyway.
         if (isFetchAlreadyStalled(lastUpdateIDFromClient)) {
+            // Not awaited: a cycle held open for this write would clear an update that arrives before it lands.
+            settleDroppedRequests({[Number(lastUpdateIDFromServer)]: onyxUpdatesFromServer}).catch((error: unknown) =>
+                Log.hmmm('[OnyxUpdateManager] Failed to settle a request dropped during the stalled-fetch back-off', {error: error instanceof Error ? error.message : String(error)}),
+            );
             return true;
         }
 

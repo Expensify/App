@@ -106,6 +106,36 @@ describe('OnyxUpdatesTest', () => {
         expect(retry?.onyxData).toContainEqual(expect.objectContaining({value: expect.objectContaining({liveTailRequestResults: {jump: {newestActionID: action.reportActionID}}})}));
     });
 
+    it.each([true, false])('writes the page of a linked request after a buffered collection replacement only when its items are stored: %s', async (areItemsStored) => {
+        // Given a replacement of the pages collection, as OpenApp sends it, is buffered when a linked OpenReport response arrives.
+        await registerReportActionsPagination();
+        const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}1` as const;
+        const action = {reportActionID: '5', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: '2026-08-21 09:00:00.000'};
+        const items = {[action.reportActionID]: action};
+        await queueOnyxUpdates([{onyxMethod: Onyx.METHOD.SET_COLLECTION, key: ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES, value: {}}]);
+
+        // When the middleware cannot build the page yet, and the update manager then queues or discards the response's items.
+        const request = {
+            command: WRITE_COMMANDS.OPEN_REPORT,
+            resourceID: '1',
+            cursorID: action.reportActionID,
+            isPaginated: true as const,
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+        };
+        const response = {jsonCode: 200, hasNewerActions: true, hasOlderActions: true, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]};
+        const beforeFlush = await Pagination(Promise.resolve(response), request, true);
+        expect(beforeFlush?.onyxData).toEqual([{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]);
+        if (areItemsStored) {
+            await queueOnyxUpdates(beforeFlush?.onyxData ?? []);
+        }
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the page follows the flush, so the reader can load the messages around the linked one. A discarded response gets no page.
+        expect(await getOnyxValue(pagesKey)).toEqual(areItemsStored ? [[action.reportActionID]] : undefined);
+    });
+
     it('computes a retried newest page only after the collection replacement it waited for has landed', async () => {
         // Given a newest-page request was skipped because a collection replacement was buffered.
         await registerReportActionsPagination();

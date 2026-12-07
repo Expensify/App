@@ -7,6 +7,8 @@ import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/O
 import CONST from '@src/CONST';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import Onyx from 'react-native-onyx';
+
 import {applyUpdates} from './applyUpdates';
 import {clear, enqueue, getUpdates} from './DeferredOnyxUpdates';
 
@@ -14,6 +16,15 @@ import {clear, enqueue, getUpdates} from './DeferredOnyxUpdates';
 function hasRequestData(update: AnyDeferredUpdatesDictionary[number]) {
     const {request} = update;
     return !!request && (!isEmptyObject(request.successData) || !isEmptyObject(request.failureData) || !isEmptyObject(request.finallyData));
+}
+
+/**
+ * Recovery gave up on these deferred updates, so their server data is dropped. Each request still owes its finallyData,
+ * because nothing else tells its caller that the request settled.
+ */
+function settleDroppedRequests(updates: AnyDeferredUpdatesDictionary): Promise<void> {
+    const finallyData = Object.values(updates).flatMap((update) => update.request?.finallyData ?? []);
+    return finallyData.length > 0 ? Onyx.update(finallyData) : Promise.resolve();
 }
 
 /**
@@ -179,7 +190,9 @@ function validateAndApplyDeferredUpdates(
                 // Prevent info loops of calls to GetMissingOnyxMessages
                 if (previousParams?.newLastUpdateIDFromClient === newLastUpdateIDFromClient && previousParams?.latestMissingUpdateID === latestMissingUpdateID) {
                     Log.alert('[DeferredUpdates] Aborting call to GetMissingOnyxMessages, repeated params', {lastUpdateIDFromClient, latestMissingUpdateID, previousParams});
-                    resolve(undefined);
+                    settleDroppedRequests(getUpdates())
+                        .then(() => resolve(undefined))
+                        .catch(reject);
                     return;
                 }
 
@@ -205,4 +218,4 @@ function validateAndApplyDeferredUpdates(
     return applyUpdates(applicableUpdates).then(() => undefined);
 }
 
-export {applyUpdates, detectGapsAndSplit, isFetchQueuedBehindStagedWrites, validateAndApplyDeferredUpdates};
+export {applyUpdates, detectGapsAndSplit, isFetchQueuedBehindStagedWrites, settleDroppedRequests, validateAndApplyDeferredUpdates};

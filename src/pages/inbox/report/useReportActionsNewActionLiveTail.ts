@@ -128,8 +128,11 @@ function useReportActionsNewActionLiveTail({
                 if (shouldJumpToLiveTail) {
                     const now = Date.now();
                     const jump = liveTailJumpRef.current;
+                    // A later response that found newer actions strips the marker from the page this jump waits for, so the jump can never finish.
+                    const hasJumpLostItsPage =
+                        jump.stage === 'await_scroll' && !!reportActionPages?.some((page) => page.at(0) !== CONST.PAGINATION_START_ID && page.includes(jump.newestActionID));
                     // A pending jump already brings this send into view. Replacing it could lose a successful page if the new request fails.
-                    if (('expiresAt' in jump && jump.expiresAt > now) || jump.stage === 'await_prune') {
+                    if (!hasJumpLostItsPage && (('expiresAt' in jump && jump.expiresAt > now) || jump.stage === 'await_prune')) {
                         return;
                     }
                     const requestID = rand64();

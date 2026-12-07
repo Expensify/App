@@ -23,6 +23,7 @@ import type {OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import OnyxUpdateMockUtils from '../utils/OnyxUpdateMockUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -582,6 +583,73 @@ describe('OnyxUpdateManager', () => {
         await OnyxUpdateManager.queryPromise;
         expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(2);
         expect(App.reconnectApp).toHaveBeenCalledTimes(1);
+    });
+
+    describe('requests dropped when recovery gives up', () => {
+        const paginationStateKey = `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}1` as const;
+
+        // An OpenReport response whose finallyData marks its live-tail request as settled, like the one openReport() builds.
+        function createUpdateWithFinallyData(lastUpdateID: number, previousUpdateID: number) {
+            return OnyxUpdateMockUtils.createUpdate<typeof paginationStateKey>(lastUpdateID, [], previousUpdateID, [
+                {onyxMethod: Onyx.METHOD.MERGE, key: paginationStateKey, value: {liveTailRequestResults: {[`request${lastUpdateID}`]: {settled: true}}}},
+            ]);
+        }
+
+        async function getSettledRequests() {
+            await waitForBatchedUpdates();
+            return Object.keys((await getOnyxValue(paginationStateKey))?.liveTailRequestResults ?? {});
+        }
+
+        beforeEach(async () => {
+            await Onyx.set(paginationStateKey, null);
+            await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+        });
+
+        it('settles a deferred request when the gap fetch stalls and escalates to a reconnect', async () => {
+            // Given a client at update 100 and a server that answers the gap fetch without advancing the client
+            App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+
+            // When an OpenReport response for updates 121-130 arrives, so 101-120 are missing
+            OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(130, 120));
+            await OnyxUpdateManager.queryPromise;
+
+            // Then recovery escalates from the unchanged client ID and drops the response without applying it
+            expect(App.reconnectApp).toHaveBeenCalledWith(100);
+            expect(OnyxUpdates.apply).not.toHaveBeenCalled();
+            expect(lastUpdateIDAppliedToClient).toBe(100);
+
+            // And the request is still marked as settled, because its caller would otherwise wait for it forever
+            expect(await getSettledRequests()).toEqual(['request130']);
+        });
+
+        it('settles a request that arrives while the stalled fetch backs off', async () => {
+            // Given a gap fetch that already stalled from client update 100
+            App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+            OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(130, 120));
+            await OnyxUpdateManager.queryPromise;
+
+            // When another response with a gap arrives within the back-off window
+            await OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(140, 135));
+
+            // Then it is skipped without a new fetch, and its request is settled too
+            expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(1);
+            expect(await getSettledRequests()).toEqual(['request130', 'request140']);
+        });
+
+        it('settles a deferred request when validation aborts a repeated gap fetch', async () => {
+            // Given a server that fails every gap fetch, which never counts as a stall
+            App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 500, onyxData: []};
+            const alertSpy = jest.spyOn(Log, 'alert');
+
+            // When a response behind a gap arrives
+            OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(130, 120));
+            await OnyxUpdateManager.queryPromise;
+
+            // Then validation stops at the second fetch with the same range instead of looping, and settles the request it drops
+            expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('repeated params'), expect.anything());
+            expect(App.reconnectApp).not.toHaveBeenCalled();
+            expect(await getSettledRequests()).toEqual(['request130']);
+        });
     });
 
     it('should retry the gap fetch and escalate again after the back-off expires when the client still has not advanced', async () => {
