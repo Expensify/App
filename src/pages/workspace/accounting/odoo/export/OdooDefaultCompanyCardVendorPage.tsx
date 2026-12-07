@@ -43,7 +43,8 @@ function OdooDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsProps) 
     const defaultCompanyCardVendorID = odooConfig?.export?.defaultVendorID;
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT.getRoute(policyID) : undefined;
 
-    const sortedVendors = sortVendors(policy?.connections?.odoo?.data?.vendors ?? [], localeCompare);
+    const vendors = (policy?.connections?.odoo?.data?.vendors ?? []).map((vendor) => ({id: vendor.id, name: vendor.displayName}));
+    const sortedVendors = sortVendors(vendors, localeCompare);
     const vendorOptions: VendorListItem[] = sortedVendors.map((vendorItem) => ({
         value: vendorItem.id,
         text: vendorItem.name,

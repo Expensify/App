@@ -96,7 +96,7 @@ function OdooExportPage({policy}: WithPolicyConnectionsProps) {
                 <MenuItemField
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.ODOO.DEFAULT_COMPANY_CARD_VENDOR}
                     name={translate('workspace.odoo.defaultCompanyCardVendor.label')}
-                    value={defaultCompanyCardVendor?.name}
+                    value={defaultCompanyCardVendor?.displayName}
                     onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_DEFAULT_COMPANY_CARD_VENDOR.getRoute(policyID)) : undefined)}
                 >
                     {areSettingsInErrorFields([CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID], odooConfig?.errorFields) && (
