@@ -7,7 +7,7 @@ jobs:
   # then you also need to go into PHP and update the name of this job in the GH_JOB_NAME_CHECKLIST constant
   checklist:
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    if: github.actor != 'OSBotify' && github.actor != 'imgbot[bot]'
+    if: github.actor != 'OSBotify' && github.actor != 'imgbot[bot]' && !github.event.pull_request.head.repo.fork
     steps:
       # pull_request_review is a pull-request event, so a token makes paths-filter use the pulls API instead of git.
       - name: Filter paths
