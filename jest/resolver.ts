@@ -8,6 +8,8 @@
 import {createRequire} from 'node:module';
 
 type ResolverOptions = {
+    /** The directory of the file that makes the request */
+    basedir: string;
     defaultResolver: SyncResolver;
 };
 
@@ -26,13 +28,15 @@ const platformResolver: SyncResolver = (request, options) =>
 
 // Jest resolves the native platforms, never `.web`. Web-only App files are named `.web.ts(x)` so the native TypeScript
 // program skips them, and when a test loads one of them on purpose, its own bare imports of other web-only files
-// (e.g. `@libs/LauncherStack` for `LauncherStack.web.ts`) only exist as `.web` files. Fall back to those.
+// (e.g. `@libs/LauncherStack` for `LauncherStack.web.ts`) only exist as `.web` files. Fall back to those, for paths
+// requested from App code only: a package in `node_modules` never imports an App file.
 const resolver: SyncResolver = (request, options) => {
     try {
         return platformResolver(request, options);
     } catch (error) {
         const isAppPath = request.startsWith('.') || request.startsWith('/');
-        if (!isAppPath || request.includes('/node_modules/')) {
+        const isRequestedFromPackage = `${options.basedir}/`.includes('/node_modules/');
+        if (!isAppPath || isRequestedFromPackage || request.includes('/node_modules/')) {
             throw error;
         }
         for (const webRequest of [`${request}.web`, `${request}/index.web`]) {
