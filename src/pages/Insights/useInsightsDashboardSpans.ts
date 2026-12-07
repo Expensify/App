@@ -9,7 +9,7 @@ import {
 } from '@libs/telemetry/insightsDashboardSpans';
 
 import CONST from '@src/CONST';
-import type {InsightsDashboardID} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsExclusions} from '@src/types/onyx';
 
 import type {Span} from '@sentry/core';
 
@@ -61,9 +61,9 @@ type TrackedTabVisit = {
     startType: InsightsTabStartType;
 };
 
-/** Builds a key that changes with every dashboard, filter and stage selection, so a span can be matched to its load. */
-function getInsightsLoadKey(dashboardID: InsightsDashboardID, filters: InsightsFilters, violationStages: InsightsViolationStages): string {
-    return JSON.stringify([dashboardID, filters, violationStages]);
+/** Builds a key that changes with every dashboard, filter, stage and exclusion selection, so a span can be matched to its load. Exclusions are undefined until Onyx reads them, which the key treats as none. */
+function getInsightsLoadKey(dashboardID: InsightsDashboardID, filters: InsightsFilters, violationStages: InsightsViolationStages, exclusions: InsightsExclusions | undefined): string {
+    return JSON.stringify([dashboardID, filters, violationStages, exclusions ?? {}]);
 }
 
 function getTabStartType(isContentVisible: boolean, hasShownContent: boolean): InsightsTabStartType {

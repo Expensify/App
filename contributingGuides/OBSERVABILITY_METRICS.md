@@ -122,7 +122,7 @@ This document lists all implemented telemetry metrics in the Expensify App.
 **Constant**: `CONST.TELEMETRY.SPAN_INSIGHTS_DASHBOARD_CONTENT_LOAD`
 **Sentry Name**: `Insights.DashboardContentLoad`
 **What's Measured**: Time from selecting a dashboard or changing a filter to the dashboard showing its charts or a confirmed empty state. AI insight cards do not delay the end
-**Start**: User selects a dashboard, or changes a filter or a chart's violation stage, started via `startInsightsDashboardContentLoadSpan()` ([`src/libs/telemetry/insightsDashboardSpans.ts`](https://github.com/Expensify/App/blob/main/src/libs/telemetry/insightsDashboardSpans.ts)). A selection that leaves the dashboard unchanged starts nothing
+**Start**: User selects a dashboard, changes a filter or a chart's violation stage, or applies a changed list in a chart's exclude panel, started via `startInsightsDashboardContentLoadSpan()` ([`src/libs/telemetry/insightsDashboardSpans.ts`](https://github.com/Expensify/App/blob/main/src/libs/telemetry/insightsDashboardSpans.ts)). A selection that leaves the dashboard unchanged starts nothing
 **End**:
 - User sees: Every chart of the dashboard with its data, including the data the selected compare mode adds, or the empty or no-expenses state
 - Technical: First commit of the selected load in which the dashboard has the data of every chart ([`src/pages/Insights/useInsightsDashboardSpans.ts`](https://github.com/Expensify/App/blob/main/src/pages/Insights/useInsightsDashboardSpans.ts)). When Onyx already has the data, that is the cached render, even while the request is still running
