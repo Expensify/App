@@ -1,6 +1,6 @@
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
-import useShouldShowEmptyReportConfirmation from '@hooks/useShouldShowEmptyReportConfirmation';
+import useShouldShowEmptyReportConfirmation, {reportIDsWithActiveTransactionsSelector} from '@hooks/useShouldShowEmptyReportConfirmation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -124,5 +124,17 @@ describe('useShouldShowEmptyReportConfirmation', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(result.current).toBe(true);
+    });
+});
+
+describe('reportIDsWithActiveTransactionsSelector', () => {
+    it('returns no report IDs when the transactions collection has not loaded', () => {
+        // Given the transactions collection is missing, as it is before Onyx has loaded it
+
+        // When the selector reads it
+        const reportIDs = reportIDsWithActiveTransactionsSelector(undefined);
+
+        // Then no report is treated as having an expense
+        expect(reportIDs).toEqual({});
     });
 });
