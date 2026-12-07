@@ -46,12 +46,6 @@ type UseKeyboardResizeParams<Target> = {
     /** The size the first arrow press steps from, `undefined` when there's none yet. */
     readSize: (target: Target) => number | undefined;
 
-    /** The handle sits on its target's left edge, so the left arrow widens the target. */
-    isLeftEdge?: boolean;
-
-    /** The same bounds a drag is held to. */
-    getBounds: (target: Target) => {min: number; max?: number};
-
     /** Paints a size ahead of React. The size is stored once the key is released. */
     paintSize: (target: Target, size: number) => void;
 
@@ -67,6 +61,23 @@ type UseKeyboardResizeParams<Target> = {
     /** Called after the size the arrow keys painted is stored on blur. */
     onBlur: () => void;
 };
+
+/**
+ * A left edge's range input holds where the edge sits, mirrored between the bounds, so it needs an upper bound. Without one
+ * every size would map to the lower bound and the input couldn't move.
+ */
+type EdgeBounds<Target> =
+    | {
+          /** The handle sits on its target's left edge, so the left arrow widens the target. */
+          isLeftEdge: true;
+
+          /** The same bounds a drag is held to. */
+          getBounds: (target: Target) => {min: number; max: number};
+      }
+    | {
+          isLeftEdge?: false;
+          getBounds: (target: Target) => {min: number; max?: number};
+      };
 
 type KeyboardResizeInputProps = Pick<
     React.ComponentPropsWithoutRef<'input'>,
@@ -90,18 +101,9 @@ const RANGE_INPUT_STYLE: React.CSSProperties = {
     pointerEvents: 'none',
 };
 
-function useKeyboardResize<Target>({
-    keyboardResizeRef,
-    isDragging,
-    readSize,
-    isLeftEdge = false,
-    getBounds,
-    paintSize,
-    settleSize,
-    onActivate,
-    onShowFocus,
-    onBlur,
-}: UseKeyboardResizeParams<Target>): KeyboardResizeController<Target> {
+function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & EdgeBounds<Target>): KeyboardResizeController<Target> {
+    const {keyboardResizeRef, isDragging, readSize, getBounds, paintSize, settleSize, onActivate, onShowFocus, onBlur} = params;
+    const isLeftEdge = !!params.isLeftEdge;
     const {translate} = useLocalize();
 
     /** Set while an arrow, Home, End or a Page key is held with a modifier, so the step the browser makes on the range input on its own is ignored. */
@@ -136,11 +138,12 @@ function useKeyboardResize<Target>({
      * Elsewhere the value is the size itself.
      */
     const mirrorOnLeftEdge = (target: Target, sizeOrValue: number) => {
-        if (!isLeftEdge) {
+        // Read from `params`, not the destructured values, so TypeScript narrows to the left edge's bounds, whose `max` is required.
+        if (!params.isLeftEdge) {
             return sizeOrValue;
         }
 
-        const {min, max = sizeOrValue} = getBounds(target);
+        const {min, max} = params.getBounds(target);
         return min + max - sizeOrValue;
     };
 
