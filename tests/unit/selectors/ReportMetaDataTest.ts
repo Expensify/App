@@ -94,10 +94,13 @@ describe('pendingChatMembersSelector', () => {
 });
 
 describe('pendingDeleteMemberAccountIDsByReportIDSelector', () => {
-    it('returns the same empty object for every snapshot without a pending member deletion', () => {
+    // Onyx freezes every collection snapshot it hands out, and the selector caches only frozen sources
+    const snapshot = (collection: NonNullable<OnyxCollection<ReportMetadata>>): OnyxCollection<ReportMetadata> => Object.freeze(collection);
+
+    it('should return the same empty object for every snapshot without a pending member deletion', () => {
         // Given two successive snapshots of the report metadata collection, neither with a member pending deletion
-        const first: OnyxCollection<ReportMetadata> = {[`${ONYXKEYS.COLLECTION.REPORT_METADATA}1`]: {pendingChatMembers: []}};
-        const second: OnyxCollection<ReportMetadata> = {[`${ONYXKEYS.COLLECTION.REPORT_METADATA}2`]: {}};
+        const first = snapshot({[`${ONYXKEYS.COLLECTION.REPORT_METADATA}1`]: {pendingChatMembers: []}});
+        const second = snapshot({[`${ONYXKEYS.COLLECTION.REPORT_METADATA}2`]: {}});
 
         // When the selector runs for each of them
         const firstResult = pendingDeleteMemberAccountIDsByReportIDSelector(first);
@@ -108,12 +111,12 @@ describe('pendingDeleteMemberAccountIDsByReportIDSelector', () => {
         expect(firstResult).toEqual({});
     });
 
-    it('returns the same result for the same collection while a member removal is pending', () => {
+    it('should return the same result for the same collection while a member removal is pending', () => {
         // Given a collection with a member pending deletion, which Onyx hands to every subscriber as one snapshot
         const REPORT_ID = '1';
-        const metadata: OnyxCollection<ReportMetadata> = {
+        const metadata = snapshot({
             [`${ONYXKEYS.COLLECTION.REPORT_METADATA}${REPORT_ID}`]: {pendingChatMembers: [{accountID: '5', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}]},
-        };
+        });
 
         // When two subscribers run the selector on that snapshot
         const first = pendingDeleteMemberAccountIDsByReportIDSelector(metadata);
@@ -124,32 +127,60 @@ describe('pendingDeleteMemberAccountIDsByReportIDSelector', () => {
         expect(second).toBe(first);
     });
 
-    it('returns a new result once the pending member removal is gone from the collection', () => {
+    it('should return a new result once the pending member removal is gone from the collection', () => {
         // Given a collection with a member pending deletion that a subscriber has already read
         const REPORT_ID = '2';
         const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${REPORT_ID}` as const;
-        const pending: OnyxCollection<ReportMetadata> = {[key]: {pendingChatMembers: [{accountID: '7', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}]}};
+        const pending = snapshot({[key]: {pendingChatMembers: [{accountID: '7', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}]}});
         expect(pendingDeleteMemberAccountIDsByReportIDSelector(pending)).toEqual({[REPORT_ID]: ['7']});
 
         // When Onyx hands subscribers a new snapshot after the server confirms the removal
-        const confirmed: OnyxCollection<ReportMetadata> = {[key]: {pendingChatMembers: []}};
+        const confirmed = snapshot({[key]: {pendingChatMembers: []}});
         const result = pendingDeleteMemberAccountIDsByReportIDSelector(confirmed);
 
         // Then the cached result for the old snapshot is not reused, so the member does not stay hidden
         expect(result).toEqual({});
     });
 
-    it('keeps the previous result when a new snapshot has the same pending removals', () => {
+    it('should keep the previous result when a report with nothing pending is added', () => {
         // Given a pending removal read from one snapshot
         const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}3` as const;
         const pendingEntry: ReportMetadata = {pendingChatMembers: [{accountID: '9', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}]};
-        const first = pendingDeleteMemberAccountIDsByReportIDSelector({[key]: pendingEntry});
+        const first = pendingDeleteMemberAccountIDsByReportIDSelector(snapshot({[key]: pendingEntry}));
 
-        // When Onyx hands out a new snapshot because unrelated metadata of another report changed
-        const next = pendingDeleteMemberAccountIDsByReportIDSelector({[key]: pendingEntry, [`${ONYXKEYS.COLLECTION.REPORT_METADATA}4`]: {isOptimisticReport: true}});
+        // When Onyx hands out a new snapshot because metadata of another report was added
+        const next = pendingDeleteMemberAccountIDsByReportIDSelector(snapshot({[key]: pendingEntry, [`${ONYXKEYS.COLLECTION.REPORT_METADATA}4`]: {isOptimisticReport: true}}));
 
         // Then the same object comes back, so the option list cache keeps hitting while the removal is pending
         expect(next).toBe(first);
+    });
+
+    it('should keep the previous result when the metadata of a report with a pending removal changes in another field', () => {
+        // Given a pending removal read from one snapshot
+        const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}5` as const;
+        const pendingChatMembers = [{accountID: '11', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}];
+        const first = pendingDeleteMemberAccountIDsByReportIDSelector(snapshot({[key]: {pendingChatMembers}}));
+
+        // When the same report's metadata is replaced with one that only adds an unrelated field
+        const next = pendingDeleteMemberAccountIDsByReportIDSelector(snapshot({[key]: {pendingChatMembers, isOptimisticReport: true}}));
+
+        // Then the same object comes back, because the recomputed part for that report holds the same account IDs
+        expect(next).toBe(first);
+    });
+
+    it('should recompute the result for a source that is not frozen', () => {
+        // Given a plain object that its owner can still change after the call
+        const REPORT_ID = '6';
+        const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${REPORT_ID}` as const;
+        const collection: NonNullable<OnyxCollection<ReportMetadata>> = {[key]: {pendingChatMembers: [{accountID: '12', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}]}};
+        expect(pendingDeleteMemberAccountIDsByReportIDSelector(collection)).toEqual({[REPORT_ID]: ['12']});
+
+        // When the owner removes the pending member in place and calls again with the same reference
+        collection[key] = {pendingChatMembers: []};
+        const result = pendingDeleteMemberAccountIDsByReportIDSelector(collection);
+
+        // Then the change is seen instead of a cached result, so the member does not stay hidden
+        expect(result).toEqual({});
     });
 });
 
@@ -165,7 +196,7 @@ describe('pendingDeleteMemberAccountIDsByReportIDSelector through useOnyx', () =
         await act(async () => Onyx.clear());
     });
 
-    it('gives every subscriber of the same collection snapshot the same result', async () => {
+    it('should give every subscriber of the same collection snapshot the same result', async () => {
         // Given a collection with a member pending removal. The selector cache only hits if Onyx hands every subscriber the same collection object
         await act(async () => {
             await Onyx.set(METADATA_KEY, {pendingChatMembers: [{accountID: '5', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}]});
@@ -183,7 +214,7 @@ describe('pendingDeleteMemberAccountIDsByReportIDSelector through useOnyx', () =
         second.unmount();
     });
 
-    it('gives a subscriber mounted after an unrelated metadata change the same result as one that stayed mounted', async () => {
+    it('should give a subscriber mounted after an unrelated metadata change the same result as one that stayed mounted', async () => {
         // Given a mounted subscriber while a member removal is pending
         await act(async () => {
             await Onyx.set(METADATA_KEY, {pendingChatMembers: [{accountID: '5', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}]});

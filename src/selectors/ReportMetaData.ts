@@ -5,9 +5,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportLoadingState, ReportMetadata} from '@src/types/onyx';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry} from 'react-native-onyx';
 
-import {createSharedSelector} from 'react-native-onyx';
+import {deepEqual} from 'fast-equals';
+import {createCollectionSelector} from 'react-native-onyx';
 
 const isActionLoadingSelector = (loadingState: OnyxEntry<ReportLoadingState>) => loadingState?.isActionLoading ?? false;
 
@@ -42,26 +43,48 @@ const pendingDeleteMemberAccountIDsSelector = (reportMetadata: OnyxEntry<ReportM
 // Returned whenever nothing is pending, so every subscriber in that state gets the same reference.
 const NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS: Readonly<Record<string, string[]>> = Object.freeze({});
 
-// Shared by every subscriber. A new snapshot with the same pending removals keeps the previous result, because the
-// option list cache downstream compares its inputs by reference.
-const pendingDeleteMemberAccountIDsByReportIDSelector = createSharedSelector((reportMetadata: OnyxCollection<ReportMetadata>): Readonly<Record<string, string[]>> => {
+// Shared, so a report that keeps having nothing pending compares equal and skips the rebuild. Frozen in its own
+// statement to keep the mutable type callers of the combined result expect.
+const NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS_FOR_REPORT: string[] = [];
+Object.freeze(NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS_FOR_REPORT);
+
+let previousPendingDeleteMemberAccountIDsByReportID: Readonly<Record<string, string[]>> = NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS;
+
+function combinePendingDeleteMemberAccountIDs(memberResults: ReadonlyMap<string, string[]>): Readonly<Record<string, string[]>> {
     const result: Record<string, string[]> = {};
-
-    for (const [key, metadata] of Object.entries(reportMetadata ?? {})) {
-        // Reports with no pending members at all are the overwhelming majority, so skip them before doing any work.
-        if (!metadata?.pendingChatMembers?.length) {
-            continue;
-        }
-
-        const pendingDeleteMemberAccountIDs = getPendingDeleteMemberAccountIDs(metadata.pendingChatMembers);
+    let hasPendingDeletes = false;
+    for (const [key, pendingDeleteMemberAccountIDs] of memberResults) {
         if (pendingDeleteMemberAccountIDs.length === 0) {
             continue;
         }
-
         result[key.replace(ONYXKEYS.COLLECTION.REPORT_METADATA, '')] = pendingDeleteMemberAccountIDs;
+        hasPendingDeletes = true;
     }
 
-    return Object.keys(result).length === 0 ? NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS : result;
+    if (!hasPendingDeletes) {
+        previousPendingDeleteMemberAccountIDsByReportID = NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS;
+        return NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS;
+    }
+
+    // Combine also reruns when a report is added or its metadata changes without touching its pending removals.
+    // The option list cache downstream compares its inputs by reference, so equal removals keep the previous object.
+    if (!deepEqual(result, previousPendingDeleteMemberAccountIDsByReportID)) {
+        previousPendingDeleteMemberAccountIDsByReportID = result;
+    }
+    return previousPendingDeleteMemberAccountIDsByReportID;
+}
+
+// Shared by every subscriber, and a write recomputes only the reports it changed.
+const pendingDeleteMemberAccountIDsByReportIDSelector = createCollectionSelector({
+    selectMember: (metadata: OnyxEntry<ReportMetadata>): string[] => {
+        // Reports with no pending members at all are the overwhelming majority, so skip them before doing any work.
+        if (!metadata?.pendingChatMembers?.length) {
+            return NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS_FOR_REPORT;
+        }
+        const pendingDeleteMemberAccountIDs = getPendingDeleteMemberAccountIDs(metadata.pendingChatMembers);
+        return pendingDeleteMemberAccountIDs.length === 0 ? NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS_FOR_REPORT : pendingDeleteMemberAccountIDs;
+    },
+    combine: combinePendingDeleteMemberAccountIDs,
 });
 
 type PendingNewTransactions = {

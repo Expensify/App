@@ -5,7 +5,7 @@
 import type {ConnectOptions, OnyxKey} from 'react-native-onyx';
 
 // eslint-disable-next-line no-restricted-imports
-import Onyx, {createCollectionSelector, createSharedSelector, hasAnyTrueMemberResult, useOnyx} from 'react-native-onyx';
+import Onyx, {createCollectionSelector, useOnyx} from 'react-native-onyx';
 
 let connectCallbackDelay = 0;
 function addDelayToConnectCallback(delay: number) {
@@ -41,4 +41,4 @@ const reactNativeOnyxMock: ReactNativeOnyxMock = {
 
 export default reactNativeOnyxMock;
 
-export {createCollectionSelector, createSharedSelector, hasAnyTrueMemberResult, useOnyx};
+export {createCollectionSelector, useOnyx};

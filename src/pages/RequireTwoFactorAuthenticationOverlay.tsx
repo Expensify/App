@@ -18,6 +18,7 @@ import useTestToolsTapResponder from '@hooks/useTestToolsTapResponder';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTwoFactorAuthRoute from '@hooks/useTwoFactorAuthRoute';
 
+import hasAnyTrueMemberResult from '@libs/hasAnyTrueMemberResult';
 import Navigation from '@libs/Navigation/Navigation';
 
 import variables from '@styles/variables';
@@ -36,7 +37,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
-import {createCollectionSelector, hasAnyTrueMemberResult} from 'react-native-onyx';
+import {createCollectionSelector} from 'react-native-onyx';
 
 /**
  * Checks if the 2FA is required because of Xero.
