@@ -207,8 +207,8 @@ function useReportActionsScroll({
     }
 
     const shouldFocusToTopOnMount = shouldBeAlignedToTop && !initialScrollKey && !shouldScrollToLatestOnOpen;
-    const [readyListID, setReadyListID] = useState<string>();
-    const shouldDisablePillTracking = readyListID !== listID;
+    const [readyList, setReadyList] = useState<{listID: string; unreadExpenseID?: string}>();
+    const shouldDisablePillTracking = readyList?.listID !== listID;
 
     const {
         isFloatingMessageCounterVisible,
@@ -342,7 +342,8 @@ function useReportActionsScroll({
     const targetIndex = initialScrollKey
         ? (reportActionIDToDisplayIndex?.get(initialScrollKey) ?? renderedVisibleReportActions.findIndex((item) => keyExtractor(item) === initialScrollKey))
         : -1;
-    const isLinkedTargetLastRow = !!linkedReportActionID && initialScrollKey === linkedReportActionID && targetIndex >= 0 && targetIndex === renderedVisibleReportActions.length - 1;
+    const isTargetLastRow = targetIndex >= 0 && targetIndex === renderedVisibleReportActions.length - 1;
+    const isLinkedTargetLastRow = !!linkedReportActionID && initialScrollKey === linkedReportActionID && isTargetLastRow;
     // OpenReport returns a linked action with older actions only. The list shows a skeleton below it until the newest
     // page loads, so the link can open near the top like any other instead of at the end of a historical page. Removing
     // the skeleton with an intermediate page would shrink the content before LegendList sizes the new rows.
@@ -372,6 +373,7 @@ function useReportActionsScroll({
         initialScrollIndex = 0;
     }
 
+    const shouldKeepUnreadExpensePosition = !!initialScrollKey && readyList?.listID === listID && readyList.unreadExpenseID === initialScrollKey;
     const {
         onReady,
         onItemSizeChanged,
@@ -379,10 +381,10 @@ function useReportActionsScroll({
         stopPositioning: stopLinkedMessagePositioning,
     } = useLinkedReportActionScroll({
         listID,
-        linkedReportActionID: initialScrollKey === linkedReportActionID ? linkedReportActionID : undefined,
+        linkedReportActionID: initialScrollKey === linkedReportActionID || shouldKeepUnreadExpensePosition ? initialScrollKey : undefined,
         targetIndex,
-        isLastAction: isLinkedLastAction,
-        shouldAlignToStart: shouldAlignLinkedActionToStart,
+        isLastAction: isTargetLastRow && !hasNewerActions,
+        shouldAlignToStart: shouldAlignLinkedActionToStart || shouldKeepUnreadExpensePosition,
     });
 
     useScrollToEndOnNewMessageReceived({
@@ -440,7 +442,9 @@ function useReportActionsScroll({
             return;
         }
         requestAnimationFrame(() => {
-            setReadyListID(listID);
+            // Keep the opening expense in place as rows above it are measured. A later unread marker must not restart positioning.
+            const unreadExpenseID = shouldPositionAtUnreadMarker && isReportPreviewAction(renderedVisibleReportActions[targetIndex]) ? initialScrollKey : undefined;
+            setReadyList({listID, unreadExpenseID});
             updatePillVisibility();
         });
     };

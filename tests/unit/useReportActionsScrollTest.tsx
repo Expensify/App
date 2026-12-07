@@ -423,6 +423,48 @@ describe('useReportActionsScroll', () => {
             expect(result.current.initialScrollIndexParams).toEqual({viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
         });
 
+        it('keeps the opening unread expense visible as earlier rows are measured', async () => {
+            // Given the DM opens at an expense with messages above and below it.
+            mockIsReportPreviewAction = true;
+            const expense = makeAction(UNREAD_ACTION_ID, {actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW});
+            const actions = [makeAction('1'), expense, makeAction('2')];
+            const {result} = await renderScroll({
+                renderedVisibleReportActions: actions,
+                sortedVisibleReportActions: actions.toReversed(),
+                unreadMarkerReportActionID: UNREAD_ACTION_ID,
+                unreadMarkerReportActionIndex: 1,
+            });
+            act(() => result.current.onLoad());
+            flushTransitions();
+            mockScrollToIndex.mockClear();
+
+            // When a grouped comment above the expense turns out shorter than the initial estimate.
+            act(() => result.current.onItemSizeChanged({index: 0, previous: 50, size: 28}));
+            flushTransitions();
+
+            // Then the list corrects the position of the unread expense using its measured offset.
+            expect(mockScrollToIndex).toHaveBeenLastCalledWith(1, {animated: false, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
+        });
+
+        it('leaves the reader in place when an expense is marked unread after the chat opens', async () => {
+            // Given the reader opened a DM without an unread marker.
+            mockIsReportPreviewAction = true;
+            const expense = makeAction(UNREAD_ACTION_ID, {actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW});
+            const actions = [expense, makeAction('2')];
+            const params = buildParams({renderedVisibleReportActions: actions, sortedVisibleReportActions: actions.toReversed()});
+            const {result, rerender} = await renderScroll(params);
+            act(() => result.current.onLoad());
+            flushTransitions();
+            mockScrollToIndex.mockClear();
+
+            // When the reader marks an expense unread without leaving the chat.
+            rerender({...params, unreadMarkerReportActionID: UNREAD_ACTION_ID, unreadMarkerReportActionIndex: 0});
+            flushTransitions();
+
+            // Then the new marker does not take over scrolling.
+            expect(mockScrollToIndex).not.toHaveBeenCalled();
+        });
+
         it('positions an unread marker at chronological index zero', async () => {
             // Given the newest action is unread and can be taller than the viewport.
             const unreadAction = makeAction(UNREAD_ACTION_ID);
