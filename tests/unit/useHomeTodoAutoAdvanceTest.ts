@@ -4,6 +4,7 @@ import useHomeTodoAutoAdvance from '@hooks/useHomeTodoAutoAdvance';
 
 import DateUtils from '@libs/DateUtils';
 import Growl from '@libs/Growl';
+import {getHomeTodoReviewPause, markHomeTodoReviewActionUndone, pauseHomeTodoReview, resumeHomeTodoReview} from '@libs/HomeTodoReviewPause';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import Navigation from '@libs/Navigation/Navigation';
 import {filterReportIDsNeedingTodoAction} from '@libs/TodosUtils';
@@ -72,6 +73,24 @@ const renderAutoAdvance = (reportIDs = [REPORT_ID]) =>
         }),
     );
 
+const approveReport = async () => {
+    await act(async () => {
+        await Onyx.update([
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`,
+                value: {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
+                value: {approved: createApprovedAction('approved', getActionCreatedAfterOpen())},
+            },
+        ]);
+        await waitForBatchedUpdates();
+    });
+};
+
 const removeReport = async () => {
     await act(async () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, null);
@@ -85,6 +104,7 @@ describe('useHomeTodoAutoAdvance', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockIsFocused = true;
+        resumeHomeTodoReview(REPORT_ID);
         await Onyx.clear();
         await act(async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {
@@ -179,6 +199,54 @@ describe('useHomeTodoAutoAdvance', () => {
         expect(Growl.celebrate).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
     });
+
+    it('waits for a paused review to resume before advancing', async () => {
+        // Given the review is paused on the report, as while a submitted report's PDF is still generating
+        renderAutoAdvance();
+        await act(waitForBatchedUpdates);
+        act(() => pauseHomeTodoReview(REPORT_ID));
+
+        // When the user's action reaches the report
+        await approveReport();
+
+        // Then the review stays on the report, because the action can still be undone
+        expect(Growl.celebrate).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+
+        // When the action can no longer be undone and the review resumes
+        await act(async () => {
+            resumeHomeTodoReview(REPORT_ID);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the review celebrates the finished row and returns Home
+        expect(Growl.celebrate).toHaveBeenCalledTimes(1);
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.HOME);
+    });
+
+    it('does not advance when a paused action is undone', async () => {
+        // Given the review is paused on a report the user has acted on
+        renderAutoAdvance();
+        await act(waitForBatchedUpdates);
+        act(() => pauseHomeTodoReview(REPORT_ID));
+        await approveReport();
+
+        // When the user undoes the action, as when they cancel the PDF of a submission
+        act(() => markHomeTodoReviewActionUndone(REPORT_ID));
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            });
+            await waitForBatchedUpdates();
+        });
+
+        // Then the review stays on the report and drops the pause, so a later action moves it on as usual
+        expect(Growl.celebrate).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(getHomeTodoReviewPause()).toBeUndefined();
+    });
+
     it('opens the next report when the open report is removed from another screen', async () => {
         // Given the review's report is covered by another screen and a second report still needs the user's approval
         mockIsFocused = false;
