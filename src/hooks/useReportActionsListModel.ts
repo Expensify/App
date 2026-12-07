@@ -133,7 +133,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasOnceLoadedReportActions,
         isLoadingInitialReportActions,
         isLoadingApp: isAppLoadPending,
-        reportActionsLength: sortedVisibleReportActions.length,
+        reportActionsLength: reportActions.length,
         oldestReportActionID: currentReportOldestActionID,
         hasOlderActions,
         hasNewerActions,
