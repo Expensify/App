@@ -84,6 +84,7 @@ function showSearchSnapshots(hashes: number[], isPinned = false) {
     accessQueue = accessQueue.then(() => updateCachedSnapshotAccess(hashes, isPinned));
 
     return () => {
+        const hiddenHashes: number[] = [];
         for (const hash of hashes) {
             const count = shownSnapshotCounts.get(String(hash)) ?? 0;
             if (count > 1) {
@@ -91,8 +92,14 @@ function showSearchSnapshots(hashes: number[], isPinned = false) {
             } else {
                 shownSnapshotCounts.delete(String(hash));
                 shownPinnedHashes.delete(String(hash));
+                hiddenHashes.push(hash);
             }
         }
+        if (hiddenHashes.length === 0) {
+            return;
+        }
+        // A snapshot is in use until hidden, so recency counts from then. Otherwise searches run while it was shown would outrank it
+        accessQueue = accessQueue.then(() => updateCachedSnapshotAccess(hiddenHashes, isPinned));
     };
 }
 
