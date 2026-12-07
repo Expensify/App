@@ -1,3 +1,7 @@
+/**
+ * Wraps Onyx's useOnyxState so that on a Search screen, selectors read snapshot-compatible keys from the current Search snapshot instead of live data.
+ * Collections read from one snapshot are cached so they keep the same reference.
+ */
 import {SearchQueryContext, SearchShouldUseLiveDataContext} from '@components/Search/SearchContext';
 import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
 
