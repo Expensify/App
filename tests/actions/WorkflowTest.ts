@@ -2117,24 +2117,25 @@ describe('actions/Workflow', () => {
             await waitForBatchedUpdates();
         });
 
-        it('makes a workflow with everyone in it the default workflow, replacing a default workflow with two approvers', async () => {
+        it.each([false, true])('replaces the default workflow with two approvers when hidden staff remain: %s', async (hasHiddenStaff) => {
             mockFetch.pause();
 
             const policyID = '123456789';
             const everyone = [ownerEmail, employee1Email, employee2Email, employee3Email];
             const everyoneAsMembers = everyone.map((email) => ({email, displayName: email}));
+            const defaultMembers = hasHiddenStaff ? [...everyone, 'guide@team.expensify.com'] : everyone;
             const policy: Policy = {
                 ...createRandomPolicy(1),
                 id: policyID,
                 owner: ownerEmail,
                 approver: ownerEmail,
-                employeeList: Object.fromEntries(everyone.map((email) => [email, {email, forwardsTo: '', role: CONST.POLICY.ROLE.USER, submitsTo: ownerEmail}])),
+                employeeList: Object.fromEntries(defaultMembers.map((email) => [email, {email, forwardsTo: '', role: CONST.POLICY.ROLE.USER, submitsTo: ownerEmail}])),
                 rules: {},
             };
 
             // Given a rule-backed default workflow that routes everyone through the owner and then employee3
             const defaultWorkflowRules = buildApprovalWorkflowRules({
-                members: everyoneAsMembers,
+                members: defaultMembers.map((email) => ({email, displayName: email})),
                 approvers: [ownerEmail, employee3Email].map((email) => ({email, displayName: email, isCircularReference: false})),
                 isDefault: true,
             });
@@ -2161,6 +2162,8 @@ describe('actions/Workflow', () => {
             // Then employee1 becomes the policy's default approver
             const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(updatedPolicy?.approver).toBe(employee1Email);
+            const activeRules = await getActivePolicyRules(policyID);
+            expect(activeRules.filter((rule) => rule.isDefaultApprovalWorkflow && Object.values(rule.triggers).includes(CONST.RULES.TRIGGERS.REPORT_SUBMIT))).toHaveLength(1);
 
             // Then the new workflow is the only one left, so the old default workflow with its second approver is gone
             const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({
@@ -2173,8 +2176,8 @@ describe('actions/Workflow', () => {
             expect(approvalWorkflows.at(0)?.isDefault).toBe(true);
             expect(approvalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([employee1Email]);
             const memberEmails = approvalWorkflows.at(0)?.members.map((member) => member.email);
-            expect(memberEmails).toHaveLength(everyone.length);
-            expect(memberEmails).toEqual(expect.arrayContaining(everyone));
+            expect(memberEmails).toHaveLength(defaultMembers.length);
+            expect(memberEmails).toEqual(expect.arrayContaining(defaultMembers));
 
             await mockFetch.resume();
             await waitForBatchedUpdates();
@@ -3586,6 +3589,34 @@ describe('actions/Workflow', () => {
             await Onyx.merge(ONYXKEYS.SESSION, {authToken: '123456789'});
             await waitForBatchedUpdates();
         }
+
+        it.each([false, true])('promotes all visible members with rules enabled: %s, ignoring hidden staff', async (shouldUseApprovalWorkflowRules) => {
+            // Given a customer workspace with hidden staff and every visible member selected in a quick edit
+            mockFetch.pause();
+            const staffEmail = 'guide@team.expensify.com';
+            const policyWithStaff = {
+                ...policy,
+                employeeList: {...policy.employeeList, [staffEmail]: {email: staffEmail, submitsTo: ownerEmail}},
+            };
+            const everyMember = [employee1Member, employee2Member, {email: ownerEmail, displayName: ownerEmail}, {email: employee3Email, displayName: employee3Email}];
+            const approvalWorkflow = buildFastEditDraft(everyMember);
+            await seed(approvalWorkflow);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithStaff);
+
+            // When saving through the shared quick-edit action used by direct saves and invitation completion
+            saveFastEditApprovalWorkflow({approvalWorkflow, policy: policyWithStaff, rules: {}, shouldUseApprovalWorkflowRules, currentUserLogin: ownerEmail});
+            await waitForBatchedUpdates();
+
+            // Then hidden staff do not prevent default promotion in either storage mode
+            if (shouldUseApprovalWorkflowRules) {
+                const rules = await getActivePolicyRules(policyID);
+                expect(rules.some((rule) => rule.isDefaultApprovalWorkflow)).toBe(true);
+            } else {
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`))?.approver).toBe(employee3Email);
+            }
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
 
         it('moves a deselected member back to the default approver and clears the draft', async () => {
             mockFetch.pause();
