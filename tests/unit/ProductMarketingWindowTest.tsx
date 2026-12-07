@@ -1069,20 +1069,24 @@ describe('ProductMarketingWindowManager', () => {
     });
 
     it('hides the window while the first sign-in date is unavailable', async () => {
+        // Given a signed-in account whose first-sign-in marker is missing
         await act(async () => {
             await setupOnyxBaseline();
             await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, null);
             await waitForBatchedUpdatesWithAct();
         });
 
+        // When the manager renders
         renderManager();
         await waitForBatchedUpdatesWithAct();
 
+        // Then the window stays hidden and no dismissal fires, because account age can't be proven without the marker
         expect(screen.queryByText(windowHeading)).toBeNull();
         expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
     });
 
     it('hides the window for accounts that signed in less than seven days ago', async () => {
+        // Given an account whose first sign-in was only one day ago, inside the seven-day shield
         const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
         await act(async () => {
             await setupOnyxBaseline();
@@ -1090,23 +1094,28 @@ describe('ProductMarketingWindowManager', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
+        // When the manager renders
         renderManager();
         await waitForBatchedUpdatesWithAct();
 
+        // Then the window stays hidden and no dismissal fires, because new accounts are shielded for their first seven days
         expect(screen.queryByText(windowHeading)).toBeNull();
         expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
     });
 
     it('hides the window when the announcement was released before the account first signed in', async () => {
+        // Given a first sign-in that happened after the announcement was released
         await act(async () => {
             await setupOnyxBaseline();
             await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, '2026-10-02 00:00:00');
             await waitForBatchedUpdatesWithAct();
         });
 
+        // When the manager renders
         renderManager();
         await waitForBatchedUpdatesWithAct();
 
+        // Then the window stays hidden and no dismissal fires, because the announcement predates the account
         expect(screen.queryByText(windowHeading)).toBeNull();
         expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
     });
@@ -1118,30 +1127,51 @@ describe('getProductMarketingAnnouncementEligibleAt', () => {
     const releasedMs = Date.parse('2026-10-01T00:00:00Z');
 
     it('returns undefined when there is no announcement', () => {
+        // Given no active announcement
+        // When the eligibility timestamp is computed
+        // Then it is undefined, because there is nothing that could ever become eligible
         expect(getProductMarketingAnnouncementEligibleAt(null, '2020-01-01 00:00:00')).toBeUndefined();
     });
 
     it('returns undefined when the first sign-in date is missing', () => {
+        // Given an announcement but no first-sign-in marker
+        // When the eligibility timestamp is computed
+        // Then it is undefined, because the seven-day gate can't be anchored without a first sign-in
         expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, undefined)).toBeUndefined();
     });
 
     it('returns undefined when the first sign-in date is invalid', () => {
+        // Given a first-sign-in marker that is not a valid date
+        // When the eligibility timestamp is computed
+        // Then it is undefined, because an unparseable marker can't anchor the gate
         expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, 'not-a-date')).toBeUndefined();
     });
 
     it('returns null (never) for an announcement released before the first sign-in', () => {
+        // Given a first sign-in that happened after the announcement was released
+        // When the eligibility timestamp is computed
+        // Then it is null, because the announcement predates the account and must never show for it
         expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-10-02 00:00:00')).toBeNull();
     });
 
     it('becomes eligible at the release when that is later than seven days after first sign-in', () => {
+        // Given a first sign-in long before release, so the seven-day gate clears before the release date
+        // When the eligibility timestamp is computed
+        // Then it equals the release time, because that is the later of the two bounds
         expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-09-01 00:00:00')).toBe(releasedMs);
     });
 
     it('becomes eligible seven days after first sign-in when that is later than the release', () => {
+        // Given a first sign-in close enough to release that the seven-day gate clears after the release date
+        // When the eligibility timestamp is computed
+        // Then it equals first sign-in plus seven days, because that is the later of the two bounds
         expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-09-28 00:00:00')).toBe(Date.parse('2026-09-28T00:00:00Z') + SEVEN_DAYS_IN_MS);
     });
 
     it('treats a release equal to first sign-in as eligible exactly seven days later', () => {
+        // Given a first sign-in at the exact release moment, so both bounds coincide
+        // When the eligibility timestamp is computed
+        // Then it equals release plus seven days, because the seven-day gate is the binding bound
         expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-10-01 00:00:00')).toBe(releasedMs + SEVEN_DAYS_IN_MS);
     });
 });

@@ -46,27 +46,40 @@ describe('ProductMarketingWindowUtils', () => {
 
     describe('isProductMarketingAnnouncementEligibleByAccountAge', () => {
         it('hides the announcement while the first-sign-in marker is missing', () => {
+            // Given an active announcement but no first-sign-in marker (undefined or empty)
+            // When eligibility by account age is evaluated
+            // Then it must hide, because account age can't be proven without the marker
             expect(isProductMarketingAnnouncementEligibleByAccountAge(activeAnnouncement, undefined)).toBe(false);
             expect(isProductMarketingAnnouncementEligibleByAccountAge(activeAnnouncement, '')).toBe(false);
         });
 
         it('hides the announcement while the first-sign-in marker is unparseable', () => {
+            // Given a first-sign-in marker that is not a valid date
+            // When eligibility by account age is evaluated
+            // Then it must hide, because an unparseable marker can't prove the account is old enough
             expect(isProductMarketingAnnouncementEligibleByAccountAge(activeAnnouncement, 'not-a-date')).toBe(false);
         });
 
         it('hides the announcement when it was released before first sign-in', () => {
+            // Given a first sign-in that happened after the announcement was released
+            // When eligibility by account age is evaluated
+            // Then it must hide, because the announcement predates the account and isn't relevant to it
             expect(isProductMarketingAnnouncementEligibleByAccountAge(activeAnnouncement, '2026-11-01 00:00:00')).toBe(false);
         });
 
         it('hides the announcement during the first seven days after sign-in', () => {
-            // A recently released announcement whose first sign-in is only two days old, so the 168-hour gate is unmet.
+            // Given a recently released announcement whose first sign-in is only two days old, so the 168-hour gate is unmet
             const recentAnnouncement: ProductMarketingAnnouncement = {...activeAnnouncement, releasedAt: toUTCMarker(new Date(Date.now() - 24 * 60 * 60 * 1000))};
             const firstSignIn = toUTCMarker(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000));
+            // When eligibility by account age is evaluated
+            // Then it must hide, because new accounts are shielded from announcements for their first seven days
             expect(isProductMarketingAnnouncementEligibleByAccountAge(recentAnnouncement, firstSignIn)).toBe(false);
         });
 
         it('shows the announcement once both the release cutoff and the 168-hour gate have passed', () => {
-            // First sign-in is before release and more than seven days ago, so both bounds are in the past.
+            // Given a first sign-in that is before release and more than seven days ago, so both bounds are in the past
+            // When eligibility by account age is evaluated
+            // Then it must show, because the account is old enough and the announcement is newer than it
             expect(isProductMarketingAnnouncementEligibleByAccountAge(activeAnnouncement, '2026-09-01 00:00:00')).toBe(true);
         });
     });
