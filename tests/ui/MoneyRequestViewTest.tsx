@@ -358,8 +358,8 @@ describe('MoneyRequestView edit fields', () => {
         expect(screen.queryByTestId('animated-bg')).not.toBeOnTheScreen();
     });
 
-    it('keeps the merchant of a receipt being scanned as a field that opens its page', async () => {
-        // Given an open expense whose receipt is still being scanned, so its merchant is not known yet
+    it('edits the amount and merchant of a receipt being scanned in place', async () => {
+        // Given an open expense whose receipt is still being scanned, so its amount and merchant are not known yet
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
             parentReportID: expenseReportID,
@@ -379,12 +379,39 @@ describe('MoneyRequestView edit fields', () => {
         renderMoneyRequestView(threadReport);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the merchant shows the scan's status in a field that can still be pressed to open the merchant page, as it
-        // could before, instead of an input that would invite typing over a value the scan is about to fill in
+        // Then both fields are empty inputs the user can type in without waiting for the scan, rather than rows that
+        // open a page, and neither shows the placeholder zero or the scan's status as if it were a value
         await waitFor(() => {
-            expect(screen.getByRole('button', {name: fieldLabel('common.merchant')})).toHaveTextContent(/iou\.receiptStatusTitle$/);
+            expect(screen.getByLabelText('common.merchant').props.value).toBe('');
         });
-        expect(screen.queryByDisplayValue('iou.receiptStatusTitle')).not.toBeOnTheScreen();
+        expect(screen.getByLabelText(amountLabel).props.value).toBe('');
+    });
+
+    it('edits the amount of a receipt whose scan failed in place', async () => {
+        // Given an open expense whose receipt could not be scanned, so it still has no amount
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                amount: 0,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED, source: 'receipt.jpg'},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense view renders
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the amount is an empty input to type the missing amount in, instead of a row that opens the amount page
+        await waitFor(() => {
+            expect(screen.getByLabelText(amountLabel).props.value).toBe('');
+        });
     });
 
     it('locks the fields of a settled expense', async () => {
@@ -510,6 +537,33 @@ describe('MoneyRequestView edit fields', () => {
         expect(screen.getByLabelText(fieldLabel('common.report')).props.accessibilityState).toMatchObject({expanded: false});
     });
 
+    it('shows the report of a per diem expense as a dropdown field', async () => {
+        // Given an open per diem expense on a workspace with per diem rates, whose report list keeps it on workspaces
+        // that can take its rates the same way the report page does
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        const policyWithPerDiem = {customUnits: {perDiem: {customUnitID: 'perDiem', name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL, enabled: true}}};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithPerDiem);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense view renders
+        renderMoneyRequestView(threadReport, policyWithPerDiem);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is a field that opens its list in place, as it is for a manual expense, instead of a row
+        // that opens the report page
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.report')).props.accessibilityState).toMatchObject({expanded: false});
+        });
+    });
+
     it('marks selectable toggle labels for multi-field copying', async () => {
         // Given an expense that displays the Reimbursable and Billable toggles
         const threadReport = {
@@ -533,6 +587,33 @@ describe('MoneyRequestView edit fields', () => {
                 expect(toggleLabel).not.toHaveProp('dataSet', expect.objectContaining({[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}));
             }
         });
+    });
+
+    it.each([
+        {reportType: CONST.REPORT.TYPE.INVOICE, billable: false, ownerAccountID: currentUserAccountID},
+        {reportType: CONST.REPORT.TYPE.INVOICE, billable: true, ownerAccountID: currentUserAccountID},
+        {reportType: CONST.REPORT.TYPE.INVOICE, billable: true, ownerAccountID: 20},
+        {reportType: CONST.REPORT.TYPE.EXPENSE, billable: false, ownerAccountID: currentUserAccountID},
+    ])('only shows Billable on expenses, not invoices ($reportType, billable: $billable, owner: $ownerAccountID)', async ({reportType, billable, ownerAccountID}) => {
+        // Given a workspace that allows billable expenses, including invoices with a saved billable value
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {type: reportType, ownerAccountID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {billable});
+        });
+
+        // When the sender or recipient opens the transaction details
+        renderMoneyRequestView(threadReport, {disabledFields: {defaultBillable: false}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then invoice details hide Billable without removing it from ordinary expenses
+        expect(screen.getByLabelText(amountLabel)).toBeOnTheScreen();
+        if (reportType === CONST.REPORT.TYPE.INVOICE) {
+            expect(screen.queryByText('common.billable', {includeHiddenElements: true})).not.toBeOnTheScreen();
+        } else {
+            expect(screen.getByText('common.billable', {includeHiddenElements: true})).toBeOnTheScreen();
+        }
     });
 
     it('hides the Category and Tag rows when the categories and tags belong to a different policy', async () => {

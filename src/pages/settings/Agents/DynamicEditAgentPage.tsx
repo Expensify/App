@@ -9,6 +9,7 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
+import useAgentAccountID from '@hooks/useAgentAccountID';
 import useChatWithAgent from '@hooks/useChatWithAgent';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -42,13 +43,13 @@ import {View} from 'react-native';
 
 type DynamicEditAgentPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT>;
 
-function DynamicEditAgentPage({route}: DynamicEditAgentPageProps) {
+function DynamicEditAgentPage({route, navigation}: DynamicEditAgentPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Trashcan', 'ChatBubble', 'MagnifyingGlass', 'Users']);
-    const accountID = route.params.accountID;
+    const {accountID, personalDetailsAccountID, isSettling} = useAgentAccountID(route.params.accountID, navigation);
     const [agent] = useOnyx(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`);
-    const [personalDetails] = usePersonalDetail(accountID);
+    const [personalDetails] = usePersonalDetail(personalDetailsAccountID);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const {showConfirmModal} = useConfirmModal();
     const showRuleBotGuardModal = useRuleBotGuardModal();
@@ -83,7 +84,11 @@ function DynamicEditAgentPage({route}: DynamicEditAgentPageProps) {
         deleteAgent(accountID, agentLogin, allPolicies, true, backPath);
     };
     const isPendingAddOrDelete = agent?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD || agent?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-    const areActionsDisabled = isPendingAddOrDelete || accountID <= 0 || !agentLogin;
+    // While the agent is settling in this tab, the screen may still use the temporary agent's ID, which chat and search
+    // cannot use, and a save or delete would write from an incomplete copy.
+    const areActionsDisabled = isPendingAddOrDelete || accountID <= 0 || !agentLogin || isSettling;
+    // A new agent's temporary record covers the time its personal details are missing in this tab.
+    const agentAvatarSource = personalDetails?.avatar ?? agent?.fallbackAvatar;
     const agentPrompt = Str.htmlDecode(agent?.prompt?.trim() ?? '');
     const handleChatPress = () => {
         chatWithAgent(accountID);
@@ -106,9 +111,9 @@ function DynamicEditAgentPage({route}: DynamicEditAgentPageProps) {
         return <NotFoundPage onBackButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_AGENTS)} />;
     }
 
-    const agentAvatar = personalDetails?.avatar ? (
+    const agentAvatar = agentAvatarSource ? (
         <UserAvatar
-            source={personalDetails.avatar}
+            source={agentAvatarSource}
             size={CONST.AVATAR_SIZE.XXXX_LARGE}
             accountID={accountID}
         />
@@ -150,7 +155,7 @@ function DynamicEditAgentPage({route}: DynamicEditAgentPageProps) {
                         sentryLabel={CONST.SENTRY_LABEL.EDIT_AGENT_PAGE.NAME}
                         name={translate('editAgentPage.agentName')}
                         onPress={handleEditNamePress}
-                        value={personalDetails?.displayName}
+                        value={personalDetails?.displayName ?? agent?.fallbackDisplayName}
                     />
                 </OfflineWithFeedback>
                 <OfflineWithFeedback
@@ -193,6 +198,7 @@ function DynamicEditAgentPage({route}: DynamicEditAgentPageProps) {
                     title={translate('editAgentPage.deleteAgent')}
                     icon={icons.Trashcan}
                     onPress={handleDeletePress}
+                    isDisabled={isSettling}
                 />
             </ScrollView>
         </ScreenWrapper>

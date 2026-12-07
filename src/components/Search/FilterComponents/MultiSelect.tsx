@@ -153,12 +153,13 @@ function MultiSelect<T extends string>({
         isSearchable && !onSearchChange
             ? orderedItems.filter((item) => item.text.toLowerCase().includes(searchLower) || item.searchableText?.toLowerCase().includes(searchLower))
             : orderedItems;
+    const selectedValues = new Set(selectedItems.map((selectedItem) => selectedItem.value));
     const listData: MultiSelectFilterListItemData[] = filteredItems.map((item) => ({
         text: item.text,
         alternateText: item.alternateText,
         accessibilityLabel: item.accessibilityLabel,
         keyForList: item.value,
-        isSelected: !!selectedItems.find((i) => i.value === item.value),
+        isSelected: selectedValues.has(item.value),
         icons: item.icons,
         leftElement: item.leftElement,
         isDisabled: item.isDisabled,

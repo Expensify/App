@@ -22,6 +22,7 @@ import {
     getWorkflowMemberEmails,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
+    INITIAL_APPROVAL_WORKFLOW,
     isOverLimitAmountBelowPreviousApprover,
     mergeApprovalWorkflowRulesDiffs,
     mergeWorkflowMembersWithAvailableMembers,
@@ -450,6 +451,8 @@ function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow,
     const defaultApprover = getDefaultApprover(policy);
     const previousMemberEmails = getWorkflowMemberEmails(initialApprovalWorkflow.members);
     const newMemberEmails = getWorkflowMemberEmails(approvalWorkflow.members);
+    const previousMemberEmailSet = new Set(previousMemberEmails);
+    const newMemberEmailSet = new Set(newMemberEmails);
 
     // A policy has a single default approval workflow, and the backend refuses a save that leaves a second default
     // `ReportSubmit` rule. The default workflow's rules can list submitters the page doesn't show in it, and they would keep
@@ -461,7 +464,7 @@ function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow,
 
     // 1. A submitter can only belong to one workflow, so drop joining members (those not previously in
     // this workflow) from any OTHER workflow's rules first.
-    const joiningMemberEmails = newMemberEmails.filter((email) => !previousMemberEmails.includes(email));
+    const joiningMemberEmails = newMemberEmails.filter((email) => !previousMemberEmailSet.has(email));
     const removeFromOthersDiff = reconcileApprovalWorkflowRulesForRemove(joiningMemberEmails, {existingRules});
     const rulesAfterRemoval = applyApprovalWorkflowRulesDiff(existingRules, removeFromOthersDiff);
 
@@ -481,7 +484,7 @@ function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow,
 
     // 5. Members taken out of this workflow go back to the default workflow.
     const returnToDefaultDiff = buildReturnToDefaultWorkflowDiff({
-        approvalWorkflow: {...initialApprovalWorkflow, members: initialApprovalWorkflow.members.filter((member) => !newMemberEmails.includes(member.email))},
+        approvalWorkflow: {...initialApprovalWorkflow, members: initialApprovalWorkflow.members.filter((member) => !newMemberEmailSet.has(member.email))},
         defaultApprovalWorkflow,
         existingRules: applyApprovalWorkflowRulesDiff(rulesAfterUnflag, chainDiff),
         employees,
@@ -492,7 +495,7 @@ function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow,
 
     // Members taken out of this workflow are dropped from its rules, so nothing left in the rules records that their
     // approver is changing. They are marked here instead.
-    const leavingMemberEmails = previousMemberEmails.filter((email) => !newMemberEmails.includes(email));
+    const leavingMemberEmails = previousMemberEmails.filter((email) => !newMemberEmailSet.has(email));
 
     setApprovalWorkflowRules({policyID: policy.id, rulesDiff, previousRules: rules, membersWithPendingApprover: leavingMemberEmails});
     updatePolicyDefaultApprover(approvalWorkflow, policy);
@@ -806,6 +809,27 @@ function setApprovalWorkflow(approvalWorkflow: NullishDeep<ApprovalWorkflowOnyx>
     Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, approvalWorkflow);
 }
 
+type InitializeApprovalCreationDraftParams = {
+    /** Members not already in a workflow, used to populate the member picker. */
+    availableMembers: Member[];
+
+    /** Approver emails already taken by other workflows. */
+    usedApproverEmails: string[];
+
+    /** Whether the draft starts the step-by-step wizard (true) or opens straight on the create page (false). */
+    isInitialFlow?: boolean;
+};
+
+/** Seed an empty approval workflow draft for the create flow. */
+function initializeApprovalCreationDraft({availableMembers, usedApproverEmails, isInitialFlow = INITIAL_APPROVAL_WORKFLOW.isInitialFlow}: InitializeApprovalCreationDraftParams) {
+    setApprovalWorkflow({
+        ...INITIAL_APPROVAL_WORKFLOW,
+        isInitialFlow,
+        availableMembers,
+        usedApproverEmails,
+    });
+}
+
 type SelectApprovalWorkflowForEditParams = {
     workflow: ApprovalWorkflow;
     /** Members not already in this workflow — used to populate the picker. */
@@ -880,7 +904,8 @@ function saveFastEditApprovalWorkflow({approvalWorkflow, policy, rules, shouldUs
             currentUserLogin,
         });
     } else {
-        const membersToRemove = originalMembers.filter((originalMember) => !workflow.members.some((member) => member.email === originalMember.email));
+        const memberEmails = new Set(workflow.members.map((member) => member.email));
+        const membersToRemove = originalMembers.filter((originalMember) => !memberEmails.has(originalMember.email));
         updateApprovalWorkflow(workflow, membersToRemove, [], policy);
     }
 
@@ -943,6 +968,7 @@ export {
     setApprovalWorkflowPendingInviteMembers,
     setApprovalWorkflowApprover,
     setApprovalWorkflow,
+    initializeApprovalCreationDraft,
     selectApprovalWorkflowForEdit,
     clearApprovalWorkflowApprover,
     removeApprovalWorkflowApprover,
