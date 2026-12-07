@@ -17,7 +17,6 @@ import type {ThemeColors} from '@styles/theme/types';
 
 import type {IOUAction, IOUType, OnboardingAccounting} from '@src/CONST';
 import CONST from '@src/CONST';
-import IntlStore from '@src/languages/IntlStore';
 import type {ParentNavigationSummaryParams} from '@src/languages/params';
 import type {TranslationPaths} from '@src/languages/types';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -188,6 +187,7 @@ import {
     resolveCurrentTaxCode,
     shouldShowPolicy,
 } from './PolicyUtils';
+import {translatePronounsKey} from './PronounsUtils';
 import {
     didMessageMentionCurrentUser,
     formatLastMessageText,
@@ -5134,9 +5134,7 @@ function getDisplayNamesWithTooltips(
 
             let pronouns = user?.pronouns ?? undefined;
             if (pronouns?.startsWith(CONST.PRONOUNS.PREFIX)) {
-                const pronounsTranslationPath = `pronouns.${pronouns.replace(CONST.PRONOUNS.PREFIX, '')}`;
-                // A saved key with no translation shows its path, like translate() does for a missing phrase in production
-                pronouns = IntlStore.hasTranslation(pronounsTranslationPath) ? translate(pronounsTranslationPath) : pronounsTranslationPath;
+                pronouns = translatePronounsKey(translate, pronouns.replace(CONST.PRONOUNS.PREFIX, ''));
             }
 
             return {
