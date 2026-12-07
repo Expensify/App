@@ -12,7 +12,7 @@ type ExportDownloadType = ValueOf<typeof CONST.EXPORT_DOWNLOAD.TYPE>;
 type ExportDownload = {
     state: ExportDownloadState;
 
-    /** Type of export (csv, pdf or receipts), used to show the correct failure message */
+    /** Type of export (csv, pdf, receipts or aba), used to show the correct failure message */
     exportType?: ExportDownloadType;
 
     /** URL to download the exported file when state is ready */
