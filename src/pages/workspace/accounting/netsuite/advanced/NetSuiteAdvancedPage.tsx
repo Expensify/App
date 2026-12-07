@@ -97,6 +97,11 @@ function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
     };
 
     const config = policy?.connections?.netsuite?.options?.config;
+
+    // In every approval mode but Configure manually, NetSuite sets the imported employees' approvers, which locks the workspace's workflows
+    const inviteEmployeesDescriptionKey = doesNetSuiteApprovalModeSetApprovers(policy)
+        ? 'workspace.netsuite.advancedConfig.inviteEmployeesWithApproversDescription'
+        : 'workspace.netsuite.advancedConfig.inviteEmployeesDescription';
     const autoSyncConfig = policy?.connections?.netsuite?.config;
     const autoSync = !!autoSyncConfig?.autoSync?.enabled;
     const accountingMethod = policy?.connections?.netsuite?.options?.config?.accountingMethod;
@@ -212,9 +217,9 @@ function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
         {
             type: 'toggle',
             title: translate('workspace.netsuite.advancedConfig.inviteEmployees'),
-            subtitle: translate('workspace.netsuite.advancedConfig.inviteEmployeesDescription'),
+            subtitle: translate(inviteEmployeesDescriptionKey),
             isActive: !!config?.syncOptions.syncPeople,
-            switchAccessibilityLabel: translate('workspace.netsuite.advancedConfig.inviteEmployeesDescription'),
+            switchAccessibilityLabel: translate(inviteEmployeesDescriptionKey),
             switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.INVITE_EMPLOYEES_SWITCH,
             shouldPlaceSubtitleBelowSwitch: true,
             shouldParseSubtitle: true,

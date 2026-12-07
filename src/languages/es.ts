@@ -6527,6 +6527,8 @@ ${amount} para ${merchant} - ${date}`,
                 inviteEmployees: 'Invitar empleados y establecer aprobaciones',
                 inviteEmployeesDescription:
                     'Importar registros de empleados de NetSuite e invitar a empleados a este espacio de trabajo. Su flujo de trabajo de aprobación será por defecto la aprobación del gerente y se puede configurar más en la página *Miembros*.',
+                inviteEmployeesWithApproversDescription:
+                    'Importar registros de empleados de NetSuite e invitar a empleados a este espacio de trabajo. NetSuite establece sus aprobadores, así que los flujos de trabajo de aprobación se gestionan en NetSuite.',
                 autoCreateEntities: 'Crear automáticamente empleados/proveedores',
                 enableCategories: 'Activar categorías recién importadas',
                 customFormID: 'ID de formulario personalizado',
