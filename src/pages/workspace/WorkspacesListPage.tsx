@@ -288,9 +288,9 @@ function WorkspacesListPage() {
     const showBulkActionResult = (appliedPolicyIDs: string[], title: string, message: string) => {
         const skippedRows = selectedRows.filter((row) => !appliedPolicyIDs.includes(row.policyID));
         if (skippedRows.length === 0) {
-            return;
+            return Promise.resolve();
         }
-        showConfirmModal({
+        return showConfirmModal({
             title,
             prompt: (
                 <BulkActionConfirmationPrompt
@@ -333,17 +333,20 @@ function WorkspacesListPage() {
                     sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.LIST.BULK_ACTIONS_EXPORT_MEMBERS,
                     shouldSkipFocusRestore: true,
                     onSelected: () => {
-                        queueBulkExportPolicyMembers(policyIDs);
                         clearSelection();
                         if (policyIDs.length === selectedRows.length) {
+                            queueBulkExportPolicyMembers(policyIDs);
                             return;
                         }
+                        // The export opens its own download modal, so it starts only after this one closes.
                         close(() =>
                             showBulkActionResult(
                                 policyIDs,
                                 translate('workspace.common.exportedMembersWorkspacesTitle', policyIDs.length, selectedRows.length),
                                 translate('workspace.common.exportMembersFailed'),
-                            ),
+                            ).then(() => {
+                                queueBulkExportPolicyMembers(policyIDs);
+                            }),
                         );
                     },
                 };

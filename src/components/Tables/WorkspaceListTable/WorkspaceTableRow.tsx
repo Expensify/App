@@ -4,6 +4,7 @@ import Badge from '@components/Badge';
 import Icon from '@components/Icon';
 import Table from '@components/Table';
 import {getCellAccessibilityProps, shouldUseTableSemantics} from '@components/Table/tableAccessibility';
+import {useTableContext} from '@components/Table/TableContext';
 import Text from '@components/Text';
 import TextWithTooltip from '@components/TextWithTooltip';
 import Tooltip from '@components/Tooltip';
@@ -39,7 +40,10 @@ export default function WorkspaceRow({item, shouldUseNarrowTableLayout, rowIndex
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'Building', 'Hourglass']);
 
+    const {processedData} = useTableContext<WorkspaceRowData>();
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
+    const isSelected = processedData.at(rowIndex)?.selected ?? false;
+    const badgeStyles = [styles.alignSelfCenter, styles.ml0, isSelected && styles.badgeDefaultActive];
 
     const formattedOwnerName = item.ownerName ?? '';
     const formattedWorkspaceType = getUserFriendlyWorkspaceType(item.type, translate);
@@ -63,7 +67,7 @@ export default function WorkspaceRow({item, shouldUseNarrowTableLayout, rowIndex
                 textStyles={styles.textStrong}
                 text={translate('workspace.common.requested')}
                 isCondensed={shouldUseNarrowTableLayout}
-                badgeStyles={[styles.alignSelfCenter, styles.ml0]}
+                badgeStyles={badgeStyles}
             />
         </View>
     );
@@ -79,7 +83,7 @@ export default function WorkspaceRow({item, shouldUseNarrowTableLayout, rowIndex
                     text={translate('common.default')}
                     textStyles={styles.textStrong}
                     isCondensed={shouldUseNarrowTableLayout}
-                    badgeStyles={[styles.alignSelfCenter, styles.ml0]}
+                    badgeStyles={badgeStyles}
                 />
             </View>
         </Tooltip>
