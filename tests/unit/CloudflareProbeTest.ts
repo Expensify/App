@@ -2,7 +2,7 @@
  * The probe's decision tree: which branch runs for which session state, and that every failure comes back
  * as a semantic result rather than a rejection. Its dependencies are mocked, since they have their own suites.
  */
-import {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth.web';
+import {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth';
 
 import {runCloudflareAuthProbe} from '@userActions/CloudflareProbe.web';
 import {
@@ -53,7 +53,9 @@ jest.mock('@userActions/CloudflareSession.web', () => ({
     redirectToCloudflareSignIn: jest.fn(),
 }));
 
-jest.mock('@libs/CloudflareAccess/fetchWithQAAuth.web', () => ({
+// Mocked through the bare path the probe imports. Jest resolves it to the `.native` file, so mocking
+// the `.web` path would leave the probe with the unmocked native module
+jest.mock('@libs/CloudflareAccess/fetchWithQAAuth', () => ({
     __esModule: true,
     // Forwarding wrapper instead of the mock itself: the factory runs while the hoisted import chain is still
     // executing, before mockFetchWithQAAuth's initializer. A direct reference would capture undefined
