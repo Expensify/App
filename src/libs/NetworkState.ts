@@ -43,6 +43,9 @@ onSustainedFailureChange((active) => setSustainedFailures(active));
 // sees the app is already online and does nothing.
 onRequestSuccess(() => {
     if (!hasRadio) {
+        // NetInfo can miss a radio reconnect, so re-read it rather than clearing NO_RADIO here.
+        // Clearing it while NetInfo still reports no radio would flip the app online briefly,
+        // re-fire the reads that bypass the paused queue, and loop with each re-read.
         NetInfo.refresh().then(() => {
             if (!hasRadio) {
                 return;
