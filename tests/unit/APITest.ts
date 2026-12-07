@@ -974,7 +974,7 @@ describe('APITests', () => {
         await waitForBatchedUpdates();
 
         // When signing out of staging
-        await signOut({authToken: 'token'}, CONST.SERVER.STAGING);
+        await signOut({authToken: 'token', server: CONST.SERVER.STAGING});
 
         // Then LogOut goes to staging
         expect(global.fetch).toHaveBeenCalledWith('https://staging.expensify.com/api/LogOut?', expect.anything());

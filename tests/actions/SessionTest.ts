@@ -1127,7 +1127,7 @@ describe('Session', () => {
             const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
             // When signing out of staging
-            await SessionUtil.signOut({signedInWithSAML: true, authToken: 'testAuthToken'}, CONST.SERVER.STAGING);
+            await SessionUtil.signOut({signedInWithSAML: true, authToken: 'testAuthToken', server: CONST.SERVER.STAGING});
             await waitForBatchedUpdates();
 
             // Then the LogOut sent after the SAML browser session is pinned to staging too
