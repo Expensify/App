@@ -7,6 +7,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import {close} from '@libs/actions/Modal';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
@@ -45,8 +47,6 @@ function HoldMenuModalWrapper({
     onConfirm,
 }: HoldMenuModalWrapperProps) {
     const [isVisible, setIsVisible] = useState(true);
-    // The choice runs once this modal has hidden, so a modal it opens, like the Wise quote, doesn't stack on top of it
-    const [chosenFull, setChosenFull] = useState<boolean | undefined>(undefined);
     const {translate} = useLocalize();
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to apply the correct modal type
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -62,13 +62,20 @@ function HoldMenuModalWrapper({
         paymentType,
         paymentMethod,
         methodID,
-        onClose: () => setIsVisible(false),
+        // The choice runs once this modal has hidden and left the modal stack, so a modal it opens, like the Wise quote, doesn't stack on top of it
+        onClose: () =>
+            new Promise<void>((resolve) => {
+                close(resolve);
+            }),
         onConfirm,
     });
 
     const choose = (full: boolean) => {
-        setChosenFull(full);
-        setIsVisible(false);
+        // A press while the modal is already hiding would run the choice a second time
+        if (!isVisible) {
+            return;
+        }
+        onSubmit(full);
     };
 
     let approvalPrompt: string;
@@ -96,9 +103,6 @@ function HoldMenuModalWrapper({
                     return;
                 }
                 closeModal({action: 'CLOSE'});
-                if (chosenFull !== undefined) {
-                    onSubmit(chosenFull);
-                }
             }}
         />
     );

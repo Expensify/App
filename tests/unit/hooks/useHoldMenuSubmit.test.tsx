@@ -41,9 +41,18 @@ jest.mock('@userActions/IOU/ReportWorkflow', () => ({
     approveMoneyRequest: jest.fn(),
 }));
 
+let mockIsAccountLocked = false;
+const mockShowLockedAccountModal = jest.fn();
+jest.mock('@components/LockedAccountModalProvider', () => ({
+    useLockedAccountState: () => ({isAccountLocked: mockIsAccountLocked}),
+    useLockedAccountActions: () => ({showLockedAccountModal: mockShowLockedAccountModal}),
+}));
+
+let mockIsDelegateAccessRestricted = false;
+const mockShowDelegateNoAccessModal = jest.fn();
 jest.mock('@components/DelegateNoAccessModalProvider', () => ({
-    useDelegateNoAccessState: () => ({isDelegateAccessRestricted: false}),
-    useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: jest.fn()}),
+    useDelegateNoAccessState: () => ({isDelegateAccessRestricted: mockIsDelegateAccessRestricted}),
+    useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: mockShowDelegateNoAccessModal}),
 }));
 
 const policy: Policy = {...createRandomPolicy(1), id: 'ABAPolicy'};
@@ -68,6 +77,15 @@ const STORED_RULE: Rule = {
     actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'approver@test.com'}]]),
 };
 
+/** A hold menu that takes a moment to hide once an option is picked, so a test can check what runs before and after it has hidden */
+function createHidingMenu() {
+    let finishHiding = () => {};
+    const hidden = new Promise<void>((resolve) => {
+        finishHiding = resolve;
+    });
+    return {onClose: () => hidden, finishHiding: () => finishHiding()};
+}
+
 function Wrapper({children}: {children: React.ReactNode}) {
     return <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>{children}</ComposeProviders>;
 }
@@ -80,6 +98,8 @@ describe('useHoldMenuSubmit', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockReportTransactions = [];
+        mockIsDelegateAccessRestricted = false;
+        mockIsAccountLocked = false;
         await act(async () => {
             await Onyx.clear();
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
@@ -224,5 +244,195 @@ describe('useHoldMenuSubmit', () => {
         // Then approveMoneyRequest gets the report's transactions from the caller instead of reading them from Onyx itself, and the menu closes
         expect(approveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({expenseReportTransactions: [reportTransaction], full: false}));
         expect(onClose).toHaveBeenCalled();
+    });
+
+    it('reads Onyx when the approver picks an option, but approves only once the menu has hidden', async () => {
+        // Given the hold menu of an approval, which takes a moment to hide once an option is picked
+        const menu = createHidingMenu();
+        const {result} = renderHook(
+            () =>
+                useHoldMenuSubmit({
+                    moneyRequestReport: expenseReport,
+                    chatReport,
+                    requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE,
+                    onClose: menu.onClose,
+                }),
+            {wrapper: Wrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+        const multiGetSpy = jest.spyOn(Onyx, 'multiGet');
+
+        // When the approver picks an option
+        let submission: Promise<void> | undefined;
+        act(() => {
+            submission = result.current.onSubmit(false);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Onyx is read from the press, since on web the menu hides from inside an effect, where reads aren't allowed
+        expect(multiGetSpy).toHaveBeenCalledWith(expect.arrayContaining([ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED, ONYXKEYS.ACCOUNT]));
+        // And nothing is approved while the menu is still on screen, so a modal the approval opens can't stack on top of it
+        expect(approveMoneyRequest).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            menu.finishHiding();
+            await submission;
+        });
+
+        // Then the approval runs
+        expect(approveMoneyRequest).toHaveBeenCalledTimes(1);
+        multiGetSpy.mockRestore();
+    });
+
+    it('reads Onyx when the payer picks an option, but pays only once the menu has hidden', async () => {
+        // Given the hold menu of a payment, which takes a moment to hide once an option is picked
+        const menu = createHidingMenu();
+        const {result} = renderHook(
+            () =>
+                useHoldMenuSubmit({
+                    moneyRequestReport: expenseReport,
+                    chatReport,
+                    requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                    paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+                    onClose: menu.onClose,
+                }),
+            {wrapper: Wrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+        const multiGetSpy = jest.spyOn(Onyx, 'multiGet');
+
+        // When the payer picks an option
+        let submission: Promise<void> | undefined;
+        act(() => {
+            submission = result.current.onSubmit(true);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Onyx is read from the press, since on web the menu hides from inside an effect, where reads aren't allowed
+        expect(multiGetSpy).toHaveBeenCalledWith(expect.arrayContaining([ONYXKEYS.BANK_ACCOUNT_LIST, ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]));
+        // And nothing is paid while the menu is still on screen, so the Wise quote modal can't stack on top of it
+        expect(payMoneyRequest).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            menu.finishHiding();
+            await submission;
+        });
+
+        // Then the payment runs
+        expect(payMoneyRequest).toHaveBeenCalledTimes(1);
+        multiGetSpy.mockRestore();
+    });
+
+    it('downloads the ABA file only once the menu has hidden', async () => {
+        // Given the hold menu of a report that's paid via ABA, which takes a moment to hide once an option is picked
+        const menu = createHidingMenu();
+        const {result} = renderHook(
+            () =>
+                useHoldMenuSubmit({
+                    moneyRequestReport: expenseReport,
+                    chatReport,
+                    requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                    paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+                    paymentMethod: CONST.PAYMENT_METHODS.ABA,
+                    onClose: menu.onClose,
+                }),
+            {wrapper: Wrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the payer picks an option
+        let submission: Promise<void> | undefined;
+        act(() => {
+            submission = result.current.onSubmit(true);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is downloaded while the menu is still on screen
+        expect(mockPayReportsViaABA).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            menu.finishHiding();
+            await submission;
+        });
+
+        // Then the ABA file is downloaded
+        expect(mockPayReportsViaABA).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells a restricted delegate they have no access only once the menu has hidden', async () => {
+        // Given a delegate without access to approve, on a hold menu that takes a moment to hide once an option is picked
+        mockIsDelegateAccessRestricted = true;
+        const menu = createHidingMenu();
+        const {result} = renderHook(
+            () =>
+                useHoldMenuSubmit({
+                    moneyRequestReport: expenseReport,
+                    chatReport,
+                    requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE,
+                    onClose: menu.onClose,
+                }),
+            {wrapper: Wrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the delegate picks an option
+        let submission: Promise<void> | undefined;
+        act(() => {
+            submission = result.current.onSubmit(false);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the no-access modal doesn't open on top of the menu that is still on screen
+        expect(mockShowDelegateNoAccessModal).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            menu.finishHiding();
+            await submission;
+        });
+
+        // Then the no-access modal opens, and nothing is approved
+        expect(mockShowDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+        expect(approveMoneyRequest).not.toHaveBeenCalled();
+    });
+
+    it('tells a locked account it is locked only once the menu has hidden', async () => {
+        // Given a locked account, on a hold menu that takes a moment to hide once an option is picked
+        mockIsAccountLocked = true;
+        const menu = createHidingMenu();
+        const {result} = renderHook(
+            () =>
+                useHoldMenuSubmit({
+                    moneyRequestReport: expenseReport,
+                    chatReport,
+                    requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE,
+                    onClose: menu.onClose,
+                }),
+            {wrapper: Wrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user picks an option
+        let submission: Promise<void> | undefined;
+        act(() => {
+            submission = result.current.onSubmit(false);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the locked account modal doesn't open on top of the menu that is still on screen
+        expect(mockShowLockedAccountModal).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            menu.finishHiding();
+            await submission;
+        });
+
+        // Then the locked account modal opens, and nothing is approved
+        expect(mockShowLockedAccountModal).toHaveBeenCalledTimes(1);
+        expect(approveMoneyRequest).not.toHaveBeenCalled();
     });
 });

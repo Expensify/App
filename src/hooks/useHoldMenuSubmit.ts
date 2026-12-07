@@ -44,7 +44,8 @@ type UseHoldMenuSubmitParams = {
     paymentType?: PaymentMethodType;
     paymentMethod?: PaymentMethod;
     methodID?: number;
-    onClose: () => void;
+    /** Starts hiding the menu. The returned promise settles once it has hidden, and nothing runs before that, so a modal the action opens can't stack on top of the menu */
+    onClose: () => Promise<void> | void;
     onConfirm?: (full: boolean) => void;
 };
 
@@ -83,11 +84,14 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
     });
 
     const payOrApproveReport = async (full: boolean) => {
+        const menuHidden = onClose();
         if (isDelegateAccessRestricted) {
+            await menuHidden;
             showDelegateNoAccessModal();
             return;
         }
         if (isAccountLocked) {
+            await menuHidden;
             showLockedAccountModal();
             return;
         }
@@ -111,6 +115,7 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 ONYXKEYS.NVP_INTRO_SELECTED,
                 ONYXKEYS.ACCOUNT,
             ]);
+            await menuHidden;
             const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             confirmApproveReportViolations(() => {
                 approveMoneyRequest({
@@ -138,6 +143,7 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 });
             }, full);
         } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
+            await menuHidden;
             if (currentMoneyRequestReport?.reportID) {
                 payReportsViaABA([currentMoneyRequestReport], policy, {shouldReimburseHeldTransactions: full, onPaid: animationCallback});
             }
@@ -152,6 +158,7 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 ONYXKEYS.NVP_ONBOARDING,
                 `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
             ]);
+            await menuHidden;
             const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             payWithWiseQuote({
                 bankAccountList,
@@ -183,7 +190,6 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 isChatIOUReportArchived: isChatReportArchived,
             });
         }
-        onClose();
     };
 
     return {onSubmit: payOrApproveReport, isApprove};
