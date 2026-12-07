@@ -64,7 +64,6 @@ import * as ApiUtils from '@libs/ApiUtils';
 import * as Browser from '@libs/Browser';
 import trackConciergeResponse from '@libs/ConciergeResponseIndicator';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
-import {getCurrencyDecimals as getCurrencyDecimalsUtil} from '@libs/CurrencyUtils';
 import DateUtils from '@libs/DateUtils';
 import * as Environment from '@libs/Environment/Environment';
 import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
@@ -249,6 +248,7 @@ import type {
     Attachment,
     BankAccountList,
     CardList,
+    CurrencyList,
     IntroSelected,
     InvitedEmailsToAccountIDs,
     NewGroupChatDraft,
@@ -659,6 +659,22 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.ATTACHMENT,
     callback: (value) => (allAttachments = value),
 });
+
+// We use connectWithoutView because the currency list here only feeds the optimistic IOU action that openReport builds
+// for legacy transactions. That path runs outside React and cannot read useCurrencyListActions().
+let currencyList: OnyxEntry<CurrencyList>;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.CURRENCY_LIST,
+    callback: (value) => (currencyList = value),
+});
+
+/**
+ * Same lookup as useCurrencyListActions().getCurrencyDecimals, for the legacy transaction fallback in openReport.
+ * Remove it together with that fallback: https://github.com/Expensify/App/issues/80180
+ */
+function getCurrencyDecimalsForLegacyTransaction(currencyCode: string | undefined): number {
+    return currencyList?.[currencyCode ?? '']?.decimals ?? CONST.DEFAULT_CURRENCY_DECIMALS;
+}
 
 // Lets an edit saved after the upload finishes find which synced attachment each local URI in the draft became.
 const attachmentIDByLocalSource: Partial<Record<string, string>> = {};
@@ -2052,8 +2068,7 @@ function openReport(params: OpenReportActionParams) {
             reportActionID: iouReportActionID,
             iouReportID: transactionParentReportID,
             delegateAccountIDParam: delegateAccountID,
-            // Non-React call path: pass the standalone util until this file's own threading PR.
-            getCurrencyDecimals: getCurrencyDecimalsUtil,
+            getCurrencyDecimals: getCurrencyDecimalsForLegacyTransaction,
         });
 
         // Override actor fields to show the submitter instead of current user.
