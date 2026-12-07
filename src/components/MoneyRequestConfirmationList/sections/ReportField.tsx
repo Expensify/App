@@ -87,7 +87,11 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${iouReportIDFromMain}`);
 
     const [managersPersonalDetails] = usePersonalDetailsByIDs(
-        [transactionReportEntry?.managerID, ...Object.values(outstandingReportsForPolicy ?? {}).map((outstandingReport) => outstandingReport?.managerID)],
+        [
+            transactionReportEntry?.managerID,
+            // Only the owner's reports can be a destination, so other reports' managers are left out in the same pass
+            ...Object.values(outstandingReportsForPolicy ?? {}).flatMap((outstandingReport) => (outstandingReport?.ownerAccountID === ownerAccountID ? [outstandingReport?.managerID] : [])),
+        ],
         loginListSelector,
     );
 

@@ -21,9 +21,14 @@ const createEligiblePolicyIdMapper = (reportOwnerLogin: string | undefined) => (
 
 export {createEligiblePolicyIdMapper};
 
-function useManagerLogins(policyIDs: Array<string | undefined>, outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyIDDerivedValue>) {
+function useManagerLogins(policyIDs: Array<string | undefined>, outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyIDDerivedValue>, ownerAccountID: number | undefined) {
     return usePersonalDetailsByIDs(
-        policyIDs.flatMap((policyID) => Object.values(outstandingReportsByPolicyID?.[policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {}).map((report) => report?.managerID)),
+        policyIDs.flatMap((policyID) =>
+            // getOutstandingReportsForUser only keeps the owner's reports, so other reports' managers are left out in the same pass
+            Object.values(outstandingReportsByPolicyID?.[policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {}).flatMap((report) =>
+                report?.ownerAccountID === ownerAccountID ? [report?.managerID] : [],
+            ),
+        ),
         loginListSelector,
     );
 }
@@ -50,7 +55,7 @@ export default function useOutstandingReports(
     const eligibleWorkspacePolicyIDs = Object.values(eligiblePoliciesID ?? {}).filter(
         (policyID): policyID is string => !!policyID && policyID !== personalPolicyID && !isTeachersUnitePolicyID(policyID),
     );
-    const [managersPersonalDetails] = useManagerLogins(shouldUseAllPolicies ? eligibleWorkspacePolicyIDs : [selectedPolicyID], outstandingReportsByPolicyID);
+    const [managersPersonalDetails] = useManagerLogins(shouldUseAllPolicies ? eligibleWorkspacePolicyIDs : [selectedPolicyID], outstandingReportsByPolicyID, ownerAccountID);
 
     // Early return if no reports are available to prevent useless loop
     if (!outstandingReportsByPolicyID || isEmptyObject(outstandingReportsByPolicyID)) {
