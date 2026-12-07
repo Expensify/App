@@ -1836,8 +1836,9 @@ describe('ReportActionsUtils', () => {
 
             // Then the export sentence still ends with a period, the note leaves its own to the "Explain" link, and the field name is shown as text
             expect(html).toBe(
-                `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses.</a> NetSuite didn&apos;t save this field: &lt;b&gt;R&amp;D&lt;/b&gt;`,
+                `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses.</a> ${Str.htmlEncode("NetSuite didn't save this field: <b>R&D</b>")}`,
             );
+            expect(html).toContain('&lt;b&gt;R&amp;D&lt;/b&gt;');
         });
     });
 

@@ -11494,7 +11494,7 @@ ${reportName}`,
                     nonReimbursableLink: '公司卡消费',
                     pending: (label: string) => `已开始将此报表导出到 ${label}…`,
                     droppedFields: ({label, fieldNames}: {label: string; fieldNames: string}) => ({
-                        one: `${label} 未保存以下字段：${fieldNames}`,
+                        one: `${label} 未保存此字段：${fieldNames}`,
                         other: `${label} 未保存以下字段：${fieldNames}`,
                     }),
                     travelCardLink: '差旅卡费用',
