@@ -65,5 +65,14 @@ describe('CSVDateUtils', () => {
             expect(parseCSVDate('not a date')).toBeNull();
             expect(parseCSVDate('')).toBeNull();
         });
+
+        it('rejects impossible calendar dates before native parsing', () => {
+            // Given numeric dates which native Date parsing would roll into the following month.
+            const inputs = ['2026-02-30', '2026-02-29', '04/31/2026', '2026-02-30T12:00:00'];
+            // When the CSV parser reads them, including a timestamp with an invalid date.
+            const dates = inputs.map(parseCSVDate);
+            // Then none becomes a transaction on a different date.
+            expect(dates).toEqual([null, null, null, null]);
+        });
     });
 });

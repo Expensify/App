@@ -71,6 +71,12 @@ function parseCSVDate(input: string): string | null {
         return formattedDate;
     }
 
+    // Native Date parsing rolls impossible calendar dates into the following month.
+    const numericDate = trimmedInput.match(/^\d{1,4}([/-])\d{1,2}\1\d{1,4}(?=[T\s]|$)/)?.[0];
+    if (numericDate && !parseWithKnownFormats(numericDate)) {
+        return null;
+    }
+
     // Convert 5-digit Excel serials before new Date() treats them as years. We subtract 2 because Excel counts from 1900-01-01 and treats 1900 as a leap year.
     if (/^\d{5}$/.test(trimmedInput)) {
         const inputInt = parseInt(trimmedInput, 10);
