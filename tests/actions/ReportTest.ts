@@ -15145,6 +15145,12 @@ describe('actions/Report', () => {
             expect(mergedReportsActionAfterSuccess).toBeDefined();
             expect(mergedReportsActionAfterSuccess?.pendingAction).toBeFalsy();
 
+            // The request sends the optimistic action's ID, so the server stores that action instead of creating a second one
+            const mergeReportsBody = TestHelper.getFetchMockCalls(WRITE_COMMANDS.MERGE_REPORTS).at(0)?.[1]?.body;
+            expect(mergeReportsBody instanceof FormData ? Object.fromEntries(mergeReportsBody) : {}).toEqual(
+                expect.objectContaining({mergedReportsReportActionID: mergedReportsAction?.reportActionID}),
+            );
+
             // Verify success state in Onyx
             // Source reports deleted (null)
             const rep1AfterSuccess = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${SOURCE_REPORT_1_ID}`);
