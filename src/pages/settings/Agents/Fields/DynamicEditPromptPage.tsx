@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
+import useAgentAccountID from '@hooks/useAgentAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
@@ -39,7 +40,7 @@ import {useAnimatedRef} from 'react-native-reanimated';
 
 type DynamicEditPromptPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_PROMPT>;
 
-function DynamicEditPromptPage({route}: DynamicEditPromptPageProps) {
+function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) {
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -51,7 +52,7 @@ function DynamicEditPromptPage({route}: DynamicEditPromptPageProps) {
     const shouldUseScrollableLayout = shouldAutoGrowPromptInput || isInLandscapeMode;
     const shouldShrinkPromptInput = isInLandscapeMode && isKeyboardActive;
     const landscapePromptHeight = shouldShrinkPromptInput ? PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE : styles.h42.height;
-    const accountID = route.params.accountID;
+    const {accountID, isSettling} = useAgentAccountID(route.params.accountID, navigation);
     const [agentPrompt] = useOnyx(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`);
     const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
     const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
@@ -72,6 +73,10 @@ function DynamicEditPromptPage({route}: DynamicEditPromptPageProps) {
     };
 
     const handleSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_AGENT_PROMPT_FORM>) => {
+        // A save while the agent is settling would write from an incomplete copy of its data.
+        if (isSettling) {
+            return;
+        }
         updateAgentPrompt(accountID, values[INPUT_IDS.PROMPT].trim(), agentPrompt?.prompt ?? '');
         Navigation.goBack(backPath);
     };
@@ -100,7 +105,8 @@ function DynamicEditPromptPage({route}: DynamicEditPromptPageProps) {
             testID={DynamicEditPromptPage.displayName}
             includeSafeAreaPaddingBottom
             offlineIndicatorStyle={styles.mtAuto}
-            shouldEnableMaxHeight={shouldAutoGrowPromptInput}
+            // The prompt shrinks with the page to keep Save above the keyboard, except the fixed height web prompt in landscape
+            shouldEnableMaxHeight={shouldAutoGrowPromptInput || !isInLandscapeMode}
         >
             <CollapsibleHeaderOnKeyboard>
                 <HeaderWithBackButton
@@ -118,6 +124,7 @@ function DynamicEditPromptPage({route}: DynamicEditPromptPageProps) {
                 shouldUseScrollView={shouldUseScrollableLayout}
                 submitFlexEnabled={false}
                 enabledWhenOffline
+                isSubmitDisabled={isSettling}
                 shouldHideFixErrorsAlert
                 shouldValidateOnChange
                 shouldValidateOnBlur

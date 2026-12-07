@@ -239,6 +239,7 @@ describe('InitialSettingsPage - agent account', () => {
                 'Wallet',
                 'Expense rules',
                 'Agents',
+                'Connections',
                 'Preferences',
                 'Copilot',
                 'Security',
@@ -384,7 +385,7 @@ describe('InitialSettingsPage - agent account', () => {
 
         await waitFor(() => {
             expect(screen.getByTestId('menu-item-Agents')).toBeDefined();
-            expect(getMenuItemTitles().slice(0, 5)).toEqual(['Profile', 'Wallet', 'Expense rules', 'Agents', 'Preferences']);
+            expect(getMenuItemTitles().slice(0, 6)).toEqual(['Profile', 'Wallet', 'Expense rules', 'Agents', 'Connections', 'Preferences']);
         });
     });
 });
@@ -462,10 +463,10 @@ describe('InitialSettingsPage - Go to Expensify Classic', () => {
             await Onyx.set(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 classicRedirect: {
                     dismissed: true,
-                    timestamp: subDays(new Date(), 1),
+                    timestamp: subDays(new Date(), 1).toISOString(),
                 },
                 nudgeMigration: {
-                    timestamp: subDays(new Date(), 1),
+                    timestamp: subDays(new Date(), 1).toISOString(),
                 },
             });
         });
