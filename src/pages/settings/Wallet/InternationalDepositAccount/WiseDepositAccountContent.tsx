@@ -96,7 +96,7 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     const kycWallRef = useContext(KYCWallContext);
     const storedCountry = wiseBankAccountFields?.country ?? country ?? '';
     const [selectedCountry, setSelectedCountry] = useState(COUNTRIES.includes(storedCountry) ? storedCountry : '');
-    const {isCheckingABAWorkspace, shouldUseABAForm} = useABADepositAccountCheck(selectedCountry);
+    const {isCheckingABAWorkspace, navigateToABAFormIfNeeded} = useABADepositAccountCheck(selectedCountry);
     // The terms tick is kept on this screen only, not in the draft, so a new visit to the flow asks for it again
     const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [shouldShowTermsError, setShouldShowTermsError] = useState(false);
@@ -205,12 +205,7 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     };
 
     const confirmCountry = () => {
-        // The spinner blocks the button, but Enter confirms through the list, so this waits too
-        if (isCheckingABAWorkspace) {
-            return;
-        }
-        if (shouldUseABAForm) {
-            Navigation.navigate(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
+        if (navigateToABAFormIfNeeded()) {
             return;
         }
         if (COUNTRIES_US_BANK_FLOW.includes(selectedCountry)) {
