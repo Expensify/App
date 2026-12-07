@@ -557,6 +557,30 @@ describe('AgentZeroStatusContext', () => {
             expect(result.current.statusLabel).toBe('');
         });
 
+        it('keeps a label the server saved on the report when a sent message times out', async () => {
+            // Given an escalated chat, whose label the server saved on the report, and a message whose completion was lost.
+            const escalationLabel = 'Concierge is escalating for human review...';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {agentZeroProcessingRequestIndicator: escalationLabel});
+            await waitForBatchedUpdates();
+            jest.useFakeTimers();
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'escalated-question', responseReportActionID: 'escalated-reply'});
+            const {result} = renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
+            await waitForBatchedUpdates();
+            expect(result.current.isProcessing).toBe(true);
+
+            // When the safety window passes.
+            act(() => {
+                jest.advanceTimersByTime(120000);
+            });
+            await waitForBatchedUpdates();
+
+            // Then the message stops waiting, and the saved label is left for the server to end.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            expect(mockClearAgentZeroProcessingIndicator).not.toHaveBeenCalled();
+            expect(result.current.isProcessing).toBe(true);
+            expect(result.current.statusLabel).toBe(escalationLabel);
+        });
+
         it('should not clear optimistic state before the 2-minute timeout', async () => {
             jest.useFakeTimers();
 
@@ -858,6 +882,235 @@ describe('AgentZeroStatusContext', () => {
     });
 
     describe('final response handling', () => {
+        it('keeps a new turn visible through an older reply and an empty snapshot, then clears on silent completion', async () => {
+            // Given a new message is pending while a previous Concierge reply is still newest locally.
+            const previousReportActionID = 'old-reply';
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, previousReportActionID, {questionReportActionID: 'new-question', responseReportActionID: 'new-reply'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+                [previousReportActionID]: {
+                    reportActionID: previousReportActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    created: '2026-10-27 10:57:24.000',
+                    message: [
+                        {
+                            type: 'COMMENT',
+                            html: 'An earlier answer',
+                            text: 'An earlier answer',
+                        },
+                    ],
+                },
+            });
+
+            // When the indicator hook mounts.
+            const {result} = renderHook(
+                () => ({
+                    ...useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE),
+                    ...useAgentZeroStatus(),
+                }),
+                {wrapper},
+            );
+            await waitForBatchedUpdates();
+
+            // Then the previous reply does not hide the new pending turn.
+            expect(result.current.isProcessing).toBe(true);
+            expect(result.current.candidateAgentIDs).toContain(CONST.ACCOUNT_ID.CONCIERGE);
+
+            // When OpenReport returns an empty processing snapshot before the run finishes.
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {agentZeroProcessingRequestIndicator: null});
+            await waitForBatchedUpdates();
+
+            // Then the local indicator survives that ordinary snapshot.
+            expect(result.current.isProcessing).toBe(true);
+
+            // When the server completes the exact turn without adding a reply.
+            act(() => AgentZeroOptimisticStore.completeTurn('new-question'));
+            await waitForBatchedUpdates();
+
+            // Then the indicator ends immediately rather than waiting for its safety timeout.
+            expect(result.current.isProcessing).toBe(false);
+            expect(result.current.candidateAgentIDs).not.toContain(CONST.ACCOUNT_ID.CONCIERGE);
+        });
+
+        it('clears each message only when its own reply lands, even if the completion event never arrives', async () => {
+            // Given two messages are pending and neither completion event will reach this tab.
+            const firstReplyID = 'first-reply';
+            const secondReplyID = 'second-reply';
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'first-question', responseReportActionID: firstReplyID});
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'second-question', responseReportActionID: secondReplyID});
+            const {result} = renderHook(
+                () => ({
+                    ...useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE),
+                    ...useAgentZeroStatus(),
+                }),
+                {wrapper},
+            );
+            await waitForBatchedUpdates();
+
+            // When the reply to the first message is saved.
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+                [firstReplyID]: {
+                    reportActionID: firstReplyID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    created: '2026-11-17 10:00:00.000',
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then the newer message keeps its indicator although Concierge's reply is now the newest action.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['second-question']);
+            expect(result.current.isProcessing).toBe(true);
+            expect(result.current.candidateAgentIDs).toContain(CONST.ACCOUNT_ID.CONCIERGE);
+
+            // When the second reply is still pending locally.
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+                [secondReplyID]: {
+                    reportActionID: secondReplyID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    created: '2026-11-17 10:01:00.000',
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then the indicator stays visible until the reply is saved.
+            expect(result.current.isProcessing).toBe(true);
+
+            // When the second reply is saved.
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {[secondReplyID]: {pendingAction: null}});
+            await waitForBatchedUpdates();
+
+            // Then the indicator ends with the reply to the latest message, not earlier.
+            expect(result.current.isProcessing).toBe(false);
+            expect(result.current.candidateAgentIDs).not.toContain(CONST.ACCOUNT_ID.CONCIERGE);
+        });
+
+        it('keeps a sent message pending through an empty label and finishes it on escalation without hiding the escalation label', async () => {
+            // Given a pending message and Concierge's label for its run.
+            const escalationLabel = 'Concierge is escalating for human review...';
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'escalated-question', responseReportActionID: 'escalated-reply'});
+            const {result} = renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
+            await waitForBatchedUpdates();
+
+            // When Auth clears the label just before a tool runs, which happens mid-run.
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {agentZeroProcessingRequestIndicator: {[CONST.ACCOUNT_ID.CONCIERGE]: ''}});
+            await waitForBatchedUpdates();
+
+            // Then the message is still pending, because only its reply or completion finishes it.
+            expect(result.current.isProcessing).toBe(true);
+
+            // When the run escalates, which saves its label on the report, and the server finishes the message.
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {agentZeroProcessingRequestIndicator: escalationLabel});
+            act(() => AgentZeroOptimisticStore.completeTurn('escalated-question'));
+            await waitForBatchedUpdates();
+
+            // Then the message no longer waits, and the escalation label stays visible.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            expect(result.current.isProcessing).toBe(true);
+            await waitFor(() => expect(result.current.statusLabel).toBe(escalationLabel));
+        });
+
+        it('keeps a pending turn in an existing Concierge thread when an older Concierge reply is newest', async () => {
+            // Given an existing Concierge thread whose latest action is a prior Concierge reply.
+            await seedServerDrivenReport({type: CONST.REPORT.TYPE.CHAT, parentReportID: '999', parentReportActionID: '789'});
+            const priorReplyID = 'prior-reply';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+                [priorReplyID]: {
+                    reportActionID: priorReplyID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    created: '2026-11-17 10:00:00.000',
+                },
+            });
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, priorReplyID, {
+                questionReportActionID: 'followup-question',
+                responseReportActionID: 'followup-reply',
+            });
+
+            // When the thread mounts with that pending follow-up turn.
+            const {result} = renderHook(
+                () => ({
+                    ...useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE),
+                    ...useAgentZeroStatus(),
+                }),
+                {wrapper},
+            );
+            await waitForBatchedUpdates();
+
+            // Then the Concierge thread cleanup does not wipe the pending turn.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['followup-question']);
+            expect(result.current.candidateAgentIDs).toContain(CONST.ACCOUNT_ID.CONCIERGE);
+            expect(result.current.isProcessing).toBe(true);
+        });
+
+        it('keeps the live server label and reasoning history on a brief reconnect while a turn is pending', async () => {
+            // Given Concierge is actively running with a live per-agent server label and reasoning history.
+            const liveLabel = 'Concierge is searching documentation...';
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'live-question', responseReportActionID: 'live-reply'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
+                agentZeroProcessingRequestIndicator: {[CONST.ACCOUNT_ID.CONCIERGE]: liveLabel},
+            });
+            const {result} = renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
+            await waitForBatchedUpdates();
+            act(() => {
+                simulateReasoning({reasoning: 'Checking docs', agentZeroRequestID: 'req-live', loopCount: 1});
+            });
+            await waitForBatchedUpdates();
+            expect(result.current.statusLabel).toBe(liveLabel);
+            expect(result.current.reasoningHistory).toHaveLength(1);
+
+            // When the connection drops briefly and reconnects.
+            act(() => {
+                setForceOffline(true);
+            });
+            await waitForBatchedUpdates();
+            act(() => {
+                setForceOffline(false);
+            });
+            await waitForBatchedUpdates();
+
+            // Then the live server label and reasoning history are preserved instead of falling back to generic thinking.
+            expect(mockClearAgentZeroProcessingIndicator).not.toHaveBeenCalled();
+            expect(result.current.isProcessing).toBe(true);
+            expect(result.current.statusLabel).toBe(liveLabel);
+            expect(result.current.reasoningHistory).toHaveLength(1);
+        });
+
+        it('rearms the safety timer when an offline turn window is restarted at send time', () => {
+            // Given a turn created 100s ago while offline, leaving only 20s on the initial safety window.
+            jest.useFakeTimers();
+            act(() => {
+                setForceOffline(true);
+            });
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'offline-question', responseReportActionID: 'offline-reply'});
+            const {result} = renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
+            act(() => {
+                jest.advanceTimersByTime(100000);
+            });
+
+            // When the client reconnects, restarts the turn window at send time, and 30s pass (past the original 120s window).
+            act(() => {
+                setForceOffline(false);
+                AgentZeroOptimisticStore.restartTurnWindow('offline-question');
+            });
+            act(() => {
+                jest.advanceTimersByTime(30000);
+            });
+
+            // Then the indicator stays active for the restarted window.
+            expect(result.current.isProcessing).toBe(true);
+
+            // When the remaining 90s of the restarted 120s window pass.
+            act(() => {
+                jest.advanceTimersByTime(90000);
+            });
+
+            // Then the indicator clears at the end of the restarted window.
+            expect(result.current.isProcessing).toBe(false);
+        });
+
         it('should clear reasoning history when processing indicator is cleared', async () => {
             // Given a Concierge chat with active reasoning
             const serverLabel = 'Concierge is looking up categories...';
@@ -988,7 +1241,7 @@ describe('AgentZeroStatusContext', () => {
             const serverLabel = 'Concierge is looking up categories...';
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
-                agentZeroProcessingRequestIndicator: serverLabel,
+                agentZeroProcessingRequestIndicator: {[CONST.ACCOUNT_ID.CONCIERGE]: serverLabel},
             });
 
             const {result} = renderHook(() => ({...useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), ...useAgentZeroStatusActions()}), {wrapper});

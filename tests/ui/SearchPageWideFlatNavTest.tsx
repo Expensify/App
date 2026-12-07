@@ -46,6 +46,12 @@ jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => ({currentSearchKey: undefined}),
     useSearchSelectionContext: () => ({hasSelectedTransactions: false}),
 }));
+jest.mock(
+    '@components/Search/SearchResultsSwap',
+    () =>
+        ({children}: {children: ReactNode}) =>
+            children,
+);
 jest.mock('@components/Search/SearchLoadingSkeleton', () => () => null);
 jest.mock('@components/Search/SearchPageHeader/SearchActionsBarWide', () => () => null);
 jest.mock('@components/Search/SearchPageHeader/SearchPageHeaderWide', () => () => null);

@@ -7,7 +7,7 @@ import type {CropRect} from '@components/ReceiptCropView';
 import ReceiptScanningLine from '@components/ReceiptScanningLine';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
-import TranslatedReceiptCard from '@components/TranslatedReceiptCard';
+import TranslatedReceiptCard, {TranslatedReceiptCurrency} from '@components/TranslatedReceiptCard';
 
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
@@ -23,6 +23,7 @@ import useReceiptTranslation from '@hooks/useReceiptTranslation';
 import useRestartOnOdometerImagesFailure from '@hooks/useRestartOnOdometerImagesFailure';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {detachReceipt, navigateToStartStepIfScanFileCannotBeRead, replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt';
 import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
@@ -32,6 +33,7 @@ import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types
 import fetchImage from '@libs/fetchImage';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
+import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
@@ -234,7 +236,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const [isCropSaving, setIsCropSaving] = useState(false);
     const [cropRect, setCropRect] = useState<CropRect | null>(null);
     const styles = useThemeStyles();
-    const {canTranslate, isTranslateDisabled, isTranslating, translatedReceiptRows, startTranslation, showOriginal} = useReceiptTranslation(transaction);
+    const {canTranslate, isTranslateDisabled, isTranslating, translatedReceiptRows, translatedReceiptCurrency, startTranslation, showOriginal} = useReceiptTranslation(transaction);
     const shouldShowTranslateButton = canTranslate && !isDraftTransaction && !isOdometerImage && !isReceiptScanBlockingEdit(transaction);
 
     // Every visit starts on the original receipt
@@ -362,6 +364,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
         removeMoneyRequestOdometerImage(transaction, imageType, isDraftTransaction, !isEditingConfirmation);
+        if (shouldUseTransactionDraft(action)) {
+            setDraftHasUserEdits(transaction.transactionID);
+        }
         const odometerGoBackRoute =
             isOdometerImage &&
             (isEditingConfirmation === true
@@ -395,6 +400,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                         : {...file, uri: durableUri, source: durableUri};
                 if (isOdometerImage) {
                     setMoneyRequestOdometerImage(transaction, imageType, durableFile, isDraftTransaction, !isEditingConfirmation);
+                    if (shouldUseTransactionDraft(action)) {
+                        setDraftHasUserEdits(transaction.transactionID);
+                    }
                 } else if (isDraftTransaction) {
                     setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, fileType);
                 } else {
@@ -440,6 +448,11 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     setIsRotating(false);
                     logReceiptImageEditFailed({step: 'rotate'});
                     return Promise.resolve();
+                }
+
+                // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
+                if ('isOriginalFallback' in rotatedImage && rotatedImage.isOriginalFallback) {
+                    logReceiptImageEditFailed({step: 'rotate', reason: 'originalFallback'});
                 }
 
                 const file = rotatedImage;
@@ -514,6 +527,11 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     setIsCropSaving(false);
                     logReceiptImageEditFailed({step: 'crop'});
                     return Promise.resolve();
+                }
+
+                // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
+                if ('isOriginalFallback' in croppedImage && croppedImage.isOriginalFallback) {
+                    logReceiptImageEditFailed({step: 'crop', reason: 'originalFallback'});
                 }
 
                 const file = croppedImage;
@@ -717,7 +735,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     let customAttachmentContent;
     if (translatedReceiptRows && !isCropping) {
-        customAttachmentContent = <TranslatedReceiptCard rows={translatedReceiptRows} />;
+        customAttachmentContent = (
+            <TranslatedReceiptCard rows={translatedReceiptRows}>{!!translatedReceiptCurrency && <TranslatedReceiptCurrency currency={translatedReceiptCurrency} />}</TranslatedReceiptCard>
+        );
     } else if (shouldShowScanningLine) {
         customAttachmentContent = (
             <ReceiptScanningLine
