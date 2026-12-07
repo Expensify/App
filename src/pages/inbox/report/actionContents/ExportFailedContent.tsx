@@ -4,6 +4,7 @@ import FormHelpMessage from '@components/FormHelpMessage';
 import RenderHTML from '@components/RenderHTML';
 import ActionableItemButtons from '@components/ReportActionItem/ActionableItemButtons';
 
+import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -22,7 +23,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 
-import React from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -37,6 +38,7 @@ type ExportFailedContentProps = {
 function ExportFailedContent({action, policyID, reportID}: ExportFailedContentProps) {
     const {translate} = useLocalize();
     const {accountID} = useCurrentUserPersonalDetails();
+    const [didSkipRetry, setDidSkipRetry] = useState(false);
     const isReportArchived = useReportIsArchived(reportID);
     const originalMessage = getOriginalMessage(action);
     const [exportDestination] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID ?? policyID)}`, {
@@ -52,6 +54,8 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
     const message = getExportFailedMessage(translate, action, policyID);
     const failedReportIDs = originalMessage?.failedReportIDs ?? [];
     const canRetry = !!reportID && !isReportArchived && !!originalMessage?.failedReportCount && originalMessage.actionableForAccountIDs?.includes(accountID);
+    const skippedRetryMessage = canRetry && didSkipRetry ? translate('report.actions.type.reportsAlreadyExporting') : undefined;
+    useAccessibilityAnnouncement(skippedRetryMessage, !!skippedRetryMessage, {shouldAnnounceOnWeb: true, shouldAnnounceOnNative: true, politeness: 'polite'});
 
     const retryFailedExports = async () => {
         if (!canRetry || !exportDestination) {
@@ -61,9 +65,9 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
         const actionKeys = reportIDs.map((failedReportID) => `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${failedReportID}` as const);
         const reportKeys = reportIDs.map((failedReportID) => `${ONYXKEYS.COLLECTION.REPORT}${failedReportID}` as const);
         const [cachedActions, cachedReports] = await Promise.all([
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The alert can list reports outside Search results, and locally queued exports appear only in live report actions.
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Retry reads actions for the alert's report IDs on press, without a Search snapshot subscription.
             Onyx.multiGet(actionKeys),
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Search snapshots can omit reports in the alert or miss pending exports started after the snapshot was taken.
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Retry reads pending flags for the alert's report IDs on press, without a Search snapshot subscription.
             Onyx.multiGet(reportKeys),
         ]);
         const reports = reportIDs.map((failedReportID, index) => ({
@@ -71,7 +75,8 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
             reportActions: cachedActions.at(index),
             isExportPending: !!cachedReports.at(index)?.pendingFields?.export,
         }));
-        reExportFailedReports(reports, exportDestination.connectionName, reportID, action.reportActionID, exportDestination.label);
+        const didQueueRetry = reExportFailedReports(reports, exportDestination.connectionName, reportID, action.reportActionID, exportDestination.label);
+        setDidSkipRetry(!didQueueRetry);
     };
 
     return (
@@ -91,7 +96,13 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
                     </Button>
                 </ActionableItemButtons>
             )}
-            {!!canRetry && !!retryState?.hasError && <FormHelpMessage message={translate('common.genericErrorMessage')} />}
+            {!!skippedRetryMessage && (
+                <FormHelpMessage
+                    isError={false}
+                    message={skippedRetryMessage}
+                />
+            )}
+            {!!canRetry && !didSkipRetry && !!retryState?.hasError && <FormHelpMessage message={translate('common.genericErrorMessage')} />}
         </View>
     );
 }

@@ -11876,6 +11876,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     other: `${count} rapports n’ont pas pu être exportés. Veuillez corriger le problème dans les <a href="${workspaceAccountingLink}">paramètres de l’espace de travail</a>.`,
                 }),
                 reExportFailedReports: 'Réexporter les rapports en échec',
+                reportsAlreadyExporting: 'L’exportation de ces rapports était déjà en cours.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `La connexion ${feedName} est interrompue. Pour rétablir l’importation des cartes, <a href='${workspaceCompanyCardRoute}'>connectez-vous à votre banque</a>.`,
                 companyCardConnectionBroken30Days: ({

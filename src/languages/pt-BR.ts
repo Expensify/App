@@ -11770,6 +11770,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     other: `${count} relatórios não puderam ser exportados. Corrija o problema em <a href="${workspaceAccountingLink}">configurações do workspace</a>.`,
                 }),
                 reExportFailedReports: 'Reexportar relatórios com falha',
+                reportsAlreadyExporting: 'A exportação desses relatórios já estava em andamento.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `A conexão de ${feedName} está interrompida. Para restaurar as importações do cartão, <a href='${workspaceCompanyCardRoute}'>faça login no seu banco</a>.`,
                 companyCardConnectionBroken30Days: ({

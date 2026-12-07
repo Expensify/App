@@ -137,9 +137,10 @@ describe('reExportFailedReports', () => {
         const reports = [{reportID: REPORT_ID, reportActions: {[pendingExport.reportActionID]: pendingExport}}];
 
         // When the admin presses retry again from the workspace alert
-        reExportFailedReports(reports, connection, 'admins-room', 'export-failure', CONST.EXPORT_LABELS.NETSUITE);
+        const didQueueRetry = reExportFailedReports(reports, connection, 'admins-room', 'export-failure', CONST.EXPORT_LABELS.NETSUITE);
 
-        // Then the current export is left in progress
+        // Then the alert can explain why the current export was left in progress
+        expect(didQueueRetry).toBe(false);
         expect(writeSpy).not.toHaveBeenCalled();
     });
 

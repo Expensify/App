@@ -11297,6 +11297,7 @@ ${reportName}`,
                     return {one: message, other: message};
                 },
                 reExportFailedReports: '重新导出失败的报告',
+                reportsAlreadyExporting: '这些报告已在导出中。',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `${feedName} 连接已中断。要恢复银行卡导入，请<a href='${workspaceCompanyCardRoute}'>登录您的银行账户</a>。`,
                 companyCardConnectionBroken30Days: ({

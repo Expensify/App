@@ -11792,6 +11792,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     other: `${count} report non sono stati esportati. Risolvi il problema nelle <a href="${workspaceAccountingLink}">impostazioni dello spazio di lavoro</a>.`,
                 }),
                 reExportFailedReports: 'Riesporta i report non riusciti',
+                reportsAlreadyExporting: 'L’esportazione di questi report era già in corso.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `La connessione ${feedName} è interrotta. Per ripristinare le importazioni della carta, <a href='${workspaceCompanyCardRoute}'>accedi alla tua banca</a>.`,
                 companyCardConnectionBroken30Days: ({

@@ -7333,7 +7333,7 @@ type FailedExportReport = {
 function reExportFailedReports(reports: FailedExportReport[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string, exportLabel: string) {
     const reportIDs = reports.filter(({reportActions, isExportPending}) => !isExportPending && !isExportInProgress(reportActions)).map(({reportID}) => reportID);
     if (!reportIDs.length) {
-        return;
+        return false;
     }
 
     const optimisticReportActions: Record<string, string> = {};
@@ -7413,6 +7413,7 @@ function reExportFailedReports(reports: FailedExportReport[], connectionName: Co
     } satisfies ReportExportParams;
 
     API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, successData, failureData});
+    return true;
 }
 
 function markAsManuallyExported(reportIDs: string[], connectionName: ConnectionName, policy: OnyxEntry<Policy>) {

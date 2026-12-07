@@ -11731,6 +11731,7 @@ ${reportName}`,
                     other: `${count} informes no se pudieron exportar. Por favor, soluciona el problema en la <a href="${workspaceAccountingLink}">configuración del espacio de trabajo</a>.`,
                 }),
                 reExportFailedReports: 'Reexportar informes fallidos',
+                reportsAlreadyExporting: 'Estos informes ya se estaban exportando.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `La conexión ${feedName} está rota. Para restaurar las importaciones de tarjetas, <a href='${workspaceCompanyCardRoute}'>inicia sesión en tu banco</a>.`,
                 companyCardConnectionBroken30Days: ({
