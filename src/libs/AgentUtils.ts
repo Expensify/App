@@ -125,5 +125,4 @@ function getAgentRecordAccountIDState(
     return state.accountID === agentAccountID ? state : undefined;
 }
 
-export type {AgentAccountIDState};
 export {getAgentErrors, hasAgentErrorsSelector, agentAccountIDsSelector, getAgentAccountIDState, getAgentRecordAccountIDState};
