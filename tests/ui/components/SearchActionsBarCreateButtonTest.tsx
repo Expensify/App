@@ -213,7 +213,7 @@ describe('SearchActionsBarCreateButton', () => {
         expect(mockCreateNewReport).toHaveBeenCalled();
     });
 
-    it('should open the empty report confirmation when an empty report appears while the menu is closed', async () => {
+    it('should open the empty report confirmation when an empty report is added after the button renders', async () => {
         // Given user has a single valid policy and the component is rendered with the menu closed
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${MOCK_POLICY_ID}`, MOCK_POLICY);
@@ -223,7 +223,7 @@ describe('SearchActionsBarCreateButton', () => {
         renderComponent();
         await waitForBatchedUpdatesWithAct();
 
-        // And an empty open expense report owned by the user appears while the menu is closed
+        // And an empty open expense report owned by the user is added after the button renders
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}empty-report`, {
                 reportID: 'empty-report',
