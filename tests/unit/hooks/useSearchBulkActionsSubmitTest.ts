@@ -44,6 +44,7 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 jest.mock('@libs/actions/Search', () => ({
+    getPolicyFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getPolicyFromSearchSnapshot,
     // The hook and shouldShowDeleteOption resolve report actions through this helper, so the real implementation has to stay available
     getReportActionsFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getReportActionsFromSearchSnapshot,
     openSearchCardFiltersPage: jest.fn(),
@@ -263,6 +264,7 @@ function makeSelectedReport(reportID: string, policyID = POLICY_ID): SelectedRep
         canApprove: false,
         canSubmit: true,
         canChangeApprover: false,
+        canReject: false,
         total: 100,
         currency: 'USD',
         chatReportID: `chat-${reportID}`,
@@ -287,7 +289,6 @@ async function mergeTransaction(transactionID: string, reportID: string, overrid
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.SUBMIT,

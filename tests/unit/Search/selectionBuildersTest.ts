@@ -1,7 +1,15 @@
 import type {TransactionGroupListItemType, TransactionReportGroupListItemType} from '@components/Search/SearchList/ListItem/types';
-import {mapEmptyReportToSelectedEntry, mergeRowsIntoPartlyLoadedGroups, resolveGroupCount, stampGroupCoverageFlags} from '@components/Search/selectionBuilders';
+import {
+    mapEmptyReportToSelectedEntry,
+    mapTransactionItemToSelectedEntry,
+    mergeRowsIntoPartlyLoadedGroups,
+    resolveGroupCount,
+    stampGroupCoverageFlags,
+} from '@components/Search/selectionBuilders';
 import type {SelectedTransactions} from '@components/Search/types';
 
+// eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
+import * as ReportUtils from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -58,6 +66,32 @@ describe('selectionBuilders', () => {
             const [, entry] = mapEmptyReportToSelectedEntry(item);
 
             expect(entry.displayAmount).toBe(-4000);
+        });
+    });
+
+    describe('mapTransactionItemToSelectedEntry', () => {
+        it('passes the manager login stored on the row to the hold check', () => {
+            // Given a row whose report manager login was looked up from the personal details the search returned
+            const managerLogin = 'manager@test.com';
+            const item = buildTransactionRow(1, 'row1', {reportManagerLogin: managerLogin});
+            const canHoldUnholdReportActionSpy = jest.spyOn(ReportUtils, 'canHoldUnholdReportAction');
+
+            // When the row is turned into a selection entry
+            mapTransactionItemToSelectedEntry({
+                item,
+                itemTransaction: item,
+                originalItemTransaction: undefined,
+                currentUserLogin: 'user@test.com',
+                currentUserAccountID: 1,
+                selfDMReport: undefined,
+                allowNegativeAmount: false,
+                parentReport: undefined,
+                rules: undefined,
+            });
+
+            // Then the hold check receives that login, so it doesn't need the manager in the local personal details store
+            expect(canHoldUnholdReportActionSpy.mock.calls.at(0)?.[8]).toBe(managerLogin);
+            canHoldUnholdReportActionSpy.mockRestore();
         });
     });
 
@@ -157,6 +191,27 @@ describe('selectionBuilders', () => {
             expect(Object.keys(merged)).toEqual(['txn3', groupKey]);
             expect(merged[groupKey]).toEqual(expect.objectContaining({displayAmount: 12990, currency: CONST.CURRENCY.USD}));
             expect(merged.txn3).toBe(selection.txn3);
+        });
+
+        it("carries the group's totals for every breakdown onto the entry that replaces its rows", () => {
+            // Given a partly loaded group the server answered with a figure for each breakdown
+            const searchData = buildDayGroupData([[groupKey, {count: 692, total: 12990, reimbursableTotal: 9000, nonReimbursableTotal: 3990, billableTotal: 500, nonBillableTotal: 12490}]]);
+            const selection = buildSelection({
+                txn1: {isSelectedViaGroup: true, groupKey, displayAmount: 10},
+                txn2: {isSelectedViaGroup: true, groupKey, displayAmount: 10},
+            });
+
+            // When the rows are merged into the group they stand for
+            const merged = mergeRowsIntoPartlyLoadedGroups(selection, searchData, false);
+
+            // Then the entry keeps them, so the footer can show the breakdown on display instead of no figure at all
+            expect(merged[groupKey]?.groupTotalsByBreakdown).toEqual({
+                [CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 12990,
+                [CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE]: 9000,
+                [CONST.SEARCH.FOOTER_TOTAL.NON_REIMBURSABLE]: 3990,
+                [CONST.SEARCH.FOOTER_TOTAL.BILLABLE]: 500,
+                [CONST.SEARCH.FOOTER_TOTAL.NON_BILLABLE]: 12490,
+            });
         });
 
         it('keeps the workspace of the rows it replaces, and whether they all come from one-expense reports', () => {
