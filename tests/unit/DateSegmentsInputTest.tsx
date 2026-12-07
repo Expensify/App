@@ -23,7 +23,7 @@ const SEGMENT_LABELS: Record<DateSegmentName, string> = {
     day: 'Day',
 };
 
-async function renderField(overrides: Partial<DateSegmentsConfig> = {}) {
+async function renderField(overrides: Partial<DateSegmentsConfig> = {}, props: Partial<BaseTextInputProps> = {}) {
     const config: DateSegmentsConfig = {
         mask: 'YYYY-MM-DD',
         getSegmentProps: () => ({
@@ -49,12 +49,19 @@ async function renderField(overrides: Partial<DateSegmentsConfig> = {}) {
             <DateSegmentsInput
                 dateSegmentsConfig={config}
                 accessibilityLabel="Date field"
+                // eslint-disable-next-line react/jsx-props-no-spreading -- the field is rendered the same way every time, only the hints a case needs differ
+                {...props}
             />
         </ComposeProviders>,
     );
     await waitForBatchedUpdatesWithAct();
 
     return config;
+}
+
+/** The FullStory class an element carries */
+function getFSClass(label: string): unknown {
+    return (screen.getByLabelText(label).props as {fsClass?: unknown}).fsClass;
 }
 
 describe('DateSegmentsInput', () => {
@@ -134,6 +141,28 @@ describe('DateSegmentsInput', () => {
         // Then the whole date is selected, the way a triple click takes a whole line
         expect(config.selectAllSegments).toHaveBeenCalledTimes(1);
         expect(config.selectLastSegment).not.toHaveBeenCalled();
+    });
+
+    it('masks the whole date when the autofill hints mark it as sensitive', async () => {
+        // Given a date of birth, which is marked sensitive by the hints the field carries rather than by a class
+        // When the field renders
+        await renderField({}, {autoComplete: 'birthdate-full'});
+
+        // Then the segments and the copies of them the date is sized from are all inside a masked view, so none of
+        // them records a part of the date
+        expect(getFSClass('Date field')).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(getFSClass('Year')).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(getFSClass('Month')).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(getFSClass('Day')).toBe(CONST.FULLSTORY.CLASS.MASK);
+    });
+
+    it('leaves a date nothing marks as sensitive unmasked', async () => {
+        // Given a plain date, such as the one an expense is dated with
+        // When the field renders
+        await renderField();
+
+        // Then it keeps the unmasked default
+        expect(getFSClass('Date field')).toBe(CONST.FULLSTORY.CLASS.UNMASK);
     });
 
     it('leaves a single click on that space to move focus rather than select', async () => {

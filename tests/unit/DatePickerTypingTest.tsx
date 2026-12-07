@@ -339,6 +339,25 @@ describe('DatePicker typing', () => {
         expect(screen.queryByText('This field is required')).not.toBeOnTheScreen();
     });
 
+    it('names a part way through entry when the form is submitted from inside the field', async () => {
+        // Given a field holding a date, out of which the user has taken a digit, which blocks a submit without
+        // naming anything on screen because the entry is still being made
+        const onFieldBlur = jest.fn();
+        await renderDatePicker({value: '2024-03-17', onFieldBlur, minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
+        focusSegment(SEGMENT_LABELS.year);
+        pressKeys(SEGMENT_LABELS.year, ['2', '0', '2']);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText('Please select a valid date')).not.toBeOnTheScreen();
+
+        // When the form is submitted from the field rather than by leaving it
+        pressKeys(SEGMENT_LABELS.year, [CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey]);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the entry settles and is named, the way leaving the field would have named it
+        expect(screen.getByText('Please select a valid date')).toBeOnTheScreen();
+        expect(onFieldBlur).toHaveBeenLastCalledWith(true);
+    });
+
     it('says a typed date is out of range rather than repeating the form rule it broke', async () => {
         // Given a bounded field a form has already called blank, which is what the empty date a held back entry
         // reports looks like from the outside

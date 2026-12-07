@@ -2,6 +2,7 @@
  * The inner part of the date field, rendering one input per date segment. It is registered as a `BaseTextInput` input
  * type, so it sits inside the same label, border and error chrome as any other text field.
  */
+import useInputFSClass from '@hooks/useInputFSClass';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -20,6 +21,7 @@ import {StyleSheet, View} from 'react-native';
 import type {AnimatedTextInputRef} from './RNTextInput';
 import type {BaseTextInputProps} from './TextInput/BaseTextInput/types';
 
+import FSClassView from './FSClassView';
 import {PressableWithoutFeedback} from './Pressable';
 import RNTextInput from './RNTextInput';
 import Text from './Text';
@@ -42,6 +44,8 @@ function DateSegmentsInput({
     onKeyPress,
     readOnly,
     forwardedFSClass,
+    autoComplete,
+    textContentType,
     accessibilityLabel,
     'aria-describedby': ariaDescribedBy,
     'aria-invalid': ariaInvalid,
@@ -51,6 +55,10 @@ function DateSegmentsInput({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
+    // The date is spread over three inputs and a hidden copy of each, so the class the field would have resolved for
+    // itself is applied to all of them at once. The hints that mark a date of birth sensitive sit on the field, and a
+    // class on an input alone would leave the copies recording the date they size themselves from.
+    const fsClass = useInputFSClass(forwardedFSClass, {autoComplete, textContentType});
 
     if (!dateSegmentsConfig) {
         return null;
@@ -81,7 +89,8 @@ function DateSegmentsInput({
     const maskColorStyle = StyleUtils.getColorStyle(typeof placeholderTextColor === 'string' ? placeholderTextColor : theme.placeholderText);
 
     return (
-        <View
+        <FSClassView
+            forwardedFSClass={fsClass}
             style={[styles.flexRow, styles.flex1]}
             role="group"
             accessibilityLabel={accessibilityLabel}
@@ -202,7 +211,7 @@ function DateSegmentsInput({
                 sentryLabel={CONST.SENTRY_LABEL.DATE_SEGMENTS_INPUT.EMPTY_SPACE}
                 style={[styles.flex1, styles.cursorText]}
             />
-        </View>
+        </FSClassView>
     );
 }
 

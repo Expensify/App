@@ -450,8 +450,18 @@ function DatePicker({
 
     // Autofocus leaves the field focused without a calendar, so editing the date is what asks for one, as typing does
     // on a field that cannot be typed into
-    const showCalendarOnEdit = (event: TextInputKeyPressEvent) => {
+    const handleKeyPressWhileTyping = (event: TextInputKeyPressEvent) => {
         const key = event.nativeEvent.key;
+
+        // Enter submits the form from inside the field, and a date part way through blocks that submit. Settling the
+        // entry here is what says which date the submit is waiting on, the same as leaving the field does. The
+        // calendar closes with it, since it would otherwise cover the message.
+        if (key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
+            closeDatePicker();
+            const hasUnusableEntry = segmentInput.onFieldBlur();
+            onFieldBlur?.(hasUnusableEntry);
+            return;
+        }
 
         if (!isNumeric(key) && key !== CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey && key !== CONST.KEYBOARD_SHORTCUTS.DELETE.shortcutKey) {
             return;
@@ -556,7 +566,7 @@ function DatePicker({
                     onSubmitEditing={shouldAllowTyping ? undefined : () => showDatePickerModal()}
                     // Reaching the field by keyboard never fires a press, so focus is what opens the calendar
                     onFocus={shouldAllowTyping ? enterField : undefined}
-                    onKeyPress={shouldAllowTyping ? showCalendarOnEdit : handleInputKeyPress}
+                    onKeyPress={shouldAllowTyping ? handleKeyPressWhileTyping : handleInputKeyPress}
                     textInputContainerStyles={[textInputContainerStyles, (isModalVisible || isFieldFocused) && styles.borderColorFocus]}
                     shouldHideClearButton={shouldHideClearButton}
                     onClearInput={handleClear}
