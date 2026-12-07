@@ -23,7 +23,6 @@ const policy: Policy = {
     reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
     approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
     outputCurrency: CONST.CURRENCY.USD,
-    arePaymentsEnabled: true,
 };
 const approvedExpenseReport: Report = {
     reportID: '200',
