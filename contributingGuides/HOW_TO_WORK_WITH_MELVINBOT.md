@@ -10,7 +10,7 @@ For general contributor workflow (proposals, payment, PR standards), see [CONTRI
 
 | Role | Responsibility on Melvin issues |
 |------|----------------------------------|
-| **MelvinBot** | Posts the first proposal on the issue. Implements the accepted solution when asked. Opens a draft PR with MelvinBot as the GitHub author. |
+| **MelvinBot** | Posts the first proposal on the issue. Implements the accepted solution when asked. Opens a draft PR under the requesting C+ member's GitHub account and personal fork. |
 | **Contributor** | May submit their own proposal if they have a meaningfully different approach. Must not open a PR until a proposal is accepted and they are hired on the job. |
 | **Contributor+ (C+)** | Reviews proposals (Melvin's and any contributor proposals) using the same standards as any other job. Recommends acceptance to the CME. After the CME approves, asks Melvin to implement, then owns the PR as the human author before sending it for final review. |
 | **Contributor Manager Engineer (CME)** | Reviews and approves proposals (same as any other App job). After implementation, reviews and merges the PR. |
@@ -24,8 +24,9 @@ Issue opened → Melvin posts proposal → C+ reviews proposal(s)
     → C+ recommends acceptance (🎀👀🎀) → CME approves proposal
     → C+ asks Melvin to implement (only after CME approval)
     → Not accepted: C+ or CME explains why
-→ Melvin opens draft PR → C+ tweaks, tests, posts PR body/checklist in a PR comment, asks Melvin to apply it, self-reviews (including Reviewer checklist)
-→ C+ submits PR for review as human author → CME reviews and merges (PR body and/or C+ PR comment)
+→ Melvin opens a draft PR with C+ as the GitHub author
+→ C+ tweaks, tests, and updates the PR description and author checklist
+→ C+ marks the PR Ready for review → internal engineer reviews and merges
 ```
 
 ## Phase 1: Proposal review
@@ -56,40 +57,29 @@ Adjust the wording if needed, but the comment must mention `@MelvinBot`, link to
 
 ## Phase 2: C+ owns the pull request
 
-Melvin opens a draft PR linked to the issue. MelvinBot remains the GitHub author but the C+ is the human author. Most C+ members will **not be able to edit the PR description directly** (GitHub only allows the author or users with write access to edit a pull request body).
+Melvin opens a draft PR linked to the issue using the requesting C+ member's GitHub account and personal fork. The C+ is the GitHub author and can edit the PR description directly.
 
 Before requesting final review, the assigned C+ must:
 
 1. **Manually tweak the PR** if Melvin's implementation needs corrections. Comment on the pull request, tag `@MelvinBot`, and explain the needed changes so Melvin can update the code.
 2. **Test the change** on all required platforms (see [CONTRIBUTING.md](./CONTRIBUTING.md#make-sure-you-can-test-on-all-platforms)).
-3. **Complete every step** in the PR Author Checklist (see [Updating the PR description and checklist](#updating-the-pr-description-and-checklist) below). Screenshots and videos may live only in the Reviewer Checklist section of your PR comment; you do not need to duplicate them in the Author Checklist.
-4. **Self-review the code** against [PR Review Guidelines](./PR_REVIEW_GUIDELINES.md), [PR Authoring & Reviewing Best Practices](./PR_AUTHOR_REVIEWER_BEST_PRACTICES.md), and complete the [Reviewer Checklist](./REVIEWER_CHECKLIST.md) as part of that self-review.
+3. **Complete every step** in the PR Author Checklist (see [Updating the PR description and checklist](#updating-the-pr-description-and-checklist) below). Add screenshots and videos to the PR description as evidence of testing.
+4. **Review the code** against [PR Review Guidelines](./PR_REVIEW_GUIDELINES.md) and [PR Authoring & Reviewing Best Practices](./PR_AUTHOR_REVIEWER_BEST_PRACTICES.md).
 
-The C+ is accountable for the PR quality, the same as any contributor who authored a PR.
+The C+ is accountable for the PR quality, the same as any contributor who authored a PR. A separate Reviewer Checklist is not required for this flow. The C+ records their testing in the PR description and author checklist.
 
 ### Updating the PR description and checklist
 
-C+ members who cannot edit the PR body directly should use this workaround:
+Edit the PR description directly to add test steps, QA steps, screenshots, videos, and the completed PR Author Checklist. Follow the [PR template](../.github/PULL_REQUEST_TEMPLATE.md).
 
-1. On the **pull request**, post a comment with the exact content you want in the PR description. Put the full body inside a `<details>` block so the PR thread stays readable. Include the complete [PR template](https://github.com/Expensify/App/blob/main/.github/PULL_REQUEST_TEMPLATE.md) when possible: Explanation of Change, Fixed Issues, Tests, Offline tests, QA Steps, a fully checked PR Author Checklist, and Screenshots/Videos sections as needed.
-2. In the same comment, ask Melvin to copy that content into the pull request body, for example:
+The PR description is the source of truth for what was tested and checked. Keep it up to date as the implementation changes.
 
-```
-@MelvinBot please set the PR body to the content in the details section above
-```
+## Phase 3: Internal review and merge
 
-To update only the checklist, etc, post the section in a `<details>` block and ask Melvin to set just that portion of the PR body.
+When testing and the PR description are complete, the C+ marks the draft PR **Ready for review**. This is the handoff to internal engineering review. The C+ does not approve their own PR.
 
-3. Confirm Melvin updated the PR description before marking the pull request ready for review.
-
-The C+ PR comment is the **source of truth** for what was tested and checked. CMEs may review that comment directly when the PR body is incomplete, out of date, or hard to verify.
-
-## Phase 3: CME review and merge
-
-After the C+ submits the PR for review:
-
-1. A **CME** (internal engineer) is assigned to review and merge.
-2. The CME follows the normal internal review process. Review the **PR body** when Melvin has applied the C+ content, or failing that, review the C+ **PR comment** (with the `<details>` block) directly for testing steps and checklist completion.
+1. PullerBear requests review from the internal engineer assigned to the linked issue, or selects an internal engineer when none is assigned. It does not request another C+ review.
+2. The internal engineer follows the normal internal review process, checks the code and testing evidence in the PR description, then approves and merges the PR.
 3. Payment and regression checklists follow the standard rules in [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ### No additional contributor or C+ PR review
@@ -100,6 +90,5 @@ We intentionally do **not** add a second round of contributor or C+ PR review on
 
 - [CONTRIBUTING.md](./CONTRIBUTING.md) — full contributor workflow
 - [PROPOSAL_TEMPLATE.md](./PROPOSAL_TEMPLATE.md) — proposal format and C+ review instructions
-- [Reviewer Checklist](./REVIEWER_CHECKLIST.md) — C+ completes this during self-review before submitting for CME review
 - [AI Etiquette](./AI_ETIQUETTE.md) — accountability for AI-assisted work
 - [AI Reviewer philosophy](./philosophies/AI-REVIEWER.md) — automated PR feedback vs human review
