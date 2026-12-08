@@ -7,6 +7,8 @@ import Text from '@components/Text';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import CONST from '@src/CONST';
+
 import React from 'react';
 import {View} from 'react-native';
 
@@ -51,6 +53,7 @@ export default function DomainMembersTableGroupHeaderRow({
             isChecked={isGroupSelected}
             isIndeterminate={isGroupIndeterminate}
             onPress={onToggleGroupSelection}
+            sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.GROUP_SELECT_ALL_CHECKBOX}
             accessibilityLabel={translate('workspace.common.selectAll')}
             containerStyle={styles.m0}
             style={styles.flex1}

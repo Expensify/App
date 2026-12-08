@@ -3900,6 +3900,7 @@ const SENTRY_LABEL = {
             MORE_MENU_SETTINGS: 'DomainMembers-MoreMenuSettings',
             MORE_MENU_DOWNLOAD_CSV: 'DomainMembers-MoreMenuDownloadCSV',
             ROW: 'DomainMembers-Row',
+            GROUP_SELECT_ALL_CHECKBOX: 'DomainMembers-GroupSelectAllCheckbox',
             MERGE_REQUEST_ROW: 'DomainMembers-MergeRequestRow',
             MERGE_REQUEST_APPROVE: 'DomainMembers-MergeRequestApprove',
             MERGE_REQUEST_DENY: 'DomainMembers-MergeRequestDeny',
