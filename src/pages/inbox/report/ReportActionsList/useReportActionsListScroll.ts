@@ -1,8 +1,13 @@
 import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
 
+import useNetwork from '@hooks/useNetwork';
+import useOnyx from '@hooks/useOnyx';
 import useReportActionsScroll from '@hooks/useReportActionsScroll';
 import useReportScrollManager from '@hooks/useReportScrollManager';
 import useWindowDimensions from '@hooks/useWindowDimensions';
+
+import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
 import {useActionListRef} from '@pages/inbox/ActionListContext';
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
@@ -10,15 +15,21 @@ import useFollowActionBadgeTarget from '@pages/inbox/report/useFollowActionBadge
 import useScrollToEditingReportAction from '@pages/inbox/report/useScrollToEditingReportAction';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {canLoadNewerReportActionsSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
+import type {OnyxEntry} from 'react-native-onyx';
 
-import {useEffect, useRef} from 'react';
+import {useIsFocused} from '@react-navigation/native';
+import {useEffect, useEffectEvent, useRef} from 'react';
 
 import type {UseReportActionsListScrollParams} from './types';
 
-import useReportActionsStartPagination from './useReportActionsStartPagination';
+const START_REACHED_THRESHOLD = 0.75;
+
+const newestFetchedReportActionIDSelector = (paginationState: OnyxEntry<OnyxTypes.ReportPaginationState>) => paginationState?.newestFetchedReportActionID;
 
 /**
  * Create a unique key for each action in the FlatList.
@@ -53,35 +64,14 @@ function useReportActionsListScroll({
     onLayout,
 }: UseReportActionsListScrollParams) {
     const {windowHeight} = useWindowDimensions();
-    const {
-        report,
-        hasOnceLoadedReportActions,
-        hasNewerActions,
-        newestFetchedReportActionID,
-        isLoadingNewerReportActions,
-        sortedAllReportActions,
-        oldestUnreadReportAction,
-        transactionThreadReport,
-        parentReportAction,
-        treatAsNoPaginationAnchor,
-        isConciergeHiddenHistory,
-        showFullHistory,
-    } = useReportActionsListState();
+    const {report, hasOnceLoadedReportActions, hasNewerActions, sortedAllReportActions, oldestUnreadReportAction, transactionThreadReport, parentReportAction, treatAsNoPaginationAnchor} =
+        useReportActionsListState();
     const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats} = useReportActionsListActions();
-    const showHiddenHistory = isConciergeHiddenHistory && !showFullHistory;
 
     // Remount the list when the deep-linked message or unread anchor changes (scroll positioning), or when the report changes.
     const listID = [reportID, linkedReportActionID, hasOnceLoadedReportActions ? undefined : oldestUnreadReportAction?.reportActionID].join(':');
 
     const listRef = useActionListRef();
-    const {loadNewerChatsAtStart, trackStartReachedThreshold, onStartReachedThreshold} = useReportActionsStartPagination({
-        listID,
-        listRef,
-        newestFetchedReportActionID,
-        hasNewerActions,
-        isLoadingNewerReportActions,
-        loadNewerChats,
-    });
     const reportScrollManager = useReportScrollManager();
 
     // Which rows are on screen, tracked so an edit started on a message the user can already see doesn't move the list.
@@ -156,7 +146,6 @@ function useReportActionsListScroll({
     });
 
     const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        trackStartReachedThreshold(event);
         trackVerticalScrolling(event);
         onScrolledOverThresholdChange(event.nativeEvent.contentOffset.y >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
     };
@@ -167,11 +156,63 @@ function useReportActionsListScroll({
     };
 
     const loadOlderChatsOnEndReached = () => {
-        if (showHiddenHistory) {
-            return;
-        }
         loadOlderChats(false);
     };
+
+    const {isOffline} = useNetwork();
+    const isFocused = useIsFocused();
+    const [newestFetchedReportActionID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`, {selector: newestFetchedReportActionIDSelector});
+    const [canLoadNewerReportActions = false] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: canLoadNewerReportActionsSelector});
+    const requestedNewerCursorRef = useRef(newestFetchedReportActionID);
+    const listHeightRef = useRef(0);
+    const newerChatsTransitionRef = useRef<ReturnType<typeof TransitionTracker.runAfterTransitions> | undefined>(undefined);
+
+    const isListAtBottom = () => {
+        const scrollOffset = listRef.current?.getAbsoluteLastScrollOffset?.();
+        return listHeightRef.current > 0 && scrollOffset !== undefined && scrollOffset <= listHeightRef.current * START_REACHED_THRESHOLD;
+    };
+
+    const loadNewerChatsAfterTransitions = () => {
+        // No page loads while OpenReport or another page is loading, and loadNewerChats sends nothing while offline or unfocused. FlashList
+        // won't call this again while the list stays at the bottom, so let the effect below ask for this page once it can load
+        if (!canLoadNewerReportActions || isOffline || !isFocused) {
+            requestedNewerCursorRef.current = undefined;
+            return;
+        }
+        requestedNewerCursorRef.current = newestFetchedReportActionID;
+        if (!isSearchTopmostFullScreenRoute()) {
+            loadNewerChats(false);
+            return;
+        }
+
+        newerChatsTransitionRef.current?.cancel();
+        newerChatsTransitionRef.current = TransitionTracker.runAfterTransitions({
+            callback: () => {
+                requestAnimationFrame(() => {
+                    // The user can scroll away while the transition runs, and FlashList asks again once they return to the bottom
+                    if (!isListAtBottom()) {
+                        requestedNewerCursorRef.current = undefined;
+                        return;
+                    }
+                    loadNewerChats(false);
+                });
+            },
+        });
+    };
+
+    // FlashList won't call onStartReached again while the user stays at the bottom, so ask for the next page when the cursor moves.
+    const loadNewerChatsIfAtBottom = useEffectEvent(() => {
+        if (!hasNewerActions || !newestFetchedReportActionID || requestedNewerCursorRef.current === newestFetchedReportActionID || !isListAtBottom()) {
+            return;
+        }
+        loadNewerChatsAfterTransitions();
+    });
+
+    useEffect(() => {
+        loadNewerChatsIfAtBottom();
+    }, [hasNewerActions, newestFetchedReportActionID, canLoadNewerReportActions, isOffline, isFocused]);
+
+    useEffect(() => () => newerChatsTransitionRef.current?.cancel(), []);
 
     useFollowActionBadgeTarget({
         reportID,
@@ -196,9 +237,11 @@ function useReportActionsListScroll({
             getItemType: (item: OnyxTypes.ReportAction) => item.actionName,
             onEndReached: loadOlderChatsOnEndReached,
             onEndReachedThreshold: 0.75,
-            onStartReached: loadNewerChatsAtStart,
-            onStartReachedThreshold,
+            // FlashList calls this once per entry into the start zone, so don't use that call up before there are newer messages.
+            onStartReached: hasNewerActions ? loadNewerChatsAfterTransitions : undefined,
+            onStartReachedThreshold: START_REACHED_THRESHOLD,
             onLayout: (event: LayoutChangeEvent) => {
+                listHeightRef.current = event.nativeEvent.layout.height;
                 onLayout?.(event);
                 flushPendingScrollToBottom();
             },

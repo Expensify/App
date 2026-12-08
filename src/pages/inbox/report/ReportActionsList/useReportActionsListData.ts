@@ -1,5 +1,5 @@
 import {getReportActionMessage, isTransactionThread} from '@libs/ReportActionsUtils';
-import {isExpenseReport, isIOUReport, isInvoiceReport} from '@libs/ReportUtils';
+import {isExpenseOrBillReport, isIOUReport, isInvoiceReport} from '@libs/ReportUtils';
 
 import {useConciergeDraft, useConciergeDraftActions} from '@pages/inbox/ConciergeDraftContext';
 import {useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
@@ -14,11 +14,10 @@ import type {UseReportActionsListDataParams} from './types';
 import getReportActionsWithStreamedReply from './getReportActionsWithStreamedReply';
 
 /** Prepares the rendered report rows, including streamed Concierge drafts and collapsed system messages. */
-function useReportActionsListData({sortedVisibleReportActions, sessionStartTime, linkedReportActionID, unreadMarkerReportActionID}: UseReportActionsListDataParams) {
-    const {report, sortedAllReportActions, parentReportAction, isConciergeHiddenHistory, showFullHistory} = useReportActionsListState();
+function useReportActionsListData({sortedVisibleReportActions, linkedReportActionID, unreadMarkerReportActionID}: UseReportActionsListDataParams) {
+    const {report, sortedAllReportActions, parentReportAction} = useReportActionsListState();
     const {draftReportAction, isDraftPendingCompletion} = useConciergeDraft();
     const {clearDraft, revealDraftFromReportAction} = useConciergeDraftActions();
-    const showHiddenHistory = isConciergeHiddenHistory && !showFullHistory;
 
     const persistedDraftReportAction = draftReportAction
         ? (sortedAllReportActions ?? sortedVisibleReportActions).find(
@@ -26,16 +25,14 @@ function useReportActionsListData({sortedVisibleReportActions, sessionStartTime,
           )
         : undefined;
 
-    const shouldHideDraft = !!(showHiddenHistory && sessionStartTime && draftReportAction && draftReportAction.created < sessionStartTime);
     const {reportActionsWithStreamedReply: renderedVisibleReportActions, isSyntheticDraftVisible} = getReportActionsWithStreamedReply({
         sortedVisibleReportActions,
         draftReportAction,
         isDraftPendingCompletion,
         hasPersistedDraft: !!persistedDraftReportAction,
-        shouldHideDraft,
     });
 
-    const shouldCollapseSystemMessages = isExpenseReport(report) || isIOUReport(report) || isInvoiceReport(report) || isTransactionThread(parentReportAction);
+    const shouldCollapseSystemMessages = isExpenseOrBillReport(report) || isIOUReport(report) || isInvoiceReport(report) || isTransactionThread(parentReportAction);
     const {
         displayReportActions,
         runsByAnchorReportActionID,

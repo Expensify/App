@@ -134,6 +134,7 @@ function isHarvestCreatedExpenseReport(origin?: string, originalID?: string): bo
 }
 
 const paySiblingCache = new WeakMap<ReportActions, Set<string>>();
+const crossBorderPayEntryIDsCache = new WeakMap<ReportActions, Set<number>>();
 
 let allReportActions: OnyxCollection<ReportActions>;
 Onyx.connect({
@@ -435,11 +436,6 @@ const deprecatedOldDotReportActions = new Set<ReportActionName>([
 
 function isCreatedAction(reportAction: OnyxInputOrEntry<ReportAction>): boolean {
     return reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED;
-}
-
-/** The current user's optimistic, not-yet-synced comment — a message just sent in the current session. */
-function isCurrentUserPendingAddAction(reportAction: OnyxInputOrEntry<ReportAction>, currentUserAccountID?: number): boolean {
-    return !!currentUserAccountID && reportAction?.actorAccountID === currentUserAccountID && reportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
 }
 
 function hasDeletedMessage(reportAction: OnyxInputOrEntry<ReportAction | OptimisticIOUReportAction>): boolean {
@@ -1730,6 +1726,15 @@ function getVisibleReportActionErrors(reportAction: OnyxEntry<ReportAction>): Re
 }
 
 /**
+ * Whether the action previews a vendor invoice that the current user pays through its linked bill. The bill receiver
+ * must not see that invoice in chats, but can still open it directly.
+ */
+function isReportPreviewHiddenForBillReceiver(reportAction: OnyxEntry<ReportAction>): boolean {
+    const linkedReportID = getIOUReportIDFromReportActionPreview(reportAction);
+    return !!linkedReportID && !!getReportOrDraftReport({reportID: linkedReportID})?.isHiddenForBillReceiver;
+}
+
+/**
  * Checks if a reportAction is fit for display, meaning that it's not deprecated, is of a valid
  * and supported type, it's not deleted and also not closed.
  */
@@ -1742,7 +1747,6 @@ function shouldReportActionBeVisible(
     reportID?: string,
     isSupportTicketReport = false,
     reportActions?: OnyxEntry<ReportActions>,
-    isInvoice?: boolean,
     policy?: OnyxEntry<Policy>,
     currentUserEmail?: string,
 ): boolean {
@@ -1822,18 +1826,22 @@ function shouldReportActionBeVisible(
         return false;
     }
 
-    // Hide REIMBURSED and MARKED_REIMBURSED actions created from NewDot since an IOU PAY action is displayed instead.
-    // ReimburseReport and MarkReimbursed add no IOU PAY action to an invoice, and neither does paying its linked bill, so the payment action stays visible on invoices.
-    // Auth sets shouldShow to false on MARKED_REIMBURSED actions created from NewDot for the same reason, so invoices ignore it too.
+    // Auth sets shouldShow to false on REIMBURSED and MARKED_REIMBURSED actions created from NewDot, because NewDot shows an IOU PAY action instead.
+    // Invoices keep them visible, because paying a linked bill adds no IOU PAY action to the invoice.
     if (isPaymentRecordedByReimbursedAction(reportAction)) {
-        // Search passes isInvoice because its invoice can exist only in the Search snapshot, not in Onyx.
-        if (isPaymentActionHiddenOutsideInvoices(reportAction) && !(isInvoice ?? isInvoiceReportID(reportAction.reportID ?? reportID))) {
+        if (reportAction.shouldShow === false) {
             return false;
         }
 
         // The isNewDot/shouldShow are baked at write time and can be stale for actions created outside NewDot (e.g OldDot or a background job).
-        // Not applied to REIMBURSED, which carries bank account details PAY doesn't replace.
+        // Not applied to REIMBURSED in general, which carries bank account details a domestic PAY doesn't replace.
         if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) && hasSiblingPayReportAction(reportAction, reportAction.reportID ?? reportID, reportActions)) {
+            return false;
+        }
+
+        // The update that adds the Wise transfer details rewrites REIMBURSED with shouldShow true. The PAY action of a Wise payment
+        // already names the amount and both accounts, so REIMBURSED would repeat it.
+        if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) && hasCrossBorderPayForReimbursement(reportAction, reportAction.reportID ?? reportID, reportActions)) {
             return false;
         }
     }
@@ -1843,6 +1851,10 @@ function shouldReportActionBeVisible(
     }
 
     if (!isVisiblePreviewOrMoneyRequest(reportAction)) {
+        return false;
+    }
+
+    if (isReportPreviewHiddenForBillReceiver(reportAction)) {
         return false;
     }
 
@@ -1886,7 +1898,6 @@ function isReportActionVisible(
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
     reportActions?: OnyxEntry<ReportActions>,
-    isInvoice?: boolean,
 ): boolean {
     if (!reportAction?.reportActionID) {
         return false;
@@ -1898,45 +1909,18 @@ function isReportActionVisible(
     // from what's cached in visibleReportActions (which reflects persisted Onyx data).
     // We must recalculate visibility at runtime to ensure accuracy for these transient states.
     if (reportAction.pendingAction) {
-        return shouldReportActionBeVisible(
-            reportAction,
-            reportAction.reportActionID,
-            canUserPerformWriteAction,
-            currentUserAccountID,
-            reportID,
-            isSupportTicketReport,
-            reportActions,
-            isInvoice,
-        );
+        return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
     }
 
     if (visibleReportActions && reportID) {
         const reportCache = visibleReportActions[reportID];
         if (!reportCache) {
-            return shouldReportActionBeVisible(
-                reportAction,
-                reportAction.reportActionID,
-                canUserPerformWriteAction,
-                currentUserAccountID,
-                reportID,
-                isSupportTicketReport,
-                reportActions,
-                isInvoice,
-            );
+            return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
         }
         const staticVisibility = reportCache[reportAction.reportActionID];
         // If action is not in derived value cache, fall back to runtime calculation
         if (staticVisibility === undefined) {
-            return shouldReportActionBeVisible(
-                reportAction,
-                reportAction.reportActionID,
-                canUserPerformWriteAction,
-                currentUserAccountID,
-                reportID,
-                isSupportTicketReport,
-                reportActions,
-                isInvoice,
-            );
+            return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
         }
         if (!staticVisibility) {
             return false;
@@ -1946,7 +1930,7 @@ function isReportActionVisible(
         }
         return true;
     }
-    return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions, isInvoice);
+    return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
 }
 
 /**
@@ -1993,17 +1977,10 @@ function replaceBaseURLInPolicyChangeLogAction(reportAction: ReportAction): Repo
     }
 
     const updatedReportAction = clone(reportAction);
-
-    if (!updatedReportAction.message) {
-        return updatedReportAction;
-    }
-
-    if (Array.isArray(updatedReportAction.message)) {
-        const message = updatedReportAction.message.at(0);
-
-        if (message) {
-            message.html = getReportActionHtml(reportAction)?.replace('%baseURL', environmentURL);
-        }
+    const firstMessage = Array.isArray(reportAction.message) ? reportAction.message.at(0) : undefined;
+    if (Array.isArray(reportAction.message) && firstMessage) {
+        // The action clone is shallow, so copy the message before resolving its URL.
+        updatedReportAction.message = [{...firstMessage, html: getReportActionHtml(reportAction)?.replace('%baseURL', environmentURL)}, ...reportAction.message.slice(1)];
     }
 
     return updatedReportAction;
@@ -2027,13 +2004,13 @@ function getLastVisibleAction(
         reportActions = Object.values(reportActionsParam?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {});
     }
 
-    // O(n) scan to find the newest visible action, avoiding O(n log n) sort
+    // Skip visibility work for older actions, but keep forward traversal so equal actions retain the first match.
     let newest: ReportAction | undefined;
     for (const action of reportActions) {
-        if (!action || !isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID)) {
+        if (!action || (newest && !isNewerReportAction(action, newest))) {
             continue;
         }
-        if (!newest || isNewerReportAction(action, newest)) {
+        if (isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID)) {
             newest = action;
         }
     }
@@ -2196,8 +2173,12 @@ function withDEWRoutedActionsObject(reportActions: OnyxEntry<ReportActions>): On
     }, {} as ReportActions);
 }
 
+// Onyx replaces report values on writes. Arrays supplied by callers can be mutable and must bypass this cache.
+const sortedReportActionsWithInvisibleCache = new WeakMap<ReportActions, {environmentURL: string; actions: ReportAction[]}>();
+
 /**
  * This method returns the report actions that are ready for display in the ReportActionsList.
+ * Unfiltered results for immutable Onyx objects are shared. Callers must not mutate the returned array.
  * The report actions need to be sorted by created timestamp first, and reportActionID second
  * to ensure they will always be displayed in the same order (in case multiple actions have the same timestamp).
  * This is all handled with getSortedReportActions() which is used by several other methods to keep the code DRY.
@@ -2209,6 +2190,14 @@ function getSortedReportActionsForDisplay(
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     reportID?: string,
 ): ReportAction[] {
+    const canCache = shouldIncludeInvisibleActions && reportActions && !Array.isArray(reportActions);
+    if (canCache) {
+        const cached = sortedReportActionsWithInvisibleCache.get(reportActions);
+        if (cached && cached.environmentURL === environmentURL) {
+            return cached.actions;
+        }
+    }
+
     let filteredReportActions: ReportAction[] = [];
     if (!reportActions) {
         return [];
@@ -2217,22 +2206,43 @@ function getSortedReportActionsForDisplay(
     if (shouldIncludeInvisibleActions) {
         filteredReportActions = Object.values(reportActions).filter(Boolean);
     } else {
-        filteredReportActions = Object.entries(reportActions)
-            .filter(([collectionKey, reportAction]) => {
-                if (isReportActionDeprecated(reportAction, collectionKey)) {
-                    return false;
-                }
-                const actionReportID = reportAction?.reportID ?? reportID;
-                if (!actionReportID) {
-                    return false;
-                }
-                return isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData);
-            })
-            .map(([, reportAction]) => reportAction);
+        filteredReportActions = getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, visibleReportActionsData, reportID);
     }
 
     const baseURLAdjustedReportActions = filteredReportActions.map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
-    return getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
+    const sortedActions = getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
+    // Do not retain placeholder URLs while the asynchronous environment lookup is pending.
+    if (canCache && environmentURL) {
+        sortedReportActionsWithInvisibleCache.set(reportActions, {environmentURL, actions: sortedActions});
+    }
+    return sortedActions;
+}
+
+/** Returns display-visible stored actions without sorting or adding synthetic workflow actions. */
+function getVisibleReportActionsForDisplay(
+    reportActions: NonNullable<OnyxEntry<ReportActions>> | ReportAction[],
+    canUserPerformWriteAction?: boolean,
+    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    reportID?: string,
+): ReportAction[] {
+    const visibleReportActions: ReportAction[] = [];
+
+    for (const [collectionKey, reportAction] of Object.entries(reportActions)) {
+        if (isReportActionDeprecated(reportAction, collectionKey)) {
+            continue;
+        }
+
+        const actionReportID = reportAction?.reportID ?? reportID;
+        if (!actionReportID) {
+            continue;
+        }
+
+        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData)) {
+            visibleReportActions.push(reportAction);
+        }
+    }
+
+    return visibleReportActions;
 }
 
 /**
@@ -2279,7 +2289,7 @@ function isOlderReportAction(a: ReportAction, b: ReportAction): boolean {
 
 /**
  * Returns the ID of the author's newest comment that can show the feedback prompt.
- * The comment has to be in Onyx because the Concierge greeting and the streaming draft are built on the client and cannot hold a reaction.
+ * The comment has to be in Onyx because the streaming draft is built on the client and cannot hold a reaction.
  *
  * @param sortedVisibleReportActions - visible report actions sorted newest first
  * @param persistedReportActionIDs - IDs of the report actions stored in Onyx
@@ -2552,6 +2562,61 @@ function hasSiblingPayReportAction(reportAction: OnyxEntry<ReportAction>, report
     return !!callerReportActions?.[reportActionID] && getPaySiblingActionIDs(callerReportActions).has(reportActionID);
 }
 
+/**
+ * Whether the PAY action shows a cross-border (Wise) payment: the amount the employee was credited and both accounts,
+ * which is everything the REIMBURSED action of the same payment says.
+ */
+function isCrossBorderPayAction(reportAction: OnyxEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> {
+    if (!isPayAction(reportAction) || isDeletedAction(reportAction)) {
+        return false;
+    }
+    const originalMessage = getOriginalMessage(reportAction);
+    return originalMessage?.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA && !!originalMessage.creditedAmount && !!originalMessage.creditedCurrency && !!originalMessage.creditBankAccountLast4;
+}
+
+/** Collected once per report snapshot, so checking each REIMBURSED action is a set lookup instead of a scan of the whole history */
+function getCrossBorderPayEntryIDs(reportActions: ReportActions): Set<number> {
+    const cachedEntryIDs = crossBorderPayEntryIDsCache.get(reportActions);
+    if (cachedEntryIDs) {
+        return cachedEntryIDs;
+    }
+
+    const entryIDs = new Set<number>();
+    for (const action of Object.values(reportActions)) {
+        const entryID = isCrossBorderPayAction(action) ? getOriginalMessage(action)?.entryID : undefined;
+        if (entryID) {
+            entryIDs.add(entryID);
+        }
+    }
+
+    // Onyx hands out a new object on every change, so the weak key drops the cached set as soon as any action changes.
+    crossBorderPayEntryIDsCache.set(reportActions, entryIDs);
+    return entryIDs;
+}
+
+/**
+ * Whether a cross-border PAY action records the same payment as this REIMBURSED action. The two are matched by their
+ * shared entryID rather than by order, so a REIMBURSED of a later domestic payment is never matched with an earlier Wise PAY.
+ * Both the loaded history and `callerReportActions` (e.g. a Search snapshot) are checked, since either can be the one
+ * that already has the Wise details.
+ */
+function hasCrossBorderPayForReimbursement(
+    reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED>,
+    reportID: string | undefined,
+    callerReportActions?: OnyxEntry<ReportActions>,
+): boolean {
+    const entryID = getOriginalMessage(reportAction)?.entryID;
+    if (!entryID) {
+        return false;
+    }
+    // An unloaded report falls back to a new empty object on every call, so it is skipped rather than cached.
+    const loadedReportActions = getAllReportActions(reportID);
+    if (!isEmptyObject(loadedReportActions) && getCrossBorderPayEntryIDs(loadedReportActions).has(entryID)) {
+        return true;
+    }
+    return !!callerReportActions && getCrossBorderPayEntryIDs(callerReportActions).has(entryID);
+}
+
 function isTaskAction(reportAction: OnyxEntry<ReportAction>): boolean {
     const reportActionName = reportAction?.actionName;
     return (
@@ -2639,7 +2704,7 @@ const isIOUActionTypeExcludedFromFiltering = (type: OriginalMessageIOU['type'] |
  */
 const isIOUActionMatchingTransactionList = (
     action: ReportAction,
-    reportTransactionIDs?: string[],
+    reportTransactionIDs?: string[] | ReadonlySet<string>,
     defaultToFalseForNonIOU = false,
 ): action is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> => {
     if (!isMoneyRequestAction(action)) {
@@ -2651,10 +2716,13 @@ const isIOUActionMatchingTransactionList = (
     }
 
     const {IOUTransactionID} = getOriginalMessage(action) ?? {};
-    return !!IOUTransactionID && reportTransactionIDs.includes(IOUTransactionID);
+    if (!IOUTransactionID) {
+        return false;
+    }
+    return Array.isArray(reportTransactionIDs) ? reportTransactionIDs.includes(IOUTransactionID) : reportTransactionIDs.has(IOUTransactionID);
 };
 
-const oneTransactionThreadReportTypesSet = new Set<Report['type']>([CONST.REPORT.TYPE.IOU, CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.UNSUPPORTED_TYPE.BILL, CONST.REPORT.TYPE.INVOICE]);
+const oneTransactionThreadReportTypesSet = new Set<Report['type']>([CONST.REPORT.TYPE.IOU, CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.TYPE.BILL, CONST.REPORT.TYPE.INVOICE]);
 
 function canHaveOneTransactionThread(type: Report['type']): boolean {
     return oneTransactionThreadReportTypesSet.has(type);
@@ -2676,7 +2744,7 @@ function getOneTransactionThreadReportAction(
     }
 
     // Loaded actions can miss some expenses of a bill, so only the count from the server shows that a bill has one expense.
-    if (report?.type === CONST.REPORT.UNSUPPORTED_TYPE.BILL && report.transactionCount !== 1) {
+    if (report?.type === CONST.REPORT.TYPE.BILL && report.transactionCount !== 1) {
         return;
     }
 
@@ -2689,6 +2757,13 @@ function getOneTransactionThreadReportAction(
 
     if (sendMoneyFlow?.childReportID) {
         return sendMoneyFlow;
+    }
+
+    // If there are multiple visible transactions, this is not a one-transaction report even if only one IOU action exists.
+    // This handles edge cases like importing legacy transactions where the transactions exist but their IOU actions haven't
+    // been created yet. Checking it before the loop skips scanning the actions when the answer is already known.
+    if (reportTransactionIDs && reportTransactionIDs.length > 1) {
+        return;
     }
 
     let iouRequestAction = null;
@@ -2721,13 +2796,6 @@ function getOneTransactionThreadReportAction(
 
     // If we don't have any IOU request actions, or we have more than one IOU request actions, this isn't a oneTransaction report
     if (iouRequestAction === null) {
-        return;
-    }
-
-    // If there are multiple visible transactions, return undefined to indicate this is not a one-transaction report,
-    // even if we only found one IOU action. This handles edge cases like importing legacy transactions
-    // where the transactions exist but their corresponding IOU actions haven't been created yet.
-    if (reportTransactionIDs && reportTransactionIDs.length > 1) {
         return;
     }
 
@@ -2924,7 +2992,7 @@ function getMessageOfOldDotLegacyAction(legacyAction: PartialReportAction) {
 function formatReimbursementDate(date: string): string {
     // getMessageOfOldDotReportAction is also called outside React (LHN text, report names), so the date-fns locale
     // comes from IntlStore instead of useLocalize
-    return DateUtils.formatWithUTCTimeZone(date, CONST.DATE.MONTH_DAY_YEAR_FORMAT, IntlStore.getDateFnsLocale(IntlStore.getCurrentLocale()));
+    return DateUtils.formatToLongDateInUTC(date, IntlStore.getDateFnsLocale(IntlStore.getCurrentLocale()));
 }
 
 /**
@@ -3553,6 +3621,57 @@ function getIOUActionForTransactionID(reportActions: ReportAction[], transaction
     return reportActions.find((reportAction) => isMatch(reportAction) && isLive(reportAction)) ?? firstMatch;
 }
 
+/**
+ * Index the money request actions of a report by their IOUTransactionID, so callers that look up many transactions
+ * don't scan every action once per transaction. Each entry is what getIOUActionForTransactionID returns for that
+ * transaction: the first matching action, or with `shouldPreferLiveAction` the first live one, falling back to the first match.
+ */
+function getIOUActionsByTransactionID(reportActions: OnyxEntry<ReportActions> | ReportAction[], shouldPreferLiveAction = false): Map<string, ReportAction> {
+    const actionsByTransactionID = new Map<string, ReportAction>();
+    const reportActionsArray = Array.isArray(reportActions) ? reportActions : Object.values(reportActions ?? {});
+    // Transactions whose stored action is live, so later live actions don't replace it
+    const transactionIDsWithLiveAction = new Set<string>();
+    for (const reportAction of reportActionsArray) {
+        const transactionID = isMoneyRequestAction(reportAction) ? getOriginalMessage(reportAction)?.IOUTransactionID : undefined;
+        if (!transactionID) {
+            continue;
+        }
+        if (!actionsByTransactionID.has(transactionID)) {
+            actionsByTransactionID.set(transactionID, reportAction);
+        }
+        if (!shouldPreferLiveAction || transactionIDsWithLiveAction.has(transactionID)) {
+            continue;
+        }
+        // Deleting blanks the message, so a missing message doesn't mean the action is deleted
+        const isLive = reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && (!reportAction.message || !isDeletedAction(reportAction));
+        if (isLive) {
+            actionsByTransactionID.set(transactionID, reportAction);
+            transactionIDsWithLiveAction.add(transactionID);
+        }
+    }
+    return actionsByTransactionID;
+}
+
+/**
+ * Returns a lookup with the same result as getIOUActionForReportID, for callers that look up many transactions. Each report's
+ * actions are indexed once, on first use, instead of scanned per transaction. The lookup reads the actions as they are when a
+ * report is first indexed, so use it within one synchronous pass.
+ */
+function createIOUActionForReportIDLookup(shouldPreferLiveAction = false): (reportID: string | undefined, transactionID: string | undefined) => OnyxEntry<ReportAction> {
+    const iouActionsByReportID = new Map<string, Map<string, ReportAction>>();
+    return (reportID, transactionID) => {
+        if (!reportID || !transactionID) {
+            return undefined;
+        }
+        let iouActionsByTransactionID = iouActionsByReportID.get(reportID);
+        if (!iouActionsByTransactionID) {
+            iouActionsByTransactionID = getIOUActionsByTransactionID(getAllReportActions(reportID), shouldPreferLiveAction);
+            iouActionsByReportID.set(reportID, iouActionsByTransactionID);
+        }
+        return iouActionsByTransactionID.get(transactionID);
+    };
+}
+
 /** IOU action types that reference a transaction without being the action that created the expense. */
 const nonExpenseCreationIOUTypes = new Set<ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>>([
     CONST.IOU.REPORT_ACTION_TYPE.PAY,
@@ -3622,18 +3741,6 @@ function isPaymentRecordedByReimbursedAction(
     reportAction: OnyxEntry<ReportAction>,
 ): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED | typeof CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED> {
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) || isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED);
-}
-
-function isInvoiceReportID(reportID: string | undefined): boolean {
-    return !!reportID && getReportOrDraftReport({reportID})?.type === CONST.REPORT.TYPE.INVOICE;
-}
-
-/**
- * Returns true for a REIMBURSED or MARKED_REIMBURSED action that was created from NewDot or that Auth marked with
- * shouldShow false. Such an action is hidden on every report except an invoice.
- */
-function isPaymentActionHiddenOutsideInvoices(reportAction: OnyxEntry<ReportAction>): boolean {
-    return isPaymentRecordedByReimbursedAction(reportAction) && (!!getOriginalMessage(reportAction)?.isNewDot || reportAction.shouldShow === false);
 }
 
 /**
@@ -4444,6 +4551,8 @@ function getWorkspaceCustomUnitRateUpdatedMessage(translate: LocalizedTranslate,
         currency,
         newTaxPercentage,
         oldTaxPercentage,
+        newTaxRateName,
+        oldTaxRateName,
         newStartDate,
         newEndDate,
         oldStartDate,
@@ -4472,8 +4581,9 @@ function getWorkspaceCustomUnitRateUpdatedMessage(translate: LocalizedTranslate,
     }
 
     if (customUnitRateName && updatedField === RATE_CHANGELOG_UPDATED_FIELD.TAX_RATE_EXTERNAL_ID && typeof newValue === 'string' && newTaxPercentage) {
-        const oldTaxRate = oldTaxPercentage && typeof oldValue === 'string' && oldValue ? formatTaxRateName(oldValue, oldTaxPercentage) : undefined;
-        return translate('workspaceActions.updatedCustomUnitTaxRateExternalID', customUnitRateName, formatTaxRateName(newValue, newTaxPercentage), oldTaxRate);
+        // The name is empty when the tax rate isn't in the workspace's tax rates (e.g. it was deleted) and missing from older logs, so show the tax code then
+        const oldTaxRate = oldTaxPercentage && typeof oldValue === 'string' && oldValue ? formatTaxRateName(oldTaxRateName || oldValue, oldTaxPercentage) : undefined;
+        return translate('workspaceActions.updatedCustomUnitTaxRateExternalID', customUnitRateName, formatTaxRateName(newTaxRateName || newValue, newTaxPercentage), oldTaxRate);
     }
 
     if (customUnitRateName && updatedField === RATE_CHANGELOG_UPDATED_FIELD.TAX_CLAIMABLE_PERCENTAGE && typeof newValue === 'number' && customUnitRateName) {
@@ -5453,9 +5563,9 @@ function getActionableCardFraudAlertMessage(
     const merchant = fraudMessage?.triggerMerchant ?? '';
     const formattedAmount = convertToDisplayString(fraudMessage?.triggerAmount ?? 0, fraudMessage?.currency ?? CONST.CURRENCY.USD);
     const resolution = fraudMessage?.resolution;
-    const formattedDate = reportAction?.created
-        ? format(getLocalDateFromDatetime(reportAction?.created), 'MMM. d - h:mma', {locale: dateFnsLocale}).replaceAll(/am|pm/gi, (match) => match.toUpperCase())
-        : '';
+    // `PPp` is date-fns' medium localized date and time, so each language keeps its own date order and clock. A
+    // hand-written `MMM. d - h:mma` forced the US order and a 12-hour clock on every language.
+    const formattedDate = reportAction?.created ? format(getLocalDateFromDatetime(reportAction?.created), 'PPp', {locale: dateFnsLocale}) : '';
 
     if (resolution === CONST.CARD_FRAUD_ALERT_RESOLUTION.RECOGNIZED) {
         return translate('cardPage.cardFraudAlert.clearedMessage', {cardLastFour});
@@ -6438,6 +6548,8 @@ export {
     getLatestConciergeFeedbackActionIDFromReportActions,
     getIOUActionForReportID,
     getIOUActionForTransactionID,
+    getIOUActionsByTransactionID,
+    createIOUActionForReportIDLookup,
     getExpenseCreationIOUActionForTransactionID,
     getExpenseCreationTransactionID,
     getIOUReportIDFromReportActionPreview,
@@ -6479,6 +6591,8 @@ export {
     getSystemMessageDisplayState,
     getSortedReportActions,
     getSortedReportActionsForDisplay,
+    getVisibleReportActionsForDisplay,
+    replaceBaseURLInPolicyChangeLogAction,
     isCardBrokenConnectionAction,
     getCardConnectionBrokenMessage,
     getTextFromHtml,
@@ -6510,7 +6624,6 @@ export {
     isExportedToIntegrationAction,
     hasNextActionMadeBySameActor,
     isCreatedAction,
-    isCurrentUserPendingAddAction,
     isCreatedTaskReportAction,
     isCreatedSupportTicketReportAction,
     isCurrentActionUnread,
@@ -6530,6 +6643,7 @@ export {
     isMoneyRequestAction,
     isOldDotReportAction,
     isPayAction,
+    isPaymentRecordedByReimbursedAction,
     shouldHidePayAction,
     isPendingRemove,
     getModerationFlagState,
@@ -6577,13 +6691,13 @@ export {
     canReportActionTriggerUnreadMarker,
     shouldReportActionBeVisible,
     isReportActionVisible,
+    isReportActionVisibleAsLastAction,
     wasActionTakenByCurrentUser,
     isReportActionFromCurrentUser,
     isInviteOrRemovedAction,
     isActionableAddPaymentCard,
     isActionableCardFraudAlert,
     isActionableWhisperRequiringWritePermission,
-    isPaymentActionHiddenOutsideInvoices,
     getExportIntegrationActionFragments,
     getExportIntegrationLastMessageText,
     getExportIntegrationMessageHTML,

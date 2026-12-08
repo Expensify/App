@@ -21,21 +21,17 @@ const reportActionsLoadingStateSelector = (loadingState: OnyxEntry<ReportLoading
 
 const reportActionsListLoadingStateSelector = (
     loadingState: OnyxEntry<ReportLoadingState>,
-):
-    | Pick<
-          ReportLoadingState,
-          'hasOnceLoadedReportActions' | 'isLoadingInitialReportActions' | 'isLoadingOlderReportActions' | 'isLoadingNewerReportActions' | 'hasLoadingOlderReportActionsError'
-      >
-    | undefined =>
+): Pick<ReportLoadingState, 'hasOnceLoadedReportActions' | 'isLoadingInitialReportActions' | 'isLoadingOlderReportActions' | 'hasLoadingOlderReportActionsError'> | undefined =>
     loadingState
         ? {
               hasOnceLoadedReportActions: loadingState.hasOnceLoadedReportActions,
               isLoadingInitialReportActions: loadingState.isLoadingInitialReportActions,
               isLoadingOlderReportActions: loadingState.isLoadingOlderReportActions,
-              isLoadingNewerReportActions: loadingState.isLoadingNewerReportActions,
               hasLoadingOlderReportActionsError: loadingState.hasLoadingOlderReportActionsError,
           }
         : undefined;
+
+const canLoadNewerReportActionsSelector = (loadingState: OnyxEntry<ReportLoadingState>) => loadingState?.isLoadingInitialReportActions === false && !loadingState.isLoadingNewerReportActions;
 
 const isLoadingInitialReportActionsSelector = (loadingState: OnyxEntry<ReportLoadingState>) => loadingState?.isLoadingInitialReportActions;
 
@@ -155,6 +151,7 @@ export {
     hasOnceLoadedReportActionsSelector,
     reportActionsLoadingStateSelector,
     reportActionsListLoadingStateSelector,
+    canLoadNewerReportActionsSelector,
     isLoadingInitialReportActionsSelector,
     isLoadingReportStatusSelector,
     isOptimisticReportSelector,

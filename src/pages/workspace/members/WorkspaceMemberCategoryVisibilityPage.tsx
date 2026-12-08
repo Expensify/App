@@ -102,11 +102,13 @@ function WorkspaceMemberCategoryVisibilityPage({policy, route}: WorkspaceMemberC
                     categoryCount: translate('workspace.people.categoriesCount', {count: categoriesToSave.length}),
                     memberCount: translate('workspace.categories.membersCount', {count: accountIDs.length}),
                 }),
+                duration: CONST.GROWL.DURATION_LONG,
             });
             return;
         }
 
-        const hasChanges = categoriesToSave.length !== memberVisibleCategories.length || categoriesToSave.some((categoryName) => !memberVisibleCategories.includes(categoryName));
+        const memberVisibleCategorySet = new Set(memberVisibleCategories);
+        const hasChanges = categoriesToSave.length !== memberVisibleCategories.length || categoriesToSave.some((categoryName) => !memberVisibleCategorySet.has(categoryName));
         if (hasChanges) {
             if (!memberLogin) {
                 return;

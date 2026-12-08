@@ -6,6 +6,8 @@ import useReportActionsListScroll from '@pages/inbox/report/ReportActionsList/us
 import type {ReportAction} from '@src/types/onyx';
 
 import type {CompatScroller} from '@shopify/flash-list/dist/recyclerview/components/CompatScroller';
+import type {RefObject} from 'react';
+import type {LayoutChangeEvent} from 'react-native';
 
 import {useBoundDetection} from '@shopify/flash-list/dist/recyclerview/hooks/useBoundDetection';
 import {RecyclerViewManager} from '@shopify/flash-list/dist/recyclerview/RecyclerViewManager';
@@ -23,10 +25,16 @@ const mockTransitions: Array<{callback: () => void; isCancelled: boolean}> = [];
 const mockListRef = {current: createMock<ActionListRef>({})};
 
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockIsOffline}));
-jest.mock('@react-navigation/native', () => ({useIsFocused: () => mockIsFocused}));
+jest.mock('@react-navigation/native', () => ({...jest.requireActual<Record<string, unknown>>('@react-navigation/native'), useIsFocused: () => mockIsFocused}));
+jest.mock('@hooks/useOnyx', () => (key: string, options?: {selector?: (value: unknown) => unknown}) => {
+    const value = key.startsWith('reportPaginationState_')
+        ? {newestFetchedReportActionID: mockNewestCursor}
+        : {isLoadingInitialReportActions: false, isLoadingNewerReportActions: mockIsLoadingNewer};
+    return [options?.selector ? options.selector(value) : value, {status: 'loaded'}];
+});
 jest.mock('@hooks/useWindowDimensions', () => () => ({windowHeight: 800}));
 jest.mock('@hooks/useReportScrollManager', () => () => ({}));
-jest.mock('@hooks/useReportActionsScroll', () => () => ({trackVerticalScrolling: jest.fn()}));
+jest.mock('@hooks/useReportActionsScroll', () => () => ({trackVerticalScrolling: jest.fn(), flushPendingScrollToBottom: jest.fn()}));
 jest.mock('@pages/inbox/report/useFollowActionBadgeTarget', () => () => {});
 jest.mock('@pages/inbox/report/useScrollToEditingReportAction', () => () => {});
 jest.mock('@pages/inbox/ActionListContext', () => ({useActionListRef: () => mockListRef}));
@@ -49,8 +57,6 @@ jest.mock('@pages/inbox/report/ReportActionsListContext', () => ({
     useReportActionsListState: () => ({
         hasOnceLoadedReportActions: true,
         hasNewerActions: mockHasNewerActions,
-        newestFetchedReportActionID: mockNewestCursor,
-        isLoadingNewerReportActions: mockIsLoadingNewer,
     }),
     useReportActionsListActions: () => ({loadNewerChats: mockLoadNewerChats}),
 }));
@@ -68,11 +74,10 @@ function setupPagination() {
         data.length,
     );
     mockListRef.current = createMock<ActionListRef>({
-        getLayout: (index) => manager.tryGetLayout(index),
         getAbsoluteLastScrollOffset: () => manager.getAbsoluteLastScrollOffset(),
-        getWindowSize: () => manager.getWindowSize(),
     });
-    const scroller = {current: createMock<CompatScroller>({scrollToEnd: jest.fn()})};
+    // Bound detection only scrolls for maintainVisibleContentPosition autoscroll, which these lists don't enable.
+    const scroller = createMock<RefObject<CompatScroller>>({});
     const {result, rerender, unmount} = renderHook(() => {
         const {listProps} = useReportActionsListScroll(
             createMock<Parameters<typeof useReportActionsListScroll>[0]>({
@@ -92,14 +97,12 @@ function setupPagination() {
         return {listProps, checkBounds};
     });
     const settle = () => act(() => jest.runOnlyPendingTimers());
-    const update = (nextData = data, {shouldSettle = true} = {}) => {
+    const update = (nextData = data) => {
         data = nextData;
         manager.updateProps({...manager.props, data});
         manager.processDataUpdate();
         rerender({});
-        if (shouldSettle) {
-            settle();
-        }
+        settle();
     };
     const scroll = (offset: number) => {
         manager.updateScrollOffset(offset);
@@ -112,8 +115,20 @@ function setupPagination() {
             result.current.checkBounds();
         });
     };
+    act(() => result.current.listProps.onLayout(createMock<LayoutChangeEvent>({nativeEvent: {layout: {x: 0, y: 0, width: 100, height: 400}}})));
     settle();
     return {data, update, scroll, settle, unmount};
+}
+
+function completeTransitions() {
+    act(() => {
+        for (const transition of mockTransitions.splice(0)) {
+            if (transition.isCancelled) {
+                continue;
+            }
+            transition.callback();
+        }
+    });
 }
 
 beforeEach(() => {
@@ -254,34 +269,25 @@ describe('report list newer pagination', () => {
         expect(mockLoadNewerChats).toHaveBeenCalledTimes(2);
     });
 
-    it('cancels a pending recheck on unmount', () => {
-        // Given an advanced cursor with its next-frame recheck still pending.
-        const {data, scroll, update, unmount, settle} = setupPagination();
+    it('cancels a request still waiting for search transitions on unmount', () => {
+        // Given a search report whose start callback waits for a transition.
+        mockIsSearchTopmost = true;
+        const {scroll, unmount, settle} = setupPagination();
         scroll(0);
-        mockNewestCursor = '106';
-        update([...actions(106, 29), ...data], {shouldSettle: false});
 
-        // When the list unmounts before that frame.
+        // When the list unmounts before that transition finishes.
         unmount();
+        completeTransitions();
         settle();
 
         // Then deferred work cannot request history for the departed list.
-        expect(mockLoadNewerChats).toHaveBeenCalledTimes(1);
+        expect(mockLoadNewerChats).not.toHaveBeenCalled();
     });
 
     it('waits for search transitions and measures the viewport again afterward', () => {
         // Given a search report whose transition defers its start callback.
         mockIsSearchTopmost = true;
         const {scroll, settle} = setupPagination();
-        const completeTransitions = () =>
-            act(() => {
-                for (const transition of mockTransitions.splice(0)) {
-                    if (transition.isCancelled) {
-                        continue;
-                    }
-                    transition.callback();
-                }
-            });
         scroll(0);
         expect(mockLoadNewerChats).not.toHaveBeenCalled();
 

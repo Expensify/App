@@ -1,4 +1,4 @@
-import type {EmitterSubscription, ScaledSize} from 'react-native';
+import type {DisplayMetrics, EventSubscription} from 'react-native';
 
 import {Dimensions} from 'react-native';
 
@@ -19,7 +19,7 @@ const WINDOW_SIZE_CHANGE_DURATION_MS = 250;
 let isWindowSizeChanging = false;
 let lastWidth = 0;
 let stopTimeoutID: NodeJS.Timeout | undefined;
-let dimensionsSubscription: EmitterSubscription | undefined;
+let dimensionsSubscription: EventSubscription | undefined;
 
 const listeners = new Set<() => void>();
 
@@ -37,7 +37,7 @@ function setIsWindowSizeChanging(value: boolean) {
     notify();
 }
 
-function handleDimensionsChange({window}: {window: ScaledSize}) {
+function handleDimensionsChange({window}: {window: DisplayMetrics}) {
     // Only width changes count, which also covers a rotation. The soft keyboard changes the window height on
     // Android and on mobile web, and reacting to that would remount the effects of every hidden screen on each
     // keyboard toggle.

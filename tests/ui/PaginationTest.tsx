@@ -45,6 +45,8 @@ const LIST_CONTENT_SIZE = {
 };
 const TEN_MINUTES_AGO = subMinutes(new Date(), 10);
 
+const LIST_POSITION_CORRECTION_SETTLE_MS = 150;
+
 const REPORT_ID = '1';
 const COMMENT_LINKING_REPORT_ID = '2';
 const USER_A_ACCOUNT_ID = 1;
@@ -73,7 +75,7 @@ function scrollToOffset(offset: number) {
 
 function triggerListLayout(reportID?: string) {
     const report = getReportScreen(reportID);
-    fireEvent(within(report).getByTestId('report-actions-view-wrapper'), 'onLayout', {
+    const layoutEvent = {
         nativeEvent: {
             layout: {
                 x: 0,
@@ -82,9 +84,13 @@ function triggerListLayout(reportID?: string) {
             },
         },
         persist: () => {},
-    });
+    };
+    fireEvent(within(report).getByTestId('report-actions-view-wrapper'), 'onLayout', layoutEvent);
 
-    fireEvent(within(report).getByTestId('report-actions-list'), 'onContentSizeChange', LIST_CONTENT_SIZE.width, LIST_CONTENT_SIZE.height);
+    const list = within(report).getByTestId('report-actions-list');
+    // The list measures its own height to tell whether the user is still at the bottom after a newer page loads.
+    fireEvent(list, 'onLayout', layoutEvent);
+    fireEvent(list, 'onContentSizeChange', LIST_CONTENT_SIZE.width, LIST_CONTENT_SIZE.height);
 }
 
 function getReportActions(reportID?: string) {
@@ -396,6 +402,14 @@ describe('Pagination', () => {
 
         await waitForNetworkPromises();
         await waitForBatchedUpdatesWithAct();
+
+        // FlashList ignores scroll events for 100 ms after it keeps the visible messages in place for the newer page.
+        await act(
+            () =>
+                new Promise<void>((resolve) => {
+                    setTimeout(resolve, LIST_POSITION_CORRECTION_SETTLE_MS);
+                }),
+        );
 
         // When the reader leaves and returns to the newer edge after the terminal response, there is nothing left to fetch.
         scrollToOffset(500);
