@@ -1148,6 +1148,7 @@ describe('useSelectedTransactionsActions', () => {
             expect.anything(),
             undefined,
             undefined,
+            [expect.objectContaining({reportActionID: 'action1'})],
         );
     });
 

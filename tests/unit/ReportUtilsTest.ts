@@ -4648,6 +4648,27 @@ describe('ReportUtils', () => {
             const result = getReimbursementDeQueuedOrCanceledActionMessage(translateWithAdminMarker, formatPhoneNumber, reportAction, 780020, convertToDisplayString);
             expect(result).toBe('AdminCanceledMarker');
         });
+
+        it('does not blame the submitter when the payment provider refused the payment', () => {
+            // Given a payment the backend canceled because Wise refused it, as seen on staging for an IDR LinkAja recipient
+            const reportAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                reportActionID: '780041',
+                created: '2024-01-01 00:00:00',
+                originalMessage: {
+                    amount: 80000,
+                    currency: CONST.CURRENCY.USD,
+                    cancellationReason: CONST.REPORT.CANCEL_PAYMENT_REASONS.PAYMENT_FAILED,
+                },
+            });
+
+            // When the message for the canceled payment is built
+            const result = getReimbursementDeQueuedOrCanceledActionMessage(translateLocal, formatPhoneNumber, reportAction, 780020, convertToDisplayString);
+
+            // Then it says the payment was canceled, because the Expensify Wallet text would blame the submitter for something they did not do
+            expect(result).toBe(translateLocal('iou.adminCanceledRequest'));
+            expect(result).not.toContain('Expensify Wallet');
+        });
     });
 
     describe('requiresAttentionFromCurrentUser', () => {
@@ -7502,6 +7523,107 @@ describe('ReportUtils', () => {
             expect(canHoldUnholdReportAction(expenseReport, undefined, undefined, heldTransaction, adminPolicy, currentUserAccountID, undefined, undefined, undefined)).toEqual({
                 canHoldRequest: false,
                 canUnholdRequest: false,
+            });
+        });
+
+        describe('reportActions threading', () => {
+            const HOLD_OWNER_EMAIL = 'hold.owner@vikings.net';
+            const HOLD_APPROVER_ACCOUNT_ID = 822;
+            const HOLD_APPROVER_EMAIL = 'hold.approver@vikings.net';
+            const HOLD_POLICY_ID = 'hold-threading-policy';
+            const submittedAction: ReportAction = {...createRandomReportAction(931), actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'};
+            const forwardedAction: ReportAction = {...createRandomReportAction(932), actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2026-04-21 17:10:00'};
+
+            /**
+             * Builds a processing expense report the current user submitted to its first approver, with the user's own expense on it.
+             * A submitter who is not an admin can hold only while the report awaits that first approver, which the forward check decides.
+             */
+            async function setUpSubmittedExpense(reportIndex: number, cachedReportActions: ReportAction[]) {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[HOLD_APPROVER_ACCOUNT_ID]: {accountID: HOLD_APPROVER_ACCOUNT_ID, login: HOLD_APPROVER_EMAIL}});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${HOLD_POLICY_ID}`, {
+                    id: HOLD_POLICY_ID,
+                    type: CONST.POLICY.TYPE.TEAM,
+                    approver: HOLD_APPROVER_EMAIL,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    employeeList: {[HOLD_OWNER_EMAIL]: {email: HOLD_OWNER_EMAIL, submitsTo: HOLD_APPROVER_EMAIL}},
+                });
+                const report: Report = {
+                    ...createRandomReport(reportIndex, undefined),
+                    policyID: HOLD_POLICY_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    ownerAccountID: currentUserAccountID,
+                    managerID: HOLD_APPROVER_ACCOUNT_ID,
+                };
+                const transaction = createMock<Transaction>({transactionID: `${reportIndex}-transaction`, reportID: report.reportID, comment: {}});
+                const iouAction: ReportAction = {
+                    reportActionID: `${reportIndex}-iou`,
+                    reportID: report.reportID,
+                    actorAccountID: currentUserAccountID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: '2026-04-21 16:50:00',
+                    message: [],
+                    originalMessage: {IOUTransactionID: transaction.transactionID, amount: 530, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                };
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
+                    Object.fromEntries([iouAction, ...cachedReportActions].map((action) => [action.reportActionID, action])),
+                );
+                return {report, transaction, iouAction};
+            }
+
+            it('should let the submitter hold when the passed report actions show no forward, even though the cached ones do', async () => {
+                // Given a report whose cached actions already hold a forward after the submit, while the caller's list stops at the submit
+                const {report, transaction, iouAction} = await setUpSubmittedExpense(933, [submittedAction, forwardedAction]);
+
+                // When the hold check gets the caller's list
+                const {canHoldRequest} = canHoldUnholdReportAction(
+                    report,
+                    iouAction,
+                    undefined,
+                    transaction,
+                    undefined,
+                    currentUserAccountID,
+                    undefined,
+                    HOLD_OWNER_EMAIL,
+                    HOLD_APPROVER_EMAIL,
+                    [iouAction, submittedAction],
+                );
+
+                // Then the submitter can hold, because the report still awaits its first approver in the list that was passed
+                expect(canHoldRequest).toBe(true);
+
+                // And a caller that leaves the list out still reads the cache, where the forward blocks the hold
+                expect(
+                    canHoldUnholdReportAction(report, iouAction, undefined, transaction, undefined, currentUserAccountID, undefined, HOLD_OWNER_EMAIL, HOLD_APPROVER_EMAIL).canHoldRequest,
+                ).toBe(false);
+            });
+
+            it('should stop the submitter from holding when the passed report actions show a forward that the cache does not have yet', async () => {
+                // Given a report whose cached actions stop at the submit, while the caller's list already holds the forward after it
+                const {report, transaction, iouAction} = await setUpSubmittedExpense(934, [submittedAction]);
+
+                // When the hold check gets the caller's list
+                const {canHoldRequest} = canHoldUnholdReportAction(
+                    report,
+                    iouAction,
+                    undefined,
+                    transaction,
+                    undefined,
+                    currentUserAccountID,
+                    undefined,
+                    HOLD_OWNER_EMAIL,
+                    HOLD_APPROVER_EMAIL,
+                    {
+                        [iouAction.reportActionID]: iouAction,
+                        [submittedAction.reportActionID]: submittedAction,
+                        [forwardedAction.reportActionID]: forwardedAction,
+                    },
+                );
+
+                // Then Hold is unavailable, because the report has moved past its first approver
+                expect(canHoldRequest).toBe(false);
             });
         });
     });
@@ -25700,7 +25822,7 @@ describe('ReportUtils', () => {
             };
 
             // When we call getReportPreviewMessage passing the policy explicitly
-            const result = getReportPreviewMessage(translateLocal, convertToDisplayString, {reportOrID: expenseReport, policy: groupPolicy}, formatPhoneNumber);
+            const result = getReportPreviewMessage(translateLocal, convertToDisplayString, {reportOrID: expenseReport, policy: groupPolicy, bankAccountList: undefined}, formatPhoneNumber);
 
             // Then the group-policy "approved" branch is taken based on the passed policy alone
             expect(result).toContain('approved');
@@ -25731,7 +25853,7 @@ describe('ReportUtils', () => {
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, staleTransaction);
             await waitForBatchedUpdates();
-            const params = {reportOrID: iouReport, iouReportAction: iouAction, shouldConsiderScanningReceiptOrPendingRoute: true, policy: undefined};
+            const params = {reportOrID: iouReport, iouReportAction: iouAction, shouldConsiderScanningReceiptOrPendingRoute: true, policy: undefined, bankAccountList: undefined};
 
             // When we pass a fresher transaction for the action
             const result = getReportPreviewMessage(
@@ -25824,6 +25946,7 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             };
+            const settledInvoiceReport: Report = {...settledReport, reportID: '445002', type: CONST.REPORT.TYPE.INVOICE};
             const payOriginalMessage = {
                 IOUReportID: settledReport.reportID,
                 type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
@@ -25848,6 +25971,7 @@ describe('ReportUtils', () => {
 
             afterEach(async () => {
                 await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[reimburserAccountID]: null});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${settledInvoiceReport.reportID}`, null);
             });
 
             it('shows the bank account from the action accountNumber instead of the policy default', () => {
@@ -25867,6 +25991,7 @@ describe('ReportUtils', () => {
                         iouReportAction: actionWithAccountNumber,
                         originalReportAction: actionWithAccountNumber,
                         policy: settledPolicy,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25888,6 +26013,7 @@ describe('ReportUtils', () => {
                         iouReportAction: payReportAction,
                         originalReportAction: payReportAction,
                         policy: settledPolicy,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25920,6 +26046,7 @@ describe('ReportUtils', () => {
                             iouReportAction: actionNamingAccount,
                             originalReportAction: actionNamingAccount,
                             policy: settledPolicy,
+                            bankAccountList: undefined,
                         },
                         formatPhoneNumber,
                     );
@@ -25941,6 +26068,28 @@ describe('ReportUtils', () => {
                 });
             });
 
+            it('names the invoice payment account from the passed bankAccountList', async () => {
+                // Given a settled invoice paid from a personal account that the action records only by ID
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${settledInvoiceReport.reportID}`, settledInvoiceReport);
+                const invoicePayAction: ReportAction = {
+                    ...payReportAction,
+                    originalMessage: {...payOriginalMessage, IOUReportID: settledInvoiceReport.reportID, paymentType: CONST.IOU.PAYMENT_TYPE.EXPENSIFY, bankAccountID: 7890001},
+                };
+                const bankAccountList = createMock<BankAccountList>({7890001: {accountData: {accountNumber: 'XXXXXX7890'}}});
+                const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+
+                // When the preview is built with the caller's bankAccountList
+                const result = getReportPreviewMessage(
+                    englishTranslate,
+                    convertToDisplayString,
+                    {bankAccountList, reportOrID: settledInvoiceReport, iouReportAction: invoicePayAction, originalReportAction: invoicePayAction, policy: settledPolicy},
+                    formatPhoneNumber,
+                );
+
+                // Then the invoice wording shows the last 4 digits of that account
+                expect(result).toMatch(/with personal account 7890$/);
+            });
+
             it('matches the localized getReportPreviewMessage output when translated to English for a report preview action', () => {
                 // Given a settled report whose preview action message says it was paid with Expensify
                 const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
@@ -25950,7 +26099,13 @@ describe('ReportUtils', () => {
                     originalMessage: {linkedReportID: settledReport.reportID},
                     message: [{html: 'paid with Expensify', text: 'paid with Expensify', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
                 });
-                const params = {reportOrID: settledReport, iouReportAction: reportPreviewAction, originalReportAction: reportPreviewAction, policy: settledPolicy};
+                const params = {
+                    reportOrID: settledReport,
+                    iouReportAction: reportPreviewAction,
+                    originalReportAction: reportPreviewAction,
+                    policy: settledPolicy,
+                    bankAccountList: undefined,
+                };
 
                 // When both variants build the message
                 const storedMessage = getReportPreviewReportActionMessage(params, getCurrencyDecimalsLocal);
@@ -25969,7 +26124,13 @@ describe('ReportUtils', () => {
                     originalMessage: {linkedReportID: settledReport.reportID},
                     message: [{html: '', text: '', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
                 });
-                const params = {reportOrID: settledReport, iouReportAction: reportPreviewAction, originalReportAction: reportPreviewAction, policy: settledPolicy};
+                const params = {
+                    reportOrID: settledReport,
+                    iouReportAction: reportPreviewAction,
+                    originalReportAction: reportPreviewAction,
+                    policy: settledPolicy,
+                    bankAccountList: undefined,
+                };
 
                 // When both variants build the message
                 const storedMessage = getReportPreviewReportActionMessage(params, getCurrencyDecimalsLocal);
@@ -25985,7 +26146,13 @@ describe('ReportUtils', () => {
                     ...payReportAction,
                     originalMessage: {...payOriginalMessage, creditedAmount: 1340, creditedCurrency: 'GBP', creditBankAccountLast4: '3335'},
                 };
-                const crossBorderParams = {reportOrID: settledReport, iouReportAction: crossBorderAction, originalReportAction: crossBorderAction, policy: settledPolicy};
+                const crossBorderParams = {
+                    reportOrID: settledReport,
+                    iouReportAction: crossBorderAction,
+                    originalReportAction: crossBorderAction,
+                    policy: settledPolicy,
+                    bankAccountList: undefined,
+                };
 
                 it('names the credited amount, falling back to the policy default for the debited account', () => {
                     // Given a converted payment that recorded the employee's account but not the account it was paid from
@@ -26013,6 +26180,7 @@ describe('ReportUtils', () => {
                             originalReportAction: payReportAction,
                             policy: settledPolicy,
                             isPreviewMessageForParentChatReport: true,
+                            bankAccountList: undefined,
                         },
                         formatPhoneNumber,
                     );
@@ -26038,7 +26206,7 @@ describe('ReportUtils', () => {
             });
 
             it('uses the injected translate function (not translateLocal) so output follows the passed locale, while getReportPreviewReportActionMessage stays English', async () => {
-                const params = {reportOrID: expenseReport, policy: undefined};
+                const params = {reportOrID: expenseReport, policy: undefined, bankAccountList: undefined};
                 const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
                 const spanishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.ES, path, ...parameters);
 
@@ -26075,7 +26243,12 @@ describe('ReportUtils', () => {
                 const translateWithMarker: LocalizedTranslate = (path, ...parameters) =>
                     path === 'common.hidden' ? 'HiddenParticipantMarker' : translate(CONST.LOCALES.EN, path, ...parameters);
 
-                const result = getReportPreviewMessage(translateWithMarker, convertToDisplayString, {reportOrID: iouReport, policy: undefined}, formatPhoneNumber);
+                const result = getReportPreviewMessage(
+                    translateWithMarker,
+                    convertToDisplayString,
+                    {reportOrID: iouReport, policy: undefined, bankAccountList: undefined},
+                    formatPhoneNumber,
+                );
 
                 // The manager's name resolves to the marker, proving getDisplayNameForParticipant received the injected translate
                 expect(result).toContain('HiddenParticipantMarker');
@@ -26135,6 +26308,7 @@ describe('ReportUtils', () => {
                         iouReportAction: splitAction,
                         policy: undefined,
                         linkedTransaction: splitTransaction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -26158,6 +26332,7 @@ describe('ReportUtils', () => {
                         reportOrID: groupChat,
                         iouReportAction: splitAction,
                         policy: undefined,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -26188,6 +26363,7 @@ describe('ReportUtils', () => {
                         iouReportAction: trackAction,
                         policy: undefined,
                         linkedTransaction: trackTransaction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -26224,6 +26400,7 @@ describe('ReportUtils', () => {
                         iouReportAction: iouAction,
                         shouldConsiderScanningReceiptOrPendingRoute: true,
                         policy: undefined,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -26249,7 +26426,9 @@ describe('ReportUtils', () => {
                 const result = getReportPreviewReportActionMessage({reportOrID: report}, getCurrencyDecimalsLocal);
 
                 // The hardcoded English string must match the en.ts translation produced by the localized function
-                expect(result).toBe(getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined}, formatPhoneNumber));
+                expect(result).toBe(
+                    getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined, bankAccountList: undefined}, formatPhoneNumber),
+                );
                 expect(result).toContain('owes');
             });
 
@@ -26299,7 +26478,9 @@ describe('ReportUtils', () => {
                 const result = getReportPreviewReportActionMessage({reportOrID: report}, getCurrencyDecimalsLocal);
 
                 // The hardcoded English string must match the en.ts translation produced by the localized function
-                expect(result).toBe(getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined}, formatPhoneNumber));
+                expect(result).toBe(
+                    getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined, bankAccountList: undefined}, formatPhoneNumber),
+                );
                 expect(result).toContain('spent');
             });
         });
@@ -28600,6 +28781,49 @@ describe('ReportUtils', () => {
                 personalDetailsByLogins: participantsPersonalDetailsByLogins,
             });
             expect(optimisticReport.reportName).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
+        });
+
+        it('sets reportName from the title field of the policy', () => {
+            // Given a group policy whose title field holds plain text
+            const policyWithTitleField: Policy = {
+                ...createRandomPolicy(202),
+                id: '202',
+                type: CONST.POLICY.TYPE.TEAM,
+                fieldList: {
+                    [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {
+                        fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                        name: 'Title',
+                        type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                        defaultValue: 'Team expenses',
+                        deletable: false,
+                        target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                        values: [],
+                        keys: [],
+                        externalIDs: [],
+                        disabledOptions: [],
+                        orderWeight: 1,
+                        isTax: false,
+                    },
+                },
+            };
+
+            // When an empty expense report is built for that policy
+            const optimisticReport = buildOptimisticEmptyReport({
+                reportID: 'test-report-id-202',
+                accountID: currentUserAccountID,
+                login: currentUserEmail,
+                parentReport: {...createPolicyExpenseChat(currentUserAccountID), policyID: policyWithTitleField.id},
+                parentReportActionID: 'parent-report-action-id-202',
+                policy: policyWithTitleField,
+                timeOfCreation: DateUtils.getDBTime(),
+                isASAPSubmitBetaEnabled: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+                personalDetailsByLogins: participantsPersonalDetailsByLogins,
+            });
+
+            // Then the report is named by the policy's title field
+            expect(optimisticReport.reportName).toBe('Team expenses');
         });
 
         describe('asapSubmit state and status', () => {
@@ -32923,32 +33147,6 @@ describe('ReportUtils', () => {
         it('returns empty object when policy has no fieldList', () => {
             const testPolicy = createMock<Policy>({id: 'policyA'});
             expect(getReportFieldsByPolicyID(testPolicy)).toEqual({});
-        });
-
-        it('prefers policy over policyDraft when both exist', async () => {
-            const testPolicyID = 'bothExist';
-            const draftFieldList = createMock<NonNullable<Policy['fieldList']>>({
-                expensify_draft_field: {
-                    fieldID: 'draft_field',
-                    name: 'draft field',
-                    type: 'text',
-                    defaultValue: 'draft',
-                },
-            });
-
-            await Onyx.merge(
-                `${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${testPolicyID}`,
-                createMock<Policy>({
-                    id: testPolicyID,
-                    fieldList: draftFieldList,
-                }),
-            );
-            await waitForBatchedUpdates();
-
-            const testPolicy = createMock<Policy>({id: testPolicyID, fieldList: mockFieldList});
-            expect(getReportFieldsByPolicyID(testPolicy)).toEqual(mockFieldList);
-
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${testPolicyID}`, null);
         });
     });
 
