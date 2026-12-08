@@ -315,6 +315,7 @@ describe('ExportDownloadStatusModal', () => {
     it.each([
         [CONST.EXPORT_DOWNLOAD.FAILURE_REASON.REPORTS_ON_DIFFERENT_WORKSPACES, 'iou.payViaABADifferentWorkspaces'],
         [CONST.EXPORT_DOWNLOAD.FAILURE_REASON.MISSING_DEPOSIT_ACCOUNT, 'iou.submittersMissingABADepositAccount'],
+        [CONST.EXPORT_DOWNLOAD.FAILURE_REASON.NOTHING_TO_PAY, 'iou.nothingToPayViaABA'],
     ])('explains a Pay via ABA export that failed because of %s', async (failureReason, expectedBody) => {
         // Given a Pay via ABA export that the backend failed for a reason the user can fix
         await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'failed', exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA, failureReason});

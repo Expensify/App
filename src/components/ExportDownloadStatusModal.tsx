@@ -267,6 +267,9 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                 if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.MISSING_DEPOSIT_ACCOUNT) {
                     return translate('iou.submittersMissingABADepositAccount');
                 }
+                if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.NOTHING_TO_PAY) {
+                    return translate('iou.nothingToPayViaABA');
+                }
                 if (exportType === CONST.EXPORT_DOWNLOAD.TYPE.CSV) {
                     return translate('exportDownload.csvFailedBody');
                 }

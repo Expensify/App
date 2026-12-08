@@ -724,6 +724,7 @@ const CONST = {
         FAILURE_REASON: {
             REPORTS_ON_DIFFERENT_WORKSPACES: 'reportsOnDifferentWorkspaces',
             MISSING_DEPOSIT_ACCOUNT: 'missingDepositAccount',
+            NOTHING_TO_PAY: 'nothingToPay',
         },
     },
     BULK_ACTION: {
