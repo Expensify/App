@@ -1,3 +1,5 @@
+import {isRecord} from '@libs/ObjectUtils';
+
 import type {TupleToUnion} from 'type-fest';
 
 import CLI from 'expensify-common/CLI';
@@ -62,23 +64,23 @@ function parseReport(filepath: string): Report {
     // `issues` array. Anything else is a hard failure — the CI should not
     // silently treat a malformed report as "no findings".
     let searchFrom = 0;
-    let lastParseError: Error | undefined;
+    let lastParseError: unknown;
     while (true) {
         const braceIdx = raw.indexOf('{', searchFrom);
         if (braceIdx < 0) {
             break;
         }
         try {
-            const parsed = JSON.parse(raw.slice(braceIdx)) as unknown;
-            if (parsed && typeof parsed === 'object' && Array.isArray((parsed as Report).issues)) {
-                return parsed as Report;
+            const parsed: unknown = JSON.parse(raw.slice(braceIdx));
+            if (isRecord(parsed) && Array.isArray(parsed.issues)) {
+                return {issues: parsed.issues};
             }
         } catch (e) {
-            lastParseError = e as Error;
+            lastParseError = e;
         }
         searchFrom = braceIdx + 1;
     }
-    const detail = lastParseError ? `: ${lastParseError.message}` : '';
+    const detail = lastParseError instanceof Error ? `: ${lastParseError.message}` : '';
     throw new Error(`Failed to parse knip JSON report at ${filepath}${detail}`);
 }
 
@@ -174,7 +176,7 @@ try {
     mainFlat = flatten(parseReport(mainPath));
     prFlat = flatten(parseReport(prPath));
 } catch (e) {
-    console.log(`::error::Knip comparator could not read a report: ${(e as Error).message}`);
+    console.log(`::error::Knip comparator could not read a report: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(2);
 }
 
