@@ -1,4 +1,4 @@
-import {getTodosReportsAndTransactions, sortTodoReportsBySearchOrder} from '@libs/TodosUtils';
+import {getTodosReportsAndTransactions, isEmptySubmitReport, sortTodoReportsBySearchOrder} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import type {Report} from '@src/types/onyx';
@@ -41,8 +41,9 @@ const TODO_KEYS = [CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APP
  *
  * Pass `enabled: false` to freeze the hook: while disabled it skips the expensive classification and returns the
  * last computed result, so e.g. an unfocused screen stops recomputing to-do counts on background Onyx writes.
+ * Home excludes empty submission reports because they cannot be submitted; Spend keeps them discoverable in Drafts.
  */
-function useTodoCounts(enabled = true): TodoCountsResult {
+function useTodoCounts(enabled = true, shouldExcludeEmptySubmitReports = false): TodoCountsResult {
     const todoClassificationParams = useTodoClassificationParams();
 
     // Holds the most recent result so a frozen (inactive) consumer can keep returning it without recomputing.
@@ -53,17 +54,20 @@ function useTodoCounts(enabled = true): TodoCountsResult {
         return frozen;
     }
 
-    const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport} = getTodosReportsAndTransactions(todoClassificationParams);
+    const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID} = getTodosReportsAndTransactions(todoClassificationParams);
+    const submitReports = shouldExcludeEmptySubmitReports
+        ? reportsToSubmit.filter((report) => !isEmptySubmitReport(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report.reportID, transactionsByReportID))
+        : reportsToSubmit;
 
     const counts: TodoCounts = {
-        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: reportsToSubmit.length,
+        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: submitReports.length,
         [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportsToApprove.length,
         [CONST.SEARCH.SEARCH_KEYS.PAY]: reportsToPay.length,
         [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportsToExport.length,
     };
 
     const reportIDs: TodoReportIDs = {
-        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: getSortedReportIDs(reportsToSubmit),
+        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: getSortedReportIDs(submitReports),
         [CONST.SEARCH.SEARCH_KEYS.APPROVE]: getSortedReportIDs(reportsToApprove),
         [CONST.SEARCH.SEARCH_KEYS.PAY]: getSortedReportIDs(reportsToPay),
         [CONST.SEARCH.SEARCH_KEYS.EXPORT]: getSortedReportIDs(reportsToExport),
