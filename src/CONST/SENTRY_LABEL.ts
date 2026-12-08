@@ -2555,6 +2555,18 @@ const SENTRY_LABEL = {
                 FX_EXPENSE_ACCOUNT: 'WorkspaceAccountingDualEntry-FXExpenseAccount',
                 PREFERRED_EXPORTER: 'WorkspaceAccountingDualEntry-PreferredExporter',
                 SETTLEMENT_ACCOUNT: 'WorkspaceAccountingDualEntry-SettlementAccount',
+                SETTLEMENT_STREAM_BANK_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingDualEntry-SettlementStreamBankAccount-GBP',
+                    EUR: 'WorkspaceAccountingDualEntry-SettlementStreamBankAccount-EUR',
+                },
+                SETTLEMENT_STREAM_CARD_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingDualEntry-SettlementStreamCardAccount-GBP',
+                    EUR: 'WorkspaceAccountingDualEntry-SettlementStreamCardAccount-EUR',
+                },
+                SETTLEMENT_STREAM_SWITCH: {
+                    GBP: 'WorkspaceAccountingDualEntry-SettlementStreamSwitch-GBP',
+                    EUR: 'WorkspaceAccountingDualEntry-SettlementStreamSwitch-EUR',
+                },
                 TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingDualEntry-TravelBillingPayableAccount',
                 TRAVEL_BILLING_SETTLEMENT_ACCOUNT: 'WorkspaceAccountingDualEntry-TravelBillingSettlementAccount',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingDualEntry-SyncReimbursedReportsSwitch',
