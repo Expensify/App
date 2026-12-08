@@ -103,7 +103,8 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
     updatedTransaction.comment = {...updatedTransaction.comment, customUnit: updatedCustomUnit};
     const reimbursableDistance = updatedTransaction.comment?.customUnit?.reimbursableDistance;
 
-    const isFallback = !selection?.isMatchingRate;
+    // Auth keeps the price of an expense whose fallback rate has the same value as its current rate, even outside the rate's date range.
+    const isFallback = !selection?.isEquivalentRate;
     // A matching rate keeps the price unless the exclusion changes the distance the expense reimburses
     const isRepriced = isFallback || reimbursableDistance !== previousCustomUnit?.reimbursableDistance;
     // Select the destination rate while waypoints load, but wait for their distance before calculating a price.

@@ -692,6 +692,10 @@ function getBestEligibleRateOrPolicyDefault(mileageRates: Record<string, Mileage
     return getDefaultMileageRate(policy);
 }
 
+function isEquivalentRate(rate: MileageRate, currentRate: MileageRate) {
+    return rate.rate === currentRate.rate && rate.currency === currentRate.currency && rate.unit === currentRate.unit;
+}
+
 /**
  * Finds the rate that is equivalent to the expense's current rate: same value, same currency and same distance unit, and valid for the expense date.
  * The unit is taken from the policy's distance custom unit, so a unit mismatch disqualifies every rate on that policy.
@@ -701,9 +705,7 @@ function getRateMatchingCurrentRate(mileageRates: Record<string, MileageRate>, c
         return undefined;
     }
 
-    const equivalentRates = Object.fromEntries(
-        Object.entries(mileageRates).filter(([, rate]) => rate.rate === currentRate.rate && rate.currency === currentRate.currency && rate.unit === currentRate.unit),
-    );
+    const equivalentRates = Object.fromEntries(Object.entries(mileageRates).filter(([, rate]) => isEquivalentRate(rate, currentRate)));
 
     return getBestEligibleRate(equivalentRates, expenseDate);
 }
@@ -715,6 +717,7 @@ function getRateMatchingCurrentRate(mileageRates: Record<string, MileageRate>, c
  * `currentRate` resolves against the source policy, which this module cannot look up, so callers pass it in. It is optional because
  * a P2P expense carries its rate on the transaction.
  * `isMatchingRate` distinguishes an eligible equivalent rate from a fallback with the same value.
+ * `isEquivalentRate` is true for both, because the expense's price stays the same on either.
  *
  * Let's ensure this logic is consistent with the logic in the backend (Auth), which is authoritative here.
  *
@@ -728,7 +731,7 @@ function getRateForPolicyChange({
     transaction: OnyxEntry<Transaction>;
     policy: OnyxEntry<Policy>;
     currentRate?: MileageRate;
-}): {rate: MileageRate; isMatchingRate: boolean} | undefined {
+}): {rate: MileageRate; isMatchingRate: boolean; isEquivalentRate: boolean} | undefined {
     const expenseDate = getFormattedCreated(transaction);
     const mileageRates = getMileageRates(policy);
     const p2pRate = isCustomUnitRateIDForP2P(transaction) ? getRateForP2P(getCurrency(transaction), transaction) : undefined;
@@ -740,7 +743,11 @@ function getRateForPolicyChange({
     const selectedRate = matchingRate ?? getBestEligibleRateOrPolicyDefault(mileageRates, expenseDate, policy);
 
     // getDefaultMileageRate returns a fully shaped rate with an undefined customUnitRateID when the policy has no enabled rates, so normalize that case to undefined.
-    return selectedRate?.customUnitRateID ? {rate: selectedRate, isMatchingRate: !!matchingRate} : undefined;
+    if (!selectedRate?.customUnitRateID) {
+        return undefined;
+    }
+    const hasKnownRateToMatch = rateToMatch?.rate !== undefined && !!rateToMatch.currency && !!rateToMatch.unit;
+    return {rate: selectedRate, isMatchingRate: !!matchingRate, isEquivalentRate: hasKnownRateToMatch && isEquivalentRate(selectedRate, rateToMatch)};
 }
 
 /**
