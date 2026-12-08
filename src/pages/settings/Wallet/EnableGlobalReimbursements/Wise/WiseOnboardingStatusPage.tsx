@@ -1,5 +1,6 @@
 /**
  * Shows where the business's Wise onboarding stands for one bank account: more info needed, in review, approved, or rejected.
+ * While Wise still needs more info, a form that ended in an error on Wise's side shows that error instead, with a way to retry.
  * It opens over the intro and shows the status the bank account holds. Wise also sends the user here when its KYC form ends.
  */
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
@@ -13,7 +14,6 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useWiseOnboardingEntryPath from '@hooks/useWiseOnboardingEntryPath';
 
-import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
 import Navigation from '@navigation/Navigation';
@@ -28,10 +28,11 @@ import type SCREENS from '@src/SCREENS';
 
 import type {ReactNode} from 'react';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 
 import ApprovedContent from './WiseOnboardingStatus/ApprovedContent';
 import InReviewContent from './WiseOnboardingStatus/InReviewContent';
+import KYCReviewErrorContent from './WiseOnboardingStatus/KYCReviewErrorContent';
 import MoreInfoNeededContent from './WiseOnboardingStatus/MoreInfoNeededContent';
 import RejectedContent from './WiseOnboardingStatus/RejectedContent';
 
@@ -41,6 +42,12 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
     const bankAccountID = Number(route.params.bankAccountID);
     const entryPath = useWiseOnboardingEntryPath();
     const kycReviewFormStatus = route.params.status;
+
+    // The page drops the form's outcome from the URL once applied, so it keeps the last one to show an error until Wise sends a new outcome
+    const [lastKYCReviewFormStatus, setLastKYCReviewFormStatus] = useState(kycReviewFormStatus);
+    if (kycReviewFormStatus && kycReviewFormStatus !== lastKYCReviewFormStatus) {
+        setLastKYCReviewFormStatus(kycReviewFormStatus);
+    }
     const [hasBankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => !!bankAccountList?.[bankAccountID]});
     const [onboardingStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => bankAccountList?.[bankAccountID]?.accountData?.additionalData?.wise?.status});
     const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
@@ -90,14 +97,14 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
     let content: ReactNode;
     switch (onboardingStatus) {
         case CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED:
+            // Only an onboarding still waiting for the form shows the error, so an old redirect does not hide a status the server sent since
+            if (lastKYCReviewFormStatus === CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_ERROR) {
+                title = 'walletPage.wiseOnboarding.kycReviewError.title';
+                content = <KYCReviewErrorContent bankAccountID={bankAccountID} />;
+                break;
+            }
             title = 'walletPage.wiseOnboarding.moreInfoNeeded.headerTitle';
-            content = (
-                <MoreInfoNeededContent
-                    bankAccountID={bankAccountID}
-                    // Wallet and Home open this page without the intro on the stack, so the path is built over the entry screen instead of read from the stack
-                    statusPath={getWiseOnboardingStatusRoute(bankAccountID, entryPath)}
-                />
-            );
+            content = <MoreInfoNeededContent bankAccountID={bankAccountID} />;
             break;
         case CONST.WISE.ONBOARDING_STATUS.APPROVED:
             title = 'walletPage.wiseOnboarding.approved.title';

@@ -3556,6 +3556,10 @@ const translations = {
                 title: 'Verify additional info',
                 subtitle: 'Our payments partner needs more info directly. This should only take a couple of minutes.',
             },
+            kycReviewError: {
+                title: 'Verification issue',
+                description: "Something went wrong on our payments partner's side. Please try again.",
+            },
             inReview: {
                 title: 'In review',
                 heading: "We got what we need.\nYou'll hear from us!",

@@ -40,7 +40,7 @@ jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) =
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
-async function renderPage() {
+async function renderPage(kycReviewFormStatus?: string) {
     await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.WISE_REIMBURSEMENTS]);
     await Onyx.set(ONYXKEYS.IS_LOADING_PAYMENT_METHODS, false);
     await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
@@ -53,7 +53,7 @@ async function renderPage() {
                     <Stack.Screen
                         name={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}
                         component={WiseOnboardingStatusPage}
-                        initialParams={{bankAccountID: String(BANK_ACCOUNT_ID)}}
+                        initialParams={{bankAccountID: String(BANK_ACCOUNT_ID), status: kycReviewFormStatus}}
                     />
                 </Stack.Navigator>
             </NavigationContainer>
@@ -211,6 +211,29 @@ describe('WiseOnboardingStatusPage while Wise needs more info', () => {
             // The mock is module-level, so the other tests get the intro path back even if an assertion fails
             jest.mocked(useDynamicBackPath).mockReturnValue(WALLET_INTRO_PATH);
         }
+    });
+
+    it("opens a new session of Wise's form on Try again after the form ended in an error", async () => {
+        // Given Wise's form failed on Wise's side and sent the user back here, and a server that answers with a new link
+        mockKYCReviewLinkResponse(mockFetch, KYC_REVIEW_URL);
+        mockFetch.pause();
+        await renderPage(CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_ERROR);
+        expect(screen.getByText('walletPage.wiseOnboarding.kycReviewError.description')).toBeOnTheScreen();
+
+        // When the user presses Try again
+        await pressContinue();
+
+        // Then a new link is fetched for the bank account, since a failed session cannot be resumed, with the status page as the place Wise returns to
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK, 0, {
+            bankAccountID: BANK_ACCOUNT_ID,
+            redirectURL: 'https://new.expensify.com/settings/wallet/global-reimbursements/9053192/status',
+        });
+
+        // When the server answers
+        await resumeFetch();
+
+        // Then Wise's form opens with the new link, over the status page
+        expect(openWiseKYCReview).toHaveBeenCalledWith(KYC_REVIEW_URL, 'settings/wallet/global-reimbursements/9053192/status');
     });
 
     it('shows an error above Continue when the link cannot be fetched', async () => {
