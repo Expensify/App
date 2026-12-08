@@ -88,6 +88,8 @@ function parseCSVDateValue(input: string, shouldOnlyValidateCalendar = false): s
         dateWithoutWeekday.match(/^(?:\d{1,4}[\s,./-]*)?[a-z]+\.?[\s,./-]*\d{1,4}(?:[\s,./-]+\d{1,4})?(?![\d:])/i)?.[0] ??
         dateWithoutWeekday.match(/^\d{1,4}[\s,./-]+\d{1,4}[\s,./-]+[a-z]+(?=\W|$)/i)?.[0];
     const monthNameNumbers = monthNameDate?.match(/\d+/g) ?? [];
+    // Preserve native month/year dates such as "March 2032", where the lone number cannot be a day.
+    // Later digits may supply a day or time, so those inputs still need rollover validation.
     const isMonthAndYear = monthNameNumbers.length === 1 && Number(monthNameNumbers[0]) > 31 && !/\d/.test(dateWithoutWeekday.slice(monthNameDate?.length));
     if (monthNameDate && !isMonthAndYear) {
         const monthName = monthNameDate.match(/[a-z]+/i)?.[0] ?? '';
