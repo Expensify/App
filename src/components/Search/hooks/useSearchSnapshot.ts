@@ -79,11 +79,9 @@ type UseSearchSnapshotParams = {
     queryJSON: Readonly<SearchQueryJSON>;
     /** The current search snapshot, owned by the ancestor and passed in. */
     searchResults: SearchResults | undefined;
-    /** Full TRANSACTION + REPORT_ACTIONS collections used by the optimistic-row tracking. Threaded in from
-     *  the parent (which already subscribes to them for the refetch hook) so we don't open duplicate
-     *  full-collection reads. */
+    /** Full TRANSACTION collection used by the optimistic-row tracking. Threaded in from the parent (which
+     *  already subscribes to it for the refetch hook) so we don't open a duplicate full-collection read. */
     transactions: OptimisticTrackingParams['transactions'];
-    reportActions: OptimisticTrackingParams['reportActions'];
     /** Row cap for `data`. Live (to-do) searches page on this instead of a server cursor; their rows are all report groups. */
     visibleRowLimit?: number;
 
@@ -157,7 +155,7 @@ const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? Str
  * the optimistic-row resilience. Returns the sorted rows plus the list-level meta and the
  * optimistic-tracking carriers that `<Search>` consumes.
  */
-function useSearchSnapshot({queryJSON, searchResults, transactions, reportActions, visibleRowLimit, selectedTransactions}: UseSearchSnapshotParams): SearchSnapshotResult {
+function useSearchSnapshot({queryJSON, searchResults, transactions, visibleRowLimit, selectedTransactions}: UseSearchSnapshotParams): SearchSnapshotResult {
     const {type, sortOrder, hash, groupBy} = queryJSON;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
 
@@ -199,7 +197,6 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
         queryJSON,
         currentUserAccountID: accountID,
         transactions,
-        reportActions,
     });
     const optimisticTransactionID = trackingState.optimisticWatchKey?.toString().replace(ONYXKEYS.COLLECTION.TRANSACTION, '');
 

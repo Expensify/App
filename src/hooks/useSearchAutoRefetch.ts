@@ -44,6 +44,9 @@ type UseSearchAutoRefetch = {
     /** Previous report actions collection, compared against `reportActions` to detect new entries */
     previousReportActions: OnyxCollection<ReportActions>;
 
+    /** Whether the report actions collection holds any data, also when `reportActions` is selected away for this search */
+    hasReportActions?: boolean;
+
     /** Member custom fields of the policies the results display, keyed by policy ID then member login */
     memberCustomFields: MemberCustomFieldsByPolicyID | undefined;
 
@@ -69,6 +72,7 @@ type UseSearchAutoRefetch = {
 type DeferredRefetchBaseline = {
     transactions: OnyxCollection<Transaction>;
     reportActions: OnyxCollection<ReportActions>;
+    hasReportActions: boolean;
     memberCustomFields: MemberCustomFieldsByPolicyID | undefined;
 };
 
@@ -91,6 +95,7 @@ function useSearchAutoRefetch({
     previousTransactions,
     reportActions,
     previousReportActions,
+    hasReportActions = false,
     memberCustomFields,
     previousMemberCustomFields,
     queryJSON,
@@ -116,6 +121,7 @@ function useSearchAutoRefetch({
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
 
     const searchResultsData = searchResults?.data;
+    const previousHasReportActions = usePrevious(hasReportActions);
 
     const prevTransactionsIDs = Object.keys(previousTransactions ?? {});
     const newTransactions: Transaction[] = [];
@@ -155,8 +161,13 @@ function useSearchAutoRefetch({
 
         // `usePrevious` keeps advancing while Search is inactive, so a deferred refetch compares against the saved baseline.
         const baseline = deferredRefetchBaselineRef.current;
-        const previous = {transactions: previousTransactions, reportActions: previousReportActions, memberCustomFields: previousMemberCustomFields};
-        const {transactions: baseTransactions, reportActions: baseReportActions, memberCustomFields: baseMemberCustomFields} = baseline ?? previous;
+        const previous = {
+            transactions: previousTransactions,
+            reportActions: previousReportActions,
+            hasReportActions: previousHasReportActions,
+            memberCustomFields: previousMemberCustomFields,
+        };
+        const {transactions: baseTransactions, reportActions: baseReportActions, hasReportActions: baseHasReportActions, memberCustomFields: baseMemberCustomFields} = baseline ?? previous;
 
         // Snapshot and focus updates re-run this effect with collections unchanged since the last comparison.
         if (transactions === baseTransactions && reportActions === baseReportActions && memberCustomFields === baseMemberCustomFields && !newTransactionWrite) {
@@ -176,7 +187,7 @@ function useSearchAutoRefetch({
             // Skip the full diff while inactive and compare once on return. Empty (still loading) collections aren't saved,
             // or every later change would look like the initial load. Writes stay unhandled until then, so they are compared on return too.
             if (!baseline) {
-                if (hasCollectionData(previousTransactions, previousReportActions)) {
+                if (previousHasReportActions || hasCollectionData(previousTransactions, previousReportActions)) {
                     deferredRefetchBaselineRef.current = previous;
                 }
             } else if (previousMemberCustomFields !== memberCustomFields) {
@@ -209,7 +220,7 @@ function useSearchAutoRefetch({
 
         // Only proceed if we have previous data to compare against
         // This prevents triggering on initial data load
-        if (!hasCollectionData(baseTransactions, baseReportActions)) {
+        if (!baseHasReportActions && !hasCollectionData(baseTransactions, baseReportActions)) {
             return;
         }
 
@@ -323,6 +334,7 @@ function useSearchAutoRefetch({
         shouldCalculateTotals,
         reportActions,
         previousReportActions,
+        previousHasReportActions,
         memberCustomFields,
         previousMemberCustomFields,
         isChat,

@@ -33,9 +33,29 @@ type UseOptimisticSearchTrackingParams = {
     currentUserAccountID: number;
     /** Full transactions collection used to resolve optimistic watch keys. */
     transactions: OnyxCollection<Transaction> | undefined;
-    /** Report actions collection used to augment search data with optimistic IOU actions. */
-    reportActions: OnyxCollection<ReportActions> | undefined;
 };
+
+function selectReportActionsWithTransaction(
+    reportActions: OnyxCollection<ReportActions>,
+    transactionID: string | undefined,
+): Record<`${typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS}${string}`, ReportActions> | undefined {
+    if (!transactionID) {
+        return undefined;
+    }
+
+    const matchingReportActions: Record<`${typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS}${string}`, ReportActions> = {};
+    for (const [reportActionsKey, actions] of Object.entries(reportActions ?? {})) {
+        if (!actions || !isReportActionEntry(reportActionsKey)) {
+            continue;
+        }
+
+        const hasTransactionAction = Object.values(actions).some((action) => isMoneyRequestAction(action) && getOriginalMessage(action)?.IOUTransactionID === transactionID);
+        if (hasTransactionAction) {
+            matchingReportActions[reportActionsKey] = actions;
+        }
+    }
+    return matchingReportActions;
+}
 
 /**
  * Phase 1: Call this hook BEFORE computing sortedData.
@@ -46,7 +66,7 @@ type UseOptimisticSearchTrackingParams = {
  * Returns `searchDataWithOptimisticTransaction` (used to compute filteredData -> sortedData)
  * and a `trackingState` object to pass to `useStableOptimisticSortedData`.
  */
-function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccountID, transactions, reportActions}: UseOptimisticSearchTrackingParams) {
+function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccountID, transactions}: UseOptimisticSearchTrackingParams) {
     const {type} = queryJSON;
 
     const hasPendingWriteOnMount = hasPendingSearchWrite();
@@ -72,6 +92,10 @@ function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccou
     const optimisticTransactionKey = optimisticWatchKey && isTransactionEntry(optimisticWatchKey) ? optimisticWatchKey : undefined;
     const optimisticTransaction = optimisticTransactionKey ? transactions?.[optimisticTransactionKey] : undefined;
     const [optimisticIOUReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(optimisticTransaction?.reportID)}`);
+    const optimisticTransactionID = optimisticTransaction?.transactionID;
+    const [optimisticTransactionReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
+        selector: (reportActions) => selectReportActionsWithTransaction(reportActions, optimisticTransactionID),
+    });
 
     // The server leaves an expense that doesn't match the query out of its results, so it must not be added here either.
     const doesOptimisticTransactionMatchQuery =
@@ -189,27 +213,8 @@ function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccou
         const nextSearchData: SearchResults['data'] = {
             ...searchData,
             [optimisticTransactionKey]: optimisticTransaction,
+            ...optimisticTransactionReportActions,
         };
-
-        for (const [reportActionsKey, actions] of Object.entries(reportActions ?? {})) {
-            if (!actions || !isReportActionEntry(reportActionsKey)) {
-                continue;
-            }
-
-            const hasOptimisticTransactionAction = Object.values(actions).some((action) => {
-                if (!isMoneyRequestAction(action)) {
-                    return false;
-                }
-                const originalMessage = getOriginalMessage(action);
-                return originalMessage?.IOUTransactionID === optimisticTransaction.transactionID;
-            });
-            if (!hasOptimisticTransactionAction) {
-                continue;
-            }
-
-            nextSearchData[reportActionsKey] = actions;
-        }
-
         return nextSearchData;
     })();
 
