@@ -3,7 +3,7 @@ import {usePlaybackActionsContext} from '@components/VideoPlayerContexts/Playbac
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {LayoutChangeEvent} from 'react-native';
-import type {PanGestureEvent} from 'react-native-gesture-handler';
+import type {PanGestureBeginEvent} from 'react-native-gesture-handler';
 
 import React, {useEffect, useState} from 'react';
 import {GestureDetector, usePanGesture} from 'react-native-gesture-handler';
@@ -43,7 +43,7 @@ function ProgressBar({duration, position, seekPosition, onSeekStart, onSeekEnd}:
         wasVideoPlayingOnCheck.set(isPlaying);
     };
 
-    const progressBarInteraction = (event: PanGestureEvent) => {
+    const progressBarInteraction = (event: PanGestureBeginEvent) => {
         const progress = getProgress(event.x, sliderWidth);
         progressWidth.set(progress);
         scheduleOnRN(seekPosition, (progress * duration) / 100);

@@ -55,6 +55,7 @@ import {getPinnedColumnOrder, getQueryWithPinnedColumns, NO_PINNED_COLUMNS} from
 import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery, canEditShownSearchTable, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {
     canEditSearchColumns,
+    canGroupsShareExpenses,
     createAndOpenSearchTransactionThread,
     doesSearchItemMatchSort,
     getWideAmountIndicators,
@@ -789,6 +790,7 @@ function Search({
                     IOUTransactionID: item?.reportAction?.childReportID,
                     shouldNavigate: shouldOpenTransactionThread && !shouldOpenTransactionThreadInNewTab,
                     fullPolicySnapshotLastModifiedByPolicyID,
+                    snapshotHash: shownQueryJSON.hash,
                 });
                 if (shouldOpenTransactionThreadInNewTab && targetReportID) {
                     openInternalRouteInNewTab(
@@ -853,6 +855,7 @@ function Search({
                                 transactionPreviewData,
                                 shouldNavigate: false,
                                 fullPolicySnapshotLastModifiedByPolicyID,
+                                snapshotHash: shownQueryJSON.hash,
                             });
                         });
                     } else {
@@ -1781,6 +1784,7 @@ function Search({
                 type={type}
                 areItemsGrouped={areItemsGrouped}
                 isExpenseReportType={isExpenseReportType}
+                doGroupsShareExpenses={canGroupsShareExpenses(validGroupBy)}
                 isSearchResultsEmpty={isSearchResultsEmpty}
             >
                 <Animated.View style={[styles.flex1, animatedStyle]}>{searchListContent}</Animated.View>
