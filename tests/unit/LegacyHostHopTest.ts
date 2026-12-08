@@ -177,15 +177,17 @@ describe('LegacyHostHop', () => {
             expect(shouldHop).toBe(true);
         });
 
-        it.each(['', 'abc', '-5', '1.5'])('stays when the tab mark is %p', (mark) => {
+        it('hops when the tab mark is not a timestamp and replaces it', async () => {
             // Given a tab mark that isn't a timestamp
-            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP, mark);
+            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP, 'abc');
 
-            // When startup asks whether to hop
-            const shouldHop = shouldHopToSharedHost();
+            // When a signed out page hops
+            const hop = hopToSharedHost(undefined);
 
-            // Then it stays, treating the mark as recent to be safe from loops
-            expect(shouldHop).toBe(false);
+            // Then it moves and stores a timestamp, so a page sent back still stays
+            await expect(hop).resolves.toBe(true);
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP)).toMatch(/^\d+$/);
+            expect(shouldHopToSharedHost()).toBe(false);
         });
 
         it('stays when sessionStorage throws', () => {
@@ -323,6 +325,21 @@ describe('LegacyHostHop', () => {
             const hop = hopToSharedHost(SIGNED_IN_SESSION);
 
             // Then it stays, because leaving would drop the write
+            await expect(hop).resolves.toBe(false);
+            expect(mockReplace).not.toHaveBeenCalled();
+        });
+
+        it('stays when the App goes offline while the token is fetched', async () => {
+            // Given the App loses the network after the token request is sent, and the response still arrives
+            mockGetShortLivedAuthToken.mockImplementation(() => {
+                mockIsOffline = true;
+                return Promise.resolve('short+lived/token');
+            });
+
+            // When a signed in page hops
+            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+
+            // Then it stays, because the shared host may not open offline
             await expect(hop).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
         });

@@ -29,18 +29,12 @@ function isLegacyAppHost(): boolean {
 
 /**
  * Whether this tab left for the shared host recently. A page that comes back to this host soon after means the shared host sent it here,
- * and hopping again would loop. Blocked storage and a mark that isn't a timestamp both count as a recent mark.
+ * and hopping again would loop. Blocked storage counts as a recent mark, and a mark that isn't a timestamp is ignored.
  */
 function hasHoppedInThisTab(): boolean {
     try {
         const mark = sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP);
-        if (mark === null) {
-            return false;
-        }
-        if (!/^\d+$/.test(mark)) {
-            return true;
-        }
-        return Date.now() - Number(mark) < CONST.LEGACY_HOST_HOP.TAB_GUARD_DURATION_MS;
+        return mark !== null && Date.now() - Number(mark) < CONST.LEGACY_HOST_HOP.TAB_GUARD_DURATION_MS;
     } catch {
         return true;
     }
@@ -110,22 +104,33 @@ function buildTransitionURL(origin: string, shortLivedAuthToken: string, email: 
 }
 
 /**
- * Leaving drops requests that haven't reached the server, so the token is fetched only once the queue has drained.
- * The request also waits for the session watch, so the session it is sent with is one the watch has seen.
+ * Checked before the token request and again before navigating with the token. Offline, the shared host may not open,
+ * and leaving drops requests that haven't reached the server, including any queued while the token was fetched.
+ */
+function canLeaveWithToken(sessionWatch: SessionWatch): boolean {
+    if (!sessionWatch.hasOnlySeenCheckedAccount()) {
+        Log.info('[LegacyHostHop] Staying on this host because the session changed');
+        return false;
+    }
+    if (getIsOffline()) {
+        Log.info('[LegacyHostHop] Staying on this host while offline');
+        return false;
+    }
+    if (getAllPersistedRequests().length > 0) {
+        Log.info('[LegacyHostHop] Staying on this host because queued requests have not been sent');
+        return false;
+    }
+    return true;
+}
+
+/**
+ * The token is fetched only once the queue has drained, and only after the session watch has seen the live session the request is sent with.
  */
 async function getShortLivedAuthTokenAfterQueue(sessionWatch: SessionWatch, hasTimedOut: () => boolean): Promise<string | undefined> {
     await waitForPersistedRequests();
     await waitForIdle();
     await sessionWatch.waitUntilWatching();
-    if (hasTimedOut()) {
-        return undefined;
-    }
-    if (!sessionWatch.hasOnlySeenCheckedAccount()) {
-        Log.info('[LegacyHostHop] Staying on this host because the session changed before the short-lived token was requested');
-        return undefined;
-    }
-    if (getIsOffline() || getAllPersistedRequests().length > 0) {
-        Log.info('[LegacyHostHop] Staying on this host because queued requests have not been sent');
+    if (hasTimedOut() || !canLeaveWithToken(sessionWatch)) {
         return undefined;
     }
     return getShortLivedAuthToken();
@@ -206,14 +211,7 @@ const hopToSharedHost: HopToSharedHost = async (session) => {
             Log.hmmm('[LegacyHostHop] Staying on this host without a short-lived token');
             return false;
         }
-        if (!sessionWatch.hasOnlySeenCheckedAccount()) {
-            Log.info('[LegacyHostHop] Staying on this host because the session changed while the short-lived token was fetched');
-            return false;
-        }
-
-        // Leaving drops requests that haven't reached the server, including any queued while the token was fetched
-        if (getAllPersistedRequests().length > 0) {
-            Log.info('[LegacyHostHop] Staying on this host because requests were queued while the short-lived token was fetched');
+        if (!canLeaveWithToken(sessionWatch)) {
             return false;
         }
 
