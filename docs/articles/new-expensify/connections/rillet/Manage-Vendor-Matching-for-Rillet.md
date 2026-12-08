@@ -24,9 +24,9 @@ All members can see the **Vendor** field on expenses they have permission to vie
 
 The **Vendor** field is only available on non-reimbursable expenses. It isn't shown on reimbursable expenses or invoices.
 
-Rillet vendor matching is rolling out gradually. If the **Vendors** feature and the **Vendor** field don't appear on a configured Rillet Workspace, they aren't enabled for your Workspace yet.
+Rillet vendor matching is rolling out gradually. If the **Vendors** feature and the **Vendor** field don't appear on a configured Rillet workspace, they aren't enabled for your workspace yet.
 
-If your Workspace isn't connected to Rillet yet, learn how to [connect to Rillet](/articles/new-expensify/connections/rillet/Connect-to-Rillet).
+If your workspace isn't connected to Rillet yet, learn how to [connect to Rillet](/articles/new-expensify/connections/rillet/Connect-to-Rillet).
 
 ## How to select a Rillet vendor on an expense
 
@@ -42,11 +42,10 @@ The vendor you select must still be active in Rillet.
 
 ## How to set a default company card vendor for Rillet
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [Workspace Name]**.
-2. Select **Connections**, then select **Configure** next to Rillet.
-3. Select **Export**.
-4. Select **Default company card vendor**.
-5. Select a vendor from your imported Rillet vendor list.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Connections**, then select **Configure** next to Rillet.
+2. Select **Export**.
+3. Select **Default company card vendor**.
+4. Select a vendor from your imported Rillet vendor list.
 
 Setting a default is optional. When a company card expense exports to Rillet, Expensify uses the vendor already assigned to the expense. If the **Vendor** field is blank at export, Expensify uses the **Default company card vendor**, if one is configured.
 
@@ -64,10 +63,9 @@ Members with permission to edit an expense can manually select a vendor from its
 
 ## Where to find your imported Rillet vendors
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [Workspace Name]**.
-2. Select **Vendors**.
-3. Use **Find vendor** to search the list by name.
-4. Select a vendor to view its read-only **Name** and **External ID**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Vendors**.
+2. Use **Find vendor** to search the list by name.
+3. Select a vendor to view its read-only **Name** and **External ID**.
 
 Vendors are managed in Rillet, and the list refreshes when the connection syncs. To stop a vendor from appearing in the **Vendor** field on expenses, disable it in the **Enabled** column.
 

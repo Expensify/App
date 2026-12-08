@@ -24,7 +24,7 @@ All members can see the **Vendor** field on expenses they have permission to vie
 
 The **Vendor** field is only available on non-reimbursable expenses. It isn't shown on reimbursable expenses or invoices.
 
-If your Workspace isn't connected to Sage Intacct yet, learn how to [connect to Sage Intacct](/articles/new-expensify/connections/sage-intacct/Connect-to-Sage-Intacct).
+If your workspace isn't connected to Sage Intacct yet, learn how to [connect to Sage Intacct](/articles/new-expensify/connections/sage-intacct/Connect-to-Sage-Intacct).
 
 ## How to select a Sage Intacct vendor on an expense
 
@@ -39,7 +39,7 @@ If your Workspace isn't connected to Sage Intacct yet, learn how to [connect to 
 ## How to set a fallback (default) vendor for Sage Intacct company card expenses
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Connections**, then select **Configure** next to Sage Intacct.
-2. Click **Export**.
+2. Select **Export**.
 3. Under **Export company card expenses as**, select **Credit Card Charges**.
 4. Select a **Default vendor**.
 
@@ -72,9 +72,9 @@ When company card expenses are exported, Expensify assigns vendors in the follow
 
 ## Do I have to set a vendor for a non-reimbursable expense?
 
-No. The Vendor field is optional.
+No. The **Vendor** field is optional.
 
-Expensify automatically attempts to match a vendor using your imported Sage Intacct vendor list. If no match is found, the field can remain blank. When the expense exports, Expensify uses the configured Default vendor. If no default vendor is configured, the expense exports to Credit Card Misc.
+Expensify automatically attempts to match a vendor using your imported Sage Intacct vendor list. If no match is found, the field can remain blank. When the expense exports, Expensify uses the configured **Default vendor**. If no default vendor is configured, the expense exports to Credit Card Misc.
 
 ## Who can see or edit the Vendor field on an expense?
 

@@ -24,7 +24,7 @@ All members can see the **Vendor** field on expenses they have permission to vie
 
 The **Vendor** field is only available on non-reimbursable expenses. It isn't shown on reimbursable expenses or invoices.
 
-If your Workspace isn't connected to QuickBooks Online yet, learn how to [connect to QuickBooks Online](/articles/new-expensify/connections/quickbooks-online/Connect-to-QuickBooks-Online).
+If your workspace isn't connected to QuickBooks Online yet, learn how to [connect to QuickBooks Online](/articles/new-expensify/connections/quickbooks-online/Connect-to-QuickBooks-Online).
 
 ## How to select a QuickBooks Online vendor on an expense
 
@@ -39,7 +39,7 @@ If your Workspace isn't connected to QuickBooks Online yet, learn how to [connec
 ## How to set a fallback (default) vendor for QuickBooks Online company card expenses
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Connections**, then select **Configure** next to QuickBooks Online.
-2. Click **Export**.
+2. Select **Export**.
 3. Under **Export company card expenses as**, select **Credit card** or **Debit card**.
 4. Select a **Default vendor**.
 
@@ -55,7 +55,7 @@ Expensify assigns vendors automatically in the following order:
  - Otherwise, Expensify automatically matches the merchant name against your imported QuickBooks Online vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
  - If no match is found, the **Vendor** field remains empty unless a member with permission to edit the expense selects one.
 
-Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a Merchant Rule or by vendor matching.
+Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
 
 Members with permission to edit an expense can manually select a vendor from its searchable **Vendor** field. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
 
@@ -77,9 +77,9 @@ Update the expense with an active vendor to clear the violation.
 
 ## Do I have to set a vendor for a non-reimbursable expense?
 
-No. The Vendor field is optional.
+No. The **Vendor** field is optional.
 
-Expensify automatically attempts to match a vendor using your imported QuickBooks Online vendor list. If no match is found, the field can remain blank. When the expense exports, Expensify uses the configured Default vendor. If no default vendor is configured, the expense exports to Credit Card Misc or Debit Card Misc.
+Expensify automatically attempts to match a vendor using your imported QuickBooks Online vendor list. If no match is found, the field can remain blank. When the expense exports, Expensify uses the configured **Default vendor**. If no default vendor is configured, the expense exports to Credit Card Misc or Debit Card Misc.
 
 ## Who can see or edit the Vendor field on an expense?
 
