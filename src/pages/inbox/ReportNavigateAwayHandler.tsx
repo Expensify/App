@@ -94,7 +94,11 @@ function ReportNavigateAwayHandler() {
     const lastReportIDFromRoute = usePrevious(reportIDFromRoute);
 
     const isOptimisticDelete = report?.statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
-    const {wasDeleted: reportWasDeleted, parentReportID: deletedReportParentID} = useReportWasDeleted(reportIDFromRoute, report, isOptimisticDelete, userLeavingStatus);
+    const {
+        wasDeleted: reportWasDeleted,
+        parentReportID: deletedReportParentID,
+        preexistingReportID: deletedReportPreexistingReportID,
+    } = useReportWasDeleted(reportIDFromRoute, report, isOptimisticDelete, userLeavingStatus);
     const previousReportWasDeleted = usePrevious(reportWasDeleted);
 
     // Track whether the current route is an own workspace chat. A vacation delegate split sends
@@ -244,6 +248,12 @@ function ReportNavigateAwayHandler() {
             return;
         }
 
+        // The replace action moves only the main pane, so Help follows an optimistic report to the one that already existed
+        if (isInSidePanel && deletedReportPreexistingReportID) {
+            openSidePanelAwayFromReport(deletedReportPreexistingReportID);
+            return;
+        }
+
         // OpenApp leaves out read Concierge threads, so a full reload removes an open one. ReportFetchHandler fetches it again.
         if (!!conciergeReportID && deletedReportParentID === conciergeReportID) {
             return;
@@ -283,6 +293,7 @@ function ReportNavigateAwayHandler() {
         isPendingCreationFromRoute,
         isInSidePanel,
         deletedReportParentID,
+        deletedReportPreexistingReportID,
         conciergeReportID,
         introSelected,
         currentUserAccountID,

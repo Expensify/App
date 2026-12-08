@@ -21,6 +21,8 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 const THREAD_REPORT_ID = '200';
 const PARENT_REPORT_ID = '100';
+const CONCIERGE_REPORT_ID = '300';
+const PREEXISTING_REPORT_ID = '400';
 
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<Record<string, unknown>>('@react-navigation/native');
@@ -87,6 +89,30 @@ describe('ReportNavigateAwayHandler', () => {
 
         // Then Help moves to the parent, and the main pane stays where it was because it never showed the thread
         expect(mockOpenSidePanel).toHaveBeenCalledWith({reportID: PARENT_REPORT_ID});
+        expect(navigateSpy).not.toHaveBeenCalled();
+    });
+
+    it('opens the preexisting report in Help when the optimistic report Help shows is replaced', async () => {
+        // Given an optimistic Concierge thread open in Help
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {parentReportID: CONCIERGE_REPORT_ID});
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+        });
+        renderHandler(true);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the server says the thread already exists and the optimistic report is removed
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {preexistingReportID: PREEXISTING_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Help follows to the existing thread, because the replace action only moves the main pane
+        expect(mockOpenSidePanel).toHaveBeenCalledWith({reportID: PREEXISTING_REPORT_ID});
         expect(navigateSpy).not.toHaveBeenCalled();
     });
 

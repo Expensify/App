@@ -66,15 +66,6 @@ Onyx.connectWithoutView({
     },
 });
 
-// Help's report is read only to move Help off a replaced optimistic report. No UI subscribes, so connectWithoutView() is used.
-let sidePanelReportID: string | undefined;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.NVP_SIDE_PANEL,
-    callback: (value) => {
-        sidePanelReportID = value?.reportID;
-    },
-});
-
 /**
  * The main pane and Help can both show the optimistic report. Only the focused composer can have text newer than the saved draft,
  * so the saved draft is copied first and the focused composer overwrites it. The callback runs once, after the last composer finishes.
@@ -148,9 +139,6 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                     errorFields: existingReport?.errorFields,
                     pendingFields: existingReport?.pendingFields,
                 };
-                if (sidePanelReportID === reportID) {
-                    Onyx.merge(ONYXKEYS.NVP_SIDE_PANEL, {reportID: preexistingReportID});
-                }
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, null);
 

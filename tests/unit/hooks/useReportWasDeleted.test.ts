@@ -85,6 +85,20 @@ describe('useReportWasDeleted', () => {
             expect(result.current.parentReportID).toBe('parent456');
         });
 
+        it('should keep preexistingReportID after the replaced optimistic report is deleted', () => {
+            // Given an optimistic report the server says already exists under another ID
+            const {result, rerender} = renderHook(({report}: {report?: Report}) => useReportWasDeleted('123', report, false, false), {
+                initialProps: {report: {...createReport('123', 'parent456'), preexistingReportID: '789'}},
+            });
+
+            // When the optimistic report is deleted
+            rerender({report: undefined});
+
+            // Then the existing report's ID is still available, so a view outside the main pane can follow it
+            expect(result.current.wasDeleted).toBe(true);
+            expect(result.current.preexistingReportID).toBe('789');
+        });
+
         it('should not set wasDeleted if report was never accessible', () => {
             // Given report never loaded
             const {result, rerender} = renderHook(({report}) => useReportWasDeleted('123', report, false, false), {
