@@ -57,6 +57,7 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
     }
     const amounts = isQuoteRequired ? report.wiseQuote : getAmountsWithoutQuote({report, isPayingUnheldOnly});
     const floatingRateCurrency = isQuoteRequired && !quoteErrors && report.wiseQuote?.isFloatingRate ? report.wiseQuote.paymentCurrency : undefined;
+    const notices = isQuoteRequired && !quoteErrors ? (report.wiseQuote?.notices ?? []) : [];
 
     if (amounts || quoteErrors) {
         return (
@@ -67,6 +68,14 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
                 errors={quoteErrors}
             >
                 {!!floatingRateCurrency && <Text style={styles.textLabelSupporting}>{translate('iou.wisePaymentSummary.floatingRateNote', {currency: floatingRateCurrency})}</Text>}
+                {notices.map((notice) => (
+                    <Text
+                        key={notice}
+                        style={styles.textLabelSupporting}
+                    >
+                        {notice}
+                    </Text>
+                ))}
             </WisePaymentSummary>
         );
     }

@@ -36,6 +36,9 @@ type WiseQuote = {
 
     /** True when Wise doesn't guarantee the rate to `paymentCurrency`, so `creditedAmount` is an estimate */
     isFloatingRate?: boolean;
+
+    /** What Wise wants the payer to know about the payment, in Wise's own words. Missing when the server doesn't send notices */
+    notices?: string[];
 };
 
 /** The payment a quote was asked for, kept on the device so a saved quote is reused only for the same payment */
