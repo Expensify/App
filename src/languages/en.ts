@@ -11494,6 +11494,7 @@ const translations = {
                 `changed fixed distance exclusion to ${formattedNewDistance} per claim (previously ${formattedOldDistance})`,
             disabled: 'disabled exclude commutes for distance rates',
         },
+        // @context Workspace change log entry shown right after the admin's name (e.g. "Jane turned on travel booking for Sam"). Keep the admin as the subject of an active past-tense verb, and make the "on" and "off" versions identical apart from the verb.
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `turned on travel booking for ${displayName}` : `turned off travel booking for ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
