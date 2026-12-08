@@ -9,6 +9,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import useAgentAccountID from '@hooks/useAgentAccountID';
 import useAvatarCrop from '@hooks/useAvatarCrop';
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -54,19 +55,27 @@ type OnSaveParams = {file: File | CustomRNImageManipulatorResult; uri: string} |
 
 type EditAgentAvatarContentProps = {
     accountID: number;
+    /** The accountID whose personal details (current avatar) to show, when it differs from accountID */
+    personalDetailsAccountID?: number;
+
+    /** The avatar to show while the agent's personal details are missing in this tab */
+    fallbackAvatar?: string;
+
+    /** The agent's data is still reaching this tab; saving would write from an incomplete copy */
+    isSettling?: boolean;
     fallbackRoute?: Route;
     onSave?: (params: OnSaveParams) => void;
     initialPresetID?: string;
 };
 
-function EditAgentAvatarContent({accountID, fallbackRoute, onSave, initialPresetID}: EditAgentAvatarContentProps) {
+function EditAgentAvatarContent({accountID, personalDetailsAccountID = accountID, fallbackAvatar, isSettling = false, fallbackRoute, onSave, initialPresetID}: EditAgentAvatarContentProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const icons = useMemoizedLazyExpensifyIcons(['Upload']);
     const presetAvatarSize = StyleUtils.getAvatarSize(CONST.AVATAR_SIZE.X_LARGE);
 
-    const [personalDetails] = usePersonalDetail(accountID);
+    const [personalDetails] = usePersonalDetail(personalDetailsAccountID);
 
     const initialBotAvatar: AgentAvatarID | null = !initialPresetID || !AGENT_AVATARS.isAvatarID(initialPresetID) ? null : initialPresetID;
 
@@ -80,7 +89,8 @@ function EditAgentAvatarContent({accountID, fallbackRoute, onSave, initialPreset
         getHasUnsavedChanges: () => isDirty,
     });
 
-    let previewSource: AvatarSource = personalDetails?.avatar ?? '';
+    const currentAvatar = personalDetails?.avatar ?? fallbackAvatar;
+    let previewSource: AvatarSource = currentAvatar ?? '';
     if (selectedBotAvatar) {
         previewSource = AGENT_AVATARS.getLocal(selectedBotAvatar) ?? '';
     } else if (imageData.uri) {
@@ -115,7 +125,8 @@ function EditAgentAvatarContent({accountID, fallbackRoute, onSave, initialPreset
     };
 
     const handleSave = () => {
-        if (!isDirty) {
+        // A save while the agent is settling would write from an incomplete copy of its data.
+        if (!isDirty || isSettling) {
             return;
         }
         suppressDiscardPrompt();
@@ -125,7 +136,7 @@ function EditAgentAvatarContent({accountID, fallbackRoute, onSave, initialPreset
                 onSave({file: imageData.file, uri: imageData.uri});
                 return;
             }
-            updateAgentAvatar(accountID, {file: imageData.file, uri: imageData.uri}, personalDetails?.avatar);
+            updateAgentAvatar(accountID, {file: imageData.file, uri: imageData.uri}, currentAvatar);
             Navigation.goBack(fallbackRoute);
         }
 
@@ -136,7 +147,7 @@ function EditAgentAvatarContent({accountID, fallbackRoute, onSave, initialPreset
                 onSave({customExpensifyAvatarID});
                 return;
             }
-            updateAgentAvatar(accountID, {customExpensifyAvatarID, uri}, personalDetails?.avatar);
+            updateAgentAvatar(accountID, {customExpensifyAvatarID, uri}, currentAvatar);
             Navigation.goBack(fallbackRoute);
         }
     };
@@ -219,7 +230,7 @@ function EditAgentAvatarContent({accountID, fallbackRoute, onSave, initialPreset
             <AvatarPageFooter
                 validationError={errorData.validationError}
                 phraseParam={errorData.phraseParam}
-                isDirty={isDirty}
+                isDirty={isDirty && !isSettling}
                 onSave={handleSave}
             />
         </ScreenWrapper>
@@ -228,12 +239,15 @@ function EditAgentAvatarContent({accountID, fallbackRoute, onSave, initialPreset
 
 EditAgentAvatarContent.displayName = 'EditAgentAvatarContent';
 
-function DynamicEditAgentAvatarPage({route}: DynamicEditAgentAvatarPageProps) {
-    const {accountID} = route.params;
+function DynamicEditAgentAvatarPage({route, navigation}: DynamicEditAgentAvatarPageProps) {
+    const {accountID, personalDetailsAccountID, isSettling, fallbackAvatar} = useAgentAccountID(route.params.accountID, navigation);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_EDIT_AVATAR.path);
     return (
         <EditAgentAvatarContent
             accountID={accountID}
+            personalDetailsAccountID={personalDetailsAccountID}
+            fallbackAvatar={fallbackAvatar}
+            isSettling={isSettling}
             fallbackRoute={backPath}
         />
     );

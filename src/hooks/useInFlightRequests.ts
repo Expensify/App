@@ -5,7 +5,6 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 import type {AnyRequest} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -81,7 +80,6 @@ type AppLoadPendingState = {
 
 type AppLoadSkeletonStateInput = Pick<AppLoadPendingState, 'isAppLoadPending' | 'isLoadingApp'> & {
     hasLoadedApp: boolean;
-    isLoadingHasLoadedApp: boolean;
 };
 
 type PendingRequestSelectors = {
@@ -193,10 +191,10 @@ function useAppLoadPendingState(): AppLoadPendingState {
     };
 }
 
-function computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp, isLoadingHasLoadedApp}: AppLoadSkeletonStateInput): boolean {
+function computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp}: AppLoadSkeletonStateInput): boolean {
     const isColdRestartRecoveryFallback = !hasLoadedApp && isLoadingApp;
 
-    return (!hasLoadedApp && (isAppLoadPending || isLoadingHasLoadedApp)) || isColdRestartRecoveryFallback;
+    return (!hasLoadedApp && isAppLoadPending) || isColdRestartRecoveryFallback;
 }
 
 /** Whether an OpenApp request or its deferred Onyx updates are pending. */
@@ -210,9 +208,9 @@ function useIsAppLoadPending(): boolean {
  */
 function useAppLoadSkeletonState(): boolean {
     const {isAppLoadPending, isLoadingApp} = useAppLoadPendingState();
-    const [hasLoadedApp = false, hasLoadedAppMetadata] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
+    const [hasLoadedApp = false] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
 
-    return computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp, isLoadingHasLoadedApp: isLoadingOnyxValue(hasLoadedAppMetadata)});
+    return computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp});
 }
 
 /**
@@ -220,10 +218,10 @@ function useAppLoadSkeletonState(): boolean {
  */
 function useAppLoadSkeletonVisibility(): boolean {
     const {isAppLoadPending, isOnlineAppLoadPending, isLoadingApp} = useAppLoadPendingState();
-    const [hasLoadedApp = false, hasLoadedAppMetadata] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
+    const [hasLoadedApp = false] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
     const {isOffline} = useNetwork();
 
-    const shouldShowSkeleton = computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp, isLoadingHasLoadedApp: isLoadingOnyxValue(hasLoadedAppMetadata)});
+    const shouldShowSkeleton = computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp});
 
     const canAppLoadResolve = !isOffline || isOnlineAppLoadPending;
 
