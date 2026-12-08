@@ -266,3 +266,82 @@ jobs:
             }
 
             summary.write();
+
+  recordR8Scores:
+    name: Record the R8 scores of main
+    needs: buildAndroid
+    # Pull request runs can read only the caches of main, so only builds of main record scores. They are all Adhoc builds.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.buildAndroid.result != 'skipped' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
+    env:
+      R8_SCORES: ${{ needs.buildAndroid.outputs.R8_SCORES }}
+      FINGERPRINT: ${{ needs.buildAndroid.outputs.FINGERPRINT }}
+      # The cache version includes the path, so it must match the restore in the postR8Scores action.
+      R8_SCORES_PATH: /tmp/r8-scores/r8-scores.json
+    steps:
+      - name: Write the R8 scores
+        if: ${{ env.R8_SCORES != '' }}
+        run: mkdir -p "$(dirname "$R8_SCORES_PATH")" && printenv R8_SCORES > "$R8_SCORES_PATH"
+
+      # Later builds of main that Rock serves from this native build skip R8 and read these scores instead. Test builds dispatched from main save too, because Rock uploads their native builds and later pushes reuse them.
+      - name: Save the R8 scores of this native code
+        if: ${{ env.R8_SCORES != '' && env.FINGERPRINT != '' }}
+        # v5.0.1
+        uses: actions/cache/save@9255dc7a253b0ccc959486e2bca901246202afeb
+        with:
+          path: ${{ env.R8_SCORES_PATH }}
+          key: r8-scores-fingerprint-${{ env.FINGERPRINT }}
+
+      # Test builds dispatched from main compile pull request code while github.sha is main's tip, so only push builds record the scores of this commit.
+      - name: Restore the R8 scores of the reused native build
+        id: restoreReusedScores
+        if: ${{ github.event_name == 'push' && env.R8_SCORES == '' && env.FINGERPRINT != '' }}
+        # v5.0.1
+        uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb
+        with:
+          path: ${{ env.R8_SCORES_PATH }}
+          key: r8-scores-fingerprint-${{ env.FINGERPRINT }}
+
+      # A successful build without scores reused a native build whose scores are not recorded, so pull requests based on this commit must not fall back to an older one. A failed build records nothing, so a rerun can still record its scores.
+      - name: Mark the R8 scores of this commit as unknown
+        id: markUnknownScores
+        if: ${{ github.event_name == 'push' && needs.buildAndroid.result == 'success' && env.R8_SCORES == '' && steps.restoreReusedScores.outputs.cache-hit != 'true' }}
+        run: mkdir -p "$(dirname "$R8_SCORES_PATH")" && echo '{"unknown":true}' > "$R8_SCORES_PATH"
+
+      # The key prefix must match the restore in the postR8Scores action.
+      - name: Save the R8 scores of this commit
+        if: ${{ github.event_name == 'push' && (env.R8_SCORES != '' || steps.restoreReusedScores.outputs.cache-hit == 'true' || steps.markUnknownScores.outcome == 'success') }}
+        # v5.0.1
+        uses: actions/cache/save@9255dc7a253b0ccc959486e2bca901246202afeb
+        with:
+          path: ${{ env.R8_SCORES_PATH }}
+          key: r8-scores-main-${{ github.sha }}
+
+  postR8Scores:
+    name: Post R8 scores
+    needs: buildAndroid
+    # Builds of main pushes record the scores that pull requests compare with, so they post nothing. Builds that did not run R8 have nothing new to post.
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.buildAndroid.outputs.R8_SCORES != '' && (inputs.APP_PR_NUMBER != '' || inputs.MOBILE_EXPENSIFY_PR != '') }}
+    # The comment only reports on the build, so a GitHub API error must not fail the workflow.
+    continue-on-error: true
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - name: Post R8 scores
+        uses: ./.github/actions/composite/postR8Scores
+        with:
+          VARIANT: Adhoc
+          APP_SHA: ${{ needs.buildAndroid.outputs.APP_SHA }}
+          MOBILE_EXPENSIFY_SHA: ${{ needs.buildAndroid.outputs.MOBILE_EXPENSIFY_SHA }}
+          R8_SCORES: ${{ needs.buildAndroid.outputs.R8_SCORES }}
+          APP_PR_NUMBER: ${{ inputs.APP_PR_NUMBER }}
+          MOBILE_EXPENSIFY_PR_NUMBER: ${{ inputs.MOBILE_EXPENSIFY_PR }}
+          OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}

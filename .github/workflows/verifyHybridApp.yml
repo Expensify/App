@@ -97,6 +97,34 @@ jobs:
       variant: Release
     secrets: inherit
 
+  post_r8_scores:
+    name: Post R8 scores
+    needs: [resolve_refs, verify_android]
+    # Builds that did not run R8 have nothing new to post.
+    if: ${{ !cancelled() && needs.verify_android.outputs.R8_SCORES != '' }}
+    # The comment only reports on the build, so a GitHub API error must not fail the workflow.
+    continue-on-error: true
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        with:
+          persist-credentials: false
+
+      - name: Post R8 scores
+        uses: ./.github/actions/composite/postR8Scores
+        with:
+          VARIANT: Release
+          APP_SHA: ${{ github.event.pull_request.head.sha }}
+          MOBILE_EXPENSIFY_SHA: ${{ needs.verify_android.outputs.MOBILE_EXPENSIFY_SHA }}
+          R8_SCORES: ${{ needs.verify_android.outputs.R8_SCORES }}
+          APP_PR_NUMBER: ${{ github.event.pull_request.number }}
+          MOBILE_EXPENSIFY_PR_NUMBER: ${{ needs.resolve_refs.outputs.MOBILE_EXPENSIFY_PR }}
+          OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}
+
   verify_ios:
     name: Verify iOS HybridApp builds on main
     needs: resolve_refs

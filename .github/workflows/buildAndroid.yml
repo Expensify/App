@@ -47,6 +47,18 @@ on:
       PROGUARD_MAPPING_FILENAME:
         description: Filename of the proguard mapping artifact
         value: ${{ jobs.build.outputs.PROGUARD_MAPPING_FILENAME }}
+      R8_SCORES:
+        description: R8 scores of the build as JSON, also when the R8 score check failed the build (empty when R8 did not run)
+        value: ${{ jobs.build.outputs.R8_SCORES }}
+      FINGERPRINT:
+        description: Rock fingerprint of the native code (empty when the build failed before Rock computed it)
+        value: ${{ jobs.build.outputs.FINGERPRINT }}
+      APP_SHA:
+        description: Expensify/App commit that the build checked out
+        value: ${{ jobs.build.outputs.APP_SHA }}
+      MOBILE_EXPENSIFY_SHA:
+        description: Expensify/Mobile-Expensify commit that the build checked out
+        value: ${{ jobs.build.outputs.MOBILE_EXPENSIFY_SHA }}
 
 jobs:
   build:
@@ -61,6 +73,10 @@ jobs:
       APK_FILENAME: ${{ steps.collectArtifacts.outputs.APK_FILENAME }}
       SOURCEMAP_FILENAME: index.android.bundle.map
       PROGUARD_MAPPING_FILENAME: mapping.txt
+      R8_SCORES: ${{ steps.readR8Scores.outputs.R8_SCORES }}
+      FINGERPRINT: ${{ steps.readR8Scores.outputs.FINGERPRINT }}
+      APP_SHA: ${{ steps.computeIdentifier.outputs.APP_SHA }}
+      MOBILE_EXPENSIFY_SHA: ${{ steps.computeIdentifier.outputs.MOBILE_EXPENSIFY_SHA }}
     steps:
       - name: Checkout
         uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
@@ -88,7 +104,11 @@ jobs:
         run: |
           APP_SHORT_SHA=$(git rev-parse --short HEAD)
           MOBILE_EXPENSIFY_SHORT_SHA=$(cd Mobile-Expensify && git rev-parse --short HEAD)
-          echo "IDENTIFIER=${APP_SHORT_SHA}-${MOBILE_EXPENSIFY_SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          {
+            echo "IDENTIFIER=${APP_SHORT_SHA}-${MOBILE_EXPENSIFY_SHORT_SHA}"
+            echo "APP_SHA=$(git rev-parse HEAD)"
+            echo "MOBILE_EXPENSIFY_SHA=$(cd Mobile-Expensify && git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Configure MapBox SDK
         env:
@@ -215,6 +235,22 @@ jobs:
           name: ${{ inputs.artifact-prefix }}gradle-profile-report
           path: Mobile-Expensify/Android/build/reports/profile/
           if-no-files-found: ignore
+
+      # The R8 score check writes this file before it fails a build, so this step also runs after a failure.
+      - name: Read the R8 scores
+        id: readR8Scores
+        if: ${{ !cancelled() }}
+        run: |
+          # The Rock action exports FINGERPRINT through GITHUB_ENV.
+          if [[ "${FINGERPRINT:-}" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "FINGERPRINT=$FINGERPRINT" >> "$GITHUB_OUTPUT"
+          fi
+
+          R8_SCORES_FILE=$(find Mobile-Expensify/Android -path '*/outputs/r8-scores/*/r8-scores.json' -print -quit 2>/dev/null || true)
+          if [ -n "$R8_SCORES_FILE" ]; then
+            echo "Found R8 scores: $R8_SCORES_FILE"
+            echo "R8_SCORES=$(jq -c . "$R8_SCORES_FILE")" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Collect build artifacts
         id: collectArtifacts

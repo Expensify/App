@@ -1,0 +1,240 @@
+name: Post R8 scores
+description: Post the R8 scores of an Android build on its pull requests, next to the scores of the main commit the build is based on
+
+inputs:
+  VARIANT:
+    description: Variant of the Android build (Release or Adhoc)
+    required: true
+  APP_SHA:
+    description: Expensify/App commit that the Android build compiled
+    required: true
+  MOBILE_EXPENSIFY_SHA:
+    description: Expensify/Mobile-Expensify commit that the Android build compiled
+    required: true
+  R8_SCORES:
+    description: R8 scores of the build as JSON, written by the verify<BuildType>R8Scores task in Mobile-Expensify
+    required: true
+  APP_PR_NUMBER:
+    description: Expensify/App pull request to comment on (empty to skip)
+    required: false
+  MOBILE_EXPENSIFY_PR_NUMBER:
+    description: Expensify/Mobile-Expensify pull request to comment on (empty to skip)
+    required: false
+  GITHUB_TOKEN:
+    description: Token for comments on Expensify/App
+    default: '${{ github.token }}'
+  OS_BOTIFY_TOKEN:
+    description: OSBotify token, needed for comments on Expensify/Mobile-Expensify
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Find the main commit the build is based on
+      id: plan
+      # v8
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      env:
+        APP_SHA: ${{ inputs.APP_SHA }}
+      with:
+        github-token: ${{ inputs.GITHUB_TOKEN }}
+        script: |
+          const {owner, repo} = context.repo;
+          try {
+              const {data: comparison} = await github.rest.repos.compareCommitsWithBasehead({owner, repo, basehead: `main...${process.env.APP_SHA}`, per_page: 1});
+              const mergeBase = comparison.merge_base_commit.sha;
+              // listCommits mixes in the commits of merged branches, so it reads the API maximum of 100 to cover 10 first-parent ancestors.
+              const {data: commits} = await github.rest.repos.listCommits({owner, repo, sha: mergeBase, per_page: 100});
+              const firstParents = new Map(commits.map((commit) => [commit.sha, commit.parents[0]?.sha]));
+
+              // A cache restore takes at most 10 keys, so the search covers the merge base and its 9 closest first-parent ancestors.
+              const keys = [];
+              for (let sha = mergeBase; sha && keys.length < 10; sha = firstParents.get(sha)) {
+                  keys.push(`r8-scores-main-${sha}`);
+              }
+              core.setOutput('mergeBase', mergeBase);
+              core.setOutput('baselineKey', keys[0]);
+              core.setOutput('baselineRestoreKeys', keys.slice(1).join('\n'));
+          } catch (error) {
+              core.warning(`Could not find the main commit of ${process.env.APP_SHA}: ${error.message}`);
+          }
+
+    - name: Restore the R8 scores of the main commit
+      id: restoreBaseline
+      if: ${{ steps.plan.outputs.baselineKey != '' }}
+      # v5.0.1
+      uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb
+      with:
+        # The path and key prefix must match the save in the recordR8Scores job of buildAdHoc.yml, and the keys are tried in order, closest commit first.
+        path: /tmp/r8-scores/r8-scores.json
+        key: ${{ steps.plan.outputs.baselineKey }}
+        restore-keys: ${{ steps.plan.outputs.baselineRestoreKeys }}
+
+    - name: Write the comment
+      id: writeComment
+      # v8
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      env:
+        VARIANT: ${{ inputs.VARIANT }}
+        APP_SHA: ${{ inputs.APP_SHA }}
+        APP_PR_NUMBER: ${{ inputs.APP_PR_NUMBER }}
+        R8_SCORES: ${{ inputs.R8_SCORES }}
+        BASELINE_PATH: /tmp/r8-scores/r8-scores.json
+        BASELINE_KEY: ${{ steps.restoreBaseline.outputs.cache-matched-key }}
+        MERGE_BASE: ${{ steps.plan.outputs.mergeBase }}
+      with:
+        script: |
+          const fs = require('fs');
+
+          const COMMENT_PREFIX = ':bar_chart: R8 scores';
+          const SCORE_NAMES = {optimization: 'Optimization', obfuscation: 'Obfuscation', shrinking: 'Shrinking'};
+          const {serverUrl, runId, repo: {owner, repo}} = context;
+
+          // The scores come from a build of pull request code, so every value is checked before it goes into the comment.
+          function readScores(json) {
+              const parsed = JSON.parse(json);
+              const buildType = String(parsed.buildType ?? '');
+              if (!/^[a-z][a-zA-Z]*$/.test(buildType)) {
+                  throw new Error(`Could not read the build type from ${json}`);
+              }
+              const scores = Object.fromEntries(
+                  Object.keys(SCORE_NAMES).map((name) => {
+                      const score = Number(parsed[name]);
+                      if (!Number.isFinite(score) || score < 0 || score > 100) {
+                          throw new Error(`Could not read the R8 ${name} score from ${json}`);
+                      }
+                      return [name, Math.round(score * 100) / 100];
+                  }),
+              );
+              const minimumScore = Number(parsed.minimumScore);
+              return {
+                  buildType: `${buildType.charAt(0).toUpperCase()}${buildType.slice(1)}`,
+                  minimumScore: Number.isFinite(minimumScore) && minimumScore >= 0 && minimumScore <= 100 ? minimumScore : undefined,
+                  scores,
+              };
+          }
+
+          function readBaseline(sha) {
+              try {
+                  const json = fs.readFileSync(process.env.BASELINE_PATH, 'utf8');
+                  return JSON.parse(json).unknown ? {unknown: true} : readScores(json);
+              } catch (error) {
+                  core.warning(`Could not read the R8 scores of main at ${sha}: ${error.message}`);
+                  return undefined;
+              }
+          }
+
+          function formatChange(score, baselineScore) {
+              const change = Math.round((score - baselineScore) * 100) / 100;
+              return change === 0 ? '0.00' : `${change > 0 ? '+' : ''}${change.toFixed(2)}`;
+          }
+
+          function formatCommitLink(sha) {
+              return /^[0-9a-f]{40}$/.test(sha) ? `[${sha.slice(0, 10)}](${serverUrl}/${owner}/${repo}/commit/${sha})` : 'an unknown commit';
+          }
+
+          const build = readScores(process.env.R8_SCORES);
+          const baselineSha = (process.env.BASELINE_KEY ?? '').replace('r8-scores-main-', '');
+          const baseline = /^[0-9a-f]{40}$/.test(baselineSha) ? readBaseline(baselineSha) : undefined;
+          const hasBaseline = baseline && !baseline.unknown;
+          const variant = /^[A-Za-z]+$/.test(process.env.VARIANT) ? process.env.VARIANT : 'Android';
+          const appPullRequest = /^\d+$/.test(process.env.APP_PR_NUMBER) ? ` (Expensify/App#${process.env.APP_PR_NUMBER})` : '';
+
+          // Main only records Adhoc builds, which use the Release R8 configuration and log the same scores, so Release builds are compared with them too.
+          const lines = [
+              `${COMMENT_PREFIX} of the ${variant} build`,
+              '',
+              `Built from Expensify/App ${formatCommitLink(process.env.APP_SHA)}${appPullRequest} in [this workflow run](${serverUrl}/${owner}/${repo}/actions/runs/${runId}).`,
+              '',
+              hasBaseline ? `| Score | This build (${variant}) | main (${baseline.buildType}) | Change |` : `| Score | This build (${variant}) |`,
+              hasBaseline ? '| --- | --- | --- | --- |' : '| --- | --- |',
+              ...Object.entries(SCORE_NAMES).map(([name, label]) => {
+                  const score = `${build.scores[name].toFixed(2)}%`;
+                  return hasBaseline ? `| ${label} | ${score} | ${baseline.scores[name].toFixed(2)}% | ${formatChange(build.scores[name], baseline.scores[name])} |` : `| ${label} | ${score} |`;
+              }),
+              '',
+          ];
+          if (hasBaseline) {
+              lines.push(
+                  baselineSha === process.env.MERGE_BASE
+                      ? `The main column is main at ${formatCommitLink(baselineSha)}, the commit this build is based on.`
+                      : `The main column is main at ${formatCommitLink(baselineSha)}, the closest commit with recorded scores before ${formatCommitLink(process.env.MERGE_BASE)}, which this build is based on.`,
+              );
+          } else if (baseline?.unknown) {
+              lines.push(`Main at ${formatCommitLink(baselineSha)} reused a native build without recorded R8 scores, so there is nothing to compare with.`);
+          } else if (!process.env.MERGE_BASE) {
+              lines.push('The main commit this build is based on could not be found, so there is nothing to compare with.');
+          } else {
+              lines.push('No R8 scores were recorded for the main commit this build is based on, so there is nothing to compare with.');
+          }
+          if (build.minimumScore !== undefined) {
+              lines.push('', `The Android build fails when a score is below ${build.minimumScore}%, and Google Play requires at least 25% from February 2027.`);
+          }
+          // postOrReplaceComment hides the last comment that starts with this prefix, and Release and Adhoc builds share it, so a pull request shows one R8 comment.
+          core.setOutput('prefix', COMMENT_PREFIX);
+          core.setOutput('body', lines.join('\n'));
+
+    # Release and Adhoc builds run separately and their scores depend on both commits, so a build that finishes after a newer push to either pull request must not replace the comment of a newer build.
+    - name: Check that the build is the head of the Expensify/App pull request
+      id: checkAppHead
+      if: ${{ inputs.APP_PR_NUMBER != '' }}
+      # v8
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      env:
+        PR_NUMBER: ${{ inputs.APP_PR_NUMBER }}
+        BUILT_SHA: ${{ inputs.APP_SHA }}
+      with:
+        github-token: ${{ inputs.GITHUB_TOKEN }}
+        script: |
+          try {
+              const {data: pullRequest} = await github.rest.pulls.get({...context.repo, pull_number: Number(process.env.PR_NUMBER)});
+              const isHead = pullRequest.head.sha === process.env.BUILT_SHA;
+              if (!isHead) {
+                  core.notice(`Expensify/App#${process.env.PR_NUMBER} has moved past this build, so the R8 scores are not posted there.`);
+              }
+              core.setOutput('isHead', String(isHead));
+          } catch (error) {
+              core.warning(`Could not read Expensify/App#${process.env.PR_NUMBER}: ${error.message}`);
+          }
+
+    - name: Check that the build is the head of the Expensify/Mobile-Expensify pull request
+      id: checkMobileExpensifyHead
+      if: ${{ inputs.MOBILE_EXPENSIFY_PR_NUMBER != '' }}
+      # v8
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      env:
+        PR_NUMBER: ${{ inputs.MOBILE_EXPENSIFY_PR_NUMBER }}
+        BUILT_SHA: ${{ inputs.MOBILE_EXPENSIFY_SHA }}
+      with:
+        github-token: ${{ inputs.OS_BOTIFY_TOKEN }}
+        script: |
+          try {
+              const {data: pullRequest} = await github.rest.pulls.get({owner: context.repo.owner, repo: 'Mobile-Expensify', pull_number: Number(process.env.PR_NUMBER)});
+              const isHead = pullRequest.head.sha === process.env.BUILT_SHA;
+              if (!isHead) {
+                  core.notice(`Expensify/Mobile-Expensify#${process.env.PR_NUMBER} has moved past this build, so the R8 scores are not posted there.`);
+              }
+              core.setOutput('isHead', String(isHead));
+          } catch (error) {
+              core.warning(`Could not read Expensify/Mobile-Expensify#${process.env.PR_NUMBER}: ${error.message}`);
+          }
+
+    - name: Post the scores on the Expensify/App pull request
+      if: ${{ steps.checkAppHead.outputs.isHead == 'true' && steps.checkMobileExpensifyHead.outputs.isHead != 'false' }}
+      uses: ./.github/actions/javascript/postOrReplaceComment
+      with:
+        REPO: App
+        APP_PR_NUMBER: ${{ inputs.APP_PR_NUMBER }}
+        GITHUB_TOKEN: ${{ inputs.GITHUB_TOKEN }}
+        COMMENT_PREFIX: ${{ steps.writeComment.outputs.prefix }}
+        COMMENT_BODY: ${{ steps.writeComment.outputs.body }}
+
+    - name: Post the scores on the Expensify/Mobile-Expensify pull request
+      if: ${{ steps.checkMobileExpensifyHead.outputs.isHead == 'true' && steps.checkAppHead.outputs.isHead != 'false' }}
+      uses: ./.github/actions/javascript/postOrReplaceComment
+      with:
+        REPO: Mobile-Expensify
+        MOBILE_EXPENSIFY_PR_NUMBER: ${{ inputs.MOBILE_EXPENSIFY_PR_NUMBER }}
+        GITHUB_TOKEN: ${{ inputs.OS_BOTIFY_TOKEN }}
+        COMMENT_PREFIX: ${{ steps.writeComment.outputs.prefix }}
+        COMMENT_BODY: ${{ steps.writeComment.outputs.body }}
