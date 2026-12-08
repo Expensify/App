@@ -169,7 +169,7 @@ function useMemoizedLazyIllustrationsImpl(names: readonly IllustrationName[]): R
         return {};
     });
 
-    // The effect reruns only when the joined names change, so it reads the current typed names through an effect event.
+    // The effect does not rerun for a new names array with the same names, so it reads the current typed names through an effect event.
     const getRequestedNames = useEffectEvent(() => names);
 
     useEffect(() => {
@@ -251,7 +251,7 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
         return {};
     });
 
-    // The effect reruns only when the joined names change, so it reads the current typed names through an effect event.
+    // The effect does not rerun for a new names array with the same names, so it reads the current typed names through an effect event.
     const getRequestedNames = useEffectEvent(() => names);
 
     useEffect(() => {
