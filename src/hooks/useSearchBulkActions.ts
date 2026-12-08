@@ -909,10 +909,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         bankAccountList,
     });
 
-    // Since ABA files pay from one workspace's withdrawal account, we only show it if all the reports are from one workspace.
-    // Selecting all items only checks the loaded reports, so the backend will fail the payment if the reports span several workspaces.
+    // An ABA file pays from one workspace's withdrawal account, so reports from several workspaces can't be paid together.
     const bulkPayPolicy = payScopedPolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${payScopedPolicyIDs.at(0)}`] : undefined;
-    const shouldShowPayViaABAOption = canPayViaABA(bulkPayPolicy, isBetaEnabled(CONST.BETAS.PAY_VIA_ABA));
+    const shouldShowPayViaABAOption = payScopedPolicyIDs.some((policyID) => canPayViaABA(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`], isBetaEnabled(CONST.BETAS.PAY_VIA_ABA)));
     const hasSelectedBulkPayReport = !!selectedBulkPayReportID;
     const {payReportsViaABA, payAllMatchingReportsViaABA} = usePayViaABA();
 
@@ -1768,6 +1767,18 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
 
             const isABAPayment = additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA;
+            if (isABAPayment && payScopedPolicyIDs.length > 1) {
+                Log.info('[BulkPay] Blocking Pay via ABA: the reports are on different workspaces');
+                deferModalPresentationAfterPopoverDismiss(() => {
+                    showConfirmModal({
+                        title: translate('iou.payViaABA'),
+                        prompt: translate('iou.payViaABADifferentWorkspaces'),
+                        confirmText: translate('common.buttonConfirm'),
+                        shouldShowCancelButton: false,
+                    });
+                });
+                return;
+            }
             if (areAllMatchingItemsSelected) {
                 const allMatchingQuery = queryJSON ? getAllMatchingReportActionQuery(queryJSON, excludedTransactions, isExpenseReportType) : undefined;
                 if (!allMatchingQuery) {
@@ -2204,6 +2215,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             amountOwed,
             policies,
             bulkPayPolicy,
+            payScopedPolicyIDs.length,
+            showConfirmModal,
             showDelegateNoAccessModal,
             allReports,
             allReportActions,

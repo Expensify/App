@@ -1385,6 +1385,40 @@ describe('useSearchBulkActions - pay via ABA', () => {
         expect(mockClearSelectedTransactions).toHaveBeenCalled();
     });
 
+    it('offers paying via ABA when the selected reports are on different workspaces', async () => {
+        // Given a report from the AUD workspace and one from a workspace that can't pay via ABA
+        mockSelectedReports = [makeSelectedReport({reportID: '1', chatReportID: 'chat1'}), makeSelectedReport({reportID: '2', chatReportID: 'chat2', policyID: 'policy2'})];
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy2`, {id: 'policy2', role: CONST.POLICY.ROLE.ADMIN, outputCurrency: CONST.CURRENCY.USD});
+
+        // When the bulk actions are shown
+        await renderBulkActions();
+
+        // Then paying via ABA is still offered, so that picking it can tell the user why it can't pay these reports
+        expect(jest.mocked(useBulkPayOptions).mock.calls.at(-1)?.at(0)?.shouldShowPayViaABAOption).toBe(true);
+    });
+
+    it.each([
+        ['the selected reports', false],
+        ['select all items', true],
+    ])('tells the user that reports on different workspaces cannot be paid via ABA together, for %s', async (_, areAllMatchingItemsSelected) => {
+        // Given loaded reports from two workspaces, whether they were selected one by one or with select all items
+        mockAreAllMatchingItemsSelected = areAllMatchingItemsSelected;
+        mockSelectedReports = [makeSelectedReport({reportID: '1', chatReportID: 'chat1'}), makeSelectedReport({reportID: '2', chatReportID: 'chat2', policyID: 'policy2'})];
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy2`, {id: 'policy2', role: CONST.POLICY.ROLE.ADMIN, outputCurrency: CONST.CURRENCY.USD});
+        const {result} = await renderBulkActions();
+
+        // When "Pay via ABA" is picked
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.ELSEWHERE, {paymentMethod: CONST.PAYMENT_METHODS.ABA});
+        });
+
+        // Then the user is told why instead of the payment being sent, since one ABA file can only pay from one workspace
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: 'iou.payViaABADifferentWorkspaces', shouldShowCancelButton: false}));
+        expect(mockPayReportsViaABA).not.toHaveBeenCalled();
+        expect(mockPayAllMatchingReportsViaABA).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+    });
+
     it('uses the selected reports for Pay via ABA', async () => {
         // Given two reports selected for bulk pay
         const {result} = await renderBulkActions();
