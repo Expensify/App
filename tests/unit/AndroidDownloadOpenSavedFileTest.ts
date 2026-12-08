@@ -1,5 +1,7 @@
 import fileDownload, {downloadAndOfferToOpen} from '@libs/fileDownload/index.android';
 
+import type {AlertButton} from 'react-native';
+
 import {Alert} from 'react-native';
 
 import {translateLocal} from '../utils/TestHelper';
@@ -28,8 +30,6 @@ jest.mock('react-native-fs', () => ({DownloadDirectoryPath: '/storage/emulated/0
 // Jest resolves the iOS platform file by default, so the Android implementation is loaded explicitly
 jest.mock('@libs/fileDownload/saveLocalFileToGallery', () => jest.requireActual<Record<string, unknown>>('@libs/fileDownload/saveLocalFileToGallery.android'));
 jest.mock('@libs/fileDownload/hasGalleryWritePermission', () => ({__esModule: true, default: () => Promise.resolve(true)}));
-
-type AlertButton = {text?: string; onPress?: () => void};
 
 const mockAlert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 
