@@ -2,21 +2,29 @@
 title: Manage Vendor Matching for Certinia
 description: Learn how Certinia FFA vendor matching assigns vendors to non-reimbursable expenses before they export as Payable Invoices, including automatic matching, manual selection, and default vendor behavior.
 keywords: [Certinia, FinancialForce, FFA, vendor matching, vendor, company card expenses, Payable Invoices, default vendor]
-internalScope: Audience is workspace admins using the Certinia FFA connection. Covers imported Certinia vendors, automatic and manual vendor assignment, default vendor behavior, how vendors affect Payable Invoice export, and vendors that are no longer valid. Does not cover Certinia connection setup, other Certinia configuration settings, Certinia PSA/SRP, or vendor matching for other accounting connections.
+internalScope: Audience is members viewing or editing expenses and workspace admins using the Certinia FFA connection. Covers Vendor field visibility and edit access, imported Certinia vendors, automatic and manual vendor assignment, default vendor behavior, how vendors affect Payable Invoice export, and vendors that are no longer valid. Does not cover Certinia connection setup, other Certinia configuration settings, Certinia PSA/SRP, or vendor matching for other accounting connections.
 noindex: true
 sitemap: false
 ---
 
 # Manage Vendor Matching for Certinia
 
-Certinia vendor matching lets workspace admins review and update the vendor assigned to non-reimbursable expenses before they export to Certinia FFA as Payable Invoices. Expensify imports your Certinia vendor accounts, automatically matches vendors where possible, and lets admins set or update the **Vendor** field before export. This helps ensure expenses export to the correct vendor account instead of requiring manual corrections in Certinia.
+Vendor matching helps you get the right vendor on your non-reimbursable expenses before they export to Certinia FFA as Payable Invoices. Expensify imports eligible Certinia vendor accounts and matches them to your expenses when it can. You can review or change a match in the **Vendor** field, or pick a vendor if the field is blank.
+
+Workspace admins can set a default vendor as one of the fallbacks used when an expense exports without a selected vendor.
 
 ## Who can use Certinia vendor matching
 
-This feature is available to workspace admins whose workspace:
+This feature is available in workspaces that:
 
- - Is connected to Certinia using the FFA module.
- - Has finished configuring the Certinia connection.
+ - Are connected to Certinia using the FFA module.
+ - Have finished configuring the Certinia connection.
+
+In these workspaces, workspace admins can set the **Default vendor**.
+
+All members can see the **Vendor** field on expenses they have permission to view. If they can edit an expense, they can select or change its vendor.
+
+The **Vendor** field is only available on non-reimbursable expenses. It isn't shown on reimbursable expenses or invoices in Expensify.
 
 Certinia vendor matching isn't available for Certinia PSA or SRP connections.
 
@@ -24,34 +32,16 @@ The **Vendors** feature and the **Vendor** field are available to all workspaces
 
 If your workspace isn't connected to Certinia yet, learn how to [connect to Certinia](/articles/new-expensify/connections/certinia/Connect-To-Certinia).
 
-## How vendors are matched to expenses
-
-Expensify assigns vendors automatically in the following order:
-
- - If a workspace merchant rule specifies a vendor, that vendor is assigned.
- - Otherwise, Expensify automatically matches the merchant name against your imported Certinia vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
- - If no match is found, the **Vendor** field remains empty until a workspace admin selects one.
-
-Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
-
 ## How to select a Certinia vendor on an expense
 
 1. Open the non-reimbursable expense.
 2. Select **Vendor**.
 3. Search for the vendor by name.
-4. Select the vendor you want to assign.
+4. Select the vendor you want to assign, or select **None** to clear the current selection.
 
-Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
+The vendor you select must still be active in Certinia.
 
 ![The expense details view for a non-reimbursable company card expense on a Certinia-connected workspace, with the Vendor row visible directly below Category and a matched vendor name shown]({{site.url}}/assets/images/Expense_select-vendor.png){:width="100%"}
-
-## Where to find your imported Certinia vendors
-
-1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name]**.
-2. Select **Vendors**.
-3. Use **Find vendor** to search the list by name.
-
-Vendors are managed in Certinia, so the list is read-only in Expensify and refreshes when the connection syncs. Expensify imports Salesforce accounts of type Vendor or Supplier from your Certinia FFA account.
 
 ## How to set a default vendor for Certinia
 
@@ -61,7 +51,27 @@ Vendors are managed in Certinia, so the list is read-only in Expensify and refre
 4. Select **Default vendor**.
 5. Select a vendor from your imported Certinia vendor list.
 
-The default vendor is used only when an expense doesn't already have a vendor assigned.
+Setting a default is optional. When a non-reimbursable expense exports to Certinia FFA, Expensify first uses the vendor selected on the expense, if it's still in your imported Certinia vendor list. Otherwise, it uses the company card's vendor account, then the **Default vendor**, then the Certinia account linked to the report submitter's email, as described in the export order below.
+
+## How vendors are matched to expenses
+
+Expensify assigns vendors automatically in the following order:
+
+ - If a workspace merchant rule specifies a vendor, that vendor is assigned.
+ - Otherwise, Expensify automatically matches the merchant name against your imported Certinia vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
+ - If no match is found, the **Vendor** field remains empty unless a member with permission to edit the expense selects one.
+
+Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
+
+Members with permission to edit an expense can manually select a vendor from its searchable **Vendor** field. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
+
+## Where to find your imported Certinia vendors
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name]**.
+2. Select **Vendors**.
+3. Use **Find vendor** to search the list by name.
+
+Vendors are managed in Certinia, so the list is read-only in Expensify and refreshes when the connection syncs. Expensify imports Salesforce accounts of type Vendor or Supplier from your Certinia FFA account.
 
 ## How vendors export to Certinia
 
@@ -86,15 +96,23 @@ Select an active vendor on the expense to clear the error.
 
 # FAQ
 
-## Do I have to set a vendor?
+## Do I have to set a vendor for a non-reimbursable expense?
 
 No. The **Vendor** field is optional.
 
 Expensify automatically attempts to match a vendor using your imported Certinia vendor list. If no match is found, the field can remain blank, and the expense exports using the next available vendor account described in the export order above.
 
+## Who can see or edit the Vendor field on an expense?
+
+If you can view an expense, you can see its **Vendor** field. If you can edit the expense, you can also change its **Vendor** field.
+
+## Can a vendor be assigned on a reimbursable expense?
+
+No. The **Vendor** field only shows on non-reimbursable expenses. Reimbursable expenses continue to export as one Payable Invoice made out to the employee.
+
 ## Does manually assigning a vendor stop automatic matching?
 
-Yes. Once a workspace admin manually assigns a vendor to an expense, Expensify preserves that selection and won't replace it with automatic matching.
+Yes. Once a member manually assigns a vendor to an expense, Expensify preserves that selection and won't replace it with automatic matching.
 
 ## Why don't I see any vendors to choose from?
 
