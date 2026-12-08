@@ -16,7 +16,7 @@ import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import type {ForwardedFSClassProps, FSClass} from '@libs/Fullstory/types';
 import type {BrickRoad} from '@libs/WorkspacesSettingsUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';
@@ -148,6 +148,9 @@ type ConfirmationStepProps = SubPageProps &
         /** The error message to display */
         error?: string;
 
+        /** FullStory class of `error` and of the rows' errors, for an error that repeats personal data. Readable by default, since most errors are text we write. */
+        errorFSClass?: FSClass;
+
         /** Shows "Please fix the errors in the form before continuing" above Confirm, for rows whose answers need fixing before Confirm can send them */
         isFixErrorsAlertVisible?: boolean;
 
@@ -178,6 +181,7 @@ function ConfirmationStep({
     onfidoLinksTitle,
     isLoading,
     error,
+    errorFSClass,
     isFixErrorsAlertVisible = false,
     onFixTheErrorsLinkPressed,
     onNext,
@@ -270,6 +274,7 @@ function ConfirmationStep({
                     <MenuItem.HelpText
                         message={errorText}
                         isError
+                        forwardedFSClass={errorFSClass}
                     />
                 )}
             </MenuItem.Root>
@@ -320,7 +325,7 @@ function ConfirmationStep({
                     <DotIndicatorMessage
                         textStyles={[styles.formError]}
                         type="error"
-                        messages={{error}}
+                        messages={{error: errorFSClass ? <Text fsClass={errorFSClass}>{error}</Text> : error}}
                     />
                 )}
                 <FormAlertWrapper

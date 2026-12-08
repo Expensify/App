@@ -4881,6 +4881,8 @@ ${amount} para ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Não residentes com conta bancária na Malásia só podem receber 10.000 ringgits malaios por dia. Um pagamento acima desse limite pode levar o seu banco a encerrar sua conta.',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `This doesn't match the name on the account: ${nameOnAccount}. Fix it, or confirm again to use these details anyway.`,
+        nameCheckUnmatched: "We couldn't match this to the account. Check it, or confirm again to use these details anyway.",
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Insira a senha do Expensify',

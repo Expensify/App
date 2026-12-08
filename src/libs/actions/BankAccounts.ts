@@ -1423,7 +1423,13 @@ function createWiseBankAccount(country: string, currency: string | undefined, in
         parameters.confirmVerificationOfPayee = true;
     }
     const onyxData: AnyOnyxData = {
-        optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, value: {isLoading: true, isSuccess: null, errors: null, errorFields: null}}],
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM,
+                value: {isLoading: true, isSuccess: null, errors: null, errorFields: null, verificationOfPayee: null},
+            },
+        ],
         successData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, value: {isSuccess: true}}],
         failureData: [
             {
@@ -1449,7 +1455,11 @@ function clearWiseBankAccountFieldsKeepingCountry(country: string) {
 
 /** Drops the result of the last submit, so the next visit opens on the form instead of the success screen */
 function clearWiseBankAccountForm() {
-    Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {isSuccess: null, errors: null, errorFields: null});
+    Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {isSuccess: null, errors: null, errorFields: null, verificationOfPayee: null});
+}
+
+function clearWiseVerificationOfPayee() {
+    Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {verificationOfPayee: null});
 }
 
 function clearReimbursementAccountBankCreation() {
@@ -2219,6 +2229,7 @@ export {
     clearWiseBankAccountFields,
     clearWiseBankAccountFieldsKeepingCountry,
     clearWiseBankAccountForm,
+    clearWiseVerificationOfPayee,
     createWiseBankAccount,
     finishCorpayBankAccountOnboarding,
     shareBankAccountAndSetPayer,

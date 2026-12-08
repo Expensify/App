@@ -4971,6 +4971,8 @@ ${amount} dla ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Osoby nierezydujące w Malezji, które mają konto bankowe w tym kraju, mogą otrzymywać maksymalnie 10 000 ringgitów malezyjskich dziennie. Płatność powyżej tego limitu może spowodować zamknięcie konta przez bank.',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `This doesn't match the name on the account: ${nameOnAccount}. Fix it, or confirm again to use these details anyway.`,
+        nameCheckUnmatched: "We couldn't match this to the account. Check it, or confirm again to use these details anyway.",
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Wpisz hasło do Expensify',

@@ -2,6 +2,8 @@ import type {FormValue} from '@components/Form/types';
 
 import type {SubPageProps, UseSubPageProps} from '@hooks/useSubPage/types';
 
+import type {FSClass} from '@libs/Fullstory/types';
+
 import type {OnyxFormKey} from '@src/ONYXKEYS';
 import type {DynamicFormField, DynamicFormFieldType, DynamicFormPage, DynamicFormSchema} from '@src/types/onyx';
 
@@ -17,6 +19,16 @@ type DynamicFormFieldOfType<TType extends DynamicFormFieldType> = DynamicFormFie
 
 /** `auto` shows a step indicator at three or more pages, `stepper` always, `pages` never */
 type DynamicFormLayout = 'auto' | 'pages' | 'stepper';
+
+type DynamicFormSubmitFieldError = {
+    /** Draft key of the answer the error is about. When no row shows that answer, the message takes the place of `submitError`. */
+    inputID: string;
+
+    message: string;
+
+    /** FullStory class of the message, for one that repeats personal data. Readable by default. */
+    forwardedFSClass?: FSClass;
+};
 
 type DynamicFormFlowProps = Pick<DynamicFormFieldsProps, 'currency' | 'maxFileSize' | 'onRefreshRequirements'> & {
     /** The pages as the server groups them, or a flat list of fields the App paginates. Fields of a type this App version does not know are left out. */
@@ -64,6 +76,9 @@ type DynamicFormFlowProps = Pick<DynamicFormFieldsProps, 'currency' | 'maxFileSi
 
     /** Error from sending the answers, shown on the confirmation page */
     submitError?: string;
+
+    /** Shown under one answer's row instead of `submitError`, without asking to fix the form, since Confirm may send the same answers again. Pass `submitError` too, which keeps the sensitive answers. */
+    submitFieldError?: DynamicFormSubmitFieldError;
 
     /**
      * Shows the confirmation page's Confirm button loading while pages saved with `onPageSubmit` are still saving. Unlike `isSubmitting`, the flow keeps the
@@ -127,6 +142,7 @@ type DynamicFormSubPageProps = SubPageProps &
         | 'children'
         | 'isSubmitting'
         | 'submitError'
+        | 'submitFieldError'
         | 'isSavingPages'
         | 'isRefreshingRequirements'
         | 'refreshError'
