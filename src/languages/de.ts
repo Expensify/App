@@ -5638,8 +5638,8 @@ ${amount} für ${merchant} – ${date}`,
                 'Wussten Sie, dass Sie Gruppenreisen wie diese direkt in Expensify buchen und verwalten können? Sparen Sie sich beim nächsten Mal den Aufwand und probieren Sie unser Tool <a href="https://help.expensify.com/travel/hubs/event-management/">Reise-Events</a> aus.',
         },
         memberAccessDisabledModal: {
-            title: 'Reisen ist für Sie noch nicht aktiviert',
-            message: 'Ihre Workspace-Administration hat Expensify Travel für Sie noch nicht aktiviert. Wenden Sie sich an Ihre Administration, um Zugriff zu erhalten.',
+            title: 'Reisen ist für Sie deaktiviert',
+            message: 'Ihre Workspace-Admin hat Expensify Travel für Sie deaktiviert. Wenden Sie sich an Ihre Admin, um Zugriff zu erhalten.',
             adminMessage: 'Expensify Travel ist für Sie in diesem Workspace deaktiviert. Sie können es unter Mitglieder > Reisezugriff aktivieren.',
         },
         defaultWorkspaceTravelDisabled: {

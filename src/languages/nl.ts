@@ -5601,9 +5601,9 @@ ${amount} voor ${merchant} - ${date}`,
                 'Wist je dat je groepsreizen zoals deze direct in Expensify kunt boeken en beheren? Bespaar jezelf de moeite de volgende keer en probeer onze tool <a href="https://help.expensify.com/travel/hubs/event-management/">Reisevenementen</a> eens uit.',
         },
         memberAccessDisabledModal: {
-            title: 'Reizen is nog niet voor je ingeschakeld',
-            message: 'Je beheerder van de workspace heeft Expensify Travel nog niet voor je ingeschakeld. Neem contact op met je beheerder om toegang te krijgen.',
-            adminMessage: 'Expensify Travel is voor jou uitgeschakeld in deze workspace. Je kunt het inschakelen via Leden > Reistoegang.',
+            title: 'Reizen is voor jou uitgeschakeld',
+            message: 'Je werkruimbeheerder heeft Expensify Travel voor jou uitgeschakeld. Neem contact op met je beheerder om toegang te krijgen.',
+            adminMessage: 'Expensify Travel is voor jou uitgeschakeld in deze workspace. Je kunt het inschakelen via Leden > Toegang tot Travel.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Je kunt nog geen reizen boeken',
