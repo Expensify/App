@@ -51,7 +51,7 @@ type PaneResizeHandleProps = {
     /** Positions the strip that picks up a drag over the pane's left edge. */
     style: StyleProp<ViewStyle>;
 
-    /** The handle's element. Focus goes to the range input inside it, so a focus trap has to include this element's parent. */
+    /** The handle's element, holding the range input that takes its focus. */
     ref?: Ref<HTMLDivElement>;
 };
 

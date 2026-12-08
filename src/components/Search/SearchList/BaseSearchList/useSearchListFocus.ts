@@ -126,9 +126,7 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
         onSelectRow(focusedItem);
     };
 
-    // A control that handles Enter itself (any role in `isRoleHandlingOwnEnter`, e.g. a checkbox or a resize handle)
-    // can have focus while focusedIndex still points to an expense row. Disable row activation so Enter on it cannot
-    // open that remembered expense.
+    // Focus can sit on a control that handles Enter itself while focusedIndex still points to a row, so Enter must not open that row.
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedOption, {
         captureOnInputs: true,
         shouldBubble: false,
