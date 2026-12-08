@@ -584,7 +584,6 @@
 "../../src/libs/actions/MergeTransaction.ts"	"no-restricted-imports"	1
 "../../src/libs/actions/MergeTransaction.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/OdometerTransactionUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/actions/OnyxDerived/configs/cardFeedErrors.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/actions/OnyxDerived/configs/guideAccountIDs.ts"	"rulesdir/no-direct-personal-details-list"	1
 "../../src/libs/actions/OnyxDerived/configs/loginToAccountIDMap.ts"	"rulesdir/no-direct-personal-details-list"	1
 "../../src/libs/actions/OnyxDerived/configs/reportAttributes.ts"	"rulesdir/no-direct-personal-details-list"	2
