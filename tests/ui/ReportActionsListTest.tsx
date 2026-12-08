@@ -579,7 +579,9 @@ describe('ReportActionsList (body)', () => {
                     return [supportReport, {status: 'loaded'}];
                 }
                 if (key === `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${mockReport.reportID}`) {
-                    return [ticketState === 'replaced' ? {reopenedAsReportID: 'replacement-ticket'} : {}, {status: 'loaded'}];
+                    const reopenedAsReportID = ticketState === 'replaced' ? 'replacement-ticket' : undefined;
+                    // The visibility hook selects only `reopenedAsReportID`, while the list reads the whole entry.
+                    return [options?.selector ? reopenedAsReportID : {reopenedAsReportID}, {status: 'loaded'}];
                 }
                 return getMockOnyxValue(key, options);
             });

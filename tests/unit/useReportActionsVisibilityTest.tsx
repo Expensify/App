@@ -113,9 +113,9 @@ describe('useReportActionsVisibility scopes VISIBLE_REPORT_ACTIONS per report', 
         const {result, unmount} = renderHook(() => useReportActionsVisibility(buildHookProps(REPORT_A, actions)), {wrapper});
         await waitForBatchedUpdates();
 
-        // Then no row renders, but the derived-value check sees the survey so the skeleton can't wait on it forever.
+        // Then no row renders, but the derived value already covers the report, so the skeleton can't wait on it forever.
         expect(result.current.sortedVisibleReportActions).toEqual([]);
-        expect(result.current.isMissingDerivedReportActions).toBe(false);
+        expect(result.current.hasVisibleReportActionsData).toBe(true);
         unmount();
     });
 

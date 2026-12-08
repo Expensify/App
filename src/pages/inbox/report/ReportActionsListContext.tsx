@@ -57,7 +57,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
-        isMissingDerivedReportActions,
+        hasVisibleReportActionsData,
         isConciergeHiddenHistory,
         showConciergeSidePanelWelcome,
         derivedIsEmptyReport,
@@ -108,10 +108,12 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
 
     const shouldShowInitialSkeleton = shouldShowSkeletonForConciergePanel || shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
 
-    const hasDerivedValueTimingIssue = reportActionsLength > 0 && isMissingDerivedReportActions;
+    // Until `VISIBLE_REPORT_ACTIONS` covers this report, an empty list may only mean its visibility isn't computed yet.
+    const isWaitingForVisibleReportActions = isMissingReportActions && !hasVisibleReportActionsData;
+    const hasDerivedValueTimingIssue = reportActionsLength > 0 && isWaitingForVisibleReportActions;
 
     const shouldShowLoadingSkeleton = !report || !isReportReady || shouldShowInitialSkeleton;
-    const shouldShowDerivedTimingSkeleton = (hasDerivedValueTimingIssue || (!isReportTransactionThread && isMissingDerivedReportActions)) && !showConciergeSidePanelWelcome;
+    const shouldShowDerivedTimingSkeleton = (hasDerivedValueTimingIssue || (!isReportTransactionThread && isWaitingForVisibleReportActions)) && !showConciergeSidePanelWelcome;
 
     return {
         shouldShowLoadingSkeleton,

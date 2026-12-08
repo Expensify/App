@@ -41,7 +41,7 @@ type UseReportActionsVisibilityResult = {
     sortedReportActions: ReportAction[];
     sortedVisibleReportActions: ReportAction[];
     visibleActionsWithHiddenSurveys: ReportAction[];
-    isMissingDerivedReportActions: boolean;
+    hasVisibleReportActionsData: boolean;
     isConciergeSidePanel: boolean;
     isConciergeHiddenHistory: boolean;
     showConciergeSidePanelWelcome: boolean;
@@ -65,8 +65,8 @@ function useReportActionsVisibility({
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
-        selector: (value) => ({reopenedAsReportID: value?.reopenedAsReportID}),
+    const [reopenedAsReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
+        selector: (value) => value?.reopenedAsReportID,
     });
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {
@@ -135,7 +135,7 @@ function useReportActionsVisibility({
         });
 
     const removeHiddenPayActions = (actions: ReportAction[]) => (report?.isWaitingOnBankAccount ? actions.filter((action) => !shouldHidePayAction(action, true)) : actions);
-    const removeHiddenSurveys = (actions: ReportAction[]) => filterHiddenSupportTicketSurveys({reportActions: actions, sortedAllReportActions, report, reportNameValuePairs});
+    const removeHiddenSurveys = (actions: ReportAction[]) => filterHiddenSupportTicketSurveys({reportActions: actions, sortedAllReportActions, report, reopenedAsReportID});
     // The server includes hidden surveys in its newest-action timestamp. Scroll freshness still needs them.
     const visibleActionsWithHiddenSurveys = removeHiddenPayActions(filteredVisibleActions);
 
@@ -148,8 +148,7 @@ function useReportActionsVisibility({
         sortedReportActions: removeHiddenSurveys(removeHiddenPayActions(filteredReportActions)),
         sortedVisibleReportActions: removeHiddenSurveys(visibleActionsWithHiddenSurveys),
         visibleActionsWithHiddenSurveys,
-        // A window holding only rows the list hides is loaded, so the skeleton must not wait on `VISIBLE_REPORT_ACTIONS` for it.
-        isMissingDerivedReportActions: filteredVisibleActions.length === 0,
+        hasVisibleReportActionsData: !!visibleReportActionsData,
         isConciergeSidePanel,
         isConciergeHiddenHistory,
         showConciergeSidePanelWelcome,
