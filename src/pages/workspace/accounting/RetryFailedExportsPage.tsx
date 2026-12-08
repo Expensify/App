@@ -71,7 +71,7 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
         keyForList: report.reportID,
         text: report.reportName,
         alternateText: translate('workspace.accounting.failedExportsToRetry.reportDetails', {
-            date: format(report.failedTime, CONST.DATE.MONTH_DAY_ABBR_FORMAT, {locale: dateFnsLocale}),
+            date: format(report.failedTime, CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT, {locale: dateFnsLocale}),
             errorMessage: getErrorMessage(report.reportID),
         }),
         rightElement: <Text style={[styles.textLabel, styles.ml3]}>{convertToDisplayString(report.total, report.currency)}</Text>,
@@ -137,6 +137,7 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
                     name={translate('workspace.accounting.failedExportsToRetry.lookbackLabel')}
                     value={translate('common.durationDays', {count: lookbackDays})}
                     onPress={() => setIsLookbackPickerVisible(true)}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_LOOKBACK}
                 />
                 <View style={[styles.flex1, styles.mt3]}>
                     <SelectionList

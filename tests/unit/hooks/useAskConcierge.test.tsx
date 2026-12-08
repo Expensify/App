@@ -1,15 +1,18 @@
-import {renderHook} from '@testing-library/react-native';
+import {renderHook, waitFor} from '@testing-library/react-native';
 
 import useAskConcierge from '@components/Search/SearchRouter/useAskConcierge';
 
 import {addAttachmentWithComment, addComment} from '@userActions/Report';
 import {createTaskFromMarkdown} from '@userActions/Task';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const ACCOUNT_ID = 1;
 const DELEGATE_ACCOUNT_ID = '99';
@@ -19,8 +22,9 @@ const ADMINS_ROOM_REPORT_ID = '200';
 
 let mockSidePanelReportID: string | undefined;
 let mockIsInSidePanel = false;
-let mockIsBetaEnabled = false;
 const mockOpenConciergeAnywhere = jest.fn();
+const mockSetShowFullHistory = jest.fn();
+const mockUseConciergeChatHistoryActions = jest.fn<{setShowFullHistory: jest.Mock}, [boolean | undefined]>(() => ({setShowFullHistory: mockSetShowFullHistory}));
 
 jest.mock('@hooks/useSidePanelReportID', () => ({
     __esModule: true,
@@ -30,6 +34,10 @@ jest.mock('@hooks/useSidePanelReportID', () => ({
 jest.mock('@hooks/useOpenConciergeAnywhere', () => ({
     __esModule: true,
     default: () => ({openConciergeAnywhere: mockOpenConciergeAnywhere, isInSidePanel: mockIsInSidePanel}),
+}));
+
+jest.mock('@pages/inbox/ConciergeChatHistoryContext', () => ({
+    useConciergeChatHistoryActions: (isInSidePanel?: boolean) => mockUseConciergeChatHistoryActions(isInSidePanel),
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -42,15 +50,19 @@ jest.mock('@hooks/useDelegateAccountID', () => ({
     default: () => '99',
 }));
 
-jest.mock('@hooks/usePermissions', () => ({
-    __esModule: true,
-    default: () => ({isBetaEnabled: () => mockIsBetaEnabled, isBetaEnabledOrUnknown: () => mockIsBetaEnabled}),
-}));
-
-jest.mock('@userActions/Report', () => ({
-    addComment: jest.fn(),
-    addAttachmentWithComment: jest.fn(),
-}));
+// Like the real actions, open the new thread through the callback once its data is written
+jest.mock('@userActions/Report', () => {
+    const mockOpenThread = ({conciergeThreadReportID, openInSidePanel}: {conciergeThreadReportID?: string; openInSidePanel?: (reportID: string) => void}) => {
+        if (!conciergeThreadReportID) {
+            return;
+        }
+        openInSidePanel?.(conciergeThreadReportID);
+    };
+    return {
+        addComment: jest.fn(mockOpenThread),
+        addAttachmentWithComment: jest.fn(mockOpenThread),
+    };
+});
 
 jest.mock('@userActions/Task', () => ({
     createTaskFromMarkdown: jest.fn(() => false),
@@ -80,7 +92,6 @@ describe('useAskConcierge', () => {
     beforeEach(async () => {
         mockSidePanelReportID = undefined;
         mockIsInSidePanel = false;
-        mockIsBetaEnabled = false;
         jest.clearAllMocks();
         await Onyx.clear();
     });
@@ -93,10 +104,35 @@ describe('useAskConcierge', () => {
             await seedReports();
 
             // When the hook resolves its target
-            const {result} = renderAskConcierge();
+            const {result, rerender} = renderAskConcierge();
 
             // Then it targets that report, not Concierge
             expect(result.current.conciergeTargetReportID).toBe(ADMINS_ROOM_REPORT_ID);
+
+            // When the side panel shows the thread of an earlier Concierge question
+            const conciergeThread = {reportID: '300', parentReportID: CONCIERGE_REPORT_ID} as Report;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${conciergeThread.reportID}`, conciergeThread);
+            mockSidePanelReportID = conciergeThread.reportID;
+            rerender({});
+
+            // Then it targets Concierge, so the next question opens a new thread
+            await waitFor(() => expect(result.current.conciergeTargetReportID).toBe(CONCIERGE_REPORT_ID));
+        });
+
+        it('targets Concierge when the side panel shows a reply thread nested inside a Concierge thread', async () => {
+            // Given web, with the side panel showing a thread started from a Concierge answer inside an earlier Concierge thread
+            mockIsInSidePanel = true;
+            await seedReports();
+            const conciergeThread = {reportID: '300', parentReportID: CONCIERGE_REPORT_ID} as Report;
+            const nestedThread = {reportID: '400', parentReportID: conciergeThread.reportID} as Report;
+            await Promise.all([conciergeThread, nestedThread].map((report) => Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report)));
+            mockSidePanelReportID = nestedThread.reportID;
+
+            // When the hook resolves its target
+            const {result} = renderAskConcierge();
+
+            // Then it targets Concierge, so a Search question starts a new thread instead of landing in the nested one
+            await waitFor(() => expect(result.current.conciergeTargetReportID).toBe(CONCIERGE_REPORT_ID));
         });
 
         it('targets Concierge when forced, even though the side panel maps elsewhere', async () => {
@@ -112,6 +148,29 @@ describe('useAskConcierge', () => {
             expect(result.current.conciergeTargetReportID).toBe(CONCIERGE_REPORT_ID);
         });
 
+        it('does not rerender when the thread open in the side panel gets a reply', async () => {
+            // Given web, with the side panel showing the thread of an earlier Concierge question
+            mockIsInSidePanel = true;
+            await seedReports();
+            const conciergeThread = {reportID: '300', parentReportID: CONCIERGE_REPORT_ID} as Report;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${conciergeThread.reportID}`, conciergeThread);
+            mockSidePanelReportID = conciergeThread.reportID;
+            let renderCount = 0;
+            renderHook(() => {
+                renderCount++;
+                return useAskConcierge();
+            });
+            await waitForBatchedUpdates();
+            const renderCountBeforeReply = renderCount;
+
+            // When Concierge replies in that thread
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${conciergeThread.reportID}`, {lastMessageText: 'Spend is up because of travel.'});
+            await waitForBatchedUpdates();
+
+            // Then the hook does not rerender, since the reply leaves the thread's parent, and so the target, unchanged
+            expect(renderCount).toBe(renderCountBeforeReply);
+        });
+
         it('targets Concierge on native, where there is no side panel', async () => {
             // Given native, which has no side panel to route through
             await seedReports();
@@ -125,8 +184,32 @@ describe('useAskConcierge', () => {
     });
 
     describe('askConcierge', () => {
+        it('passes a preloaded answer through the existing Concierge thread flow', async () => {
+            // Given a loaded Concierge report and an answer generated before the click.
+            mockIsInSidePanel = true;
+            mockAddComment.mockImplementationOnce(({conciergeThreadReportID, openInSidePanel}) => {
+                if (conciergeThreadReportID) {
+                    openInSidePanel?.(conciergeThreadReportID, '901');
+                }
+                return '901';
+            });
+            await seedReports();
+            const {result} = renderAskConcierge({forceConcierge: true});
+
+            // When Explain is clicked, then post the question and cached answer together in a new thread.
+            result.current.askConcierge('Explain', undefined, 'Travel increased.');
+            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({text: 'Explain', preloadedResponse: 'Travel increased.'}));
+            expect(mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID).toEqual(expect.any(String));
+            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({
+                forceConcierge: true,
+                reportID: mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID,
+                reportActionID: '901',
+            });
+        });
+
         it('opens Concierge and sends the trimmed message to the resolved report', async () => {
-            // Given a loaded Concierge report
+            // Given web, with a loaded Concierge report
+            mockIsInSidePanel = true;
             await seedReports();
             const {result} = renderAskConcierge({forceConcierge: true});
             expect(result.current.shouldShowAskConcierge).toBe(true);
@@ -134,8 +217,10 @@ describe('useAskConcierge', () => {
             // When a padded message is sent
             result.current.askConcierge('  Where is my expense?  ');
 
-            // Then Concierge is opened and the trimmed text is added as a comment
-            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true});
+            // Then Concierge is opened on the new thread and the trimmed text is added as a comment
+            const conciergeThreadReportID = mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID;
+            expect(conciergeThreadReportID).toEqual(expect.any(String));
+            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true, reportID: conciergeThreadReportID});
             expect(mockAddComment).toHaveBeenCalledWith(
                 expect.objectContaining({
                     report: CONCIERGE_REPORT,
@@ -144,15 +229,31 @@ describe('useAskConcierge', () => {
                     currentUserAccountID: ACCOUNT_ID,
                     timezoneParam: {selected: TIMEZONE},
                     shouldPlaySound: true,
-                    isInSidePanel: false,
+                    isInSidePanel: true,
                     delegateAccountID: DELEGATE_ACCOUNT_ID,
                     conciergeReportID: CONCIERGE_REPORT_ID,
                 }),
             );
         });
 
+        it('sends the side panel context with the comment, so Concierge answers about the data on screen', async () => {
+            // Given a loaded Concierge report and the Insights filters the user is looking at
+            await seedReports();
+            const {result} = renderAskConcierge({forceConcierge: true});
+            const sidePanelContext = {
+                insightsScope: {searchKey: CONST.INSIGHTS.SEARCH_KEY.SPEND, policyIDs: ['ABC123'], date: {from: '2026-01-01', to: '2026-03-31'}, groupCurrency: CONST.CURRENCY.USD},
+            };
+
+            // When the user asks Concierge to explain an insight
+            result.current.askConcierge('Explain the data in Spend over time', sidePanelContext);
+
+            // Then the filters reach addComment alongside the message
+            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({text: 'Explain the data in Spend over time', sidePanelContext}));
+        });
+
         it('creates a task instead of a comment when the message uses the `[] task` shorthand', async () => {
-            // Given a loaded Concierge report and text that the markdown task detection claims
+            // Given web, where Concierge opens in the side panel, with a loaded Concierge report and text that the markdown task detection claims
+            mockIsInSidePanel = true;
             await seedReports();
             mockCreateTaskFromMarkdown.mockReturnValueOnce(true);
             const {result} = renderAskConcierge({forceConcierge: true});
@@ -161,11 +262,49 @@ describe('useAskConcierge', () => {
             // When the shorthand is sent
             result.current.askConcierge('  [] Buy milk  ');
 
-            // Then Concierge is still opened, the detection gets the trimmed text and the target report,
-            // and the text is not also posted as a plain comment
+            // Then Concierge is still opened with its history expanded so the task shows, the detection gets the
+            // trimmed text and the target report, and the text is not also posted as a plain comment.
+            // The history is expanded in the side panel because that is where Concierge opens on web.
             expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true});
+            expect(mockUseConciergeChatHistoryActions).toHaveBeenLastCalledWith(true);
+            expect(mockSetShowFullHistory).toHaveBeenCalledWith(true);
             expect(mockCreateTaskFromMarkdown).toHaveBeenCalledWith(expect.objectContaining({text: '[] Buy milk', parentReport: CONCIERGE_REPORT}));
             expect(mockAddComment).not.toHaveBeenCalled();
+        });
+
+        it('moves Help to the Concierge chat for a `[] task` sent while Help shows a Concierge thread', async () => {
+            // Given web, with Help showing a reply nested inside a Concierge thread
+            mockIsInSidePanel = true;
+            await seedReports();
+            const conciergeThread = {reportID: '300', parentReportID: CONCIERGE_REPORT_ID} as Report;
+            const nestedThread = {reportID: '400', parentReportID: conciergeThread.reportID} as Report;
+            await Promise.all([conciergeThread, nestedThread].map((report) => Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report)));
+            mockSidePanelReportID = nestedThread.reportID;
+            mockCreateTaskFromMarkdown.mockReturnValueOnce(true);
+            const {result} = renderAskConcierge();
+            await waitFor(() => expect(result.current.conciergeTargetReportID).toBe(CONCIERGE_REPORT_ID));
+
+            // When the shorthand is sent from Search
+            result.current.askConcierge('[] Buy milk');
+
+            // Then the task goes to the Concierge chat and Help is forced there, since an open Help panel ignores a plain open
+            expect(mockCreateTaskFromMarkdown).toHaveBeenCalledWith(expect.objectContaining({parentReport: CONCIERGE_REPORT}));
+            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true});
+        });
+
+        it('expands the main pane history for a `[] task` on native, where Concierge opens in the main pane', async () => {
+            // Given native, where Concierge opens as its own page instead of in the side panel
+            mockIsInSidePanel = false;
+            await seedReports();
+            mockCreateTaskFromMarkdown.mockReturnValueOnce(true);
+            const {result} = renderAskConcierge({forceConcierge: true});
+
+            // When the shorthand is sent
+            result.current.askConcierge('[] Buy milk');
+
+            // Then the main pane history is expanded so the task shows where Concierge opens
+            expect(mockUseConciergeChatHistoryActions).toHaveBeenLastCalledWith(false);
+            expect(mockSetShowFullHistory).toHaveBeenCalledWith(true);
         });
 
         it('falls back to a comment when the text is not the task shorthand', async () => {
@@ -201,7 +340,8 @@ describe('useAskConcierge', () => {
         const FILES: FileObject[] = [{name: 'receipt.jpg', type: 'image/jpeg', uri: 'file://receipt.jpg'}];
 
         it('opens Concierge and sends the attachments with the trimmed text', async () => {
-            // Given a loaded Concierge report
+            // Given web, with a loaded Concierge report
+            mockIsInSidePanel = true;
             await seedReports();
             const {result} = renderAskConcierge({forceConcierge: true});
             expect(result.current.shouldShowAskConcierge).toBe(true);
@@ -209,8 +349,10 @@ describe('useAskConcierge', () => {
             // When attachments are sent with a padded caption
             result.current.askConciergeWithAttachment(FILES, '  Here it is  ');
 
-            // Then Concierge is opened and the attachments are added with the trimmed text
-            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true});
+            // Then Concierge is opened on the new thread and the attachments are added with the trimmed text
+            const conciergeThreadReportID = mockAddAttachmentWithComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID;
+            expect(conciergeThreadReportID).toEqual(expect.any(String));
+            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true, reportID: conciergeThreadReportID});
             expect(mockAddAttachmentWithComment).toHaveBeenCalledWith(
                 expect.objectContaining({
                     report: CONCIERGE_REPORT,
@@ -220,7 +362,7 @@ describe('useAskConcierge', () => {
                     currentUserAccountID: ACCOUNT_ID,
                     timezone: {selected: TIMEZONE},
                     shouldPlaySound: true,
-                    isInSidePanel: false,
+                    isInSidePanel: true,
                     delegateAccountID: DELEGATE_ACCOUNT_ID,
                     conciergeReportID: CONCIERGE_REPORT_ID,
                 }),
@@ -265,7 +407,6 @@ describe('useAskConcierge', () => {
         it('shows the new thread in the side panel instead of sending the user to the Inbox', async () => {
             // Given web, where Concierge answers each question in its own thread
             mockIsInSidePanel = true;
-            mockIsBetaEnabled = true;
             await seedReports();
             const {result} = renderAskConcierge({forceConcierge: true});
             expect(result.current.shouldShowAskConcierge).toBe(true);
@@ -276,7 +417,7 @@ describe('useAskConcierge', () => {
             // Then a thread is created without navigating to it
             const conciergeThreadReportID = mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID;
             expect(conciergeThreadReportID).toEqual(expect.any(String));
-            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({shouldNavigateToConciergeThread: false}));
+            expect(typeof mockAddComment.mock.calls.at(0)?.at(0)?.openInSidePanel).toBe('function');
 
             // And the side panel shows that thread
             expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true, reportID: conciergeThreadReportID});
@@ -284,7 +425,6 @@ describe('useAskConcierge', () => {
 
         it('sends the user to the thread on native, where there is no side panel', async () => {
             // Given native, where Concierge answers each question in its own thread
-            mockIsBetaEnabled = true;
             await seedReports();
             const {result} = renderAskConcierge({forceConcierge: true});
             expect(result.current.shouldShowAskConcierge).toBe(true);
@@ -294,29 +434,13 @@ describe('useAskConcierge', () => {
 
             // Then the thread is created and navigated to, and no side panel is opened
             expect(mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID).toEqual(expect.any(String));
-            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({shouldNavigateToConciergeThread: true}));
+            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({openInSidePanel: undefined}));
             expect(mockOpenConciergeAnywhere).not.toHaveBeenCalled();
-        });
-
-        it('opens the Concierge chat itself when the beta is off', async () => {
-            // Given web without the thread beta
-            mockIsInSidePanel = true;
-            await seedReports();
-            const {result} = renderAskConcierge({forceConcierge: true});
-            expect(result.current.shouldShowAskConcierge).toBe(true);
-
-            // When a question is asked
-            result.current.askConcierge('Where is my expense?');
-
-            // Then no thread is created and the side panel falls back to the Concierge chat
-            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({conciergeThreadReportID: undefined}));
-            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true, reportID: undefined});
         });
 
         it('shows the thread in the side panel for a single attachment', async () => {
             // Given web, where Concierge answers each question in its own thread
             mockIsInSidePanel = true;
-            mockIsBetaEnabled = true;
             await seedReports();
             const {result} = renderAskConcierge({forceConcierge: true});
             expect(result.current.shouldShowAskConcierge).toBe(true);
@@ -330,10 +454,9 @@ describe('useAskConcierge', () => {
             expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true, reportID: conciergeThreadReportID});
         });
 
-        it('keeps several attachments in the Concierge chat', async () => {
+        it('shows the thread in the side panel for several attachments', async () => {
             // Given web, where Concierge answers each question in its own thread
             mockIsInSidePanel = true;
-            mockIsBetaEnabled = true;
             await seedReports();
             const {result} = renderAskConcierge({forceConcierge: true});
             expect(result.current.shouldShowAskConcierge).toBe(true);
@@ -341,9 +464,10 @@ describe('useAskConcierge', () => {
             // When two attachments are sent at once
             result.current.askConciergeWithAttachment([...FILES, {name: 'second.jpg', type: 'image/jpeg', uri: 'file://second.jpg'}], 'Here they are');
 
-            // Then no thread is created and the side panel stays on the Concierge chat
-            expect(mockAddAttachmentWithComment).toHaveBeenCalledWith(expect.objectContaining({conciergeThreadReportID: undefined}));
-            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true, reportID: undefined});
+            // Then the side panel shows the thread they were posted to
+            const conciergeThreadReportID = mockAddAttachmentWithComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID;
+            expect(conciergeThreadReportID).toEqual(expect.any(String));
+            expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true, reportID: conciergeThreadReportID});
         });
     });
 });

@@ -1,5 +1,5 @@
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -10,6 +10,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {updateDelegateRole} from '@libs/actions/Delegate';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -18,9 +19,12 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import type {DelegateRole} from '@src/types/onyx/Account';
 
 import {delegatesSelector} from '@selectors/Account';
 import React from 'react';
+
+import DelegateRoleAccountValidation from './DelegateRoleAccountValidation';
 
 type UpdateDelegateRolePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.DELEGATE.UPDATE_DELEGATE_ROLE>;
 
@@ -33,6 +37,7 @@ function UpdateDelegateRoleSelectionListHeader() {
             <>
                 {translate('delegate.accessLevelDescription')}{' '}
                 <TextLink
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SECURITY.DELEGATE_CHANGE_ACCESS_LEARN_MORE_LINK}
                     style={[styles.link]}
                     href={CONST.COPILOT_HELP_URL}
                 >
@@ -44,13 +49,28 @@ function UpdateDelegateRoleSelectionListHeader() {
     );
 }
 
-function UpdateDelegateRolePage({route}: UpdateDelegateRolePageProps) {
+function UpdateDelegateRolePageContent({route}: UpdateDelegateRolePageProps) {
     const {translate} = useLocalize();
-    const [delegates] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegatesSelector});
+    const [delegatedAccess] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegatesSelector});
     const {currentRole, login} = route.params;
 
-    const currentDelegate = delegates?.find((d) => d.email === login);
+    const currentDelegate = delegatedAccess?.delegates?.find((d) => d.email === login);
     const matchingRole = currentDelegate?.role ?? currentRole;
+
+    const changeRole = (role: DelegateRole) => {
+        // Reducing access does not require an action code once the owner's account is validated.
+        if (matchingRole === CONST.DELEGATE_ROLE.ALL && role === CONST.DELEGATE_ROLE.SUBMITTER) {
+            updateDelegateRole({
+                email: login,
+                role,
+                delegatedAccess,
+                validateCode: undefined,
+            });
+            Navigation.goBack(ROUTES.SETTINGS_COPILOT);
+            return;
+        }
+        Navigation.navigate(ROUTES.SETTINGS_UPDATE_DELEGATE_ROLE_CONFIRM_VALIDATE_CODE.getRoute(login, role));
+    };
 
     const roleOptions = Object.values(CONST.DELEGATE_ROLE).map((role) => ({
         value: role,
@@ -66,10 +86,7 @@ function UpdateDelegateRolePage({route}: UpdateDelegateRolePageProps) {
             testID="UpdateDelegateRolePage"
         >
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                <HeaderWithBackButton
-                    title={translate('delegate.accessLevel')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('delegate.accessLevel')} />
                 <SelectionList
                     alternateNumberOfSupportedLines={4}
                     initiallyFocusedItemKey={matchingRole}
@@ -80,13 +97,21 @@ function UpdateDelegateRolePage({route}: UpdateDelegateRolePageProps) {
                             Navigation.dismissModal();
                             return;
                         }
-                        Navigation.navigate(ROUTES.SETTINGS_UPDATE_DELEGATE_ROLE_CONFIRM_VALIDATE_CODE.getRoute(login, option?.value));
+                        changeRole(option.value);
                     }}
                     data={roleOptions}
                     ListItem={SingleSelectListItem}
                 />
             </DelegateNoAccessWrapper>
         </ScreenWrapper>
+    );
+}
+
+function UpdateDelegateRolePage(props: UpdateDelegateRolePageProps) {
+    return (
+        <DelegateRoleAccountValidation navigateForwardTo={ROUTES.SETTINGS_UPDATE_DELEGATE_ROLE.getRoute(props.route.params.login, props.route.params.currentRole)}>
+            <UpdateDelegateRolePageContent {...props} />
+        </DelegateRoleAccountValidation>
     );
 }
 

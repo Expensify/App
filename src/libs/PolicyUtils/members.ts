@@ -4,31 +4,28 @@
  */
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
-import {getBankAccountFromID} from '@libs/actions/BankAccounts';
 import {getIsOffline} from '@libs/NetworkState';
 import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
-import type {PersonalDetailsList, Policy, PolicyEmployeeList} from '@src/types/onyx';
+import type {BankAccount, PersonalDetailsList, Policy, PolicyEmployeeList} from '@src/types/onyx';
 import type PolicyEmployee from '@src/types/onyx/PolicyEmployee';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {Str} from 'expensify-common';
-
+import {isExpensifyTeam, shouldFilterExpensifyTeam} from './expensifyTeam';
 import {canMemberWrite} from './permissions';
 import {getActivePolicies, shouldShowPolicy} from './policy';
 
 type MemberEmailsToAccountIDs = Record<string, number>;
 
 /** Return the emails that can receive a shared bank account from the current user. */
-function getEligibleBankAccountShareRecipientEmails(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined, bankAccountID: string | undefined): string[] {
+function getEligibleBankAccountShareRecipientEmails(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined, currentBankAccount: OnyxEntry<BankAccount>): string[] {
     if (!currentUserLogin) {
         return [];
     }
 
-    const currentBankAccount = getBankAccountFromID(Number(bankAccountID));
     const isOffline = getIsOffline();
     const activePolicies = getActivePolicies(policies, currentUserLogin).filter(
         (policy) => shouldShowPolicy(policy, isOffline, currentUserLogin) && canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS),
@@ -58,8 +55,8 @@ function getEligibleBankAccountShareRecipientEmails(policies: OnyxCollection<Pol
 }
 
 /** Return whether the current user has someone they can share a bank account with. */
-function hasEligibleBankAccountShareRecipient(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined, bankAccountID: string | undefined): boolean {
-    return getEligibleBankAccountShareRecipientEmails(policies, currentUserLogin, bankAccountID).length > 0;
+function hasEligibleBankAccountShareRecipient(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined, currentBankAccount: OnyxEntry<BankAccount>): boolean {
+    return getEligibleBankAccountShareRecipientEmails(policies, currentUserLogin, currentBankAccount).length > 0;
 }
 
 /**
@@ -87,29 +84,6 @@ function isPolicyMemberWithoutPendingDelete(currentUserLogin: string | undefined
 function hasActiveExpensifyCard(policy: OnyxEntry<Policy>, employeeLogin: string) {
     const primaryLogin = policy?.primaryLoginsInvited?.[employeeLogin];
     return !!policy?.employeeList?.[employeeLogin]?.hasActiveExpensifyCard || (!!primaryLogin && !!policy?.employeeList?.[primaryLogin]?.hasActiveExpensifyCard);
-}
-
-function isExpensifyTeam(email: string | undefined): boolean {
-    const emailDomain = Str.extractEmailDomain(email ?? '');
-    return emailDomain === CONST.EXPENSIFY_PARTNER_NAME || emailDomain === CONST.EMAIL.GUIDES_DOMAIN;
-}
-
-/** Whether Expensify team members should be hidden from the given policy/user combination. */
-function shouldFilterExpensifyTeam(policyOwner: string | undefined, currentUserLogin: string | undefined): boolean {
-    return !!policyOwner && !!currentUserLogin && !isExpensifyTeam(policyOwner) && !isExpensifyTeam(currentUserLogin);
-}
-
-/**
- * Whether a login should be hidden from a cardholder picker because it belongs to Expensify staff, who are also hidden from the Workspace Members page.
- * The current cardholder is never hidden, so editing an existing assignment doesn't blank out the selection.
- */
-function shouldHideExpensifyTeamCardholder(
-    login: string | null | undefined,
-    currentCardholderLogin: string | undefined,
-    policyOwner: string | undefined,
-    currentUserLogin: string | undefined,
-): boolean {
-    return !!login && login !== currentCardholderLogin && isExpensifyTeam(login) && shouldFilterExpensifyTeam(policyOwner, currentUserLogin);
 }
 
 /**
@@ -409,9 +383,6 @@ export {
     getSoftExclusionsForGuideAndAccountManager,
     getExpensifyTeamExclusions,
     filterGuideAndAccountManager,
-    isExpensifyTeam,
-    shouldFilterExpensifyTeam,
-    shouldHideExpensifyTeamCardholder,
     createFilteredMemberCountSelector,
     isDeletedPolicyEmployee,
     hasEligibleBankAccountShareRecipient,

@@ -3,10 +3,11 @@ import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 import TAB_SCREENS from '@libs/Navigation/AppNavigator/Navigators/TAB_SCREENS';
 import buildTabNavigatorNestedState from '@libs/Navigation/helpers/buildTabNavigatorNestedState';
+import getModalRouteOnTop from '@libs/Navigation/helpers/getModalRouteOnTop';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import hasNativeSwipeBackGesture from '@libs/Navigation/helpers/hasNativeSwipeBackGesture';
 import {isFullScreenName, isPreMountBufferHostName} from '@libs/Navigation/helpers/isNavigatorName';
-import {isStaleWideTabPreMountPreloadedRouteKey, isStaleWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
+import {isLiveWideTabPreMountRouteKey, isStaleWideTabPreMountPreloadedRouteKey, isStaleWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
 import {SIDEBAR_TO_SPLIT, SPLIT_TO_SIDEBAR} from '@libs/Navigation/linkingConfig/RELATIONS';
 import type {NavigationPartialRoute, ReportsSplitNavigatorParamList} from '@libs/Navigation/types';
 import {isRecord} from '@libs/ObjectUtils';
@@ -19,6 +20,7 @@ import type {CommonActions, NavigationState, PartialState, RouterConfigOptions, 
 import type {ParamListBase, Router} from '@react-navigation/routers';
 
 import {StackActions} from '@react-navigation/native';
+import {deepEqual} from 'fast-equals';
 
 import type {
     PushActionType,
@@ -271,6 +273,7 @@ function getTargetTabRoute(
     existingTabRoute: TabRouteForReplacement | undefined,
     focusedTargetTab: NavigationPartialRoute,
     shouldPreserveFocusedReportsStack = false,
+    shouldKeepExistingTabScreens = false,
 ): TabRouteForReplacement {
     // Prepend a back-target route beneath the incoming screen when the incoming state starts with a
     // different screen, so back navigation lands somewhere sensible: the existing sidebar/root route
@@ -331,6 +334,16 @@ function getTargetTabRoute(
         mergedNestedState = {...focusedTargetTab.state, routes: prependedRoutes, index: prependedRoutes.length - 1};
     }
 
+    // Browser history entries made on the screens already in the tab need those routes for browser Back to walk through them
+    const incomingRoutes = mergedNestedState?.routes;
+    if (shouldKeepExistingTabScreens && incomingRoutes?.length && existingNestedRoutes?.length && existingFirstRoute?.name === newFirstRoute?.name) {
+        // Drop the hidden pre-mount and screens the incoming state brings, keep pre-mounts revealed by earlier submits
+        const incomingKeys = new Set(incomingRoutes.map((route) => route.key));
+        const keptRoutes = existingNestedRoutes.filter((route) => !isLiveWideTabPreMountRouteKey(route.key) && !incomingKeys.has(route.key));
+        const stackedRoutes = [...keptRoutes, ...incomingRoutes];
+        mergedNestedState = {...mergedNestedState, routes: stackedRoutes, index: stackedRoutes.length - 1};
+    }
+
     if (!existingTabRoute) {
         return {
             name: focusedTargetTab.name,
@@ -361,11 +374,15 @@ function getTabStateWithExistingFocusedTarget(existingTabState: NavigationState,
     // this on web would make browser Back skip that report while React Navigation keeps it.
     const shouldPreserveFocusedReportsStack = isNativePlatform && targetTabIndex === existingTabState.index;
 
+    // Spend screens have no sidebar to duplicate. Skipped when Spend is focused, so submits made on Spend do not grow its stack
+    const shouldKeepExistingTabScreens =
+        !isNativePlatform && !getIsNarrowLayout() && focusedTargetTab.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR && targetTabIndex !== existingTabState.index;
+
     const updatedTabRoutes = existingTabState.routes.map((route, index) => {
         if (index !== targetTabIndex) {
             return route;
         }
-        return getTargetTabRoute(route, focusedTargetTab, shouldPreserveFocusedReportsStack);
+        return getTargetTabRoute(route, focusedTargetTab, shouldPreserveFocusedReportsStack, shouldKeepExistingTabScreens);
     });
     return {...existingTabState, routes: updatedTabRoutes, index: targetTabIndex};
 }
@@ -538,10 +555,14 @@ function withPreMountedDestination(builtTabState: TabStateForReplacement, existi
     // A partial state would be rehydrated under a new key, which makes the navigator re-render all of its screens.
     const mountedNestedState = isRealizedNavigationState(existingTargetTabRoute?.state) ? existingTargetTabRoute.state : undefined;
 
-    // Params still come from the built routes, so both branches reveal the destination the action asked for.
+    // Params still come from the built routes, so both branches reveal the destination the action asked for. A route whose
+    // params already match is kept as is, because a new route object re-renders the revealed screen.
     const mountedRoutes = nestedRoutes.map((route) => {
         const existing = mountedNestedState?.routes.find((mountedRoute) => 'key' in route && mountedRoute.key === route.key);
-        return existing ? {...existing, params: route.params} : undefined;
+        if (!existing) {
+            return undefined;
+        }
+        return deepEqual(existing.params ?? {}, route.params ?? {}) ? existing : {...existing, params: route.params};
     });
     const routes = [...builtTabState.routes];
     if (mountedNestedState && mountedRoutes.every((route): route is NonNullable<typeof route> => !!route) && 'key' in targetTabRoute && typeof targetTabRoute.key === 'string') {
@@ -618,8 +639,8 @@ function handleReplaceFullscreenUnderRHP(
     }
 
     // Only operates when a modal (e.g. RHP) sits on top of the stack.
-    const rhpRoute = state.routes.at(-1);
-    if (!rhpRoute || isFullScreenName(rhpRoute.name)) {
+    const rhpRoute = getModalRouteOnTop(state);
+    if (!rhpRoute) {
         return null;
     }
 
@@ -652,17 +673,17 @@ function handleReplaceFullscreenUnderRHP(
         // Writing module state from the router is safe here: the dispatch is synchronous and a wide pre-mount keeps every
         // root route key, so beforeRemove cannot reject the state after the outcome is written.
         lastPreMountReplaceOutcome = preMountedRouteKey ? {routeKey: preMountedRouteKey, isRevealed: !!preMountedTabState} : undefined;
-        let updatedTabState = builtTabState;
-        if (preMountedTabState) {
-            updatedTabState = preMountedTabState;
-        } else if (preMountedRouteKey) {
-            updatedTabState = withoutFocusedTabPreload(withoutPreMountedRoute(builtTabState, preMountedRouteKey));
+        // The target tab is focused now, so its preload mark (e.g. from the idle Reports tab preload) is dropped as a tab
+        // switch would drop it. A screen in a still preloaded tab holds work that assumes the user is looking.
+        let updatedTabState = preMountedTabState;
+        if (!updatedTabState) {
+            updatedTabState = withoutFocusedTabPreload(preMountedRouteKey ? withoutPreMountedRoute(builtTabState, preMountedRouteKey) : builtTabState);
         }
 
-        // The remount guards against a push-transition flash on narrow layout (#90985). A wide pre-mount reveal keeps the key,
-        // because a remount would drop the pre-mounted screen. Wide renders split screens without a push animation.
+        // The remount guards against a push-transition flash on narrow layout (#90985). Wide renders split screens without a
+        // push animation, so it keeps the key: a remount would drop a pre-mounted screen and re-render the whole tab.
         let tabStateForReplace = updatedTabState;
-        if (preMountedRouteKey && !getIsNarrowLayout()) {
+        if (!getIsNarrowLayout()) {
             tabStateForReplace = withFocusedTabInHistory(updatedTabState);
         } else if (existingTabState) {
             tabStateForReplace = markFocusedTabRouteForRemount(updatedTabState, existingTabState);
@@ -755,7 +776,10 @@ function handleRemoveFullscreenUnderRHP(
 
     // Tab-switch path: restore the original TAB_NAVIGATOR route saved during pre-insertion.
     if (preInsertedOriginalTabRoute) {
-        const tabNavIndex = routesWithoutRHP.findLastIndex((r) => r.name === NAVIGATORS.TAB_NAVIGATOR);
+        // The pre-insert kept the tab route key, so match by key. Another TAB_NAVIGATOR may have been pushed since,
+        // and writing the saved route over it would leave two routes with the same key.
+        const savedKey = preInsertedOriginalTabRoute.key;
+        const tabNavIndex = routesWithoutRHP.findIndex((r) => r.key === savedKey);
         if (tabNavIndex < 0) {
             preInsertedOriginalTabRoute = undefined;
             return null;
@@ -949,6 +973,7 @@ export {
     consumePreMountReplaceOutcome,
     clearPreInsertedOriginalTabRoute,
     MODAL_ROUTES_TO_DISMISS,
+    getFocusedRouteFromNavigatorState,
     getTargetTabRoute,
     // Exported for unit-test access; not used outside of testing.
     getTabStateWithFreshTarget,

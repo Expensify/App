@@ -23,6 +23,7 @@ import useTimeSensitiveNetSuiteMigration from './hooks/useTimeSensitiveNetSuiteM
 import useTimeSensitiveOverdueInvoice from './hooks/useTimeSensitiveOverdueInvoice';
 import useTimeSensitiveSignerInfo from './hooks/useTimeSensitiveSignerInfo';
 import useTimeSensitiveSubscriptionExpiring from './hooks/useTimeSensitiveSubscriptionExpiring';
+import useTimeSensitiveWiseMoreInfoNeeded from './hooks/useTimeSensitiveWiseMoreInfoNeeded';
 import ActivateCard from './items/ActivateCard';
 import AddBankAccount from './items/AddBankAccount';
 import AddDepositAccount from './items/AddDepositAccount';
@@ -43,6 +44,7 @@ import RetryFailedExports from './items/RetryFailedExports';
 import ReviewCardFraud from './items/ReviewCardFraud';
 import UnlockBankAccount from './items/UnlockBankAccount';
 import UpgradeNetSuiteConnection from './items/UpgradeNetSuiteConnection';
+import VerifyWiseBankAccount from './items/VerifyWiseBankAccount';
 
 type BrokenPersonalCardConnection = {
     /** The card ID associated with this connection */
@@ -90,6 +92,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
     const brokenPolicyConnections = adminPoliciesData?.brokenConnections ?? CONST.EMPTY_ARRAY;
     const {lockedBankAccounts} = useTimeSensitiveLockedBankAccount(adminPolicies);
     const {pendingSignerInfo} = useTimeSensitiveSignerInfo();
+    const {wiseMoreInfoNeededBankAccounts} = useTimeSensitiveWiseMoreInfoNeeded();
     const {netSuiteMigrationPolicies} = useTimeSensitiveNetSuiteMigration();
     const failedExportsToRetry = useTimeSensitiveFailedExports();
 
@@ -127,10 +130,11 @@ function useTimeSensitiveItems(): React.ReactNode[] {
     // 13. Add payment card (trial ended, no payment card)
     // 14. Add bank account for a queued reimbursement, or a deposit account for a workspace collecting details
     // 15. Enter signer info for global bank accounts
-    // 16. Expensify card shipping
-    // 17. Expensify card activation
-    // 18. Virtual Expensify card needs personal details
-    // 19. Digital wallet addition needs confirming
+    // 16. Send Wise the info it asked for to enable global reimbursements
+    // 17. Expensify card shipping
+    // 18. Expensify card activation
+    // 19. Virtual Expensify card needs personal details
+    // 20. Digital wallet addition needs confirming
     const items: React.ReactNode[] = [];
 
     // Priority 1: Failed billing for existing customers
@@ -272,7 +276,17 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             />,
         );
     }
-    // Priority 16: Expensify card shipping
+    // Priority 16: Send Wise the info it asked for to enable global reimbursements
+    for (const bankAccount of wiseMoreInfoNeededBankAccounts) {
+        items.push(
+            <VerifyWiseBankAccount
+                key={`verify-wise-bank-account-${bankAccount.bankAccountID}`}
+                bankAccountID={bankAccount.bankAccountID}
+                bankAccountLastFour={bankAccount.bankAccountLastFour}
+            />,
+        );
+    }
+    // Priority 17: Expensify card shipping
     if (shouldShowAddShippingAddress) {
         for (const card of cardsNeedingShippingAddress) {
             items.push(
@@ -283,7 +297,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             );
         }
     }
-    // Priority 17: Expensify card activation
+    // Priority 18: Expensify card activation
     if (shouldShowActivateCard) {
         for (const card of cardsNeedingActivation) {
             items.push(
@@ -294,7 +308,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             );
         }
     }
-    // Priority 18: Virtual Expensify card needs personal details before reveal
+    // Priority 19: Virtual Expensify card needs personal details before reveal
     if (shouldShowAddVirtualCardPersonalDetails) {
         for (const card of virtualCardsNeedingPersonalDetails) {
             items.push(
@@ -305,7 +319,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             );
         }
     }
-    // Priority 19: Confirm a digital wallet addition
+    // Priority 20: Confirm a digital wallet addition
     if (shouldShowConfirmDigitalWalletAddition) {
         for (const card of cardsPendingDigitalWalletApproval) {
             items.push(

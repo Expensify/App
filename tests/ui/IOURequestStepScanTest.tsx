@@ -23,6 +23,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -58,6 +59,7 @@ jest.mock('react-native-vision-camera', () => ({
     useCameraDevice: jest.fn(() => null),
     useCameraDevices: jest.fn(() => []),
     usePhotoOutput: jest.fn(() => ({capturePhoto: jest.fn()})),
+    useFrameOutput: jest.fn(() => ({})),
 }));
 
 jest.mock('@pages/iou/request/step/IOURequestStepScan/hooks/useScanRouteParams', () => ({
@@ -85,7 +87,7 @@ function getTransactionsDraftOnyx(transactionID: string): Promise<OnyxEntry<Tran
             key: `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`,
             callback: (val) => {
                 resolve(val);
-                Onyx.disconnect(connection);
+                connection.unsubscribe();
             },
         });
     });
@@ -201,7 +203,7 @@ describe('IOURequestStepScan', () => {
         );
 
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(screen.getByLabelText('multi-scan'));
+        fireEvent.press(screen.getByLabelText(translateLocal('receipt.multiScan')));
         await waitForBatchedUpdates();
         const transaction1 = createRandomTransaction(1);
         transaction1.reportID = REPORT_ID;

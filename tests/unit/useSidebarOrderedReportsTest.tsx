@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
@@ -38,6 +39,8 @@ jest.mock('@libs/ReportUtils', () => ({
 }));
 
 const mockSidebarUtils = jest.mocked(SidebarUtils);
+const CURRENT_USER_ACCOUNT_ID = 12345;
+const OTHER_ACCOUNT_ID = 54321;
 
 describe('useSidebarOrderedReports', () => {
     beforeAll(async () => {
@@ -115,9 +118,11 @@ describe('useSidebarOrderedReports', () => {
     function TestWrapper({children}: {children: React.ReactNode}) {
         return (
             <OnyxListItemProvider>
-                <CurrentReportIDContextProvider>
-                    <SidebarOrderedReportsContextProvider currentReportIDForTests={currentReportIDForTestsValue}>{children}</SidebarOrderedReportsContextProvider>
-                </CurrentReportIDContextProvider>
+                <CurrentUserPersonalDetailsProvider>
+                    <CurrentReportIDContextProvider>
+                        <SidebarOrderedReportsContextProvider currentReportIDForTests={currentReportIDForTestsValue}>{children}</SidebarOrderedReportsContextProvider>
+                    </CurrentReportIDContextProvider>
+                </CurrentUserPersonalDetailsProvider>
             </OnyxListItemProvider>
         );
     }
@@ -483,6 +488,141 @@ describe('useSidebarOrderedReports', () => {
         );
     });
 
+    it('should recheck the parent report when only its one-transaction thread changes', async () => {
+        // Given a displayed IOU report whose derived attributes point at its one-transaction thread
+        const displayedReports = createMockReports({
+            report1: {reportName: 'IOU', type: CONST.REPORT.TYPE.IOU},
+        });
+        const transactionThread = {
+            reportID: '2',
+            reportName: 'Transaction thread',
+            lastVisibleActionCreated: '2024-01-01 10:00:00',
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: '1',
+        } as Report;
+        const iouReportAttributes: ReportAttributesDerivedValue['reports'][string] = {
+            reportName: 'IOU',
+            isEmpty: false,
+            brickRoadStatus: undefined,
+            requiresAttention: false,
+            reportErrors: {},
+            oneTransactionThreadReportID: transactionThread.reportID,
+        };
+
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
+
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, transactionThread);
+            await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[displayedReports['1'].reportID]: iouReportAttributes}, locale: null});
+        });
+
+        renderHook(() => useSidebarOrderedReports(), {
+            wrapper: TestWrapper,
+        });
+
+        await waitForBatchedUpdatesWithAct();
+
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When a comment lands in the thread, which moves only the thread's timestamp and leaves the IOU report untouched
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}2`, {lastVisibleActionCreated: '2024-01-01 11:00:00'});
+        });
+
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the IOU report is rechecked too, since its Unread tab flag folds in the thread
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({
+                updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}1`, `${ONYXKEYS.COLLECTION.REPORT}2`]),
+            }),
+        );
+    });
+
+    it('should not recheck the parent report when a child thread that is not its one-transaction thread changes', async () => {
+        // Given a displayed report whose derived attributes point at a different one-transaction thread than its child
+        const displayedReports = createMockReports({
+            report1: {reportName: 'Expense report', type: CONST.REPORT.TYPE.EXPENSE},
+        });
+        const childThread = {
+            reportID: '2',
+            reportName: 'Child thread',
+            lastVisibleActionCreated: '2024-01-01 10:00:00',
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: '1',
+        } as Report;
+        const parentAttributes: ReportAttributesDerivedValue['reports'][string] = {
+            reportName: 'Expense report',
+            isEmpty: false,
+            brickRoadStatus: undefined,
+            requiresAttention: false,
+            reportErrors: {},
+            oneTransactionThreadReportID: '3',
+        };
+
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
+
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, childThread);
+            await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[displayedReports['1'].reportID]: parentAttributes}, locale: null});
+        });
+
+        renderHook(() => useSidebarOrderedReports(), {
+            wrapper: TestWrapper,
+        });
+
+        await waitForBatchedUpdatesWithAct();
+
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When a comment lands in the child thread
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}2`, {lastVisibleActionCreated: '2024-01-01 11:00:00'});
+        });
+
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the child is rechecked, since the parent's unread state does not fold in this thread
+        const updatedReportsKeys = mockSidebarUtils.updateReportsToDisplayInLHN.mock.calls.flatMap((call) => call[0]?.updatedReportsKeys ?? []);
+        expect(updatedReportsKeys).toContain(`${ONYXKEYS.COLLECTION.REPORT}2`);
+        expect(updatedReportsKeys).not.toContain(`${ONYXKEYS.COLLECTION.REPORT}1`);
+    });
+
+    it('should drop the report opened from the Unread tab once the user navigates away from it', async () => {
+        // Given the Unread tab, where report 1 was already read and only report 2 is still unread
+        const reports = createMockReports({report1: {reportName: 'Read chat'}, report2: {reportName: 'Unread chat'}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(reports);
+        mockSidebarUtils.sortReportsToDisplayInLHN.mockReturnValue(['1', '2']);
+        mockSidebarUtils.filterReportsForInboxTab.mockImplementation((reportIDs: string[], _reports, tab) =>
+            tab === CONST.INBOX_TAB.UNREAD ? reportIDs.filter((id) => id !== '1') : reportIDs,
+        );
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_INBOX_TAB, CONST.INBOX_TAB.UNREAD);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, reports['1']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, reports['2']);
+        });
+        currentReportIDForTestsValue = '';
+        const {result, rerender} = renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // When report 1 is opened from the tab, it stays listed while it's open even though it's read
+        act(() => result.current.setStickyReportID('1'));
+        currentReportIDForTestsValue = '1';
+        rerender({});
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.filteredReportIDs).toEqual(['1', '2']);
+
+        // Then going back to the list removes it, since it's no longer open
+        currentReportIDForTestsValue = '';
+        rerender({});
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.filteredReportIDs).toEqual(['2']);
+    });
+
     it('should only recheck reports whose derived attributes actually changed', async () => {
         // Given two reports whose derived attributes are stored in Onyx, with report 1 remaining unchanged
         const displayedReports = createMockReports({
@@ -544,6 +684,84 @@ describe('useSidebarOrderedReports', () => {
         expect(callForReport2?.[0]?.updatedReportsKeys).toEqual([`${ONYXKEYS.COLLECTION.REPORT}2`]);
     });
 
+    describe('one-transaction thread changes', () => {
+        const expenseReportID = '1';
+        const threadReportID = '2';
+
+        const createExpenseReportAttributes = (oneTransactionThreadReportID: string | undefined): ReportAttributes => ({
+            reportName: 'Expense Report',
+            isEmpty: false,
+            brickRoadStatus: undefined,
+            requiresAttention: false,
+            reportErrors: {},
+            oneTransactionThreadReportID,
+        });
+
+        // Renders the LHN with a read expense report and its transaction thread, neither of which is displayed.
+        const renderWithHiddenExpenseReport = async (oneTransactionThreadReportID: string | undefined) => {
+            const otherReports = createMockReports({
+                report3: {reportName: 'Chat A'},
+            });
+            mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[`${ONYXKEYS.COLLECTION.REPORT}3`]: otherReports['3']});
+            mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
+
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}3`, otherReports['3']);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {
+                    reportID: expenseReportID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    lastVisibleActionCreated: '2024-01-01 10:00:00',
+                    lastReadTime: '2024-01-01 10:00:00',
+                });
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {
+                    reportID: threadReportID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    parentReportID: expenseReportID,
+                    parentReportActionID: '100',
+                    lastVisibleActionCreated: '2024-01-01 10:00:00',
+                    lastReadTime: '2024-01-01 10:00:00',
+                });
+                await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[expenseReportID]: createExpenseReportAttributes(oneTransactionThreadReportID)}, locale: 'en'});
+            });
+
+            renderHook(() => useSidebarOrderedReports(), {
+                wrapper: TestWrapper,
+            });
+            await waitForBatchedUpdatesWithAct();
+            mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+        };
+
+        const getUpdatedReportsKeys = () => mockSidebarUtils.updateReportsToDisplayInLHN.mock.calls.flatMap((call) => call[0]?.updatedReportsKeys ?? []);
+
+        it('should recheck the expense report when only its one-transaction thread changes', async () => {
+            // Given a single-expense report whose transaction thread is hidden from the LHN in favor of the expense report
+            await renderWithHiddenExpenseReport(threadReportID);
+
+            // When a new comment lands on the transaction thread, which changes the thread but not the expense report
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {lastVisibleActionCreated: '2024-01-02 10:00:00'});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the expense report is rechecked too, because its unread state in Focus mode depends on the thread
+            expect(getUpdatedReportsKeys()).toEqual(expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, `${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]));
+        });
+
+        it('should not recheck the parent when a thread that is not its one-transaction thread changes', async () => {
+            // Given a report with a child thread that is not its one-transaction thread (e.g. a report with several expenses)
+            await renderWithHiddenExpenseReport(undefined);
+
+            // When a new comment lands on the child thread
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {lastVisibleActionCreated: '2024-01-02 10:00:00'});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only the thread is rechecked, since the parent's LHN state does not depend on it
+            expect(getUpdatedReportsKeys()).toEqual([`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`]);
+        });
+    });
+
     describe('reportAttributes changes', () => {
         const createReportAttributes = (attributes: Partial<ReportAttributes> = {}): ReportAttributes => ({
             reportName: 'Chat',
@@ -602,5 +820,390 @@ describe('useSidebarOrderedReports', () => {
             // attributes did not change, so it is not rechecked
             expect(getUpdatedReportsKeys()).toEqual([`${ONYXKEYS.COLLECTION.REPORT}${newDMReportID}`]);
         });
+
+        it('should not recompute, re-sort or republish the LHN when REPORT_ATTRIBUTES is rewritten with equal content', async () => {
+            // Given a settled LHN whose derived attributes are known
+            const displayedReports = createMockReports({report1: {reportName: 'Chat A'}});
+            const attributes = {reports: {[displayedReportID]: createReportAttributes()}, locale: 'en'};
+            mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[`${ONYXKEYS.COLLECTION.REPORT}${displayedReportID}`]: displayedReports[displayedReportID]});
+            mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${displayedReportID}`, displayedReports[displayedReportID]);
+                await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, attributes);
+            });
+            let providerPublishes = 0;
+            let lastOrderedReportIDs: string[] | undefined;
+            renderHook(
+                () => {
+                    const {orderedReportIDs} = useSidebarOrderedReports();
+                    if (orderedReportIDs !== lastOrderedReportIDs) {
+                        lastOrderedReportIDs = orderedReportIDs;
+                        providerPublishes++;
+                    }
+                },
+                {wrapper: TestWrapper},
+            );
+            await waitForBatchedUpdatesWithAct();
+            mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+            mockSidebarUtils.sortReportsToDisplayInLHN.mockClear();
+            providerPublishes = 0;
+
+            // When the derived value is rewritten the way OnyxDerived writes it (no cache check, so subscribers get a
+            // new object) with exactly the same content
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[displayedReportID]: createReportAttributes()}, locale: 'en'}, {skipCacheCheck: true});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing about the LHN could have changed, so the set is not rechecked, the list is not re-sorted and
+            // consumers are not handed a new orderedReportIDs
+            expect(mockSidebarUtils.updateReportsToDisplayInLHN).not.toHaveBeenCalled();
+            expect(mockSidebarUtils.sortReportsToDisplayInLHN).not.toHaveBeenCalled();
+            expect(providerPublishes).toBe(0);
+        });
+    });
+
+    it('should commit the LHN cache without scheduling a second render', async () => {
+        // Given a settled LHN with one displayed report, and a consumer that counts how many times the provider renders it
+        const displayedReports = createMockReports({report1: {reportName: 'Chat A'}});
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1` as const;
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[reportKey]: displayedReports['1']});
+        // Every recheck returns a new map, as it does for an unread, GBR or RBR chat whose report changed
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => ({...reports}));
+        await act(async () => {
+            await Onyx.set(reportKey, displayedReports['1']);
+        });
+        let consumerRenders = 0;
+        renderHook(
+            () => {
+                useSidebarOrderedReports();
+                consumerRenders++;
+            },
+            {wrapper: TestWrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+        consumerRenders = 0;
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When the displayed report changes once
+        await act(async () => {
+            await Onyx.merge(reportKey, {lastVisibleActionCreated: '2024-01-02 10:00:00'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the LHN set is updated in the render caused by that write, and storing the result as the next
+        // incremental baseline does not cause a render of its own (which would recheck the whole set again)
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledTimes(1);
+        expect(consumerRenders).toBe(1);
+    });
+
+    it('should re-sort the LHN when the priority mode changes even though the same reports stay eligible', async () => {
+        // Given a settled LHN whose recheck finds nothing to change (the same map comes back), as it does for a set of
+        // chats that are all still eligible in Focus mode
+        const reports = createMockReports({
+            report1: {reportName: 'Zed', lastVisibleActionCreated: '2024-01-02 10:00:00'},
+            report2: {reportName: 'Alpha', lastVisibleActionCreated: '2024-01-01 10:00:00'},
+        });
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[`${ONYXKEYS.COLLECTION.REPORT}1`]: reports['1'], [`${ONYXKEYS.COLLECTION.REPORT}2`]: reports['2']});
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports}) => displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, reports['1']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, reports['2']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.sortReportsToDisplayInLHN.mockClear();
+
+        // When the user switches to Focus mode
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PRIORITY_MODE, CONST.PRIORITY_MODE.GSD);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the list is sorted again with the Focus-mode rule (alphabetical), even though the set of reports did not change
+        expect(mockSidebarUtils.sortReportsToDisplayInLHN).toHaveBeenCalled();
+        expect(mockSidebarUtils.sortReportsToDisplayInLHN.mock.calls.at(-1)?.[1]).toBe(CONST.PRIORITY_MODE.GSD);
+    });
+
+    it('should not re-sort the LHN when a report name value pair changes without changing the archived state', async () => {
+        // Given a settled LHN whose recheck finds nothing to change (the same map comes back)
+        const reports = createMockReports({report1: {reportName: 'Chat'}});
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1` as const;
+        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1` as const;
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[reportKey]: reports['1']});
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports}) => displayedReports);
+        await act(async () => {
+            await Onyx.set(reportKey, reports['1']);
+            await Onyx.set(reportNameValuePairsKey, {private_isArchived: '2024-01-01 10:00:00'});
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.sortReportsToDisplayInLHN.mockClear();
+
+        // When a name value pair that does not affect the order is written for the archived report
+        await act(async () => {
+            await Onyx.merge(reportNameValuePairsKey, {origin: 'chat'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the LHN is not sorted again
+        expect(mockSidebarUtils.sortReportsToDisplayInLHN).not.toHaveBeenCalled();
+    });
+
+    it('should re-sort the LHN when a displayed report is archived even though the same reports stay displayed', async () => {
+        // Given a settled LHN whose recheck finds nothing to change (the same map comes back)
+        const reports = createMockReports({report1: {reportName: 'Chat'}});
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1` as const;
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[reportKey]: reports['1']});
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports}) => displayedReports);
+        await act(async () => {
+            await Onyx.set(reportKey, reports['1']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.sortReportsToDisplayInLHN.mockClear();
+
+        // When the report is archived
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`, {private_isArchived: '2024-01-01 10:00:00'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the LHN is sorted again with the report in the archived set, so it moves to the archived group
+        expect(mockSidebarUtils.sortReportsToDisplayInLHN).toHaveBeenCalled();
+        expect(mockSidebarUtils.sortReportsToDisplayInLHN.mock.calls.at(-1)?.[4]).toEqual(new Set(['1']));
+    });
+
+    it('should recheck the parent of a thread when the thread is opened and when it is left', async () => {
+        // Given a chat shown in the LHN and a thread under it. The chat stays in the LHN while its thread is the focused
+        // report (shouldHideReport keeps the parent of the current report), so it has to be rechecked on both transitions.
+        const parentReportID = '1';
+        const threadReportID = '2';
+        const reports = createMockReports({
+            report1: {reportName: 'Parent chat'},
+            report2: {reportName: 'Thread', parentReportID, parentReportActionID: '100'},
+        });
+        const parentKey = `${ONYXKEYS.COLLECTION.REPORT}${parentReportID}` as const;
+        const threadKey = `${ONYXKEYS.COLLECTION.REPORT}${threadReportID}` as const;
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[parentKey]: reports[parentReportID]});
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports}) => displayedReports);
+        await act(async () => {
+            await Onyx.set(parentKey, reports[parentReportID]);
+            await Onyx.set(threadKey, reports[threadReportID]);
+        });
+        currentReportIDForTestsValue = undefined;
+        const {rerender} = renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        const keysOfLastCall = () => mockSidebarUtils.updateReportsToDisplayInLHN.mock.calls.at(-1)?.[0]?.updatedReportsKeys ?? [];
+
+        // When the thread is opened
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+        currentReportIDForTestsValue = threadReportID;
+        rerender({});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the thread and its parent are both rechecked in that pass
+        expect(keysOfLastCall()).toEqual(expect.arrayContaining([threadKey, parentKey]));
+
+        // When the thread is left for a report that has nothing to do with it
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+        currentReportIDForTestsValue = '3';
+        rerender({});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the parent is rechecked again, so it can drop out of the LHN now that its thread is no longer open. The cache
+        // no longer triggers a render of its own, so nothing else would recheck it
+        expect(keysOfLastCall()).toEqual(expect.arrayContaining([threadKey, parentKey]));
+    });
+
+    it('should recheck the report an expense moved away from', async () => {
+        // Given two displayed expense reports and an expense on the first one
+        const displayedReports = createMockReports({
+            report1: {type: CONST.REPORT.TYPE.EXPENSE},
+            report2: {type: CONST.REPORT.TYPE.EXPENSE},
+        });
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, displayedReports['2']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}10`, {
+                transactionID: '10',
+                reportID: '1',
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                created: '2024-01-01',
+                merchant: 'Merchant',
+            });
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When the expense moves to the second report
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}10`, {reportID: '2'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both reports are rechecked, because the report it left can lose its to-do or red dot too
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}1`, `${ONYXKEYS.COLLECTION.REPORT}2`])}),
+        );
+    });
+
+    it('should recheck the workspace chat when one of its expense reports changes', async () => {
+        // Given a displayed workspace chat and an expense report in it
+        const displayedReports = createMockReports({
+            report3: {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT},
+            report4: {type: CONST.REPORT.TYPE.EXPENSE, chatReportID: '3'},
+        });
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}3`, displayedReports['3']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}4`, displayedReports['4']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When only the expense report changes, e.g. it gets submitted
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}4`, {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the workspace chat is rechecked too, because it shows the expense report's to-do and red dot
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}3`, `${ONYXKEYS.COLLECTION.REPORT}4`])}),
+        );
+    });
+
+    it('should not recheck the expense reports of a workspace chat when the chat changes', async () => {
+        // Given a displayed workspace chat and two expense reports in it
+        const displayedReports = createMockReports({
+            report3: {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT},
+            report4: {type: CONST.REPORT.TYPE.EXPENSE, parentReportID: '3', chatReportID: '3'},
+            report5: {type: CONST.REPORT.TYPE.EXPENSE, parentReportID: '3', chatReportID: '3'},
+        });
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}3`, displayedReports['3']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}4`, displayedReports['4']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}5`, displayedReports['5']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When a new message arrives in the workspace chat
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}3`, {lastMessageText: 'new message', lastVisibleActionCreated: '2024-01-02 10:00:00'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the chat is rechecked, because a chat can have thousands of expense reports and its messages don't change how they show
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledTimes(1);
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(expect.objectContaining({updatedReportsKeys: [`${ONYXKEYS.COLLECTION.REPORT}3`]}));
+    });
+
+    it('should recheck every report when the session changes', async () => {
+        // Given one displayed report and one that is not displayed
+        const displayedReports = createMockReports({report5: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}5`, displayedReports['5']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}6`, createMockReports({report6: {}})['6']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When the session changes, which no single report records
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then every report is rechecked, including the hidden one, because who is signed in decides what every row shows
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}5`, `${ONYXKEYS.COLLECTION.REPORT}6`])}),
+        );
+    });
+
+    it('should recheck every report when the signed-in login changes', async () => {
+        // Given one displayed report and one that is not displayed, for a signed-in user with a login
+        const displayedReports = createMockReports({report9: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'}});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}9`, displayedReports['9']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}10`, createMockReports({report10: {}})['10']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When only the login changes, which no single report records
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {login: 'new@example.com'}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then every report is rechecked, including the hidden one, because the login decides which chats are the user's own
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}9`, `${ONYXKEYS.COLLECTION.REPORT}10`])}),
+        );
+    });
+
+    it('should recheck every report when the signed-in accountID changes', async () => {
+        // Given one displayed report and one that is not displayed, and two accounts with the same login
+        const displayedReports = createMockReports({report11: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'},
+                [OTHER_ACCOUNT_ID]: {accountID: OTHER_ACCOUNT_ID, login: 'test@example.com'},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}11`, displayedReports['11']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}12`, createMockReports({report12: {}})['12']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When only the accountID changes, so the login and the session's token type stay the same
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: OTHER_ACCOUNT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then every report is rechecked, including the hidden one, because the accountID decides which reports are the user's own
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}11`, `${ONYXKEYS.COLLECTION.REPORT}12`])}),
+        );
+    });
+
+    it('should keep the LHN list without rechecking when no report changed', async () => {
+        // Given a displayed report and a workspace that no report belongs to
+        const displayedReports = createMockReports({report7: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}7`, displayedReports['7']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}8`, {id: '8', name: 'Workspace'});
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+        mockSidebarUtils.getReportsToDisplayInLHN.mockClear();
+
+        // When that workspace changes, which no report in the LHN depends on
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}8`, {name: 'Renamed workspace'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no report is rechecked and the list isn't built again, because none of them changed
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).not.toHaveBeenCalled();
+        expect(mockSidebarUtils.getReportsToDisplayInLHN).not.toHaveBeenCalled();
     });
 });

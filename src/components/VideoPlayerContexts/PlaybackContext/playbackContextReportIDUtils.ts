@@ -44,7 +44,7 @@ const getCurrentRouteReportID: (url: string) => string | ProtectedCurrentRouteRe
         return NO_REPORT_ID_IN_PARAMS;
     }
 
-    const report = getReportOrDraftReport(focusedRouteReportID);
+    const report = getReportOrDraftReport({reportID: focusedRouteReportID});
     const isFocusedRouteAChatThread = isChatThread(report);
     const firstReportThatHasURLInAttachments = findURLInReportOrAncestorAttachments(report, url);
 
@@ -60,7 +60,7 @@ const screensWithReportID = [
 ];
 
 function hasReportIdInRouteParams(route: SearchRoute): route is RouteWithReportIDInParams<SearchRoute> {
-    return !!route && !!route.params && !!screensWithReportID.find((screen) => screen === route.name) && 'reportID' in route.params;
+    return !!route && !!route.params && screensWithReportID.some((screen) => screen === route.name) && 'reportID' in route.params;
 }
 
 /**
@@ -85,7 +85,7 @@ function findURLInReportOrAncestorAttachments(currentReport: OnyxEntry<Report>, 
     }
 
     if (parentReportID) {
-        const parentReport = getReportOrDraftReport(parentReportID);
+        const parentReport = getReportOrDraftReport({reportID: parentReportID});
         return findURLInReportOrAncestorAttachments(parentReport, url);
     }
 

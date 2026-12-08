@@ -15,6 +15,7 @@ jest.mock('@libs/ActiveClientManager', () => ({
     isClientTheLeader: jest.fn(() => true),
     isReady: jest.fn(() => Promise.resolve()),
     init: jest.fn(),
+    getLogTab: jest.fn(),
 }));
 
 // Kept apart from SequentialQueueTest so no pushed request has moved the shared gate before a test starts.
@@ -55,7 +56,7 @@ afterEach(() => {
 /** Flips the network and notifies the listeners `waitForIdle()` subscribes to, the way NetworkState would. */
 function setOffline(isOffline: boolean) {
     offlineSpy.mockReturnValue(isOffline);
-    for (const listener of [...networkStateListeners]) {
+    for (const listener of Array.from(networkStateListeners)) {
         listener();
     }
 }

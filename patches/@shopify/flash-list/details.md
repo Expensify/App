@@ -156,7 +156,7 @@
   - The **larger** value gives the real width back `MAX_LOCK_RELEASE_CYCLES` (1) time, then the lock holds. The counter isn't reset when the same pair locks again, or a flicker would top it up forever.
   - Anything **outside the pair** is a real resize, so release and reset.
 
-  With the lock held, `boundedSize` stops changing, `recomputeLayouts` stops running and the re-renders stop. The trade-off: the flicker usually uses up the one allowed release, so the width stays put until the next real resize. A list that later stops needing a scrollbar keeps about 15px of empty space on the right.
+  With the lock held, `boundedSize` stops changing, `recomputeLayouts` stops running and the re-renders stop. The trade-off: the flicker usually uses up the one allowed release, so the width stays put until the next real resize. A list that later stops needing a scrollbar keeps about 15px of empty space on the right. Patch 017 releases this stale lock when the footer changes height independently of width, while preserving the guard across parent renders, including recreated JSX.
 - Files changed: `dist/recyclerview/layout-managers/LinearLayoutManager.js` only.
 - Upstream PR/issue: https://github.com/Shopify/flash-list/issues/2334
 - E/App issue: https://github.com/Expensify/App/issues/91584, https://github.com/Expensify/App/issues/92263, https://github.com/Expensify/App/issues/95719
@@ -204,3 +204,26 @@
 - E/App issue: https://github.com/Expensify/App/issues/97472
 - Sentry: https://expensify.sentry.io/issues/APP-8PG
 - PR introducing patch: https://github.com/Expensify/App/pull/98015
+
+### [@shopify+flash-list+2.3.2+017+reset-scrollbar-lock-on-content-change.patch](@shopify+flash-list+2.3.2+017+reset-scrollbar-lock-on-content-change.patch)
+
+- Reason: Patch 012 retained its exhausted release budget after loading content changed. Cells could stay locked to the smaller width even after the scrollbar disappeared, while the header returned to full width.
+- Changes: Adds `resetScrollbarOscillation`, which returns true only when an active width lock was released. A vertical web footer reports layout changes; when its height changes at the same width, it attempts to release the lock and requests a new layout pass only if a lock existed. Loading skeleton exit animations can therefore finish before the actual viewport width is measured again.
+- Width measurements: The inner bounded-size measuring view reports width changes, since scrollbar visibility can resize it without changing the outer viewport. It compares against the last measured window width, preserving any intentional cell-width lock.
+- Files changed: `dist/recyclerview/RecyclerView.js`, `dist/recyclerview/RecyclerViewManager.js`, `dist/recyclerview/RecyclerViewManager.d.ts`, `dist/recyclerview/hooks/useSecondaryProps.js`, `dist/recyclerview/layout-managers/LinearLayoutManager.js`, and `dist/recyclerview/layout-managers/LinearLayoutManager.d.ts`.
+- Upstream PR/issue: https://github.com/Shopify/flash-list/issues/2334 (tracks the underlying web scrollbar oscillation addressed by patch 012; this patch releases the stale width lock after content changes).
+- E/App issue: https://github.com/Expensify/App/issues/103719
+- PR introducing patch: https://github.com/Expensify/App/pull/104066
+
+### [@shopify+flash-list+2.3.2+018+fix-inverted-mvcp-android-page-jump.patch](@shopify+flash-list+2.3.2+018+fix-inverted-mvcp-android-page-jump.patch)
+
+- Reason: Fixes inverted lists on Android jumping by about a page when newer items land after the list opened at `initialScrollIndex` (e.g. a chat opened at the unread marker or at a linked message while newer messages load). Patch `006` keeps the position for those items with a deferred `scrollTo`, and four gaps undid it:
+  1. **Skip flag left set by the initial scroll**: `scrollToOffset` sets `skipNextAndroidInvertedCorrection`, so the next data change after a caller's scroll is not corrected. `applyInitialScrollIndex` scrolls through `scrollToOffset` too, so the flag was still set when the first page landed after the initial scroll, and that page was not corrected. The initial scroll now restores the flag to its previous value.
+  2. **Stale re-scroll**: the `setTimeout(0)` re-scroll in `applyInitialScrollIndex` could fire after a page landed, cancel that page's correction and scroll back to the offset computed before it. It now does nothing when the data length changed since the offset was computed.
+  3. **Clamped scroll**: Android clamps `scrollTo` to the content that is mounted when it runs, so a correction or an initial scroll that runs before the new items are mounted stops at the end of the old content. The target is now kept until the next scroll event, and if that event stops at the end of the content short of the target, the scroll is repeated on the next frame (at most 3 times). `RecyclerView`'s scroll handler passes each event to the new `retryClampedAndroidInvertedScroll` before the `ignoreScrollEvents` check, since that window covers the correction's own scroll event.
+  4. **Anchor dropped by an overscroll**: patch `015` drops the anchor while the offset is smaller than `firstItemOffset`, which is always 0 for inverted lists. A fling that reaches the newest item overshoots to a negative offset for a moment, so the anchor was dropped there, and a page that landed before the anchor was taken again was not corrected. The check now counts a negative offset as 0.
+  Changes 1, 3 and 4 only run for inverted lists on Android. Change 2 runs on every platform, but it only skips a re-scroll whose offset no longer matches the data.
+- Files changed: `dist/recyclerview/RecyclerView.js`, `dist/recyclerview/hooks/useRecyclerViewController.js`, `dist/recyclerview/hooks/useRecyclerViewController.d.ts`
+- Upstream PR/issue: N/A, changes 1 and 3 fix the Android fallback added by patch `006`, and change 4 fixes the header check added by patch `015`
+- E/App issue: https://github.com/Expensify/App/issues/108656
+- PR introducing patch: https://github.com/Expensify/App/pull/108742

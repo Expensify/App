@@ -4,6 +4,7 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {PressableWithFeedback} from '@components/Pressable';
 import type {SearchColumnType, TableColumnSize} from '@components/Search/types';
 import TransactionItemRow from '@components/TransactionItemRow';
+import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -19,11 +20,18 @@ import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 import {getCardDescription} from '@libs/CardUtils';
 import ControlSelection from '@libs/ControlSelection';
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
-import {getLatestErrorMessageField} from '@libs/ErrorUtils';
-import {getTransactionRejectErrorKey, getVisibleReportRowViolations, isSelectableReportTransaction} from '@libs/MoneyRequestReportUtils';
+import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
+import {
+    EMPTY_CARDS,
+    getReportRowCards,
+    getReportRowPolicyCategories,
+    getTransactionRejectErrorKey,
+    getVisibleReportRowViolations,
+    isSelectableReportTransaction,
+} from '@libs/MoneyRequestReportUtils';
 import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
-import {getTransactionPendingAction} from '@libs/TransactionUtils';
+import {getTransactionAccessibilityName, getTransactionPendingAction} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
@@ -33,10 +41,12 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList, Policy, PolicyCategories, PolicyTagLists, Report, TransactionViolations} from '@src/types/onyx';
 import type {Errors, TranslationKeyErrors} from '@src/types/onyx/OnyxCommon';
+import type {ReceiptError, ReceiptErrors} from '@src/types/onyx/Transaction';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {createPolicyViolationVisibilitySelector} from '@selectors/Policy';
 import React, {useEffect, useRef, useState} from 'react';
 
 import type {TransactionWithOptionalHighlight} from './MoneyRequestReportTransactionList';
@@ -48,14 +58,14 @@ type MoneyRequestReportTransactionItemProps = {
     /** Login of the report owner, used to filter the violations the current user can see */
     reportOwnerLogin: string | undefined;
 
-    /** Report to which the transaction belongs */
-    report: Report;
+    /** ID of the report's policy */
+    policyID: string | undefined;
 
-    /** Policy to which the transaction belongs */
+    /** Report to which the transaction belongs, without the fields rows never read */
+    report: OnyxEntry<Report>;
+
+    /** Policy to which the transaction belongs, without the fields rows never read */
     policy: OnyxEntry<Policy>;
-
-    /** Categories for the policy to which the transaction belongs */
-    policyCategories?: PolicyCategories;
 
     /** Tag lists for the policy to which the transaction belongs */
     policyTagLists?: PolicyTagLists;
@@ -85,7 +95,6 @@ type MoneyRequestReportTransactionItemProps = {
     /** Whether this transaction should be highlighted as newly added */
     shouldBeHighlighted: boolean;
 
-    nonPersonalAndWorkspaceCards: CardList;
     isLastItem?: boolean;
     shouldScrollHorizontally?: boolean;
 
@@ -96,11 +105,17 @@ type MoneyRequestReportTransactionItemProps = {
 
 // `shouldBeHighlighted` is omitted: the highlight animation is computed by the outer component (so its timeline
 // survives the narrow↔wide swap) and reaches the body as `animatedHighlightStyle`.
-type MoneyRequestReportTransactionItemBodyProps = Omit<MoneyRequestReportTransactionItemProps, 'transactionID' | 'reportOwnerLogin' | 'shouldBeHighlighted'> & {
+type MoneyRequestReportTransactionItemBodyProps = Omit<MoneyRequestReportTransactionItemProps, 'transactionID' | 'reportOwnerLogin' | 'policyID' | 'shouldBeHighlighted'> & {
     transaction: TransactionWithOptionalHighlight;
 
     /** Violations of this transaction the current user can see */
     violations: TransactionViolations;
+
+    /** The transaction's category from the policy categories */
+    policyCategories?: PolicyCategories;
+
+    /** The transaction's card from the card list */
+    nonPersonalAndWorkspaceCards: CardList;
 
     /** Inline-edit values from `useTransactionInlineEdit`. Undefined on narrow layouts where the hook is skipped. */
     inlineEdit?: InlineEditValues;
@@ -167,9 +182,8 @@ function MoneyRequestReportTransactionItemBody({
 
     // `Transaction.errors` also carries receipt errors, which are objects rendered by their own save/delete UI, so
     // keep only the plain message errors here.
-    const messageErrors: Errors = Object.fromEntries(
-        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null),
-    );
+    const messageErrorEntries = Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null);
+    const messageErrors: Errors = Object.fromEntries(messageErrorEntries);
 
     const rejectErrorKey = getTransactionRejectErrorKey(transaction);
     const rejectError: TranslationKeyErrors = rejectErrorKey ? {[rejectErrorKey]: {translationKey: 'iou.rejectReport.couldNotRejectExpense'}} : {};
@@ -177,8 +191,29 @@ function MoneyRequestReportTransactionItemBody({
     const isSelectable = isSelectableReportTransaction(transaction);
 
     // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
-    const transactionErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : getLatestErrorMessageField({errors: messageErrors});
+    const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
+    const transactionErrors: Errors | TranslationKeyErrors = latestMessageErrors ?? rejectError;
     const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
+    const coveredErrorMessages = new Set(
+        [...messageErrorEntries.map((entry) => entry[1]), ...Object.values(latestMessageErrors ?? {})]
+            .filter((error): error is string => typeof error === 'string')
+            .map((error) => error.trim())
+            .filter(Boolean),
+    );
+
+    // The error row below owns transaction.errors messages, so the row's own red line keeps only receipt errors
+    // whose message isn't already represented in messageErrors.
+    const receiptErrors: ReceiptErrors = Object.fromEntries(
+        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => {
+            const errorValue: unknown = entry[1];
+            if (!isReceiptError(errorValue)) {
+                return false;
+            }
+            const receiptMessage = errorValue.message?.trim();
+            return !receiptMessage || !coveredErrorMessages.has(receiptMessage);
+        }),
+    );
+    const rowTransaction = hasTransactionErrors && !rejectErrorKey ? {...transaction, errors: receiptErrors} : transaction;
 
     // The last row keeps its bottom border but hides it, so the row height stays the same when a row is added below it.
     // FlashList ignores size changes of 1px or less, so a border that appears later would be covered by the next row.
@@ -260,6 +295,13 @@ function MoneyRequestReportTransactionItemBody({
         queueMicrotask(() => setShouldDisableHoverStyle(true));
     }, [wasRecentlyEditingCell]);
 
+    const transactionAccessibilityName = getTransactionAccessibilityName(transaction, translate);
+    // Web has no accessibility hint, so "View details" is read at the end of the row's name there
+    const {accessibilityLabel: rowAccessibilityLabel, accessibilityHint: rowAccessibilityHint} = getContextMenuAccessibilityProps({
+        accessibilityLabel: transactionAccessibilityName || translate('iou.viewDetails'),
+        accessibilityHint: transactionAccessibilityName ? translate('iou.viewDetails') : undefined,
+    });
+
     return (
         <OfflineWithFeedback
             pendingAction={pendingAction}
@@ -270,7 +312,8 @@ function MoneyRequestReportTransactionItemBody({
             <PressableWithFeedback
                 key={transaction.transactionID}
                 onPress={handlePress}
-                accessibilityLabel={translate('iou.viewDetails')}
+                accessibilityLabel={rowAccessibilityLabel}
+                accessibilityHint={rowAccessibilityHint}
                 sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REQUEST_REPORT_TRANSACTION_ITEM}
                 role={CONST.ROLE.BUTTON}
                 isNested
@@ -296,7 +339,7 @@ function MoneyRequestReportTransactionItemBody({
                 {({hovered}) => (
                     <>
                         <TransactionItemRow
-                            transactionItem={transaction}
+                            transactionItem={rowTransaction}
                             violations={violations}
                             report={report}
                             policy={policy}
@@ -312,6 +355,7 @@ function MoneyRequestReportTransactionItemBody({
                             shouldUseFullHeightEditableCellHoverTarget={!shouldUseNarrowTransactionRow}
                             shouldShowCheckbox={!!isSelectionModeEnabled || !isSmallScreenWidth}
                             onCheckboxPress={toggleTransaction}
+                            checkboxSentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REQUEST_REPORT_TRANSACTION_ITEM_CHECKBOX}
                             columns={columns}
                             isDisabled={!isSelectable}
                             style={[transactionRowStyle, hasTransactionErrors && styles.offlineFeedbackPending]}
@@ -368,9 +412,9 @@ function MoneyRequestReportTransactionItem({
     transactionID,
     reportOwnerLogin,
     shouldBeHighlighted,
+    policyID,
     report,
     policy,
-    policyCategories,
     policyTagLists,
     isSelectionModeEnabled,
     toggleTransaction,
@@ -383,7 +427,6 @@ function MoneyRequestReportTransactionItem({
     taxAmountColumnSize,
     columns,
     onArrowRightPress,
-    nonPersonalAndWorkspaceCards,
     isLastItem,
     shouldScrollHorizontally,
     transactionThreadReportID,
@@ -396,12 +439,17 @@ function MoneyRequestReportTransactionItem({
     const [rawTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
     const [rawViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`);
     const cardID = rawTransaction?.cardID;
+    const category = rawTransaction?.category;
     const [card] = useOnyx(ONYXKEYS.CARD_LIST, {selector: (cardList) => (cardID ? cardList?.[cardID] : undefined)});
+    const [cards = EMPTY_CARDS] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: (cardList) => getReportRowCards(cardList, cardID)});
+    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {selector: (categories) => getReportRowPolicyCategories(categories, category)});
+    const [violationPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: createPolicyViolationVisibilitySelector(email ?? '')});
 
     // Hoisted out of the body so the highlight animation timeline survives the narrow↔wide
     // component-type swap caused by browser resize.
     const animatedHighlightStyle = useRowHighlightAnimation({
         shouldHighlight: shouldBeHighlighted,
+        highlightKey: transactionID,
         borderRadius: shouldUseNarrowLayout ? variables.componentBorderRadius : 0,
         shouldApplyOtherStyles: !shouldUseNarrowLayout,
     });
@@ -416,7 +464,7 @@ function MoneyRequestReportTransactionItem({
     // The search API pre-resolves the card name, local Onyx transactions carry the raw one
     const resolvedCardName = card ? getCardDescription(card, translate) : undefined;
     const transaction = resolvedCardName && resolvedCardName !== rawTransaction.cardName ? {...rawTransaction, cardName: resolvedCardName} : rawTransaction;
-    const violations = getVisibleReportRowViolations(transaction, rawViolations, email ?? '', accountID ?? CONST.DEFAULT_NUMBER_ID, report, reportOwnerLogin, policy);
+    const violations = getVisibleReportRowViolations(transaction, rawViolations, email ?? '', accountID ?? CONST.DEFAULT_NUMBER_ID, report, reportOwnerLogin, violationPolicy);
 
     // Every prop is passed explicitly so React Compiler can reuse the body element, and skip the body, while nothing this row shows has changed
     const Body = isNarrowLayout ? MoneyRequestReportTransactionItemBody : MoneyRequestReportTransactionItemWithInlineEdit;
@@ -439,7 +487,7 @@ function MoneyRequestReportTransactionItem({
             taxAmountColumnSize={taxAmountColumnSize}
             columns={columns}
             onArrowRightPress={onArrowRightPress}
-            nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
+            nonPersonalAndWorkspaceCards={cards}
             isLastItem={isLastItem}
             shouldScrollHorizontally={shouldScrollHorizontally}
             transactionThreadReportID={transactionThreadReportID}

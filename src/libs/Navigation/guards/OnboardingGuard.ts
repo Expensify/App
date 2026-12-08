@@ -2,6 +2,7 @@ import AccountUtils from '@libs/AccountUtils';
 import {setOnboardingErrorMessage} from '@libs/actions/Welcome';
 import Log from '@libs/Log';
 import {isOnboardingFlowName} from '@libs/Navigation/helpers/isNavigatorName';
+import {keepNativeShareForOnboardingExit} from '@libs/Navigation/helpers/pendingNativeShare';
 import {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
 
 import {getOnboardingInitialPath} from '@userActions/Welcome/OnboardingFlow';
@@ -30,7 +31,12 @@ import type {GuardResult, NavigationGuard} from './types';
 type OnboardingCompanySize = ValueOf<typeof CONST.ONBOARDING_COMPANY_SIZE>;
 type OnboardingPurpose = ValueOf<typeof CONST.ONBOARDING_CHOICES>;
 
-const JOIN_WORKSPACE_TASK_SCREENS = new Set<string>([SCREENS.ONBOARDING.WORK_EMAIL, SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, SCREENS.ONBOARDING.WORKSPACES]);
+const JOIN_WORKSPACE_TASK_SCREENS = new Set<string>([
+    SCREENS.ONBOARDING.WORK_EMAIL,
+    SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION,
+    SCREENS.ONBOARDING.PRIVATE_DOMAIN,
+    SCREENS.ONBOARDING.WORKSPACES,
+]);
 
 /**
  * Module-level Onyx subscriptions for OnboardingGuard
@@ -45,6 +51,7 @@ let onboardingCompanySize: OnyxEntry<OnboardingCompanySize>;
 let onboardingInitialPath: OnyxEntry<string>;
 let hasNonPersonalPolicy: OnyxEntry<boolean>;
 let wasInvitedToNewDot: boolean | undefined;
+let hasFreshAppData = false;
 
 Onyx.connectWithoutView({
     key: ONYXKEYS.NVP_ONBOARDING,
@@ -92,6 +99,14 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.ONBOARDING_LAST_VISITED_PATH,
     callback: (value) => {
         onboardingInitialPath = value;
+    },
+});
+
+// The guard runs outside React during navigation and needs this synchronously, so it can't use useOnyx.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA,
+    callback: (value) => {
+        hasFreshAppData = !!value;
     },
 });
 
@@ -213,7 +228,7 @@ function isNavigatingToOnboardingFlow(action: NavigationAction): boolean {
 }
 
 function isNavigatingToJoinWorkspaceTask(action: NavigationAction): boolean {
-    if (!isNavigatingToOnboardingFlow(action)) {
+    if (!isNavigatingToOnboardingFlow(action) && !isNavigatingToOnboardingFlowWithReplaceAction(action)) {
         return false;
     }
 
@@ -271,8 +286,9 @@ const OnboardingGuard: NavigationGuard = {
         const isNavigatingToJoinWorkspaceTaskRoute = isNavigatingToJoinWorkspaceTask(action);
 
         // Redirect completed users who try to navigate to onboarding routes (e.g. via deep link), since onboarding
-        // is not something they should be able to re-enter once it is done.
-        if (onboarding && isOnboardingCompleted && isNavigatingToOnboardingFlow(action) && !isNavigatingToJoinWorkspaceTaskRoute) {
+        // is not something they should be able to re-enter once it is done. REPLACE is included because onboarding
+        // steps advance with forceReplace, so a flow left open when completion arrives would otherwise keep moving forward.
+        if (onboarding && isOnboardingCompleted && (isNavigatingToOnboardingFlow(action) || isNavigatingToOnboardingFlowWithReplaceAction(action)) && !isNavigatingToJoinWorkspaceTaskRoute) {
             Log.info('[OnboardingGuard] Redirecting user away from onboarding route to home');
             return {type: 'REDIRECT', route: ROUTES.HOME};
         }
@@ -292,9 +308,17 @@ const OnboardingGuard: NavigationGuard = {
             return {type: 'REDIRECT', route: ROUTES.HOME};
         }
 
-        const skipOnboardingConfig = CONFIG.SKIP_ONBOARDING;
-        const isLoading = context.isLoading;
+        // The onboarding navigator is registered for these sessions too, so keep them out of it here
+        const isPromotionalUISuppressed = context.isSupportalSession || isActingAsDelegateSelector(account);
         const isNavigatingWithReplace = isNavigatingToOnboardingFlowWithReplaceAction(action);
+        if (isPromotionalUISuppressed && (isNavigatingToOnboardingFlow(action) || isNavigatingWithReplace)) {
+            Log.info('[OnboardingGuard] Redirecting copilot or supportal session away from onboarding route to home');
+            return {type: 'REDIRECT', route: ROUTES.HOME};
+        }
+
+        const skipOnboardingConfig = CONFIG.SKIP_ONBOARDING;
+        // context.isLoading comes from IS_LOADING_APP, which persists as false across reloads, so the cached onboarding NVP can be stale until this page load's own OpenApp or ReconnectApp lands
+        const isLoading = context.isLoading || !hasFreshAppData;
 
         const shouldSkipOnboarding =
             skipOnboardingConfig ||
@@ -306,9 +330,8 @@ const OnboardingGuard: NavigationGuard = {
             isSingleEntry ||
             isFirstTimeHybridAppTransition ||
             isNavigatingWithReplace ||
-            context.isSupportalSession ||
             // Copilots should not be pushed through onboarding on behalf of the account they are accessing
-            isActingAsDelegateSelector(account);
+            isPromotionalUISuppressed;
 
         if (shouldSkipOnboarding) {
             return {type: 'ALLOW'};
@@ -327,6 +350,12 @@ const OnboardingGuard: NavigationGuard = {
                 return {type: 'BLOCK', reason: 'Cannot navigate away from onboarding before it is completed'};
             }
             return {type: 'ALLOW'};
+        }
+
+        // The redirect drops the share flow (it is a dismissible modal), so keep the share for the onboarding exit.
+        const isShareFlowAffected = getActionTargetName(action) === NAVIGATORS.SHARE_MODAL_NAVIGATOR || state.routes.some((route) => route.name === NAVIGATORS.SHARE_MODAL_NAVIGATOR);
+        if (isShareFlowAffected) {
+            keepNativeShareForOnboardingExit();
         }
 
         // User needs onboarding - calculate the correct step and redirect

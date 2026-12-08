@@ -1,0 +1,203 @@
+import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
+import Header from '@components/Header';
+import ScreenWrapper from '@components/ScreenWrapper';
+import ScrollView from '@components/ScrollView';
+import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
+import Text from '@components/Text';
+
+import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
+import useOnyx from '@hooks/useOnyx';
+import useThemeStyles from '@hooks/useThemeStyles';
+
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import type {InsightsDetailsParamList} from '@libs/Navigation/types';
+import {buildSearchQueryString} from '@libs/SearchQueryUtils';
+
+import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
+import {INSIGHTS_GROUP_BY_OPTIONS} from '@pages/Insights/insightsFilters';
+import {scopeInsightsDrillDownQuery} from '@pages/Insights/insightsQueries';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type SCREENS from '@src/SCREENS';
+
+import {getYear, parseISO} from 'date-fns';
+import React from 'react';
+import {View} from 'react-native';
+
+import InsightsBiggestChanges from './InsightsBiggestChanges';
+import InsightsDetailsSectionError from './InsightsDetailsSectionError';
+import {getInsightsDetailsSectionStates} from './insightsDetailsSectionState';
+import InsightsRecentHistory from './InsightsRecentHistory';
+import InsightsSummary from './InsightsSummary';
+import InsightsTopExpenses from './InsightsTopExpenses';
+import useBiggestChangesGroupBy from './useBiggestChangesGroupBy';
+import useInsightsDetailsItem from './useInsightsDetailsItem';
+import useInsightsDetailsQueries from './useInsightsDetailsQueries';
+import useInsightsTopExpenses from './useInsightsTopExpenses';
+import useRequestInsightsDetails from './useRequestInsightsDetails';
+
+type InsightsDetailsPageProps = PlatformStackScreenProps<InsightsDetailsParamList, typeof SCREENS.INSIGHTS_DETAILS>;
+
+/** Details of a point clicked on an Insights chart, opened in the RHP. */
+function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
+    const styles = useThemeStyles();
+    const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
+
+    // The clicked item and the chart it was clicked on, from the URL
+    const {graphKey, item: itemKey, start: periodStart, end: periodEnd, asOf} = route.params;
+    const periodGroupBy = INSIGHTS_GROUP_BY_OPTIONS.find((option) => option === route.params.period);
+    const {dashboardID, chartSpec, chartTitle, filters, item, itemColor} = useInsightsDetailsItem(route.params);
+    const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+    const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
+
+    const {
+        groupBy: biggestChangesGroupBy,
+        requestedGroupBy: requestedBiggestChangesGroupBy,
+        options: biggestChangesGroupByOptions,
+        setGroupBy: setBiggestChangesGroupBy,
+    } = useBiggestChangesGroupBy(filters.policyIDs);
+
+    // The panel's requests, which can only be built once the item resolves
+    const {drillDownQuery, topExpensesQueryJSON, recentHistoryQueryJSON, detailsQuery, biggestChangesQuery, isComplianceScopeEmpty} = useInsightsDetailsQueries({
+        dashboardID,
+        chartSpec,
+        filters,
+        item,
+        itemKey,
+        periodStart,
+        periodEnd,
+        periodGroupBy,
+        asOf,
+        biggestChangesGroupBy: requestedBiggestChangesGroupBy,
+    });
+
+    // Fetches the panel's sections and reads which of them have loaded
+    const {requestDetails, requestBiggestChanges} = useRequestInsightsDetails(
+        detailsQuery,
+        // Top spenders gets its Top expenses only from the Details response, which covers just the workspaces the user can see spenders in
+        isTopSpenders ? undefined : topExpensesQueryJSON,
+        isCompliance,
+        biggestChangesQuery && {query: biggestChangesQuery, groupBy: biggestChangesGroupBy},
+    );
+    const [details] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${detailsQuery?.hash}`);
+    const topExpenses = useInsightsTopExpenses(topExpensesQueryJSON);
+
+    const shouldShowSummary = !!detailsQuery;
+    const shouldShowRecentHistory = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY);
+    const shouldShowBiggestChanges = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES);
+    const shouldShowTopExpenses = !!topExpensesQueryJSON && (!isTopSpenders || !!detailsQuery);
+
+    const shownSections = [
+        shouldShowSummary ? CONST.INSIGHTS.DETAILS_SECTION.SUMMARY : undefined,
+        shouldShowRecentHistory ? CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY : undefined,
+        shouldShowBiggestChanges ? CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES : undefined,
+        shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
+    ].filter((section) => section !== undefined);
+    const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
+    const hasDetailsFailed = !!detailsQuery && !isOffline && sectionStates.hasErrors;
+
+    // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
+    const topExpensesViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, details?.eligiblePolicyIDs) : topExpensesQueryJSON;
+    const recentHistoryViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(recentHistoryQueryJSON, details?.eligiblePolicyIDs) : recentHistoryQueryJSON;
+
+    if (!chartSpec || !item || isComplianceScopeEmpty) {
+        return (
+            <ScreenWrapper testID="InsightsDetailsPage">
+                <FullPageNotFoundView shouldShow />
+            </ScreenWrapper>
+        );
+    }
+
+    return (
+        <ScreenWrapper
+            testID="InsightsDetailsPage"
+            shouldShowOfflineIndicatorInWideScreen
+            includeSafeAreaPaddingBottom={false}
+        >
+            <Header>
+                <Header.BackButton />
+                <Header.Title title={translate('common.details')} />
+            </Header>
+            {!!item && !!drillDownQuery && (
+                <ScrollView
+                    contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}
+                    addBottomSafeAreaPadding
+                >
+                    <View style={styles.gap1}>
+                        <Text
+                            variant="label"
+                            style={styles.textSupporting}
+                        >
+                            {chartTitle}
+                        </Text>
+                        <Text variant="h1">{item.title}</Text>
+                    </View>
+                    {sectionStates.isEverySectionOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
+                    {hasDetailsFailed && (
+                        <InsightsDetailsSectionError
+                            isStale={details?.detailsResponseJsonCode === CONST.JSON_CODE.NO_RESPONSE}
+                            onRetry={requestDetails}
+                        />
+                    )}
+                    {!sectionStates.isEverySectionOffline && !hasDetailsFailed && (
+                        <>
+                            {shouldShowSummary && (
+                                <InsightsSummary
+                                    query={detailsQuery}
+                                    graphKey={chartSpec.graphKey}
+                                    currency={filters.groupCurrency}
+                                    summary={details?.summary}
+                                    state={sectionStates.summary}
+                                />
+                            )}
+                            {shouldShowRecentHistory && (
+                                <InsightsRecentHistory
+                                    query={detailsQuery}
+                                    history={details?.recentHistory}
+                                    summary={details?.summary}
+                                    state={sectionStates.recentHistory}
+                                    currency={filters.groupCurrency}
+                                    color={itemColor}
+                                    itemTitle={item.title}
+                                    viewAllQuery={!item.shouldHideViewAll && recentHistoryViewAllQueryJSON ? buildSearchQueryString(recentHistoryViewAllQueryJSON) : undefined}
+                                    currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
+                                />
+                            )}
+                            {shouldShowBiggestChanges && (
+                                <InsightsBiggestChanges
+                                    changes={details?.biggestChanges?.[biggestChangesGroupBy]}
+                                    summary={details?.summary}
+                                    groupBy={biggestChangesGroupBy}
+                                    groupByOptions={biggestChangesGroupByOptions}
+                                    onGroupByChange={setBiggestChangesGroupBy}
+                                    state={sectionStates.biggestChanges}
+                                    onRetry={requestBiggestChanges}
+                                    asOfDate={asOf}
+                                    period={detailsQuery.period}
+                                    periodGroupBy={detailsQuery.periodGroupBy}
+                                />
+                            )}
+                            {shouldShowTopExpenses && (
+                                <InsightsTopExpenses
+                                    expenses={topExpenses.expenses}
+                                    violationsByTransactionID={topExpenses.violationsByTransactionID}
+                                    state={sectionStates.topExpenses}
+                                    title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
+                                    emptyText={isCompliance ? translate('insightsPage.noFlaggedExpensesInRange') : undefined}
+                                    viewAllQuery={!item.shouldHideViewAll && topExpensesViewAllQueryJSON ? buildViewOnSpendQuery(topExpensesViewAllQueryJSON) : undefined}
+                                    onRetry={requestDetails}
+                                />
+                            )}
+                        </>
+                    )}
+                </ScrollView>
+            )}
+        </ScreenWrapper>
+    );
+}
+
+export default InsightsDetailsPage;

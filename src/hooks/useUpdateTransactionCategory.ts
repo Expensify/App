@@ -1,9 +1,10 @@
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 
-import {setMoneyRequestCategory} from '@libs/actions/IOU/MoneyRequest';
+import {setMoneyRequestCategory, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {updateMoneyRequestCategory} from '@libs/actions/IOU/UpdateMoneyRequest';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {arePolicyRulesEnabled} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -13,14 +14,17 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
+import Onyx from 'react-native-onyx';
 
 import useAllTransactionViolations from './useAllTransactionViolations';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
+import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {usePersonalDetail} from './usePersonalDetails';
+import useRulesPrefetch from './useRulesPrefetch';
 
 type UseUpdateTransactionCategoryParams = {
     /** ID of the expense being written to, and of the draft a not-yet-created expense lives in */
@@ -46,8 +50,11 @@ type UseUpdateTransactionCategoryParams = {
 };
 
 type UseUpdateTransactionCategoryResult = {
-    /** Writes `category` to whichever of the three stores backs the expense being edited */
-    updateCategory: (category: string) => void;
+    /**
+     * Writes `category` to whichever of the three stores backs the expense being edited. Pass `updatedPolicyCategories`
+     * when the category was just created or re-enabled, so violations are computed against it rather than the stale list.
+     */
+    updateCategory: (category: string, updatedPolicyCategories?: OnyxTypes.PolicyCategories) => Promise<void>;
 
     /** Whether the write landed on the money request draft rather than a saved expense, for callers that navigate differently for each. */
     isDraftUpdate: boolean;
@@ -69,6 +76,7 @@ function useUpdateTransactionCategory({
     isEditingSplit,
 }: UseUpdateTransactionCategoryParams): UseUpdateTransactionCategoryResult {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const {translate} = useLocalize();
     const {currentSearchHash} = useSearchQueryContext();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -76,27 +84,52 @@ function useUpdateTransactionCategory({
 
     const policyID = policy?.id;
 
-    const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
-    const [policyRecentlyUsedCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${policyID}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    // A split's category tax is resolved when the category is written, so the rules have to be on their way before
+    // the user picks one. Nothing recomputes it afterwards, because a split draft gets no server response.
+    useRulesPrefetch(policyID, arePolicyRulesEnabled(policy, policyCategories));
     const allTransactionViolations = useAllTransactionViolations(transactionID);
 
     const isSplitUpdate = isEditingSplit && !!transaction;
     const isExistingExpenseUpdate = !isSplitUpdate && isEditing && !!transaction && !!report;
+    const isDraftUpdate = !isSplitUpdate && !isExistingExpenseUpdate;
 
-    const updateCategory = (category: string) => {
+    const updateCategory = async (category: string, updatedPolicyCategories?: OnyxTypes.PolicyCategories) => {
+        // The draft write needs none of the values read below, so it runs before the read and the caller can navigate right after.
+        if (isDraftUpdate) {
+            setMoneyRequestCategory(transactionID, category, policy);
+            setDraftHasUserEdits(transactionID);
+            return;
+        }
+
+        const [splitDraftTransaction, policyTags, policyRecentlyUsedCategories, reportPolicyTags, introSelected, rules] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
+            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${policyID}`,
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.RULE,
+        ]);
         if (isSplitUpdate) {
-            setDraftSplitTransaction(transaction.transactionID, splitDraftTransaction, {category}, getCurrencyDecimals, getCurrencySymbol, policy);
+            setDraftSplitTransaction(
+                translate,
+                transaction.transactionID,
+                splitDraftTransaction ?? transaction,
+                {category},
+                getCurrencyDecimals,
+                getCurrencySymbol,
+                policy,
+                undefined,
+                undefined,
+                rules,
+            );
             return;
         }
 
         if (isExistingExpenseUpdate) {
             updateMoneyRequestCategory({
+                translate,
                 isVendorMatchingBetaEnabled: isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING),
                 transactionID: transaction.transactionID,
                 transaction,
@@ -106,7 +139,7 @@ function useUpdateTransactionCategory({
                 category,
                 policy,
                 policyTagList: policyTags,
-                policyCategories,
+                policyCategories: updatedPolicyCategories ?? policyCategories,
                 policyRecentlyUsedCategories,
                 currentUserAccountIDParam: currentUserPersonalDetails.accountID,
                 currentUserEmailParam: currentUserPersonalDetails.login ?? '',
@@ -114,19 +147,16 @@ function useUpdateTransactionCategory({
                 hash: currentSearchHash,
                 delegateAccountID,
                 reportPolicyTags,
-                isTrackIntentUser,
+                isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                 violations: allTransactionViolations,
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
             });
-            return;
         }
-
-        setMoneyRequestCategory(transactionID, category, policy, getCurrencyDecimals);
     };
 
-    return {updateCategory, isDraftUpdate: !isSplitUpdate && !isExistingExpenseUpdate};
+    return {updateCategory, isDraftUpdate};
 }
 
 export default useUpdateTransactionCategory;

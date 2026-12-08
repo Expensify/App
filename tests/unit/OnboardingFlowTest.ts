@@ -1,15 +1,29 @@
-import {getOnboardingInitialPath, getOnboardingMessages, getRequired2FAOnboardingResumePath, startOnboardingFlow} from '@libs/actions/Welcome/OnboardingFlow';
+import {
+    getIntroSelectedCompanySize,
+    getOnboardingInitialPath,
+    getOnboardingMessages,
+    getRequired2FAOnboardingResumePath,
+    markOnboardingCompletedByThisClient,
+    startOnboardingFlow,
+    wasOnboardingCompletedByThisClient,
+} from '@libs/actions/Welcome/OnboardingFlow';
 import type {GetOnboardingInitialPathParamsType} from '@libs/actions/Welcome/OnboardingFlow';
 import getAdaptedStateFromPath from '@libs/Navigation/helpers/getAdaptedStateFromPath';
 import navigationRef from '@libs/Navigation/navigationRef';
+import {runSessionCleanupCallbacks} from '@libs/SessionCleanup';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import NAVIGATORS from '@src/NAVIGATORS';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import type * as NativeNavigation from '@react-navigation/native';
+
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Navigation/navigationRef', () => ({
     getRootState: jest.fn(),
@@ -329,6 +343,26 @@ describe('OnboardingFlow', () => {
         });
     });
 
+    describe('getIntroSelectedCompanySize', () => {
+        it('keeps current and legacy company sizes', () => {
+            // Given company sizes saved by the current onboarding UI and by an older one that the UI no longer offers
+            // When they are read back for the onboarding request
+            // Then both are sent, so users who onboarded with a legacy range keep their company size
+            expect(getIntroSelectedCompanySize({companySize: '5-9'})).toBe(CONST.ONBOARDING_COMPANY_SIZE.MICRO_MEDIUM);
+            expect(getIntroSelectedCompanySize({companySize: '1-10'})).toBe(CONST.ONBOARDING_COMPANY_SIZE.LEGACY_MICRO);
+        });
+
+        it('drops a company size that is not a known size', () => {
+            // Given a stored value that is not one of the known sizes, and no saved value at all
+            // When they are read back for the onboarding request
+            // Then no company size is returned, so an unknown string is never sent as a company size
+            expect(getIntroSelectedCompanySize({companySize: '7-8'})).toBeUndefined();
+            expect(getIntroSelectedCompanySize({companySize: ''})).toBeUndefined();
+            expect(getIntroSelectedCompanySize({})).toBeUndefined();
+            expect(getIntroSelectedCompanySize(undefined)).toBeUndefined();
+        });
+    });
+
     describe('getRequired2FAOnboardingResumePath', () => {
         it('returns personal-details for private domain users with accessible policies and no saved path', () => {
             const params: GetOnboardingInitialPathParamsType = {
@@ -419,6 +453,38 @@ describe('OnboardingFlow', () => {
             startOnboardingFlow(params);
 
             expect(mockedResetRoot).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('wasOnboardingCompletedByThisClient', () => {
+        beforeAll(() => {
+            Onyx.init({keys: ONYXKEYS});
+        });
+
+        it('stays set for the page load and resets on sign-out', () => {
+            // Given this client sends the onboarding completion
+            markOnboardingCompletedByThisClient();
+
+            // Then the router can tell the completion came from here and leaves navigation to the caller
+            expect(wasOnboardingCompletedByThisClient()).toBe(true);
+
+            // When the user signs out
+            runSessionCleanupCallbacks();
+
+            // Then the flag is cleared, so a different account signing in on this client is not treated as the one who completed
+            expect(wasOnboardingCompletedByThisClient()).toBe(false);
+        });
+
+        it('resets when the completion rolls back', async () => {
+            // Given this client sent a completion
+            markOnboardingCompletedByThisClient();
+
+            // When CompleteGuidedSetup fails and its failure data marks onboarding incomplete again
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await waitForBatchedUpdates();
+
+            // Then a later completion from another device is no longer treated as this client's, so the router closes onboarding
+            expect(wasOnboardingCompletedByThisClient()).toBe(false);
         });
     });
 });

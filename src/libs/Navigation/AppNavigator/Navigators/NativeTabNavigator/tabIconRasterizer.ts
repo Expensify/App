@@ -2,29 +2,32 @@ import FontUtils from '@styles/utils/FontUtils';
 import variables from '@styles/variables';
 
 import type {NativeBottomTabIcon, NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
-import type {SkCanvas, SkImage, SkParagraph, SkPath, SkTypefaceFontProvider} from '@shopify/react-native-skia';
+import type {SkCanvas, SkParagraph, SkPath} from 'react-native-skia';
 
-import {BlendMode, ClipOp, FillType, FilterMode, FontWeight, ImageFormat, MipmapMode, Skia, TextAlign} from '@shopify/react-native-skia';
 import {PixelRatio} from 'react-native';
+import {BlendMode, FillType, FontWeight, ImageFormat, PaintStyle, Skia, StrokeJoin, TextAlign} from 'react-native-skia';
 
-import type {NativeTabGlyph, NativeTabName} from './NATIVE_TAB_GLYPHS';
-import type {TabAvatarImage} from './useTabAvatarImage';
+import type {NativeTabGlyph, NativeTabGlyphName} from './NATIVE_TAB_GLYPHS';
 
 import NATIVE_TAB_GLYPHS from './NATIVE_TAB_GLYPHS';
 
 type TabIconLayout = {
     /** Side of a glyph's box. */
     glyphSize: number;
-    /** Side of the account avatar's box. */
-    avatarSize: number;
+    /** Side of the box that aligns a glyph with its label. */
+    iconBoxSize: number;
     /** Whether the label is drawn under the glyph or beside it, as UIKit lays out a tab in landscape. */
     direction: 'stacked' | 'inline';
-    /** Radius of the emoji status badge, sized with the avatar so it stays clear of the status dot. */
-    emojiStatusRadius: number;
-    /** Size of the emoji drawn in that badge. */
-    emojiStatusFontSize: number;
-    /** How far that badge sits past the bottom-right corner of the avatar's box. The canvas grows to fit it. */
-    emojiStatusOffset: number;
+    /** Transparent space after the label of an inline icon. */
+    trailingInset?: number;
+    /**
+     * Where an accessory glyph goes: beside the glyph, which widens the icon, over the glyph's bottom right corner, for a
+     * bar that squeezes a wider icon into a square slot, or at the right edge of the selected pill, for a bar whose pill
+     * is wider than the glyph. Defaults to beside.
+     */
+    accessoryPlacement?: 'beside' | 'corner' | 'pillEdge';
+    /** Width of the selected pill, which an icon with its accessory at the pill's edge spans. */
+    pillWidth?: number;
 };
 
 type TabIconLabel = {
@@ -38,31 +41,35 @@ type TabIconLabel = {
     maxWidth: number;
 };
 
-type TabIconEmojiStatus = {
-    emoji: string;
-    backgroundColor: string;
-    /** The custom emoji font, given only for a private use area emoji, which the system fonts can't draw. */
-    fontManager?: SkTypefaceFontProvider;
+type TabIconAccessory = {
+    name: NativeTabGlyphName;
+    color: string;
 };
 
 type TabIconParams = {
-    /** The glyph drawn unless an avatar is given. */
-    name: NativeTabName;
+    name: NativeTabGlyphName;
     color: string;
-    avatar?: TabAvatarImage;
     dotColor?: string;
-    /** The user's status emoji, badged on the account icon as the JS tab bar does. */
-    emojiStatus?: TabIconEmojiStatus;
     label?: TabIconLabel;
+    /** A smaller glyph drawn with the main one, where the layout's `accessoryPlacement` says. The main glyph stays centered over its label. */
+    accessory?: TabIconAccessory;
+    /** Frames the icon as if it had an accessory, so an item that shows one only some of the time keeps its width in the bar. */
+    reservesAccessory?: boolean;
 };
 
-/** Upper bound on cached icons, enough for every tab in both selection states across a few status and theme changes. */
-const MAX_CACHED_ICONS = 64;
+/** Side of an accessory glyph's box, relative to the main glyph. */
+const ACCESSORY_GLYPH_SCALE = 0.5;
+
+/**
+ * Upper bound on cached icons, enough for every tab and every glyph of the More item in both selection states, in both
+ * orientations, across a few status and theme changes. Reaching it clears the cache, so every icon is drawn again.
+ */
+const MAX_CACHED_ICONS = 128;
 
 const iconCache = new Map<string, NativeBottomTabIcon | undefined>();
-const glyphPathCache = new Map<NativeTabName, SkPath[]>();
+const glyphPathCache = new Map<NativeTabGlyphName, SkPath[]>();
 
-function getGlyphPaths(name: NativeTabName): SkPath[] {
+function getGlyphPaths(name: NativeTabGlyphName): SkPath[] {
     const cachedPaths = glyphPathCache.get(name);
     if (cachedPaths) {
         return cachedPaths;
@@ -74,10 +81,8 @@ function getGlyphPaths(name: NativeTabName): SkPath[] {
         if (!path) {
             continue;
         }
-        if (isEvenOdd) {
-            path.setFillType(FillType.EvenOdd);
-        }
-        paths.push(path);
+        // Paths are immutable since react-native-skia 2.15, so the fill type is set on a copy made through a builder.
+        paths.push(isEvenOdd ? Skia.PathBuilder.MakeFromPath(path).setFillType(FillType.EvenOdd).detach() : path);
     }
     glyphPathCache.set(name, paths);
     return paths;
@@ -98,41 +103,37 @@ function makeLabelParagraph({text, color, isBold, fontSize, maxWidth}: TabIconLa
     return paragraph;
 }
 
-function drawGlyph(canvas: SkCanvas, name: NativeTabName, left: number, top: number, size: number, color: string) {
+/**
+ * @param cutout - width of the ring cleared around the glyph's outline, in canvas pixels, so a glyph drawn over another
+ * stays readable, as the status dot's cutout does
+ */
+function drawGlyph(canvas: SkCanvas, name: NativeTabGlyphName, left: number, top: number, size: number, color: string, cutout = 0) {
     const paint = Skia.Paint();
-    paint.setColor(Skia.Color(color));
     paint.setAntiAlias(true);
     const viewBoxScale = size / NATIVE_TAB_GLYPHS[name].viewBoxSize;
+    const paths = getGlyphPaths(name);
 
     canvas.save();
     canvas.translate(left, top);
     canvas.scale(viewBoxScale, viewBoxScale);
-    for (const path of getGlyphPaths(name)) {
+    if (cutout) {
+        paint.setBlendMode(BlendMode.Clear);
+        paint.setStyle(PaintStyle.Stroke);
+        paint.setStrokeJoin(StrokeJoin.Round);
+        // The stroke is centered on the outline and drawn in viewBox units, so it is twice the cutout, scaled back.
+        paint.setStrokeWidth((2 * cutout) / viewBoxScale);
+        for (const path of paths) {
+            canvas.drawPath(path, paint);
+        }
+        paint.setBlendMode(BlendMode.SrcOver);
+        paint.setStyle(PaintStyle.Fill);
+    }
+    paint.setColor(Skia.Color(color));
+    for (const path of paths) {
         canvas.drawPath(path, paint);
     }
     canvas.restore();
     paint.dispose();
-}
-
-function drawCircularImage(canvas: SkCanvas, image: SkImage, left: number, top: number, size: number) {
-    const sourceSize = Math.min(image.width(), image.height());
-    const circle = Skia.Path.Make();
-    circle.addCircle(left + size / 2, top + size / 2, size / 2);
-    const paint = Skia.Paint();
-
-    canvas.save();
-    canvas.clipPath(circle, ClipOp.Intersect, true);
-    canvas.drawImageRectOptions(
-        image,
-        Skia.XYWHRect((image.width() - sourceSize) / 2, (image.height() - sourceSize) / 2, sourceSize, sourceSize),
-        Skia.XYWHRect(left, top, size, size),
-        FilterMode.Linear,
-        MipmapMode.Linear,
-        paint,
-    );
-    canvas.restore();
-    paint.dispose();
-    circle.dispose();
 }
 
 /** A cutout rather than a border in the bar's color, because the iOS 26 bar is glass and has no single color. */
@@ -150,34 +151,6 @@ function drawStatusDot(canvas: SkCanvas, right: number, top: number, scale: numb
     paint.dispose();
 }
 
-/** Drawn at the bottom-right of the badge box, opposite the status dot, and as far past it as the layout's offset. */
-function drawEmojiStatus(canvas: SkCanvas, layout: TabIconLayout, right: number, bottom: number, scale: number, {emoji, backgroundColor, fontManager}: TabIconEmojiStatus) {
-    const radius = layout.emojiStatusRadius * scale;
-    const offset = layout.emojiStatusOffset * scale;
-    const centerX = right + offset - radius;
-    const centerY = bottom + offset - radius;
-    const paint = Skia.Paint();
-    paint.setAntiAlias(true);
-    paint.setBlendMode(BlendMode.Clear);
-    canvas.drawCircle(centerX, centerY, radius + variables.nativeTabIconDotCutout * scale, paint);
-    paint.setBlendMode(BlendMode.SrcOver);
-    paint.setColor(Skia.Color(backgroundColor));
-    canvas.drawCircle(centerX, centerY, radius, paint);
-    paint.dispose();
-
-    // A paragraph, so the emoji falls back to the system's color emoji font. A custom emoji font is tried first.
-    const paragraph = Skia.ParagraphBuilder.Make({maxLines: 1, textAlign: TextAlign.Center}, fontManager)
-        .pushStyle({
-            fontFamilies: fontManager ? [FontUtils.fontFamily.single.CUSTOM_EMOJI_FONT.fontFamily] : undefined,
-            fontSize: layout.emojiStatusFontSize * scale,
-        })
-        .addText(emoji)
-        .build();
-    paragraph.layout(radius * 2);
-    paragraph.paint(canvas, centerX - radius, centerY - paragraph.getHeight() / 2);
-    paragraph.dispose();
-}
-
 type TabIconFrame = {
     canvasWidth: number;
     canvasHeight: number;
@@ -188,41 +161,42 @@ type TabIconFrame = {
 };
 
 /**
- * With a label, every tab gives its glyph or avatar a box as big as the avatar, so glyphs and the avatar share a centre
- * and every label starts at the same place: under that box, or beside it in landscape. The canvas also grows by the
- * overhang of anything drawn past the content's bottom-right corner, on both sides where the bar centres the content.
+ * With a label, every tab gives its glyph the same box, so every label starts at the same place:
+ * under that box, or beside it in landscape.
  */
 function getTabIconFrame(
     layout: TabIconLayout,
     contentSize: number,
-    overhang: number,
+    accessoryWidth: number,
     labelGap: number,
     labelWidth: number,
     labelHeight: number,
     hasLabel: boolean,
     scale: number,
 ): TabIconFrame {
-    const boxSize = hasLabel ? Math.max(layout.glyphSize, layout.avatarSize) * scale : contentSize;
+    const boxSize = hasLabel ? Math.max(layout.glyphSize, layout.iconBoxSize) * scale : contentSize;
 
     if (layout.direction === 'inline') {
-        const canvasHeight = Math.ceil(Math.max(boxSize + 2 * overhang, labelHeight));
+        const canvasHeight = Math.ceil(Math.max(boxSize, labelHeight));
+        // The label of every tab starts after the glyph's box, so the accessory pushes only its own label further.
+        const labelLeft = boxSize + accessoryWidth + labelGap;
         return {
-            canvasWidth: Math.ceil(boxSize + (hasLabel ? labelGap + labelWidth : overhang)),
+            canvasWidth: Math.ceil(hasLabel ? labelLeft + labelWidth + (layout.trailingInset ?? 0) * scale : boxSize + accessoryWidth),
             canvasHeight,
             contentLeft: (boxSize - contentSize) / 2,
             contentTop: (canvasHeight - contentSize) / 2,
-            labelLeft: boxSize + labelGap,
+            labelLeft,
             labelTop: (canvasHeight - labelHeight) / 2,
         };
     }
 
-    const canvasWidth = Math.ceil(Math.max(contentSize + 2 * overhang, labelWidth));
+    // The canvas grows by the accessory on both sides, so the glyph stays centered over the label and in the bar item.
+    const canvasWidth = Math.ceil(Math.max(contentSize + 2 * accessoryWidth, labelWidth));
     const labelTop = (boxSize + layout.glyphSize * scale) / 2 + labelGap;
-    // Under a label, the overhang reaches into the gap above it, so only an unlabelled icon grows in height.
-    const contentTop = (boxSize - contentSize) / 2 + (hasLabel ? 0 : overhang);
+    const contentTop = (boxSize - contentSize) / 2;
     return {
         canvasWidth,
-        canvasHeight: Math.ceil(hasLabel ? Math.max(labelTop + labelHeight, contentTop + contentSize + overhang) : boxSize + 2 * overhang),
+        canvasHeight: Math.ceil(hasLabel ? Math.max(labelTop + labelHeight, contentTop + contentSize) : boxSize),
         contentLeft: (canvasWidth - contentSize) / 2,
         contentTop,
         labelLeft: (canvasWidth - labelWidth) / 2,
@@ -230,21 +204,69 @@ function getTabIconFrame(
     };
 }
 
-function drawTabIcon(layout: TabIconLayout, {name, color, avatar, dotColor, emojiStatus, label}: TabIconParams): NativeBottomTabIcon | undefined {
+/** Width the accessory adds on each side of the glyph, so the glyph stays centered. */
+function getAccessoryWidth(layout: TabIconLayout, contentSize: number, scale: number): number {
+    switch (layout.accessoryPlacement ?? 'beside') {
+        case 'beside':
+            return variables.nativeTabIconAccessoryGap * scale + contentSize * ACCESSORY_GLYPH_SCALE;
+        case 'pillEdge':
+            return Math.max(0, ((layout.pillWidth ?? 0) * scale - contentSize) / 2);
+        default:
+            return 0;
+    }
+}
+
+function drawAccessory(
+    canvas: SkCanvas,
+    accessory: TabIconAccessory,
+    placement: NonNullable<TabIconLayout['accessoryPlacement']>,
+    contentLeft: number,
+    contentTop: number,
+    contentSize: number,
+    canvasWidth: number,
+    scale: number,
+) {
+    if (placement === 'corner') {
+        const accessorySize = contentSize * ACCESSORY_GLYPH_SCALE;
+        drawGlyph(
+            canvas,
+            accessory.name,
+            contentLeft + contentSize - accessorySize,
+            contentTop + contentSize - accessorySize,
+            accessorySize,
+            accessory.color,
+            variables.nativeTabIconDotCutout * scale,
+        );
+        return;
+    }
+    const accessorySize = placement === 'pillEdge' ? variables.nativeTabIconPillEdgeAccessorySize * scale : contentSize * ACCESSORY_GLYPH_SCALE;
+    const accessoryLeft =
+        placement === 'pillEdge'
+            ? canvasWidth - variables.nativeTabIconPillEdgeAccessoryInset * scale - accessorySize
+            : contentLeft + contentSize + variables.nativeTabIconAccessoryGap * scale;
+    drawGlyph(canvas, accessory.name, accessoryLeft, contentTop + (contentSize - accessorySize) / 2, accessorySize, accessory.color);
+}
+
+function drawTabIcon(layout: TabIconLayout, {name, color, dotColor, label, accessory, reservesAccessory}: TabIconParams): NativeBottomTabIcon | undefined {
     const scale = PixelRatio.get();
-    const contentSize = (avatar ? layout.avatarSize : layout.glyphSize) * scale;
-    // With an emoji, the dot and badge sit on an avatar-sized box even over the glyph, because the badge is sized to clear the dot on the avatar.
-    const badgeBoxSize = avatar || emojiStatus ? layout.avatarSize * scale : contentSize;
-    const overhang = emojiStatus ? layout.emojiStatusOffset * scale : 0;
+    const contentSize = layout.glyphSize * scale;
+    const accessoryPlacement = layout.accessoryPlacement ?? 'beside';
     const paragraph = label ? makeLabelParagraph(label, scale) : undefined;
-    const {
-        canvasWidth,
-        canvasHeight,
-        contentLeft: badgeBoxLeft,
-        contentTop: badgeBoxTop,
-        labelLeft,
-        labelTop,
-    } = getTabIconFrame(layout, badgeBoxSize, overhang, (label?.gap ?? 0) * scale, paragraph?.getLongestLine() ?? 0, paragraph?.getHeight() ?? 0, !!label, scale);
+    // The label is bold only when selected, so both states are framed for the larger weight and the glyph stays put.
+    const otherWeightParagraph = label ? makeLabelParagraph({...label, isBold: !label.isBold}, scale) : undefined;
+    const labelWidth = Math.max(paragraph?.getLongestLine() ?? 0, otherWeightParagraph?.getLongestLine() ?? 0);
+    const labelHeight = Math.max(paragraph?.getHeight() ?? 0, otherWeightParagraph?.getHeight() ?? 0);
+    otherWeightParagraph?.dispose();
+    const {canvasWidth, canvasHeight, contentLeft, contentTop, labelLeft, labelTop} = getTabIconFrame(
+        layout,
+        contentSize,
+        accessory || reservesAccessory ? getAccessoryWidth(layout, contentSize, scale) : 0,
+        (label?.gap ?? 0) * scale,
+        labelWidth,
+        labelHeight,
+        !!label,
+        scale,
+    );
 
     const surface = Skia.Surface.Make(canvasWidth, canvasHeight);
     if (!surface) {
@@ -253,21 +275,19 @@ function drawTabIcon(layout: TabIconLayout, {name, color, avatar, dotColor, emoj
     }
 
     const canvas = surface.getCanvas();
-    const contentLeft = badgeBoxLeft + (badgeBoxSize - contentSize) / 2;
-    const contentTop = badgeBoxTop + (badgeBoxSize - contentSize) / 2;
-    if (avatar) {
-        drawCircularImage(canvas, avatar.image, contentLeft, contentTop, contentSize);
-    } else {
-        drawGlyph(canvas, name, contentLeft, contentTop, contentSize, color);
+    drawGlyph(canvas, name, contentLeft, contentTop, contentSize, color);
+    if (accessory) {
+        drawAccessory(canvas, accessory, accessoryPlacement, contentLeft, contentTop, contentSize, canvasWidth, scale);
     }
     if (dotColor) {
-        drawStatusDot(canvas, badgeBoxLeft + badgeBoxSize, badgeBoxTop, scale, dotColor);
-    }
-    if (emojiStatus) {
-        drawEmojiStatus(canvas, layout, badgeBoxLeft + badgeBoxSize, badgeBoxTop + badgeBoxSize, scale, emojiStatus);
+        drawStatusDot(canvas, contentLeft + contentSize, contentTop, scale, dotColor);
     }
     if (paragraph) {
-        paragraph.paint(canvas, labelLeft, labelTop);
+        // Centers the label in its bold-sized box: horizontally under the icon, vertically beside it.
+        const isStacked = layout.direction === 'stacked';
+        const centeringOffsetX = isStacked ? (labelWidth - paragraph.getLongestLine()) / 2 : 0;
+        const centeringOffsetY = isStacked ? 0 : (labelHeight - paragraph.getHeight()) / 2;
+        paragraph.paint(canvas, labelLeft + centeringOffsetX, labelTop + centeringOffsetY);
         paragraph.dispose();
     }
 
@@ -289,11 +309,22 @@ function drawTabIcon(layout: TabIconLayout, {name, color, avatar, dotColor, emoj
  * stays the same. A status, theme or language change redraws only the icons it reaches.
  */
 function getTabIcon(layout: TabIconLayout, params: TabIconParams): NativeBottomTabIcon | undefined {
-    const {name, color, avatar, dotColor, emojiStatus, label} = params;
+    const {name, color, dotColor, label, accessory, reservesAccessory} = params;
     // The label's font is fixed per platform, so it is left out of the key.
-    const key = [layout.direction, name, avatar?.uri ?? color, dotColor, emojiStatus?.emoji, emojiStatus?.backgroundColor, label?.text, label?.color, label?.isBold, label?.maxWidth].join(
-        '|',
-    );
+    const key = [
+        layout.direction,
+        name,
+        color,
+        dotColor,
+        label?.text,
+        label?.color,
+        label?.isBold,
+        label?.maxWidth,
+        accessory?.name,
+        accessory?.color,
+        reservesAccessory,
+        layout.accessoryPlacement,
+    ].join('|');
     if (iconCache.has(key)) {
         return iconCache.get(key);
     }
@@ -313,4 +344,5 @@ function getTabBarIcon(layout: TabIconLayout, getParams: (isSelected: boolean) =
 }
 
 export default getTabBarIcon;
-export type {TabIconLayout, TabIconEmojiStatus};
+export {getAccessoryWidth, getTabIconFrame};
+export type {TabIconLayout};

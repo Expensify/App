@@ -1,5 +1,7 @@
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import ColorSchemeWrapper from '@components/ColorSchemeWrapper';
 import CustomStatusBarAndBackground from '@components/CustomStatusBarAndBackground';
+import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ThemeProvider from '@components/ThemeProvider';
@@ -7,19 +9,23 @@ import ThemeStylesProvider from '@components/ThemeStylesContextProvider';
 
 import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
 import useDocumentTitle from '@hooks/useDocumentTitle';
+import useIsSupportalSession from '@hooks/useIsSupportalSession';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
+import useShouldSignInThroughClassic from '@hooks/useShouldSignInThroughClassic';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isClientTheLeader as isClientTheLeaderActiveClientManager} from '@libs/ActiveClientManager';
+import {openClassicSignIn} from '@libs/ClassicSignIn';
 import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import Visibility from '@libs/Visibility';
 
-import {clearSignInData, isSupportalSession as isSupportalSessionUtils} from '@userActions/Session';
+import {beginSignIn, clearSignInData} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -188,7 +194,10 @@ function SignInPage({ref, shouldResetTabTitle = true}: SignInPageProps) {
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const isAccountValidated = account?.validated;
     const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
+    const isSupportalSession = useIsSupportalSession();
     const [isAuthenticatingWithShortLivedToken] = useOnyx(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN);
+    const shouldSignInThroughClassic = useShouldSignInThroughClassic();
+    const {isOffline} = useNetwork();
     /**
       This variable is only added to make sure the component is re-rendered
       whenever the activeClients change, so that we call the
@@ -229,6 +238,23 @@ function SignInPage({ref, shouldResetTabTitle = true}: SignInPageProps) {
         }
     }, [credentials?.login, isUsingValidateCode, setIsUsingValidateCode, hasInitiatedSAMLLogin, setHasInitiatedSAMLLogin]);
 
+    // Google sign-in is refused when the domain requires SAML, so continue as if this email was typed in
+    const loginRequiringSAML = account?.loginRequiringSAML;
+    useEffect(() => {
+        if (!loginRequiringSAML) {
+            return;
+        }
+        beginSignIn(loginRequiringSAML);
+    }, [loginRequiringSAML]);
+
+    useEffect(() => {
+        // The Classic page can't load offline, so the browser would replace this screen with its own error page
+        if (!shouldSignInThroughClassic || isOffline) {
+            return;
+        }
+        return openClassicSignIn();
+    }, [shouldSignInThroughClassic, isOffline]);
+
     const {
         shouldShowLoginForm,
         shouldShowEmailDeliveryFailurePage,
@@ -250,7 +276,7 @@ function SignInPage({ref, shouldResetTabTitle = true}: SignInPageProps) {
         shouldShowAnotherLoginPageOpenedMessage,
         credentials,
         isAccountValidated,
-        isSupportalSession: isSupportalSessionUtils(),
+        isSupportalSession,
         isAuthenticatingWithShortLivedToken: !!isAuthenticatingWithShortLivedToken,
     });
 
@@ -339,6 +365,18 @@ function SignInPage({ref, shouldResetTabTitle = true}: SignInPageProps) {
     }));
     useAndroidBackButtonHandler(navigateBack);
 
+    if (shouldSignInThroughClassic) {
+        return (
+            <FullPageOfflineBlockingView>
+                {/* No "Go Back" button: this is the first screen of a signed-out user, so there is nothing to go back to */}
+                <FullScreenLoadingIndicator
+                    shouldUseGoBackButton={false}
+                    testID="ClassicSignInLoadingIndicator"
+                />
+            </FullPageOfflineBlockingView>
+        );
+    }
+
     return (
         <ColorSchemeWrapper>
             {shouldResetTabTitle && <ResetTabTitleOnFocus />}
@@ -395,7 +433,7 @@ function SignInPageWrapper({ref, shouldResetTabTitle}: SignInPageProps) {
         <ScreenWrapper
             shouldShowOfflineIndicator={false}
             shouldEnableMaxHeight
-            style={[styles.signInPage, StyleUtils.getPlatformSafeAreaPadding({...safeAreaInsets, bottom: 0, top: isInNarrowPaneModal ? 0 : safeAreaInsets.top}, 1)]}
+            style={[styles.signInPage, StyleUtils.getPlatformSafeAreaPadding({...safeAreaInsets, bottom: 0, top: isInNarrowPaneModal ? 0 : safeAreaInsets.top}, {insetsPercentage: 1})]}
             testID="SignInPageWrapper"
         >
             <SignInPage

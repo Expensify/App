@@ -4,6 +4,7 @@ import {useCurrentReportIDActions} from '@hooks/useCurrentReportID';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 import useTheme from '@hooks/useTheme';
 
 import FS from '@libs/Fullstory';
@@ -19,6 +20,7 @@ import {updateOnboardingLastVisitedPath} from '@userActions/Welcome';
 
 import CONST from '@src/CONST';
 import {endSpan, getSpan} from '@src/libs/telemetry/activeSpans';
+import {recordScreen} from '@src/libs/telemetry/frameDrops/frameDropTimeline';
 import {navigationIntegration} from '@src/libs/telemetry/integrations';
 import useStartSpansOnRender from '@src/libs/telemetry/useStartSpansOnRender';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -34,7 +36,7 @@ import * as Sentry from '@sentry/react-native';
 import React, {useContext, useEffect, useRef, useState} from 'react';
 
 import AppNavigator from './AppNavigator';
-import {cleanPreservedNavigatorStates, clearPreservedNavigatorStates} from './AppNavigator/createSplitNavigator/usePreserveNavigatorState';
+import {cleanPreservedNavigatorStates} from './AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import getNavigationBaseTheme from './getNavigationBaseTheme';
 import createDynamicRoute from './helpers/dynamicRoutesUtils/createDynamicRoute';
 import getActiveTabName from './helpers/getActiveTabName';
@@ -123,6 +125,22 @@ function parseAndLogRoute(state: NavigationState, authenticated: boolean) {
     trackFullstoryPageView(state);
 }
 
+/** Guided setup screens that useOnboardingFlowRouter reopens on its own. Test Drive and the join-workspace task screens are not among them. */
+function isGuidedSetupPath(path: string) {
+    return isOnboardingPath(path) && !isJoinWorkspaceTaskPath(path) && !path.replace(/^\//, '').startsWith(ROUTES.TEST_DRIVE_DEMO_ROOT);
+}
+
+let lastNewDotScreenName: string | undefined;
+
+function setNewDotScreenContext() {
+    const name = navigationRef.getCurrentRoute()?.name;
+    if (name === lastNewDotScreenName) {
+        return;
+    }
+    lastNewDotScreenName = name;
+    Sentry.setContext(CONST.TELEMETRY.CONTEXT_NEWDOT_SCREEN, {name, timestamp: Date.now() / 1000});
+}
+
 function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: NavigationRootProps) {
     useStartSpansOnRender([
         {
@@ -145,13 +163,16 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
     const [isOnboardingCompleted = true] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {
         selector: hasCompletedGuidedSetupFlowSelector,
     });
+    const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
 
     const previousAuthenticated = usePrevious(authenticated);
 
     const [initialState] = useState(() => {
         const path = initialUrl ? getPathFromURL(initialUrl) : null;
-        const shouldRedirectCompletedUser = !!path && isOnboardingPath(path) && !isJoinWorkspaceTaskPath(path);
-        if (isOnboardingCompleted && shouldRedirectCompletedUser) {
+        const isOnboardingURL = !!path && isOnboardingPath(path) && !isJoinWorkspaceTaskPath(path);
+        // An initial state skips OnboardingGuard, so copilot and supportal sessions are kept out of onboarding here too.
+        // A signed-in user's cached onboarding NVP can be stale, so useOnboardingFlowRouter opens guided setup once fresh app data confirms it.
+        if (((isOnboardingCompleted || shouldSuppressPromotionalUI) && isOnboardingURL) || (authenticated && !!path && isGuidedSetupPath(path))) {
             return getAdaptedStateFromPath(ROUTES.HOME);
         }
 
@@ -171,7 +192,7 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
             return undefined;
         }
 
-        if (shouldOpenLastVisitedPath(lastVisitedPath) && authenticated) {
+        if (shouldOpenLastVisitedPath(lastVisitedPath) && authenticated && !isGuidedSetupPath(lastVisitedPath)) {
             // Only skip restoration if there's a specific deep link that's not the root
             // This allows restoration when app is killed and reopened without a deep link
             const isRootPath = !path || path === '' || path === '/';
@@ -246,9 +267,9 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
             return;
         }
 
-        // Drop the previous session's preserved navigator states. Otherwise restoreTabNavigatorRoutes
-        // reattaches the prior TAB_NAVIGATOR subtree to the public sign-in route (which shares that name).
-        clearPreservedNavigatorStates();
+        // Drop the previous session's navigation caches. Otherwise restoreTabNavigatorRoutes reattaches
+        // the prior TAB_NAVIGATOR subtree to the public sign-in route (which shares that name).
+        Navigation.clearSessionNavigationState();
 
         const stateToReset = getStateToResetAfterLogout(navigationRef.getRootState());
         if (!stateToReset) {
@@ -271,6 +292,8 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
         }
         const currentRoute = navigationRef.getCurrentRoute();
         Sentry.addBreadcrumb({message: `[NAVIGATION] screen: ${currentRoute?.name}, params: ${JSON.stringify(currentRoute?.params ?? {})}`, category: 'navigation'});
+        setNewDotScreenContext();
+        recordScreen(currentRoute?.name);
 
         updateCurrentReportID(state);
         parseAndLogRoute(state, authenticated);
@@ -290,9 +313,12 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
 
         // React Navigation does not fire onStateChange for the initial state, so on a cold start that
         // restores directly into a report (via initialState) currentReportID would stay unset. Seed it
-        // from the restored root state so isTopMostReportId is correct on the first report screen
-        // (e.g. the composer's keyboard avoiding view is enabled right away).
+        // from the restored root state so the first report screen counts as current right away.
         updateCurrentReportID(navigationRef.getRootState());
+
+        // Records the first screen, for the same reason.
+        setNewDotScreenContext();
+        recordScreen(navigationRef.getCurrentRoute()?.name);
     };
 
     // Re-establish on (re)mount — StrictMode's cleanup-then-remount otherwise leaves us listener-less; setup is idempotent.

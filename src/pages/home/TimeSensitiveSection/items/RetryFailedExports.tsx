@@ -27,6 +27,8 @@ function RetryFailedExports({policyID, policyName, count, integrationName}: Retr
 
     return (
         <BaseWidgetItem
+            sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.TIME_SENSITIVE_ITEM.RETRY_FAILED_EXPORTS}
+            buttonSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.TIME_SENSITIVE_ITEM_BUTTON.RETRY_FAILED_EXPORTS}
             icon={icons.Export}
             title={translate('homePage.timeSensitiveSection.retryFailedExports.title', {count, integrationName})}
             subtitle={translate('homePage.timeSensitiveSection.retryFailedExports.subtitle', {policyName})}

@@ -1,14 +1,17 @@
 import CONST from '@src/CONST';
+import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {FullPolicySnapshot, Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
 import {
+    createPolicyViolationVisibilitySelector,
     isCollectingDepositAccountsSelector,
     createIsInternationalCountrySelector,
     activeAdminPoliciesSelector,
     adminPoliciesConnectedToQBDSelector,
+    canEditAnyWorkspaceSettingsSelector,
     createHasAdminPolicyWithXeroConnectionSelector,
     createHasWorkspaceToSubmitToSelector,
     createOwnedPaidPoliciesCountsSelector,
@@ -255,6 +258,54 @@ describe('createTimeSensitiveAdminPoliciesSelector', () => {
         expect(createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, undefined)(policies).brokenConnections).toEqual([
             {policyID: 'policy1', policyName: 'Broken Xero', connectionName: CONST.POLICY.CONNECTIONS.NAME.XERO, integrationName: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero},
         ]);
+    });
+
+    it.each([
+        {config: {integration: 'greenhouse' as const}, integrationName: 'Greenhouse'},
+        {config: {integration: 'ashby' as const}, integrationName: 'Ashby'},
+        {config: undefined, integrationName: 'Merge ATS'},
+        {config: {}, integrationName: 'Merge ATS'},
+        // Simulate a server slug that is not yet included in the client's provider list
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This fixture deliberately exercises an unknown slug outside the client type.
+        {config: {integration: 'unknown-provider' as MergeATSProviderSlug}, integrationName: 'Merge ATS'},
+    ])('names a broken Merge ATS connection $integrationName with config $config', ({config, integrationName}) => {
+        // Given a failed ATS connection whose provider may be known, absent, or unrecognized
+        const policies: OnyxCollection<Policy> = {
+            policy1: buildSelectorPolicy(1, {
+                id: 'policy1',
+                name: 'Broken ATS',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: createMock<Policy['connections']>({
+                    [CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS]: {lastSync: {isSuccessful: false, errorDate: '2026-08-01'}, config},
+                }),
+            }),
+        };
+
+        // When Home selects the broken connections
+        const result = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, undefined)(policies);
+
+        // Then the card receives the provider name or the generic fallback
+        expect(result.brokenConnections).toEqual([{policyID: 'policy1', policyName: 'Broken ATS', connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, integrationName}]);
+    });
+
+    it('preserves the provider name for a broken Merge HR connection', () => {
+        // Given a failed HR connection with a recognized provider
+        const policies: OnyxCollection<Policy> = {
+            policy1: buildSelectorPolicy(1, {
+                id: 'policy1',
+                name: 'Broken HR',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: createMock<Policy['connections']>({
+                    [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {lastSync: {isSuccessful: false, errorDate: '2026-08-01'}, config: {integration: 'bamboohr'}},
+                }),
+            }),
+        };
+
+        // When Home selects the broken connections
+        const result = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, undefined)(policies);
+
+        // Then adding ATS support does not replace the existing HR provider name
+        expect(result.brokenConnections).toEqual([{policyID: 'policy1', policyName: 'Broken HR', connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, integrationName: 'BambooHR'}]);
     });
 
     it('suppresses the error while a sync for that policy is in progress', () => {
@@ -529,6 +580,48 @@ describe('reusablePoliciesConnectedToSelector for Sage Intacct', () => {
     });
 });
 
+describe('canEditAnyWorkspaceSettingsSelector', () => {
+    it('returns false when the user is admin only on a personal policy', () => {
+        // Given the user administers a personal policy and is only a member of a group workspace
+        const policies: OnyxCollection<Policy> = {
+            personalPolicy: buildSelectorPolicy(1, {role: CONST.POLICY.ROLE.ADMIN, type: CONST.POLICY.TYPE.PERSONAL}),
+            teamPolicy: buildSelectorPolicy(2, {role: CONST.POLICY.ROLE.USER}),
+        };
+
+        // When checking whether the user can edit any workspace's settings
+        const result = canEditAnyWorkspaceSettingsSelector(policies, TEST_LOGIN);
+
+        // Then the personal policy is ignored, so there is no workspace the upgrade page could act on
+        expect(result).toBe(false);
+    });
+
+    it('returns true when the user is admin on a group workspace', () => {
+        // Given the user administers a Collect workspace
+        const policies: OnyxCollection<Policy> = {
+            teamPolicy: buildSelectorPolicy(1, {role: CONST.POLICY.ROLE.ADMIN}),
+        };
+
+        // When checking whether the user can edit any workspace's settings
+        const result = canEditAnyWorkspaceSettingsSelector(policies, TEST_LOGIN);
+
+        // Then the user has an upgradeable workspace to manage
+        expect(result).toBe(true);
+    });
+
+    it('returns true when the user is an editor on a Submit workspace', () => {
+        // Given the user is an editor, not an admin, on a Submit workspace
+        const policies: OnyxCollection<Policy> = {
+            submitPolicy: buildSelectorPolicy(1, {role: CONST.POLICY.ROLE.EDITOR, type: CONST.POLICY.TYPE.SUBMIT}),
+        };
+
+        // When checking whether the user can edit any workspace's settings
+        const result = canEditAnyWorkspaceSettingsSelector(policies, TEST_LOGIN);
+
+        // Then editors on Submit workspaces still pass, since they can edit its settings
+        expect(result).toBe(true);
+    });
+});
+
 describe('hasOnlyPersonalPoliciesSelector', () => {
     it('returns true when only personal or deleted policies exist', () => {
         const policies: OnyxCollection<Policy> = {
@@ -746,5 +839,62 @@ describe('fullPolicySnapshotLastModifiedByPolicyIDSelector', () => {
         // When the snapshots are mapped by policy
         // Then each policyID comes from its key, and the snapshot without a lastModified is left out so it is never sent to OpenReport
         expect(fullPolicySnapshotLastModifiedByPolicyIDSelector(snapshots)).toEqual({policy1: 123, policy2: 456});
+    });
+});
+
+describe('createPolicyViolationVisibilitySelector', () => {
+    const currentUserEmail = 'me@test.com';
+    const otherEmail = 'other@test.com';
+
+    it('should keep only the fields violation visibility reads and the current user membership', () => {
+        // Given a policy with several members and fields violation visibility doesn't read
+        const policy = createMock<Policy>({
+            id: 'P1',
+            name: 'Workspace',
+            role: CONST.POLICY.ROLE.ADMIN,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            owner: otherEmail,
+            outputCurrency: CONST.CURRENCY.USD,
+            autoReporting: true,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            isAttendeeTrackingEnabled: true,
+            autoCategorizeNewExpenses: false,
+            employeeList: {[currentUserEmail]: {email: currentUserEmail}, [otherEmail]: {email: otherEmail}},
+            lastModified: '2026-01-01',
+        });
+
+        // When the row builds the policy for violation visibility
+        const violationPolicy = createPolicyViolationVisibilitySelector(currentUserEmail)(policy);
+
+        // Then adding or editing another member can't re-render the row, while the role, workflow and membership the violation check reads stay
+        expect(violationPolicy).toEqual({
+            id: 'P1',
+            name: 'Workspace',
+            role: CONST.POLICY.ROLE.ADMIN,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            owner: otherEmail,
+            outputCurrency: CONST.CURRENCY.USD,
+            autoReporting: true,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            isAttendeeTrackingEnabled: true,
+            autoCategorizeNewExpenses: false,
+            employeeList: {[currentUserEmail]: {email: currentUserEmail}},
+        });
+    });
+
+    it('should drop the employee list when the current user is not a member', () => {
+        // Given a policy whose employee list doesn't include the current user
+        const policy = createMock<Policy>({id: 'P1', employeeList: {[otherEmail]: {email: otherEmail}}});
+
+        // When the row builds the policy for violation visibility
+        // Then the row sees no membership, matching the full policy's answer for the current user
+        expect(createPolicyViolationVisibilitySelector(currentUserEmail)(policy)?.employeeList).toBeUndefined();
+    });
+
+    it('should return undefined when the policy is not loaded', () => {
+        // Given a report whose policy is not in Onyx
+        // When the row builds the policy for violation visibility
+        // Then it gets undefined, like the full policy read would
+        expect(createPolicyViolationVisibilitySelector(currentUserEmail)(undefined)).toBeUndefined();
     });
 });

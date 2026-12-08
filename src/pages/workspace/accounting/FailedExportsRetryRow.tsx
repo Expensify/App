@@ -54,6 +54,7 @@ function FailedExportsRetryRow({policyID, count, integrationName, style}: Failed
                 size={CONST.BUTTON_SIZE.SMALL}
                 variant={CONST.BUTTON_VARIANT.DANGER}
                 onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_RETRY_FAILED_EXPORTS.getRoute(policyID))}
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_REVIEW}
             >
                 <Button.Text>{translate('common.review')}</Button.Text>
             </Button>

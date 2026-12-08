@@ -3,13 +3,16 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {ViewKeyDownEvent} from '@src/types/utils/ReactNativeCompat';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {ComponentRef, ForwardedRef, MouseEventHandler, KeyboardEvent as ReactKeyboardEvent} from 'react';
+import type {ComponentRef, ForwardedRef, MouseEventHandler} from 'react';
 import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
@@ -20,8 +23,10 @@ import type {PressableRef} from './Pressable/GenericPressable/types';
 import Icon from './Icon';
 import PressableWithFeedback from './Pressable/PressableWithFeedback';
 
+// `onPress` is required, so every selection button needs a label. `RadioButton` passes a default one.
 type BaseSelectionButtonProps = Partial<ChildrenProps> &
-    WithSentryLabel & {
+    WithRequiredSentryLabel &
+    ForwardedFSClassProps & {
         /** A function that is called when the button is pressed */
         onPress: (event?: GestureResponderEvent | KeyboardEvent) => void;
 
@@ -50,6 +55,9 @@ type BaseSelectionButtonProps = Partial<ChildrenProps> &
 
         accessibilityLabel: string;
         accessibilityHint?: string;
+
+        /** Native ID of the element that names the button, in place of its label. Not supported on iOS */
+        accessibilityLabelledBy?: string;
 
         /** stop propagation of the mouse down event */
         shouldStopMouseDownPropagation?: boolean;
@@ -115,6 +123,8 @@ function SelectionButton({
     onPress,
     accessibilityLabel,
     accessibilityHint,
+    accessibilityLabelledBy,
+    forwardedFSClass,
     shouldStopMouseDownPropagation,
     shouldSelectOnPressEnter,
     wrapperStyle,
@@ -131,21 +141,25 @@ function SelectionButton({
 
     const borderRadius = containerBorderRadius ?? (role === CONST.ROLE.RADIO ? variables.componentBorderRadiusCircle : variables.componentBorderRadiusSmall);
 
-    const handleSpaceOrEnterKey = (event?: ReactKeyboardEvent) => {
-        if (event?.code !== 'Space' && event?.code !== 'Enter') {
+    const handleSpaceOrEnterKey = (event: ViewKeyDownEvent) => {
+        if (event.nativeEvent.code !== 'Space' && event.nativeEvent.code !== 'Enter') {
             return;
         }
 
-        if (event?.code === 'Enter' && !shouldSelectOnPressEnter) {
+        if (event.nativeEvent.code === 'Enter' && !shouldSelectOnPressEnter) {
             return;
         }
 
         event.preventDefault();
-        onPress(event.nativeEvent);
+
+        // On web the native event is the DOM keyboard event. React Native's own key events are not DOM events, so those press without one.
+        const keyboardEvent = typeof KeyboardEvent !== 'undefined' && event.nativeEvent instanceof KeyboardEvent ? event.nativeEvent : undefined;
+        onPress(keyboardEvent);
     };
 
     const firePressHandlerOnClick = (event?: GestureResponderEvent | KeyboardEvent) => {
-        if (event?.type && event.type !== 'click') {
+        // Enter on the focused button is already handled on key down, so the key up press must not toggle it a second time.
+        if (event?.type === 'keyup') {
             return;
         }
 
@@ -188,6 +202,8 @@ function SelectionButton({
             aria-checked={isIndeterminate ? 'mixed' : isChecked}
             accessibilityLabel={accessibilityLabel}
             accessibilityHint={accessibilityHint}
+            accessibilityLabelledBy={accessibilityLabelledBy}
+            forwardedFSClass={forwardedFSClass}
             accessible={accessible}
             pressDimmingValue={1}
             wrapperStyle={wrapperStyle}

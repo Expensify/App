@@ -1,17 +1,12 @@
-import ActivityIndicator from '@components/ActivityIndicator';
 import DragAndDropConsumer from '@components/DragAndDrop/Consumer';
 import DragAndDropProvider from '@components/DragAndDrop/Provider';
 import DropZoneUI from '@components/DropZone/DropZoneUI';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import LoadingIndicator from '@components/LoadingIndicator';
-import MoneyRequestConfirmationList from '@components/MoneyRequestConfirmationList';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
-import ParticipantPicker from '@components/ParticipantPicker';
 import PrevNextButtons from '@components/PrevNextButtons';
 import ScreenWrapper from '@components/ScreenWrapper';
 
-import useBlockDistanceRequest from '@hooks/useBlockDistanceRequest';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useFetchRoute from '@hooks/useFetchRoute';
@@ -30,24 +25,21 @@ import useStableArrayReference from '@hooks/useStableArrayReference';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setMoneyRequestBillable, setMoneyRequestReimbursable} from '@libs/actions/IOU/MoneyRequest';
+import {setMoneyRequestBillable, setDraftHasUserEdits, setMoneyRequestReimbursable} from '@libs/actions/IOU/MoneyRequest';
 import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {
-    getIsWorkspacesOnlyForTransaction,
     getSelectedWorkspacePolicyID,
     isMovingTransactionFromTrackExpense as isMovingTransactionFromTrackExpenseIOUUtils,
     isSelfDMSoleDestination,
     navigateToStartMoneyRequestStep,
     pickReportForPolicy,
-    resolveOptimisticChatReportID,
     resolveReportForMoneyRequest,
     shouldShowReceiptEmptyState,
     shouldUseTransactionDraft,
 } from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
-import {submitWithDismissFirst} from '@libs/Navigation/helpers/submitWithDismissFirst';
 import Navigation from '@libs/Navigation/Navigation';
 import {getParticipantsOption, getReportOption} from '@libs/OptionsListUtils';
 import {getReportOrDraftReport, isMoneyRequestReport, isPolicyExpenseChat as isPolicyExpenseChatUtils} from '@libs/ReportUtils';
@@ -58,7 +50,6 @@ import {
     isDistanceRequest as isDistanceRequestTransactionUtils,
     isManualDistanceRequest as isManualDistanceRequestTransactionUtils,
     isOdometerDistanceRequest as isOdometerDistanceRequestTransactionUtils,
-    isPartiallyEnteredScanExpense,
     isScanning,
     isScanRequest,
 } from '@libs/TransactionUtils';
@@ -70,23 +61,26 @@ import MoneyRequestInitializer from '@pages/iou/request/step/confirmation/MoneyR
 import ReceiptFileValidator from '@pages/iou/request/step/confirmation/ReceiptFileValidator';
 import useSubmissionOnboardingIntent from '@pages/iou/request/step/confirmation/submission/useSubmissionOnboardingIntent';
 import useSubmitLock from '@pages/iou/request/step/confirmation/submission/useSubmitLock';
-import SubmitExpenseOrchestrator from '@pages/iou/request/step/confirmation/SubmitExpenseOrchestrator';
+import {resolveSubmissionPath, SUBMISSION_PATH} from '@pages/iou/request/step/confirmation/submission/utils/resolveSubmissionPath';
 import TelemetrySpanManager from '@pages/iou/request/step/confirmation/TelemetrySpanManager';
-import useExpenseSubmission from '@pages/iou/request/step/confirmation/useExpenseSubmission';
 import withFullTransactionOrNotFound from '@pages/iou/request/step/withFullTransactionOrNotFound';
 import withWritableReportOrNotFound from '@pages/iou/request/step/withWritableReportOrNotFound';
 
-import {copyScanResultsToMovedExpenseDraft, getIOURequestPolicyID, setMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
+import {
+    copyScanResultsToMovedExpenseDraft,
+    getIOURequestPolicyID,
+    getSyncedParticipantAccountIDs,
+    setMoneyRequestParticipantsFromReport,
+    setMoneyRequestParticipantsSyncedAccountIDs,
+} from '@userActions/IOU/MoneyRequest';
 import {setMoneyRequestReceipt} from '@userActions/IOU/Receipt';
 
 import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import SCREENS from '@src/SCREENS';
 import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
-import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
@@ -96,11 +90,19 @@ import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import React, {startTransition, useEffect, useState} from 'react';
 import {View} from 'react-native';
 
-import type {IOURequestStepConfirmationProps, StepConfirmationParams} from './types';
+import type {IOURequestStepConfirmationProps} from './types';
+import type {ConfirmationSubmissionParams, ConfirmationVariantProps} from './variants/types';
 
+import useConfirmationDiscardGuard from './useConfirmationDiscardGuard';
 import useConfirmationTransactionPager from './useConfirmationTransactionPager';
 import useParticipantPickerState from './useParticipantPickerState';
 import useSubmitDestinationPreMount from './useSubmitDestinationPreMount';
+import DistanceConfirmation from './variants/DistanceConfirmation';
+import InvoiceConfirmation from './variants/InvoiceConfirmation';
+import PayConfirmation from './variants/PayConfirmation';
+import PerDiemConfirmation from './variants/PerDiemConfirmation';
+import RequestMoneyConfirmation from './variants/RequestMoneyConfirmation';
+import SplitConfirmation from './variants/SplitConfirmation';
 
 type ConfirmationParticipantsParams = Pick<
     Parameters<typeof getReportOption>[0],
@@ -143,19 +145,12 @@ function useConfirmationParticipants({participants, iouType, privateIsArchivedMa
     );
 }
 
-function IOURequestStepConfirmationContent({
-    report: reportReal,
-    reportDraft,
-    route,
-    transaction: initialTransaction,
-    isLoadingTransaction,
-    shouldHideHeader = false,
-    navigation,
-}: IOURequestStepConfirmationProps) {
+function IOURequestStepConfirmationContent({report: reportReal, reportDraft, route, transaction: initialTransaction, shouldHideHeader = false, navigation}: IOURequestStepConfirmationProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const params = route.params;
     const {iouType, reportID, transactionID: initialTransactionID, action, backToReport, backTo} = params;
-    const participantsAutoAssignedFromRoute = route.name === SCREENS.MONEY_REQUEST.STEP_CONFIRMATION ? (params as StepConfirmationParams).participantsAutoAssigned : undefined;
+    // Only the confirmation step route has this param. Checking `route.name` would not narrow `params`, because the route type covers both screens.
+    const participantsAutoAssignedFromRoute = 'participantsAutoAssigned' in params ? params.participantsAutoAssigned : undefined;
 
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const personalDetails = usePersonalDetails();
@@ -164,6 +159,7 @@ function IOURequestStepConfirmationContent({
         transactions,
         transaction,
         existingTransaction,
+        optimisticTransaction,
         currentTransactionID,
         currentTransactionIndex,
         setCurrentTransactionID,
@@ -218,9 +214,7 @@ function IOURequestStepConfirmationContent({
         reportPolicyID: realPolicyID ?? draftPolicyID,
         action,
         iouType,
-        // Forward the draft policy so a freshly created draft workspace (e.g. "Submit to my employer" with no existing
-        // workspace) resolves here. Without it `policy` is undefined for drafts, `isDraftPolicy` is false, and the submit
-        // is routed to ConvertTrackedExpenseToRequest (which needs a real payer) instead of AddTrackedExpenseToPolicy.
+        // Categorizing can still create a draft workspace, so policy resolution needs the draft fallback.
         policyDraft,
         isPerDiemRequest,
     });
@@ -250,12 +244,6 @@ function IOURequestStepConfirmationContent({
     const isManualDistanceRequest = isManualDistanceRequestTransactionUtils(transaction);
     const isManualRequest = transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL;
     const isOdometerDistanceRequest = isOdometerDistanceRequestTransactionUtils(transaction);
-    const blockDistanceRequestIfNeeded = useBlockDistanceRequest({
-        policyID: policy?.id,
-        isDistanceRequest,
-        isManualDistanceRequest,
-        isOdometerDistanceRequest,
-    });
     const isTimeRequest = requestType === CONST.IOU.REQUEST_TYPE.TIME;
     const {isLookingAroundUser} = useSubmissionOnboardingIntent();
     const privateIsArchivedMap = usePrivateIsArchivedMap();
@@ -269,15 +257,10 @@ function IOURequestStepConfirmationContent({
     // The user can fill in the amount, merchant and date on the Scan tab instead of waiting for SmartScan, so the Scan
     // confirmation reveals those fields behind "Show more" as well. This only applies to a scan being created: a
     // tracked expense being moved already carries real values, and its emptiness
-    // can't be told from the `isAmountSet` / `isMerchantSet` / `isCreatedSet` flags a fresh draft uses. Splits are
-    // excluded too because StartSplitBill takes no amount/merchant/date (the details are filled in once the receipt
-    // has been scanned), and so are test receipts, whose values are fixed.
+    // can't be told from the `isAmountSet` / `isMerchantSet` / `isCreatedSet` flags a fresh draft uses. Test receipts
+    // are excluded too, since their values are fixed. A split scan sends the entered values with StartSplitBill.
     const canEnterScanFieldsManually =
-        requestType === CONST.IOU.REQUEST_TYPE.SCAN &&
-        !isMovingTransactionFromTrackExpense &&
-        iouType !== CONST.IOU.TYPE.SPLIT &&
-        !transaction?.receipt?.isTestReceipt &&
-        !transaction?.receipt?.isTestDriveReceipt;
+        requestType === CONST.IOU.REQUEST_TYPE.SCAN && !isMovingTransactionFromTrackExpense && !transaction?.receipt?.isTestReceipt && !transaction?.receipt?.isTestDriveReceipt;
 
     const gpsRequired = transaction?.amount === 0 && iouType !== CONST.IOU.TYPE.SPLIT && Object.values(receiptFiles).length && isScanRequest(transaction);
     let headerTitle;
@@ -309,6 +292,20 @@ function IOURequestStepConfirmationContent({
         setMoneyRequestParticipantsFromReport(transaction.transactionID, transactionReport, currentUserPersonalDetails.accountID);
     }, [transactionReport, currentUserPersonalDetails.accountID, transaction?.transactionID, iouType]);
 
+    // A recipient created offline keeps an optimistic accountID in the draft until the request that created them syncs.
+    // Move the draft to the real accountID then, so the existing chat is found and split shares stay on the shown row.
+    // This only reads the draft and Onyx, so it also works when the sync happened before this page opened. Until a
+    // participant's accountID drops out of personal details, getSyncedParticipantAccountIDs returns early and nothing is merged.
+    useEffect(() => {
+        const syncedParticipantAccountIDs = getSyncedParticipantAccountIDs(
+            optimisticTransaction?.participants,
+            personalDetails,
+            participantReport ?? transactionReport,
+            currentUserPersonalDetails.accountID,
+        );
+        setMoneyRequestParticipantsSyncedAccountIDs(optimisticTransaction, syncedParticipantAccountIDs);
+    }, [optimisticTransaction, personalDetails, participantReport, transactionReport, currentUserPersonalDetails.accountID]);
+
     const participantsPolicies = useParticipantsPolicies(transaction?.participants ?? []);
 
     const participants = useConfirmationParticipants({
@@ -326,25 +323,14 @@ function IOURequestStepConfirmationContent({
         rules,
     });
 
-    const {
-        defaultParticipants,
-        isParticipantPickerVisible,
-        participantPickerIOUType,
-        openParticipantPicker,
-        closeParticipantPicker,
-        closeParticipantPickerForReferralNavigation,
-        handleParticipantsAdded,
-    } = useParticipantPickerState({
+    const {defaultParticipants, openParticipantPicker} = useParticipantPickerState({
         transaction,
-        transactions,
         iouType,
+        action,
         reportID,
         reportDrafts,
         navigation,
-        policyID,
-        isDistanceRequest,
         isManualRequest,
-        blockDistanceRequestIfNeeded,
     });
 
     let isPolicyExpenseChat;
@@ -356,7 +342,7 @@ function IOURequestStepConfirmationContent({
             return (
                 !!participant?.reportID &&
                 isPolicyExpenseChatUtils(
-                    getReportOrDraftReport(participant.reportID, undefined, undefined, reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${participant.reportID}`] ?? {}),
+                    getReportOrDraftReport({reportID: participant.reportID, reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${participant.reportID}`] ?? {}}),
                 )
             );
         });
@@ -371,8 +357,8 @@ function IOURequestStepConfirmationContent({
         }
     }
 
-    // The confirmation only validates the transaction it shows, so find the partially filled one across all receipts.
-    const partiallyManuallyFilledScanID = transactions.find((item) => isPartiallyEnteredScanExpense(item, canEnterScanFieldsManually, isPolicyExpenseChat))?.transactionID;
+    // While the next receipt loads the pager still shows the previous one, so filter by the one shown.
+    const siblingTransactions = transactions.filter((item) => item.transactionID !== transaction?.transactionID);
 
     const isFromGlobalCreate = transaction?.isFromGlobalCreate === true || transaction?.isFromFloatingActionButton === true;
 
@@ -401,7 +387,15 @@ function IOURequestStepConfirmationContent({
     const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserPersonalDetails.accountID);
 
     const submitLock = useSubmitLock();
-    const {isConfirmed, setIsConfirmed, formHasBeenSubmitted} = submitLock;
+    const {isConfirmed, formHasBeenSubmitted} = submitLock;
+
+    const {setHasUnsavedAmountInput, suppressDiscardPrompt, isDiscardModalVisible} = useConfirmationDiscardGuard({
+        // Embedded on the start page, this confirmation is the flow's first step, so leaving it throws the draft away
+        shouldConfirmDiscardingChanges: shouldHideHeader,
+        requestType,
+        isAmountSet: !!transaction?.isAmountSet,
+        isSubmitting: isConfirmed,
+    });
 
     const {destinationReportID, optimisticP2PDestinationReportID, preMountDestinationReportID, revealPreMountDestination, cleanupPreMount, onExpenseWriteWillStart} =
         useSubmitDestinationPreMount({
@@ -421,7 +415,7 @@ function IOURequestStepConfirmationContent({
             formHasBeenSubmitted,
         });
 
-    const {createTransaction, sendMoney} = useExpenseSubmission({
+    const submissionParams: ConfirmationSubmissionParams = {
         reportDrafts,
         transaction,
         transactions,
@@ -435,23 +429,34 @@ function IOURequestStepConfirmationContent({
         currentUserPersonalDetails,
         personalDetails,
         participants,
+        selectedParticipants: participants.filter((participant) => participant.selected),
         iouType,
         action,
-        isDistanceRequest,
         isManualDistanceRequest,
         isOdometerDistanceRequest,
-        isPerDiemRequest,
         isTimeRequest,
         isMovingTransactionFromTrackExpense,
         isCategorizingTrackExpense,
         isSharingTrackExpense,
-        isUnreported,
         isPolicyExpenseChat,
+        isSelfDMDestination,
         draftTransactionIDs,
         privateIsArchivedMap,
         backToReport,
         onExpenseWriteWillStart,
         submitLock,
+    };
+
+    const submissionPath = resolveSubmissionPath({
+        iouType,
+        action,
+        isDistanceRequest,
+        isPerDiemRequest,
+        isCategorizingTrackExpense,
+        isSharingTrackExpense,
+        isSelfDMDestination,
+        isMovingTransactionFromTrackExpense,
+        isUnreported,
     });
 
     // handleSearchDismiss doesn't pre-insert - it just dismisses the modal when search is
@@ -472,50 +477,6 @@ function IOURequestStepConfirmationContent({
             cancelTracking();
         };
     }, []);
-
-    const handleSendMoney = (paymentMethod: PaymentMethodType | undefined) => {
-        if (isConfirmed) {
-            return;
-        }
-
-        if (paymentMethod !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE && paymentMethod !== CONST.IOU.PAYMENT_TYPE.EXPENSIFY) {
-            sendMoney(paymentMethod);
-            return;
-        }
-
-        const participant = participants.at(0);
-        if (!participant) {
-            sendMoney(paymentMethod);
-            return;
-        }
-
-        const resolvedReportIDs = optimisticP2PDestinationReportID
-            ? {optimisticChatReportID: optimisticP2PDestinationReportID, chatReportID: optimisticP2PDestinationReportID}
-            : resolveOptimisticChatReportID([participant.accountID ?? CONST.DEFAULT_NUMBER_ID, currentUserPersonalDetails.accountID], report);
-        const payDestinationReportID = optimisticP2PDestinationReportID ?? destinationReportID ?? resolvedReportIDs.chatReportID;
-        if (!payDestinationReportID || Navigation.getTopmostReportId() === payDestinationReportID) {
-            sendMoney(paymentMethod, {resolvedReportIDs});
-            return;
-        }
-
-        setIsConfirmed(true);
-        submitWithDismissFirst({
-            executeWrite: (overrides) =>
-                sendMoney(paymentMethod, {
-                    shouldHandleNavigation: overrides.shouldHandleNavigation,
-                    resolvedReportIDs,
-                    shouldStartTracking: false,
-                }),
-            destinationReportID: payDestinationReportID,
-            telemetryContext: {
-                scenario: CONST.TELEMETRY.SUBMIT_EXPENSE_SCENARIO.SEND_MONEY,
-                iouType: CONST.IOU.TYPE.PAY,
-                requestType: CONST.IOU.TYPE.PAY,
-                isFromGlobalCreate: !report?.reportID,
-                hasReceipt: !!transaction?.receipt,
-            },
-        });
-    };
 
     const navigateBack = () => {
         // User is explicitly abandoning the flow - cancel any active telemetry span.
@@ -545,18 +506,10 @@ function IOURequestStepConfirmationContent({
                 Navigation.goBack();
                 return;
             }
-            Navigation.goBack(
-                createDynamicRoute(
-                    DYNAMIC_ROUTES.MONEY_REQUEST_STEP_SUBRATE.getRoute(),
-                    createDynamicRoute(
-                        DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TIME.path,
-                        createDynamicRoute(
-                            DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION.path,
-                            ROUTES.MONEY_REQUEST_CREATE.getRoute(action, iouType, initialTransactionID, reportID, backToReport),
-                        ),
-                    ),
-                ),
-            );
+            // The standalone per diem confirmation is only reached from the workspace selector on the create page, so it
+            // sits right on top of it. Matching that route by params would miss, since its reportID is still the one
+            // global create started with rather than the workspace chat this page was opened with.
+            Navigation.goBack();
             return;
         }
 
@@ -585,28 +538,28 @@ function IOURequestStepConfirmationContent({
 
     const setBillable = (billable: boolean) => {
         setMoneyRequestBillable(currentTransactionID, billable);
+        setDraftHasUserEdits(currentTransactionID);
     };
 
     const setReimbursable = (reimbursable: boolean) => {
         setMoneyRequestReimbursable(currentTransactionID, reimbursable);
+        setDraftHasUserEdits(currentTransactionID);
     };
 
     // This loading indicator is shown because the transaction originalCurrency is being updated later than the component mounts.
     // To prevent the component from rendering with the wrong currency, we show a loading indicator until the correct currency is set.
     const isLoading = !!transaction?.originalCurrency;
 
-    // Submit orchestration (fast-path selection, telemetry, navigation) is handled
-    // by SubmitExpenseOrchestrator which wraps MoneyRequestConfirmationList below.
-
     /**
      * Sets the Receipt object when dragging and dropping a file
      */
     const setReceiptOnDrop = (files: FileObject[]) => {
         const file = files.at(0);
-        if (!file) {
+        // Dropped files come from the browser, so they are always Files.
+        if (!(file instanceof File)) {
             return;
         }
-        const source = URL.createObjectURL(file as Blob);
+        const source = URL.createObjectURL(file);
         setMoneyRequestReceipt(currentTransactionID, source, file.name ?? '', true, file.type);
     };
 
@@ -620,23 +573,99 @@ function IOURequestStepConfirmationContent({
         }
     };
 
-    if (isLoadingTransaction) {
-        // When embedded on IOURequestStartPage (shouldHideHeader), the parent header and tab bar stay visible,
-        // so per UI-1 use ActivityIndicator (the user can still go back). In the standalone RHP route there is
-        // no chrome behind this early return, so keep the fullscreen loader.
-        return shouldHideHeader ? (
-            <View style={[styles.flex1, styles.fullScreenLoading]}>
-                <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
-            </View>
-        ) : (
-            <FullScreenLoadingIndicator onGoBack={navigateBack} />
-        );
-    }
-
     const showReceiptEmptyState = shouldShowReceiptEmptyState(iouType, action, policy, isPerDiemRequest);
 
     const shouldShowSmartScanFields =
         !!transaction?.receipt?.isTestDriveReceipt || isMovingTransactionFromTrackExpense || requestType !== CONST.IOU.REQUEST_TYPE.SCAN || canEnterScanFieldsManually;
+
+    const orchestratorProps: ConfirmationVariantProps['orchestratorProps'] = {
+        destinationReportID: preMountDestinationReportID,
+        isFromGlobalCreate,
+        iouType,
+        isSelfDMDestination,
+        isLookingAroundUser,
+        requestType,
+        canDismissFromSearch,
+        gpsRequired: !!gpsRequired,
+        isDistanceRequest,
+        isMovingTransactionFromTrackExpense,
+        isUnreported,
+        isCategorizingTrackExpense,
+        isSharingTrackExpense,
+        isPerDiemRequest,
+        receiptFiles,
+        isFromGlobalCreateOnTransaction: !!transaction?.isFromGlobalCreate,
+        isFromFloatingActionButtonOnTransaction: !!transaction?.isFromFloatingActionButton,
+        revealPreMountDestination,
+    };
+
+    const listProps: ConfirmationVariantProps['listProps'] = {
+        transaction,
+        selectedParticipants: participants,
+        onOpenParticipantPicker: openParticipantPicker,
+        onToggleBillable: setBillable,
+        showRemoveExpenseConfirmModal: () => {
+            confirmRemoveCurrentTransaction();
+        },
+        receiptOptions: {
+            receiptPath,
+            receiptFilename,
+            shouldDisplayReceipt: !isMovingTransactionFromTrackExpense && (!isDistanceRequest || isManualDistanceRequest || isOdometerDistanceRequest) && !isPerDiemRequest,
+            isLoadingReceipt: isStitchingReceipt || (isOdometerDistanceRequest && !hasVerifiedBlobs),
+            isReceiptEditable: true,
+        },
+        iouType,
+        reportID,
+        isPolicyExpenseChat,
+        policyID,
+        isOdometerDistanceRequest,
+        receiptStitchError: stitchError,
+        isPerDiemRequest,
+        shouldShowSmartScanFields,
+        canEnterScanFieldsManually,
+        siblingTransactions,
+        onSwitchToTransaction: setCurrentTransactionID,
+        action,
+        isConfirmed,
+        onToggleReimbursable: setReimbursable,
+        expensesNumber: transactions.length,
+        isTimeRequest,
+        shouldHideToSection,
+        onUnsavedAmountInputChange: setHasUnsavedAmountInput,
+        onSubmitWillStart: suppressDiscardPrompt,
+        isDiscardModalVisible,
+    };
+
+    const renderSubmissionVariant = () => {
+        const variantProps = {submissionParams, orchestratorProps, listProps};
+
+        switch (submissionPath) {
+            case SUBMISSION_PATH.PAY:
+                return (
+                    <PayConfirmation
+                        submissionParams={submissionParams}
+                        listProps={listProps}
+                        destinationReportID={destinationReportID}
+                        optimisticP2PDestinationReportID={optimisticP2PDestinationReportID}
+                    />
+                );
+            case SUBMISSION_PATH.SPLIT:
+                return <SplitConfirmation {...variantProps} />;
+            case SUBMISSION_PATH.INVOICE:
+                return <InvoiceConfirmation {...variantProps} />;
+            case SUBMISSION_PATH.PER_DIEM:
+                return <PerDiemConfirmation {...variantProps} />;
+            case SUBMISSION_PATH.DISTANCE:
+                return <DistanceConfirmation {...variantProps} />;
+            default:
+                return (
+                    <RequestMoneyConfirmation
+                        {...variantProps}
+                        submissionPath={submissionPath}
+                    />
+                );
+        }
+    };
     return (
         <>
             <TelemetrySpanManager
@@ -665,7 +694,6 @@ function IOURequestStepConfirmationContent({
              */}
             {!shouldHideHeader && (
                 <MoneyRequestInitializer
-                    isLoadingTransaction={!!isLoadingTransaction}
                     transaction={transaction}
                     iouType={iouType}
                     reportID={reportID}
@@ -690,8 +718,6 @@ function IOURequestStepConfirmationContent({
                 reportID={reportID}
                 action={action}
                 backToReport={backToReport}
-                report={report}
-                participants={participants}
                 draftTransactionIDs={draftTransactionIDs}
                 isReceiptReady={!isOdometerDistanceRequest || isOdometerReady}
                 canEnterScanFieldsManually={canEnterScanFieldsManually}
@@ -718,6 +744,8 @@ function IOURequestStepConfirmationContent({
                                     isNextButtonDisabled={currentTransactionIndex === transactions.length - 1}
                                     onNext={() => startTransition(showNextTransaction)}
                                     onPrevious={() => startTransition(showPreviousTransaction)}
+                                    previousAccessibilityLabel={translate('common.previousExpense')}
+                                    nextAccessibilityLabel={translate('common.nextExpense')}
                                 />
                             ) : null}
                         </HeaderWithBackButton>
@@ -734,86 +762,8 @@ function IOURequestStepConfirmationContent({
                                 dashedBorderStyles={[styles.dropzoneArea, styles.easeInOpacityTransition, styles.activeDropzoneDashedBorder(theme.receiptDropBorderColorActive, true)]}
                             />
                         </DragAndDropConsumer>
-                        <SubmitExpenseOrchestrator
-                            createTransaction={createTransaction}
-                            destinationReportID={preMountDestinationReportID}
-                            isFromGlobalCreate={isFromGlobalCreate}
-                            iouType={iouType}
-                            isSelfDMDestination={isSelfDMDestination}
-                            isLookingAroundUser={isLookingAroundUser}
-                            requestType={requestType}
-                            canDismissFromSearch={canDismissFromSearch}
-                            gpsRequired={!!gpsRequired}
-                            isDistanceRequest={isDistanceRequest}
-                            isMovingTransactionFromTrackExpense={isMovingTransactionFromTrackExpense}
-                            isUnreported={isUnreported}
-                            isCategorizingTrackExpense={isCategorizingTrackExpense}
-                            isSharingTrackExpense={isSharingTrackExpense}
-                            isPerDiemRequest={isPerDiemRequest}
-                            receiptFiles={receiptFiles}
-                            isFromGlobalCreateOnTransaction={!!transaction?.isFromGlobalCreate}
-                            isFromFloatingActionButtonOnTransaction={!!transaction?.isFromFloatingActionButton}
-                            revealPreMountDestination={revealPreMountDestination}
-                        >
-                            {({onConfirm, isConfirming}) => (
-                                <MoneyRequestConfirmationList
-                                    transaction={transaction}
-                                    selectedParticipants={participants}
-                                    isParticipantPickerVisible={isParticipantPickerVisible}
-                                    onOpenParticipantPicker={openParticipantPicker}
-                                    onToggleBillable={setBillable}
-                                    onConfirm={onConfirm}
-                                    onSendMoney={handleSendMoney}
-                                    showRemoveExpenseConfirmModal={() => {
-                                        confirmRemoveCurrentTransaction();
-                                    }}
-                                    receiptOptions={{
-                                        receiptPath,
-                                        receiptFilename,
-                                        shouldDisplayReceipt:
-                                            !isMovingTransactionFromTrackExpense && (!isDistanceRequest || isManualDistanceRequest || isOdometerDistanceRequest) && !isPerDiemRequest,
-                                        isLoadingReceipt: isStitchingReceipt || (isOdometerDistanceRequest && !hasVerifiedBlobs),
-                                        isReceiptEditable: true,
-                                    }}
-                                    iouType={iouType}
-                                    reportID={reportID}
-                                    isPolicyExpenseChat={isPolicyExpenseChat}
-                                    policyID={policyID}
-                                    isOdometerDistanceRequest={isOdometerDistanceRequest}
-                                    receiptStitchError={stitchError}
-                                    isPerDiemRequest={isPerDiemRequest}
-                                    shouldShowSmartScanFields={shouldShowSmartScanFields}
-                                    canEnterScanFieldsManually={canEnterScanFieldsManually}
-                                    partiallyManuallyFilledScanID={partiallyManuallyFilledScanID}
-                                    onSwitchToTransaction={setCurrentTransactionID}
-                                    action={action}
-                                    isConfirmed={isConfirmed}
-                                    isConfirming={isConfirming}
-                                    onToggleReimbursable={setReimbursable}
-                                    expensesNumber={transactions.length}
-                                    isTimeRequest={isTimeRequest}
-                                    shouldHideToSection={shouldHideToSection}
-                                />
-                            )}
-                        </SubmitExpenseOrchestrator>
-                        <ParticipantPicker
-                            participants={participants}
-                            iouType={participantPickerIOUType}
-                            action={action}
-                            isPerDiemRequest={isPerDiemRequest}
-                            isTimeRequest={isTimeRequest}
-                            isWorkspacesOnly={getIsWorkspacesOnlyForTransaction(transaction, requestType)}
-                            shouldExcludeP2P={(transaction?.amount ?? 0) < 0}
-                            onParticipantsAdded={handleParticipantsAdded}
-                            onFinish={closeParticipantPicker}
-                            isVisible={isParticipantPickerVisible}
-                            onClose={closeParticipantPicker}
-                            onCloseForReferralNavigation={closeParticipantPickerForReferralNavigation}
-                            // Clicking the backdrop (outside the panel) should dismiss the whole expense creation RHP,
-                            // matching standard RHP behavior, not just close the stacked participant picker.
-                            onBackdropPress={() => Navigation.dismissModal()}
-                            shouldBlockParticipantSelection={blockDistanceRequestIfNeeded}
-                        />
+
+                        {renderSubmissionVariant()}
                     </View>
                 </View>
             </DragAndDropProvider>

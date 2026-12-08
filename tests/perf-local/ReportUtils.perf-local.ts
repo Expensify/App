@@ -29,6 +29,7 @@ import Onyx from 'react-native-onyx';
 import {measureFunction} from 'reassure';
 
 import {chatReportR14932 as chatReport} from '../../__mocks__/reportData/reports';
+import createRandomBankAccountList from '../utils/collections/bankAccounts';
 import createCollection from '../utils/collections/createCollection';
 import createPersonalDetails from '../utils/collections/personalDetails';
 import createRandomPolicy from '../utils/collections/policies';
@@ -96,7 +97,7 @@ describe('ReportUtils', () => {
         });
 
         await waitForBatchedUpdates();
-        await measureFunction(() => findLastAccessedReport(ignoreDomainRooms, undefined, false, openOnAdminRoom));
+        await measureFunction(() => findLastAccessedReport(ignoreDomainRooms, undefined, false, openOnAdminRoom, undefined, undefined));
     });
 
     test('[ReportUtils] canDeleteReportAction on 1k reports and policies', async () => {
@@ -131,7 +132,7 @@ describe('ReportUtils', () => {
         const defaultIconId = -1;
 
         await waitForBatchedUpdates();
-        await measureFunction(() => getIcons(report, formatPhoneNumber, translateLocal, personalDetails, defaultIcon, defaultName, defaultIconId, policy));
+        await measureFunction(() => getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails, defaultIcon, defaultName, defaultAccountID: defaultIconId, policy}));
     });
 
     test('[ReportUtils] getDisplayNamesWithTooltips 1k participants', async () => {
@@ -148,6 +149,7 @@ describe('ReportUtils', () => {
         const policy = createRandomPolicy(1);
         const shouldConsiderReceiptBeingScanned = true;
         const isPreviewMessageForParentChatReport = true;
+        const bankAccountList = createRandomBankAccountList(100);
 
         await waitForBatchedUpdates();
         await measureFunction(() =>
@@ -160,6 +162,7 @@ describe('ReportUtils', () => {
                     shouldConsiderScanningReceiptOrPendingRoute: shouldConsiderReceiptBeingScanned,
                     isPreviewMessageForParentChatReport,
                     policy,
+                    bankAccountList,
                 },
                 formatPhoneNumber,
             ),
@@ -196,11 +199,12 @@ describe('ReportUtils', () => {
                 isDefaultRoomsBetaEnabled: true,
                 doesReportHaveViolations: false,
                 excludeEmptyChats: false,
-                draftComment: undefined,
+                hasDraftComment: undefined,
                 isReportArchived: false,
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             }),
         );
     });
@@ -234,7 +238,7 @@ describe('ReportUtils', () => {
         const transaction = createRandomTransaction(1);
 
         await waitForBatchedUpdates();
-        await measureFunction(() => getTransactionDetails(transaction, 'yyyy-MM-dd'));
+        await measureFunction(() => getTransactionDetails(transaction));
     });
 
     test('[ReportUtils] pushTransactionViolationsOnyxData on 1k reports with random expenses on each report', async () => {

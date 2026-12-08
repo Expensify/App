@@ -18,7 +18,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isMobileSafari} from '@libs/Browser';
-import {getLatestErrorField, getLatestErrorMessage} from '@libs/ErrorUtils';
+import {getLatestErrorField} from '@libs/ErrorUtils';
 import isWindowReadyToFocus from '@libs/isWindowReadyToFocus';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {RootNavigatorParamList} from '@libs/Navigation/types';
@@ -69,6 +69,8 @@ type ValidateCodeFormProps = {
     validateCodeActionErrorField: string;
 
     validateError?: Errors;
+    /** Send failures are displayed without marking the code input invalid. */
+    resendError?: Errors;
     handleSubmitForm: (validateCode: string) => void;
     buttonStyles?: StyleProp<ViewStyle>;
     clearError: () => void;
@@ -97,6 +99,7 @@ function BaseValidateCodeForm({
     validateCodeActionErrorField,
     validatePendingAction,
     validateError,
+    resendError,
     handleSubmitForm,
     clearError,
     sendValidateCode,
@@ -254,6 +257,7 @@ function BaseValidateCodeForm({
      * Request a validateCode be sent to verify this contact method
      */
     const resendValidateCode = () => {
+        setCanShowError(false);
         sendValidateCode();
         inputValidateCodeRef.current?.clear();
         countdownRef.current?.resetCountdown();
@@ -302,12 +306,9 @@ function BaseValidateCodeForm({
         handleSubmitForm(validateCode);
     };
 
-    let errorText;
-    if (!canShowError) {
-        errorText = '';
-    } else {
-        errorText = formError?.validateCode ? translate(formError?.validateCode) : getLatestErrorMessage(account ?? {});
-    }
+    // Only this form's own input validation goes under the input. Server errors from the flow are shown above the submit button, and `account.errors` belongs to sign-in, so a
+    // stale sign-in error would otherwise show up here in an unrelated flow.
+    const errorText = canShowError && formError?.validateCode ? translate(formError.validateCode) : '';
 
     const shouldShowTimer = isCountdownRunning && !isOffline;
 
@@ -318,6 +319,7 @@ function BaseValidateCodeForm({
     // latestValidateCodeError only holds an error related to bad validateCode
     // while validateError holds flow-specific errors
     const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
+    const codeSendError = !isEmptyObject(resendError) ? resendError : defaultValidateCodeError;
     return (
         <>
             <ValidateCodeInput
@@ -380,7 +382,7 @@ function BaseValidateCodeForm({
             <OfflineWithFeedback
                 shouldDisplayErrorAbove
                 pendingAction={validatePendingAction}
-                errors={canShowError ? (finalValidateError ?? defaultValidateCodeError) : defaultValidateCodeError}
+                errors={canShowError && !isEmptyObject(finalValidateError) ? finalValidateError : codeSendError}
                 errorRowStyles={[styles.mt2, styles.textWrap]}
                 onClose={() => {
                     clearError();

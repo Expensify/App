@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
@@ -9,9 +9,12 @@ import useBulkDuplicateReportAction from '@hooks/useBulkDuplicateReportAction';
 import useSearchBulkActions from '@hooks/useSearchBulkActions';
 
 import {bulkDuplicateExpenses, bulkDuplicateReports} from '@libs/actions/IOU/Duplicate';
+import type * as SearchActions from '@libs/actions/Search';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {Policy, PolicyCategories, PolicyTagLists, Report} from '@src/types/onyx';
 
 import {useEffect} from 'react';
@@ -21,6 +24,7 @@ import type * as MockUsePaymentContextUtil from '../../utils/mockUsePaymentConte
 
 import createRandomTransaction, {createRandomDistanceRequestTransaction} from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/IOU/Duplicate', () => ({
     bulkDuplicateExpenses: jest.fn(),
@@ -28,6 +32,9 @@ jest.mock('@libs/actions/IOU/Duplicate', () => ({
 }));
 
 jest.mock('@libs/actions/Search', () => ({
+    // The hook and shouldShowDeleteOption resolve report actions through this helper, so the real implementation has to stay available
+    getReportActionsFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getReportActionsFromSearchSnapshot,
+    getPolicyFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getPolicyFromSearchSnapshot,
     openSearchCardFiltersPage: jest.fn(),
     getExportTemplates: jest.fn(() => ({customTemplates: [], defaultTemplates: []})),
     exportSearchItemsToCSV: jest.fn(),
@@ -61,6 +68,11 @@ jest.mock('@libs/actions/MergeTransaction', () => ({
 jest.mock('@libs/actions/SplitExpenses.ts', () => ({
     __esModule: true,
     default: jest.fn(),
+}));
+
+jest.mock('@libs/actions/PaymentMethods', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/PaymentMethods'),
+    openPaymentMethods: jest.fn(),
 }));
 
 jest.mock('@libs/actions/Report', () => ({
@@ -208,7 +220,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
@@ -238,6 +249,7 @@ function makeSelectedReport(overrides: Partial<SelectedReports> = {}): SelectedR
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         total: 100,
         currency: 'USD',
         chatReportID: undefined,
@@ -286,6 +298,26 @@ function useSearchBulkActionsWithDuplicateReport({queryJSON}: {queryJSON: Search
 }
 
 const renderHookWithProvider: typeof renderHook = (callback, options) => renderHook(callback, {...options, wrapper: OnyxListItemProvider});
+
+const STORED_ONBOARDING = {hasCompletedGuidedSetupFlow: true, selfTourViewed: true};
+const STORED_INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL};
+const STORED_QUICK_ACTION = {action: CONST.QUICK_ACTIONS.REQUEST_MANUAL, chatReportID: 'quickActionChat'};
+const STORED_RECENTLY_USED_CURRENCIES = ['EUR', 'GBP'];
+const STORED_RECENT_WAYPOINTS = [{name: 'Office', address: '1 Main St', lat: 1, lng: 2}];
+const STORED_CONCIERGE_REPORT_ID = 'concierge1';
+const STORED_CONCIERGE_CHAT = {reportID: STORED_CONCIERGE_REPORT_ID, reportName: 'Concierge'};
+
+async function seedStoredDuplicateData() {
+    await Onyx.multiSet({
+        [ONYXKEYS.NVP_ONBOARDING]: STORED_ONBOARDING,
+        [ONYXKEYS.NVP_INTRO_SELECTED]: STORED_INTRO_SELECTED,
+        [ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE]: STORED_QUICK_ACTION,
+        [ONYXKEYS.RECENTLY_USED_CURRENCIES]: STORED_RECENTLY_USED_CURRENCIES,
+        [ONYXKEYS.NVP_RECENT_WAYPOINTS]: STORED_RECENT_WAYPOINTS,
+        [ONYXKEYS.CONCIERGE_REPORT_ID]: STORED_CONCIERGE_REPORT_ID,
+        [`${ONYXKEYS.COLLECTION.REPORT}${STORED_CONCIERGE_REPORT_ID}` as const]: STORED_CONCIERGE_CHAT,
+    });
+}
 
 describe('useSearchBulkActions - duplicate option', () => {
     beforeAll(() => {
@@ -339,6 +371,22 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(opt).toBeDefined();
             expect(opt?.text).toBe('search.bulkActions.duplicateExpense');
         });
+    });
+
+    it('should not show duplicate option for an expense on a bill', async () => {
+        // Given a cash expense that belongs to a bill owned by the current user
+        const transactionID = '150';
+        const transaction = {...createRandomTransaction(1), transactionID, managedCard: false};
+        mockSelectedTransactions = {[transactionID]: makeSelectedTransaction()};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}report1`, {type: CONST.REPORT.TYPE.BILL});
+
+        // When Search checks whether to show Bulk Duplicate
+        const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: baseQueryJSON}));
+        await waitFor(() => expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0));
+
+        // Then it hides Duplicate, because copying the vendor's expense would make it the owner's expense
+        expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeUndefined();
     });
 
     it('should not show duplicate option for a card expense', async () => {
@@ -606,6 +654,39 @@ describe('useSearchBulkActions - duplicate option', () => {
     // Data / invocation tests
     // ============================================================
 
+    it('should pass the stored onboarding, intent, quick action, recent data, drafts and Concierge chat to bulkDuplicateExpenses', async () => {
+        // Given a user who saw the tour, chose a track intent, and has a quick action, recent currencies, recent waypoints, a transaction draft and a Concierge chat, which the copies' optimistic data is built from
+        await seedStoredDuplicateData();
+        const draft = {...createRandomTransaction(3), transactionID: 'draft1'};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${draft.transactionID}`, draft);
+        const txn = {...createRandomTransaction(1), transactionID: '610', managedCard: false};
+        mockSelectedTransactions = {[txn.transactionID]: makeSelectedTransaction({reportID: 'r1'})};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`, txn);
+        const {result} = renderHookWithProvider(() => useSearchBulkActionsWithDuplicate({queryJSON: baseQueryJSON}));
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
+        });
+
+        // When the user duplicates the selected expense
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the stored onboarding state, intent, quick action, recent currencies, recent waypoints, drafts and Concierge chat still reach bulkDuplicateExpenses
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
+            expect.objectContaining({
+                isSelfTourViewed: true,
+                isTrackIntentUser: true,
+                quickAction: STORED_QUICK_ACTION,
+                policyRecentlyUsedCurrencies: STORED_RECENTLY_USED_CURRENCIES,
+                recentWaypoints: STORED_RECENT_WAYPOINTS,
+                conciergeChat: STORED_CONCIERGE_CHAT,
+                transactionDrafts: expect.objectContaining({[draft.transactionID]: expect.objectContaining({transactionID: draft.transactionID})}),
+            }),
+        );
+    });
+
     it('should call bulkDuplicateExpenses with all selected transaction IDs', async () => {
         const txn1 = {...createRandomTransaction(1), transactionID: '600', managedCard: false};
         const txn2 = {...createRandomTransaction(2), transactionID: '601', managedCard: false};
@@ -623,7 +704,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledTimes(1);
         expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
@@ -650,7 +734,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -673,7 +760,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -709,7 +799,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -747,7 +840,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -757,6 +853,40 @@ describe('useSearchBulkActions - duplicate option', () => {
                 }),
             }),
         );
+    });
+
+    it('should pass the default workspace tags as participantsPolicyTags', async () => {
+        // Given a default workspace with tags and its workspace chat, which the copies go to
+        const policyID = 'POLICY_PARTICIPANT_TAGS_TEST';
+        mockDefaultExpensePolicy = createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.TEAM, name: 'Tags WS'});
+        const tags: PolicyTagLists = {
+            Tag: {name: 'Tag', required: false, tags: {ProjectB: {name: 'ProjectB', enabled: true, 'GL Code': '', pendingAction: undefined}}, orderWeight: 1},
+        };
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`, tags);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}pec_tags`, {
+            reportID: 'pec_tags',
+            policyID,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            reportName: 'Tags Workspace',
+        });
+        const txn = {...createRandomTransaction(1), transactionID: '1050', managedCard: false};
+        mockSelectedTransactions = {[txn.transactionID]: makeSelectedTransaction({policyID})};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`, txn);
+        const {result} = renderHookWithProvider(() => useSearchBulkActionsWithDuplicate({queryJSON: baseQueryJSON}));
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
+        });
+
+        // When the user duplicates the selected expense
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the workspace's stored tags reach bulkDuplicateExpenses keyed by its policy ID
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(expect.objectContaining({participantsPolicyTags: {[policyID]: tags}}));
     });
 
     it('should duplicate expenses from multiple policies using the default expense policy data', async () => {
@@ -791,7 +921,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledTimes(1);
         expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
@@ -821,7 +954,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -849,7 +985,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -875,7 +1014,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -1127,7 +1269,10 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).not.toHaveBeenCalled();
         expect(mockShowConfirmModal).toHaveBeenCalledWith(
@@ -1151,11 +1296,191 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateExpenses).toHaveBeenCalledTimes(1);
         expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(1);
         expect(mockClearSelectedTransactions).toHaveBeenCalledWith();
+    });
+});
+
+describe('useBulkDuplicateAction - source report target', () => {
+    const defaultPolicy = createMock<Policy>({id: 'DEFAULT_POLICY', type: CONST.POLICY.TYPE.TEAM, name: 'Default WS', role: CONST.POLICY.ROLE.USER});
+    const sourcePolicy = createMock<Policy>({id: 'SOURCE_POLICY', type: CONST.POLICY.TYPE.TEAM, name: 'Source WS', role: CONST.POLICY.ROLE.USER, autoReporting: false});
+    const defaultPolicyExpenseChat: Report = {
+        reportID: 'default_pec',
+        policyID: defaultPolicy.id,
+        chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+        ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+        iouReportID: 'newest_report',
+    };
+    const sourceChatReport: Report = {
+        reportID: 'source_chat',
+        policyID: sourcePolicy.id,
+        chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+        ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+    };
+    const sourceReport: Report = {
+        reportID: 'source_report',
+        policyID: sourcePolicy.id,
+        chatReportID: sourceChatReport.reportID,
+        type: CONST.REPORT.TYPE.EXPENSE,
+        ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+    };
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+        mockDefaultExpensePolicy = defaultPolicy;
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${defaultPolicyExpenseChat.reportID}`, defaultPolicyExpenseChat);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${sourceChatReport.reportID}`, sourceChatReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`, sourceReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`, sourcePolicy);
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+    });
+
+    it('should target the source report and its policy when every selected expense is on it and it can accept them', async () => {
+        // Given two expenses selected on an open expense report that is not the one the default workspace chat points at
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3000`]: {...createRandomTransaction(1), transactionID: '3000', reportID: sourceReport.reportID},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3001`]: {...createRandomTransaction(2), transactionID: '3001', reportID: sourceReport.reportID},
+        };
+
+        // When the selection is bulk duplicated from that report
+        const {result} = renderHookWithProvider(() =>
+            useBulkDuplicateAction({
+                selectedTransactionsKeys: ['3000', '3001'],
+                allTransactions,
+                allReports: undefined,
+                searchData: undefined,
+                sourceReport,
+                sourceChatReport,
+                sourcePolicy,
+            }),
+        );
+        await waitFor(() => expect(result.current).toBeDefined());
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then the copies go to the source report on its own policy, like the single-expense duplicate
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
+            expect.objectContaining({
+                targetReport: expect.objectContaining({reportID: sourceReport.reportID}),
+                targetPolicy: expect.objectContaining({id: sourcePolicy.id}),
+            }),
+        );
+    });
+
+    it('should fall back to the default workspace chat when a selected expense is not on the source report', async () => {
+        // Given a selection where one expense lives on a different report
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3100`]: {...createRandomTransaction(1), transactionID: '3100', reportID: sourceReport.reportID},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3101`]: {...createRandomTransaction(2), transactionID: '3101', reportID: 'other_report'},
+        };
+
+        // When the selection is bulk duplicated
+        const {result} = renderHookWithProvider(() =>
+            useBulkDuplicateAction({
+                selectedTransactionsKeys: ['3100', '3101'],
+                allTransactions,
+                allReports: undefined,
+                searchData: undefined,
+                sourceReport,
+                sourceChatReport,
+                sourcePolicy,
+            }),
+        );
+        await waitFor(() => expect(result.current).toBeDefined());
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then the copies keep the existing routing to the default workspace chat and policy
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
+            expect.objectContaining({
+                targetReport: expect.objectContaining({reportID: defaultPolicyExpenseChat.reportID}),
+                targetPolicy: expect.objectContaining({id: defaultPolicy.id}),
+            }),
+        );
+    });
+
+    it('should open the restricted action page instead of duplicating when the source policy has restricted billing', async () => {
+        // Given the source workspace's owner is past their billing grace period, while the default workspace is still usable
+        const restrictedOwnerAccountID = 4242;
+        const restrictedSourcePolicy = {...sourcePolicy, ownerAccountID: restrictedOwnerAccountID};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`, restrictedSourcePolicy);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${restrictedOwnerAccountID}`, {value: Math.floor(Date.now() / 1000) - 3 * 24 * 60 * 60});
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3200`]: {...createRandomTransaction(1), transactionID: '3200', reportID: sourceReport.reportID},
+        };
+
+        // When an expense on the source report is bulk duplicated
+        const {result} = renderHookWithProvider(() =>
+            useBulkDuplicateAction({
+                selectedTransactionsKeys: ['3200'],
+                allTransactions,
+                allReports: undefined,
+                searchData: undefined,
+                sourceReport,
+                sourceChatReport,
+                sourcePolicy: restrictedSourcePolicy,
+            }),
+        );
+        await waitFor(() => expect(result.current).toBeDefined());
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then the user is sent to the restricted action page for the source workspace, like the single-expense duplicate, and no copy is written
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(sourcePolicy.id));
+        expect(bulkDuplicateExpenses).not.toHaveBeenCalled();
+    });
+
+    it('should open the restricted action page for the default workspace when the copies fall back to it and its billing is restricted', async () => {
+        // Given the default workspace's owner is past their billing grace period, and a selection on the report view that spans two reports,
+        // so the copies can't stay on the source report and fall back to the default workspace chat
+        const restrictedOwnerAccountID = 4343;
+        mockDefaultExpensePolicy = {...defaultPolicy, ownerAccountID: restrictedOwnerAccountID};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${restrictedOwnerAccountID}`, {value: Math.floor(Date.now() / 1000) - 3 * 24 * 60 * 60});
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3300`]: {...createRandomTransaction(1), transactionID: '3300', reportID: sourceReport.reportID},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3301`]: {...createRandomTransaction(2), transactionID: '3301', reportID: 'other_report'},
+        };
+
+        // When the selection is bulk duplicated
+        const {result} = renderHookWithProvider(() =>
+            useBulkDuplicateAction({
+                selectedTransactionsKeys: ['3300', '3301'],
+                allTransactions,
+                allReports: undefined,
+                searchData: undefined,
+                sourceReport,
+                sourceChatReport,
+                sourcePolicy,
+            }),
+        );
+        await waitFor(() => expect(result.current).toBeDefined());
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then the user is sent to the restricted action page for the default workspace the copies would go to, and no copy is written
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(defaultPolicy.id));
+        expect(bulkDuplicateExpenses).not.toHaveBeenCalled();
     });
 });
 
@@ -1401,7 +1726,10 @@ describe('useSearchBulkActions - duplicate report option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE_REPORT)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE_REPORT)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE_REPORT)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(bulkDuplicateReports).toHaveBeenCalledTimes(1);
         expect(bulkDuplicateReports).toHaveBeenCalledWith(
@@ -1433,7 +1761,10 @@ describe('useSearchBulkActions - duplicate report option', () => {
             expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE_REPORT)).toBeDefined();
         });
 
-        result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE_REPORT)?.onSelected?.();
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE_REPORT)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
 
         expect(mockClearSelectedTransactions).toHaveBeenCalledWith(undefined, true);
     });

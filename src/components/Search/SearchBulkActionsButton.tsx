@@ -36,7 +36,9 @@ import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from '
 
 import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
+import useSharedGroupUnion from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
+import {getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchBulkActionsButtonProps = {
     queryJSON: SearchQueryJSON;
@@ -59,7 +61,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     // Sends an unvalidated user to the verify-account (security code) screen and resumes the stored bulk pay once they validate.
-    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((retry) => retry?.());
+    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((retry?: () => void) => retry?.());
     const activeAdminPolicies = useSortedActiveAdminPolicies();
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
@@ -73,7 +75,9 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
         selectedTransactionReportIDs,
         selectedReportIDs,
         businessBankAccountOptions,
+        isBankPayBlockedForSelection,
         confirmPayment,
+        showOfflineModal,
         isDuplicateOptionVisible,
         setDuplicateHandler,
         isDuplicateReportOptionVisible,
@@ -121,10 +125,18 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             return count + 1;
         }, 0);
     };
+    // Groups that share an expense add up to more expenses than they hold, so their count is the server's answer for the groups' union, which the footer asks for.
+    const {sharedGroupUnion, answer: sharedGroupAnswer, hasFailed: hasSharedGroupUnionFailed} = useSharedGroupUnion();
+    // Offline, or once the request has failed, no answer is coming, so the bar says how many groups are selected rather than a count it can't know.
+    const shouldShowSelectedGroupCount = !!sharedGroupUnion && !sharedGroupAnswer && (isOffline || hasSharedGroupUnionFailed);
+    const isSharedGroupCountLoading = !!sharedGroupUnion && !sharedGroupAnswer && !shouldShowSelectedGroupCount;
     const {selectedItemsCount, excludedItemsCount} = {
-        selectedItemsCount: getItemsCount(selectedTransactions, 1),
+        selectedItemsCount:
+            sharedGroupUnion && sharedGroupAnswer
+                ? sharedGroupAnswer.count + sharedGroupUnion.looseEntries.length
+                : getItemsCount(mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected), 1),
         // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
-        excludedItemsCount: getItemsCount(excludedTransactions, 0),
+        excludedItemsCount: getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),
     };
 
     const payBulkSelectedItem = (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) =>
@@ -149,7 +161,10 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             },
             currentUserAccountID: currentUserPersonalDetails.accountID,
             isOffline,
+            showOfflineModal,
+            areAllMatchingItemsSelected: !!areAllMatchingItemsSelected,
             verifyAccountAndResume,
+            isBankPayBlockedForSelection,
         });
 
     const allMatchingItemsCount = currentSearchResults?.search?.count;
@@ -174,9 +189,13 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     }
     const selectedBulkActionsCount = areAllMatchingItemsSelected ? selectedAllMatchingItemsCount : selectedItemsCount;
     const shouldShowAllMatchingItemsSelected = isExpenseType && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length === 0;
-    const selectionButtonText = shouldShowAllMatchingItemsSelected
-        ? translate('search.exportAll.allMatchingItemsSelected')
-        : translate('workspace.common.selected', {count: selectedBulkActionsCount});
+    const isSelectedCountLoading = isAllMatchingItemsCountLoading || isSharedGroupCountLoading;
+    let selectionButtonText = translate('workspace.common.selected', {count: selectedBulkActionsCount});
+    if (shouldShowAllMatchingItemsSelected) {
+        selectionButtonText = translate('search.exportAll.allMatchingItemsSelected');
+    } else if (shouldShowSelectedGroupCount) {
+        selectionButtonText = translate('search.groupsSelected', {count: sharedGroupUnion.groupCount});
+    }
 
     return (
         <>
@@ -221,7 +240,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
                                 options={dropdownButtonsOptions}
                                 menuHeaderText={bulkActionsMenuHeaderText}
                                 customText={selectionButtonText}
-                                isLoading={isAllMatchingItemsCountLoading}
+                                isLoading={isSelectedCountLoading}
                                 shouldAlwaysShowDropdownMenu
                                 isDisabled={dropdownButtonsOptions.length === 0}
                                 onPress={() => null}
@@ -241,8 +260,8 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
                     ) : (
                         <BulkActionBar
                             selectedCount={selectedBulkActionsCount}
-                            customText={shouldShowAllMatchingItemsSelected ? selectionButtonText : undefined}
-                            isSelectedCountLoading={isAllMatchingItemsCountLoading}
+                            customText={shouldShowAllMatchingItemsSelected || shouldShowSelectedGroupCount ? selectionButtonText : undefined}
+                            isSelectedCountLoading={isSelectedCountLoading}
                             options={headerButtonsOptions}
                             // No argument: the boolean flag only clears the report view's `selectedTransactionIDs`.
                             onClearSelection={() => clearSelectedTransactions()}

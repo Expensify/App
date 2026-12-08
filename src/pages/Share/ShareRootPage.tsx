@@ -5,11 +5,11 @@ import TabSelector from '@components/TabSelector/TabSelector';
 
 import useFilesValidation from '@hooks/useFilesValidation';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addTempShareFile, addValidatedShareFile, clearShareData} from '@libs/actions/Share';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import {getErrorCode, getErrorMessage} from '@libs/ErrorUtils';
 import {splitExtensionFromFileName, validateImageForCorruption} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
@@ -21,15 +21,15 @@ import {close as closeModal} from '@userActions/Modal';
 import Tab from '@userActions/Tab';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {ShareTempFile} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import React, {useEffect, useRef, useState} from 'react';
-import {Alert, AppState, View} from 'react-native';
+import {Alert, Linking, View} from 'react-native';
 
 import getFileSize from './getFileSize';
+import getShareFileSizeError from './getShareFileSizeError';
 import ShareTab from './ShareTab';
 import SubmitTab from './SubmitTab';
 
@@ -45,22 +45,22 @@ function showErrorAlert(title: string, message: string) {
 }
 
 function ShareRootPage() {
-    const [currentAttachment] = useOnyx(ONYXKEYS.SHARE_TEMP_FILE);
-
     const {validateFiles} = useFilesValidation(addValidatedShareFile);
-    const isTextShared = currentAttachment?.mimeType === 'txt';
 
-    const validateFileIfNecessary = (file: ShareTempFile) => {
-        if (!file || isTextShared || !shouldValidateFile(file)) {
+    const validateFileIfNecessary = (file: ShareTempFile, isOutdatedRead: () => boolean) => {
+        if (!file || !shouldValidateFile(file)) {
             return;
         }
 
         getFileSize(file.content)
             .catch((error: unknown) => {
-                Log.warn('[ShareRootPage] Failed to get file size for validation', {error});
+                Log.warn('[ShareRootPage] Failed to get file size for validation', {code: getErrorCode(error)});
                 return undefined;
             })
             .then((size) => {
+                if (isOutdatedRead()) {
+                    return;
+                }
                 validateFiles(
                     [
                         {
@@ -76,7 +76,8 @@ function ShareRootPage() {
             });
     };
 
-    const appState = useRef(AppState.currentState);
+    // Native reads run concurrently and can finish in any order, so only the most recent read may update the screen, and none may once it unmounts.
+    const latestShareReadIDRef = useRef(0);
     const [isFileReady, setIsFileReady] = useState(false);
 
     const styles = useThemeStyles();
@@ -95,71 +96,103 @@ function ShareRootPage() {
         showErrorAlert(errorTitle, errorMessage);
     }, [errorTitle, errorMessage]);
 
+    const checkFileSize = async (tempFile: ShareTempFile, isOutdatedRead: () => boolean) => {
+        try {
+            const size = await getFileSize(tempFile.content);
+            if (isOutdatedRead()) {
+                return;
+            }
+            const sizeError = getShareFileSizeError(size, translate);
+            if (!sizeError) {
+                return;
+            }
+            setErrorTitle(sizeError.title);
+            setErrorMessage(sizeError.message);
+        } catch (error: unknown) {
+            Log.warn('[ShareRootPage] Failed to get the shared file size', {code: getErrorCode(error)});
+        }
+    };
+
+    const checkImageForCorruption = async (tempFile: ShareTempFile, isOutdatedRead: () => boolean) => {
+        const fileObject: FileObject = {name: tempFile.id, uri: tempFile.content, type: tempFile.mimeType};
+        try {
+            await validateImageForCorruption(fileObject);
+        } catch {
+            if (isOutdatedRead()) {
+                return;
+            }
+            setErrorTitle(translate('attachmentPicker.attachmentError'));
+            setErrorMessage(translate('attachmentPicker.errorWhileSelectingCorruptedAttachment'));
+        }
+    };
+
     const handleProcessFiles = () => {
-        ShareActionHandler.processFiles((processedFiles) => {
-            const tempFile = Array.isArray(processedFiles) ? processedFiles.at(0) : (JSON.parse(processedFiles) as ShareTempFile);
-            if (errorTitle) {
-                return;
-            }
-            if (!tempFile?.mimeType || !shareFileMimeTypes.includes(tempFile?.mimeType)) {
-                setErrorTitle(translate('attachmentPicker.wrongFileType'));
-                setErrorMessage(translate('attachmentPicker.notAllowedExtension'));
-                return;
-            }
+        latestShareReadIDRef.current += 1;
+        const shareReadID = latestShareReadIDRef.current;
+        const isOutdatedRead = () => shareReadID !== latestShareReadIDRef.current;
 
-            const isImage = /image\/.*/.test(tempFile?.mimeType);
-            if (tempFile?.mimeType && tempFile?.mimeType !== 'txt' && !isImage) {
-                getFileSize(tempFile?.content).then((size) => {
-                    if (size > CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
-                        setErrorTitle(translate('attachmentPicker.attachmentTooLarge'));
-                        setErrorMessage(translate('attachmentPicker.sizeExceeded'));
-                    }
-
-                    if (size < CONST.API_ATTACHMENT_VALIDATIONS.MIN_SIZE) {
-                        setErrorTitle(translate('attachmentPicker.attachmentTooSmall'));
-                        setErrorMessage(translate('attachmentPicker.sizeNotMet'));
-                    }
-                });
-            }
-
-            // Skip the standalone corruption check for files that go through `validateFileIfNecessary`,
-            // because `validateFiles` already runs corruption checks internally. Running both would
-            // surface a duplicate (and potentially misleading) "corrupt attachment" alert.
-            if (isImage && !shouldValidateFile(tempFile)) {
-                const fileObject: FileObject = {name: tempFile.id, uri: tempFile?.content, type: tempFile?.mimeType};
-                validateImageForCorruption(fileObject).catch(() => {
+        // This read stays a promise chain because the mount effect calls this function, and the React Compiler lint treats state set after an await as state set during the effect.
+        ShareActionHandler.processFiles()
+            .then((sharedFiles) => {
+                const tempFile = sharedFiles.at(0);
+                if (errorTitle || isOutdatedRead()) {
+                    return;
+                }
+                if (!tempFile) {
                     setErrorTitle(translate('attachmentPicker.attachmentError'));
-                    setErrorMessage(translate('attachmentPicker.errorWhileSelectingCorruptedAttachment'));
-                });
-            }
-
-            const {fileExtension} = splitExtensionFromFileName(tempFile?.content);
-            if (tempFile) {
-                if (tempFile.mimeType) {
-                    if (receiptFileFormats.includes(tempFile.mimeType) && fileExtension) {
-                        setIsFileScannable(true);
-                        // Reset the persisted tab to SUBMIT so that defaultSelectedTab takes effect
-                        // even when a previous Share session left the tab on SHARE.
-                        Tab.setSelectedTab(CONST.TAB.SHARE.NAVIGATOR_ID, CONST.TAB.SHARE.SUBMIT);
-                    } else {
-                        setIsFileScannable(false);
-                    }
-                    validateFileIfNecessary(tempFile);
-                    setIsFileReady(true);
+                    setErrorMessage(translate('attachmentView.attachmentNotFound'));
+                    return;
+                }
+                if (!shareFileMimeTypes.includes(tempFile.mimeType)) {
+                    setErrorTitle(translate('attachmentPicker.wrongFileType'));
+                    setErrorMessage(translate('attachmentPicker.notAllowedExtension'));
+                    return;
                 }
 
+                // The size and corruption checks aren't awaited, so the tabs show while they run, and either can still show an error afterwards.
+                const isImage = /image\/.*/.test(tempFile.mimeType);
+                if (tempFile.mimeType !== CONST.SHARE_FILE_MIMETYPE.TXT && !isImage) {
+                    checkFileSize(tempFile, isOutdatedRead);
+                }
+
+                // Skip the standalone corruption check for files that go through `validateFileIfNecessary`,
+                // because `validateFiles` already runs corruption checks internally. Running both would
+                // surface a duplicate (and potentially misleading) "corrupt attachment" alert.
+                if (isImage && !shouldValidateFile(tempFile)) {
+                    checkImageForCorruption(tempFile, isOutdatedRead);
+                }
+
+                const {fileExtension} = splitExtensionFromFileName(tempFile.content);
+                if (receiptFileFormats.includes(tempFile.mimeType) && fileExtension) {
+                    setIsFileScannable(true);
+                    // Reset the persisted tab to SUBMIT so that defaultSelectedTab takes effect
+                    // even when a previous Share session left the tab on SHARE.
+                    Tab.setSelectedTab(CONST.TAB.SHARE.NAVIGATOR_ID, CONST.TAB.SHARE.SUBMIT);
+                } else {
+                    setIsFileScannable(false);
+                }
+                validateFileIfNecessary(tempFile, isOutdatedRead);
+                setIsFileReady(true);
                 addTempShareFile(tempFile);
-            }
-        });
+            })
+            .catch((error: unknown) => {
+                Log.warn('[ShareRootPage] Failed to process the shared files', {error: getErrorMessage(error)});
+                if (errorTitle || isOutdatedRead()) {
+                    return;
+                }
+                setErrorTitle(translate('attachmentPicker.attachmentError'));
+                setErrorMessage(translate('attachmentView.attachmentNotFound'));
+            });
     };
 
     useEffect(() => {
-        const subscription = AppState.addEventListener('change', (nextAppState) => {
-            if (appState.current.match(/inactive|background/) && nextAppState === 'active') {
-                handleProcessFiles();
+        // Re-read only on a new share. Foreground events also fire after permission dialogs, when the file may already be moved.
+        const subscription = Linking.addEventListener('url', ({url}) => {
+            if (!url.includes(ROUTES.SHARE_ROOT)) {
+                return;
             }
 
-            appState.current = nextAppState;
+            handleProcessFiles();
         });
 
         return () => {
@@ -170,6 +203,10 @@ function ShareRootPage() {
     useEffect(() => {
         clearShareData();
         handleProcessFiles();
+
+        return () => {
+            latestShareReadIDRef.current += 1;
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 

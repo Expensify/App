@@ -1,11 +1,13 @@
 import {useCurrentReportIDState} from '@hooks/useCurrentReportID';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useIsOwnWorkspaceChatRef from '@hooks/useIsOwnWorkspaceChatRef';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
@@ -68,6 +70,8 @@ function ReportNavigateAwayHandler() {
 
     const isFocused = useIsFocused();
     const {isInNarrowPaneModal} = useResponsiveLayout();
+    const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {currentReportID: currentReportIDValue} = useCurrentReportIDState();
     const isTopMostReportId = currentReportIDValue === reportIDFromRoute;
@@ -90,18 +94,32 @@ function ReportNavigateAwayHandler() {
     const lastReportIDFromRoute = usePrevious(reportIDFromRoute);
 
     const isOptimisticDelete = report?.statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
-    const {wasDeleted: reportWasDeleted, parentReportID: deletedReportParentID} = useReportWasDeleted(reportIDFromRoute, report, isOptimisticDelete, userLeavingStatus);
+    const {
+        wasDeleted: reportWasDeleted,
+        parentReportID: deletedReportParentID,
+        preexistingReportID: deletedReportPreexistingReportID,
+    } = useReportWasDeleted(reportIDFromRoute, report, isOptimisticDelete, userLeavingStatus);
     const previousReportWasDeleted = usePrevious(reportWasDeleted);
 
     // Track whether the current route is an own workspace chat. A vacation delegate split sends
     // a temporary Onyx SET that wipes the report; by the time effects fire, report is undefined
     // so we must persist the value in a ref updated synchronously during render. See issue #84248.
     const isCurrentRouteOwnWorkspaceChatRef = useIsOwnWorkspaceChatRef(report, reportIDFromRoute);
+    const isPendingCreationFromRoute = route.name === SCREENS.REPORT ? route.params?.isPendingCreation === 'true' : false;
 
     const firstRender = useRef(true);
 
+    // Help renders its report outside the main navigator, so Help moves instead of the main pane.
+    const openSidePanelAwayFromReport = useEffectEvent((parentReportID: string | undefined) => {
+        openSidePanel(parentReportID ? {reportID: parentReportID} : {forceConcierge: true});
+    });
+
     // Navigation action that reads non-reactive context (concierge params, modal state, etc.)
     const navigateAwayFromReport = useEffectEvent((prevOnyxReportID: string | undefined, prevParentReportID: string | undefined) => {
+        if (isInSidePanel) {
+            openSidePanelAwayFromReport(prevParentReportID);
+            return;
+        }
         const currentRoute = navigationRef.getCurrentRoute();
         const topmostReportIDInSearchRHP = Navigation.getTopmostSearchReportID();
         const isTopmostSearchReportID = reportIDFromRoute === topmostReportIDInSearchRHP;
@@ -230,6 +248,27 @@ function ReportNavigateAwayHandler() {
             return;
         }
 
+        // The replace action moves only the main pane, so Help follows an optimistic report to the one that already existed
+        if (isInSidePanel && deletedReportPreexistingReportID) {
+            openSidePanelAwayFromReport(deletedReportPreexistingReportID);
+            return;
+        }
+
+        // OpenApp leaves out read Concierge threads, so a full reload removes an open one. ReportFetchHandler fetches it again.
+        if (!!conciergeReportID && deletedReportParentID === conciergeReportID) {
+            return;
+        }
+
+        // A report still pending creation was never created, so its removal is a failed create that the opener handles.
+        if (isPendingCreationFromRoute) {
+            return;
+        }
+
+        if (isInSidePanel) {
+            openSidePanelAwayFromReport(deletedReportParentID);
+            return;
+        }
+
         Navigation.isNavigationReady().then(() => {
             // Drop the deleted report from the split navigator stack before navigating away. Otherwise, it stays
             // mounted underneath the destination, and tapping back refocuses it and re-triggers this effect,
@@ -251,7 +290,10 @@ function ReportNavigateAwayHandler() {
         reportWasDeleted,
         previousReportWasDeleted,
         isFocused,
+        isPendingCreationFromRoute,
+        isInSidePanel,
         deletedReportParentID,
+        deletedReportPreexistingReportID,
         conciergeReportID,
         introSelected,
         currentUserAccountID,

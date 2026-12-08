@@ -1,5 +1,6 @@
-import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction} from '@libs/actions/RequestConflictUtils';
+import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction, resolveReplaceReceiptConflicts} from '@libs/actions/RequestConflictUtils';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import type {WriteCommand} from '@libs/API/types';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
@@ -30,6 +31,7 @@ jest.mock('@libs/ActiveClientManager', () => ({
     isClientTheLeader: jest.fn(() => true),
     isReady: jest.fn(() => Promise.resolve()),
     init: jest.fn(),
+    getLogTab: jest.fn(),
 }));
 const mockedIsClientTheLeader = jest.mocked(isClientTheLeader);
 
@@ -162,6 +164,33 @@ describe('SequentialQueue', () => {
         }
     });
 
+    it('should keep the latest replacement after its dependencies and before an immediately queued detach', async () => {
+        SequentialQueue.pause();
+        try {
+            // Given an upload followed by the request that opens its transaction thread
+            await SequentialQueue.push({command: WRITE_COMMANDS.REPLACE_RECEIPT, data: {transactionID: '1', receiptState: 'first'}});
+            await SequentialQueue.push({command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '2'}});
+
+            // When a new upload supersedes it and a detach is queued without waiting for persistence
+            const replacementPush = SequentialQueue.push({
+                command: WRITE_COMMANDS.REPLACE_RECEIPT,
+                data: {transactionID: '1', receiptState: 'latest'},
+                checkAndFixConflictingRequest: (persistedRequests) => resolveReplaceReceiptConflicts(persistedRequests, '1'),
+            });
+            const detachPush = SequentialQueue.push({command: WRITE_COMMANDS.DETACH_RECEIPT, data: {transactionID: '1'}});
+            await Promise.all([replacementPush, detachPush]);
+
+            // Then the dependency precedes the surviving upload, and the final detach cannot be overtaken
+            expect(getAll().map((queuedRequest) => [queuedRequest.command, queuedRequest.data?.receiptState])).toEqual([
+                [WRITE_COMMANDS.OPEN_REPORT, undefined],
+                [WRITE_COMMANDS.REPLACE_RECEIPT, 'latest'],
+                [WRITE_COMMANDS.DETACH_RECEIPT, undefined],
+            ]);
+        } finally {
+            SequentialQueue.unpause();
+        }
+    });
+
     it('should push two requests with conflict resolution and push', () => {
         SequentialQueue.push(request);
         const requestWithConflictResolution: Request<never> = {
@@ -215,6 +244,31 @@ describe('SequentialQueue', () => {
 
             // The new request is in the persisted queue with the expected accountID.
             expect(getAll().some((r) => r.data?.accountID === 56789)).toBe(true);
+        } finally {
+            await mockFetch.resume();
+        }
+    });
+
+    it('keeps an ongoing receipt upload while collapsing only waiting replacements', async () => {
+        // Given an upload that may already have reached the server
+        mockFetch.pause();
+        try {
+            await SequentialQueue.push({command: WRITE_COMMANDS.REPLACE_RECEIPT, data: {transactionID: '1', receiptState: 'ongoing'}});
+            await waitForBatchedUpdates();
+            expect(getOngoingRequest()?.data?.receiptState).toBe('ongoing');
+
+            // When two newer receipt uploads are queued while it is in flight
+            for (const receiptState of ['waiting', 'latest']) {
+                await SequentialQueue.push({
+                    command: WRITE_COMMANDS.REPLACE_RECEIPT,
+                    data: {transactionID: '1', receiptState},
+                    checkAndFixConflictingRequest: (persistedRequests) => resolveReplaceReceiptConflicts(persistedRequests, '1'),
+                });
+            }
+
+            // Then the ongoing request survives and only the latest waiting file remains
+            expect(getOngoingRequest()?.data?.receiptState).toBe('ongoing');
+            expect(getAll()).toEqual([expect.objectContaining({data: expect.objectContaining({receiptState: 'latest'})})]);
         } finally {
             await mockFetch.resume();
         }
@@ -351,7 +405,7 @@ describe('SequentialQueue', () => {
                     return;
                 }
 
-                Onyx.disconnect(connectionId);
+                connectionId.unsubscribe();
                 expect(ongoingRequest).toEqual(persistedRequest);
                 expect(ongoingRequest).toEqual(getOngoingRequest());
                 expect(getAll().length).toBe(0);
@@ -460,6 +514,41 @@ describe('SequentialQueue', () => {
         }
     });
 
+    it('should log a [Receipt] rolledBack line when every request is set to fail', async () => {
+        // Given the network is set to fail every request, which applies each request's failure data
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: true, shouldForceOffline: false});
+        await clearPersistedRequests();
+        await waitForBatchedUpdates();
+
+        const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
+        const logInfoSpy = jest.spyOn(Log, 'info');
+
+        try {
+            // When a merchant edit with failure data for its transaction goes through the queue
+            const editRequest: Request<OnyxKey> = {
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_MERCHANT,
+                data: {transactionID: '91'},
+                failureData: [{key: `${ONYXKEYS.COLLECTION.TRANSACTION}91`, onyxMethod: 'merge', value: {merchant: 'Old merchant'}}],
+            };
+            SequentialQueue.push(editRequest);
+            await waitForBatchedUpdates();
+
+            // Then the rollback is logged with the reason and the reverted field name, so the dashboard can count it
+            expect(logInfoSpy).toHaveBeenCalledWith(
+                expect.stringContaining('rolled back'),
+                false,
+                expect.objectContaining({event: 'rolledBack', trigger: 'failAll', transactionID: '91', revertedTransactionFields: 'merchant'}),
+            );
+            expect(getAll().length).toBe(0);
+        } finally {
+            offlineSpy.mockRestore();
+            processSpy.mockRestore();
+            logInfoSpy.mockRestore();
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: false, shouldForceOffline: false});
+        }
+    });
+
     it('should reset the shared throttle when the queue stops because the app went offline', async () => {
         const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
         mockFetch.mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
@@ -482,6 +571,98 @@ describe('SequentialQueue', () => {
             expect(SequentialQueue.sequentialQueueRequestThrottle.getLastRequestWaitTime()).toBe(0);
         } finally {
             offlineSpy.mockRestore();
+        }
+    });
+
+    it('keeps and sends a write the leader queued when a follower tab writes back a stale copy of the queue', async () => {
+        // Given a leader with a paused queue holding two requests and a newer approval
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+        const readNewestAction: AnyRequest = {command: WRITE_COMMANDS.READ_NEWEST_ACTION, requestIndex: 1};
+        const openReport: AnyRequest = {command: WRITE_COMMANDS.OPEN_REPORT, requestIndex: 2};
+        const approveMoneyRequest: AnyRequest = {command: WRITE_COMMANDS.APPROVE_MONEY_REQUEST, requestIndex: 3};
+
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(readNewestAction);
+            await SequentialQueue.push(openReport);
+            await SequentialQueue.push(approveMoneyRequest);
+            await waitForBatchedUpdates();
+
+            // When a follower tab's copy of the queue, saved before the approval, lands in shared storage
+            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [readNewestAction, openReport]);
+            await waitForBatchedUpdates();
+
+            // Then the leader still sends the approval once the queue resumes
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+            expect(processSpy.mock.calls.map(([sentRequest]) => sentRequest.command)).toEqual([
+                WRITE_COMMANDS.READ_NEWEST_ACTION,
+                WRITE_COMMANDS.OPEN_REPORT,
+                WRITE_COMMANDS.APPROVE_MONEY_REQUEST,
+            ]);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('clears a pending Concierge turn when a queued write fails permanently with shouldFailAllRequests', async () => {
+        // Given a Concierge message with a local pending turn and simulated permanent failures enabled.
+        const reportID = '9001';
+        const reportActionID = 'action-fail-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-fail-1',
+        });
+        await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: true});
+        await waitForBatchedUpdates();
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH));
+
+        try {
+            // When SequentialQueue drops the request and applies failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+                failureData: [],
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the local Concierge turn is cleared instead of staying stuck for 120s.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        } finally {
+            processSpy.mockRestore();
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: false});
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
+        }
+    });
+
+    it('keeps a pending Concierge turn when a retried write rejects with DUPLICATE_RECORD', async () => {
+        // Given a Concierge message whose first attempt may have already reached the server.
+        const reportID = '9002';
+        const reportActionID = 'action-dup-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-dup-1',
+        });
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.DUPLICATE_RECORD));
+
+        try {
+            // When SequentialQueue drops the duplicate retry without applying failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the pending turn remains waiting for the server reply or completion.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual([reportActionID]);
+        } finally {
+            processSpy.mockRestore();
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
         }
     });
 });
@@ -598,7 +779,7 @@ describe('SequentialQueue - reconnect coverage collapse', () => {
             // The in-flight cycle owns the shared flag; its finallyData clears the spinner even under the drop.
             expect(isLoadingReportData).toBe(false);
         } finally {
-            Onyx.disconnect(connectionID);
+            connectionID.unsubscribe();
         }
     });
 
@@ -737,7 +918,7 @@ describe('SequentialQueue - offline read reconciliation', () => {
                 const connectionID = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
                     callback: (value) => {
-                        Onyx.disconnect(connectionID);
+                        connectionID.unsubscribe();
                         resolve(value);
                     },
                 });

@@ -1,0 +1,18 @@
+const FLAT_NAV = {
+    SECTION: {
+        EXPENSES: 'expenses',
+        REPORTS: 'reports',
+        ACCOUNTING: 'accounting',
+        TRAVEL: 'travel',
+        SAVED: 'saved',
+    },
+    ACCOUNTING_SUBTAB: {
+        MONTH_END_CLOSE: 'monthEndClose',
+    },
+    ITEM_TYPE: {
+        CANNED_SEARCH: 'cannedSearch',
+        SAVED_SEARCH: 'savedSearch',
+    },
+} as const;
+
+export default FLAT_NAV;

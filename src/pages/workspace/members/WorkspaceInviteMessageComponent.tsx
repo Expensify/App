@@ -3,7 +3,8 @@ import {AvatarTooltipsProvider} from '@components/Avatar/tooltips/AvatarTooltipC
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
@@ -13,6 +14,9 @@ import TextInput from '@components/TextInput';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
+import useBeforeRemove from '@hooks/useBeforeRemove';
+import useConfirmModal from '@hooks/useConfirmModal';
+import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -22,9 +26,19 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDraftValues} from '@libs/actions/FormActions';
 import {openExternalLink} from '@libs/actions/Link';
-import {addMembersToWorkspace, clearWorkspaceInviteApproverDraft, clearWorkspaceInviteRoleDraft, clearWorkspaceInviteWorkArrangementDraft} from '@libs/actions/Policy/Member';
+import {
+    addMembersToWorkspace,
+    clearInviteDraft,
+    clearWorkspaceInviteApproverDraft,
+    clearWorkspaceInviteCategoryVisibilityDraft,
+    clearWorkspaceInviteRoleDraft,
+    clearWorkspaceInviteWorkArrangementDraft,
+    setWorkspaceInviteMembersDraft,
+} from '@libs/actions/Policy/Member';
 import {setWorkspaceInviteMessageDraft} from '@libs/actions/Policy/Policy';
-import {saveFastEditApprovalWorkflow} from '@libs/actions/Workflow';
+import {callIfAuthenticated} from '@libs/actions/Session';
+import {clearApprovalWorkflow, saveFastEditApprovalWorkflow, setApprovalWorkflowMembers, setApprovalWorkflowPendingInviteMembers} from '@libs/actions/Workflow';
+import {getEnabledCategoriesCount} from '@libs/CategoryUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAssignableOfficeLocations, getMemberOfficeLocation} from '@libs/OfficeLocationUtils';
@@ -32,6 +46,8 @@ import {getNewAccountIDsAndLogins, getPersonalDetailsForAccountIDs, getPersonalD
 import {
     canMemberAssignElevatedRole,
     canMemberAssignRole,
+    canRoleCreateExpenses,
+    canSetInvitedMembersCategoryVisibility,
     getDefaultApprover,
     getMemberAccountIDsForWorkspace,
     goBackFromInvalidPolicy,
@@ -42,6 +58,7 @@ import {
     tryNavigateToSubmitWorkspaceUpgrade,
 } from '@libs/PolicyUtils';
 import {getAllPolicyExpenseChatReportActions} from '@libs/ReportUtils';
+import {startSpan} from '@libs/telemetry/activeSpans';
 import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import {getSearchParamFromPath} from '@libs/Url';
 
@@ -56,14 +73,16 @@ import INPUT_IDS from '@src/types/form/WorkspaceInviteMessageForm';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type Policy from '@src/types/onyx/Policy';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
+import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
-import type {GestureResponderEvent} from 'react-native/Libraries/Types/CoreEventTypes';
 
+import policyCategoriesVisibilitySelector from '@selectors/PolicyCategories';
+import {authTokenTypeSelector} from '@selectors/Session';
 import {Str} from 'expensify-common';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type WorkspaceInviteMessageComponentProps = {
     policy: OnyxEntry<Policy>;
@@ -90,6 +109,7 @@ function WorkspaceInviteMessageComponent({
 }: WorkspaceInviteMessageComponentProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber, localeCompare} = useLocalize();
+    const {showConfirmModal} = useConfirmModal();
     const {isBetaEnabled} = usePermissions();
     const policyName = policy?.name;
 
@@ -98,38 +118,82 @@ function WorkspaceInviteMessageComponent({
     const headerTitle = isWorkflowApprovalExpensesFromRoute ? translate('workflowsExpensesFromPage.title') : translate('workspace.inviteMessage.confirmDetails');
     const subtitle = isWorkflowApprovalExpensesFromRoute ? undefined : policyName;
 
-    const [formData, formDataResult] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM_DRAFT);
+    const [formData] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM_DRAFT);
     const [allPersonalDetails] = useAllPersonalDetails();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    // Only used when this page finishes a "+N more" workflow edit, which has no edit page behind it to save the workflow.
-    const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
+    const [shouldClearWorkflowOnDismiss] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW, {selector: (workflow) => !!(workflow?.isInitialFlow || workflow?.isFastEdit)});
+
+    const hasSubmittedWorkflowInvitationRef = useRef(false);
+
+    useBeforeRemove((event) => {
+        if (!isWorkflowApprovalExpensesFromRoute) {
+            return;
+        }
+        setApprovalWorkflowPendingInviteMembers(null);
+        setWorkspaceInviteMembersDraft(policyID, {});
+        const actionType = event.data.action.type;
+        // Back returns to the picker, which still owns the workflow draft and invitation settings.
+        const isReturningToPicker = actionType === CONST.NAVIGATION.ACTION_TYPE.GO_BACK || actionType === CONST.NAVIGATION.ACTION_TYPE.POP;
+        if (hasSubmittedWorkflowInvitationRef.current || isReturningToPicker) {
+            return;
+        }
+        clearInviteDraft(policyID);
+        if (shouldClearWorkflowOnDismiss) {
+            clearApprovalWorkflow();
+        }
+    });
 
     const [welcomeNote, setWelcomeNote] = useState<string>();
     const {inputCallbackRef, inputRef} = useAutoFocusInput();
 
-    const [invitedEmailsToAccountIDsDraft, invitedEmailsToAccountIDsDraftResult] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`);
-    const [workspaceInviteMessageDraft, workspaceInviteMessageDraftResult] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MESSAGE_DRAFT}${policyID}`);
+    const [invitedEmailsToAccountIDsDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`);
+    const [workspaceInviteMessageDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MESSAGE_DRAFT}${policyID}`);
     const [workspaceInviteWorkArrangementDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_WORK_ARRANGEMENT_DRAFT}${policyID}`);
     const [workspaceInviteRoleDraftFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_ROLE_DRAFT}${policyID}`);
     const currentUserLogin = currentUserPersonalDetails.login ?? '';
     const canManageUserRole = canMemberAssignRole(policy, currentUserLogin, CONST.POLICY.ROLE.USER);
     const canChangeInviteRole = !isSubmitPolicy(policy) && canMemberAssignElevatedRole(policy, currentUserLogin);
     const fallbackInviteRole = canManageUserRole ? CONST.POLICY.ROLE.USER : CONST.POLICY.ROLE.AUDITOR;
+    // Card assignment invite steps require cardholders to create expenses, so ignore draft roles without that permission.
+    const isDraftRoleAllowed = !isInviteNewMemberStep || canRoleCreateExpenses(workspaceInviteRoleDraftFromOnyx);
     const draftInviteRole =
-        workspaceInviteRoleDraftFromOnyx && canMemberAssignRole(policy, currentUserLogin, workspaceInviteRoleDraftFromOnyx) ? workspaceInviteRoleDraftFromOnyx : fallbackInviteRole;
+        workspaceInviteRoleDraftFromOnyx && isDraftRoleAllowed && canMemberAssignRole(policy, currentUserLogin, workspaceInviteRoleDraftFromOnyx)
+            ? workspaceInviteRoleDraftFromOnyx
+            : fallbackInviteRole;
     // Submit workspaces only allow inviting editors, so default the invite role accordingly when no draft is set.
     // The backend ignores any other role for Submit workspaces, but defaulting here keeps the UI honest before submit.
     const workspaceInviteRoleDraft = isSubmitPolicy(policy) ? CONST.POLICY.ROLE.EDITOR : draftInviteRole;
     const defaultApprover = getDefaultApprover(policy);
     const [approverDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_APPROVER_DRAFT}${policyID}`);
+    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {selector: policyCategoriesVisibilitySelector});
+    const [categoryVisibilityDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_CATEGORY_VISIBILITY_DRAFT}${policyID}`);
+    const shouldShowCategoryVisibilityRow = canSetInvitedMembersCategoryVisibility(policy);
+    // A lazy-loaded workspace may only have some of its categories, so the complete list is read here too.
+    const {isLoadingCompletePolicyCategories} = useLoadPolicyCategories(shouldShowCategoryVisibilityRow ? policyID : undefined);
+    // With no enabled category there's nothing to limit the new members to, so the row stays empty like on a member's
+    // details page, and the invite ignores an earlier choice instead of waiting for a category the admin can't pick.
+    // Until the complete list arrives, the workspace counts as having categories.
+    const hasEnabledCategories = isLoadingCompletePolicyCategories || getEnabledCategoriesCount(policyCategories) > 0;
+    // Another admin can disable, rename or delete a chosen category while this page is open, and the invite can only
+    // limit the new members to enabled categories, so the row and the invite count only those.
+    const categoryVisibilityDraftNames = hasEnabledCategories ? categoryVisibilityDraft?.filter((categoryName) => !!policyCategories?.[categoryName]?.enabled) : undefined;
+    // A member needs at least one category, so once every chosen category is gone the row asks the admin to pick again
+    const hasNoChosenCategoryLeft = categoryVisibilityDraftNames?.length === 0;
+    let categoryVisibilityValue = '';
+    if (categoryVisibilityDraftNames) {
+        categoryVisibilityValue = translate('workspace.people.categoriesCount', {count: categoryVisibilityDraftNames.length});
+    } else if (hasEnabledCategories) {
+        categoryVisibilityValue = translate('workspace.people.allCategories');
+    }
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const workspaceInviteApproverDraft = approverDraft ?? defaultApprover;
     const approverDetails = usePersonalDetailByLogin(workspaceInviteApproverDraft);
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
 
     // `approvalMode` can drift from the actual workflow structure because it is updated optimistically.
     // Dynamic external workflows that hide people also have no selectable approver.
-    const {isAdvanceApproval, rulesCollection} = useApprovalWorkflows(policy);
+    const {isAdvanceApproval, rulesCollection, shouldUseApprovalWorkflowRules} = useApprovalWorkflows(policy);
 
     // Dynamic External Workflow also routes by each member's approver, even when the derived workflows look basic.
     const isDynamicExternalApproval = hasDynamicExternalWorkflow(policy) && isControlPolicy(policy);
@@ -153,9 +217,22 @@ function WorkspaceInviteMessageComponent({
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_INVITE_WORK_ARRANGEMENT.path));
     };
 
-    const isOnyxLoading = isLoadingOnyxValue(workspaceInviteMessageDraftResult, invitedEmailsToAccountIDsDraftResult, formDataResult);
+    const navigateToCategoryVisibilityPage = () => {
+        startSpan(CONST.TELEMETRY.SPAN_OPEN_INVITE_CATEGORY_VISIBILITY, {
+            name: CONST.TELEMETRY.SPAN_OPEN_INVITE_CATEGORY_VISIBILITY,
+            op: CONST.TELEMETRY.SPAN_OPEN_INVITE_CATEGORY_VISIBILITY,
+        });
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE_CATEGORY_VISIBILITY.path));
+    };
 
     const personalDetailsOfInvitedEmails = getPersonalDetailsForAccountIDs(Object.values(invitedEmailsToAccountIDsDraft ?? {}), allPersonalDetails ?? {});
+    // Many people can be invited at once, so the invited logins are indexed by accountID instead of being searched for each name
+    const invitedLoginByAccountID = new Map<number, string>();
+    for (const [login, accountID] of Object.entries(invitedEmailsToAccountIDsDraft ?? {})) {
+        if (!invitedLoginByAccountID.has(accountID)) {
+            invitedLoginByAccountID.set(accountID, login);
+        }
+    }
     const memberNames = Object.values(personalDetailsOfInvitedEmails)
         .map((personalDetail) => {
             const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetail, defaultValue: '', shouldFallbackToHidden: false, translate, formatPhoneNumber});
@@ -165,10 +242,7 @@ function WorkspaceInviteMessageComponent({
 
             // We don't have login details for users who are not in the database yet
             // So we need to fallback to their login from the invitedEmailsToAccountIDsDraft
-            const accountID = personalDetail.accountID;
-            const loginFromInviteMap = Object.entries(invitedEmailsToAccountIDsDraft ?? {}).find(([, id]) => id === accountID)?.[0];
-
-            return loginFromInviteMap;
+            return invitedLoginByAccountID.get(personalDetail.accountID);
         })
         .join(', ');
 
@@ -179,9 +253,6 @@ function WorkspaceInviteMessageComponent({
     };
 
     useEffect(() => {
-        if (isOnyxLoading) {
-            return;
-        }
         if (!isEmptyObject(invitedEmailsToAccountIDsDraft)) {
             setWelcomeNote(getDefaultWelcomeNote());
             return;
@@ -197,16 +268,30 @@ function WorkspaceInviteMessageComponent({
 
         Navigation.goBack(backTo);
 
-        // We only want to run this useEffect when the onyx values have loaded
-        // We navigate back to the main members screen when the invitation has been sent
-        // This is decided when onyx values have loaded and if `invitedEmailsToAccountIDsDraft` is empty
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOnyxLoading]);
+        // Sending the invitation clears `invitedEmailsToAccountIDsDraft`, so opening this page with an empty draft means
+        // the invitation was already sent and we navigate back to the members screen
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the drafts are only read once, when the page opens
+    }, []);
 
-    const sendInvitation = () => {
+    const sendInvitation = async () => {
         Keyboard.dismiss();
+        const categoryNames = shouldShowCategoryVisibilityRow ? categoryVisibilityDraftNames : undefined;
+        // A member needs at least one category, so an invite whose chosen categories are all gone waits for the admin to pick again
+        if (categoryNames?.length === 0) {
+            showConfirmModal({
+                title: translate('workspace.people.categoryVisibilityRequiredModal.title'),
+                prompt: translate('workspace.people.categoryVisibilityRequiredModal.description'),
+                confirmText: translate('common.buttonConfirm'),
+                shouldShowCancelButton: false,
+            });
+            return;
+        }
+
         const filteredReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
         const policyMemberAccountIDs = Object.values(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, false, false));
+        // Unlike the announce room, category visibility includes members with errors, so limiting the invitees doesn't take
+        // a category away from them too.
+        const categoryVisibilityMemberAccountIDs = categoryNames ? Object.values(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true, false)) : undefined;
         const {newAccountIDs, newLogins} = getNewAccountIDsAndLogins(invitedEmailsToAccountIDsDraft, allPersonalDetails);
         // Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
         // See https://github.com/Expensify/App/blob/main/README.md#workspace, we set conditions about who can leave the workspace
@@ -224,8 +309,13 @@ function WorkspaceInviteMessageComponent({
                 avatar: currentUserPersonalDetails?.avatar,
             },
             filteredReportActions,
-            shouldShowApproverRow ? validatedApprover : undefined,
-            shouldShowWorkArrangement ? selectedHasOfficeWorkArrangement : undefined,
+            {
+                approverEmail: shouldShowApproverRow ? validatedApprover : undefined,
+                hasOfficeWorkArrangement: shouldShowWorkArrangement ? selectedHasOfficeWorkArrangement : undefined,
+                policyCategories,
+                categoryNames,
+                categoryVisibilityMemberAccountIDs,
+            },
         );
         setWorkspaceInviteMessageDraft(policyID, welcomeNote ?? null);
         clearWorkspaceInviteWorkArrangementDraft(policyID);
@@ -237,8 +327,14 @@ function WorkspaceInviteMessageComponent({
         }
 
         if (isWorkflowApprovalExpensesFromRoute) {
+            hasSubmittedWorkflowInvitationRef.current = true;
+            const approvalWorkflowDraft = await Onyx.get(ONYXKEYS.APPROVAL_WORKFLOW);
+            const approvalWorkflow = approvalWorkflowDraft?.pendingInviteMembers ? {...approvalWorkflowDraft, members: approvalWorkflowDraft.pendingInviteMembers} : approvalWorkflowDraft;
             const nestedBackTo = getSearchParamFromPath(backTo?.toString() ?? '', 'backTo');
             if (nestedBackTo) {
+                if (approvalWorkflowDraft?.pendingInviteMembers) {
+                    setApprovalWorkflowMembers(approvalWorkflowDraft.pendingInviteMembers);
+                }
                 Navigation.goBack(nestedBackTo as Routes);
             } else if (approvalWorkflow?.isFastEdit) {
                 const invitedEmails = new Set(Object.keys(invitedEmailsToAccountIDsDraft ?? {}));
@@ -253,10 +349,14 @@ function WorkspaceInviteMessageComponent({
                             approvalWorkflow: approvalWorkflowToSave,
                             policy,
                             rules: rulesCollection,
-                            isMultipleApproversBetaEnabled: isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS),
+                            shouldUseApprovalWorkflowRules,
+                            currentUserLogin,
                         }),
                 });
             } else {
+                if (approvalWorkflowDraft?.pendingInviteMembers) {
+                    setApprovalWorkflowMembers(approvalWorkflowDraft.pendingInviteMembers);
+                }
                 // forceReplace so the invite page is removed from the stack. Otherwise it stays
                 // underneath the Approver page and an iOS swipe-back reopens the invite confirm page.
                 Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0), {forceReplace: true});
@@ -282,7 +382,7 @@ function WorkspaceInviteMessageComponent({
 
     const validate = (): FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM> => {
         const errorFields: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM> = {};
-        if (isEmptyObject(invitedEmailsToAccountIDsDraft) && !isOnyxLoading) {
+        if (isEmptyObject(invitedEmailsToAccountIDsDraft)) {
             errorFields.welcomeMessage = translate('workspace.inviteMessage.inviteNoMembersError');
         }
         return errorFields;
@@ -290,8 +390,13 @@ function WorkspaceInviteMessageComponent({
 
     const invitingMemberEmail = Object.keys(invitedEmailsToAccountIDsDraft ?? {}).at(0) ?? '';
     const invitingMemberDetails = usePersonalDetailByLogin(invitingMemberEmail);
-    const invitingMemberName = Str.removeSMSDomain(invitingMemberDetails?.displayName ?? '');
-    const invitingMemberTitle = invitingMemberName && invitingMemberName !== invitingMemberEmail ? invitingMemberName : invitingMemberEmail;
+    // formatPhoneNumber replaces spaces with a non-breaking space unconditionally, even for strings it otherwise
+    // returns unchanged, so an ordinary multi-word display name would get its spaces silently swapped. Only format
+    // when the display name is actually an SMS login.
+    const invitingMemberName = Str.isSMSLogin(invitingMemberDetails?.displayName ?? '')
+        ? formatPhoneNumber(invitingMemberDetails?.displayName ?? '')
+        : (invitingMemberDetails?.displayName ?? '');
+    const invitingMemberTitle = invitingMemberName && invitingMemberName !== invitingMemberEmail ? invitingMemberName : formatPhoneNumber(invitingMemberEmail);
     const approverName = temporaryGetDisplayNameOrDefault({
         passedPersonalDetails: approverDetails,
         defaultValue: workspaceInviteApproverDraft,
@@ -304,6 +409,7 @@ function WorkspaceInviteMessageComponent({
         return () => {
             clearWorkspaceInviteRoleDraft(policyID);
             clearWorkspaceInviteApproverDraft(policyID);
+            clearWorkspaceInviteCategoryVisibilityDraft(policyID);
             clearWorkspaceInviteWorkArrangementDraft(policyID);
         };
     }, [policyID]);
@@ -321,11 +427,9 @@ function WorkspaceInviteMessageComponent({
                 shouldEnableMaxHeight
             >
                 {shouldShowBackButton && (
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={headerTitle}
                         subtitle={subtitle}
-                        shouldShowBackButton
-                        onCloseButtonPress={() => Navigation.dismissModal()}
                         onBackButtonPress={() => Navigation.goBack(backTo)}
                     />
                 )}
@@ -364,6 +468,7 @@ function WorkspaceInviteMessageComponent({
                             )}
                             {shouldShowMemberNames && !isInviteNewMemberStep && (
                                 <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.INVITE_MESSAGE_MEMBERS}
                                     name={translate('common.members')}
                                     value={memberNames}
                                     numberOfLinesValue={2}
@@ -373,6 +478,7 @@ function WorkspaceInviteMessageComponent({
                                 />
                             )}
                             <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.INVITE_MESSAGE_ROLE}
                                 name={translate('common.role')}
                                 onPress={
                                     canChangeInviteRole
@@ -380,7 +486,7 @@ function WorkspaceInviteMessageComponent({
                                               if (tryNavigateToSubmitWorkspaceUpgrade(policy, true, CONST.UPGRADE_FEATURE_INTRO_MAPPING.roles.alias, Navigation.getActiveRoute())) {
                                                   return;
                                               }
-                                              Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE_ROLE.path));
+                                              Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE_ROLE.getRoute(isInviteNewMemberStep)));
                                           }
                                         : undefined
                                 }
@@ -388,13 +494,35 @@ function WorkspaceInviteMessageComponent({
                             />
                             {!!shouldShowApproverRow && (
                                 <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.INVITE_MESSAGE_APPROVER}
                                     name={translate('workflowsPage.approver')}
                                     onPress={navigateToApproverPage}
                                     value={approverName}
                                 />
                             )}
+                            {shouldShowCategoryVisibilityRow && (
+                                <MenuItem.Root
+                                    onPress={callIfAuthenticated(navigateToCategoryVisibilityPage, session)}
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.INVITE_MESSAGE_CATEGORY_VISIBILITY}
+                                >
+                                    <MenuItemField.Row
+                                        name={translate('workspace.people.categoryVisibility')}
+                                        value={categoryVisibilityValue}
+                                    >
+                                        {hasNoChosenCategoryLeft && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                                        <MenuItem.Chevron />
+                                    </MenuItemField.Row>
+                                    {hasNoChosenCategoryLeft && (
+                                        <MenuItem.HelpText
+                                            isError
+                                            message={translate('workspace.people.categoryVisibilityRequiredModal.title')}
+                                        />
+                                    )}
+                                </MenuItem.Root>
+                            )}
                             {shouldShowWorkArrangement && (
                                 <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.INVITE_MESSAGE_WORK_ARRANGEMENT}
                                     name={translate('workspace.people.workArrangement')}
                                     onPress={navigateToWorkArrangementPage}
                                     value={defaultOfficeLabel ? `${selectedWorkArrangementLabel}, ${defaultOfficeLabel}` : selectedWorkArrangementLabel}

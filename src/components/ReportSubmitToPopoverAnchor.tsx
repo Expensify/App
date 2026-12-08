@@ -2,6 +2,7 @@ import useReportSubmitToPopover from '@hooks/useReportSubmitToPopover';
 import type {ReportSubmitToPopoverOpenOptions} from '@hooks/useReportSubmitToPopover';
 
 import CONST from '@src/CONST';
+import type {SearchTransactionAction} from '@src/types/onyx/SearchResults';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 
 import type {ComponentRef, RefObject} from 'react';
@@ -35,14 +36,15 @@ type SearchSubmitPopoverGuardContextValue = {
     isReportSubmitToPopoverVisible: boolean;
     isReportSubmitToDismissGuardActive: boolean;
     shouldDisableSearchSubmitPress: boolean;
-    consumeIgnoreNextSearchSubmitPress: () => boolean;
+    /** True for a Submit press while the submit-to popover is open or closing, or when this press just dismissed it. Consumes the one-shot flag, so call it once per press, before any await. */
+    interceptSearchSubmitPress: (action: SearchTransactionAction | undefined) => boolean;
 };
 
 const defaultSearchSubmitPopoverGuard: SearchSubmitPopoverGuardContextValue = {
     isReportSubmitToPopoverVisible: false,
     isReportSubmitToDismissGuardActive: false,
     shouldDisableSearchSubmitPress: false,
-    consumeIgnoreNextSearchSubmitPress: () => false,
+    interceptSearchSubmitPress: () => false,
 };
 
 const SearchSubmitPopoverGuardContext = createContext<SearchSubmitPopoverGuardContextValue>(defaultSearchSubmitPopoverGuard);
@@ -57,6 +59,11 @@ function SearchSubmitPopoverGuardProvider({guard, children}: {guard: SearchSubmi
 
 function useOpenReportSubmitToPopover(): OpenReportSubmitToPopover {
     return useContext(ReportSubmitToPopoverContext);
+}
+
+/** Lets controls with their own measurable view share the submit-to popover anchor. */
+function useReportSubmitToPopoverAnchorRef() {
+    return useContext(ReportSubmitToPopoverAnchorRefContext);
 }
 
 /** Opens the shared Search submit-to popover for a report (e.g. bulk actions outside a list row). */
@@ -141,7 +148,7 @@ function ReportSubmitToPopoverHost({children, anchorAlignment}: ReportSubmitToPo
         openReportSubmitToPopover: openPopoverForActiveReport,
         isReportSubmitToPopoverVisible,
         isReportSubmitToDismissGuardActive,
-        consumeIgnoreNextSearchSubmitPress,
+        interceptSearchSubmitPress,
     } = useReportSubmitToPopover({
         reportID: activeReportID,
         anchorAlignment,
@@ -152,7 +159,7 @@ function ReportSubmitToPopoverHost({children, anchorAlignment}: ReportSubmitToPo
         isReportSubmitToPopoverVisible,
         isReportSubmitToDismissGuardActive,
         shouldDisableSearchSubmitPress: isReportSubmitToPopoverVisible || isReportSubmitToDismissGuardActive,
-        consumeIgnoreNextSearchSubmitPress,
+        interceptSearchSubmitPress,
     };
 
     const openReportSubmitToPopoverForHost = (reportID: string | undefined, options?: ReportSubmitToPopoverOpenOptions, anchorRef?: RefObject<ComponentRef<typeof View> | null>) => {
@@ -240,7 +247,7 @@ function ReportSubmitToPopoverRootWithHost({reportID, host, children}: {reportID
 }
 
 function ReportSubmitToPopoverRootWithLocalPopover({reportID, onSubmitSuccess, anchorAlignment, children}: ReportSubmitToPopoverRootProps) {
-    const {anchorRef, openReportSubmitToPopover, reportSubmitToPopover, isReportSubmitToPopoverVisible, isReportSubmitToDismissGuardActive, consumeIgnoreNextSearchSubmitPress} =
+    const {anchorRef, openReportSubmitToPopover, reportSubmitToPopover, isReportSubmitToPopoverVisible, isReportSubmitToDismissGuardActive, interceptSearchSubmitPress} =
         useReportSubmitToPopover({
             reportID,
             onSubmitSuccess,
@@ -251,7 +258,7 @@ function ReportSubmitToPopoverRootWithLocalPopover({reportID, onSubmitSuccess, a
         isReportSubmitToPopoverVisible,
         isReportSubmitToDismissGuardActive,
         shouldDisableSearchSubmitPress: isReportSubmitToPopoverVisible || isReportSubmitToDismissGuardActive,
-        consumeIgnoreNextSearchSubmitPress,
+        interceptSearchSubmitPress,
     };
 
     return (
@@ -304,5 +311,6 @@ export {
     SEARCH_REPORT_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT,
     useOpenReportSubmitToPopover,
     useOpenSearchReportSubmitToPopover,
+    useReportSubmitToPopoverAnchorRef,
     useSearchSubmitPopoverGuard,
 };

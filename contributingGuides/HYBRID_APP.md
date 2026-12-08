@@ -149,16 +149,10 @@ Executing `npm run clean` clears cache for React Native, Android, and iOS. It me
 - **YAPL**: `npm run clean -- --npm`
 	- `npm`, `Mobile-Expensify/node_modules` (OldDot-specific)
 ### I use VSCode and the patches are constantly failing during `npm install`
-In case you use VSCode and are having problems during `npm install` caused by patch errors, e.g. `@onfido/react-native-sdk`, **please check if you have any Java-related extensions enabled in your editor**. In case you have it, try **disabling** them and running the steps specified above to have a clean install.
+In case you use VSCode and are having problems during `npm install` caused by patch errors, e.g. `react-native-vision-camera`, **please check if you have any Java-related extensions enabled in your editor**. In case you have it, try **disabling** them and running the steps specified above to have a clean install.
 
 The reason is that some Java extensions are constantly creating files inside `node_modules` libraries and thus messing up with `patch-package` logic, so it’s advisable to keep them disabled in order to avoid such problems.
 ## Android
-### Error: `Could not find method autolinkLibrariesFromCommandForPath()`
-
-This is an error that indicates, that patches from `./Mobile-Expensify/patches` were not applied. In this case:
-1. open a new terminal
-2. run `rm -rf node_modules && npm i`
-3. run `npm run android`
 ### Error: `A problem occurred starting process 'command 'node''`
 
 Android Studio for some reason sometimes is unable to find `node`, even though its terminal has correct access to all environment variables. According to StackOverflow's threads the problem started appearing in 2021. In some cases linking node worked (`sudo ln -s "$(which node)" /usr/local/bin/node`), but the easiest way is to open Android Studio directly from terminal:
