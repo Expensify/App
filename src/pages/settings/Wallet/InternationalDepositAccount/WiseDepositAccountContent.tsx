@@ -112,6 +112,7 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     const payoutType = wiseBankAccountFields?.payoutType;
     const formCurrency = wiseBankAccountFields?.currency;
     const schema = wiseBankAccountFields?.schema;
+    // Empty answers and key order are ignored so that saving a page without changing it compares equal
     const currentAnswers = JSON.stringify(
         Object.entries({...draftValues, ...sensitiveAnswers})
             .filter(([, answer]) => answer !== '' && answer !== undefined && answer !== null)
