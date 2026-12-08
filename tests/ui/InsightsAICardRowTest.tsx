@@ -181,6 +181,17 @@ describe('InsightsAICardRow', () => {
         expect(screen.getByText(SPIKE.title)).toBeOnTheScreen();
     });
 
+    it('names each Explain button after its insight', async () => {
+        // Given two insights on one dashboard, whose Explain buttons look the same on screen
+        await renderRow([SPIKE, TREND]);
+        await waitForBatchedUpdatesWithAct();
+
+        // When a screen reader user moves through the row
+        // Then each button says which insight it explains, instead of every one reading "Explain"
+        expect(screen.getByLabelText(`Explain ${SPIKE.title}`)).toBeOnTheScreen();
+        expect(screen.getByLabelText(`Explain ${TREND.title}`)).toBeOnTheScreen();
+    });
+
     it.each([
         ['desktop', false, false],
         ['tablet', false, true],
