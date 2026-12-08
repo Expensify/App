@@ -17,6 +17,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {isExpensifyTeam, shouldFilterExpensifyTeam} from './expensifyTeam';
 import {canMemberWrite} from './permissions';
 import {getActivePolicies, shouldShowPolicy} from './policy';
+import {isArchivedPolicy, isPaidGroupPolicy, isPendingDeletePolicy} from './policyType';
 
 type MemberEmailsToAccountIDs = Record<string, number>;
 
@@ -65,6 +66,13 @@ function hasEligibleBankAccountShareRecipient(policies: OnyxCollection<Policy> |
  */
 function isPolicyMember(policy: OnyxEntry<Policy>, userLogin: string | undefined): boolean {
     return !!policy && !!userLogin && (!!policy.employeeList?.[userLogin] || policy.owner === userLogin);
+}
+
+/**
+ * Whether a workspace is eligible to be a card's preferred workspace.
+ */
+function isEligibleForCardPreferredWorkspace(policy: OnyxEntry<Policy>, cardholderLogin: string | undefined): boolean {
+    return isPolicyMember(policy, cardholderLogin) && isPaidGroupPolicy(policy) && !isArchivedPolicy(policy) && !isPendingDeletePolicy(policy) && policy?.autoReporting === true;
 }
 
 function isMemberInHomeAndOfficeWorkspace(policy: OnyxEntry<Policy>, memberLogin: string): boolean {
@@ -387,6 +395,7 @@ export {
     isDeletedPolicyEmployee,
     hasEligibleBankAccountShareRecipient,
     isPolicyMember,
+    isEligibleForCardPreferredWorkspace,
     isMemberInHomeAndOfficeWorkspace,
     getEligibleBankAccountShareRecipientEmails,
     isPolicyMemberWithoutPendingDelete,

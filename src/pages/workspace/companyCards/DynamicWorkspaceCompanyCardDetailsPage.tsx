@@ -1,3 +1,4 @@
+import CardPreferredWorkspaceSection from '@components/CardPreferredWorkspaceSection';
 import CardUnsubmittedTransactionsPrompt from '@components/CardUnsubmittedTransactionsPrompt';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ImageSVG from '@components/ImageSVG';
@@ -326,6 +327,13 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                             />
                         </View>
                     )}
+                    <CardPreferredWorkspaceSection
+                        card={card}
+                        domainOrWorkspaceAccountID={domainOrWorkspaceAccountID}
+                        bank={bank}
+                        feedWithDomainID={feedName}
+                        canWrite={canWriteCompanyCards}
+                    />
                     {exportMenuItem?.shouldShowMenuItem ? (
                         <>
                             <View style={[styles.mh5, styles.pt3, styles.borderTop]}>
