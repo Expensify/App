@@ -1,5 +1,6 @@
 {
   "name": "new.expensify",
+  "packageManager": "bun@1.4.4",
   "version": "9.5.59-8",
   "author": "Expensify, Inc.",
   "homepage": "https://new.expensify.com",
@@ -11,8 +12,8 @@
     "web/cloudflare-worker"
   ],
   "scripts": {
-    "i-standalone": "STANDALONE_NEW_DOT=true npm i",
-    "install-standalone": "STANDALONE_NEW_DOT=true npm install",
+    "i-standalone": "STANDALONE_NEW_DOT=true bun install",
+    "install-standalone": "STANDALONE_NEW_DOT=true bun install",
     "configure-mapbox": "./scripts/setup-mapbox-sdk-walkthrough.sh",
     "setupNewDotWebForEmulators": "./scripts/setup-newdot-web-emulators.sh",
     "startAndroidEmulator": "./scripts/start-android.sh",
@@ -29,7 +30,7 @@
     "ipad-standalone": "concurrently \"STANDALONE_NEW_DOT=true ./scripts/run-build.sh --ipad\"",
     "ipad-sm": "concurrently \"./scripts/run-build.sh --ipad-sm\"",
     "ipad-sm-standalone": "concurrently \"STANDALONE_NEW_DOT=true ./scripts/run-build.sh --ipad-sm\"",
-    "start": "npx rock start",
+    "start": "bunx --no-install rock start",
     "web": "./scripts/set-pusher-suffix.sh && bun scripts/startWeb.ts",
     "web-proxy": "bun web/proxy.ts",
     "web-server": "node ./node_modules/.bin/rsbuild dev --open --config config/rsbuild/rsbuild.config.ts",
@@ -48,8 +49,8 @@
     "test": "TZ=utc NODE_OPTIONS=\"--experimental-vm-modules --max_old_space_size=8192\" jest",
     "test:verbose": "TZ=utc NODE_OPTIONS=\"--experimental-vm-modules --max_old_space_size=4096\" JEST_VERBOSE=true jest",
     "test:debug": "TZ=utc NODE_OPTIONS='--inspect-brk --experimental-vm-modules' jest --runInBand",
-    "perf-test": "NODE_OPTIONS=--experimental-vm-modules npx reassure",
-    "perf-local": "NODE_OPTIONS=--experimental-vm-modules npx reassure --testMatch '<rootDir>/tests/perf-local/**/*.perf-local.ts'",
+    "perf-test": "NODE_OPTIONS=--experimental-vm-modules bunx --no-install reassure",
+    "perf-local": "NODE_OPTIONS=--experimental-vm-modules bunx --no-install reassure --testMatch '<rootDir>/tests/perf-local/**/*.perf-local.ts'",
     "typecheck": "bun scripts/typecheck.ts",
     "lint": "bun scripts/lint/index.ts",
     "lint-changed": "./scripts/lintChanged.sh",
@@ -70,8 +71,8 @@
     "storybook-build-staging": "ENV=staging storybook build -o dist/docs",
     "gh-actions-build": "bun .github/scripts/buildActions.ts",
     "analyze-packages": "ANALYZE_BUNDLE=true ENV=production bun ./node_modules/.bin/rsbuild build --config config/rsbuild/rsbuild.config.ts",
-    "symbolicate:android": "npx metro-symbolicate android/app/build/generated/sourcemaps/react/release/index.android.bundle.map",
-    "symbolicate:ios": "npx metro-symbolicate main.jsbundle.map",
+    "symbolicate:android": "bunx --no-install metro-symbolicate android/app/build/generated/sourcemaps/react/release/index.android.bundle.map",
+    "symbolicate:ios": "bunx --no-install metro-symbolicate main.jsbundle.map",
     "combine-web-sourcemaps": "bun scripts/combine-web-sourcemaps.ts",
     "gh-actions-unused-styles": "bun scripts/findUnusedStyles.ts",
     "setup-https": "mkcert -install && mkcert -cert-file config/rsbuild/certificate.pem -key-file config/rsbuild/key.pem dev.new.expensify.com localhost 127.0.0.1",
@@ -82,13 +83,13 @@
     "octokit": "bun scripts/octokit.ts && cd scripts && bun repl",
     "compress-svg": "bun scripts/compressSvg-cli.ts --dir assets/images && bun scripts/compressSvg-cli.ts --dir docs/assets/images",
     "fix-lottie-assets": "bun scripts/fixLottieAssets-cli.ts",
-    "server:vcr:dev": "npm run dev -w @expensify/victory-chart-renderer --",
-    "server:vcr:test": "npm run test -w @expensify/victory-chart-renderer --",
+    "server:vcr:dev": "bun run --cwd server/victory-chart-renderer dev",
+    "server:vcr:test": "bun run --cwd server/victory-chart-renderer test",
     "test:bun": "TZ=utc bun test --parallel --preload ./scripts/stubReactNative.js --preload ./tests/tooling/setup.ts ./server ./tests/tooling ./.claude/skills",
     "eval:proposal-police": "bun test --path-ignore-patterns='**/__never__/**' ./evals/proposalPolice/",
-    "server:vcr:build:linux": "npm run build:linux -w @expensify/victory-chart-renderer --",
-    "server:vcr:build:linux-arm": "npm run build:linux-arm -w @expensify/victory-chart-renderer --",
-    "server:vcr:build:macos": "npm run build:macos -w @expensify/victory-chart-renderer --"
+    "server:vcr:build:linux": "bun run --cwd server/victory-chart-renderer build:linux",
+    "server:vcr:build:linux-arm": "bun run --cwd server/victory-chart-renderer build:linux-arm",
+    "server:vcr:build:macos": "bun run --cwd server/victory-chart-renderer build:macos"
   },
   "dependencies": {
     "@babel/runtime": "^7.25.0",
@@ -477,9 +478,19 @@
     "threadSafe": true,
     "performanceMode": true
   },
+  "trustedDependencies": [
+    "@firebase/util",
+    "@parcel/watcher",
+    "@sentry/cli",
+    "bun",
+    "esbuild",
+    "lefthook",
+    "protobufjs",
+    "shellcheck",
+    "workerd"
+  ],
   "engines": {
     "bun": "1.4.4",
-    "node": "26.12.1",
-    "npm": "11.20.0"
+    "node": "26.12.1"
   }
 }

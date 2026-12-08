@@ -1,7 +1,7 @@
 import {getCACertificates} from 'node:tls';
 
 /**
- * Probe the public HTTPS listener without disabling certificate verification. `npm run setup-https` trusts the mkcert CA
+ * Probe the public HTTPS listener without disabling certificate verification. `bun run setup-https` trusts the mkcert CA
  * in the OS store, so reading that store avoids requiring mkcert on PATH whenever the server starts.
  */
 async function checkWebServer(origin: string, isWorkerEnabled: boolean, signal: AbortSignal): Promise<boolean> {

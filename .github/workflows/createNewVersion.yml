@@ -73,6 +73,11 @@ jobs:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           SETUP_AS_APP: false
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: '.bun-version'
+
       - name: Generate new E/App version (including Mobile-Expensify version bump)
         id: bumpVersion
         uses: ./.github/actions/javascript/bumpVersion
@@ -114,7 +119,6 @@ jobs:
         run: |
           git add \
             ./package.json \
-            ./package-lock.json \
             ./android/app/build.gradle \
             ./ios/NewExpensify/Info.plist \
             ./ios/NotificationServiceExtension/Info.plist \

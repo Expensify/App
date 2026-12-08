@@ -29,12 +29,12 @@ MERGE_BASE_SHA_HASH="$(get_merge_base_with_main)"
 readonly MERGE_BASE_SHA_HASH
 
 echo "Running knip on current branch..."
-npm run knip:json > "$CURRENT_REPORT"
+bun run knip:json > "$CURRENT_REPORT"
 
 echo "Running knip on merge base (${MERGE_BASE_SHA_HASH})..."
 git worktree add --detach "$WORKTREE_DIR" "$MERGE_BASE_SHA_HASH" >/dev/null
 ln -s "$PWD/node_modules" "$WORKTREE_DIR/node_modules"
-(cd "$WORKTREE_DIR" && npm run knip:json) > "$MAIN_REPORT"
+(cd "$WORKTREE_DIR" && bun run knip:json) > "$MAIN_REPORT"
 
 echo ""
 bun ./scripts/compareKnipReports.ts --mainPath="$MAIN_REPORT" --prPath="$CURRENT_REPORT"

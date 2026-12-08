@@ -11,7 +11,7 @@ type DevServerSettings = {
 };
 
 /**
- * `npm run web` owns the ports and opening the browser, and says so with WEB_LAUNCHER. Without it, Rsbuild runs on its
+ * `bun run web` owns the ports and opening the browser, and says so with WEB_LAUNCHER. Without it, Rsbuild runs on its
  * own, so launcher settings that `.env` may contain do not apply.
  */
 async function getDevServerSettings(env: Record<string, string | undefined>, findPort: () => Promise<number>): Promise<DevServerSettings> {

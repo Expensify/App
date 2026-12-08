@@ -1,6 +1,6 @@
 name: Set up Node
 description: |
-  Set up Node and restore dependencies, picking the strategy by runner OS: Blacksmith Sticky Disks on Linux, actions/cache on macOS.
+  Set up Node and Bun and restore dependencies, picking the strategy by runner OS: Blacksmith Sticky Disks on Linux, actions/cache on macOS.
 
 inputs:
   IS_HYBRID_BUILD:
@@ -8,7 +8,7 @@ inputs:
     required: false
     default: 'false'
   WORKSPACES:
-    description: 'JSON array of npm workspace names or paths to install alongside the root project. Defaults to root dependencies only.'
+    description: 'JSON array of workspace names or paths to install alongside the root project. Defaults to root dependencies only.'
     required: false
     default: '[]'
   SEED_STICKY_DISKS:
@@ -27,15 +27,16 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Remove E/App version from package-lock.json
-      shell: bash
-      run: jq 'del(.version, .packages[""].version)' package-lock.json > normalized-package-lock.json
-
     - id: setup-node
       # v6.1.0
       uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
       with:
         node-version-file: '.nvmrc'
+
+    - name: Set up Bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      with:
+        bun-version-file: '.bun-version'
 
     - id: runner-info
       shell: bash
@@ -48,6 +49,7 @@ runs:
       run: |
         workspaces=$(jq -ce 'if type == "array" and all(.[]; type == "string" and length > 0) then sort | unique else error("WORKSPACES must be an array of nonempty workspace names") end' <<< "$WORKSPACES")
         echo "workspaces=$workspaces" >> "$GITHUB_OUTPUT"
+        echo "includes-worker=$(jq 'any(. == "web/cloudflare-worker" or . == "@expensify/new-expensify-cloudflare-worker")' <<< "$workspaces")" >> "$GITHUB_OUTPUT"
         # Equivalent selections must share a cache even if callers list them in a different order.
         echo "cache-key=$(printf '%s' "$workspaces" | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
@@ -55,7 +57,7 @@ runs:
       if: steps.runner-info.outputs.use-sticky-disk == 'true'
       uses: useblacksmith/stickydisk@74f3f01ab1392726dd6ee06904f0452b0ec1e151 # v1.6.0
       with:
-        key: ${{ format('{0}-{1}-{2}-node-modules-workspaces-{3}-{4}', github.repository, runner.os, runner.arch, steps.workspace-config.outputs.cache-key, inputs.IS_HYBRID_BUILD == 'true' && hashFiles('normalized-package-lock.json', 'patches/**', 'Mobile-Expensify/patches/**') || hashFiles('normalized-package-lock.json', 'patches/**')) }}
+        key: ${{ format('{0}-{1}-{2}-bun-node-modules-workspaces-{3}-{4}', github.repository, runner.os, runner.arch, steps.workspace-config.outputs.cache-key, inputs.IS_HYBRID_BUILD == 'true' && hashFiles('bun.lock', 'bunfig.toml', '.bun-version', 'patches/**', 'Mobile-Expensify/patches/**') || hashFiles('bun.lock', 'bunfig.toml', '.bun-version', 'patches/**')) }}
         path: node_modules
         commit: ${{ inputs.SEED_STICKY_DISKS == 'true' && 'if-missing' || 'false' }}
 
@@ -63,16 +65,25 @@ runs:
       if: steps.runner-info.outputs.use-sticky-disk == 'true' && inputs.IS_HYBRID_BUILD == 'true'
       uses: useblacksmith/stickydisk@74f3f01ab1392726dd6ee06904f0452b0ec1e151 # v1.6.0
       with:
-        key: ${{ format('{0}-{1}-{2}-old-dot-node-modules-{3}', github.repository, runner.os, runner.arch, hashFiles('Mobile-Expensify/package-lock.json', 'Mobile-Expensify/patches/**')) }}
+        key: ${{ format('{0}-{1}-{2}-old-dot-node-modules-{3}', github.repository, runner.os, runner.arch, hashFiles('Mobile-Expensify/bun.lock', 'Mobile-Expensify/package-lock.json', 'Mobile-Expensify/bunfig.toml', '.bun-version')) }}
         path: Mobile-Expensify/node_modules
         commit: ${{ inputs.SEED_STICKY_DISKS == 'true' && 'if-missing' || 'false' }}
 
-    - id: stickydisk-npm
+    # The Worker pins a different Node type version, which Bun installs inside the workspace.
+    - id: stickydisk-worker-node-modules
+      if: steps.runner-info.outputs.use-sticky-disk == 'true' && steps.workspace-config.outputs.includes-worker == 'true'
+      uses: useblacksmith/stickydisk@74f3f01ab1392726dd6ee06904f0452b0ec1e151 # v1.6.0
+      with:
+        key: ${{ format('{0}-{1}-{2}-bun-worker-node-modules-{3}-{4}', github.repository, runner.os, runner.arch, steps.workspace-config.outputs.cache-key, hashFiles('bun.lock', 'bunfig.toml', '.bun-version')) }}
+        path: web/cloudflare-worker/node_modules
+        commit: ${{ inputs.SEED_STICKY_DISKS == 'true' && 'if-missing' || 'false' }}
+
+    - id: stickydisk-bun
       if: steps.runner-info.outputs.use-sticky-disk == 'true'
       uses: useblacksmith/stickydisk@74f3f01ab1392726dd6ee06904f0452b0ec1e151 # v1.6.0
       with:
-        key: ${{ format('{0}-{1}-{2}-npm', github.repository, runner.os, runner.arch) }}
-        path: ~/.npm
+        key: ${{ format('{0}-{1}-{2}-bun', github.repository, runner.os, runner.arch) }}
+        path: ~/.bun/install/cache
         commit: on-change
 
     - id: cache-node-modules
@@ -80,8 +91,10 @@ runs:
       # v5.0.1
       uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
       with:
-        path: node_modules
-        key: ${{ format('{0}-node-modules-workspaces-{1}-{2}', runner.os, steps.workspace-config.outputs.cache-key, inputs.IS_HYBRID_BUILD == 'true' && hashFiles('package-lock.json', 'patches/**', 'Mobile-Expensify/patches/**') || hashFiles('package-lock.json', 'patches/**')) }}
+        path: |
+          node_modules
+          ${{ steps.workspace-config.outputs.includes-worker == 'true' && 'web/cloudflare-worker/node_modules' || '' }}
+        key: ${{ format('{0}-{1}-bun-node-modules-workspaces-{2}-{3}', runner.os, runner.arch, steps.workspace-config.outputs.cache-key, inputs.IS_HYBRID_BUILD == 'true' && hashFiles('bun.lock', 'bunfig.toml', '.bun-version', 'patches/**', 'Mobile-Expensify/patches/**') || hashFiles('bun.lock', 'bunfig.toml', '.bun-version', 'patches/**')) }}
 
     - id: cache-old-dot-node-modules
       if: steps.runner-info.outputs.use-sticky-disk != 'true' && inputs.IS_HYBRID_BUILD == 'true'
@@ -89,16 +102,20 @@ runs:
       uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
       with:
         path: Mobile-Expensify/node_modules
-        key: ${{ runner.os }}-node-modules-${{ hashFiles('Mobile-Expensify/package-lock.json', 'Mobile-Expensify/patches/**') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-old-dot-node-modules-${{ hashFiles('Mobile-Expensify/bun.lock', 'Mobile-Expensify/package-lock.json', 'Mobile-Expensify/bunfig.toml', '.bun-version') }}
 
     - id: check-node-modules
       shell: bash
       env:
         USE_STICKY_DISK: ${{ steps.runner-info.outputs.use-sticky-disk }}
         ACTIONS_CACHE_HIT: ${{ steps.cache-node-modules.outputs.cache-hit }}
+        INCLUDES_WORKER: ${{ steps.workspace-config.outputs.includes-worker }}
       run: |
         if [[ "$USE_STICKY_DISK" == 'true' ]]; then
           [[ -f node_modules/.stickydisk-installed ]] && CACHE_HIT='true' || CACHE_HIT='false'
+          if [[ "$INCLUDES_WORKER" == 'true' && ! -f web/cloudflare-worker/node_modules/.stickydisk-installed ]]; then
+            CACHE_HIT='false'
+          fi
         else
           CACHE_HIT="$ACTIONS_CACHE_HIT"
         fi
@@ -118,14 +135,14 @@ runs:
         fi
         echo "cache-hit=$CACHE_HIT" >> "$GITHUB_OUTPUT"
 
-    - id: cache-npm
+    - id: cache-bun
       if: steps.runner-info.outputs.use-sticky-disk != 'true' && (steps.check-node-modules.outputs.cache-hit != 'true' || (inputs.IS_HYBRID_BUILD == 'true' && steps.check-old-dot-node-modules.outputs.cache-hit != 'true'))
       # v5.0.1
       uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
       with:
-        path: ~/.npm
-        key: ${{ runner.os }}-${{ runner.arch }}-npm-${{ hashFiles('normalized-package-lock.json') }}
-        restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-
+        path: ~/.bun/install/cache
+        key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock', 'Mobile-Expensify/bun.lock') }}
+        restore-keys: ${{ runner.os }}-${{ runner.arch }}-bun-
 
     - name: Clear ND node_modules if needed for hybrid app build
       if: inputs.IS_HYBRID_BUILD == 'true' && steps.check-node-modules.outputs.cache-hit == 'true' && steps.check-old-dot-node-modules.outputs.cache-hit != 'true'
@@ -139,19 +156,23 @@ runs:
       uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
       env:
         WORKSPACES: ${{ steps.workspace-config.outputs.workspaces }}
+        RUNNER_OS: ${{ runner.os }}
       with:
         timeout_minutes: 30
         max_attempts: 3
         command: |
-          args=(--workspaces=false)
-          if [[ "$WORKSPACES" != '[]' ]]; then
-            # Selecting workspaces excludes the root project unless it is explicitly included.
-            args=(--include-workspace-root)
-            while IFS= read -r workspace; do
-              args+=(--workspace="$workspace")
-            done < <(jq -r '.[]' <<< "$WORKSPACES")
+          args=(--filter new.expensify)
+          # patch-package can write in place, so Linux installs must not hardlink to the shared cache.
+          if [[ "$RUNNER_OS" == 'Linux' ]]; then
+            args+=(--backend=copyfile)
           fi
-          npm ci "${args[@]}"
+          while IFS= read -r workspace; do
+            if [[ -f "$workspace/package.json" ]]; then
+              workspace=$(jq -er '.name' "$workspace/package.json")
+            fi
+            args+=(--filter "$workspace")
+          done < <(jq -r '.[]' <<< "$WORKSPACES")
+          bun install --frozen-lockfile "${args[@]}"
 
     - name: Add project binaries to PATH
       shell: bash
@@ -162,8 +183,12 @@ runs:
       shell: bash
       env:
         IS_HYBRID_BUILD: ${{ inputs.IS_HYBRID_BUILD }}
+        INCLUDES_WORKER: ${{ steps.workspace-config.outputs.includes-worker }}
       run: |
         touch node_modules/.stickydisk-installed
         if [[ "$IS_HYBRID_BUILD" == 'true' ]]; then
           touch Mobile-Expensify/node_modules/.stickydisk-installed
+        fi
+        if [[ "$INCLUDES_WORKER" == 'true' ]]; then
+          touch web/cloudflare-worker/node_modules/.stickydisk-installed
         fi

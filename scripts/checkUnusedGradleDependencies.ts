@@ -18,7 +18,7 @@
  * as a warning once it is over a year old; it is not a failure, so an exemption
  * never breaks the build on a date nobody chose.
  *
- * Usage: npx bun scripts/checkUnusedGradleDependencies.ts
+ * Usage: bun scripts/checkUnusedGradleDependencies.ts
  */
 
 import path from 'path';
@@ -124,7 +124,7 @@ function main() {
 
     for (const coordinate of declared) {
         if (!(coordinate in manifest)) {
-            problems.push(`${coordinate} is declared in android/app/build.gradle but missing from ${RELATIVE_MANIFEST}. Run \`npx bun scripts/generateGradleDependencyUsage.ts\`.`);
+            problems.push(`${coordinate} is declared in android/app/build.gradle but missing from ${RELATIVE_MANIFEST}. Run \`bun scripts/generateGradleDependencyUsage.ts\`.`);
         }
     }
 

@@ -20,7 +20,7 @@
  *
  * Existing entries are preserved: run it after adding a dependency, then review.
  *
- * Usage: npx bun scripts/generateGradleDependencyUsage.ts
+ * Usage: bun scripts/generateGradleDependencyUsage.ts
  */
 
 import fs from 'fs';

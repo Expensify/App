@@ -1,4 +1,4 @@
-name: Bump npm version
+name: Bump application version
 description: Increase the application version (JS and native), based on git tags
 inputs:
   SEMVER_LEVEL:

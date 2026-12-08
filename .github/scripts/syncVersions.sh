@@ -35,7 +35,7 @@
 #   - `sync` never re-runs `git submodule update --remote`, because Mobile-Expensify main can
 #     advance while Node is being set up between the two steps.
 #
-# Requirements: macOS (BSD sed, PlistBuddy), bash 3.2, git, jq, and npm for the full sync path.
+# Requirements: macOS (BSD sed, PlistBuddy), bash 3.2, git, jq, and Bun for the full sync path.
 # The version math mirrors generateAndroidVersionCode in scripts/bumpVersion.ts.
 
 set -euo pipefail
@@ -164,17 +164,14 @@ function sync_full_version {
     target="$(resolve_target_version)"
     echo "::notice::Syncing E/App to version $target"
 
-    # npm's default is to commit and tag; this path makes its own commit below, the same way
-    # scripts/bumpVersion.ts does.
-    npm --no-git-tag-version version "$target"
+    # This path makes its own commit below, the same way scripts/bumpVersion.ts does.
+    bun pm version "$target" --no-git-tag-version
 
     compute_version_components "$target"
     update_android_version "$target"
     update_ios_versions
 
-    # Listed out rather than `git add -A`: setupNode leaves an untracked normalized-package-lock.json
-    # in the working tree.
-    git add package.json package-lock.json android/app/build.gradle ios/*/Info.plist
+    git add package.json android/app/build.gradle ios/*/Info.plist
     git commit -m "Update version to $target (sync recovery)"
 
     # Stages the submodule's checked-out HEAD, the commit `check` moved it to with --remote. That can

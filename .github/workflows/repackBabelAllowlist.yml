@@ -5,7 +5,7 @@ on:
     types: [opened, synchronize]
     paths:
       - 'package.json'
-      - 'package-lock.json'
+      - 'bun.lock'
       - 'config/repack/**'
       - 'scripts/checkRepackBabelAllowlist.ts'
       - '.github/workflows/repackBabelAllowlist.yml'
@@ -30,4 +30,4 @@ jobs:
         uses: ./.github/actions/composite/setupNode
 
       - name: Check that every package needing the babel path is allowlisted
-        run: npx bun ./scripts/checkRepackBabelAllowlist.ts
+        run: bun ./scripts/checkRepackBabelAllowlist.ts

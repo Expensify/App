@@ -153,22 +153,19 @@ async function updateIOS(version: string) {
     }
 }
 
-/**
- * Update package.json and package-lock.json
- */
-async function updateNPM(version: string) {
-    console.log(`Setting npm version to ${version}`);
+async function updatePackageVersion(version: string) {
+    console.log(`Setting package version to ${version}`);
     try {
-        const {stdout} = await exec(`npm --no-git-tag-version version ${version} -m "Update version to ${version}"`);
+        // The release workflow commits the package and native version changes together.
+        const {stdout} = await exec(`bun pm version ${version} --no-git-tag-version`);
 
-        // NPM and native versions successfully updated, output new version
         console.log(stdout);
     } catch (err) {
         // Log errors and fail gracefully
         if (err instanceof Error) {
             console.error('Error:', err.message);
         }
-        throw new Error('Error updating npm version');
+        throw new Error('Error updating package version');
     }
 }
 
@@ -203,7 +200,7 @@ async function run(semanticVersionLevel: SemverLevel) {
     console.log(`Previous version: ${previousVersion}`, `New version: ${newVersion}`);
 
     // Apply the version changes in Android, iOS, and JS config files (E/App and Mobile-Expensify)
-    await Promise.all([updateAndroid(newVersion), updateIOS(newVersion), updateNPM(newVersion), updateConfigJSON(newVersion)]);
+    await Promise.all([updateAndroid(newVersion), updateIOS(newVersion), updatePackageVersion(newVersion), updateConfigJSON(newVersion)]);
     return newVersion;
 }
 

@@ -11,16 +11,22 @@ To ensure patches remain maintainable and traceable over time, follow the guidel
 To create a patch for a third-party library that you've modified:
 
 1. Make your changes to the library code in the `node_modules/<edited-library>` directory
-2. Run the following command to generate the patch file:
+2. For a registry dependency, run the following from the App root. `patch-package` needs an npm-style resolution to fetch the unmodified package, so the subshell supplies one for just the package being patched and removes it on exit:
 
-```
-npx patch-package <edited-library> --append "<short-patch-description>" --patch-dir ./patches/<edited-library>
+```bash
+(
+    set -eu -o noclobber
+    package=react-native-pdf
+    patch_dir="./patches/$package"
+    version=$(jq -er .version "node_modules/$package/package.json")
+    jq -n --arg path "node_modules/$package" --arg version "$version" \
+        '{packages: {($path): {version: $version}}}' > npm-shrinkwrap.json
+    trap 'rm -f npm-shrinkwrap.json' EXIT
+    bunx --no-install patch-package "$package" --append "fix-pdf-rendering-on-ios" --patch-dir "$patch_dir"
+)
 ```
 
-For example:
-```
-npx patch-package react-native-pdf --append "fix-pdf-rendering-on-ios" --patch-dir ./patches/react-native-pdf
-```
+For a dependency pinned to a Git commit or a tarball, set `resolved` to the exact source in `bun.lock` instead of using its package version.
 
 This will create a patch file in the `patches/` directory. After creating the patch:
 

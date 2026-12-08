@@ -46,7 +46,7 @@ jobs:
         uses: ./.github/actions/composite/setupNode
 
       - name: Check for unused pods
-        run: npx bun scripts/checkUnusedPods.ts
+        run: bun scripts/checkUnusedPods.ts
 
       - name: Check for unused Gradle dependencies
-        run: npx bun scripts/checkUnusedGradleDependencies.ts
+        run: bun scripts/checkUnusedGradleDependencies.ts

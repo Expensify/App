@@ -32,16 +32,18 @@ These instructions should get you set up ready to work on New Expensify 🙌
 
 ## Getting Started
 1. Install `nvm` then `node` & `npm`: `brew install nvm && nvm install`
-2. Install `watchman`: `brew install watchman`
-3. Install dependencies: `npm install`
-4. Run the specific platform with the following command: `npm run <platform>`, e.g. `npm run web`
+2. Install `watchman` (`brew install watchman`) and [Bun](https://bun.com/docs/installation) at the version in `.bun-version`.
+3. Install dependencies: `bun install`
+4. Run the specific platform with the following command: `bun run <platform>`, e.g. `bun run web`
 
-For web, normal setup also installs the Cloudflare Worker tooling. After the [HTTPS/hosts setup](contributingGuides/SETUP_WEB.md), `npm run web` serves the app through the local Worker at `https://dev.new.expensify.com:8082/`, with CSP, security headers, React Fast Refresh, and automatic Worker source reload. No ngrok, Cloudflare account, or web build is required.
+On Linux, run `bun install --backend=copyfile` so `patch-package` can edit installed files without modifying Bun's shared cache.
+
+For web, normal setup also installs the Cloudflare Worker tooling. After the [HTTPS/hosts setup](contributingGuides/SETUP_WEB.md), `bun run web` serves the app through the local Worker at `https://dev.new.expensify.com:8082/`, with CSP, security headers, React Fast Refresh, and automatic Worker source reload. No ngrok, Cloudflare account, or web build is required.
 
 You can use any IDE or code editing tool for developing on any platform. Use your favorite!
 
 ## Recommended `node` setup
-In order to have more consistent builds, we use a strict `node` and `npm` version as defined in the `package.json` `engines` field and `.nvmrc` file. `npm install` will fail if you do not use the version defined, so it is recommended to install `node` via `nvm` for easy node version management. Automatic `node` version switching can be installed for [`zsh`](https://github.com/nvm-sh/nvm#zsh) or [`bash`](https://github.com/nvm-sh/nvm#bash) using `nvm`.
+Use the Node version in `.nvmrc` for tools that run on Node and the Bun version in `.bun-version` for installs. Use `nvm install` to set up the matching Node version; `bun install` does not enforce Node's `engines` constraint.
 
 # Platform-Specific Setup
 For detailed setup instructions for each platform, see the following guides:
@@ -80,7 +82,7 @@ variables referenced here get updated since your local `.env` file is ignored.
 - `USE_WEB_PROXY`⚠️- Used in web development, it starts a server along the local development server to proxy
    requests to the backend. External contributors should set this to `true` otherwise they'll have CORS errors.
    If you don't want to start the proxy server set this explicitly to `false`
-- `USE_CLOUDFLARE_WORKER` - Defaults to `true` for `npm run web`. Set to `false` to serve Rsbuild directly over HTTPS. This does not disable the API proxy.
+- `USE_CLOUDFLARE_WORKER` - Defaults to `true` for `bun run web`. Set to `false` to serve Rsbuild directly over HTTPS. This does not disable the API proxy.
 - `WEB_PORT` - Browser-facing development port (default: the first free port from `8082`). An explicit port must be free.
 - `WEB_INTERNAL_PORT` - Internal loopback HTTP Rsbuild port when the Worker is enabled (default: the next free port after `WEB_PORT`).
 - `WEB_OPEN` - Set to `false` to suppress automatic browser opening, for example in browser automation.
@@ -89,7 +91,7 @@ variables referenced here get updated since your local `.env` file is ignored.
 - `ONYX_METRICS` (optional) - Set this to `true` to capture even more performance metrics and see them in Flipper
    see [React-Native-Onyx#benchmarks](https://github.com/Expensify/react-native-onyx#benchmarks) for more information
 
-> If your changes to .env aren't having an effect, try `rm -rf .rock`, then re-run `npm run ios` or `npm run android`
+> If your changes to .env aren't having an effect, try `rm -rf .rock`, then re-run `bun run ios` or `bun run android`
 
 ----
 
@@ -100,8 +102,8 @@ Unit tests are valuable when you want to test one component. They should be shor
 Often times in order to write a unit test, you may need to mock data, a component, or library. We use the library [Jest](https://jestjs.io/)
 to help run our Unit tests.
 
-* To run the **Jest unit tests**: `npm run test`
-* To run the **Bun tests** — `server/` plus the `.github/` and `scripts/` tooling tests: `npm run test:bun` — see [tests/tooling/README.md](tests/tooling/README.md)
+* To run the **Jest unit tests**: `bun run test`
+* To run the **Bun tests** — `server/` plus the `.github/` and `scripts/` tooling tests: `bun run test:bun` — see [tests/tooling/README.md](tests/tooling/README.md)
 * UI tests guidelines can be found [here](tests/ui/README.md)
 
 ## Performance tests

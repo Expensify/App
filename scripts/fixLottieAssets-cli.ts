@@ -13,8 +13,8 @@ const ANIMATIONS_DIRECTORY = path.resolve(import.meta.dirname, '../assets/animat
 function logHelp() {
     console.log('');
     console.log('Usage:');
-    console.log('  npm run fix-lottie-assets              Rewrite the Lottie files of assets/animations that need a fix');
-    console.log('  npm run fix-lottie-assets -- --check   Only list the files that need a fix, and fail if there are any');
+    console.log('  bun run fix-lottie-assets              Rewrite the Lottie files of assets/animations that need a fix');
+    console.log('  bun run fix-lottie-assets --check   Only list the files that need a fix, and fail if there are any');
     console.log('');
     console.log('Run it after Design re-exports one of the files the script knows about. Files that are already fixed are left untouched.');
     console.log('');
@@ -41,6 +41,6 @@ for (const asset of assets) {
 
 if (isCheckOnly && changedAssets.length > 0) {
     console.error('');
-    console.error(`${changedAssets.length} Lottie file(s) need a fix. Run 'npm run fix-lottie-assets' and commit the result.`);
+    console.error(`${changedAssets.length} Lottie file(s) need a fix. Run 'bun run fix-lottie-assets' and commit the result.`);
     process.exit(1);
 }

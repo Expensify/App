@@ -16,11 +16,11 @@ Commands below use `upstream` for the Expensify/App remote, which is the usual s
 Run what CI runs for what you touched, and fix everything:
 
 ```bash
-npm run fmt                                              # oxfmt, a CI gate the CLAUDE.md post-edit checklist doesn't list
-npm run lint-changed
-npm run typecheck
-npm run react-compiler-compliance-check check-changed
-npm run spell-changed
+bun run fmt
+bun run lint-changed
+bun run typecheck
+bun run react-compiler-compliance-check check-changed
+bun run spell-changed
 npm test -- <test files for the code you changed>        # direct test files; CI runs the full suite
 ```
 

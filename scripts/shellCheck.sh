@@ -27,8 +27,8 @@ for SHELL_SCRIPT in $SHELL_SCRIPTS; do
     # ShellCheck is installed by default on GitHub Actions ubuntu runners
     shellcheck -e SC1091 "$SHELL_SCRIPT" &
   else
-    # Otherwise shellcheck is used via npx
-    npx shellcheck -e SC1091 "$SHELL_SCRIPT" &
+    # Use the project's ShellCheck if it is not available globally.
+    bunx --no-install shellcheck -e SC1091 "$SHELL_SCRIPT" &
   fi
   ASYNC_PROCESSES+=($!)
 done

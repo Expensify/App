@@ -225,34 +225,14 @@ function listInstalledPackages(nodeModulesPath: string): string[] {
 }
 
 /**
- * Names of packages that some prod (non-dev) install instance in the lockfile resolves to.
- * Dev-only packages can't end up in the native bundle, so the scan skips them. Nested installs
- * (node_modules/a/node_modules/b) count under their bare name. Returns null when the lockfile
- * can't be read — callers then scan everything rather than silently skipping packages.
+ * Extract package names from Bun's production dependency tree, including nested installs.
  */
-function loadProdPackageNames(lockfilePath: string): Set<string> | null {
-    let packages: Record<string, unknown>;
-    try {
-        const parsed: unknown = JSON.parse(fs.readFileSync(lockfilePath, 'utf8'));
-        if (!isRecord(parsed) || !isRecord(parsed.packages)) {
-            return null;
-        }
-        packages = parsed.packages;
-    } catch {
-        return null;
-    }
+function parseProdPackageNames(tree: string): Set<string> | null {
     const prodNames = new Set<string>();
-    for (const [installPath, entry] of Object.entries(packages)) {
-        if (!installPath || (isRecord(entry) && entry.dev === true)) {
-            continue;
-        }
-        const marker = installPath.lastIndexOf('node_modules/');
-        if (marker === -1) {
-            continue;
-        }
-        prodNames.add(installPath.slice(marker + 'node_modules/'.length));
+    for (const match of tree.matchAll(/[├└]── (@?[^@\s]+)@/g)) {
+        prodNames.add(match[1]);
     }
-    return prodNames;
+    return prodNames.size ? prodNames : null;
 }
 
 /**
@@ -281,9 +261,10 @@ function main() {
     const projectRoot = path.resolve(__dirname, '..');
     const nodeModulesPath = path.join(projectRoot, 'node_modules');
 
-    const prodPackageNames = loadProdPackageNames(path.join(projectRoot, 'package-lock.json'));
+    const result = Bun.spawnSync([process.execPath, 'pm', 'ls', '--all', '--prod'], {cwd: projectRoot, env: {...process.env, NO_COLOR: '1'}});
+    const prodPackageNames = result.success ? parseProdPackageNames(result.stdout.toString()) : null;
     if (!prodPackageNames) {
-        console.warn('⚠️ Could not read package-lock.json — scanning all installed packages, dev dependencies included.');
+        console.warn('⚠️ Could not list production dependencies — scanning all installed packages, dev dependencies included.', result.stderr.toString());
     }
     const missing = findMissingAllowlistEntries(nodeModulesPath, BABEL_PACKAGES, prodPackageNames);
 
@@ -306,4 +287,4 @@ if (import.meta.main) {
 }
 
 export type {ScanFinding, BabelNeed};
-export {findMissingAllowlistEntries, isAllowlisted, getShippedDirectories, scanPackage, listInstalledPackages, loadProdPackageNames, isToolingPackage};
+export {findMissingAllowlistEntries, isAllowlisted, getShippedDirectories, scanPackage, listInstalledPackages, parseProdPackageNames, isToolingPackage};

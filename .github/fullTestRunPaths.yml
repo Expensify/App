@@ -3,7 +3,7 @@
 any:
   # Dependencies and toolchain
   - 'package.json'
-  - 'package-lock.json'
+  - 'bun.lock'
   - 'patches/**'
   - 'modules/**'
   - '.nvmrc'

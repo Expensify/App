@@ -16,7 +16,7 @@ const REACT_COMPILER_FINGERPRINT_FILES = [
     'config/babel/oxcReactCompilerConfig.js',
     'config/reactCompiler/checkWithOxc.mjs',
     'config/rsbuild/rsbuild.common.ts',
-    'package-lock.json',
+    'bun.lock',
     'scripts/lint/processors/ReactCompilerFilter.ts',
     'scripts/lint/processors/ReactCompilerWorker.ts',
     'scripts/utils/WorkerPool.ts',

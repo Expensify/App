@@ -17,7 +17,7 @@ Commands below use `upstream` for the Expensify/App remote, which is the usual s
 
 ## Status
 
-`<skill-dir>` is this skill's base directory, shown when the skill loads. The script runs on the Bun that App pins (`npx bun` inside an App checkout, or any Bun 1.3+).
+`<skill-dir>` is this skill's base directory, shown when the skill loads. The script runs on the Bun version pinned in App's `.bun-version` (or any Bun 1.3+).
 
 ```bash
 bun <skill-dir>/scripts/pr-status.ts [pr]                 # one snapshot
@@ -65,7 +65,7 @@ claude-review and Codex skip drafts. While `notes` says the PR is a draft, expec
         - A failure in code this diff touches is a fix.
         - A failure in code the diff never touches usually means a stale base. `git merge-base --is-ancestor upstream/main HEAD` exits 1 when `main` moved past the branch: merge it instead of guessing.
         - Infrastructure (runner lost, registry timeout): read-only access can't rerun upstream workflows. Tell the human, and don't push an empty commit to retrigger.
-        - `Oxfmt check`: `npm run fmt` and commit the result. `spellcheck`: fix the word, and add it to `cspell.json` only when it's a real term. `verifySignedCommits`: tell the human.
+        - `Oxfmt check`: `bun run fmt` and commit the result. `spellcheck`: fix the word, and add it to `cspell.json` only when it's a real term. `verifySignedCommits`: tell the human.
         - `checklist` and `Check independent approval` show up under `notes`. The author ticks the checklist boxes, and nobody changes the checklist text.
     4. Comments: status reports (translation diffs, deploy notices, checklist reminders, review summaries) just get marked read once you have read them. Comments with findings get triaged like threads, with one drafted reply covering them, then marked read. A human asking something always gets a drafted reply.
     5. Review summaries and change requests: read every review body in `reviews`. A finding with no thread of its own gets triaged like a thread. Triage `changesRequested` the same way. Once the change is pushed, tell the human to re-request the review, because read-only access can't.

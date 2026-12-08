@@ -345,7 +345,7 @@ function parseOxlintStdout(stdout: string, stderr: string, exitCode: number, pro
 }
 
 /**
- * Runs oxlint for `npm run lint` and turns its JSON report into a LinterResult for seatbelt and the
+ * Runs oxlint for `bun run lint` and turns its JSON report into a LinterResult for seatbelt and the
  * formatters. It can split the files into JS-plugin shards plus one type-aware process.
  *
  * `--no-error-on-unmatched-pattern` is left off because it turns a mistyped path into a silent clean

@@ -25,8 +25,8 @@ async function installCloudflareWorker(workerDir: string, env: Record<string, st
     try {
         await install(workerDir);
     } catch (error) {
-        // Only `npm run web` uses the Worker, and it serves Rsbuild directly without it, so this must not fail the App install.
-        console.warn('Could not install the Cloudflare Worker tooling. npm run web will serve Rsbuild directly until the next npm install installs it.', error);
+        // Only `bun run web` uses the Worker, and it serves Rsbuild directly without it, so this must not fail the App install.
+        console.warn('Could not install the Cloudflare Worker tooling. bun run web will serve Rsbuild directly until the next bun install installs it.', error);
         return false;
     }
     await Bun.write(installedLockfileHash, lockfileHash);

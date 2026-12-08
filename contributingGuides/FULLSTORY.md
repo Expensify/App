@@ -144,7 +144,7 @@ Masking replaces text and input values, and strips the `value`, `placeholder`, `
 
 ### Web: the DOM
 
-1. Run `npm run web` and open the screen.
+1. Run `bun run web` and open the screen.
 2. In DevTools, select the element that holds the value: the `<input>` itself, or the element rendering the text.
 3. It must have `fs-mask`, or have no class of its own under an ancestor with `fs-mask`. If the element itself has `fs-unmask`, it gets recorded.
 4. Run `[...document.querySelectorAll('.fs-mask[aria-label], .fs-mask [aria-label]')].map((el) => el.getAttribute('aria-label'))` in the console. No label in the result may contain a value.
@@ -166,7 +166,7 @@ The classes render even when FullStory isn't running.
 - **Local web**, with a hostname the capture settings allow:
     1. Add `127.0.0.1 local.adhoc.expensify.com` to `/etc/hosts`, so the `*.adhoc.expensify.com` rule in "Capture data by domain" matches it.
     2. Regenerate the dev certificate with that name: `mkcert -cert-file config/rsbuild/certificate.pem -key-file config/rsbuild/key.pem dev.new.expensify.com local.adhoc.expensify.com localhost 127.0.0.1`. Run `mkcert -install` first if you never set up HTTPS for the App.
-    3. Restart `npm run web` and open the URL it prints, with `dev.new.expensify.com` swapped for `local.adhoc.expensify.com` (the port is 8082 unless another session took it).
+    3. Restart `bun run web` and open the URL it prints, with `dev.new.expensify.com` swapped for `local.adhoc.expensify.com` (the port is 8082 unless another session took it).
 
 To record with any other account, make `shouldInitializeFullstory` return `true` temporarily. Never merge that change.
 

@@ -13,7 +13,7 @@
  * diff — a pod this script cannot find any reference for is written out as
  * `exempt` with an empty reason, which the check rejects until you fill it in.
  *
- * Usage: npx bun scripts/generatePodUsage.ts
+ * Usage: bun scripts/generatePodUsage.ts
  */
 
 import fs from 'fs';

@@ -1,4 +1,4 @@
-name: 'Get previous npm version'
+name: 'Get previous application version'
 description: 'Get the previous app version.'
 inputs:
   SEMVER_LEVEL:

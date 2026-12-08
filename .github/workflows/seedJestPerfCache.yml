@@ -23,7 +23,6 @@ jobs:
       - name: Checkout
         uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
 
-      # Writes normalized-package-lock.json, which the transform cache key hashes.
       - name: Setup NodeJS
         uses: ./.github/actions/composite/setupNode
 
@@ -38,8 +37,8 @@ jobs:
           key: ${{ format('{0}-{1}-reassure-baseline-{2}', runner.os, runner.arch, github.sha) }}
           lookup-only: true
 
-      # normalized-package-lock.json is the app-version-stripped lockfile, so deploy bumps do not rotate
-      # the key. No restore-keys, here or in the perf workflow: babel-jest does not hash plugin versions
+      # Deploy version bumps do not change bun.lock. No restore-keys, here or in the perf
+      # workflow: babel-jest does not hash plugin versions
       # into an entry's name, so a prefix fallback would serve output from a different react-compiler.
       - name: Restore the Jest transform cache
         id: restoreJestCache
@@ -47,7 +46,7 @@ jobs:
         uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb
         with:
           path: .jest-cache
-          key: ${{ format('{0}-{1}-jest-perf-{2}', runner.os, runner.arch, hashFiles('normalized-package-lock.json', 'patches/**', 'babel.config.js', 'config/babel/**', 'jest.config.js', '.nvmrc')) }}
+          key: ${{ format('{0}-{1}-jest-perf-{2}', runner.os, runner.arch, hashFiles('bun.lock', 'patches/**', 'babel.config.js', 'config/babel/**', 'jest.config.js', '.nvmrc')) }}
 
       # Must be the invocation the perf jobs run: Jest hashes the serialized project config into every
       # entry's key, so a different testMatch populates a key space they never read. Left to fail the
@@ -57,7 +56,7 @@ jobs:
         id: measureBaseline
         if: steps.lookupBaseline.outputs.cache-hit != 'true' || steps.restoreJestCache.outputs.cache-hit != 'true'
         shell: bash
-        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --baseline
+        run: NODE_OPTIONS=--experimental-vm-modules bunx --no-install reassure --baseline
 
       - name: Save this commit's baseline
         if: steps.lookupBaseline.outputs.cache-hit != 'true'
@@ -73,7 +72,7 @@ jobs:
         uses: actions/cache/save@9255dc7a253b0ccc959486e2bca901246202afeb
         with:
           path: .jest-cache
-          key: ${{ format('{0}-{1}-jest-perf-{2}', runner.os, runner.arch, hashFiles('normalized-package-lock.json', 'patches/**', 'babel.config.js', 'config/babel/**', 'jest.config.js', '.nvmrc')) }}
+          key: ${{ format('{0}-{1}-jest-perf-{2}', runner.os, runner.arch, hashFiles('bun.lock', 'patches/**', 'babel.config.js', 'config/babel/**', 'jest.config.js', '.nvmrc')) }}
 
       - name: Report what was seeded
         if: always()

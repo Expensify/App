@@ -73,10 +73,10 @@ Prebuilt artifacts are enabled by default for both HybridApp and standalone NewD
 `react-native` from source instead, set `BUILD_RN_FROM_SOURCE` when installing pods:
 
 ```bash
-BUILD_RN_FROM_SOURCE=1 npm run pod-install
+BUILD_RN_FROM_SOURCE=1 bun run pod-install
 ```
 
-For standalone NewDot, use `npm run pod-install-standalone` instead.
+For standalone NewDot, use `bun run pod-install-standalone` instead.
 
 The flag is read during `pod install`, so switching it requires reinstalling the pods, not just
 rebuilding.
@@ -84,5 +84,5 @@ rebuilding.
 To get symbolicated native stack traces from a prebuilt React Core, install the pods with the dSYMs:
 
 ```bash
-RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS=1 npm run pod-install
+RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS=1 bun run pod-install
 ```

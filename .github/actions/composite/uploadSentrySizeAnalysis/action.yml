@@ -63,7 +63,7 @@ runs:
       run: |
         # Capture the exit code so bash -e does not discard the CLI diagnostic on failure
         set +e
-        OUTPUT=$(npx sentry-cli build upload "$ASSET" \
+        OUTPUT=$(bunx --no-install sentry-cli build upload "$ASSET" \
           --org expensify --project app --build-configuration Release --log-level info 2>&1)
         EXIT_CODE=$?
         set -e
