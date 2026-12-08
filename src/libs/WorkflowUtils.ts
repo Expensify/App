@@ -2817,7 +2817,7 @@ function getMembersApprovalWorkflowRuleEntries(members: Member[], rules: OnyxCol
  */
 function getApprovalWorkflowRulesOfflineFeedback(members: Member[], rules: OnyxCollection<Rule>): {pendingAction?: PendingAction; errors?: Errors} {
     let pendingAction: PendingAction | undefined;
-    let errors: Errors | undefined;
+    const ruleErrors: Errors[] = [];
     for (const [, rule] of getMembersApprovalWorkflowRuleEntries(members, rules)) {
         const rulePendingAction = rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : (rule.pendingAction ?? undefined);
         if (isEmptyObject(rule.errors)) {
@@ -2825,17 +2825,13 @@ function getApprovalWorkflowRulesOfflineFeedback(members: Member[], rules: OnyxC
             continue;
         }
 
-        if (!errors) {
-            errors = {};
-            // Error keys are data, so assigning them must never call a setter on Object.prototype.
-            Object.setPrototypeOf(errors, null);
-        }
-
         // A failed rule decides how the workflow shows its error: a rule that failed to be added stays pending until it's dismissed
-        Object.assign(errors, rule.errors);
+        ruleErrors.push(rule.errors);
         pendingAction = rulePendingAction ?? pendingAction;
     }
-    return {pendingAction, errors: errors && {...errors}};
+    // Keep the entries in rule order so later failures take precedence when error keys overlap
+    const errors = ruleErrors.length ? Object.fromEntries(ruleErrors.flatMap((errorsForRule) => Object.entries(errorsForRule))) : undefined;
+    return {pendingAction, errors};
 }
 
 /** Whether a workflow has an invalid approver, including its over-limit approver. */
