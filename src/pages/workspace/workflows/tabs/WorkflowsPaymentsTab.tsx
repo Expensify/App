@@ -349,7 +349,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                                 onPress={canInteractWithBankAccountRow ? callIfAuthenticated(pressBankAccount, session) : undefined}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT}
                                 isDisabled={(!canWritePayments || isBankAccountPendingDelete) && !policy?.pendingFields?.reimbursementChoice}
-                                style={[styles.sectionMenuItemTopDescription, styles.mt3, styles.mbn3, styles.ph0]}
+                                style={[styles.sectionMenuItemTopDescription, styles.mt3, styles.mbn3]}
                                 forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                             >
                                 <MenuItem.Row>
