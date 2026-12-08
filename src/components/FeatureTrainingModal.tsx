@@ -15,7 +15,6 @@ import type {ViewStyle} from 'react-native';
 import React, {useEffect, useRef, useState} from 'react';
 
 import FeatureTraining from './FeatureTraining';
-import useHasFixedWidth from './FeatureTraining/hooks/useHasFixedWidth';
 import Modal from './Modal';
 
 const MODAL_PADDING = variables.spacing2;
@@ -56,14 +55,16 @@ function FeatureTrainingModal({
     children,
 }: FeatureTrainingModalProps) {
     const styles = useThemeStyles();
-    const {isInLandscapeMode} = useResponsiveLayout();
-    // The centered modal and the card wrap the content's fixed width. The sheet keeps the window's width and its own padding.
-    const hasFixedWidth = useHasFixedWidth();
+    // The modal sizes itself by isSmallScreenWidth (see BaseModal), so the same value decides here, not shouldUseNarrowLayout.
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
+    const {isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
     const shouldShowBottomDockedModalAsCard = useShouldShowBottomDockedModalAsCard();
     // A tablet or an unfolded foldable phone is wide, but its native layout is narrow, and there a centered modal fills the
-    // window. The training shows there as a bottom docked modal instead: a sheet across the window held upright, and a card
-    // in its middle held sideways. So the centered modal is the fixed width that isn't the card.
-    const shouldUseCenteredModal = hasFixedWidth && !shouldShowBottomDockedModalAsCard;
+    // window. So the training is a bottom docked modal in every narrow layout: a sheet across the window held upright, and a
+    // card in its middle held sideways.
+    const shouldUseCenteredModal = !isSmallScreenWidth;
+    // The centered modal and the card wrap the content's fixed width. The sheet keeps the window's width and its own padding.
+    const hasFixedWidth = shouldUseCenteredModal || shouldShowBottomDockedModalAsCard;
     const shouldUseScrollView = shouldUseScrollViewProp || isInLandscapeMode;
     const [isModalVisible, setIsModalVisible] = useState(false);
     const pendingCloseRef = useRef(false);

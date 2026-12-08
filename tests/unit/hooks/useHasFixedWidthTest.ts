@@ -1,10 +1,15 @@
 import {renderHook} from '@testing-library/react-native';
 
 import useHasFixedWidth from '@components/FeatureTraining/hooks/useHasFixedWidth';
+import ModalContext from '@components/Modal/ModalContext';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import useWindowDimensions from '@hooks/useWindowDimensions';
+
+import type {ReactNode} from 'react';
+
+import {createElement} from 'react';
 
 jest.mock('@hooks/useWindowDimensions', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
@@ -28,6 +33,10 @@ function mockLayout(windowWidth: number, windowHeight: number, layout: Partial<R
     jest.mocked(useResponsiveLayout).mockReturnValue({...NATIVE_LAYOUT, ...layout});
 }
 
+function InModal({children}: {children: ReactNode}) {
+    return createElement(ModalContext.Provider, {value: {default: false}}, children);
+}
+
 describe('useHasFixedWidth', () => {
     it.each([
         ['an iPad', 1180, 820],
@@ -37,8 +46,8 @@ describe('useHasFixedWidth', () => {
         // modals as a card in its middle
         mockLayout(windowWidth, windowHeight, {onboardingIsMediumOrLargerScreenWidth: true});
 
-        // When the training asks whether it has a fixed width
-        const {result} = renderHook(() => useHasFixedWidth());
+        // When the training in FeatureTrainingModal asks whether it has a fixed width
+        const {result} = renderHook(() => useHasFixedWidth(), {wrapper: InModal});
 
         // Then it does, so the card wraps the content instead of stretching it
         expect(result.current).toBe(true);
@@ -53,8 +62,8 @@ describe('useHasFixedWidth', () => {
         // the mobile breakpoint, and a fixed width there would leave the content in a column at the sheet's left side.
         mockLayout(windowWidth, windowHeight, {onboardingIsMediumOrLargerScreenWidth});
 
-        // When the training asks whether it has a fixed width
-        const {result} = renderHook(() => useHasFixedWidth());
+        // When the training in FeatureTrainingModal asks whether it has a fixed width
+        const {result} = renderHook(() => useHasFixedWidth(), {wrapper: InModal});
 
         // Then it doesn't, so the content fills the sheet
         expect(result.current).toBe(false);
@@ -64,8 +73,8 @@ describe('useHasFixedWidth', () => {
         // Given a phone in landscape mode, whose bottom docked modals stay a sheet across the window
         mockLayout(874, 402, {isInLandscapeMode: true});
 
-        // When the training asks whether it has a fixed width
-        const {result} = renderHook(() => useHasFixedWidth());
+        // When the training in FeatureTrainingModal asks whether it has a fixed width
+        const {result} = renderHook(() => useHasFixedWidth(), {wrapper: InModal});
 
         // Then it doesn't
         expect(result.current).toBe(false);
@@ -79,6 +88,18 @@ describe('useHasFixedWidth', () => {
         const {result} = renderHook(() => useHasFixedWidth());
 
         // Then it does, as the centered modal wraps the content
+        expect(result.current).toBe(true);
+    });
+
+    it('is true on an iPad held upright outside a modal, where CenteredModalLayout shows a card', () => {
+        // Given an upright iPad window wider than the mobile breakpoint, in which CenteredModalLayout shows a centered card
+        // because it checks onboardingIsMediumOrLargerScreenWidth
+        mockLayout(820, 1180, {onboardingIsMediumOrLargerScreenWidth: true});
+
+        // When the training laid out by such a screen asks whether it has a fixed width
+        const {result} = renderHook(() => useHasFixedWidth());
+
+        // Then it does, so the illustration keeps its padding and the text its card spacing inside that card
         expect(result.current).toBe(true);
     });
 });
