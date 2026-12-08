@@ -22,15 +22,16 @@ import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
 const INSIGHTS_ALLOWED_CUSTOM_DATE_MODIFIERS: readonly CustomDateModifier[] = [CONST.SEARCH.DATE_MODIFIERS.ON];
 const INSIGHTS_DATE_PRESETS = getDatePresets(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, false);
 
-type InsightsDatePopupProps = InsightsControlProps<InsightsFilters['date']> & Pick<PopoverComponentProps, 'closeOverlay' | 'setPopoverWidth'>;
+type InsightsDatePopupProps = InsightsControlProps<InsightsFilters['date']> & Pick<PopoverComponentProps, 'closeOverlay' | 'setPopoverWidth'> & {onBackButtonPress?: () => void};
 
-function InsightsDatePopup({value, onChange, closeOverlay, setPopoverWidth}: InsightsDatePopupProps) {
+function InsightsDatePopup({value, onChange, closeOverlay, setPopoverWidth, onBackButtonPress}: InsightsDatePopupProps) {
     const {translate} = useLocalize();
 
     return (
         <DateSelectPopup
             label={translate('common.date')}
             value={toSearchDateValues(value)}
+            onBackButtonPress={onBackButtonPress}
             presets={INSIGHTS_DATE_PRESETS}
             allowedCustomDateModifiers={INSIGHTS_ALLOWED_CUSTOM_DATE_MODIFIERS}
             onChange={(dateValues) => onChange(fromSearchDateValues(dateValues) ?? value)}

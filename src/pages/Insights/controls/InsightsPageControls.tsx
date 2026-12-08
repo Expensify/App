@@ -5,31 +5,17 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {InsightsCaptureRef} from '@pages/Insights/exportInsightsDashboard/types';
-import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 
-import type {Policy} from '@src/types/onyx';
-import viewRef from '@src/types/utils/viewRef';
+import type {InsightsFilterControlsProps} from './insightsControls';
 
-import {View} from 'react-native';
-
+import InsightsCaptureControlsView from './InsightsCaptureControlsView';
 import InsightsCompareControl from './InsightsCompareControl';
 import InsightsDateControl from './InsightsDateControl';
 import InsightsExportButton from './InsightsExportButton';
 import InsightsGroupCurrencyControl from './InsightsGroupCurrencyControl';
 import InsightsWorkspaceControl from './InsightsWorkspaceControl';
 
-type InsightsPageControlsProps = {
-    /** Page-level filters every chart on the dashboard is narrowed by */
-    filters: InsightsFilters;
-
-    /** Filters the dashboard starts from, which a control's Reset returns to */
-    defaultFilters: InsightsFilters;
-
-    onChange: (update: Partial<InsightsFilters>) => void;
-
-    /** Limits the workspace control to the workspaces the dashboard reports on, or lists every workspace when absent */
-    isPolicyAvailable?: (policy: Policy) => boolean;
-
+type InsightsPageControlsProps = InsightsFilterControlsProps & {
     /** Whether there is more than one workspace to pick from */
     shouldShowWorkspaceControl: boolean;
 
@@ -95,10 +81,8 @@ function InsightsPageControls({
     }
 
     return (
-        <View
-            ref={captureRef ? viewRef(captureRef) : undefined}
-            collapsable={false}
-            testID="InsightsCaptureControls"
+        <InsightsCaptureControlsView
+            captureRef={captureRef}
             style={[styles.flexRow, styles.flexWrap, styles.flexShrink1, styles.alignItemsCenter, styles.gap2]}
         >
             {controls}
@@ -107,7 +91,7 @@ function InsightsPageControls({
                 isExportDisabled={isExportDisabled}
                 isExporting={isExporting}
             />
-        </View>
+        </InsightsCaptureControlsView>
     );
 }
 
