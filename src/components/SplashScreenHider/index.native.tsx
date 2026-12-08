@@ -29,6 +29,12 @@ function SplashScreenHider({onHide, shouldHideSplash}: SplashScreenHiderProps): 
         transform: [{scale: scale.get()}],
     }));
 
+    // This view looks the same as the native splash screen, so the native one is hidden as soon as this view is on
+    // screen, and the fade below doesn't have to wait for the native splash to be removed.
+    const hideNativeSplash = () => {
+        BootSplash.hide();
+    };
+
     const hideHasBeenCalled = useRef(false);
     const hide = () => {
         // hide can only be called once
@@ -38,25 +44,23 @@ function SplashScreenHider({onHide, shouldHideSplash}: SplashScreenHiderProps): 
 
         hideHasBeenCalled.current = true;
 
-        BootSplash.hide().then(() => {
-            scale.set(
-                withTiming(0, {
-                    duration: 200,
-                    easing: Easing.back(2),
-                }),
-            );
+        scale.set(
+            withTiming(0, {
+                duration: 200,
+                easing: Easing.back(2),
+            }),
+        );
 
-            opacity.set(
-                withTiming(
-                    0,
-                    {
-                        duration: 250,
-                        easing: Easing.out(Easing.ease),
-                    },
-                    () => scheduleOnRN(onHide),
-                ),
-            );
-        });
+        opacity.set(
+            withTiming(
+                0,
+                {
+                    duration: 250,
+                    easing: Easing.out(Easing.ease),
+                },
+                () => scheduleOnRN(onHide),
+            ),
+        );
     };
 
     useEffect(() => {
@@ -67,7 +71,10 @@ function SplashScreenHider({onHide, shouldHideSplash}: SplashScreenHiderProps): 
     }, [shouldHideSplash, hide]);
 
     return (
-        <Reanimated.View style={[StyleSheet.absoluteFill, styles.splashScreenHider, opacityStyle]}>
+        <Reanimated.View
+            style={[StyleSheet.absoluteFill, styles.splashScreenHider, opacityStyle]}
+            onLayout={hideNativeSplash}
+        >
             <Reanimated.View style={scaleStyle}>
                 <ImageSVG
                     contentFit="fill"

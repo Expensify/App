@@ -5,7 +5,7 @@ import React from 'react';
 import {LogBox, View} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {PickerStateProvider} from 'react-native-picker-select';
-import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {initialWindowMetrics, SafeAreaProvider} from 'react-native-safe-area-context';
 
 import '../wdyr';
 import {ActionSheetAwareScrollViewProvider} from './components/ActionSheetAwareScrollView';
@@ -70,6 +70,12 @@ const fill = {flex: 1};
 
 const StrictModeWrapper = CONFIG.USE_REACT_STRICT_MODE_IN_DEV ? React.StrictMode : ({children}: {children: React.ReactElement}) => children;
 
+// Used when the window metrics aren't known at startup, so the UI still renders.
+const ZERO_SAFE_AREA_METRICS = {
+    insets: {top: 0, right: 0, bottom: 0, left: 0},
+    frame: {x: 0, y: 0, width: 0, height: 0},
+};
+
 function App() {
     useDefaultDragAndDrop();
     useRescueStuckReportTextSelection();
@@ -86,12 +92,7 @@ function App() {
                             This is necessary for iOS HybridApp's SignInPage to appear correctly without the bootsplash.
                             See: https://github.com/Expensify/App/pull/65178#issuecomment-3139026551
                         */}
-                        <SafeAreaProvider
-                            initialMetrics={{
-                                insets: {top: 0, right: 0, bottom: 0, left: 0},
-                                frame: {x: 0, y: 0, width: 0, height: 0},
-                            }}
-                        >
+                        <SafeAreaProvider initialMetrics={initialWindowMetrics ?? ZERO_SAFE_AREA_METRICS}>
                             <View
                                 style={fill}
                                 fsClass={CONST.FULLSTORY.CLASS.UNMASK}
