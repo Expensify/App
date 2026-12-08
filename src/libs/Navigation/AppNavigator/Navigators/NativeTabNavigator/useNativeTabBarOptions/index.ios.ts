@@ -46,13 +46,13 @@ const LANDSCAPE_TAB_ICON_LAYOUT: TabIconLayout = {
 /**
  * The floating bar iPadOS draws at the top shows a tab's image or its title, never both, and clips the image to a 24pt
  * circle, so iPad tabs show a glyph alone, small enough that the circle never cuts its corners or its status dot.
- * The bar scales a wider image down to fit, so the More chevron goes after the glyph only, which keeps that scaling small.
+ * The bar scales a wider image down to fit, so the More chevron goes over the glyph's corner and every tab keeps the same size.
  */
 const IPAD_TAB_ICON_LAYOUT: TabIconLayout = {
     glyphSize: variables.iconNativeTabBarIPad,
     iconBoxSize: variables.iconNativeTabBarIPad,
     direction: 'inline',
-    accessoryPlacement: 'beside',
+    accessoryPlacement: 'corner',
 };
 
 /**
@@ -111,8 +111,7 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
                 dotColor: dotColors[name],
                 // The chevron keeps the inactive color in both states, as in the design.
                 accessory: accessoryName ? {name: accessoryName, color: theme.icon} : undefined,
-                // The iPad bar gives every item the same width, so the room would only shrink the More glyph.
-                reservesAccessory: reservesAccessory && !isTabletDevice,
+                reservesAccessory,
                 // A column is too narrow for the labels and the iPad bar clips them, so both show the icons alone.
                 label:
                     shouldDrawLabels && !isTabBarVertical && !isTabletDevice
