@@ -1,6 +1,7 @@
 import ReceiptGeneric from '@assets/images/receipt-generic.png';
 
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
@@ -225,6 +226,7 @@ type GetTrackExpenseInformationParams = {
     isDraftChatReport: boolean;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined;
 };
 
 type DeleteTrackExpenseParams = {
@@ -945,6 +947,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
         policyType,
         getCurrencyDecimals,
         rules,
+        personalDetailsByLogins,
     } = params;
     const {payeeAccountID = currentUserAccountIDParam, payeeEmail = currentUserEmailParam, participant} = participantParams;
     const {policy} = policyParams;
@@ -1148,6 +1151,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
                 reportTransactions,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 shouldDeferAutoSubmit,
             });
         } else {
@@ -2306,7 +2310,7 @@ function convertBulkTrackedExpensesToIOU({
             formatPhoneNumber,
             getCurrencyDecimals,
             rules,
-            // Only IOU reports are converted here, and they have no next approver to look up
+            // Only IOU reports are converted here, and they have no manager or next approver to look up
             personalDetailsByLogins: undefined,
             parentChatReportActions: chatReportActions,
             // The IOU report is already known here and its report preview action can only live in its own chat report,
@@ -2850,6 +2854,7 @@ function trackExpense(
         policyType: action === CONST.IOU.ACTION.SUBMIT && policy?.type === CONST.POLICY.TYPE.SUBMIT ? CONST.POLICY.TYPE.SUBMIT : undefined,
         getCurrencyDecimals,
         rules,
+        personalDetailsByLogins,
     }) ?? {};
     const activeReportID = isMoneyRequestReport ? report?.reportID : chatReport?.reportID;
     const onyxData: TrackedExpenseParams['onyxData'] = trackExpenseInformationOnyxData;
@@ -2946,6 +2951,8 @@ function trackExpense(
                 createdWorkspaceParams,
                 currentUser: {accountID: currentUserAccountIDParam, email: currentUserEmailParam},
                 reportActionsList: reportActionsList ?? {},
+                // Only used by shareTrackedExpense to look up the workspace members' accountIDs
+                personalDetailsByLogins: undefined,
                 shouldDeferAutoSubmit,
             };
 
@@ -3057,6 +3064,8 @@ function trackExpense(
                 isDistanceRequest,
                 currentUser: {accountID: currentUserAccountIDParam, email: currentUserEmailParam},
                 reportActionsList,
+                // Only used by shareTrackedExpense to look up the workspace members' accountIDs
+                personalDetailsByLogins: undefined,
                 shouldDeferAutoSubmit,
             };
 
