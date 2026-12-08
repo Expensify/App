@@ -40,7 +40,8 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
-import {goBackWhenEnableFeature, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+// eslint-disable-next-line no-restricted-imports - required categories only apply to Collect and Control, which are the paid group plans
+import {goBackWhenEnableFeature, isPaidGroupPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
@@ -1177,8 +1178,12 @@ function setWorkspaceRequiresCategory(
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const policyID = policyData.policy?.id;
+
+    // Required categories are a rule, so the backend turns Rules on for a Collect or Control workspace when categories become required
+    const shouldEnableRules = requiresCategory && isPaidGroupPolicy(policyData.policy) && policyData.policy?.areRulesEnabled !== true;
     const policyOptimisticData: Partial<Policy> = {
         requiresCategory,
+        ...(shouldEnableRules ? {areRulesEnabled: true} : {}),
         errors: {
             requiresCategory: null,
         },
@@ -1215,6 +1220,7 @@ function setWorkspaceRequiresCategory(
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
                     requiresCategory: !requiresCategory,
+                    ...(shouldEnableRules ? {areRulesEnabled: policyData.policy?.areRulesEnabled ?? null} : {}),
                     errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
                     pendingFields: {
                         requiresCategory: null,
@@ -1465,7 +1471,7 @@ function enablePolicyCategories(policyData: PolicyData, enabled: boolean, isVend
     const policyID = policyData.policy?.id;
     const policyUpdate: Partial<Policy> = {
         areCategoriesEnabled: enabled,
-        requiresCategory: enabled,
+        ...(!enabled ? {requiresCategory: false} : {}),
         pendingFields: {
             areCategoriesEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
         },
@@ -1519,7 +1525,7 @@ function enablePolicyCategories(policyData: PolicyData, enabled: boolean, isVend
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
-                    requiresCategory: !enabled,
+                    ...(!enabled ? {requiresCategory: policyData.policy?.requiresCategory ?? null} : {}),
                     areCategoriesEnabled: !enabled,
                     pendingFields: {
                         areCategoriesEnabled: null,
@@ -1870,46 +1876,20 @@ function setPolicyMemberCategoryVisibility(
     policyMemberAccountIDs: number[],
     memberLogins: string[],
 ) {
-    const selectedCategories = new Set(categories);
     const optimisticCategories: Record<string, NullishDeep<PolicyCategory>> = {};
     const successCategories: Record<string, NullishDeep<PolicyCategory>> = {};
     const failureCategories: Record<string, NullishDeep<PolicyCategory>> = {};
 
-    for (const category of Object.values(policyCategories)) {
-        if (!category.enabled) {
-            continue;
-        }
-
-        const previousVisibleTo = category.visibleTo ?? null;
-        const shouldBeVisible = selectedCategories.has(category.name);
-
-        // visibleTo is merged, so an existing restriction is changed by patching only the members that move: true adds
-        // a member and null removes one. The failure patch is the inverse, so it puts back exactly what was there.
-        let optimisticVisibleTo: Record<string, boolean | null> | null;
-        let failureVisibleTo: Record<string, boolean | null> | null;
-        if (!previousVisibleTo) {
-            if (shouldBeVisible) {
-                continue;
-            }
-            optimisticVisibleTo = Object.fromEntries(policyMemberAccountIDs.filter((accountID) => !accountIDs.includes(accountID)).map((accountID) => [accountID, true]));
-            failureVisibleTo = null;
-        } else {
-            const changedAccountIDs = accountIDs.filter((accountID) => !!previousVisibleTo[accountID] !== shouldBeVisible);
-            if (changedAccountIDs.length === 0) {
-                continue;
-            }
-            optimisticVisibleTo = Object.fromEntries(changedAccountIDs.map((accountID) => [accountID, shouldBeVisible ? true : null]));
-            failureVisibleTo = Object.fromEntries(changedAccountIDs.map((accountID) => [accountID, shouldBeVisible ? null : true]));
-        }
-
-        optimisticCategories[category.name] = {
+    const visibleToPatches = CategoryUtils.getMemberCategoryVisibilityPatches(policyCategories, accountIDs, categories, policyMemberAccountIDs);
+    for (const [categoryName, {optimisticVisibleTo, failureVisibleTo}] of Object.entries(visibleToPatches)) {
+        optimisticCategories[categoryName] = {
             visibleTo: optimisticVisibleTo,
             pendingFields: {visibleTo: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
         };
-        successCategories[category.name] = {
+        successCategories[categoryName] = {
             pendingFields: {visibleTo: null},
         };
-        failureCategories[category.name] = {
+        failureCategories[categoryName] = {
             visibleTo: failureVisibleTo,
             pendingFields: {visibleTo: null},
         };
@@ -2012,20 +1992,22 @@ function setPolicyCategoryMemberVisibility(
         const previousVisibleTo = category?.visibleTo ?? null;
 
         if (isEveryMemberDeselected) {
-            // The server also puts the category back in every member's row, so visibleTo is left for its MERGE and the
-            // category is open to everyone again if an admin re-enables it.
+            // The server also clears visibleTo, so the category is open to everyone if an admin re-enables it. Clearing it
+            // here too keeps the Visible to row from showing the old members until the request goes through.
             optimisticCategories[categoryName] = {
                 enabled: false,
+                visibleTo: null,
                 errors: null,
-                pendingFields: {enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                pendingFields: {enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, visibleTo: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
             };
             successCategories[categoryName] = {
-                pendingFields: {enabled: null},
+                pendingFields: {enabled: null, visibleTo: null},
             };
             failureCategories[categoryName] = {
                 enabled: category?.enabled,
+                visibleTo: previousVisibleTo,
                 errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
-                pendingFields: {enabled: null},
+                pendingFields: {enabled: null, visibleTo: null},
             };
             continue;
         }
@@ -2097,6 +2079,14 @@ function setPolicyCategoryMemberVisibility(
     };
 
     API.write(WRITE_COMMANDS.SET_POLICY_CATEGORY_MEMBER_VISIBILITY, parameters, onyxData);
+}
+
+function setWorkspaceCategoriesSelectedForBulkEdit(policyID: string, categoryNames: string[]) {
+    Onyx.set(ONYXKEYS.RAM_ONLY_WORKSPACE_CATEGORIES_SELECTED_FOR_BULK_EDIT, {policyID, categoryNames});
+}
+
+function clearWorkspaceCategoriesSelectedForBulkEdit() {
+    Onyx.set(ONYXKEYS.RAM_ONLY_WORKSPACE_CATEGORIES_SELECTED_FOR_BULK_EDIT, null);
 }
 
 /** Signals the "Cannot disable category" modal for members the backend refused to leave without a category. */
@@ -2224,6 +2214,8 @@ export {
     setPolicyCustomUnitDefaultCategory,
     setMembersNeedCategoryModal,
     setPolicyCategoryMemberVisibility,
+    setWorkspaceCategoriesSelectedForBulkEdit,
+    clearWorkspaceCategoriesSelectedForBulkEdit,
     setPolicyMemberCategoryVisibility,
     setWorkspaceCategoryDescriptionHint,
     setWorkspaceCategoryEnabled,
