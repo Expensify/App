@@ -40,7 +40,8 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
-import {goBackWhenEnableFeature, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+// eslint-disable-next-line no-restricted-imports - required categories only apply to Collect and Control, which are the paid group plans
+import {goBackWhenEnableFeature, isPaidGroupPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
@@ -1177,8 +1178,12 @@ function setWorkspaceRequiresCategory(
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const policyID = policyData.policy?.id;
+
+    // Required categories are a rule, so the backend turns Rules on for a Collect or Control workspace when categories become required
+    const shouldEnableRules = requiresCategory && isPaidGroupPolicy(policyData.policy) && policyData.policy?.areRulesEnabled !== true;
     const policyOptimisticData: Partial<Policy> = {
         requiresCategory,
+        ...(shouldEnableRules ? {areRulesEnabled: true} : {}),
         errors: {
             requiresCategory: null,
         },
@@ -1215,6 +1220,7 @@ function setWorkspaceRequiresCategory(
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
                     requiresCategory: !requiresCategory,
+                    ...(shouldEnableRules ? {areRulesEnabled: policyData.policy?.areRulesEnabled ?? null} : {}),
                     errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
                     pendingFields: {
                         requiresCategory: null,
@@ -1465,7 +1471,7 @@ function enablePolicyCategories(policyData: PolicyData, enabled: boolean, isVend
     const policyID = policyData.policy?.id;
     const policyUpdate: Partial<Policy> = {
         areCategoriesEnabled: enabled,
-        requiresCategory: enabled,
+        ...(!enabled ? {requiresCategory: false} : {}),
         pendingFields: {
             areCategoriesEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
         },
@@ -1519,7 +1525,7 @@ function enablePolicyCategories(policyData: PolicyData, enabled: boolean, isVend
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
-                    requiresCategory: !enabled,
+                    ...(!enabled ? {requiresCategory: policyData.policy?.requiresCategory ?? null} : {}),
                     areCategoriesEnabled: !enabled,
                     pendingFields: {
                         areCategoriesEnabled: null,

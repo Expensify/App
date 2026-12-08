@@ -9,6 +9,8 @@ import CONST from '@src/CONST';
 import type {Image} from 'react-native-nitro-image';
 import type {ValueOf} from 'type-fest';
 
+import type {QuadPoint} from './types';
+
 import getDocumentDetector from './getDocumentDetector';
 import getReceiptCropQuad from './getReceiptCropQuad';
 
@@ -34,7 +36,7 @@ type EnhancedReceipt = {
 
 type CropResult = Omit<EnhancedReceipt, 'sourceReleased'>;
 
-function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE_TIMEOUT_MS): Promise<EnhancedReceipt> {
+function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE_TIMEOUT_MS, outline?: QuadPoint[]): Promise<EnhancedReceipt> {
     const detector = getDocumentDetector();
     if (!detector) {
         return Promise.resolve({image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.SKIPPED, sourceReleased: Promise.resolve()});
@@ -44,7 +46,7 @@ function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE
     const startedAt = performance.now();
     // Started inside a promise, so a detector that throws before it begins still falls back to the capture as taken.
     const crop: Promise<CropResult> = Promise.resolve()
-        .then(() => detector.detectInImage(image))
+        .then(() => detector.detectInImage(image, outline))
         .then((detection): Promise<CropResult> | CropResult => {
             const detectDurationMs = Math.round(performance.now() - startedAt);
             if (!detection) {

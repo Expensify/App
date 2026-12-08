@@ -164,8 +164,6 @@ jest.mock('react-native-reanimated', () => {
     const reanimatedMock = jest.requireActual<typeof Reanimated>('react-native-reanimated/mock');
     return {
         ...reanimatedMock,
-        // The mock's makeMutable returns the raw value, so module-level shared values would have no get or set.
-        makeMutable: reanimatedMock.useSharedValue,
         createAnimatedPropAdapter: jest.fn,
         // react-native-reanimated/mock leaves dispatchCommand out (see its own "ADD ME IF NEEDED" comment). forceClearInput
         // (src/libs/ComponentUtils) dispatches it from a UI-thread worklet, so any test exercising that path needs it mocked.
