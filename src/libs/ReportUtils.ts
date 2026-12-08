@@ -15283,7 +15283,7 @@ function findPolicyExpenseChatByPolicyID(policyID: string): OnyxEntry<Report> {
 function getReportLastMessage(
     reportID: string,
     isReportArchived: boolean | undefined,
-    actionsToMerge: ReportActions | undefined,
+    actionsToMerge: Record<string, NullishDeep<ReportAction> | null> | undefined,
     currentUserAccountID: number,
     reportIDToName?: Record<string, string>,
 ) {

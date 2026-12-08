@@ -7100,7 +7100,7 @@ function resolveActionableMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -7251,7 +7251,7 @@ function resolveActionableReportMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions, currentUserAccountID);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -8922,7 +8922,7 @@ function buildOptimisticChangePolicyData({
             oldWorkspaceChatReportID,
             isReportLastVisibleArchived,
             {
-                [oldReportPreviewActionID]: updatedReportPreviewAction as ReportAction,
+                [oldReportPreviewActionID]: updatedReportPreviewAction,
             },
             currentUserAccountID,
         )?.lastVisibleActionCreated;
