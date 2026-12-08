@@ -31,7 +31,7 @@ import type * as UseDebouncedSaveDraftModule from '@pages/inbox/report/useDeboun
 import type * as UseDebouncedSaveReportActionDraftModule from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
 
 import type * as ReportModule from '@userActions/Report';
-import {saveReportActionDraft} from '@userActions/Report';
+import {saveReportActionDraft, saveReportDraftComment} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -57,8 +57,6 @@ let mockShouldUseNativeComposer = false;
 let mockMarkdownInput: ComponentRef<typeof TextInput> | (HTMLDivElement & Pick<ComponentRef<typeof TextInput>, 'clear' | 'isFocused'>) | null = null;
 let mockLastEditableAction: ReportAction | undefined;
 let mockPersonalDetailsList: PersonalDetailsList | undefined;
-let mockIsInSidePanel = false;
-const mockOpenSidePanel = jest.fn<void, [{reportID?: string}?]>();
 const WebComposer = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.tsx').default;
 const {forceClearInput: clearWebInput} = jest.requireActual<typeof ComponentUtilsModule>('@libs/ComponentUtils/index.ts');
 const mockResetScroll = jest.fn<
@@ -104,8 +102,7 @@ jest.mock('@hooks/usePersonalDetails', () => ({
 }));
 jest.mock('@hooks/useHtmlPaste', () => jest.requireActual<typeof UseHtmlPasteModule>('@hooks/useHtmlPaste/index.ts'));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
-jest.mock('@hooks/useIsInSidePanel', () => () => mockIsInSidePanel);
-jest.mock('@hooks/useSidePanelActions', () => () => ({openSidePanel: mockOpenSidePanel}));
+jest.mock('@hooks/useIsInSidePanel', () => () => false);
 jest.mock('@hooks/useLocalize', () => () => ({preferredLocale: 'en'}));
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: false}));
@@ -266,7 +263,6 @@ describe('Composer imperative refs', () => {
         mockShouldMountComposer = true;
         mockShouldUseNativeComposer = false;
         mockLastEditableAction = undefined;
-        mockIsInSidePanel = false;
         mockPersonalDetailsList = undefined;
         jest.mocked(useIsInLandscapeMode).mockReturnValue(false);
         jest.mocked(useAnimatedRef).mockImplementation(jest.requireActual<typeof UseAnimatedRefModule>('react-native-reanimated/src/hook/useAnimatedRef.ts').useAnimatedRef);
@@ -808,40 +804,38 @@ describe('Switching to a preexisting report', () => {
         jest.clearAllMocks();
         mockShouldMountComposer = true;
         mockShouldUseNativeComposer = false;
-        mockIsInSidePanel = false;
     });
 
-    it('moves Help to the preexisting report before the optimistic one is removed', () => {
-        // Given an empty composer in Help showing an optimistic report
-        mockIsInSidePanel = true;
-        const callOrder: string[] = [];
-        mockOpenSidePanel.mockImplementation(() => callOrder.push('openSidePanel'));
-        webMarkdownInput();
-        render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
-
-        // When the server says the report already exists under another ID
-        act(() => {
-            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', callback: () => callOrder.push('callback')});
-        });
-
-        // Then Help moves first, so it never shows the removed report
-        expect(mockOpenSidePanel).toHaveBeenCalledWith({reportID: '2'});
-        expect(callOrder).toEqual(['openSidePanel', 'callback']);
-    });
-
-    it('leaves Help alone when the composer is in the main pane', () => {
-        // Given an empty composer in the main pane showing an optimistic report
+    it('lets only the focused composer save when another pane shows the same report', () => {
+        // Given an unfocused composer with text while Help and the main pane both show the optimistic report
         const callback = jest.fn();
         webMarkdownInput();
         render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
+        act(() => markdownProps().onChangeText?.('Older text'));
 
         // When the server says the report already exists under another ID
         act(() => {
-            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', callback});
+            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', isSharedWithOtherComposer: true, callback});
         });
 
-        // Then only the replacement runs, because the main pane is moved by the action itself
+        // Then it skips saving, because its text can be older than the focused composer's
+        expect(saveReportDraftComment).not.toHaveBeenCalled();
         expect(callback).toHaveBeenCalled();
-        expect(mockOpenSidePanel).not.toHaveBeenCalled();
+    });
+
+    it('saves the focused composer even when it is empty, so a cleared draft stays cleared', () => {
+        // Given the focused, empty composer while Help and the main pane both show the optimistic report
+        const callback = jest.fn();
+        const input = webMarkdownInput();
+        render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
+        input.focus();
+
+        // When the server says the report already exists under another ID
+        act(() => {
+            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', isSharedWithOtherComposer: true, callback});
+        });
+
+        // Then it saves its text over the copied draft
+        expect(saveReportDraftComment).toHaveBeenCalledWith('2', '', callback);
     });
 });

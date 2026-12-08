@@ -66,13 +66,30 @@ Onyx.connectWithoutView({
     },
 });
 
-/** The main pane and Help can both show the optimistic report, so the callback waits for the last composer to save its text and runs once. */
+// Help's report is read only to move Help off a replaced optimistic report. No UI subscribes, so connectWithoutView() is used.
+let sidePanelReportID: string | undefined;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.NVP_SIDE_PANEL,
+    callback: (value) => {
+        sidePanelReportID = value?.reportID;
+    },
+});
+
+/**
+ * The main pane and Help can both show the optimistic report. Only the focused composer can have text newer than the saved draft,
+ * so the saved draft is copied first and the focused composer overwrites it. The callback runs once, after the last composer finishes.
+ */
 function emitSwitchToPreexistingReport(reportID: string, preexistingReportID: string, reportToCopyDraftTo: string, callback: () => void) {
     const eventName = `switchToPreExistingReport_${reportID}`;
     let pendingComposerCount = DeviceEventEmitter.listenerCount(eventName);
+    const isSharedWithOtherComposer = pendingComposerCount > 1;
+    if (isSharedWithOtherComposer) {
+        saveReportDraftComment(reportToCopyDraftTo, allReportDraftComments[`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`] ?? null);
+    }
     DeviceEventEmitter.emit(eventName, {
         preexistingReportID,
         reportToCopyDraftTo,
+        isSharedWithOtherComposer,
         callback: () => {
             pendingComposerCount -= 1;
             if (pendingComposerCount !== 0) {
@@ -131,6 +148,9 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                     errorFields: existingReport?.errorFields,
                     pendingFields: existingReport?.pendingFields,
                 };
+                if (sidePanelReportID === reportID) {
+                    Onyx.merge(ONYXKEYS.NVP_SIDE_PANEL, {reportID: preexistingReportID});
+                }
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, null);
 
@@ -269,7 +289,7 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                 return;
             }
 
-            // A composer can still show the report outside the main pane, as Help does. It saves its live text and moves its own view.
+            // Help can still show the report with its composer, so that composer saves its live text first
             if (DeviceEventEmitter.listenerCount(`switchToPreExistingReport_${reportID}`) > 0) {
                 emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, callback);
                 return;

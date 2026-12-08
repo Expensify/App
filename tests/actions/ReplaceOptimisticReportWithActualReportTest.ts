@@ -22,6 +22,7 @@ type Navigation = typeof NavigationModule.default;
 type SwitchReportEventData = {
     preexistingReportID: string;
     reportToCopyDraftTo: string;
+    isSharedWithOtherComposer: boolean;
     callback: () => void;
 };
 
@@ -586,6 +587,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
         mockGetActiveRoute.mockReturnValue('/r/7777');
         mockGetCurrentRoute.mockReturnValue({name: SCREENS.REPORT, params: {}});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {reportID: optimisticReportID, type: CONST.REPORT.TYPE.CHAT});
+        await Onyx.set(ONYXKEYS.NVP_SIDE_PANEL, {open: true, reportID: optimisticReportID});
 
         // And the Help composer listening, as it does while it shows the report
         let capturedEventData: SwitchReportEventData | undefined;
@@ -598,15 +600,16 @@ describe('replaceOptimisticReportWithActualReport', () => {
         await waitForBatchedUpdates();
 
         // Then the composer is asked for its live text before anything is removed, because the saved draft can lag behind the typing
-        expect(capturedEventData).toMatchObject({preexistingReportID, reportToCopyDraftTo: preexistingReportID});
+        expect(capturedEventData).toMatchObject({preexistingReportID, reportToCopyDraftTo: preexistingReportID, isSharedWithOtherComposer: false});
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeTruthy();
 
         // When the composer has saved its draft and runs the callback
         capturedEventData?.callback();
         await waitForBatchedUpdates();
 
-        // Then the optimistic report is removed and the main pane stays where it was
+        // Then the optimistic report is removed, Help moves to the preexisting report and the main pane stays where it was
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeFalsy();
+        expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.reportID).toBe(preexistingReportID);
         expect(mockSetParams).not.toHaveBeenCalled();
         subscription.remove();
     });
@@ -619,6 +622,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
         mockGetActiveRoute.mockReturnValue(`/r/${optimisticReportID}`);
         mockGetCurrentRoute.mockReturnValue({name: SCREENS.REPORT, params: {}});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {reportID: optimisticReportID, type: CONST.REPORT.TYPE.CHAT});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${optimisticReportID}`, 'Saved draft');
 
         // And both composers listening, as they do while they show the report
         const capturedEventData: SwitchReportEventData[] = [];
@@ -634,7 +638,11 @@ describe('replaceOptimisticReportWithActualReport', () => {
         capturedEventData.at(0)?.callback();
         await waitForBatchedUpdates();
 
-        // Then nothing moves yet, so the report isn't removed under the composer that is still saving
+        // Then the saved draft is copied first, so it survives when no composer is focused to save newer text
+        expect(capturedEventData.every((data) => data.isSharedWithOtherComposer)).toBe(true);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${preexistingReportID}`)).toBe('Saved draft');
+
+        // And nothing moves yet, so the report isn't removed under the composer that is still saving
         expect(capturedEventData).toHaveLength(2);
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeTruthy();
         expect(mockSetParams).not.toHaveBeenCalled();
@@ -649,6 +657,25 @@ describe('replaceOptimisticReportWithActualReport', () => {
         for (const subscription of subscriptions) {
             subscription.remove();
         }
+    });
+
+    it('should move Help to the preexisting report when Help shows the optimistic report without a composer', async () => {
+        // Given an optimistic thread open in Help with no composer mounted, while the main pane shows another report
+        const optimisticReportID = '1234';
+        const preexistingReportID = '5555';
+        mockIsReady.mockReturnValue(true);
+        mockGetActiveRoute.mockReturnValue('/r/7777');
+        mockGetCurrentRoute.mockReturnValue({name: SCREENS.REPORT, params: {}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {reportID: optimisticReportID, type: CONST.REPORT.TYPE.CHAT});
+        await Onyx.set(ONYXKEYS.NVP_SIDE_PANEL, {open: true, reportID: optimisticReportID});
+
+        // When OpenReport says the thread already exists under another ID
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, {preexistingReportID});
+        await waitForBatchedUpdates();
+
+        // Then Help moves to the preexisting report, so it doesn't fall back to the parent when the optimistic report is removed
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeFalsy();
+        expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.reportID).toBe(preexistingReportID);
     });
 
     it('should transfer draft comment to preexisting report when the user is not on the report', async () => {

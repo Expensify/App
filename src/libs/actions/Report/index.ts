@@ -291,6 +291,7 @@ import type {Dimensions} from '@src/types/utils/Layout';
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {PartialDeep, ValueOf} from 'type-fest';
 
+import {isConciergeDescendantSelector} from '@selectors/Report';
 /* eslint-disable max-lines */
 import {Str} from 'expensify-common';
 import cloneDeep from 'lodash/cloneDeep';
@@ -1163,7 +1164,8 @@ function addActions({
     // Reserve a reply identity for questions the user explicitly sends to Concierge. The
     // server reuses it for both draft events and the final action, excluding unsolicited replies.
     const isConciergeDMOrThread =
-        isConciergeChat || (!!conciergeReportID && (reportForAction.parentReportID === conciergeReportID || ancestors.some((ancestor) => ancestor.report.reportID === conciergeReportID)));
+        isConciergeChat ||
+        (!!conciergeReportID && (reportForAction.parentReportID === conciergeReportID || isConciergeDescendantSelector(reportForAction.parentReportID, conciergeReportID)(allReports)));
     const isConciergeConversation = isConciergeDMOrThread || isAdminRoom(reportForAction);
     if (isConciergeConversation && !resolvedPregeneratedResponseParams && resolvedReportActionID) {
         parameters.optimisticConciergeReportActionID = rand64();
