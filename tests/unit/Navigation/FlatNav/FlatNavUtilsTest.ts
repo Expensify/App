@@ -3,13 +3,16 @@ import type {TodoCounts} from '@hooks/useTodoCounts';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type {BuildFlatNavSectionsParams} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import {
+    buildAccountingSubtabs,
     buildFlatNavSections,
     doesRouteOpenPreloadedSearch,
     FLAT_NAV_SECTION_DEFINITIONS,
+    getAccountingSubtabDefinition,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
     getFlatNavSectionDefaultItem,
     getFlatNavSectionIDForSearchKey,
+    getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
     shouldShowFlatNavSectionSubnav,
 } from '@libs/Navigation/FlatNav/FlatNavUtils';
@@ -708,6 +711,112 @@ describe('FlatNavUtils', () => {
 
             // Then only a list that adds something to the row is shown
             expect(shouldShow).toBe(expected);
+        });
+
+        it('should list the Accounting subtabs even when there is only one', () => {
+            // Given an Accounting section whose searches all belong to Month end close
+            const accountingSection = getRequiredSection(
+                buildFlatNavSections({typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPORT, SEARCH_KEYS.STATEMENTS]), savedSearchItems: []}),
+                FLAT_NAV.SECTION.ACCOUNTING,
+            );
+            const accountingSubnav = getFlatNavSubnavContent(accountingSection, undefined, true).section;
+
+            // When the bar decides whether to list the subtabs under the row
+            const shouldShow = shouldShowFlatNavSectionSubnav(accountingSubnav, true);
+
+            // Then the single subtab is listed, because it names a page instead of repeating what the row opens
+            expect(accountingSubnav.items).toHaveLength(1);
+            expect(shouldShow).toBe(true);
+        });
+    });
+
+    describe('Accounting subtabs', () => {
+        function buildAccountingSection(keys: SearchKey[]): FlatNavSection {
+            return getRequiredSection(buildFlatNavSections({typeMenuSections: createTypeMenuSections(keys), savedSearchItems: []}), FLAT_NAV.SECTION.ACCOUNTING);
+        }
+
+        it('should map each accounting search to Month end close', () => {
+            // Given the five accounting searches
+            const accountingKeys = [SEARCH_KEYS.EXPORT, SEARCH_KEYS.UNAPPROVED_CASH, SEARCH_KEYS.UNAPPROVED_CARD, SEARCH_KEYS.STATEMENTS, SEARCH_KEYS.RECONCILIATION];
+
+            // When each one is looked up
+            const subtabIDs = accountingKeys.map((key) => getAccountingSubtabDefinition(key)?.id);
+
+            // Then a link to any of them opens Month end close, and a search outside Accounting has no subtab
+            expect(subtabIDs).toEqual(Array(accountingKeys.length).fill(FLAT_NAV.ACCOUNTING_SUBTAB.MONTH_END_CLOSE));
+            expect(getAccountingSubtabDefinition(SEARCH_KEYS.EXPENSES)).toBeUndefined();
+        });
+
+        it('should keep the Accounting section searches in subtab order', () => {
+            // Given the Accounting section definition, which takes its searches from the subtabs
+            const accountingDefinition = FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.id === FLAT_NAV.SECTION.ACCOUNTING);
+
+            // When its searches are read
+            const searchKeys = accountingDefinition?.searchKeys;
+
+            // Then they follow the tab order, so the section opens on Awaiting export
+            expect(searchKeys).toEqual([SEARCH_KEYS.EXPORT, SEARCH_KEYS.UNAPPROVED_CASH, SEARCH_KEYS.UNAPPROVED_CARD, SEARCH_KEYS.STATEMENTS, SEARCH_KEYS.RECONCILIATION]);
+        });
+
+        it('should list only the searches the user can see, in tab order', () => {
+            // Given a user who cannot see Awaiting export or Card accruals
+            const accountingSection = buildAccountingSection([SEARCH_KEYS.RECONCILIATION, SEARCH_KEYS.UNAPPROVED_CASH, SEARCH_KEYS.STATEMENTS]);
+
+            // When the subtabs are built
+            const subtabs = buildAccountingSubtabs(accountingSection);
+
+            // Then Month end close lists the visible searches in the spec order, whatever order the menu gave them in
+            expect(subtabs).toHaveLength(1);
+            expect(subtabs.at(0)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.UNAPPROVED_CASH, SEARCH_KEYS.STATEMENTS, SEARCH_KEYS.RECONCILIATION]);
+        });
+
+        it('should have no subtabs when the Accounting section is hidden', () => {
+            // Given a user who sees no accounting search, so the section is not built
+            const accountingSection = getSection(buildFlatNavSections({typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES]), savedSearchItems: []}), FLAT_NAV.SECTION.ACCOUNTING);
+
+            // When the subtabs are built
+            const subtabs = buildAccountingSubtabs(accountingSection);
+
+            // Then there is nothing to list, the same as the hidden Accounting row
+            expect(subtabs).toEqual([]);
+        });
+
+        it.each([
+            ['Awaiting export when the user can see it', [SEARCH_KEYS.EXPORT, SEARCH_KEYS.UNAPPROVED_CASH], SEARCH_KEYS.EXPORT],
+            ['the first visible search when Awaiting export is hidden', [SEARCH_KEYS.STATEMENTS, SEARCH_KEYS.UNAPPROVED_CARD], SEARCH_KEYS.UNAPPROVED_CARD],
+        ] as const)('should open Month end close on %s', (_, visibleKeys, expectedKey) => {
+            // Given an Accounting section with some of its searches visible
+            const accountingSection = buildAccountingSection([...visibleKeys]);
+
+            // When the subnav is built with subtabs
+            const {section} = getFlatNavSubnavContent(accountingSection, undefined, true);
+
+            // Then the one Month end close row is labelled after the subtab and opens its first visible search
+            expect(section.items).toHaveLength(1);
+            expect(section.items.at(0)).toMatchObject({key: expectedKey, translationPath: 'search.tabs.monthEndClose'});
+        });
+
+        it('should highlight Month end close for any of its searches', () => {
+            // Given a user on Card statements, which is not the first tab
+            const accountingSection = buildAccountingSection([SEARCH_KEYS.EXPORT, SEARCH_KEYS.STATEMENTS]);
+
+            // When the subnav works out its active row
+            const {activeItemKey} = getFlatNavSubnavContent(accountingSection, SEARCH_KEYS.STATEMENTS, true);
+
+            // Then the Month end close row, keyed by its first search, is the active one
+            expect(activeItemKey).toBe(SEARCH_KEYS.EXPORT);
+        });
+
+        it('should leave the subnav unchanged without the beta', () => {
+            // Given the Accounting section and the subtabs beta off
+            const accountingSection = buildAccountingSection([SEARCH_KEYS.EXPORT, SEARCH_KEYS.STATEMENTS]);
+
+            // When the subnav is built
+            const content = getFlatNavSubnavContent(accountingSection, SEARCH_KEYS.STATEMENTS, false);
+
+            // Then it lists the searches themselves and highlights the current one
+            expect(content.section).toBe(accountingSection);
+            expect(content.activeItemKey).toBe(SEARCH_KEYS.STATEMENTS);
         });
     });
 

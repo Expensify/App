@@ -6,9 +6,9 @@ internalScope: Audience is workspace admins configuring an existing Dynamics 365
 order: 2
 ---
 
-# Configure Dynamics 365 Business Central
+# Configure Microsoft Dynamics 365 Business Central
 
-Configure how Expensify imports accounting data from Dynamics 365 Business Central and exports reports back to it. 
+Configure how Expensify imports accounting data from Microsoft Dynamics 365 Business Central and exports reports back to it.
 
 If you haven't connected Business Central yet, learn how to [connect to Business Central](/articles/new-expensify/connections/business-central/Connect-to-Business-Central).
 
