@@ -92,8 +92,9 @@ jest.mock('@libs/ReportUtils', () => ({
 const mockLiveReportActions: Record<string, unknown[]> = {};
 // Equal requests get the same object back, like useOnyx does when the selected value is unchanged
 const mockLiveReportActionsByRequest = new Map<string, Record<string, unknown[]>>();
-const mockUseLiveFilteredReportActions = jest.fn((reportIDs: string[] = []) => {
-    const cachedLiveReportActions = mockLiveReportActionsByRequest.get(reportIDs.join(','));
+const mockUseLiveFilteredReportActions = jest.fn((reportIDs: Set<string> = new Set<string>()) => {
+    const requestKey = [...reportIDs].join(',');
+    const cachedLiveReportActions = mockLiveReportActionsByRequest.get(requestKey);
     if (cachedLiveReportActions) {
         return cachedLiveReportActions;
     }
@@ -104,12 +105,12 @@ const mockUseLiveFilteredReportActions = jest.fn((reportIDs: string[] = []) => {
             liveReportActions[reportActionsKey] = mockLiveReportActions[reportActionsKey];
         }
     }
-    mockLiveReportActionsByRequest.set(reportIDs.join(','), liveReportActions);
+    mockLiveReportActionsByRequest.set(requestKey, liveReportActions);
     return liveReportActions;
 });
 jest.mock('@components/Search/hooks/useLiveFilteredReportActions', () => ({
     __esModule: true,
-    default: (reportIDs?: string[]) => mockUseLiveFilteredReportActions(reportIDs),
+    default: (reportIDs?: Set<string>) => mockUseLiveFilteredReportActions(reportIDs),
 }));
 jest.mock('@src/selectors/AdvancedSearchFiltersForm', () => ({
     columnsSelector: (value: unknown) => value,
@@ -791,7 +792,7 @@ describe('useSearchSnapshot', () => {
             renderHook(() => useSearchSnapshot({queryJSON: makeQueryJSON(), searchResults, transactions: undefined, reportActions: undefined}));
 
             // Then the scoped read asks for that report but hands no entry for it, so the sections use the snapshot actions as before
-            expect(mockUseLiveFilteredReportActions).toHaveBeenCalledWith(['snapshotOnly']);
+            expect(mockUseLiveFilteredReportActions).toHaveBeenCalledWith(new Set(['snapshotOnly']));
             expect(mockGetSections).toHaveBeenCalledWith(expect.objectContaining({data: dataWithReport, reportActions: {}}));
         });
     });

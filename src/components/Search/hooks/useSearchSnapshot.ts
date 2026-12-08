@@ -13,7 +13,7 @@ import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
-import useStableArrayReference from '@hooks/useStableArrayReference';
+import useStableReference from '@hooks/useStableReference';
 
 import {isReportEntry} from '@libs/SearchKeyUtils';
 import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
@@ -151,8 +151,7 @@ const selectNoReportNameValuePairs = (): OnyxCollection<ReportNameValuePairs> =>
 const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? String(queryHash) : undefined);
 
 /** IDs of the reports whose actions getSections reads: every report in the data and the report of every transaction in it. */
-function getReportIDsFromSearchData(data: Partial<SearchResults['data']> | undefined): string[] {
-    const reportIDs = new Set<string>();
+function getReportIDsFromSearchData(data: Partial<SearchResults['data']> | undefined, reportIDs = new Set<string>()): Set<string> {
     for (const key of Object.keys(data ?? {})) {
         if (isTransactionEntry(key)) {
             const reportID = data?.[key]?.reportID;
@@ -163,7 +162,20 @@ function getReportIDsFromSearchData(data: Partial<SearchResults['data']> | undef
             reportIDs.add(key.slice(ONYXKEYS.COLLECTION.REPORT.length));
         }
     }
-    return [...reportIDs];
+    return reportIDs;
+}
+
+/** Linear check for ID sets; fast-equals deepEqual matches Set members pairwise, which is quadratic. */
+function areReportIDSetsEqual(previous: Set<string>, next: Set<string>): boolean {
+    if (previous.size !== next.size) {
+        return false;
+    }
+    for (const reportID of next) {
+        if (!previous.has(reportID)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /**
@@ -220,7 +232,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const optimisticTransactionID = trackingState.optimisticWatchKey?.toString().replace(ONYXKEYS.COLLECTION.TRANSACTION, '');
     // Scope the live actions to the reports shown, so the selector filters only their actions and actions written to other reports never change the result.
     // The data already holds the optimistic transaction, so its report is included before the server returns it.
-    const searchDataReportIDs = useStableArrayReference(getReportIDsFromSearchData(searchDataWithOptimisticTransaction));
+    const searchDataReportIDs = useStableReference(getReportIDsFromSearchData(searchDataWithOptimisticTransaction), areReportIDSetsEqual);
     const exportReportActions = useLiveFilteredReportActions(searchDataReportIDs);
 
     const validGroupBy = getValidGroupBy(groupBy);
@@ -304,10 +316,14 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
         ? groupItems.map((item) => hashToString(item.transactionsQueryJSON?.hash)).filter((hashValue): hashValue is string => !!hashValue)
         : EMPTY_HASHES;
     const groupByTransactionSnapshots = useMultipleSnapshots(groupByTransactionHashes);
-    const groupReportIDs = useStableArrayReference(
-        validGroupBy && !isExpenseReportType ? Object.values(groupByTransactionSnapshots).flatMap((subSnapshot) => getReportIDsFromSearchData(subSnapshot?.data)) : [],
-    );
-    const groupReportActions = useLiveFilteredReportActions(groupReportIDs);
+    const groupReportIDs = new Set<string>();
+    if (validGroupBy && !isExpenseReportType) {
+        for (const subSnapshot of Object.values(groupByTransactionSnapshots)) {
+            getReportIDsFromSearchData(subSnapshot?.data, groupReportIDs);
+        }
+    }
+    const stableGroupReportIDs = useStableReference(groupReportIDs, areReportIDSetsEqual);
+    const groupReportActions = useLiveFilteredReportActions(stableGroupReportIDs);
 
     const filteredData: SearchData =
         !validGroupBy || isExpenseReportType
