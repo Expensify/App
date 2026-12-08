@@ -910,7 +910,7 @@ https://help.expensify.com/articles/expensify-classic/connections/TravelPerk,htt
 https://help.expensify.com/articles/expensify-classic/expenses/Export-%20Expenses-from-the-Expenses-Page,https://help.expensify.com/articles/expensify-classic/expenses/Export-Expenses-from-the-Expenses-Page
 https://help.expensify.com/articles/new-expensify/expensify-card/docs/articles/new-expensify/expensify-card/UK-and-EU-Expensify-Card,https://help.expensify.com/unlisted/UK-and-EU-Expensify-Card.md
 https://help.expensify.com/articles/new-expensify/workspaces/Create-expense-tags,https://help.expensify.com/articles/new-expensify/workspaces/Create-and-manage-expense-tags
-https://help.expensify.com/articles/new-expensify/connections/netsuite/Troubleshooting/Connection-errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting
+https://help.expensify.com/articles/new-expensify/connections/netsuite/Troubleshooting/Connection-errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting
 https://help.expensify.com/articles/new-expensify/connections/xero/Troubleshooting/Export-Errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/xero/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/quickbooks-desktop/Troubleshooting/Export-Errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/quickbooks-desktop/Troubleshooting
 https://help.expensify.com/articles/new-expensify/connections/quickbooks-online/Troubleshooting/Connection-errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/quickbooks-online/Troubleshooting
@@ -929,7 +929,7 @@ https://help.expensify.com/articles/new-expensify/connections/xero/Troubleshooti
 https://help.expensify.com/articles/expensify-classic/connections/netsuite/Troubleshooting/Export-Errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/netsuite/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/netsuite/Troubleshooting/Sync-Errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/netsuite/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/sage-intacct/Troubleshooting/Connection-errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/sage-intacct/Troubleshooting
-https://help.expensify.com/articles/new-expensify/connections/netsuite/Troubleshooting/Sync-Errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting
+https://help.expensify.com/articles/new-expensify/connections/netsuite/Troubleshooting/Sync-Errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/certinia/Troubleshooting/Authentication-and-Login-errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/certinia/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/netsuite/Troubleshooting/Connection-errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/netsuite/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/netsuite/Troubleshooting/Authentication-and-Login-errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/netsuite/Troubleshooting
@@ -940,8 +940,8 @@ https://help.expensify.com/articles/expensify-classic/connections/sage-intacct/T
 https://help.expensify.com/articles/expensify-classic/connections/quickbooks-online/Troubleshooting/Connection-errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/quickbooks-online/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/xero/Troubleshooting/Connection-errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/xero/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/xero/Troubleshooting/Sync-Errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/xero/Troubleshooting
-https://help.expensify.com/articles/new-expensify/connections/netsuite/Troubleshooting/Export-Errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting
-https://help.expensify.com/articles/new-expensify/connections/netsuite/Troubleshooting/Authentication-and-Login-errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting
+https://help.expensify.com/articles/new-expensify/connections/netsuite/Troubleshooting/Export-Errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting
+https://help.expensify.com/articles/new-expensify/connections/netsuite/Troubleshooting/Authentication-and-Login-errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting
 https://help.expensify.com/articles/new-expensify/connections/quickbooks-desktop/Troubleshooting/Export-Errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/quickbooks-desktop/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/xero/Troubleshooting/Export-Errors/Overview,https://help.expensify.com/expensify-classic/hubs/connections/xero/Troubleshooting
 https://help.expensify.com/articles/new-expensify/connections/xero/Troubleshooting/Sync-Errors/Overview,https://help.expensify.com/new-expensify/hubs/connections/xero/Troubleshooting
@@ -955,7 +955,7 @@ https://help.expensify.com/articles/expensify-classic/connections/certinia/Certi
 https://help.expensify.com/articles/expensify-classic/connections/xero/Xero-Troubleshooting,https://help.expensify.com/expensify-classic/hubs/connections/xero/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/quickbooks-desktop/Quickbooks-Desktop-Troubleshooting,https://help.expensify.com/expensify-classic/hubs/connections/quickbooks-desktop/Troubleshooting
 https://help.expensify.com/articles/new-expensify/connections/quickbooks-online/Quickbooks-Online-Troubleshooting,https://help.expensify.com/new-expensify/hubs/connections/quickbooks-online/Troubleshooting
-https://help.expensify.com/articles/new-expensify/connections/netsuite/Netsuite-Troubleshooting,https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting
+https://help.expensify.com/articles/new-expensify/connections/netsuite/Netsuite-Troubleshooting,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting
 https://help.expensify.com/articles/new-expensify/connections/xero/Xero-Troubleshooting,https://help.expensify.com/new-expensify/hubs/connections/xero/Troubleshooting
 https://help.expensify.com/articles/new-expensify/connections/quickbooks-desktop/QuickBooks-Desktop-Troubleshooting,https://help.expensify.com/new-expensify/hubs/connections/quickbooks-desktop/Troubleshooting
 https://help.expensify.com/articles/expensify-classic/connections/certinia/Troubleshooting/Connection-errors,https://help.expensify.com/expensify-classic/hubs/connections/certinia/Troubleshooting
@@ -1142,3 +1142,9 @@ https://help.expensify.com/articles/new-expensify/connections/netsuite/Troublesh
 https://help.expensify.com/articles/new-expensify/connections/netsuite/Troubleshooting/Sync-Errors/NS0844-Sync-Error,https://help.expensify.com/articles/new-expensify/connections/accounting/netsuite/Troubleshooting/Sync-Errors/NS0844-Sync-Error
 https://help.expensify.com/articles/new-expensify/connections/netsuite/Update-Expensify-Connect-Bundle-in-NetSuite,https://help.expensify.com/articles/new-expensify/connections/accounting/netsuite/Update-Expensify-Connect-Bundle-in-NetSuite
 https://help.expensify.com/articles/new-expensify/connections/netsuite/View-Expensify-Connect-Bundle-Release-Notes,https://help.expensify.com/articles/new-expensify/connections/accounting/netsuite/View-Expensify-Connect-Bundle-Release-Notes
+https://help.expensify.com/new-expensify/hubs/connections/netsuite,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite
+https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting
+https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting/Authentication-and-Login-errors,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting/Authentication-and-Login-errors
+https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting/Connection-errors,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting/Connection-errors
+https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting/Export-Errors,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting/Export-Errors
+https://help.expensify.com/new-expensify/hubs/connections/netsuite/Troubleshooting/Sync-Errors,https://help.expensify.com/new-expensify/hubs/connections/accounting/netsuite/Troubleshooting/Sync-Errors
