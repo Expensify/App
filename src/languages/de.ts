@@ -530,8 +530,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Urlaubsvertretung',
         expensifyLogo: 'Expensify-Logo',
         concierge: {
-            greeting: 'Hallo, wie kann ich helfen?',
-            showHistory: 'Verlauf anzeigen',
             subtitle: 'Dein persönlicher KI-Assistent',
             welcomeDescription: 'Concierge kann Fragen beantworten, Ausgaben aktualisieren und mehr.',
             viewChatHistory: 'Chatverlauf anzeigen',
@@ -597,6 +595,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Betrag',
         submitter: 'Einreicher',
         clearField: (fieldName: string) => `${fieldName} löschen`,
+        merchants: 'Händler',
+        spenders: 'Ausgebende Personen',
         previousExpense: 'Vorherige Ausgabe',
         nextExpense: 'Nächste Ausgabe',
         previousReport: 'Vorheriger Bericht',
@@ -1198,6 +1198,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Sie haben alle Ihre Genehmigungsaufgaben erledigt. Gut gemacht.',
             allReportsPaid: 'Sie haben alle Ihre Zahlungsaufgaben erledigt. Gut gemacht.',
             allReportsExported: 'Sie haben alle Ihre Exportaufgaben erledigt. Gut gemacht.',
+            reportMarkedAsDone: 'Bericht als erledigt markiert',
+            allReportsMarkedAsDone: 'Sie haben alle Ihre Berichte als erledigt markiert, gute Arbeit.',
         },
         upcomingTravel: 'Bevorstehende Reisen',
         upcomingTravelSection: {
@@ -1287,7 +1289,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `Ø ${amount}`,
+            averageExpense: (amount: string) => `${amount} pro Ausgabe`,
             flaggedExpenses: ({formattedCount}) => ({one: `Bei ${formattedCount} Ausgabe`, other: `Bei ${formattedCount} Ausgaben`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} Verstoß`, other: `${formattedCount} Verstöße`}),
             timeToSubmit: (time) => `${time} bis zur Einreichung`,
@@ -1329,6 +1331,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Durchschnitt aller Genehmigenden',
             allPayerAverage: 'Durchschnitt aller Kostenträger',
             allStageAverage: 'Durchschnitt über alle Phasen',
+            dailyAverageValue: (amount: string) => `${amount} täglicher Durchschnitt`,
+            weeklyAverageValue: (amount: string) => `${amount} wöchentl. Durchschnitt`,
+            monthlyAverageValue: (amount: string) => `${amount} monatlicher Durchschnitt`,
+            quarterlyAverageValue: (amount: string) => `${amount} vierteljährlicher Durchschnitt`,
+            yearlyAverageValue: (amount: string) => `${amount} jährlicher Durchschnitt`,
         },
         compliance: 'Compliance',
         runningTotal: 'Laufende Summe',
@@ -1361,7 +1368,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} darüber`,
             under: (percentage: string) => `${percentage} darunter`,
             versusMerchantAverage: (amount: string) => `${amount} vs. dem Durchschnitt dieses Händlers`,
-            versusMemberAverage: (amount: string) => `${amount} vs. dem Durchschnitt dieses Mitglieds`,
             versusCategoryAverage: (amount: string) => `${amount} im Vergleich zum Durchschnitt dieser Kategorie`,
             versusAverageDay: (amount: string) => `${amount} vs durchschnittlicher Tag`,
             versusAverageWeek: (amount: string) => `${amount} vs durchschnittliche Woche`,
@@ -1378,6 +1384,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `${count}-Monatsdurchschnitt`,
             quarterAverage: (count: number) => `Durchschnitt der letzten ${count} Quartale`,
             shareOfTotal: 'Anteil am Gesamtbetrag',
+            versusSpenderAverage: (amount: string) => `${amount} im Vergleich zum Durchschnitt dieses Ausgebenden`,
         },
         generatingAIInsights: 'KI-Einblicke werden erzeugt ...',
         generatingAIInsightsSubtitle: 'Das sollte nicht länger als eine Minute dauern',
@@ -1391,6 +1398,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Genehmigende',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `${chartTitle} erläutern`,
+        moreForChart: (chartTitle: string) => `Weitere Optionen für ${chartTitle}`,
         recentHistory: {
             title: 'Letzte Aktivitäten',
             dayAverageFor: (count: number, item: string) => `${count}-Tage-Durchschnitt für ${item}`,
@@ -1400,6 +1409,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Markierte Ausgaben',
         noFlaggedExpensesInRange: 'Keine markierten Ausgaben in diesem Zeitraum',
+        biggestChanges: 'Größte Änderungen',
+        noSpenderData: 'Keine Daten zu ausgebenden Personen für diesen Zeitraum.',
         chartEmptyState: {
             noExpenses: 'Keine Ausgaben',
             noTaggedExpenses: 'Keine getaggten Ausgaben',
@@ -1598,13 +1609,13 @@ const translations: TranslationDeepObject<typeof en> = {
         dropTitle: 'Lass es los',
         dropMessage: 'Datei hierher ziehen',
         flash: 'Blitz',
-        flipCamera: 'Kamera wechseln',
+        flipCamera: 'Kamera drehen',
         multiScan: 'Mehrfachscan',
         receiptEnhancements: 'Beleg-Optimierungen',
         receiptEnhancementsEnabled: 'Beleg-Optimierungen aktiviert',
         processingReceipt: 'Beleg wird verarbeitet...',
         receiptCaptured: 'Beleg erfasst',
-        shutter: 'Verschluss',
+        shutter: 'Foto aufnehmen',
         gallery: 'Galerie',
         deleteReceipt: 'Beleg löschen',
         deleteConfirmation: 'Sind Sie sicher, dass Sie diesen Beleg löschen möchten?',
@@ -1625,6 +1636,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Dieser Beleg ist bereits in Ihrer Sprache.',
             generic: 'Wir konnten diese Quittung nicht übersetzen. Bitte versuchen Sie es erneut.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Währung: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Beleg scannen',
@@ -2090,6 +2102,11 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentServicesProvidedByWise: 'Zahlungsdienste bereitgestellt von Wise',
             companyPaid: 'Vom Unternehmen bezahlt',
             vet: 'VET (effektiver Kurs)',
+            floatingRateNote: ({currency}: {currency: string}) =>
+                `Der Wechselkurs für ${currency} ist nicht garantiert, daher ist der Betrag, den die/der Mitarbeitende erhält, nur ein Schätzwert.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `Der Höchstbetrag, den Sie an diesen Empfänger senden können, beträgt ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) =>
+                `Das Erstattungslimit für einen einzelnen Bericht beträgt ${limit}. Teilen Sie den Bericht in kleinere Berichte auf, um ihn zu bezahlen.`,
         },
         confirmPayAmount: 'Bezahle, was nicht zurückgestellt ist, oder bezahle den gesamten Bericht.',
         confirmPayAllHoldAmount: () => ({
@@ -4657,6 +4674,10 @@ ${amount} für ${merchant} – ${date}`,
         subtitle: `Wir konnten nicht alle Ihre Daten laden. Wir wurden benachrichtigt und prüfen das Problem. Wenn es weiterhin besteht, wenden Sie sich bitte an`,
         refreshAndTryAgain: 'Aktualisieren und erneut versuchen',
     },
+    cloudflareChallengeModal: {
+        title: 'Sicherheitsprüfung',
+        body: 'Bitte schließen Sie die Prüfung ab, um fortzufahren',
+    },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) =>
             `Wir konnten SMS-Nachrichten nicht an ${login} zustellen und haben es daher vorübergehend deaktiviert. Bitte versuche, deine Nummer zu bestätigen:`,
@@ -5617,7 +5638,7 @@ ${amount} für ${merchant} – ${date}`,
         },
         travelMembers: {
             headline: 'Wer kann Reisen buchen?',
-            subtitle: 'Wähle aus, wer in diesem Workspace Reisen buchen kann. Du kannst das jederzeit auf der Seite „Mitglieder“ ändern.',
+            subtitle: 'Wählen Sie, wer in diesem Workspace Reisen buchen kann. Sie können dies jederzeit auf der Seite „Mitglieder“ ändern.',
             everyone: 'Alle in diesem Workspace',
         },
         nudge: {
@@ -5643,8 +5664,9 @@ ${amount} für ${merchant} – ${date}`,
                 'Wussten Sie, dass Sie Gruppenreisen wie diese direkt in Expensify buchen und verwalten können? Sparen Sie sich beim nächsten Mal den Aufwand und probieren Sie unser Tool <a href="https://help.expensify.com/travel/hubs/event-management/">Reise-Events</a> aus.',
         },
         memberAccessDisabledModal: {
-            title: 'Reisen ist für Sie noch nicht aktiviert',
-            message: 'Ihre Workspace-Administration hat Expensify Travel für Sie noch nicht aktiviert. Bitte wenden Sie sich an Ihre Administration, um Zugriff zu erhalten.',
+            title: 'Reisen ist für Sie deaktiviert',
+            message: 'Ihre Workspace-Admin hat Expensify Travel für Sie deaktiviert. Wenden Sie sich an Ihre Admin, um Zugriff zu erhalten.',
+            adminMessage: 'Expensify Travel ist für Sie in diesem Workspace deaktiviert. Sie können es unter Mitglieder > Reisezugriff aktivieren.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Sie können noch keine Reisen buchen',
@@ -7158,6 +7180,8 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen werden beim Bezahlen exportiert',
                 },
             },
+            autoCreateVendor: 'Lieferanten automatisch erstellen',
+            autoCreateVendorDescription: 'Expensify erstellt in DualEntry automatisch Lieferanten, wenn sie noch nicht vorhanden sind.',
             syncReimbursedReports: 'Abgerechnete Berichte synchronisieren',
             syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt oder als bezahlt markiert wird, wird in diesem Konto eine Rechnungszahlung erzeugt.',
             billPaymentAccount: {
@@ -7171,6 +7195,19 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             },
             syncExpensifyCardSettlements: 'Expensify Karten-Abrechnungen synchronisieren',
             settlementAccount: {label: 'Expensify Karte Verrechnungskonto', description: 'Wählen Sie Ihr Verrechnungskonto, und wir erstellen die Zahlung in DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `${currency}-Abrechnungen der Expensify Karte synchronisieren`,
+                description: (currency: string) => `Wir erstellen jede ${currency}-Abrechnung in DualEntry als Umbuchung zwischen den beiden folgenden Konten.`,
+                selectAccountsFirst: 'Wählen Sie beide Konten aus, um dies zu aktivieren.',
+                bankAccount: {
+                    label: (currency: string) => `${currency}-Verrechnungskonto`,
+                    description: (currency: string) => `Wählen Sie das ${currency}-Bankkonto, von dem Ihre Expensify Karten-Abrechnungen bezahlt werden.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency}-Konto der Expensify Karte`,
+                    description: (currency: string) => `Wählen Sie das ${currency}-Konto, das den Saldo Ihrer Expensify Karte in DualEntry führt.`,
+                },
+            },
             syncTravelBillingSettlements: 'Abgerechnete konsolidierte Reisekosten synchronisieren',
             travelBillingSettlementAccount: {
                 label: 'Abrechnungskonto für konsolidierte Reiseabrechnung',
@@ -7620,7 +7657,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                     },
                 },
                 members: {
-                    offDescription: 'Kann keine Reisen buchen',
+                    offDescription: 'Kann keine Reise buchen',
                     onDescription: 'Kann Reisen buchen',
                     travelAccess: 'Reisezugriff',
                     changeTravelAccess: 'Reisezugriff ändern',
@@ -8073,7 +8110,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 deleteFailureMessage: 'Beim Löschen des Steuersatzes ist ein Fehler aufgetreten. Bitte versuche es erneut oder bitte Concierge um Hilfe.',
                 updateFailureMessage: 'Beim Aktualisieren des Steuersatzes ist ein Fehler aufgetreten. Bitte versuche es erneut oder bitte Concierge um Hilfe.',
                 createFailureMessage: 'Beim Erstellen des Steuersatzes ist ein Fehler aufgetreten. Bitte versuche es erneut oder bitte Concierge um Hilfe.',
-                updateTaxClaimableFailureMessage: 'Der erstattungsfähige Anteil muss geringer sein als der Betrag des Kilometerpauschalsatzes',
+                updateTaxClaimableFailureMessage: 'Der erstattungsfähige Anteil darf den Betrag des Kilometersatzes nicht überschreiten',
             },
             deleteTaxConfirmation: 'Sind Sie sicher, dass Sie diese Steuer löschen möchten?',
             deleteMultipleTaxConfirmation: (taxAmount: number) => `Möchtest du die Steuern in Höhe von ${taxAmount} wirklich löschen?`,
@@ -8906,6 +8943,8 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 nameRequired: 'Name ist erforderlich.',
                 startDateMustBeBeforeEndDate: 'Das Startdatum muss vor dem Enddatum liegen',
                 amountRequired: 'Betrag ist erforderlich.',
+                taxReclaimableRequired: 'Angabe, wofür die Steuer rückforderbar ist, ist erforderlich.',
+                taxReclaimableMoreThanRate: (rate: string) => `Die erstattungsfähige Steuer kann nicht höher sein als der Satz (${rate}).`,
             },
             amountPerUnit: (unit: string) => `Betrag pro ${unit}`,
             startDate: 'Startdatum',
@@ -8987,6 +9026,16 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 },
                 governmentRateIndexedQuarterly: (date: string) => `Indexiert jedes Quartal. Dies ist der Satz vom ${date}`,
                 governmentRatePerSwedishMil: (amount: string) => `Skatteverket veröffentlicht pro schwedischer Meile (10 km): ${amount} pro Meile für ein Auto`,
+                tax: 'Steuer',
+                reclaimVATOnFuel: 'Mehrwertsteuer auf Kraftstoff zurückfordern',
+                fuelType: 'Kraftstoffart',
+                taxOnlyReclaimableOnFuel: 'Steuer ist nur auf Kraftstoff rückforderbar',
+                savingTurnsOnTaxes: 'Durch das Speichern werden Steuern für diesen Arbeitsbereich aktiviert und ein Standard-Mehrwertsteuersatz (20 %) hinzugefügt.',
+                savingTurnsOffTrackTax: 'Durch das Speichern wird „Steuern verfolgen“ für alle Entfernungssätze in diesem Arbeitsbereich deaktiviert.',
+                addTaxRateInIntegration: (integrationName: string) =>
+                    `Fügen Sie in ${integrationName} einen Steuersatz von 20 % hinzu, um die Mehrwertsteuer zurückzufordern. Wir verknüpfen ihn automatisch mit diesen Sätzen.`,
+                savingTurnsOnTaxesOnly: 'Speichern aktiviert Steuern für diesen Arbeitsbereich.',
+                savingAddsUKFuelVATTaxRate: 'Durch das Speichern wird ein Standard-Mehrwertsteuersatz (20 %) hinzugefügt.',
             },
         },
         editor: {
@@ -9919,6 +9968,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 createRule: 'Regel erstellen',
                 saveAnyway: 'Trotzdem speichern',
                 checkingRule: 'Ihre Regel wird geprüft...',
+                standardRuleExplanation: 'Eine Standardregel kann das ohne Agent erledigen, und Sie können sie vor dem Speichern prüfen.',
+                useStandardRule: 'Standardregel verwenden',
                 fallbackBanner:
                     'Dies ist keine Standardregel, daher haben wir eine Agentenregel erstellt. Agentenregeln werden ausgeführt, wenn eine Ausgabe oder ein Bericht erstellt oder aktualisiert wird.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -10014,9 +10065,9 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     historyLimit: 'Regeln können nicht so weit zurückblicken.',
                     useSuggestion: 'Vorschlag verwenden',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Probieren Sie stattdessen den Vorschlag unten aus:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `„${suggestedPrompt}“`,
-                    createAnyway: 'Trotzdem erstellen',
                 },
+                quotedText: (text: string) => `„${text}“`,
+                createAnyway: 'Trotzdem erstellen',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Typ',
@@ -10445,6 +10496,35 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             travelBillingPayableAccount: {label: 'Konto für konsolidierte Reisekostenverbindlichkeiten'},
             missingSettlementAccount: (accountName: string) => `Abrechnungen werden nicht synchronisiert, bis Sie ${accountName} auswählen.`,
+            exportToMultipleAccounts: 'Export in mehrere Konten konfigurieren',
+            cardProgramAccount: {
+                label: 'Kartenprogramm-Konto',
+                description: 'Workspace-Konto für diese Kartenprogramme überschreiben.',
+                descriptionLevel2: 'Überschreiben Sie das Arbeitsbereichskonto für dieses Kartenprogramm.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle Programme verwenden das Standardkonto';
+                    }
+                    return {
+                        one: `${count} Programm mit individuellem Konto`,
+                        other: `${count} Programme mit benutzerdefinierten Konten`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Konto pro Karte',
+                description: 'Überschreiben Sie das Programmkonto für einzelne Karten.',
+                descriptionLevel2: 'Programm-Konto für diese Karten überschreiben.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle Karten verwenden Programmkonten';
+                    }
+                    return {
+                        one: `${count} Karte mit benutzerdefiniertem Konto`,
+                        other: `${count} Karten mit individuellen Konten`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo-Einrichtung',
@@ -11428,11 +11508,11 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
             enabled ? 'hat Reisebuchungen für neue Mitglieder aktiviert' : 'hat Reisebuchungen für neue Mitglieder deaktiviert',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
-            canUseTravel ? `hat Reisebuchungen für ${displayName} aktiviert` : `hat Reisebuchungen für ${displayName} deaktiviert`,
-        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `hat Reisebuchungen für ${memberNames} deaktiviert`,
+            canUseTravel ? `hat Reisebuchung für ${displayName} aktiviert` : `hat Reisebuchung für ${displayName} deaktiviert`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `Reisebuchungen für ${memberNames} deaktiviert`,
         travelSetupOtherMembers: ({count}: {count: number}) => ({
-            one: '1 weitere Person',
-            other: `${count} weitere Personen`,
+            one: '1 weiteres',
+            other: `${count} weitere`,
         }),
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `hat die Arbeitsregelung von ${displayName} auf ${newArrangement} geändert (zuvor ${oldArrangement})`,
@@ -11628,6 +11708,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             }),
             editMultipleDescription: 'Änderungen werden für alle ausgewählten Ausgaben übernommen und überschreiben alle zuvor festgelegten Werte.',
             approve: 'Genehmigen',
+            unapprove: 'Genehmigung aufheben',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 dieser Berichte wurde bereits in eine Buchhaltungsintegration exportiert. Änderungen können zu Datenabweichungen führen. Möchtest du die Genehmigung wirklich aufheben?',
+                other: `${count} dieser Berichte wurden bereits in eine Buchhaltungsintegration exportiert. Änderungen können zu Datenabweichungen führen. Möchtest du die Genehmigung wirklich aufheben?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Einige dieser Berichte wurden möglicherweise bereits in eine Buchhaltungsintegration exportiert. Änderungen können zu Datenabweichungen führen. Möchtest du die Genehmigung wirklich aufheben?',
             pay: 'Bezahlen',
             delete: 'Löschen',
             hold: 'Warteschleife',
@@ -11785,6 +11872,28 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             searchFilters: 'Suchfilter',
             noFiltersSelected: 'Keine Filter ausgewählt',
             anySubmission: 'Beliebige Einreichung',
+            travelType: {
+                label: 'Reiseart',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Flug',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Mietwagen',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Schiene',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Hotelkontingent',
+            },
+            travelPlatform: {
+                label: 'Reiseplattform',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Sonstiges',
+            },
         },
         display: {
             label: 'Anzeige',
@@ -11864,6 +11973,10 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         exportedTo: 'Exportiert nach',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, Integration`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, Exportvorlage`,
+        groupsSelected: () => ({
+            one: '1 Gruppe ausgewählt',
+            other: (count: number) => `${count} Gruppen ausgewählt`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Alle passenden Einträge auswählen',
             allMatchingItemsSelected: 'Alle passenden Elemente ausgewählt',
@@ -11906,6 +12019,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             violationsBySubmitter: 'Verstöße durch Einreichende',
             travel: 'Reisen',
             trips: 'Reisen',
+            monthEndClose: 'Monatsabschluss',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
@@ -12263,6 +12377,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         selectAllMembers: 'Alle Mitglieder auswählen',
         selectAllValues: 'Alle Werte auswählen',
         selectAllRules: 'Alle Regeln auswählen',
+        openConciergeActionsMenu: 'Concierge-Aktionsmenü öffnen',
         chatDetails: (chatName: string) => `${chatName}-Details`,
     },
     parentReportAction: {
@@ -13736,6 +13851,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
     },
     bulkAction: {
         approvingTitle: 'Berichte werden genehmigt …',
+        unapprovingTitle: 'Genehmigungen werden aufgehoben …',
         submittingTitle: 'Berichte werden eingereicht …',
         payingTitle: 'Berichte werden als bezahlt markiert …',
         payingWithBankTitle: 'Berichte werden bezahlt ...',
@@ -13753,6 +13869,10 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} von ${count} Bericht genehmigt`,
             other: `${doneCount} von ${count} Berichte genehmigt`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Genehmigung für ${doneCount} von ${count} Bericht aufgehoben`,
+            other: `Genehmigung für ${doneCount} von ${count} Berichten aufgehoben`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} von ${count} Bericht eingereicht`,
@@ -13799,6 +13919,10 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1 Bericht konnte nicht genehmigt werden.',
             other: `${count} Berichte konnten nicht genehmigt werden.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'Die Genehmigung von 1 Bericht konnte nicht aufgehoben werden.',
+            other: `Die Genehmigung von ${count} Berichten konnte nicht aufgehoben werden.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1 Bericht konnte nicht eingereicht werden.',
