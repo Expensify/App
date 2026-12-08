@@ -85,11 +85,14 @@ runs:
         BASELINE_KEY: ${{ steps.restoreBaseline.outputs.cache-matched-key }}
         MERGE_BASE: ${{ steps.plan.outputs.mergeBase }}
       with:
+        github-token: ${{ inputs.GITHUB_TOKEN }}
         script: |
           const fs = require('fs');
 
           const COMMENT_PREFIX = ':bar_chart: R8 scores';
           const SCORE_NAMES = {optimization: 'Optimization', obfuscation: 'Obfuscation', shrinking: 'Shrinking'};
+          // A change to any of these paths can change what R8 compiles, so scores recorded before it do not describe later commits.
+          const NATIVE_PATH = /^(Mobile-Expensify|android|patches|modules|package\.json|package-lock\.json|react-native\.config\.js|rock\.config\.mjs)(\/|$)/;
           const {serverUrl, runId, repo: {owner, repo}} = context;
 
           // The scores come from a build of pull request code, so every value is checked before it goes into the comment.
@@ -119,11 +122,18 @@ runs:
           function readBaseline(sha) {
               try {
                   const json = fs.readFileSync(process.env.BASELINE_PATH, 'utf8');
-                  return JSON.parse(json).unknown ? undefined : readScores(json);
+                  return JSON.parse(json).unknown ? {unknown: true} : readScores(json);
               } catch (error) {
                   core.warning(`Could not read the R8 scores of main at ${sha}: ${error.message}`);
                   return undefined;
               }
+          }
+
+          async function changedNativeCode(fromSha, toSha) {
+              const {data: comparison} = await github.rest.repos.compareCommitsWithBasehead({owner, repo, basehead: `${fromSha}...${toSha}`});
+              const files = comparison.files ?? [];
+              // The comparison lists at most 300 files, so a full list may hide a native change.
+              return files.length >= 300 || files.some((file) => NATIVE_PATH.test(file.filename) || NATIVE_PATH.test(file.previous_filename ?? ''));
           }
 
           function formatChange(score, baselineScore) {
@@ -136,8 +146,12 @@ runs:
           }
 
           const build = readScores(process.env.R8_SCORES);
+          const mergeBaseSha = process.env.MERGE_BASE;
           const baselineSha = (process.env.BASELINE_KEY ?? '').replace('r8-scores-main-', '');
-          const baseline = /^[0-9a-f]{40}$/.test(baselineSha) ? readBaseline(baselineSha) : undefined;
+          const record = /^[0-9a-f]{40}$/.test(baselineSha) ? readBaseline(baselineSha) : undefined;
+          const isFallback = baselineSha !== mergeBaseSha;
+          const nativeChanged = record !== undefined && !record.unknown && isFallback && (await changedNativeCode(baselineSha, mergeBaseSha));
+          const baseline = record !== undefined && !record.unknown && !nativeChanged ? record : undefined;
           const hasBaseline = baseline !== undefined;
           const variant = /^[A-Za-z]+$/.test(process.env.VARIANT) ? process.env.VARIANT : 'Android';
           const appPullRequest = /^\d+$/.test(process.env.APP_PR_NUMBER) ? ` (Expensify/App#${process.env.APP_PR_NUMBER})` : '';
@@ -157,15 +171,20 @@ runs:
               }),
               '',
           ];
-          const mergeBase = formatCommitLink(repo, process.env.MERGE_BASE);
+          const mergeBase = formatCommitLink(repo, mergeBaseSha);
+          const recordCommit = formatCommitLink(repo, baselineSha);
           if (hasBaseline) {
               lines.push(
-                  baselineSha === process.env.MERGE_BASE
-                      ? `The main column is main at ${mergeBase}, the newest main commit in this build.`
-                      : `The main column is main at ${formatCommitLink(repo, baselineSha)}, the closest commit with recorded scores before ${mergeBase}, the newest main commit in this build.`,
+                  isFallback
+                      ? `The main column is main at ${recordCommit}, the closest commit with recorded scores before ${mergeBase}, the newest main commit in this build. Main changed no native code in between.`
+                      : `The main column is main at ${mergeBase}, the newest main commit in this build.`,
               );
-          } else if (process.env.MERGE_BASE) {
-              lines.push(`No R8 scores were recorded for main at ${mergeBase}, the newest main commit in this build, so there is nothing to compare with.`);
+          } else if (nativeChanged) {
+              lines.push(`Main changed native code between ${recordCommit}, the closest commit with recorded scores, and ${mergeBase}, the newest main commit in this build, so there is nothing to compare with yet.`);
+          } else if (record?.unknown) {
+              lines.push(`Main at ${recordCommit}, ${isFallback ? `the closest record before ${mergeBase},` : 'the newest main commit in this build,'} has no recorded R8 scores, so there is nothing to compare with.`);
+          } else if (mergeBaseSha) {
+              lines.push(`No R8 scores were recorded for main at ${mergeBase} or the main commits just before it, so there is nothing to compare with.`);
           } else {
               lines.push('The newest main commit in this build could not be found, so there is nothing to compare with.');
           }
