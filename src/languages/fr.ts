@@ -1205,6 +1205,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Vous avez terminé toutes vos tâches d’approbation. Bien joué.',
             allReportsPaid: 'Vous avez terminé toutes vos tâches de paiement. Bien joué.',
             allReportsExported: 'Vous avez terminé toutes vos tâches d’exportation. Bien joué.',
+            reportMarkedAsDone: 'Note de frais marquée comme terminée',
+            allReportsMarkedAsDone: 'Vous avez marqué toutes vos notes de frais comme terminées, bon travail.',
         },
         upcomingTravel: 'Voyages à venir',
         upcomingTravelSection: {
@@ -4677,6 +4679,10 @@ ${amount} pour ${merchant} - ${date}`,
         title: 'Un problème est survenu...',
         subtitle: `Nous n’avons pas pu charger toutes vos données. Nous en avons été informés et examinons le problème. Si cela persiste, veuillez contacter`,
         refreshAndTryAgain: 'Actualisez et réessayez',
+    },
+    cloudflareChallengeModal: {
+        title: 'Contrôle de sécurité',
+        body: 'Veuillez compléter le contrôle pour continuer',
     },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `Nous n’avons pas pu envoyer de SMS à ${login}, nous l’avons donc suspendu temporairement. Veuillez essayer de valider votre numéro :`,
@@ -9944,6 +9950,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 createRule: 'Créer une règle',
                 saveAnyway: 'Enregistrer quand même',
                 checkingRule: 'Vérification de votre règle...',
+                standardRuleExplanation: 'Une règle standard peut faire cela sans agent, et vous pouvez la vérifier avant de l’enregistrer.',
+                useStandardRule: 'Utiliser une règle standard',
                 fallbackBanner:
                     'Ce n’est pas une règle standard, nous avons donc rédigé une règle d’agent. Les règles d’agent s’exécutent lorsqu’une dépense ou une note de frais est créée ou mise à jour.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -10039,9 +10047,9 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     historyLimit: 'Les règles ne peuvent pas remonter aussi loin dans le temps.',
                     useSuggestion: 'Utiliser la suggestion',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Essayez plutôt la suggestion ci-dessous :`,
-                    quotedSuggestion: (suggestedPrompt: string) => `« ${suggestedPrompt} »`,
-                    createAnyway: 'Créer quand même',
                 },
+                quotedText: (text: string) => `« ${text} »`,
+                createAnyway: 'Créer quand même',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Type',
@@ -10470,6 +10478,35 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             travelBillingPayableAccount: {label: 'Compte fournisseur de facturation de voyages consolidée'},
             missingSettlementAccount: (accountName: string) => `Les règlements ne seront pas synchronisés tant que vous n'aurez pas choisi le ${accountName}.`,
+            exportToMultipleAccounts: 'Configurer l’exportation vers plusieurs comptes',
+            cardProgramAccount: {
+                label: 'Compte du programme de carte',
+                description: 'Remplacez le compte d’espace de travail pour ces programmes de cartes.',
+                descriptionLevel2: 'Remplacer le compte d’espace de travail pour ce programme de carte.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Tous les programmes utilisent le compte par défaut';
+                    }
+                    return {
+                        one: `${count} programme avec compte personnalisé`,
+                        other: `${count} programmes avec comptes personnalisés`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Compte par carte',
+                description: 'Remplacez le compte de programme pour les cartes individuelles.',
+                descriptionLevel2: 'Remplacer le compte de programme pour ces cartes.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Toutes les cartes utilisent des comptes de programme';
+                    }
+                    return {
+                        one: `${count} carte avec compte personnalisé`,
+                        other: `${count} cartes avec comptes personnalisés`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Configuration Odoo',
@@ -11650,6 +11687,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             }),
             editMultipleDescription: 'Les modifications seront définies pour toutes les dépenses sélectionnées et remplaceront toutes les valeurs définies précédemment.',
             approve: 'Approuver',
+            unapprove: 'Annuler l’approbation',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 de ces notes de frais a déjà été exportée vers une intégration comptable. La modifier peut entraîner des incohérences de données. Voulez-vous vraiment annuler son approbation ?',
+                other: `${count} de ces notes de frais ont déjà été exportées vers une intégration comptable. Les modifier peut entraîner des incohérences de données. Voulez-vous vraiment annuler leur approbation ?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Certaines de ces notes de frais ont peut-être déjà été exportées vers une intégration comptable. Les modifier peut entraîner des incohérences de données. Voulez-vous vraiment annuler leur approbation ?',
             pay: 'Payer',
             delete: 'Supprimer',
             hold: 'En attente',
@@ -11807,6 +11851,28 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             searchFilters: 'Filtres de recherche',
             noFiltersSelected: 'Aucun filtre sélectionné',
             anySubmission: 'Toute soumission',
+            travelType: {
+                label: 'Type de déplacement',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Vol',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hôtel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Location de voiture',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Rail',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Bloc de chambres d’hôtel',
+            },
+            travelPlatform: {
+                label: 'Plateforme de voyage',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Autre',
+            },
         },
         display: {
             label: 'Affichage',
@@ -11886,6 +11952,10 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         exportedTo: 'Exporté vers',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, intégration`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, modèle d’export csv`,
+        groupsSelected: () => ({
+            one: '1 groupe sélectionné',
+            other: (count: number) => `${count} groupes sélectionnés`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Sélectionnez tous les éléments correspondants',
             allMatchingItemsSelected: 'Tous les éléments correspondants sont sélectionnés',
@@ -13763,6 +13833,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
     },
     bulkAction: {
         approvingTitle: 'Approbation des notes de frais...',
+        unapprovingTitle: 'Annulation de l’approbation des notes de frais...',
         submittingTitle: 'Soumission des notes de frais...',
         payingTitle: 'Marquage des notes de frais comme payées...',
         payingWithBankTitle: 'Paiement des notes de frais...',
@@ -13780,6 +13851,10 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Approuvé ${doneCount} sur ${count} note de frais`,
             other: `Approuvé ${doneCount} sur ${count} notes de frais`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Approbation annulée pour ${doneCount} sur ${count} note de frais`,
+            other: `Approbation annulée pour ${doneCount} sur ${count} notes de frais`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Soumis ${doneCount} sur ${count} note de frais`,
@@ -13826,6 +13901,10 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: "1 note de frais n'a pas pu être approuvée.",
             other: `${count} notes de frais n'ont pas pu être approuvées.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'L’approbation d’1 note de frais n’a pas pu être annulée.',
+            other: `L’approbation de ${count} notes de frais n’a pas pu être annulée.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: "1 note de frais n'a pas pu être soumise.",

@@ -1327,11 +1327,13 @@ const translations = {
             }),
             begin: 'Begin',
             reportSubmitted: 'Report submitted',
+            reportMarkedAsDone: 'Report marked as done',
             reportApproved: 'Report approved',
             reportPaid: 'Report paid',
             reportExported: 'Report exported',
             allDone: 'All done!',
             allReportsSubmitted: "You've completed all your submit to-dos, nice work.",
+            allReportsMarkedAsDone: "You've marked all your reports as done, nice work.",
             allReportsApproved: "You've completed all your approval to-dos, nice work.",
             allReportsPaid: "You've completed all your payment to-dos, nice work.",
             allReportsExported: "You've completed all your export to-dos, nice work.",
@@ -4894,6 +4896,10 @@ const translations = {
         subtitle: `We have not been able to load all of your data. We have been notified and are looking into the problem. If this persists, please reach out to`,
         refreshAndTryAgain: 'Refresh and try again',
     },
+    cloudflareChallengeModal: {
+        title: 'Security check',
+        body: 'Please complete the check to continue',
+    },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `We've been unable to deliver SMS messages to ${login}, so we've suspended it temporarily. Please try validating your number:`,
         validationSuccess: 'Your number has been validated! Click below to send a new security sign-in code.',
@@ -7602,6 +7608,35 @@ const translations = {
             companyCardAccount: {
                 label: 'Company card account',
                 description: 'Choose where to export company card transactions.',
+            },
+            exportToMultipleAccounts: 'Configure exporting to multiple accounts',
+            cardProgramAccount: {
+                label: 'Card program account',
+                description: 'Override the workspace account for these card programs.',
+                descriptionLevel2: 'Override the workspace account for this card program.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'All programs use default account';
+                    }
+                    return {
+                        one: `${count} program with custom account`,
+                        other: `${count} programs with custom accounts`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Per-card account',
+                description: 'Override the program account for individual cards.',
+                descriptionLevel2: 'Override the program account for these cards.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'All cards use program accounts';
+                    }
+                    return {
+                        one: `${count} card with custom account`,
+                        other: `${count} cards with custom accounts`,
+                    };
+                },
             },
             noVendorsFound: 'No vendors found',
             noVendorsFoundDescription: 'Please add vendors in Digits and sync the connection again',
@@ -10656,9 +10691,9 @@ const translations = {
                     historyLimit: "Rules can't look back that far.",
                     useSuggestion: 'Use suggestion',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Try the suggestion below instead:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `"${suggestedPrompt}"`,
-                    createAnyway: 'Create anyway',
                 },
+                quotedText: (text: string) => `"${text}"`,
+                createAnyway: 'Create anyway',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Type',
@@ -10974,6 +11009,8 @@ const translations = {
                 createRule: 'Create rule',
                 saveAnyway: 'Save anyway',
                 checkingRule: 'Checking your rule...',
+                standardRuleExplanation: 'A standard rule can do this without an agent, and you can review it before you save it.',
+                useStandardRule: 'Use standard rule',
                 fallbackBanner: "This isn't a standard rule, so we drafted an agent rule. Agent rules run when an expense or report is created or updated.",
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `This isn't a standard rule, so we drafted an agent rule. Agent rules run when an expense or report is created or updated. ${explanation}`,
@@ -12018,6 +12055,13 @@ const translations = {
             // cspell:disable
             editMultipleDescription: 'Changes will be set for all selected expenses and will override any previously set values.',
             approve: 'Approve',
+            unapprove: 'Unapprove',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 of these reports has already been exported to an accounting integration. Changing it may lead to data discrepancies. Are you sure you want to unapprove it?',
+                other: `${count} of these reports have already been exported to an accounting integration. Changing them may lead to data discrepancies. Are you sure you want to unapprove them?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Some of these reports may have already been exported to an accounting integration. Changing them may lead to data discrepancies. Are you sure you want to unapprove them?',
             pay: 'Pay',
             delete: 'Delete',
             hold: 'Hold',
@@ -12168,6 +12212,28 @@ const translations = {
                 [CONST.SEARCH.TRANSACTION_STATUS.POSTED]: 'Posted',
                 hint: 'Only applies to card transactions.',
             },
+            travelType: {
+                label: 'Travel type',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Flight',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Car rental',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Rail',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Hotel block',
+            },
+            travelPlatform: {
+                label: 'Travel platform',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Other',
+            },
             withdrawalType: {
                 [CONST.SEARCH.WITHDRAWAL_TYPE.EXPENSIFY_CARD]: 'Expensify Card',
                 [CONST.SEARCH.WITHDRAWAL_TYPE.REIMBURSEMENT]: 'Reimbursement',
@@ -12272,6 +12338,11 @@ const translations = {
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integration`,
         // @context Screen reader label for a saved CSV export template. “Export template” is the noun for a reusable file format, never an instruction to export a template.
         exportTemplateAccessibilityLabel: (name: string) => `${name}, export template`,
+        // @context Shown in place of the selection's count and total while the selected groups can't be counted, because one expense can sit in several of them.
+        groupsSelected: () => ({
+            one: '1 group selected',
+            other: (count: number) => `${count} groups selected`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Select all matching items',
             allMatchingItemsSelected: 'All matching items selected',
@@ -13886,6 +13957,7 @@ const translations = {
     },
     bulkAction: {
         approvingTitle: 'Approving reports...',
+        unapprovingTitle: 'Unapproving reports...',
         submittingTitle: 'Submitting reports...',
         payingTitle: 'Marking reports as paid...',
         payingWithBankTitle: 'Paying reports...',
@@ -13903,6 +13975,10 @@ const translations = {
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Approved ${doneCount} of ${count} report`,
             other: `Approved ${doneCount} of ${count} reports`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Unapproved ${doneCount} of ${count} report`,
+            other: `Unapproved ${doneCount} of ${count} reports`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Submitted ${doneCount} of ${count} report`,
@@ -13945,6 +14021,10 @@ const translations = {
         notApprovedBody: ({count}: {count: number}) => ({
             one: "1 report couldn't be approved.",
             other: `${count} reports couldn't be approved.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: "1 report couldn't be unapproved.",
+            other: `${count} reports couldn't be unapproved.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: "1 report couldn't be submitted.",

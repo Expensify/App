@@ -1167,6 +1167,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: '你已完成所有审批待办事项。干得漂亮。',
             allReportsPaid: '你已完成所有支付待办事项。干得漂亮。',
             allReportsExported: '你已完成所有导出待办事项。干得漂亮。',
+            reportMarkedAsDone: '报表已标记为完成',
+            allReportsMarkedAsDone: '你已将所有报销报告标记为完成，干得不错。',
         },
         upcomingTravel: '即将出行',
         upcomingTravelSection: {
@@ -4492,6 +4494,10 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         title: '出现了一些问题…',
         subtitle: `我们未能加载您的所有数据。我们已收到通知并正在调查此问题。如果问题仍然存在，请联系`,
         refreshAndTryAgain: '刷新后重试',
+    },
+    cloudflareChallengeModal: {
+        title: '安全检查',
+        body: '请完成检查以继续',
     },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `我们暂时无法向 ${login} 发送短信，因此已暂时停用该号码。请尝试验证您的号码：`,
@@ -9487,6 +9493,8 @@ ${reportName}`,
                 createRule: '创建规则',
                 saveAnyway: '仍然保存',
                 checkingRule: '正在检查你的规则...',
+                standardRuleExplanation: '标准规则无需代理即可完成此操作，并且你可以在保存前查看它。',
+                useStandardRule: '使用标准规则',
                 fallbackBanner: '这不是一条标准规则，所以我们起草了一条代理规则。代理规则会在报销或报表被创建或更新时运行。',
                 fallbackBannerWithExplanation: (explanation: string) => `这不是一条标准规则，所以我们起草了一条代理规则。代理规则会在报销或报表被创建或更新时运行。${explanation}`,
             },
@@ -9573,9 +9581,9 @@ ${reportName}`,
                     historyLimit: '规则无法追溯到那么久以前。',
                     useSuggestion: '使用建议',
                     explanationWithSuggestion: (explanation: string) => `${explanation}请改为尝试下面的建议：`,
-                    quotedSuggestion: (suggestedPrompt: string) => `“${suggestedPrompt}”`,
-                    createAnyway: '仍然创建',
                 },
+                quotedText: (text: string) => `“${text}”`,
+                createAnyway: '仍然创建',
             },
             expenseDefaultsTable: {
                 tableColumnType: '类型',
@@ -9954,6 +9962,35 @@ ${reportName}`,
             travelBillingSettlementAccount: {label: '合并差旅账单结算账户', description: '选择你的结算账户，我们会在 Digits 中创建付款。'},
             travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
             missingSettlementAccount: (accountName: string) => `在你选择 ${accountName} 之前，结算将不会同步。`,
+            exportToMultipleAccounts: '配置导出到多个账户',
+            cardProgramAccount: {
+                label: '卡计划账户',
+                description: '为这些银行卡计划覆盖工作区账户。',
+                descriptionLevel2: '覆盖此卡计划的工作区账户。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return '所有计划使用默认账户';
+                    }
+                    return {
+                        one: `${count} 个包含自定义账户的项目`,
+                        other: `包含自定义账户的 ${count} 个方案`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: '按卡计费账户',
+                description: '为单张卡片覆盖默认项目账户。',
+                descriptionLevel2: '为这些卡片覆盖程序账户。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return '所有卡都使用项目账户';
+                    }
+                    return {
+                        one: `${count} 张带有自定义账户的卡`,
+                        other: `${count} 张带有自定义账户的卡片`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo 设置',
@@ -11081,6 +11118,12 @@ ${reportName}`,
             }),
             editMultipleDescription: '更改将应用于所有选中的报销，并覆盖任何先前设置的值。',
             approve: '批准',
+            unapprove: '取消批准',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '其中 1 份报表已导出至会计集成。更改它可能会导致数据不一致。确定要取消批准吗？',
+                other: `其中 ${count} 份报表已导出至会计集成。更改它们可能会导致数据不一致。确定要取消批准吗？`,
+            }),
+            unapproveMayIncludeExportedReportsWarning: '其中部分报表可能已导出至会计集成。更改它们可能会导致数据不一致。确定要取消批准吗？',
             pay: '支付',
             delete: '删除',
             hold: '暂挂',
@@ -11238,6 +11281,28 @@ ${reportName}`,
             searchFilters: '搜索筛选条件',
             noFiltersSelected: '未选择任何筛选器',
             anySubmission: '任何提交',
+            travelType: {
+                label: '出行类型',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: '航班',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: '酒店',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: '租车',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: '铁路',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: '酒店房源预留',
+            },
+            travelPlatform: {
+                label: '差旅平台',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: '其他',
+            },
         },
         display: {
             label: '显示',
@@ -11311,6 +11376,10 @@ ${reportName}`,
         exportedTo: '已导出到',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}，集成`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}，导出模板`,
+        groupsSelected: () => ({
+            one: '已选择 1 个分组',
+            other: (count: number) => `已选择 ${count} 个分组`,
+        }),
         exportAll: {selectAllMatchingItems: '选择所有匹配的项目', allMatchingItemsSelected: '已选择所有匹配的项目', selectAllOnThisPage: '选择本页全部内容'},
         errors: {
             pleaseSelectDatesForBothFromAndTo: '请选择起始和结束日期',
@@ -13116,6 +13185,7 @@ ${reportName}`,
     },
     bulkAction: {
         approvingTitle: '正在批准报表…',
+        unapprovingTitle: '正在取消批准报表…',
         submittingTitle: '正在提交报表…',
         payingTitle: '正在将报表标记为已支付…',
         payingWithBankTitle: '正在支付报表…',
@@ -13133,6 +13203,10 @@ ${reportName}`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `已批准 ${count} 份报表中的 ${doneCount} 份`,
             other: `已批准 ${count} 份报表中的 ${doneCount} 份`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `已取消批准 ${count} 份报表中的 ${doneCount} 份`,
+            other: `已取消批准 ${count} 份报表中的 ${doneCount} 份`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `已提交 ${count} 份报表中的 ${doneCount} 份`,
@@ -13179,6 +13253,10 @@ ${reportName}`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1 份报表无法批准。',
             other: `${count} 份报表无法批准。`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: '1 份报表无法取消批准。',
+            other: `${count} 份报表无法取消批准。`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1 份报表无法提交。',

@@ -1200,6 +1200,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: "Je hebt al je goedkeurings-to-do's afgerond. Goed gedaan.",
             allReportsPaid: "Je hebt al je betalings-to-do's afgerond. Goed gedaan.",
             allReportsExported: "Je hebt al je export-to-do's afgerond. Goed gedaan.",
+            reportMarkedAsDone: 'Rapport als voltooid gemarkeerd',
+            allReportsMarkedAsDone: 'Je hebt al je rapporten als voltooid gemarkeerd, goed bezig.',
         },
         upcomingTravel: 'Aankomende reizen',
         upcomingTravelSection: {
@@ -4649,6 +4651,10 @@ ${amount} voor ${merchant} - ${date}`,
         title: 'Er is iets misgegaan...',
         subtitle: `We hebben niet alle gegevens kunnen laden. We zijn op de hoogte gebracht en onderzoeken het probleem. Neem als dit aanhoudt contact op met`,
         refreshAndTryAgain: 'Vernieuw en probeer het opnieuw',
+    },
+    cloudflareChallengeModal: {
+        title: 'Beveiligingscontrole',
+        body: 'Voltooi de controle om door te gaan',
     },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `We kunnen geen sms-berichten afleveren naar ${login}, dus hebben we deze tijdelijk geblokkeerd. Probeer je nummer te valideren:`,
@@ -9838,6 +9844,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 createRule: 'Regel maken',
                 saveAnyway: 'Toch opslaan',
                 checkingRule: 'Je regel wordt gecontroleerd...',
+                standardRuleExplanation: 'Een standaardregel kan dit zonder agent doen, en je kunt hem controleren voordat je hem opslaat.',
+                useStandardRule: 'Standaardregel gebruiken',
                 fallbackBanner:
                     'Dit is geen standaardregel, dus hebben we een agentregel opgesteld. Agentregels worden uitgevoerd wanneer een declaratie of rapport wordt aangemaakt of bijgewerkt.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -9933,9 +9941,9 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     historyLimit: 'Regels kunnen niet zo ver terugkijken.',
                     useSuggestion: 'Suggestie gebruiken',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Probeer in plaats daarvan de suggestie hieronder:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `‘${suggestedPrompt}’`,
-                    createAnyway: 'Toch maken',
                 },
+                quotedText: (text: string) => `‘${text}’`,
+                createAnyway: 'Toch maken',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Type',
@@ -10357,6 +10365,35 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             travelBillingSettlementAccount: {label: 'Verzamelafrekeningrekening voor zakelijke reizen', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in Digits.'},
             travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
             missingSettlementAccount: (accountName: string) => `Afrekeningen worden niet gesynchroniseerd totdat je de ${accountName} kiest.`,
+            exportToMultipleAccounts: 'Instellen van exporteren naar meerdere rekeningen',
+            cardProgramAccount: {
+                label: 'Kaartprogramma-account',
+                description: "Overschrijf de werkruimte-account voor deze kaartprogramma's.",
+                descriptionLevel2: 'Overschrijf de werkruimte-account voor dit kaartprogramma.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle programma’s gebruiken de standaardrekening';
+                    }
+                    return {
+                        one: `${count} programma met aangepaste rekening`,
+                        other: `${count} programma’s met aangepaste rekeningen`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Account per kaart',
+                description: 'Overschrijf de programma-account voor individuele kaarten.',
+                descriptionLevel2: 'Negeer de programma-rekening voor deze kaarten.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle kaarten gebruiken programma-accounts';
+                    }
+                    return {
+                        one: `${count} kaart met aangepaste rekening`,
+                        other: `${count} kaarten met aangepaste rekeningen`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo-configuratie',
@@ -11535,6 +11572,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             }),
             editMultipleDescription: 'Wijzigingen worden toegepast op alle geselecteerde uitgaven en overschrijven eerder ingestelde waarden.',
             approve: 'Goedkeuren',
+            unapprove: 'Goedkeuring intrekken',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 van deze rapporten is al geëxporteerd naar een boekhoudintegratie. Het wijzigen ervan kan leiden tot gegevensafwijkingen. Weet je zeker dat je de goedkeuring wilt intrekken?',
+                other: `${count} van deze rapporten zijn al geëxporteerd naar een boekhoudintegratie. Het wijzigen ervan kan leiden tot gegevensafwijkingen. Weet je zeker dat je de goedkeuring wilt intrekken?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Sommige van deze rapporten zijn mogelijk al geëxporteerd naar een boekhoudintegratie. Het wijzigen ervan kan leiden tot gegevensafwijkingen. Weet je zeker dat je de goedkeuring wilt intrekken?',
             pay: 'Betalen',
             delete: 'Verwijderen',
             hold: 'Vasthouden',
@@ -11692,6 +11736,28 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             searchFilters: 'Zoekfilters',
             noFiltersSelected: 'Geen filters geselecteerd',
             anySubmission: 'Iedere inzending',
+            travelType: {
+                label: 'Reistype',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Vlucht',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Autoverhuur',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Trein',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Hotelblok',
+            },
+            travelPlatform: {
+                label: 'Reisplatform',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Overig',
+            },
         },
         display: {
             label: 'Weergave',
@@ -11749,6 +11815,10 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         exportedTo: 'Geëxporteerd naar',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integratie`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, exportsjabloon`,
+        groupsSelected: () => ({
+            one: '1 groep geselecteerd',
+            other: (count: number) => `${count} groepen geselecteerd`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Selecteer alle overeenkomende items',
             allMatchingItemsSelected: 'Alle overeenkomende items geselecteerd',
@@ -13638,6 +13708,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
     },
     bulkAction: {
         approvingTitle: 'Rapporten goedkeuren...',
+        unapprovingTitle: 'Goedkeuring van rapporten intrekken...',
         submittingTitle: 'Rapporten worden ingediend...',
         payingTitle: 'Rapporten markeren als betaald...',
         payingWithBankTitle: 'Rapporten worden betaald...',
@@ -13655,6 +13726,10 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} van ${count} rapport goedgekeurd`,
             other: `${doneCount} van ${count} rapporten goedgekeurd`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Goedkeuring ingetrokken voor ${doneCount} van ${count} rapport`,
+            other: `Goedkeuring ingetrokken voor ${doneCount} van ${count} rapporten`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} van ${count} rapport ingediend`,
@@ -13701,6 +13776,10 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1 rapport kon niet worden goedgekeurd.',
             other: `${count} rapporten konden niet worden goedgekeurd.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'De goedkeuring van 1 rapport kon niet worden ingetrokken.',
+            other: `De goedkeuring van ${count} rapporten kon niet worden ingetrokken.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1 rapport kon niet worden ingediend.',

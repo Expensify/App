@@ -1189,6 +1189,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: '承認の To-do をすべて完了しました。お見事です。',
             allReportsPaid: '支払いの To-do をすべて完了しました。お見事です。',
             allReportsExported: 'エクスポートの To-do をすべて完了しました。お見事です。',
+            reportMarkedAsDone: 'レポートを完了済みにしました',
+            allReportsMarkedAsDone: 'すべてのレポートを完了済みにしました。お疲れさまでした。',
         },
         upcomingTravel: '今後の出張',
         upcomingTravelSection: {
@@ -4603,6 +4605,10 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
         title: '問題が発生しました…',
         subtitle: `すべてのデータを読み込むことができませんでした。問題を確認する通知を受け取り、現在調査しています。この状態が続く場合は、次にご連絡ください:`,
         refreshAndTryAgain: '更新して、もう一度お試しください',
+    },
+    cloudflareChallengeModal: {
+        title: 'セキュリティチェック',
+        body: '続行するにはチェックを完了してください',
     },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `${login} に SMS メッセージを送信できないため、一時的に利用を停止しました。次の手順で番号の確認を行ってください。`,
@@ -9728,6 +9734,8 @@ ${reportName}`,
                 createRule: 'ルールを作成',
                 saveAnyway: 'このまま保存',
                 checkingRule: 'ルールを確認しています...',
+                standardRuleExplanation: '標準ルールならエージェントなしでこれを実行でき、保存する前に確認できます。',
+                useStandardRule: '標準ルールを使用',
                 fallbackBanner: 'これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。${explanation}`,
@@ -9822,9 +9830,9 @@ ${reportName}`,
                     historyLimit: 'ルールはそれほど前までさかのぼることができません。',
                     useSuggestion: '提案を使用',
                     explanationWithSuggestion: (explanation: string) => `${explanation}代わりに以下の提案をお試しください：`,
-                    quotedSuggestion: (suggestedPrompt: string) => `「${suggestedPrompt}」`,
-                    createAnyway: 'このまま作成',
                 },
+                quotedText: (text: string) => `「${text}」`,
+                createAnyway: 'このまま作成',
             },
             expenseDefaultsTable: {
                 tableColumnType: '種類',
@@ -10225,6 +10233,35 @@ ${reportName}`,
             travelBillingSettlementAccount: {label: '集中管理された出張請求の決済口座', description: '清算口座を選択すると、Digits で支払いを作成します。'},
             travelBillingPayableAccount: {label: '統合旅行請求支払勘定'},
             missingSettlementAccount: (accountName: string) => `${accountName} を選択するまで決済は同期されません。`,
+            exportToMultipleAccounts: '複数アカウントへのエクスポートを設定',
+            cardProgramAccount: {
+                label: 'カードプログラム口座',
+                description: 'これらのカードプログラムのワークスペースアカウントを上書きします。',
+                descriptionLevel2: 'このカードプログラムのワークスペース口座を上書きします。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'すべてのプログラムがデフォルト口座を使用します';
+                    }
+                    return {
+                        one: `カスタムアカウント付きプログラム ${count} 件`,
+                        other: `カスタムアカウント付きプログラムが ${count} 件あります`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'カードごとの口座',
+                description: '個々のカードに対してプログラム口座を上書きします。',
+                descriptionLevel2: 'これらのカードのプログラム口座を上書きします。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'すべてのカードはプログラムアカウントを使用します';
+                    }
+                    return {
+                        one: `カスタムアカウント付きカードが ${count} 件あります`,
+                        other: `カスタムアカウントのカードが ${count} 枚`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo 設定',
@@ -11380,6 +11417,13 @@ ${reportName}`,
             }),
             editMultipleDescription: '変更は選択されたすべての経費に適用され、以前に設定された値は上書きされます。',
             approve: '承認',
+            unapprove: '承認を取り消す',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: 'これらのレポートのうち 1 件は、すでに会計連携にエクスポートされています。変更するとデータの不整合が発生する可能性があります。本当に承認を取り消しますか？',
+                other: `これらのレポートのうち ${count} 件は、すでに会計連携にエクスポートされています。変更するとデータの不整合が発生する可能性があります。本当に承認を取り消しますか？`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'これらのレポートの一部は、すでに会計連携にエクスポートされている可能性があります。変更するとデータの不整合が発生する可能性があります。本当に承認を取り消しますか？',
             pay: '支払う',
             delete: '削除',
             hold: '保留',
@@ -11537,6 +11581,28 @@ ${reportName}`,
             searchFilters: '検索フィルター',
             noFiltersSelected: 'フィルターが選択されていません',
             anySubmission: 'すべての申請',
+            travelType: {
+                label: '出張の種類',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'フライト',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'ホテル',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'レンタカー',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'レール',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'ホテルブロック',
+            },
+            travelPlatform: {
+                label: '出張プラットフォーム',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'その他',
+            },
         },
         display: {
             label: '表示',
@@ -11610,6 +11676,10 @@ ${reportName}`,
         exportedTo: 'エクスポート先',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}、インテグレーション`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}、エクスポートテンプレート`,
+        groupsSelected: () => ({
+            one: '1 グループを選択済み',
+            other: (count: number) => `${count} グループ選択中`,
+        }),
         exportAll: {selectAllMatchingItems: '一致する項目をすべて選択', allMatchingItemsSelected: '一致する項目をすべて選択済み', selectAllOnThisPage: 'このページのすべてを選択'},
         errors: {
             pleaseSelectDatesForBothFromAndTo: '開始日と終了日の両方を選択してください',
@@ -13458,6 +13528,7 @@ ${reportName}`,
     },
     bulkAction: {
         approvingTitle: 'レポートを承認しています…',
+        unapprovingTitle: 'レポートの承認を取り消しています…',
         submittingTitle: 'レポートを送信しています…',
         payingTitle: 'レポートを支払済みにしています…',
         payingWithBankTitle: 'レポートを支払い中…',
@@ -13475,6 +13546,10 @@ ${reportName}`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${count} 件中 ${doneCount} 件のレポートを承認しました`,
             other: `${count} 件中 ${doneCount} 件のレポートを承認しました`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `${count} 件中 ${doneCount} 件のレポートの承認を取り消しました`,
+            other: `${count} 件中 ${doneCount} 件のレポートの承認を取り消しました`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${count} 件中 ${doneCount} 件のレポートを提出しました`,
@@ -13521,6 +13596,10 @@ ${reportName}`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1件のレポートを承認できませんでした。',
             other: `${count} 件のレポートを承認できませんでした。`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: '1件のレポートの承認を取り消せませんでした。',
+            other: `${count}件のレポートの承認を取り消せませんでした。`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1件のレポートを提出できませんでした。',

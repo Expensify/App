@@ -6,11 +6,11 @@ import FontUtils from '@styles/utils/FontUtils';
 
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
+import type {TNode} from '@native-html/render';
 import type {TextProps} from 'react-native';
-import type {TNode} from 'react-native-render-html';
 
+import {HTMLContentModel, HTMLElementModel, RenderHTMLConfigProvider, TRenderEngineProvider} from '@native-html/render';
 import React from 'react';
-import {HTMLContentModel, HTMLElementModel, RenderHTMLConfigProvider, TRenderEngineProvider} from 'react-native-render-html';
 
 import {computeEmbeddedMaxWidth, isChildOfTaskTitle} from './htmlEngineUtils';
 import htmlRenderers from './HTMLRenderers';
@@ -25,7 +25,7 @@ type BaseHTMLEngineProviderProps = ChildrenProps & {
 };
 
 /**
- * Brand font family names allowed through react-native-render-html's whitelist.
+ * Brand font family names allowed through @native-html/render's whitelist.
  * The library only keeps the first supported face from a CSS font stack, so without
  * {@link HTML_FALLBACK_FONTS} the system fallbacks we add for non-Latin scripts are dropped.
  */
@@ -34,7 +34,7 @@ const HTML_SYSTEM_FONTS = Object.values(FontUtils.fontFamily.single).map((font) 
 /**
  * Remap brand faces to their full platform stacks (with system fallbacks).
  *
- * react-native-render-html's font-family validator returns only the first whitelisted
+ * @native-html/render's font-family validator returns only the first whitelisted
  * face (e.g. "Expensify Neue"), which has no Greek/Cyrillic glyphs. Returning the full
  * multi-font stack here restores emoji + system sans-serif fallbacks for those scripts.
  *
