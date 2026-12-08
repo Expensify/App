@@ -52,7 +52,7 @@ To connect your workspace:
 1. From the navigation tabs (on the left on web, and at the bottom on mobile), go to **Workspaces**
 2. Select your **Workspace**
 3. Select **Connections**
-4. Select **QuickBooks Online**
+4. Select **QuickBooks Online**, then select **Connect to QuickBooks Online**.
 5. Log in with your Intuit credentials when prompted
 
 This will enable the connection between QuickBooks Online and import your settings into Expensify.

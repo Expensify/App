@@ -164,6 +164,9 @@ type ConfirmationStepProps = SubPageProps &
 
         /** Drawn between the rows and Confirm, such as a terms checkbox the user ticks before confirming */
         children?: ReactNode;
+
+        /** Keeps Confirm enabled offline, for a step whose `onNext` explains offline why it cannot go on. Off by default, so Confirm waits for a connection. */
+        isConfirmEnabledWhenOffline?: boolean;
     };
 
 function ConfirmationStep({
@@ -183,9 +186,11 @@ function ConfirmationStep({
     shouldAnnounceSubmitState = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.MASK,
     children,
+    isConfirmEnabledWhenOffline = false,
 }: ConfirmationStepProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const ConfirmButton = isConfirmEnabledWhenOffline ? Button : ButtonDisabledWhenOffline;
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
 
     const {paddingBottom: safeAreaInsetPaddingBottom} = useSafeAreaPaddings();
@@ -229,22 +234,18 @@ function ConfirmationStep({
             );
         }
         if ('kind' in row) {
-            // MenuItemAvatarNavigation takes no FullStory class, so the mask goes on a View around it
             return (
-                <View
+                <MenuItemAvatarNavigation
                     key={row.id}
-                    fsClass={forwardedFSClass}
-                >
-                    <MenuItemAvatarNavigation
-                        sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.EDIT}
-                        testID={row.id}
-                        title={row.title}
-                        description={row.description}
-                        accountID={CONST.DEFAULT_NUMBER_ID}
-                        avatarSource={row.avatarSource}
-                        onPress={row.onPress}
-                    />
-                </View>
+                    sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.EDIT}
+                    testID={row.id}
+                    title={row.title}
+                    description={row.description}
+                    accountID={CONST.DEFAULT_NUMBER_ID}
+                    avatarSource={row.avatarSource}
+                    onPress={row.onPress}
+                    forwardedFSClass={forwardedFSClass}
+                />
             );
         }
         const {id, description, title, shouldShowRightIcon, onPress, interactive, disabled, brickRoadIndicator, errorText, testID, accessibilityLabel} = row;
@@ -327,7 +328,7 @@ function ConfirmationStep({
                     onFixTheErrorsLinkPressed={onFixTheErrorsLinkPressed}
                 >
                     {() => (
-                        <ButtonDisabledWhenOffline
+                        <ConfirmButton
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             size={CONST.BUTTON_SIZE.LARGE}
                             isLoading={isLoading}
@@ -337,7 +338,7 @@ function ConfirmationStep({
                             sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.CONFIRM}
                         >
                             <Button.Text>{translate('common.confirm')}</Button.Text>
-                        </ButtonDisabledWhenOffline>
+                        </ConfirmButton>
                     )}
                 </FormAlertWrapper>
             </View>

@@ -39,7 +39,7 @@ import type {IOURequestEditReportCommonProps} from '@pages/iou/request/step/IOUR
 import navigateAwayFromReportPicker from '@pages/iou/request/step/IOURequestStepReport/navigateAwayFromReportPicker';
 
 import CONST from '@src/CONST';
-import type {IOUAction, IOUType} from '@src/CONST';
+import type {IOUAction} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
@@ -67,8 +67,6 @@ type UseReportPickerActionsParams = {
     transactionID: string;
 
     action: IOUAction;
-
-    iouType: IOUType;
 
     /** The report the flow was opened from: the chat the expense is being created in, or the report it already sits on */
     reportIDFromRoute: string;
@@ -133,7 +131,6 @@ function useReportPickerActions({
     transaction,
     transactionID,
     action,
-    iouType,
     reportIDFromRoute,
     goBack,
     onNavigateAway,
@@ -195,11 +192,11 @@ function useReportPickerActions({
     const isUnreportedManagedCardTransaction = isUnreportedManagedCardTransactionUtil(transaction);
 
     const transactionPolicyID = transaction?.participants?.at(0)?.isPolicyExpenseChat ? transaction?.participants.at(0)?.policyID : undefined;
-    // When moving an expense that belongs to another user, or when the selection includes per diem
-    // transactions, use the policy of their report (or the transaction's policy as fallback) so the
-    // selected workspace is preserved.
-    // For the current user's own non-per-diem expenses, fall back to undefined to let the default workspace apply.
-    const targetExpensePolicyID = ownerAccountID !== session?.accountID || isPerDiemTransaction ? (selectedReport?.policyID ?? transactionPolicyID) : undefined;
+    // Keep the workspace of the expense when it belongs to another user, when it is a per diem expense, or when it is
+    // being created from a workspace chat, so "Create report" opens the report in the same workspace as the listed reports.
+    // Otherwise (editing the current user's own expense, or creating it from global create) let the default workspace apply.
+    const shouldKeepExpenseWorkspace = ownerAccountID !== session?.accountID || isPerDiemTransaction || (!isEditing && !isFromGlobalCreate);
+    const targetExpensePolicyID = shouldKeepExpenseWorkspace ? (selectedReport?.policyID ?? transactionPolicyID) : undefined;
 
     // We need to fall back to transactionPolicyID because for a new workspace there is no report created yet
     // and if we choose this workspace as participant we want to create a new report in the chosen workspace
@@ -228,10 +225,6 @@ function useReportPickerActions({
         isEditing,
         isASAPSubmitBetaEnabled,
         session,
-        transactionID,
-        iouType,
-        action,
-        reportIDFromRoute,
         personalPolicyID,
         handleGoBack: goBack,
         shouldWriteAfterTransition,

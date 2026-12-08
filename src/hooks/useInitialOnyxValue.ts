@@ -5,19 +5,11 @@ import {useState} from 'react';
 import useOnyx from './useOnyx';
 
 /**
- * Returns the Onyx value captured at the moment Onyx first reports 'loaded',
- * then never updates again. Useful when you need a stable snapshot of Onyx
- * data at mount time without being affected by initial hydration timing.
+ * Returns the Onyx value captured when the component mounts, then never updates again.
+ * Useful when you need a stable snapshot of Onyx data at mount time.
  */
 export default function useInitialOnyxValue<TKey extends OnyxKey>(onyxKey: TKey): OnyxValue<TKey> | undefined {
-    const [value, {status}] = useOnyx(onyxKey);
-    const [prevStatus, setPrevStatus] = useState(status);
-    const [result, setResult] = useState(value);
-    if (prevStatus !== status) {
-        setPrevStatus(status);
-        if (status === 'loaded') {
-            setResult(value);
-        }
-    }
-    return result;
+    const [value] = useOnyx(onyxKey);
+    const [initialValue] = useState(value);
+    return initialValue;
 }
