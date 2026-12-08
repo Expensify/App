@@ -633,7 +633,7 @@ function isExistingTaxName(taxName: string, taxRates: TaxRates): boolean {
 
 function isExistingTaxCode(taxCode: string, taxRates: TaxRates): boolean {
     const trimmedTaxCode = taxCode.trim();
-    return trimmedTaxCode !== '' && Object.prototype.propertyIsEnumerable.call(taxRates, trimmedTaxCode);
+    return trimmedTaxCode !== '' && Object.hasOwn(taxRates, trimmedTaxCode);
 }
 
 /**
