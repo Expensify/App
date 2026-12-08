@@ -313,6 +313,22 @@ describe('FlatNavSpendSections', () => {
             expect(useFlatNavSavedSearchItems).not.toHaveBeenCalled();
         });
 
+        it('should keep the approvals watched while another tab is on screen only when Reports reopens Needs approval', async () => {
+            // Given another tab on screen, with nothing remembered in Reports
+            await renderSections({isSearchSelected: false});
+
+            // Then the approvals stay idle, since no row depends on them
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true);
+
+            // When the Reports section remembers Needs approval, which only a watched approval check keeps listed for a
+            // manually assigned approver
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.APPROVE});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the approvals are watched, so the Reports row does not fall back to My reports
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(true, true);
+        });
+
         it('should badge the to-dos of the listed searches', async () => {
             // Given two reports awaiting the user's approval
             mockCurrentSearchKey = SEARCH_KEYS.REPORTS;

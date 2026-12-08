@@ -26,8 +26,18 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@components/Navigation/MoreMenu/MoreMenuPopover', () => jest.fn(() => null));
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchSelectionActions: () => ({clearSelectedTransactions: jest.fn()}),
-    useSearchQueryContext: () => ({suggestedSearches: jest.requireActual<typeof SearchUIUtils>('@libs/SearchUIUtils').getSuggestedSearches(1)}),
 }));
+// The searches the Reports section lists, which the Spend menu decides
+let mockReportsSectionSearchKeys: Array<keyof ReturnType<typeof getSuggestedSearches>> = [];
+jest.mock('@libs/Navigation/FlatNav/useFlatNavSectionRows', () => () => {
+    const suggestedSearches = jest.requireActual<typeof SearchUIUtils>('@libs/SearchUIUtils').getSuggestedSearches(1);
+    return [
+        {
+            id: 'reports',
+            items: mockReportsSectionSearchKeys.map((key) => ({type: 'cannedSearch', key, sectionID: 'reports', searchQuery: suggestedSearches[key].searchQuery})),
+        },
+    ];
+});
 jest.mock('@libs/SearchNavigationUtils', () => ({
     getSpendTabSearch: (searchKey: string) => ({searchKey, searchQuery: `canned:${searchKey}`}),
     navigateToSpendTab: jest.fn(),
@@ -145,6 +155,7 @@ describe('FlatNavTabPressListeners', () => {
         liveSearchTabParams = undefined;
         liveSearchNavigatorStateKey = undefined;
         liveScreenOverSearchPage = undefined;
+        mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY];
         await Onyx.set(ONYXKEYS.SEARCH_FILTERS, {[CONST.SEARCH.SEARCH_KEYS.REPORTS]: {timestamp: '2026-11-10 12:00:00', query: LAST_REPORTS_QUERY}});
         await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, null);
     });
@@ -160,6 +171,20 @@ describe('FlatNavTabPressListeners', () => {
         // Then Needs approval opens again instead of My reports, like the Reports row of the wide layout
         const approveSearch = getSuggestedSearches(1)[CONST.SEARCH.SEARCH_KEYS.APPROVE];
         expect(navigateToSpendTab).toHaveBeenCalledWith({searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE, searchQuery: approveSearch.searchQuery}, undefined, expect.any(Function));
+    });
+
+    it('opens My reports when Reports is pressed after the remembered search left the Reports section', async () => {
+        // Given Home focused, after the user left Search on Needs approval, which the Reports section no longer lists
+        // because the user approved their last report awaiting approval
+        mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT];
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
+        await renderListeners(SCREENS.HOME);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then My reports opens on the query the user last left it with, like the Reports row of the wide layout
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
     });
 
     it('does nothing when Reports is pressed on the search the Reports section remembers', async () => {

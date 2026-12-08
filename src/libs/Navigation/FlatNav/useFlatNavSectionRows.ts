@@ -6,19 +6,29 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {FlatNavLastSearchKeyBySection} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import type {FlatNavSection} from './types';
 
+import FLAT_NAV from './FLAT_NAV';
 import {buildFlatNavSavedSearchItems, buildFlatNavSections} from './FlatNavUtils';
 
+const isNeedsApprovalRememberedSelector = (lastSearchKeyBySection: OnyxEntry<FlatNavLastSearchKeyBySection>) =>
+    lastSearchKeyBySection?.[FLAT_NAV.SECTION.REPORTS] === CONST.SEARCH.SEARCH_KEYS.APPROVE;
+
 /**
- * While Search is not focused, the approval and draft watching stays idle, so Reports may lack "Needs approval". That is
- * safe because the rows show no subnav then and the item a row opens does not change.
+ * While Search is not focused, the approval and draft watching stays idle, so Reports may lack "Needs approval". The
+ * Reports row opens the search the user last had open in it, so while that search is "Needs approval" the approvals are
+ * watched anyway, and an idle Reports section never falls back from a "Needs approval" that is still there.
  */
 function useFlatNavSectionRows(isSearchFocused: boolean): FlatNavSection[] {
     const {localeCompare} = useLocalize();
-    const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused, true);
+    const [isNeedsApprovalRemembered = false] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: isNeedsApprovalRememberedSelector});
+    const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused || isNeedsApprovalRemembered, true);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
     // Sorting by name avoids resolving titles, so for never renamed searches the Saved row may not open the first one the subnav lists.
