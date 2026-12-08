@@ -20,6 +20,7 @@ import {
     getMembersApprovalWorkflowRuleEntries,
     getNonMemberApproverError,
     getWorkflowMemberEmails,
+    hasApprovalWorkflowForks,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
     INITIAL_APPROVAL_WORKFLOW,
@@ -351,30 +352,11 @@ function removeApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, policy: Onyx
 }
 
 /**
- * The rules once `rulesDiff` is saved, as its optimistic data leaves them. A save made right after another one, before the
- * page gets the new rules from Onyx, diffs against these. Diffing against the old rules would write back what the first save replaced.
- */
-function getRulesAfterApprovalWorkflowRulesDiff(rules: OnyxCollection<Rule>, policyID: string, rulesDiff: ApprovalWorkflowRulesDiff): NonNullable<OnyxCollection<Rule>> {
-    const updatedRules: NonNullable<OnyxCollection<Rule>> = {...rules};
-    for (const [ruleID, rule] of Object.entries(rulesDiff)) {
-        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}${ruleID}`;
-        if (rule === null) {
-            delete updatedRules[ruleKey];
-            continue;
-        }
-        updatedRules[ruleKey] = {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID};
-    }
-    return updatedRules;
-}
-
-/**
  * Apply a set of approval-workflow rule changes to a policy via the SetApprovalWorkflow Auth command.
- *
- * @returns the policy's rules once the changes are saved
  */
-function setApprovalWorkflowRules({policyID, rulesDiff, previousRules, membersWithPendingApprover}: ApprovalWorkflowRulesOnyxDataParams): NonNullable<OnyxCollection<Rule>> {
+function setApprovalWorkflowRules({policyID, rulesDiff, previousRules, membersWithPendingApprover}: ApprovalWorkflowRulesOnyxDataParams) {
     if (!policyID || isEmptyObject(rulesDiff)) {
-        return previousRules ?? {};
+        return;
     }
 
     const parameters: SetApprovalWorkflowParams = {
@@ -383,7 +365,6 @@ function setApprovalWorkflowRules({policyID, rulesDiff, previousRules, membersWi
     };
 
     write(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW, parameters, buildApprovalWorkflowRulesOnyxData({policyID, rulesDiff, previousRules, membersWithPendingApprover}));
-    return getRulesAfterApprovalWorkflowRulesDiff(previousRules, policyID, rulesDiff);
 }
 
 type CreateApprovalWorkflowRulesParams = CreateApprovalWorkflowParams & {
@@ -461,24 +442,44 @@ type UpdateApprovalWorkflowRulesParams = {
     currentUserLogin?: string;
 };
 
+/** Update an existing workflow using the rules-based backend structure. */
+function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow, policy, rules, defaultApprovalWorkflow, currentUserLogin}: UpdateApprovalWorkflowRulesParams) {
+    if (!policy) {
+        return;
+    }
+
+    const {rulesDiff, leavingMemberEmails} = buildApprovalWorkflowRulesDiffForUpdate({
+        approvalWorkflow,
+        initialApprovalWorkflow,
+        policy,
+        existingRules: getApprovalWorkflowRulesForPolicy(rules, policy.id),
+        defaultApprovalWorkflow,
+        currentUserLogin,
+    });
+    setApprovalWorkflowRules({policyID: policy.id, rulesDiff, previousRules: rules, membersWithPendingApprover: leavingMemberEmails});
+    updatePolicyDefaultApprover(approvalWorkflow, policy);
+}
+
+type BuildApprovalWorkflowRulesDiffForUpdateParams = Omit<UpdateApprovalWorkflowRulesParams, 'policy' | 'rules'> & {
+    policy: Policy;
+
+    /** The policy's approval workflow rules the diff is worked out against */
+    existingRules: Record<string, ApprovalWorkflowRule>;
+};
+
 /**
- * Update an existing workflow using the rules-based backend structure.
+ * Work out the rules changes that save an edited workflow, without sending them, so that several saves can go out as one request.
  *
- * @returns the policy's rules once the workflow is saved
+ * @returns the rules changes, and the members taken out of the workflow
  */
-function updateApprovalWorkflowRules({
+function buildApprovalWorkflowRulesDiffForUpdate({
     approvalWorkflow,
     initialApprovalWorkflow,
     policy,
-    rules,
+    existingRules,
     defaultApprovalWorkflow,
     currentUserLogin,
-}: UpdateApprovalWorkflowRulesParams): OnyxCollection<Rule> {
-    if (!policy) {
-        return rules;
-    }
-
-    const existingRules = getApprovalWorkflowRulesForPolicy(rules, policy.id);
+}: BuildApprovalWorkflowRulesDiffForUpdateParams): {rulesDiff: ApprovalWorkflowRulesDiff; leavingMemberEmails: string[]} {
     const employees = policy.employeeList ?? {};
     const defaultApprover = getDefaultApprover(policy);
     const previousMemberEmails = getWorkflowMemberEmails(initialApprovalWorkflow.members);
@@ -529,9 +530,7 @@ function updateApprovalWorkflowRules({
     // approver is changing. They are marked here instead.
     const leavingMemberEmails = previousMemberEmails.filter((email) => !newMemberEmailSet.has(email));
 
-    const updatedRules = setApprovalWorkflowRules({policyID: policy.id, rulesDiff, previousRules: rules, membersWithPendingApprover: leavingMemberEmails});
-    updatePolicyDefaultApprover(approvalWorkflow, policy);
-    return updatedRules;
+    return {rulesDiff, leavingMemberEmails};
 }
 
 type RemoveApprovalWorkflowForksParams = {
@@ -631,25 +630,30 @@ function buildReturnToDefaultWorkflowDiff({
  * Returns false without calling the API when the policy has no approval rules, so the caller can fall back to the `employeeList` path.
  */
 function removeApprovalWorkflowRules(approvalWorkflow: ApprovalWorkflow, policy: OnyxEntry<Policy>, rules: OnyxCollection<Rule>, defaultApprovalWorkflow?: ApprovalWorkflow): boolean {
-    return !!removeApprovalWorkflowRulesAndGetRules(approvalWorkflow, policy, rules, defaultApprovalWorkflow);
+    if (!policy) {
+        return false;
+    }
+
+    const rulesDiff = buildApprovalWorkflowRulesDiffForRemove(approvalWorkflow, policy, getApprovalWorkflowRulesForPolicy(rules, policy.id), defaultApprovalWorkflow);
+    if (!rulesDiff) {
+        return false;
+    }
+
+    setApprovalWorkflowRules({policyID: policy.id, rulesDiff, previousRules: rules});
+    return true;
 }
 
 /**
- * Same as `removeApprovalWorkflowRules`, for a caller that saves more workflows right after this one.
+ * Work out the rules changes that delete a workflow, without sending them, so that several saves can go out as one request.
  *
- * @returns the policy's rules once the workflow is removed, or undefined when the policy has no approval rules and nothing was sent
+ * @returns the rules changes, or undefined when the policy has no approval rules, so the caller falls back to the `employeeList` path
  */
-function removeApprovalWorkflowRulesAndGetRules(
+function buildApprovalWorkflowRulesDiffForRemove(
     approvalWorkflow: ApprovalWorkflow,
-    policy: OnyxEntry<Policy>,
-    rules: OnyxCollection<Rule>,
+    policy: Policy,
+    existingRules: Record<string, ApprovalWorkflowRule>,
     defaultApprovalWorkflow?: ApprovalWorkflow,
-): NonNullable<OnyxCollection<Rule>> | undefined {
-    if (!policy) {
-        return undefined;
-    }
-
-    const existingRules = getApprovalWorkflowRulesForPolicy(rules, policy.id);
+): ApprovalWorkflowRulesDiff | undefined {
     const memberEmails = getWorkflowMemberEmails(approvalWorkflow.members);
     const removeDiff = reconcileApprovalWorkflowRulesForRemove(memberEmails, {existingRules});
 
@@ -667,7 +671,7 @@ function removeApprovalWorkflowRulesAndGetRules(
         defaultApprover: getDefaultApprover(policy),
     });
 
-    return setApprovalWorkflowRules({policyID: policy.id, rulesDiff: {...removeDiff, ...returnToDefaultDiff}, previousRules: rules});
+    return {...removeDiff, ...returnToDefaultDiff};
 }
 
 type SaveApprovalWorkflowsOnApproversRemovalParams = {
@@ -713,10 +717,18 @@ function saveApprovalWorkflowsOnApproversRemoval({
         return;
     }
 
+    const rulesBeforeRemoval = getApprovalWorkflowRulesForPolicy(rules, policy.id);
+
     // A policy without approval rules still routes reports by `employeeList`, so it keeps being saved there
-    const shouldSaveAsRules = shouldUseApprovalWorkflowRules && !isEmptyObject(getApprovalWorkflowRulesForPolicy(rules, policy.id));
+    const shouldSaveAsRules = shouldUseApprovalWorkflowRules && !isEmptyObject(rulesBeforeRemoval);
     let currentWorkflows = approvalWorkflows;
-    let currentRules = rules;
+
+    // Every removal's rules changes go out in one request. Separate requests would each roll back to the rules the one before
+    // them only expected to save, so when they all fail, rules the backend never saved come back.
+    let currentRules = rulesBeforeRemoval;
+    const rulesDiffs: ApprovalWorkflowRulesDiff[] = [];
+    const membersWithPendingApprover = new Set<string>();
+    let savedDefaultWorkflow: ApprovalWorkflow | undefined;
     const policyApproverLogins = getPolicyApproverLogins(policy);
     for (const removedMemberEmail of removedMemberEmails) {
         // Rules route reports to an approver without listing them in `employeeList`, so the workflows also say who approves
@@ -727,8 +739,9 @@ function saveApprovalWorkflowsOnApproversRemoval({
 
         // The removal helper also drops every custom workflow the owner alone approves. Rules route each workflow on its own, so with
         // rules it only gets the workflows the removed approver is in, plus the default one it reads, and the others keep their routing.
+        // A workflow with forks keeps its routing too: rules would send every one of its reports along the approvers shown.
         const isAffectedByRemoval = (workflow: ApprovalWorkflow) =>
-            !shouldSaveAsRules || !!workflow.isDefault || workflow.approvers.some((approver) => approver.email === removedMemberEmail);
+            !shouldSaveAsRules || (!hasApprovalWorkflowForks(workflow) && (!!workflow.isDefault || workflow.approvers.some((approver) => approver.email === removedMemberEmail)));
         const unaffectedWorkflows = currentWorkflows.filter((workflow) => !isAffectedByRemoval(workflow));
         const updatedWorkflows: ReturnType<typeof updateWorkflowDataOnApproverRemoval> = [
             ...updateWorkflowDataOnApproverRemoval({approvalWorkflows: currentWorkflows.filter(isAffectedByRemoval), removedApproverEmail: removedMemberEmail, ownerEmail, ownerDetails}),
@@ -766,26 +779,48 @@ function saveApprovalWorkflowsOnApproversRemoval({
             .sort((workflow, otherWorkflow) => Number(!!otherWorkflow.isDefault) - Number(!!workflow.isDefault));
         for (const workflow of changedWorkflows) {
             if (!workflow.removeApprovalWorkflow) {
-                currentRules = updateApprovalWorkflowRules({
+                const {rulesDiff, leavingMemberEmails} = buildApprovalWorkflowRulesDiffForUpdate({
                     approvalWorkflow: workflow,
                     initialApprovalWorkflow: workflow,
                     policy,
-                    rules: currentRules,
+                    existingRules: currentRules,
                     defaultApprovalWorkflow,
                     currentUserLogin,
                 });
+                currentRules = applyApprovalWorkflowRulesDiff(currentRules, rulesDiff);
+                rulesDiffs.push(rulesDiff);
+                for (const email of leavingMemberEmails) {
+                    membersWithPendingApprover.add(email);
+                }
+                if (workflow.isDefault) {
+                    savedDefaultWorkflow = workflow;
+                }
                 continue;
             }
 
             const {removeApprovalWorkflow: shouldRemoveWorkflow, ...workflowToRemove} = workflow;
-            const rulesAfterRemoval = removeApprovalWorkflowRulesAndGetRules(workflowToRemove, policy, currentRules, defaultApprovalWorkflow);
-            if (rulesAfterRemoval) {
-                currentRules = rulesAfterRemoval;
+            const rulesDiff = buildApprovalWorkflowRulesDiffForRemove(workflowToRemove, policy, currentRules, defaultApprovalWorkflow);
+            if (rulesDiff) {
+                currentRules = applyApprovalWorkflowRulesDiff(currentRules, rulesDiff);
+                rulesDiffs.push(rulesDiff);
             } else {
                 removeApprovalWorkflow(workflowToRemove, policy);
             }
         }
         currentWorkflows = workflowsForNextRemoval;
+    }
+
+    if (!shouldSaveAsRules) {
+        return;
+    }
+    setApprovalWorkflowRules({
+        policyID: policy.id,
+        rulesDiff: mergeApprovalWorkflowRulesDiffs(rulesBeforeRemoval, rulesDiffs),
+        previousRules: rules,
+        membersWithPendingApprover: [...membersWithPendingApprover],
+    });
+    if (savedDefaultWorkflow) {
+        updatePolicyDefaultApprover(savedDefaultWorkflow, policy);
     }
 }
 

@@ -3687,6 +3687,60 @@ describe('actions/Workflow', () => {
                 expect(employee3Workflow?.approvers.map(({email}) => email)).toEqual([ownerEmail]);
             });
 
+            it('saves the removal of several approvers in one request, so a failure brings back the rules from before', async () => {
+                // Given a default workflow saved as rules that goes through employee1, then employee2, then the owner
+                // that the backend has saved
+                await setUpDefaultWorkflowRules([employee1Email, employee2Email, ownerEmail]);
+                await mockFetch.resume();
+                await waitForBatchedUpdates();
+                const rulesBeforeRemoval = await getActivePolicyRules(policyID);
+                const setApprovalWorkflowCallCount = getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW).length;
+
+                // When both are removed together and the request fails
+                mockFetch.fail();
+                await removeApprovers([employee1Email, employee2Email]);
+                mockFetch.succeed();
+
+                // Then the removal went out as a single request. Before, each removal sent its own, and the second one rolled back to
+                // rules the first one only expected to save, so a rule the backend never saved came back.
+                expect(getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW)).toHaveLength(setApprovalWorkflowCallCount + 1);
+
+                // And once the admin dismisses the error, the rules are the ones from before the removal
+                clearApprovalWorkflowRulesErrors({members: [ownerEmail, employee1Email, employee2Email, employee3Email].map(buildMember), rules: await getRulesCollection()});
+                await waitForBatchedUpdates();
+                const stripOfflineFields = (policyRules: Awaited<ReturnType<typeof getActivePolicyRules>>) => policyRules.map(({pendingAction, errors, ...rule}) => rule);
+                expect(stripOfflineFields(await getActivePolicyRules(policyID))).toEqual(stripOfflineFields(rulesBeforeRemoval));
+            });
+
+            it('leaves a workflow with forks on its employee settings when an approver in it is removed', async () => {
+                // Given a default workflow saved as rules that goes through employee1, then the owner, and a workflow on employee settings
+                // for employee1 that goes through employee2, sends reports over 1,000.00 to employee3, then the owner, and forks at employee2
+                await setUpDefaultWorkflowRules([employee1Email, ownerEmail]);
+                await mockFetch.resume();
+                await waitForBatchedUpdates();
+                const forkedWorkflow = {
+                    members: [buildMember(employee1Email)],
+                    approvers: [{...buildApprover(employee2Email), forkBranches: [{approvers: []}]}, {...buildApprover(employee3Email), overLimitAmount: 100000}, buildApprover(ownerEmail)],
+                    isDefault: false,
+                };
+                const setApprovalWorkflowCallCount = getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW).length;
+
+                // When employee3, the optional over-limit approver, is removed from the workspace
+                saveApprovalWorkflowsOnApproversRemoval({
+                    policy: await getOnyxValue(policyKey),
+                    approvalWorkflows: [...(await getWorkflows()), forkedWorkflow],
+                    removedMemberEmails: [employee3Email],
+                    ownerEmail,
+                    rules: await getRulesCollection(),
+                    shouldUseApprovalWorkflowRules: true,
+                });
+                await waitForBatchedUpdates();
+
+                // Then the workflow isn't saved as rules. Rules would send every report along the approvers shown and drop the
+                // routes its forks take.
+                expect(getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW)).toHaveLength(setApprovalWorkflowCallCount);
+            });
+
             it('leaves the workflows alone when none of the removed members approves reports', async () => {
                 // Given a default workflow saved as rules that only the owner approves
                 await setUpDefaultWorkflowRules([ownerEmail]);
