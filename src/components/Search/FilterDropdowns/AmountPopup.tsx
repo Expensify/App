@@ -76,7 +76,7 @@ function AmountInput({title, value, name, baseFilterKey, onSave, onBackButtonPre
 function AmountPopup({baseFilterKey, label, value, closeOverlay, updateFilterForm}: AmountPopupProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    // The bottom sheet stays open across rotation, even when the landscape layout would normally use a full-screen filter.
+    // Use isSmallScreenWidth to match the popover's bottom-docked layout; shouldUseNarrowLayout also includes RHPs on wide screens.
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
     const {windowHeight} = useWindowDimensions();
