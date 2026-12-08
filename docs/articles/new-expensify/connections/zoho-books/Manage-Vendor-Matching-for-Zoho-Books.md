@@ -62,7 +62,7 @@ Members can manually select a vendor from the searchable **Vendor** field on an 
 
 No. You can leave the **Vendor** field blank. If it’s still blank when a company card expense exports, Expensify uses the workspace default if one is configured. Expenses can also export to Zoho Books without a vendor.
 
-## What if a vendor is missing from the list? 
+## What if a vendor is missing from the list?
 
 Vendors come from your connected Zoho Books organization. If a vendor is missing, add or update it in Zoho Books, then sync the connection again. 
 
