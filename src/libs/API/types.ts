@@ -664,6 +664,9 @@ const WRITE_COMMANDS = {
     UPDATE_CAMPFIRE_BILL_PAYMENT_ACCOUNT: 'UpdateCampfireBillPaymentAccount',
     UPDATE_CAMPFIRE_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateCampfireSyncExpensifyCardSettlements',
     UPDATE_CAMPFIRE_SETTLEMENTS_ACCOUNT: 'UpdateCampfireSettlementsAccount',
+    UPDATE_CAMPFIRE_SETTLEMENT_STREAM_ENABLED: 'UpdateCampfireSettlementStreamEnabled',
+    UPDATE_CAMPFIRE_SETTLEMENT_STREAM_BANK_ACCOUNT: 'UpdateCampfireSettlementStreamBankAccount',
+    UPDATE_CAMPFIRE_SETTLEMENT_STREAM_CARD_ACCOUNT: 'UpdateCampfireSettlementStreamCardAccount',
     UPDATE_CAMPFIRE_SYNC_TRAVEL_BILLING_SETTLEMENTS: 'UpdateCampfireSyncTravelBillingSettlements',
     UPDATE_CAMPFIRE_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT: 'UpdateCampfireTravelBillingSettlementsAccount',
     UPDATE_CAMPFIRE_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'UpdateCampfireTravelBillingPayableAccount',
@@ -1506,6 +1509,9 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_BILL_PAYMENT_ACCOUNT]: Parameters.UpdateCampfireBillPaymentAccountParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateCampfireSyncExpensifyCardSettlementsParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCampfireSettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_ENABLED]: Parameters.UpdateCampfireSettlementStreamEnabledParams;
+    [WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_BANK_ACCOUNT]: Parameters.UpdateCampfireSettlementStreamBankAccountParams;
+    [WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_CARD_ACCOUNT]: Parameters.UpdateCampfireSettlementStreamCardAccountParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_SYNC_TRAVEL_BILLING_SETTLEMENTS]: Parameters.UpdateCampfireSyncTravelBillingSettlementsParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCampfireTravelBillingSettlementsAccountParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_TRAVEL_BILLING_PAYABLE_ACCOUNT]: Parameters.UpdateCampfireTravelBillingPayableAccountParams;

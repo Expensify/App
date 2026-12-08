@@ -2522,6 +2522,29 @@ type CampfireAutoSync = {
     jobID?: string | null;
 };
 
+/** Key the backend stores a UK/EU settlement stream under, made of the card program and the currency. */
+type CampfireSettlementStreamKey = ValueOf<typeof CONST.CAMPFIRE_SETTLEMENT_STREAM>;
+
+/** Currency a UK/EU settlement stream settles in. */
+type CampfireSettlementStreamCurrency = keyof typeof CONST.CAMPFIRE_SETTLEMENT_STREAM;
+
+/** The two account settings of a settlement stream that an admin picks from the Campfire accounts. */
+type CampfireSettlementStreamAccountSetting = typeof CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
+
+/**
+ * Settings of one UK/EU Expensify Card settlement stream in Campfire.
+ */
+type CampfireSettlementStream = {
+    /** Whether the stream's settlements are synced. The backend only accepts true once both accounts are selected. */
+    enabled?: boolean;
+
+    /** Bank account the stream's settlements are paid from. It must be in the stream's currency. */
+    bankAccountID?: string;
+
+    /** Account that tracks the Expensify Card balance the stream's settlements clear. It must be in the stream's currency. */
+    cardAccountID?: string;
+};
+
 /**
  * Synchronization settings for importing and updating data in Campfire.
  */
@@ -2543,7 +2566,13 @@ type CampfireSync = {
 
     /** Bank account used for travel billing settlements. */
     travelInvoicingSettlementsBankAccountID: string;
+
+    /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
+    settlementStreams?: Partial<Record<CampfireSettlementStreamKey, CampfireSettlementStream>>;
 };
+
+/** Offline feedback key for one setting of a settlement stream */
+type CampfireSettlementStreamOfflineFeedbackKey = `${typeof CONST.CAMPFIRE_CONFIG.SETTLEMENT_STREAM_PREFIX}${CampfireSettlementStreamKey}_${keyof CampfireSettlementStream}`;
 
 /**
  * Connection config for Campfire.
@@ -2577,7 +2606,11 @@ type CampfireConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CampfireCodingOfflineFeedbackKeys | CampfireExportOfflineFeedbackKeys | keyof CampfireAutoSync | keyof CampfireSync
+    | CampfireCodingOfflineFeedbackKeys
+    | CampfireExportOfflineFeedbackKeys
+    | keyof CampfireAutoSync
+    | keyof Omit<CampfireSync, 'settlementStreams'>
+    | CampfireSettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -4833,6 +4866,12 @@ export type {
     CampfireExportDate,
     CampfireVendor,
     CampfireAccount,
+    CampfireConnectionData,
+    CampfireSettlementStream,
+    CampfireSettlementStreamAccountSetting,
+    CampfireSettlementStreamCurrency,
+    CampfireSettlementStreamKey,
+    CampfireSettlementStreamOfflineFeedbackKey,
     CampfireExport,
     CampfireAutoSync,
     CampfireSync,

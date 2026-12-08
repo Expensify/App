@@ -7,6 +7,8 @@ import type SCREENS from '@src/SCREENS';
 import type {CardFeedWithDomainID, CompanyCardFeedWithDomainID} from '@src/types/onyx';
 import type {
     BusinessCentralBankAccountSettingName,
+    CampfireSettlementStreamAccountSetting,
+    CampfireSettlementStreamCurrency,
     ConnectionName,
     DualEntrySettlementStreamAccountSetting,
     DualEntrySettlementStreamCurrency,
@@ -1319,6 +1321,11 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT]: {
         policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_SETTLEMENT_STREAM_ACCOUNT]: {
+        policyID: string;
+        currency: CampfireSettlementStreamCurrency;
+        setting: CampfireSettlementStreamAccountSetting;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {
         policyID: string;

@@ -10285,6 +10285,19 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             },
             syncExpensifyCardSettlements: 'Expensify Kaartafrekeningen synchroniseren',
             settlementAccount: {label: 'Expensify Kaart-verrekeningsrekening', description: 'Kies je afrekenrekening en we maken de betaling aan in Campfire.'},
+            settlementStream: {
+                sync: (currency: string) => `Expensify Kaart-afrekeningen in ${currency} synchroniseren`,
+                description: (currency: string) => `We maken elke afrekening in ${currency} in Campfire aan als een memoriaalboeking tussen de twee onderstaande rekeningen.`,
+                selectAccountsFirst: 'Selecteer beide rekeningen om dit in te schakelen.',
+                bankAccount: {
+                    label: (currency: string) => `Afwikkelingsrekening in ${currency}`,
+                    description: (currency: string) => `Kies de bankrekening in ${currency} waarvan je Expensify Kaart-afrekeningen worden betaald.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Rekening voor Expensify Kaart in ${currency}`,
+                    description: (currency: string) => `Kies de rekening in ${currency} die het saldo van je Expensify Kaart in Campfire bijhoudt.`,
+                },
+            },
             syncTravelBillingSettlements: 'Geconsolideerde reisfactureringsafrekeningen synchroniseren',
             travelBillingSettlementAccount: {
                 label: 'Rekening voor afwikkeling van geconsolideerde reisfacturatie',

@@ -2464,6 +2464,18 @@ const SENTRY_LABEL = {
                 EXPORT_DATE: 'WorkspaceAccountingCampfire-ExportDate',
                 PREFERRED_EXPORTER: 'WorkspaceAccountingCampfire-PreferredExporter',
                 SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCampfire-SettlementAccount',
+                SETTLEMENT_STREAM_BANK_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamBankAccount-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamBankAccount-EUR',
+                },
+                SETTLEMENT_STREAM_CARD_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamCardAccount-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamCardAccount-EUR',
+                },
+                SETTLEMENT_STREAM_SWITCH: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamSwitch-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamSwitch-EUR',
+                },
                 TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingCampfire-TravelBillingPayableAccount',
                 TRAVEL_BILLING_SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCampfire-TravelBillingSettlementAccount',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingCampfire-SyncReimbursedReportsSwitch',
