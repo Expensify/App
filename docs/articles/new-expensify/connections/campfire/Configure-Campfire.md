@@ -71,7 +71,7 @@ On the Campfire connection, select **Advanced** to configure:
 - **Export method** – Choose when reports export automatically. This option only appears when **Auto-sync** is on.
   - **Accrual** exports out-of-pocket expenses when they are final approved.
   - **Cash** exports out-of-pocket expenses when they are paid.
-- **Auto-create vendors** – Automatically create a vendor in Campfire using the report submitter's name and email when no matching vendor exists during a reimbursable export. Defaults to off.
+- **Auto-create vendors** – Automatically create a vendor in Campfire using the report submitter's name and email when no matching vendor exists during a reimbursable export. Disabled by default.
 - **Sync reimbursed reports** – When a report is paid via ACH, Expensify creates a bill payment in Campfire. Choose the **Bill payment account** that Campfire credits.
 - **Sync Expensify Card settlements** – Create the Expensify Card settlement payment in Campfire. Choose the **Expensify Card settlement account** the settlement is paid from. This option only appears when the Expensify Card is set up on the workspace.
 - **Sync Consolidated Travel Billing settlements** – Create Consolidated Travel Billing settlement payments in Campfire. Choose a **Consolidated Travel Billing settlement account** and a **Consolidated Travel Billing payable account**. This option only appears when Consolidated Travel Billing is turned on.
