@@ -3675,6 +3675,7 @@ const CONST = {
         HYBRID_APP_TRANSITION: 'hybridAppTransition',
         ACCOUNT_DELETED: 'accountDeleted',
         LOGIN_AS_NEW_USER: 'loginAsNewUser',
+        SERVER_SWITCH: 'serverSwitch',
     },
     NETWORK: {
         METHOD: {
@@ -4052,7 +4053,6 @@ const CONST = {
     },
 
     CONCIERGE_DISPLAY_NAME: 'Concierge',
-    CONCIERGE_GREETING_ACTION_ID: 'concierge-greeting',
 
     INTEGRATION_ENTITY_MAP_TYPES: {
         DEFAULT: 'DEFAULT',
@@ -9490,6 +9490,11 @@ const CONST = {
         PINNED_COLUMN_SIDE: {
             LEFT: 'left',
             RIGHT: 'right',
+        },
+        /** Fixed-width children of a Search table row that aren't data columns, listed beside them so the table can be sized. */
+        TABLE_ROW_SLOTS: {
+            SELECTION: 'rowSelection',
+            ARROW: 'rowArrow',
         },
         TABLE_COLUMNS: {
             RECEIPT: 'receipt',

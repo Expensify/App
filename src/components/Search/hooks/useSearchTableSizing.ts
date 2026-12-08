@@ -1,5 +1,5 @@
 /** Measures a table built from the Search row and heading components and sizes its columns, for `SearchColumnResizeScope` to apply. */
-import type {SearchColumnType} from '@components/Search/types';
+import type {SearchColumnType, SearchTableColumn} from '@components/Search/types';
 import type {PersistedColumnLayout} from '@components/Table/columnResize/getPersistedColumnLayout';
 
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
@@ -25,8 +25,8 @@ type UseSearchTableSizingParams<TRow> = Omit<UseSearchColumnWidthsParams<TRow>, 
 
 /** Everything `SearchColumnResizeScope` needs to measure the table, hand out its column widths and resize them. */
 type SearchTableSizing = {
-    /** The columns the table lays out, in order. */
-    columns: SearchColumnType[];
+    /** Every child of the table's rows, in order, the checkbox and the arrow included. */
+    columns: SearchTableColumn[];
 
     /** What each measured column was sized to. Empty to leave the columns as they are styled. */
     columnWidths: Partial<Record<SearchColumnType, SearchColumnSizing>>;
