@@ -5,6 +5,7 @@ import type {ChecklistItem, DeployChecklistData} from '@github/libs/DeployCheckl
 import GithubUtils from '@github/libs/GithubUtils';
 import GitUtils from '@github/libs/GitUtils';
 import type {MergedPR, SubmoduleUpdate} from '@github/libs/GitUtils';
+
 import {isRecord} from '@libs/ObjectUtils';
 
 /* eslint-disable @typescript-eslint/naming-convention */
