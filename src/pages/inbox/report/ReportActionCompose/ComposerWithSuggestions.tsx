@@ -572,18 +572,12 @@ function ComposerWithSuggestions({
     };
 
     const handleKeyPress = (event: TextInputKeyPressEvent) => {
-        // On web the composer passes React's key event, which has `key` and `shiftKey`. The native event has neither, so native skips these shortcuts.
-        if (
-            !('key' in event) ||
-            typeof event.key !== 'string' ||
-            !('shiftKey' in event) ||
-            typeof event.shiftKey !== 'boolean' ||
-            canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)
-        ) {
+        // On web the composer passes React's key event, which has `key`. The native event has no `key`, so native skips these shortcuts.
+        if (!('key' in event) || typeof event.key !== 'string' || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
             return;
         }
         // preventDefault must act on the original event, because the input checks it after this handler returns.
-        const webEvent: SuggestionHotkeyEvent = {key: event.key, shiftKey: event.shiftKey, preventDefault: () => event.preventDefault()};
+        const webEvent: SuggestionHotkeyEvent = {key: event.key, shiftKey: 'shiftKey' in event && event.shiftKey === true, preventDefault: () => event.preventDefault()};
 
         if (suggestionsRef.current?.triggerHotkeyActions(webEvent)) {
             return;

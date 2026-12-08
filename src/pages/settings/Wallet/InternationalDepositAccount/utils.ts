@@ -4,8 +4,6 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import {getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
-import type {CorpayFieldsMapByPage} from '@pages/settings/Wallet/InternationalDepositAccount/types';
-
 import CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type {InternationalBankAccountForm} from '@src/types/form';
@@ -17,6 +15,8 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import lodashSortBy from 'lodash/sortBy';
+
+import type {CorpayFieldsMapByPage} from './types';
 
 function getFieldsMap(corpayFields: OnyxEntry<CorpayFields>): CorpayFieldsMapByPage {
     return (corpayFields?.formFields ?? []).reduce<CorpayFieldsMapByPage>((acc, field) => {

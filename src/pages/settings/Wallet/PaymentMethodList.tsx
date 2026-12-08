@@ -435,7 +435,7 @@ function PaymentMethodList({
                     // Company cards use the onPress callback (for 3-dot menu behavior)
                     const cardOnPress = isUserPersonalCard
                         ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PERSONAL_CARD_DETAILS.getRoute(String(card.cardID))))
-                        : (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+                        : (e: GestureResponderEvent | KeyboardEvent | undefined) => {
                               onPress({
                                   event: e,
                                   cardData: card,
@@ -447,6 +447,7 @@ function PaymentMethodList({
                                   },
                                   cardID: card.cardID,
                               });
+                          };
 
                     let itemDescription = cardDescription;
                     if (isCSVImportCard) {
@@ -531,7 +532,7 @@ function PaymentMethodList({
                     description: itemDescription,
                     connectionStatus: cardConnectionStatus,
                     onPress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(card.cardID)))),
-                    onThreeDotsMenuPress: (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+                    onThreeDotsMenuPress: (e: GestureResponderEvent | KeyboardEvent | undefined) => {
                         onPress({
                             event: e,
                             cardData: card,
@@ -542,7 +543,8 @@ function PaymentMethodList({
                                 iconHeight: variables.cardIconHeight,
                             },
                             cardID: card.cardID,
-                        }),
+                        });
+                    },
                     cardID: card.cardID,
                     isGroupedCardDomain: !isAdminIssuedVirtualCard,
                     shouldShowRightIcon: true,
