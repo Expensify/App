@@ -6,6 +6,7 @@ import FlatNavSpendSections from '@components/Navigation/FlatNavigationBar/FlatN
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 
+import useDeferredTodoCounts from '@hooks/useDeferredTodoCounts';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useTodoCounts from '@hooks/useTodoCounts';
 
@@ -49,6 +50,7 @@ jest.mock('@hooks/useSearchTypeMenuSections', () => ({
     useSearchTypeMenuSectionsForNavigation: jest.fn(),
 }));
 jest.mock('@hooks/useTodoCounts', () => jest.fn());
+jest.mock('@hooks/useDeferredTodoCounts', () => jest.fn());
 jest.mock('@libs/Navigation/FlatNav/useFlatNavSavedSearchItems', () => jest.fn());
 jest.mock('@libs/SearchNavigationUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/SearchNavigationUtils'),
@@ -189,6 +191,7 @@ describe('FlatNavSpendSections', () => {
                 [SEARCH_KEYS.EXPORT]: [],
             },
         });
+        jest.mocked(useDeferredTodoCounts).mockReturnValue(undefined);
         jest.mocked(useFlatNavSavedSearchItems).mockReturnValue([SAVED_ITEM]);
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {
@@ -364,6 +367,85 @@ describe('FlatNavSpendSections', () => {
 
             // Then the row has no expanded state, since pressing it would not list anything
             expect(getRow(getSectionLabel()).props.accessibilityState).toMatchObject({selected: true, expanded: undefined});
+        });
+    });
+
+    describe('section to-do badge', () => {
+        const SECTION_TODO_COUNTS = {
+            [SEARCH_KEYS.SUBMIT]: 2,
+            [SEARCH_KEYS.APPROVE]: 1,
+            [SEARCH_KEYS.PAY]: 0,
+            [SEARCH_KEYS.EXPORT]: 0,
+        };
+        const REPORTS_WITH_REVIEW = () => `${REPORTS()}. ${translateLocal('common.yourReviewIsRequired')}`;
+
+        beforeEach(() => {
+            jest.mocked(useDeferredTodoCounts).mockReturnValue(SECTION_TODO_COUNTS);
+        });
+
+        it('should sum the to-dos of Reports on its row while another tab is on screen', async () => {
+            // Given reports to submit and approve, and Inbox on screen
+            // When the rows render
+            await renderSections({isSearchSelected: false});
+
+            // Then the Reports row carries their sum and asks for review, since none of its searches are listed
+            expect(getRow(REPORTS_WITH_REVIEW())).toBeOnTheScreen();
+            expect(screen.getByText('3')).toBeOnTheScreen();
+            expect(screen.queryByTestId('FlatNavItemStatusIndicator')).toBeNull();
+        });
+
+        it('should sum the to-dos of Reports on its row while another section is selected', async () => {
+            // Given reports to submit and approve, while the user is on Awaiting export
+            mockCurrentSearchKey = SEARCH_KEYS.EXPORT;
+
+            // When the rows render on the Search page
+            await renderSections();
+
+            // Then the Reports row carries their sum, since its searches are not listed
+            expect(getRow(REPORTS_WITH_REVIEW())).not.toBeSelected();
+            expect(screen.getByText('3')).toBeOnTheScreen();
+        });
+
+        it('should leave the sum off the row while its searches are listed under it', async () => {
+            // Given reports to submit and approve, while the user is on Reports
+            mockCurrentSearchKey = SEARCH_KEYS.SUBMIT;
+
+            // When the rows render on the Search page
+            await renderSections();
+
+            // Then the row has no sum, since each listed search shows its own count
+            expect(getRow(REPORTS())).toBeSelected();
+            expect(screen.queryByText('3')).toBeNull();
+        });
+
+        it.each([
+            ['an unselected', false],
+            ['the selected', true],
+        ] as const)('should draw a dot instead of the sum on %s section of the rail', async (_, isReportsSelected) => {
+            // Given reports to submit and approve, on a bar drawn as a rail
+            mockCurrentSearchKey = isReportsSelected ? SEARCH_KEYS.SUBMIT : undefined;
+
+            // When the rows render
+            await renderSections({isSearchSelected: isReportsSelected, isVisuallyCollapsed: true});
+
+            // Then Reports shows a dot, since the rail has no room for the badge and never lists the subnav
+            expect(screen.getByTestId('FlatNavItemStatusIndicator')).toBeOnTheScreen();
+            expect(getRow(REPORTS_WITH_REVIEW())).toBeOnTheScreen();
+        });
+
+        it.each([
+            ['before the first count', undefined],
+            ['without to-dos', {[SEARCH_KEYS.SUBMIT]: 0, [SEARCH_KEYS.APPROVE]: 0, [SEARCH_KEYS.PAY]: 0, [SEARCH_KEYS.EXPORT]: 0}],
+        ] as const)('should show nothing %s', async (_, counts) => {
+            // Given counts that are not classified yet, or that hold no to-do
+            jest.mocked(useDeferredTodoCounts).mockReturnValue(counts);
+
+            // When the rows render
+            await renderSections({isSearchSelected: false});
+
+            // Then no row carries a badge or a dot
+            expect(getRow(REPORTS())).toBeOnTheScreen();
+            expect(screen.queryByTestId('FlatNavItemStatusIndicator')).toBeNull();
         });
     });
 

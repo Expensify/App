@@ -170,3 +170,4 @@ function FlatNavItem({
 }
 
 export default FlatNavItem;
+export type {FlatNavItemProps};

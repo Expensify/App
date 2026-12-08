@@ -120,13 +120,28 @@ function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): Flat
     return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.searchKeys.some((key) => key === searchKey))?.id;
 }
 
-function getFlatNavSectionBadgeText(items: FlatNavItem[], todoCounts: TodoCounts): string | undefined {
-    const todoSearchKeys = items.map((item) => item.key).filter(isTodoSearchKey);
-    if (todoSearchKeys.length === 0) {
-        return undefined;
+/**
+ * Sums the to-dos of the searches the section lists. The bar rows stop watching approvals off Search, which leaves Needs
+ * approval out of their Reports section while the user still has reports to approve, so they pass
+ * `shouldCountUnlistedApprovals` to count those too. The watcher skips report actions, so for a report whose expenses
+ * the approver put on hold, the row can count an approval that Search does not list.
+ */
+function getFlatNavSectionBadgeText(section: FlatNavSection, todoCounts: TodoCounts, shouldCountUnlistedApprovals = false): string | undefined {
+    const todoSearchKeys = new Set(section.items.map((item) => item.key).filter(isTodoSearchKey));
+    const definition = FLAT_NAV_SECTION_DEFINITIONS.find(({id}) => id === section.id);
+    if (shouldCountUnlistedApprovals && todoCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE] > 0 && definition?.searchKeys.includes(CONST.SEARCH.SEARCH_KEYS.APPROVE)) {
+        todoSearchKeys.add(CONST.SEARCH.SEARCH_KEYS.APPROVE);
     }
-    const total = todoSearchKeys.reduce((sum, searchKey) => sum + todoCounts[searchKey], 0);
+    let total = 0;
+    for (const searchKey of todoSearchKeys) {
+        total += todoCounts[searchKey];
+    }
     return formatBadgeText(total) || undefined;
+}
+
+/** Whether the section holds a to-do search, so its row can carry a to-do badge. */
+function hasFlatNavSectionTodoSearch(sectionID: FlatNavSectionID): boolean {
+    return !!FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.id === sectionID)?.searchKeys.some(isTodoSearchKey);
 }
 
 function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: SearchTypeMenuItem, sectionID: FlatNavSectionID): FlatNavCannedSearchItem {
@@ -236,7 +251,7 @@ function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts)
     return {
         ...section,
         items,
-        badgeText: getFlatNavSectionBadgeText(items, todoCounts),
+        badgeText: getFlatNavSectionBadgeText(section, todoCounts),
     };
 }
 
@@ -299,6 +314,7 @@ export {
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,
+    hasFlatNavSectionTodoSearch,
     shouldShowFlatNavSectionSubnav,
 };
 export type {BuildFlatNavSectionsParams};
