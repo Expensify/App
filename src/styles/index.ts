@@ -3043,6 +3043,10 @@ const staticStyles = (theme: ThemeColors) =>
             borderTopRightRadius: variables.componentBorderRadius,
         },
 
+        tableTopLeftRadius: {
+            borderTopLeftRadius: variables.componentBorderRadius,
+        },
+
         tableBottomRadius: {
             borderBottomLeftRadius: variables.componentBorderRadius,
             borderBottomRightRadius: variables.componentBorderRadius,
@@ -3314,7 +3318,7 @@ const staticStyles = (theme: ThemeColors) =>
             width: 28,
             ...flex.alignItemsCenter,
             ...flex.justifyContentCenter,
-            ...{borderRadius: variables.buttonBorderRadius},
+            borderRadius: variables.buttonBorderRadius,
         },
 
         reportActionSystemMessageContainer: {
