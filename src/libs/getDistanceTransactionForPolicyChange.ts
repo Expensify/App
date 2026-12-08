@@ -124,7 +124,10 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
         if (!calculatedAmount && !hasAppliedCommuterExclusion(updatedTransaction)) {
             return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
         }
-        const updatedAmount = isExpenseReport ? -calculatedAmount : calculatedAmount;
+        // Expense reports store amounts with the opposite sign. Auth keeps a credit a credit when it reprices it.
+        const isCredit = isExpenseReport && getAmount(transaction, true) < 0;
+        const shouldStoreNegative = isExpenseReport && !isCredit;
+        const updatedAmount = shouldStoreNegative ? -calculatedAmount : calculatedAmount;
         const updatedCurrency = selectedRate.currency ?? CONST.CURRENCY.USD;
         const updatedMerchant = DistanceRequestUtils.getDistanceMerchant(
             true,
@@ -146,7 +149,7 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
             const {taxCode, taxValue, taxAmount} = getDistanceRateTaxUpdates(policy, updatedTransaction, selectedRate.customUnitRateID, rules, getCurrencyDecimals);
             updatedTransaction.taxCode = taxCode;
             updatedTransaction.taxValue = taxValue;
-            updatedTransaction.taxAmount = isExpenseReport ? -taxAmount : taxAmount;
+            updatedTransaction.taxAmount = shouldStoreNegative ? -taxAmount : taxAmount;
         }
     }
     // A repriced expense with unchanged effective values gets a report message, but Auth posts no expense message.
