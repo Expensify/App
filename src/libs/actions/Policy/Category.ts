@@ -239,20 +239,28 @@ function setWorkspaceCategoryEnabled({
     reviewWorkspaceSettingsTaskData = {},
 }: SetWorkspaceCategoryEnabledParams) {
     const policyID = policyData.policy?.id;
-    const policyCategoriesOptimisticData = {
-        ...Object.keys(categoriesToUpdate).reduce<PolicyCategories>((acc, key) => {
-            acc[key] = {
-                ...categoriesToUpdate[key],
-                errors: null,
-                pendingFields: {
-                    enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-            };
-
-            return acc;
-        }, {}),
-    };
+    const policyCategoriesOptimisticData: PolicyCategories = {};
+    const policyCategoriesSuccessData: PartialDeep<PolicyCategories> = {};
+    const policyCategoriesFailureData: PartialDeep<PolicyCategories> = {};
+    for (const [categoryName, categoryUpdate] of Object.entries(categoriesToUpdate)) {
+        policyCategoriesOptimisticData[categoryName] = {
+            ...categoryUpdate,
+            errors: null,
+            pendingFields: {enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+        };
+        policyCategoriesSuccessData[categoryName] = {
+            errors: null,
+            pendingFields: {enabled: null},
+            pendingAction: null,
+        };
+        policyCategoriesFailureData[categoryName] = {
+            enabled: policyData.categories[categoryName]?.enabled,
+            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
+            pendingFields: {enabled: null},
+            pendingAction: null,
+        };
+    }
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES> = {
         optimisticData: [
@@ -266,39 +274,14 @@ function setWorkspaceCategoryEnabled({
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
-                value: {
-                    ...Object.keys(categoriesToUpdate).reduce<PartialDeep<PolicyCategories>>((acc, key) => {
-                        acc[key] = {
-                            errors: null,
-                            pendingFields: {
-                                enabled: null,
-                            },
-                            pendingAction: null,
-                        };
-
-                        return acc;
-                    }, {}),
-                },
+                value: policyCategoriesSuccessData,
             },
         ],
         failureData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
-                value: {
-                    ...Object.keys(categoriesToUpdate).reduce<PolicyCategories>((acc, key) => {
-                        acc[key] = {
-                            ...policyData.categories[key],
-                            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
-                            pendingFields: {
-                                enabled: null,
-                            },
-                            pendingAction: null,
-                        };
-
-                        return acc;
-                    }, {}),
-                },
+                value: policyCategoriesFailureData,
             },
         ],
     };
@@ -330,7 +313,7 @@ function setWorkspaceCategoryEnabled({
 
     const parameters: SetWorkspaceCategoriesEnabledParams = {
         policyID,
-        categories: JSON.stringify(Object.keys(categoriesToUpdate).map((key) => categoriesToUpdate[key])),
+        categories: JSON.stringify(Object.values(categoriesToUpdate)),
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
