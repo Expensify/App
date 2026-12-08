@@ -7879,14 +7879,14 @@ describe('actions/Report', () => {
         const adminAccountID = 2;
         let mockFetch: MockFetch;
 
-        function createDestinationPolicy(rate: number): OnyxTypes.Policy {
+        function createDestinationPolicy(rate: number, currency: string): OnyxTypes.Policy {
             return {
                 ...createRandomPolicy(3),
                 id: 'iouDestination',
                 name: 'IOU destination',
                 type: CONST.POLICY.TYPE.TEAM,
                 role: CONST.POLICY.ROLE.ADMIN,
-                outputCurrency: 'USD',
+                outputCurrency: currency,
                 employeeList: inviteSubmitter ? {} : {[ownerLogin]: {email: ownerLogin, role: CONST.POLICY.ROLE.USER}},
                 customUnits: {
                     distance: {
@@ -7894,7 +7894,7 @@ describe('actions/Report', () => {
                         customUnitID: 'distance',
                         enabled: true,
                         attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                        rates: {destinationRate: {customUnitRateID: 'destinationRate', name: 'Distance rate', enabled: true, currency: 'USD', rate}},
+                        rates: {destinationRate: {customUnitRateID: 'destinationRate', name: 'Distance rate', enabled: true, currency, rate}},
                     },
                 },
             };
@@ -7933,16 +7933,18 @@ describe('actions/Report', () => {
 
         async function moveIOUReport({
             rate = 80,
+            workspaceCurrency = 'USD',
             transaction = createP2PDistanceTransaction(),
             transactionViolations = {},
             reportTotals = {},
         }: {
             rate?: number;
+            workspaceCurrency?: string;
             transaction?: OnyxTypes.Transaction;
             transactionViolations?: OnyxCollection<OnyxTypes.TransactionViolations>;
             reportTotals?: Pick<OnyxTypes.Report, 'reimbursableTotal' | 'nonReimbursableTotal'>;
         } = {}) {
-            const policy = createDestinationPolicy(rate);
+            const policy = createDestinationPolicy(rate, workspaceCurrency);
             const iouReport: OnyxTypes.Report = {
                 ...createRandomReport(1, undefined),
                 reportID,
@@ -8063,6 +8065,36 @@ describe('actions/Report', () => {
             expect(expenseReport?.reimbursableTotal).toBe(-800);
             // The negated IOU subtotal is -0, which toBe(0) would reject
             expect(expenseReport?.nonReimbursableTotal).toBeCloseTo(0);
+        });
+
+        it('totals the report in the workspace currency when the new price is in it', async () => {
+            // Given a USD IOU with a $5.00 distance expense
+            // When the IOU report moves to a CAD workspace whose rate reprices the expense to CA$8.00
+            await moveIOUReport({workspaceCurrency: 'CAD'});
+
+            // Then the report total is CA$8.00 like the expense, the way Auth switches the report to the workspace currency
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport).toMatchObject({currency: 'CAD', total: -800, unheldTotal: -800});
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the IOU gets its USD total back
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: 500});
+        });
+
+        it('counts an expense in another currency at its new price when the new price is in the report currency', async () => {
+            // Given a USD IOU with a €5.00 distance expense cached as $6.00
+            const transaction = {...createP2PDistanceTransaction(), currency: 'EUR', convertedAmount: 600};
+
+            // When the IOU report moves to a USD workspace whose rate reprices the expense to $8.00
+            await moveIOUReport({transaction, reportTotals: {reimbursableTotal: 600}});
+
+            // Then the report total is $8.00, because the new price no longer needs a conversion
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport).toMatchObject({currency: 'USD', total: -800, reimbursableTotal: -800});
         });
 
         it('clears the cached conversion of a repriced expense and restores it when the move fails', async () => {
