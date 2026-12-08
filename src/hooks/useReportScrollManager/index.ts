@@ -15,7 +15,10 @@ function useReportScrollManager(): ReportScrollManagerData {
             return;
         }
 
-        listRef.current.scrollToIndex({index, animated, viewOffset, viewPosition});
+        // When LegendList scrolls instantly while a smooth scroll still animates, iOS 18 Safari moves the page but not what
+        // it shows, so the chat goes blank and later jumps snap back to the smooth scroll's target. Browsers without
+        // `scrollend` (Safari before 26.2) jump instead, like the Latest messages pill does.
+        listRef.current.scrollToIndex({index, animated: animated && 'onscrollend' in HTMLElement.prototype, viewOffset, viewPosition});
     };
 
     /** Scroll to the bottom of the chronological action list. */

@@ -45,14 +45,14 @@ function buildContextValue() {
     };
 }
 
-function renderManager() {
+function renderManager(useManager: typeof useReportScrollManager = useReportScrollManager) {
     const contextValue = buildContextValue();
     function Wrapper({children}: {children: ReactNode}) {
         return <ActionListContext.Provider value={contextValue}>{children}</ActionListContext.Provider>;
     }
     return renderHook(
         () => {
-            const manager = useReportScrollManager();
+            const manager = useManager();
             const {registerListRef} = useActionListContext();
             return {manager, registerListRef};
         },
@@ -123,5 +123,44 @@ describe('useReportScrollManager', () => {
         act(() => result.current.manager.scrollToIndex(2, {animated: false}));
 
         expect(methods.scrollToIndex).toHaveBeenCalledWith({index: 2, animated: false});
+    });
+
+    describe('on web', () => {
+        const useWebReportScrollManager = jest.requireActual<{default: typeof useReportScrollManager}>('@hooks/useReportScrollManager/index.ts').default;
+        const scrollEndDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onscrollend');
+
+        afterEach(() => {
+            if (!scrollEndDescriptor) {
+                return;
+            }
+            Object.defineProperty(HTMLElement.prototype, 'onscrollend', scrollEndDescriptor);
+        });
+
+        it('animates the scroll to an index where the browser reports when a smooth scroll ends', () => {
+            // Given a browser with the scrollend event
+            const {result} = renderManager(useWebReportScrollManager);
+            const {ref, methods} = buildMockListRef();
+            act(() => result.current.registerListRef(ref));
+
+            // When the action badge pill asks for an animated scroll
+            act(() => result.current.manager.scrollToIndex(5, {animated: true, viewPosition: 0}));
+
+            // Then the list scrolls smoothly to the target
+            expect(methods.scrollToIndex).toHaveBeenCalledWith({index: 5, animated: true, viewPosition: 0});
+        });
+
+        it('jumps to an index where the browser has no scrollend event, like iOS 18 Safari', () => {
+            // Given a browser without scrollend, where a smooth scroll leaves the chat blank and makes later jumps snap back to its target
+            Reflect.deleteProperty(HTMLElement.prototype, 'onscrollend');
+            const {result} = renderManager(useWebReportScrollManager);
+            const {ref, methods} = buildMockListRef();
+            act(() => result.current.registerListRef(ref));
+
+            // When the action badge pill asks for an animated scroll
+            act(() => result.current.manager.scrollToIndex(5, {animated: true, viewPosition: 0}));
+
+            // Then the list jumps to the target, like the Latest messages pill does
+            expect(methods.scrollToIndex).toHaveBeenCalledWith({index: 5, animated: false, viewPosition: 0});
+        });
     });
 });
