@@ -24,6 +24,7 @@ type UseSyncFocusOptions = {
 // The opted-in elements whose item is focused. A list can briefly render one item in two cells, so it can't rely on a
 // single element.
 const focusedElementRefs = new Set<FocusableRef>();
+
 // The opted-in elements that held browser focus when their item lost focus, checked again in the next frame
 const unfocusedItemRefs = new Set<FocusableRef>();
 let handBackFocusFrame: number | undefined;
@@ -48,7 +49,7 @@ function focusWithSyncGuard(element: ComponentRef<typeof View> | HTMLElement | n
  * Gives browser focus back to a cell showing the focused item, or blurs the cell if none does, in the next frame
  * rather than during the commit, so it can't start another render from inside this one. It only acts if the cell still
  * holds focus then: a plain arrow move has already focused the next row, and an element that took focus in the
- * meantime, such as the list restoring focus after reordering its rows, keeps it.
+ * meantime keeps it.
  */
 function scheduleHandBackFocus(unfocusedItemRef: FocusableRef) {
     unfocusedItemRefs.add(unfocusedItemRef);
@@ -106,7 +107,7 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shou
             focusedElementRefs.delete(ref);
         };
 
-        // The option flags are fixed per call site, and re-running on their change would focus the row again
+        // Re-running when the options change would focus the row again
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [didScreenTransitionEnd, isFocused, ref]);
 };

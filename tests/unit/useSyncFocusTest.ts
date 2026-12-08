@@ -106,7 +106,7 @@ describe('useSyncFocus', () => {
             expect(document.activeElement).not.toBe(cell.element);
         });
 
-        it("doesn't blur the row focus moves away from when the next row takes focus in the same commit", () => {
+        it("doesn't blur the previous row when the arrow focuses the next one in the same commit", () => {
             // Given row 3 focused with browser focus, and row 4 below it
             const row3 = document.createElement('button');
             const row4 = document.createElement('button');
@@ -138,13 +138,16 @@ describe('useSyncFocus', () => {
                 const visibleCell = renderCell();
                 const staleCell = renderCell();
                 expect(document.activeElement).toBe(staleCell.element);
+                const syncFlagsOnFocus: boolean[] = [];
+                visibleCell.element.addEventListener('focus', () => syncFlagsOnFocus.push(isSyncFocusInProgress()));
 
                 // When the stale cell is reused for another item, and the next frame runs
                 staleCell.setIsFocused(false);
                 jest.runOnlyPendingTimers();
 
-                // Then the cell still showing the focused item takes browser focus, so its focus ring stays
+                // Then the other cell takes browser focus as a sync, so its focus ring stays and the list ignores it
                 expect(document.activeElement).toBe(visibleCell.element);
+                expect(syncFlagsOnFocus).toEqual([true]);
             });
 
             it("doesn't take browser focus back from an element that took it before the next frame", () => {
@@ -154,8 +157,7 @@ describe('useSyncFocus', () => {
                 const otherElement = document.createElement('button');
                 document.body.appendChild(otherElement);
 
-                // When the stale cell is reused, and another element, like the list restoring its focus,
-                // takes focus before the next frame
+                // When the stale cell is reused, and another element takes focus before the next frame
                 staleCell.setIsFocused(false);
                 otherElement.focus();
                 jest.runOnlyPendingTimers();
