@@ -240,39 +240,15 @@ export default function DomainMembersTable({
         ? (item, activeFilters) => (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.MEMBER ? isItemInFilter(item, activeFilters) : true)
         : undefined;
 
-    const selectedKeySet = new Set(selectedKeys);
-
-    // Each group's own selectable rows, so a group header's checkbox can select or clear just that group, matching the master checkbox which skips disabled rows
-    const getGroupRowKeys = (groupOrder: number) =>
-        groupOrder === CONST.DOMAIN.MEMBERS.GROUP_ORDER.MERGE_REQUESTS
-            ? mergeRequests.filter((request) => !request.disabled).map((request) => request.keyForList)
-            : memberRows.filter((row) => !row.disabled).map((row) => row.keyForList);
-
-    const toggleGroupSelection = (groupOrder: number) => {
-        const groupRowKeys = getGroupRowKeys(groupOrder);
-        const isGroupFullySelected = groupRowKeys.length > 0 && groupRowKeys.every((key) => selectedKeySet.has(key));
-        if (isGroupFullySelected) {
-            const groupKeySet = new Set(groupRowKeys);
-            onRowSelectionChange(selectedKeys.filter((key) => !groupKeySet.has(key)));
-            return;
-        }
-        onRowSelectionChange([...selectedKeys, ...groupRowKeys.filter((key) => !selectedKeySet.has(key))]);
-    };
-
     const renderTableItem = ({item, index}: ListRenderItemInfo<DomainMembersTableRowData>) => {
         if (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER) {
-            const groupRowKeys = getGroupRowKeys(item.groupOrder);
-            const selectedInGroupCount = groupRowKeys.filter((key) => selectedKeySet.has(key)).length;
-            const isGroupSelected = groupRowKeys.length > 0 && selectedInGroupCount === groupRowKeys.length;
-            const isGroupIndeterminate = selectedInGroupCount > 0 && !isGroupSelected;
             return (
                 <DomainMembersTableGroupHeaderRow
                     item={item}
                     rowIndex={index}
                     selectionEnabled={selectionEnabled}
-                    isGroupSelected={isGroupSelected}
-                    isGroupIndeterminate={isGroupIndeterminate}
-                    onToggleGroupSelection={() => toggleGroupSelection(item.groupOrder)}
+                    selectedKeys={selectedKeys}
+                    onRowSelectionChange={onRowSelectionChange}
                 />
             );
         }

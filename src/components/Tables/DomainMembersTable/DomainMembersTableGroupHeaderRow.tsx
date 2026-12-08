@@ -12,7 +12,7 @@ import CONST from '@src/CONST';
 import React from 'react';
 import {View} from 'react-native';
 
-import type {DomainMembersGroupHeaderRowData} from '.';
+import type {DomainMembersGroupHeaderRowData, DomainMembersTableRowData} from '.';
 
 type DomainMembersTableGroupHeaderRowProps = {
     /** Data about the group header */
@@ -24,29 +24,37 @@ type DomainMembersTableGroupHeaderRowProps = {
     /** Whether the table has selection enabled, so the group gets its own select-all checkbox */
     selectionEnabled?: boolean;
 
-    /** Whether every row in this group is selected */
-    isGroupSelected?: boolean;
+    /** The keys of the rows the selection currently covers */
+    selectedKeys: string[];
 
-    /** Whether some but not all rows in this group are selected */
-    isGroupIndeterminate?: boolean;
-
-    /** Selects or clears every row in this group */
-    onToggleGroupSelection: () => void;
+    /** Updates the table's selection */
+    onRowSelectionChange: (selectedRowKeys: string[]) => void;
 };
 
-export default function DomainMembersTableGroupHeaderRow({
-    item,
-    rowIndex,
-    selectionEnabled,
-    isGroupSelected = false,
-    isGroupIndeterminate = false,
-    onToggleGroupSelection,
-}: DomainMembersTableGroupHeaderRowProps) {
+export default function DomainMembersTableGroupHeaderRow({item, rowIndex, selectionEnabled, selectedKeys, onRowSelectionChange}: DomainMembersTableGroupHeaderRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {shouldUseNarrowTableLayout} = useTableContext<DomainMembersGroupHeaderRowData>();
+    const {shouldUseNarrowTableLayout, processedData} = useTableContext<DomainMembersTableRowData>();
 
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
+
+    // Only the group's currently visible, selectable rows can be toggled, so searching or filtering never selects hidden members
+    const groupSelectableKeys = processedData
+        .filter((row) => row.rowType !== CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER && row.groupOrder === item.groupOrder && !row.disabled && !row.isSelectionDisabled)
+        .map((row) => row.keyForList);
+    const selectedKeySet = new Set(selectedKeys);
+    const selectedInGroupCount = groupSelectableKeys.filter((key) => selectedKeySet.has(key)).length;
+    const isGroupSelected = groupSelectableKeys.length > 0 && selectedInGroupCount === groupSelectableKeys.length;
+    const isGroupIndeterminate = selectedInGroupCount > 0 && !isGroupSelected;
+
+    const onToggleGroupSelection = () => {
+        if (isGroupSelected) {
+            const groupKeySet = new Set(groupSelectableKeys);
+            onRowSelectionChange(selectedKeys.filter((key) => !groupKeySet.has(key)));
+            return;
+        }
+        onRowSelectionChange([...selectedKeys, ...groupSelectableKeys.filter((key) => !selectedKeySet.has(key))]);
+    };
 
     const groupCheckbox = selectionEnabled ? (
         <Checkbox

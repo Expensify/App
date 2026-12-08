@@ -119,7 +119,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
             const targetEmail = formatPhoneNumber(personalDetails?.[request.targetAccountID]?.login ?? '');
 
             return {
-                keyForList: request.requestID,
+                keyForList: `merge-request-${request.requestID}`,
                 rowType: CONST.DOMAIN.MEMBERS.ROW_TYPE.MERGE_REQUEST,
                 groupOrder: CONST.DOMAIN.MEMBERS.GROUP_ORDER.MERGE_REQUESTS,
                 accountID: request.sourceAccountID,
