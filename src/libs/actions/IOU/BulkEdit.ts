@@ -128,7 +128,7 @@ function removeUnchangedBulkEditFields(
         return transactionChanges;
     }
 
-    let filteredChanges: TransactionChanges = {};
+    const filteredChanges: Array<[keyof TransactionChanges, TransactionChanges[keyof TransactionChanges]]> = [];
 
     for (const field of changeKeys) {
         const nextValue = transactionChanges[field];
@@ -141,14 +141,11 @@ function removeUnchangedBulkEditFields(
         const isFailedScanAmountEdit = field === 'amount' && isFailedScanAmountPlaceholder(transaction);
 
         if (isFailedScanAmountEdit || hasChanged) {
-            filteredChanges = {
-                ...filteredChanges,
-                [field]: nextValue,
-            };
+            filteredChanges.push([field, nextValue]);
         }
     }
 
-    return filteredChanges;
+    return Object.fromEntries(filteredChanges);
 }
 
 type UpdateMultipleMoneyRequestsParams = {
