@@ -36,7 +36,6 @@ import {getMovedReportID} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
-import {isRecord} from '@libs/ObjectUtils';
 import * as PersonalDetailsUtils from '@libs/PersonalDetailsUtils';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
@@ -62,7 +61,7 @@ import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type PrefixedRecord from '@src/types/utils/PrefixedRecord';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {OnyxKey} from 'react-native-onyx/dist/types';
 import type {ValueOf} from 'type-fest';
 
@@ -727,14 +726,10 @@ function isBlockedFromConcierge(blockedFromConciergeNVP: OnyxEntry<BlockedFromCo
 }
 
 /** Reads the report actions a server push update writes under a reportActions_ key. */
-function getReportActionsFromServerUpdate<TKey extends OnyxKey>(update: OnyxServerUpdate<TKey>): Array<ReportAction | null> {
-    if (!isRecord(update.value)) {
-        return [];
-    }
-
-    // The server sends push updates untyped, so each value is checked: a deleted action is null, and a value without a report action ID is skipped.
-    const values: unknown[] = Object.values(update.value);
-    return values.filter((value): value is ReportAction | null => value === null || (isRecord(value) && typeof value.reportActionID === 'string'));
+function getReportActionsFromServerUpdate<TKey extends OnyxKey>(update: OnyxServerUpdate<TKey>): Array<ReportAction | null | undefined> {
+    // The server sends push updates untyped, and only the reportActions_ key says that the value is a report actions collection. A deleted action is null.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return Object.values((update.value as OnyxCollection<ReportAction | null>) ?? {});
 }
 
 function triggerNotifications<TKey extends OnyxKey>(
