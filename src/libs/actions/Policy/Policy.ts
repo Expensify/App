@@ -4097,6 +4097,9 @@ function buildDuplicatePolicyData(sourcePolicy: Policy, options: DuplicatePolicy
     optimisticData.push(...copyData.optimisticData);
     successData.push(...copyData.successData);
     failureData.push(...copyData.failureData);
+    if (parts.includes('codingRules')) {
+        optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`, value: {areRulesEnabled: newPolicy.areRulesEnabled}});
+    }
     if (parts.includes('categories')) {
         // The duplicate owns category creation feedback; failed edits on the source must not follow it.
         const copiedCategoriesData = buildOptimisticPolicyWithExistingCategories(targetPolicyID, policyCategories);

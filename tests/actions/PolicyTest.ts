@@ -4233,12 +4233,15 @@ describe('actions/Policy', () => {
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            // And an expense without a category that has a missing category violation
+            // And expenses with no category and with the "Uncategorized" placeholder, both with a missing category violation
             const expenseReport: Report = {...createRandomReport(1, undefined), type: CONST.REPORT.TYPE.EXPENSE, policyID: fakePolicy.id};
             const transaction: Transaction = {...createRandomTransaction(1), reportID: expenseReport.reportID, category: ''};
+            const uncategorizedTransaction: Transaction = {...createRandomTransaction(2), reportID: expenseReport.reportID, category: CONST.SEARCH.CATEGORY_DEFAULT_VALUE};
             const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}` as const;
+            const uncategorizedViolationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${uncategorizedTransaction.transactionID}` as const;
             const missingCategoryViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}];
             await Onyx.set(violationsKey, missingCategoryViolations);
+            await Onyx.set(uncategorizedViolationsKey, missingCategoryViolations);
             await waitForBatchedUpdates();
 
             // When the rule feature is turned off
@@ -4249,8 +4252,8 @@ describe('actions/Policy', () => {
                 reports: [expenseReport],
                 transactionsAndViolations: {
                     [expenseReport.reportID]: {
-                        transactions: {[transaction.transactionID]: transaction},
-                        violations: {[violationsKey]: missingCategoryViolations},
+                        transactions: {[transaction.transactionID]: transaction, [uncategorizedTransaction.transactionID]: uncategorizedTransaction},
+                        violations: {[violationsKey]: missingCategoryViolations, [uncategorizedViolationsKey]: missingCategoryViolations},
                     },
                 },
             });
@@ -4262,6 +4265,8 @@ describe('actions/Policy', () => {
             expect(policy?.requiresCategory).toBe(false);
             const violations = await getOnyxValue(violationsKey);
             expect(violations?.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_CATEGORY)).toBeFalsy();
+            const uncategorizedViolations = await getOnyxValue(uncategorizedViolationsKey);
+            expect(uncategorizedViolations?.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_CATEGORY)).toBeFalsy();
 
             // And when the request fails, categories are required again
             mockFetch.fail();
