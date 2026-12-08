@@ -595,6 +595,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Betrag',
         submitter: 'Einreicher',
         clearField: (fieldName: string) => `${fieldName} löschen`,
+        merchants: 'Händler',
+        spenders: 'Ausgebende Personen',
         previousExpense: 'Vorherige Ausgabe',
         nextExpense: 'Nächste Ausgabe',
         previousReport: 'Vorheriger Bericht',
@@ -1366,7 +1368,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} darüber`,
             under: (percentage: string) => `${percentage} darunter`,
             versusMerchantAverage: (amount: string) => `${amount} vs. dem Durchschnitt dieses Händlers`,
-            versusMemberAverage: (amount: string) => `${amount} vs. dem Durchschnitt dieses Mitglieds`,
             versusCategoryAverage: (amount: string) => `${amount} im Vergleich zum Durchschnitt dieser Kategorie`,
             versusAverageDay: (amount: string) => `${amount} vs durchschnittlicher Tag`,
             versusAverageWeek: (amount: string) => `${amount} vs durchschnittliche Woche`,
@@ -1383,6 +1384,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `${count}-Monatsdurchschnitt`,
             quarterAverage: (count: number) => `Durchschnitt der letzten ${count} Quartale`,
             shareOfTotal: 'Anteil am Gesamtbetrag',
+            versusSpenderAverage: (amount: string) => `${amount} im Vergleich zum Durchschnitt dieses Ausgebenden`,
         },
         generatingAIInsights: 'KI-Einblicke werden erzeugt ...',
         generatingAIInsightsSubtitle: 'Das sollte nicht länger als eine Minute dauern',
@@ -1407,6 +1409,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Markierte Ausgaben',
         noFlaggedExpensesInRange: 'Keine markierten Ausgaben in diesem Zeitraum',
+        biggestChanges: 'Größte Änderungen',
+        noSpenderData: 'Keine Daten zu ausgebenden Personen für diesen Zeitraum.',
         chartEmptyState: {
             noExpenses: 'Keine Ausgaben',
             noTaggedExpenses: 'Keine getaggten Ausgaben',
@@ -7178,6 +7182,19 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             },
             syncExpensifyCardSettlements: 'Expensify Karten-Abrechnungen synchronisieren',
             settlementAccount: {label: 'Expensify Karte Verrechnungskonto', description: 'Wählen Sie Ihr Verrechnungskonto, und wir erstellen die Zahlung in DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `${currency}-Abrechnungen der Expensify Karte synchronisieren`,
+                description: (currency: string) => `Wir erstellen jede ${currency}-Abrechnung in DualEntry als Umbuchung zwischen den beiden folgenden Konten.`,
+                selectAccountsFirst: 'Wählen Sie beide Konten aus, um dies zu aktivieren.',
+                bankAccount: {
+                    label: (currency: string) => `${currency}-Verrechnungskonto`,
+                    description: (currency: string) => `Wählen Sie das ${currency}-Bankkonto, von dem Ihre Expensify Karten-Abrechnungen bezahlt werden.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency}-Konto der Expensify Karte`,
+                    description: (currency: string) => `Wählen Sie das ${currency}-Konto, das den Saldo Ihrer Expensify Karte in DualEntry führt.`,
+                },
+            },
             syncTravelBillingSettlements: 'Abgerechnete konsolidierte Reisekosten synchronisieren',
             travelBillingSettlementAccount: {
                 label: 'Abrechnungskonto für konsolidierte Reiseabrechnung',
@@ -11965,6 +11982,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             violationsBySubmitter: 'Verstöße durch Einreichende',
             travel: 'Reisen',
             trips: 'Reisen',
+            monthEndClose: 'Monatsabschluss',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
