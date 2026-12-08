@@ -123,12 +123,7 @@ function MoneyReportHeaderStatusBarSection({reportID, statusBarType, iouTransact
         if (!connectionName) {
             return null;
         }
-        return (
-            <MoneyRequestHeaderStatusBar
-                icon={getStatusIcon(expensifyIcons.Export)}
-                description={translate('iou.failedExportToRetry', {integrationName: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName]})}
-            />
-        );
+        return getStatusBar(getStatusIcon(expensifyIcons.Export), translate('iou.failedExportToRetry', {integrationName: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName]}));
     }
 
     if (statusBarType === CONST.REPORT.STATUS_BAR_TYPE.PENDING_RTER) {

@@ -31,7 +31,7 @@ const createAdminPolicyRetryWindowsSelector =
     (policies: OnyxCollection<Policy>): AdminPolicyRetryWindow[] => {
         const retryWindows: AdminPolicyRetryWindow[] = [];
         for (const policy of getActiveAdminWorkspaces(policies, currentUserLogin)) {
-            const retryWindow = getRetryWindow(policy, CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS);
+            const retryWindow = getRetryWindow(policy);
             if (retryWindow) {
                 retryWindows.push({...retryWindow, policyID: policy.id, policyName: policy.name});
             }

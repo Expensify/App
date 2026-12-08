@@ -95,7 +95,7 @@ function useMoneyReportHeaderStatusBar(reportID: string | undefined, chatReportI
     const isReportSettled = isSettledReportUtils(moneyRequestReport);
     const hasDuplicates = !isReportSettled && hasDuplicateTransactions(email ?? '', accountID, moneyRequestReport, ownerLogin, policy, allTransactionViolations, transactions);
     const shouldShowMarkAsResolved = isMarkAsResolvedAction(moneyRequestReport, transactionViolations);
-    const isFailedExportToRetryReport = isFailedExportToRetry(moneyRequestReport, getRetryWindow(policy, CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS));
+    const isFailedExportToRetryReport = isFailedExportToRetry(moneyRequestReport, getRetryWindow(policy));
 
     const shouldShowStatusBar =
         hasAllPendingRTERViolations ||

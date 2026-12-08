@@ -1,6 +1,6 @@
 import {isConnectionInProgress} from '@libs/actions/connections';
 import {getDomainsWithErrors, hasPendingDomainAdminRequestsToReview} from '@libs/DomainUtils';
-import {getFailedExportReportsByPolicyID, getFailedExportsToRetry, getRetryWindow} from '@libs/FailedExportRetryUtils';
+import {getFailedExportReportsByPolicyID, getRetryWindow, hasFailedExportToRetry} from '@libs/FailedExportRetryUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
 import {
     getPoliciesToCheckForErrors,
@@ -162,11 +162,10 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
         [CONST.INDICATOR_STATUS.HAS_REIMBURSEMENT_EXPORT_ERROR, firstPolicyFailingCheck.reimbursementExportError],
         [
             CONST.INDICATOR_STATUS.HAS_FAILED_EXPORTS_TO_RETRY,
-            policiesThatCanHaveConnectionErrors.find(
-                (policy) =>
-                    getFailedExportsToRetry(failedExportReportsByPolicyID?.[policy.id], getRetryWindow(policy, CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS)).length >
-                    0,
-            ),
+            policiesThatCanHaveConnectionErrors.find((policy) => {
+                const failedReports = failedExportReportsByPolicyID?.[policy.id];
+                return !!failedReports && hasFailedExportToRetry(failedReports, getRetryWindow(policy));
+            }),
         ],
         [CONST.INDICATOR_STATUS.HAS_UBER_CREDENTIALS_ERROR, firstPolicyFailingCheck.uberCredentialsError],
         [CONST.INDICATOR_STATUS.HAS_POLICY_ADMIN_CARD_FEED_ERRORS, isAdminOfPolicyWithCardFeedErrors ? policiesWithCardFeedErrors.at(0) : undefined],

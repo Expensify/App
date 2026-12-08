@@ -44,7 +44,7 @@ const createPolicyErrorsSelector = (connectionSyncProgress: OnyxEntry<PolicyConn
         shouldShowEmployeeListError(policy) ||
         getPolicyBrickRoadIndicatorStatus(policy, isConnectionInProgress(connectionSyncProgress, policy)) === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
 
-const getRetryWindowSelector = (policy: OnyxEntry<Policy>) => getRetryWindow(policy, CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS);
+const getRetryWindowSelector = (policy: OnyxEntry<Policy>) => getRetryWindow(policy);
 
 const createHasFailedExportsToRetrySelector = (policyID: string, retryWindow: RetryWindow | undefined) => (reports: OnyxCollection<Report>) =>
     hasFailedExportToRetryForPolicy(reports, policyID, retryWindow);

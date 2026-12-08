@@ -18,6 +18,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {exportToIntegrationOnSearch} from '@libs/actions/Search';
+import DateUtils from '@libs/DateUtils';
 import {getExportFailureMessages} from '@libs/FailedExportRetryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -32,7 +33,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 
-import {format} from 'date-fns';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
@@ -41,7 +41,7 @@ type RetryFailedExportsPageProps = WithPolicyConnectionsProps & PlatformStackScr
 function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
     const {policyID} = route.params;
     const styles = useThemeStyles();
-    const {translate, dateFnsLocale} = useLocalize();
+    const {translate, dateFnsLocale, getLocalDateFromDatetime} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const [lookbackDays, setLookbackDays] = useState<number>(CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS);
     const [isLookbackPickerVisible, setIsLookbackPickerVisible] = useState(false);
@@ -52,7 +52,9 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
     const {connectionName, integrationName = '', reports} = useFailedExportsToRetry(policy, lookbackDays);
     const reportIDs = reports.map((report) => report.reportID);
     const [failureMessages] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {selector: (allReportActions) => getExportFailureMessages(allReportActions, reportIDs)});
-    const selectedReportIDs = reportIDs.filter((reportID) => !deselectedReportIDs.includes(reportID));
+    const deselectedReportIDSet = new Set(deselectedReportIDs);
+    const selectedReportIDs = reportIDs.filter((reportID) => !deselectedReportIDSet.has(reportID));
+    const currentYear = getLocalDateFromDatetime().getFullYear();
 
     const lookbackItems: ValuePickerItem[] = CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_LOOKBACK_DAYS_OPTIONS.map((days) => ({
         value: String(days),
@@ -71,11 +73,11 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
         keyForList: report.reportID,
         text: report.reportName,
         alternateText: translate('workspace.accounting.failedExportsToRetry.reportDetails', {
-            date: format(report.failedTime, CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT, {locale: dateFnsLocale}),
+            date: DateUtils.formatLocalDateToMonthDayWithOptionalYear(getLocalDateFromDatetime(new Date(report.failedTime).toISOString()), currentYear, dateFnsLocale),
             errorMessage: getErrorMessage(report.reportID),
         }),
         rightElement: <Text style={[styles.textLabel, styles.ml3]}>{convertToDisplayString(report.total, report.currency)}</Text>,
-        isSelected: selectedReportIDs.includes(report.reportID),
+        isSelected: !deselectedReportIDSet.has(report.reportID),
     }));
 
     const toggleReport = (item: ListItem) => {

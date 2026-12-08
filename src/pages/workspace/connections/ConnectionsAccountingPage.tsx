@@ -11,7 +11,6 @@ import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
-import useFailedExportsToRetry from '@hooks/useFailedExportsToRetry';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -68,7 +67,6 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
     const entityPressProps = entityRow?.onPress ? {onPress: callIfAuthenticated(entityRow.onPress, session), sentryLabel: entityRow.sentryLabel} : {};
     const connectionHint = qboTokenExpiryHint ?? netSuiteOAuthMigrationHint;
     const shouldShowCredentialsButton = hasAuthError && canWriteAccounting && !isSyncInProgress;
-    const {integrationName: failedExportsIntegrationName, reports: failedExportsToRetry, hasFailedExportsToRetry} = useFailedExportsToRetry(policy);
 
     return (
         <AccessOrNotFoundWrapper
@@ -133,11 +131,9 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                 style={[styles.ph5, styles.mb3]}
                             />
                         )}
-                        {!!policyID && !!failedExportsIntegrationName && hasFailedExportsToRetry && canWriteAccounting && (
+                        {!!policyID && canWriteAccounting && (
                             <FailedExportsRetryRow
                                 policyID={policyID}
-                                count={failedExportsToRetry.length}
-                                integrationName={failedExportsIntegrationName}
                                 style={[styles.ph5, styles.mb3]}
                             />
                         )}

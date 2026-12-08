@@ -72,7 +72,7 @@ function getConnectionSyncTime(date: string | undefined): number | undefined {
 /**
  * Returns the period in which the app offers a failed export again, or undefined when the connection does not work now.
  */
-function getRetryWindow(policy: OnyxEntry<Policy>, lookbackDays: number, now = new Date()): RetryWindow | undefined {
+function getRetryWindow(policy: OnyxEntry<Policy>, lookbackDays: number = CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS, now = new Date()): RetryWindow | undefined {
     const connectionName = getValidConnectedIntegration(policy);
     if (!connectionName || isAuthenticationError(policy, connectionName)) {
         return undefined;
@@ -98,6 +98,7 @@ function getRetryWindow(policy: OnyxEntry<Policy>, lookbackDays: number, now = n
  * Returns the failed export of the report when the report can export again, or undefined.
  */
 function getFailedExportReport(report: OnyxEntry<Report>): FailedExportReport | undefined {
+    // A report with `pendingFields.export` has an export in progress. A report that waits on a bank account cannot export yet.
     if (!report?.policyID || report.type !== CONST.REPORT.TYPE.EXPENSE || report.isExportedToIntegration || report.pendingFields?.export || report.isWaitingOnBankAccount) {
         return undefined;
     }
@@ -130,6 +131,20 @@ function getFailedExportReportsByPolicyID(reports: OnyxCollection<Report>): Reco
 }
 
 /**
+ * Returns true when the failure happened on or after the start of the window and before the latest successful sync.
+ */
+function isInsideRetryWindow(failedTime: number, retryWindow: RetryWindow): boolean {
+    return failedTime >= retryWindow.fromTime && failedTime < retryWindow.toTime;
+}
+
+/**
+ * Returns true when one of the failed reports failed inside the retry window.
+ */
+function hasFailedExportToRetry(failedReports: FailedExportReport[] | undefined, retryWindow: RetryWindow | undefined): boolean {
+    return !!retryWindow && !!failedReports?.some((report) => isInsideRetryWindow(report.failedTime, retryWindow));
+}
+
+/**
  * Returns true when the policy has a failed export inside the retry window. It reads only the reports of that policy.
  */
 function hasFailedExportToRetryForPolicy(reports: OnyxCollection<Report>, policyID: string, retryWindow: RetryWindow | undefined): boolean {
@@ -146,9 +161,7 @@ function getFailedExportsToRetry(failedReports: FailedExportReport[] | undefined
     if (!failedReports || !retryWindow) {
         return [];
     }
-    return failedReports
-        .filter((report) => report.failedTime >= retryWindow.fromTime && report.failedTime < retryWindow.toTime)
-        .sort((first, second) => second.failedTime - first.failedTime);
+    return failedReports.filter((report) => isInsideRetryWindow(report.failedTime, retryWindow)).sort((first, second) => second.failedTime - first.failedTime);
 }
 
 /**
@@ -156,7 +169,7 @@ function getFailedExportsToRetry(failedReports: FailedExportReport[] | undefined
  */
 function isFailedExportToRetry(report: OnyxEntry<Report>, retryWindow: RetryWindow | undefined): boolean {
     const failedExportReport = getFailedExportReport(report);
-    return !!failedExportReport && getFailedExportsToRetry([failedExportReport], retryWindow).length > 0;
+    return !!failedExportReport && hasFailedExportToRetry([failedExportReport], retryWindow);
 }
 
 /**
@@ -182,5 +195,14 @@ function getExportFailureMessages(allReportActions: OnyxCollection<ReportActions
     return messages;
 }
 
-export {getExportFailedTime, getRetryWindow, getFailedExportReportsByPolicyID, getFailedExportsToRetry, hasFailedExportToRetryForPolicy, isFailedExportToRetry, getExportFailureMessages};
+export {
+    getExportFailedTime,
+    getRetryWindow,
+    getFailedExportReportsByPolicyID,
+    getFailedExportsToRetry,
+    hasFailedExportToRetry,
+    hasFailedExportToRetryForPolicy,
+    isFailedExportToRetry,
+    getExportFailureMessages,
+};
 export type {RetryWindow};
