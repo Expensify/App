@@ -16,7 +16,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearExpensifyCardSettlementPreview, previewExpensifyCardPartialSettlement, setExpensifyCardSettlementPreviewForFullBalance} from '@libs/actions/Card';
-import {clearErrorFields, clearErrors, setErrorFields, setIsLoading} from '@libs/actions/FormActions';
+import {clearErrorFields, setErrorFields, setIsLoading} from '@libs/actions/FormActions';
 import {getCardProgramKey, getCardSettings, getQueuedExpensifyCardSettlement} from '@libs/CardUtils';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
@@ -64,7 +64,6 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
 
     // The form is saved to disk and the preview outlives the page, so each visit starts clean
     useEffect(() => {
-        clearErrors(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         clearErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         setIsLoading(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, false);
         return () => clearExpensifyCardSettlementPreview();
@@ -84,7 +83,7 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
             return errors;
         }
         const amount = Number(values[INPUT_IDS.AMOUNT]);
-        if (!amount || amount <= 0) {
+        if (!(amount > 0)) {
             errors[INPUT_IDS.AMOUNT] = translate('workspace.expensifyCard.settlePartialBalanceAmountTooLow', convertToDisplayString(0, currency));
         } else if (convertToBackendAmount(amount) > currentBalance) {
             errors[INPUT_IDS.AMOUNT] = translate('workspace.expensifyCard.settlePartialBalanceAmountAboveBalance');

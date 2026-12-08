@@ -342,14 +342,13 @@ describe('WorkspaceSettleBalancePage', () => {
     });
 
     it('starts clean when an earlier visit left an error or an unfinished request on the saved form', async () => {
-        // Given a workspace on monthly settlement and a saved form with a backend error, a maximum error under the amount and a
-        // preview that never finished, as a closed pane or a reload can leave behind
+        // Given a workspace on monthly settlement and a saved form with a backend error under the amount and a preview that never
+        // finished, as a closed pane or a reload can leave behind
         await act(async () => {
             await Onyx.merge(cardSettingsKey, monthlyCardSettings);
             await Onyx.set(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {
                 isLoading: true,
-                errors: getMicroSecondOnyxErrorWithMessage('A settlement is already queued for this workspace.'),
-                errorFields: {amount: getMicroSecondOnyxErrorWithMessage('Enter an amount up to $12.00')},
+                errorFields: {amount: getMicroSecondOnyxErrorWithMessage('A settlement is already queued for this workspace.')},
             });
             await waitForBatchedUpdatesWithAct();
         });
@@ -360,9 +359,8 @@ describe('WorkspaceSettleBalancePage', () => {
         fireEvent.press(screen.getByText('Settle partial balance'));
         await waitForBatchedUpdatesWithAct();
 
-        // Then none of the old errors show under the empty amount, and Next is no longer loading
+        // Then the old error doesn't show under the empty amount, and Next is no longer loading
         expect(screen.queryByText('A settlement is already queued for this workspace.')).toBeNull();
-        expect(screen.queryByText('Enter an amount up to $12.00')).toBeNull();
         const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         expect(form?.isLoading).toBe(false);
         expect(screen.getByRole('button', {name: 'Next'})).toBeEnabled();

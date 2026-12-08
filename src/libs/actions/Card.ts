@@ -1871,7 +1871,7 @@ function setExpensifyCardSettlementPreviewForFullBalance(domainAccountID: number
     Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL, domainAccountID, feedCountry});
 }
 
-/** Also ignores any preview still in flight */
+/** Clears the preview and ignores any request still in flight */
 function clearExpensifyCardSettlementPreview() {
     activePartialSettlementPreviewID += 1;
     Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, null);
