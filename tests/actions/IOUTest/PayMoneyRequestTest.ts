@@ -211,7 +211,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                                     expect(iouReport?.chatReportID).toBe(chatReport?.reportID);
 
                                     expect(chatReport?.pendingFields).toBeFalsy();
-                                    expect(iouReport?.pendingFields).toBeFalsy();
+                                    expect(iouReport?.pendingFields?.createChat).toBeFalsy();
 
                                     resolve();
                                 },

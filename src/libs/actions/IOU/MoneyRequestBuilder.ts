@@ -948,7 +948,8 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
                 key: `${ONYXKEYS.COLLECTION.REPORT}${iou.report.reportID}`,
                 value: {
                     participants: redundantParticipants,
-                    pendingFields: null,
+                    // Other requests may still have pending changes on this report.
+                    pendingFields: shouldCreateNewMoneyRequestReport ? {createChat: null} : {preview: null},
                     errorFields: null,
                 },
             },
@@ -1095,7 +1096,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
                 key: `${ONYXKEYS.COLLECTION.REPORT}${iou.report.reportID}`,
                 value: {
                     ...previousIOUReportState,
-                    pendingFields: null,
+                    pendingFields: shouldCreateNewMoneyRequestReport ? {createChat: null} : {preview: null},
                     errorFields: {
                         ...(shouldCreateNewMoneyRequestReport ? {createChat: getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage')} : {}),
                     },
