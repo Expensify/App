@@ -3314,7 +3314,7 @@ const staticStyles = (theme: ThemeColors) =>
             width: 28,
             ...flex.alignItemsCenter,
             ...flex.justifyContentCenter,
-            ...{borderRadius: variables.buttonBorderRadius},
+            borderRadius: variables.buttonBorderRadius,
         },
 
         reportActionSystemMessageContainer: {
