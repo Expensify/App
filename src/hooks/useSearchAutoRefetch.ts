@@ -440,11 +440,11 @@ function extractTransactionIDsFromSearchResults(searchResultsData: Partial<Searc
 function extractReportActionIDsFromSearchResults(searchResultsData: Partial<SearchResults['data']>): string[] {
     const reportActionIDs: string[] = [];
 
-    for (const key of Object.keys(searchResultsData ?? {})) {
+    for (const [key, reportActions] of Object.entries(searchResultsData ?? {})) {
         if (!isReportActionEntry(key)) {
             continue;
         }
-        for (const reportActionID of Object.keys(searchResultsData[key] ?? {})) {
+        for (const reportActionID of Object.keys(reportActions ?? {})) {
             reportActionIDs.push(reportActionID);
         }
     }
