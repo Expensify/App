@@ -7,13 +7,13 @@ import type * as SessionCleanupModule from '@libs/SessionCleanup';
 
 import type * as SessionActionsModule from '@userActions/CloudflareSession';
 
-import CONST from '@src/CONST';
 import type * as OnyxKeysModule from '@src/ONYXKEYS';
 import type CloudflareSession from '@src/types/onyx/CloudflareSession';
 
 // Default type import only: a namespace import would pull in the restricted `useOnyx` name
 import type OnyxDefault from 'react-native-onyx';
 
+import interceptWindowNavigation from '../utils/interceptWindowNavigation';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 type PKCEPair = PKCEModule.PKCEPair;
@@ -64,7 +64,8 @@ let pkce: typeof PKCEModule;
 let pendingAuthFlowStorage: typeof PendingAuthFlowStorageModule;
 let sessionCleanup: typeof SessionCleanupModule;
 let assignSpy: jest.Mock;
-let realLocation: Location;
+let restoreNavigation: () => void;
+let realURL: string;
 let realLocalStorage: Storage;
 
 beforeEach(() => {
@@ -75,13 +76,10 @@ beforeEach(() => {
     realLocalStorage = window.localStorage;
     window.localStorage.clear();
     // jsdom throws "Not implemented: navigation" on a real location.assign
-    realLocation = window.location;
+    realURL = window.location.href;
+    setDocumentURL('http://localhost/settings/troubleshoot');
     assignSpy = jest.fn<void, [string]>();
-    Object.defineProperty(window, 'location', {
-        value: {origin: 'http://localhost', href: 'http://localhost/settings/troubleshoot', pathname: '/settings/troubleshoot', assign: assignSpy},
-        writable: true,
-        configurable: true,
-    });
+    restoreNavigation = interceptWindowNavigation({assign: assignSpy});
     Onyx = require<{default: typeof OnyxDefault}>('react-native-onyx').default;
     ONYXKEYS = require<typeof OnyxKeysModule>('@src/ONYXKEYS').default;
     Onyx.init({keys: ONYXKEYS});
@@ -94,7 +92,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    Object.defineProperty(window, 'location', {value: realLocation, writable: true, configurable: true});
+    restoreNavigation();
+    setDocumentURL(realURL);
     Object.defineProperty(window, 'localStorage', {value: realLocalStorage, writable: true, configurable: true});
     // jsdom ships no Web Locks, so the lock test installs one. Every other test must see it absent again
     Object.defineProperty(navigator, 'locks', {value: undefined, writable: true, configurable: true});
@@ -468,7 +467,7 @@ describe('redirectToCloudflareSignIn', () => {
                 sessionCleanup.runSessionCleanupCallbacks();
             },
         },
-    ])('drops a round trip still waiting on its callback on $trigger', async ({reset}) => {
+    ])('keeps a round trip still waiting on its callback through $trigger', async ({reset}) => {
         // Given a round trip whose navigation to the Authorize screen has been requested
         jest.mocked(pkce.generatePKCEPair).mockResolvedValue(PAIR_1);
         SessionActions.redirectToCloudflareSignIn();
@@ -477,35 +476,8 @@ describe('redirectToCloudflareSignIn', () => {
         // When the session is reset before the callback arrives
         await reset();
 
-        // Then the callback can no longer complete: a record left behind would let a round trip started before the reset sign this browser in after it
-        expect(pendingAuthFlowStorage.consumePendingAuthFlow(OAUTH_STATE)).toBeNull();
-    });
-
-    it('still wipes the stored session on Clear session when storage methods throw', async () => {
-        // Given a stored session, and a hardened configuration whose Storage lists a pending record but throws SecurityError from its methods
-        await seedSession(SESSION_A);
-        const setSpy = jest.spyOn(Onyx, 'set');
-        const throwSecurityError = () => {
-            throw new Error('SecurityError');
-        };
-        Object.defineProperty(window, 'localStorage', {
-            value: {
-                [`${CONST.LOCAL_STORAGE_KEYS.QA_AUTH_REDIRECT_FLOW_PREFIX}${OAUTH_STATE}`]: '{}',
-                getItem: throwSecurityError,
-                removeItem: throwSecurityError,
-                setItem: throwSecurityError,
-            },
-            writable: true,
-            configurable: true,
-        });
-
-        // When the user presses Clear session
-        await SessionActions.clearCloudflareSession();
-
-        // Then the stored session is still wiped. Clearing the pending records is the optional half of the reset,
-        // and a throw there must not keep the session alive for other tabs and the next boot
-        expect(setSpy).toHaveBeenCalledWith(ONYXKEYS.CLOUDFLARE_SESSION, null);
-        setSpy.mockRestore();
+        // Then the record is still there, for another tab that may still be on the consent page
+        expect(pendingAuthFlowStorage.consumePendingAuthFlow(OAUTH_STATE)).toMatchObject({codeVerifier: PAIR_1.codeVerifier});
     });
 });
 

@@ -12,9 +12,14 @@ import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginPr
 import * as useConfirmModalModule from '@hooks/useConfirmModal';
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import useNetwork from '@hooks/useNetwork';
+import * as usePreferredPolicyModule from '@hooks/usePreferredPolicy';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import * as Link from '@libs/actions/Link';
+import * as Modal from '@libs/actions/Modal';
+import * as MemberActions from '@libs/actions/Policy/Member';
+import * as PolicyActions from '@libs/actions/Policy/Policy';
 import {READ_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -182,6 +187,113 @@ describe('WorkspaceMemberDetailsPage', () => {
         });
         jest.restoreAllMocks();
         jest.clearAllMocks();
+    });
+
+    describe('Leaving from self details', () => {
+        const showConfirmModal = jest.fn();
+
+        beforeEach(async () => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                    role: CONST.POLICY.ROLE.EDITOR,
+                    employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.EDITOR}},
+                });
+            });
+            showConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+            jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+            jest.spyOn(Modal, 'close').mockImplementation((callback) => {
+                callback?.();
+            });
+            jest.spyOn(PolicyActions, 'leaveWorkspace').mockImplementation(() => {});
+            jest.spyOn(MemberActions, 'removeMembers').mockImplementation(() => {});
+            jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        });
+
+        it.each([CONST.POLICY.ROLE.EDITOR, CONST.POLICY.ROLE.USER])('offers Leave instead of Remove on the signed-in nonowner’s details as %s', async (role) => {
+            // Given the signed-in nonowner's own details, without requiring roster-management access
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {role, employeeList: {[selfEmail]: {role}}});
+            });
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
+            await waitForBatchedUpdatesWithAct();
+            expect(await screen.findByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeDisabled();
+            expect(screen.queryByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'))).not.toBeOnTheScreen();
+
+            // When the member presses Leave
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.leaveWorkspace')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the button uses the shared departure flow, never member removal
+            expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({buttonVariant: CONST.BUTTON_VARIANT.DANGER}));
+            expect(PolicyActions.leaveWorkspace).toHaveBeenCalledWith(selfAccountID, selfEmail, expect.objectContaining({id: policy.id}));
+            expect(MemberActions.removeMembers).not.toHaveBeenCalled();
+            unmount();
+        });
+
+        it('disables Leave on the restricted member’s own details', async () => {
+            // Given the member's domain requires this workspace
+            jest.spyOn(usePreferredPolicyModule, 'default').mockReturnValue(
+                createMock<ReturnType<typeof usePreferredPolicyModule.default>>({
+                    isRestrictedToPreferredPolicy: true,
+                    preferredPolicyID: policy.id,
+                }),
+            );
+
+            // When self details are opened
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
+            await waitForBatchedUpdatesWithAct();
+            const leaveButton = screen.getByText(TestHelper.translateLocal('common.leaveWorkspace'));
+
+            // Then Leave stays visible but disabled and cannot start the flow
+            expect(leaveButton).toBeDisabled();
+            fireEvent.press(leaveButton);
+            expect(showConfirmModal).not.toHaveBeenCalled();
+            expect(PolicyActions.leaveWorkspace).not.toHaveBeenCalled();
+            unmount();
+        });
+
+        it('keeps other-member removal separate from leaving', async () => {
+            // Given an admin inspecting another member
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.ADMIN}},
+                });
+            });
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes that member
+            expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
+            fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the existing removal path is used, never workspace departure
+            expect(MemberActions.removeMembers).toHaveBeenCalled();
+            expect(PolicyActions.leaveWorkspace).not.toHaveBeenCalled();
+            unmount();
+        });
+
+        it('does not allow a read-only member to open another member’s workspace details', async () => {
+            // Given a member without roster-management access
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    role: CONST.POLICY.ROLE.USER,
+                    employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.USER}},
+                });
+            });
+
+            // When another member's workspace details are opened directly
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then neither the details screen nor its departure or removal actions are accessible
+            expect(screen.queryByTestId('WorkspaceMemberDetailsPage')).not.toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle'))).not.toBeOnTheScreen();
+            unmount();
+        });
     });
 
     const setupWorkArrangement = async ({
@@ -526,7 +638,7 @@ describe('WorkspaceMemberDetailsPage', () => {
     });
 
     it('should not lock the Role field for an Authorized Payer who is already an Admin so they can be changed to Payments Admin', async () => {
-        // The admin member is the workspace Authorized Payer — Payments Admin is also a valid payer, so a lateral change is allowed.
+        // Given a Control workspace whose admin payer can also hold the Payments Admin role.
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
                 reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
@@ -541,16 +653,17 @@ describe('WorkspaceMemberDetailsPage', () => {
             expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
         });
 
-        // The locked hint must NOT be shown — an admin payer can still be changed to Payments Admin, another valid payer role.
+        // Then the payer can change roles without a lock hint.
+        expect(screen.getByTestId('member-role-menu-item')).not.toBeDisabled();
         expect(screen.queryByText(/Role can/)).not.toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should keep the Role field interactive for an admin Authorized Payer on a non-Control workspace because Editor also holds the payments permission', async () => {
-        // On a Team (non-Control) workspace, Payments Admin is not assignable, but Editor also holds the WORKFLOWS_PAYMENTS
-        // permission, so an admin payer still has another valid payer role to switch to. The Role row must stay interactive.
+    it('should lock the Role field with a hint for an admin Authorized Payer on a Collect workspace', async () => {
+        // Given a Collect workspace where Editor can pay but is not offered in the role picker.
+        const openLinkSpy = jest.spyOn(Link, 'openLink').mockImplementation(() => {});
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
                 type: CONST.POLICY.TYPE.TEAM,
@@ -559,6 +672,7 @@ describe('WorkspaceMemberDetailsPage', () => {
             });
         });
 
+        // When the payer's details are opened.
         const {unmount} = renderPage({policyID: policy.id, accountID: String(adminPayerAccountID)});
         await waitForBatchedUpdatesWithAct();
 
@@ -566,11 +680,19 @@ describe('WorkspaceMemberDetailsPage', () => {
             expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
         });
 
-        const roleItem = await screen.findByTestId('member-role-menu-item');
-
-        // Editor is another payer role the admin payer can switch to, so the row is interactive with no lock hint.
-        expect(roleItem).not.toBeDisabled();
-        expect(screen.queryByText(/Role can/)).not.toBeOnTheScreen();
+        // Then the role cannot be changed and the hint links to payment workflows.
+        const roleRoot = screen.UNSAFE_getAllByType(MenuItem.Root).find((node) => node.props.testID === 'member-role-menu-item');
+        expect(roleRoot).toBeDefined();
+        expect(roleRoot?.props.onPress).toBeUndefined();
+        expect(roleRoot?.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(0);
+        expect(screen.getByText(/Role can't be changed because this member is a/)).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('payer'), {preventDefault: jest.fn()});
+        expect(openLinkSpy).toHaveBeenCalledWith(
+            expect.stringContaining(ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy.id, CONST.TAB.WORKFLOWS.PAYMENTS)),
+            expect.any(String),
+            false,
+            expect.anything(),
+        );
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -928,6 +1050,47 @@ describe('WorkspaceMemberDetailsPage', () => {
             expect(screen.getByTestId('NotFoundPage')).toBeOnTheScreen();
         });
         expect(screen.queryByTestId('WorkspaceMemberDetailsPage')).not.toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('shows the bank name and last four of the member bank account when they are sent', async () => {
+        // Given a workspace with payments on, where the admin gets the member's bank name and last four
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {
+                [invitedAccountID]: {hasBankAccount: true, bankName: CONST.BANK_NAMES.CHASE, bankAccountLastFour: '1234'},
+            });
+        });
+
+        // When the admin opens the member details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bank account section shows the bank name and the last four
+        expect(screen.getByText(TestHelper.translateLocal('common.bankAccount'))).toBeOnTheScreen();
+        expect(screen.getByText(CONST.BANK_NAMES_USER_FRIENDLY[CONST.BANK_NAMES.CHASE])).toBeOnTheScreen();
+        expect(screen.getByText('1234')).toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('shows a generic bank account row when only whether the member has a bank account is sent', async () => {
+        // Given a workspace with payments on, where the admin gets the member's bank account without its bank name and last four
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {[invitedAccountID]: {hasBankAccount: true, bankName: null, bankAccountLastFour: null}});
+        });
+
+        // When the admin opens the member details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bank account section still shows, with the generic Bank account title in both the header and the row, and no last four
+        expect(screen.getAllByText(TestHelper.translateLocal('common.bankAccount'))).toHaveLength(2);
+        expect(screen.queryByText(/^\d{4}$/)).not.toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();

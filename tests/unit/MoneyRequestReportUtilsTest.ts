@@ -2,6 +2,7 @@ import type {TransactionListItemType} from '@components/Search/SearchList/ListIt
 
 import {
     EMPTY_VIOLATIONS,
+    canUseSingleExpenseTableView,
     getReportIDForTransaction,
     getReportRowCards,
     getReportRowPolicy,
@@ -12,6 +13,7 @@ import {
     isEveryReportTransactionSelected,
     isSelectableReportTransaction,
     shouldWaitForTransactions,
+    shouldDisplayReportTableView,
 } from '@libs/MoneyRequestReportUtils';
 
 import CONST from '@src/CONST';
@@ -121,6 +123,7 @@ const transactionItemBaseMock: TransactionListItemType = {
         displayName: undefined,
         login: undefined,
     },
+    reportManagerLogin: undefined,
     transactionID: '1',
     receipt: undefined,
     taxAmount: undefined,
@@ -135,6 +138,53 @@ const transactionItemBaseMock: TransactionListItemType = {
 const REJECTED_AT = '1700000000000';
 
 describe('MoneyRequestReportUtils', () => {
+    describe('single-expense table view', () => {
+        it('switches only an eligible single-expense report while preserving the default', () => {
+            // Given an expense attached to its expense report
+            const report = {...reportBaseMock, type: CONST.REPORT.TYPE.EXPENSE};
+            const transactions = [createMock<Transaction>({reportID: report.reportID})];
+
+            // When the effective table preference is applied or removed
+            const tableView = shouldDisplayReportTableView(report, transactions, true);
+            const expenseView = shouldDisplayReportTableView(report, transactions, false);
+
+            // Then only the effective table preference changes the single-expense layout
+            expect(canUseSingleExpenseTableView(report, transactions, [])).toBe(true);
+            expect(tableView).toBe(true);
+            expect(expenseView).toBe(false);
+            expect(shouldDisplayReportTableView(report, transactions)).toBe(false);
+        });
+
+        it('does not apply the table preference to invoices or Pay someone reports', () => {
+            // Given a saved table preference and excluded report types
+            const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID})];
+            const invoice = {...reportBaseMock, type: CONST.REPORT.TYPE.INVOICE};
+            const sentMoneyReport = {...reportBaseMock, type: CONST.REPORT.TYPE.IOU};
+            const sentMoneyAction: ReportAction = {
+                ...reportActionBaseMock,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUDetails: {amount: 100, currency: CONST.CURRENCY.USD, comment: ''}},
+            };
+
+            // When layout and menu eligibility are calculated
+            // Then neither exclusion can inherit the table preference, unlike ordinary money requests
+            expect(canUseSingleExpenseTableView(invoice, transactions, [])).toBe(false);
+            expect(shouldDisplayReportTableView(invoice, transactions, true)).toBe(false);
+            expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [sentMoneyAction])).toBe(false);
+            expect(shouldDisplayReportTableView(sentMoneyReport, transactions, true, [sentMoneyAction])).toBe(false);
+            expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [reportActionBaseMock])).toBe(true);
+        });
+
+        it('preserves table view for multiple expenses without offering the toggle', () => {
+            // Given two expenses on a report
+            const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID}), createMock<Transaction>({reportID: reportBaseMock.reportID})];
+
+            // When the single-expense preference is on or off
+            // Then the table layout is unchanged and the single-expense menu remains ineligible
+            expect(shouldDisplayReportTableView(reportBaseMock, transactions, false)).toBe(true);
+            expect(shouldDisplayReportTableView(reportBaseMock, transactions, true)).toBe(true);
+            expect(canUseSingleExpenseTableView(reportBaseMock, transactions, [])).toBe(false);
+        });
+    });
     describe('getReportIDForTransaction', () => {
         it('returns transaction thread ID if its not from one transaction report', () => {
             const transactionItem: TransactionListItemType = {...transactionItemBaseMock};

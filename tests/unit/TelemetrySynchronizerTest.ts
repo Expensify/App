@@ -201,7 +201,7 @@ describe('TelemetrySynchronizer', () => {
         it('should call Sentry.setTag when cohort exists', async () => {
             const mockTryNewDot: TryNewDot = {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'cohort_A',
                 },
             };
@@ -215,7 +215,7 @@ describe('TelemetrySynchronizer', () => {
         it('should not call Sentry.setTag when cohort is missing', async () => {
             const mockTryNewDot: TryNewDot = {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                 },
             };
 
@@ -523,7 +523,7 @@ describe('TelemetrySynchronizer', () => {
             it('should call sendTryNewDotCohortTag when value is set', async () => {
                 const mockTryNewDot: TryNewDot = {
                     nudgeMigration: {
-                        timestamp: new Date(),
+                        timestamp: new Date().toISOString(),
                         cohort: 'cohort_B',
                     },
                 };

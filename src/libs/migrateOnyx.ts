@@ -1,6 +1,7 @@
 import CONST from '@src/CONST';
 
 import Log from './Log';
+import ClearUntrackedSearchSnapshots from './migrations/ClearUntrackedSearchSnapshots';
 import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
 import MovePersonalDetailsListToCollection from './migrations/MovePersonalDetailsListToCollection';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
@@ -25,6 +26,8 @@ export default function () {
         const migrationPromises: Array<() => Promise<void>> = [
             MoveFilesOutOfDocuments,
             ReplaceShouldUseStagingServerWithActiveServer,
+            // Runs before the migrations that read or rewrite snapshots, so they don't load the ones it drops
+            ClearUntrackedSearchSnapshots,
             MoveSearchQueryByHashToSnapshots,
             RenameLegacySageIntacctExportDate,
             RemoveSearchRowFieldsFromTransactions,

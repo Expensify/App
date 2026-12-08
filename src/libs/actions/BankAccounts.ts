@@ -9,6 +9,7 @@ import type {
     ConnectBankAccountParams,
     CreateCollectOnlyDepositAccountParams,
     CreateTestBankAccountParams,
+    CreateWithdrawalABAAccountParams,
     DeletePaymentBankAccountParams,
     LinkPlaidToBankAccountParams,
     EnableGlobalReimbursementsForUSDBankAccountParams,
@@ -114,6 +115,46 @@ function createCollectOnlyDepositAccount(parameters: CreateCollectOnlyDepositAcc
     };
 
     API.write(WRITE_COMMANDS.CREATE_COLLECT_ONLY_DEPOSIT_ACCOUNT, parameters, onyxData);
+}
+
+/** Creates an ABA withdrawal account. */
+function createWithdrawalABAAccount(parameters: CreateWithdrawalABAAccountParams) {
+    const onyxData: OnyxData<typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM | typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM_DRAFT> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM,
+                value: {isLoading: true, errors: null},
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM,
+                value: {isLoading: false, isSuccess: true},
+            },
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM_DRAFT,
+                value: null,
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM,
+                // Key 0 so a server-sent error always sorts newer than this fallback, even with device clock skew
+                value: {isLoading: false, isSuccess: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage', 0)},
+            },
+        ],
+    };
+
+    API.write(WRITE_COMMANDS.CREATE_WITHDRAWAL_ABA_ACCOUNT, parameters, onyxData);
+}
+
+/** Clears the result of the last attempt to create an ABA withdrawal account, so the form starts fresh. */
+function clearCreateWithdrawalABAAccount() {
+    Onyx.merge(ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM, {isSuccess: null, errors: null});
 }
 
 export {
@@ -574,11 +615,6 @@ function clearLinkPlaidBankAccountErrors(bankAccountID: number) {
     });
 }
 
-/**
- * Adds a bank account via Plaid
- *
- * TODO: offline pattern for this command will have to be added later once the pattern B design doc is complete
- */
 function addPersonalBankAccount(
     account: Partial<PlaidBankAccount & PersonalBankAccountForm>,
     personalPolicyID: string | undefined,
@@ -1363,7 +1399,8 @@ function getWiseBankAccountFields(country: string, currency?: string, inputs?: R
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS,
                 value: {
-                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                    // The form shows a Try again link next to this error, and the country list a Confirm button, so the message does not ask to try later
+                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessageWithoutRetry'),
                 },
             },
         ],
@@ -1968,16 +2005,6 @@ function shareBankAccountAndSetPayer(bankAccountID: number, shareeAccountID: num
     API.write(WRITE_COMMANDS.SHARE_BANK_ACCOUNT_AND_UPDATE_POLICY_REIMBURSER, parameters, onyxData);
 }
 
-/**
- * Get bank account from bankAccountID
- */
-function getBankAccountFromID(bankAccountID: number | undefined) {
-    if (!bankAccountID) {
-        return undefined;
-    }
-    return bankAccountList?.[bankAccountID];
-}
-
 function openBankAccountSharePage() {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.IS_LOADING_SHARE_BANK_ACCOUNTS>> = [
         {
@@ -2198,12 +2225,12 @@ export {
     clearReimbursementAccountFinishCorpayBankAccountOnboarding,
     enableGlobalReimbursementsForUSDBankAccount,
     clearEnableGlobalReimbursementsForUSDBankAccount,
+    clearCreateWithdrawalABAAccount,
     askForCorpaySignerInformation,
     clearEnterSignerInformationFormSave,
     sendReminderForCorpaySignerInformation,
     clearPersonalBankAccountErrors,
     clearReimbursementAccountSendReminderForCorpaySignerInformation,
-    getBankAccountFromID,
     openBankAccountSharePage,
     clearShareBankAccountErrors,
     updatePersonalBankAccountInfo,
@@ -2211,5 +2238,6 @@ export {
     pressLockedBankAccount,
     uploadUserKYBDocs,
     createCollectOnlyDepositAccount,
+    createWithdrawalABAAccount,
     openDepositAccountSetup,
 };
