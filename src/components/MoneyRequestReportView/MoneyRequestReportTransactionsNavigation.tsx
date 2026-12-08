@@ -14,6 +14,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {openReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {clearActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import getPlatform from '@libs/getPlatform';
+import {getReportParamsFromRoute} from '@libs/Navigation/helpers/getFocusedReportParams';
 import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {getExpenseCreationTransactionID} from '@libs/ReportActionsUtils';
 import {findSelfDMReportID, isOneTransactionReport} from '@libs/ReportUtils';
@@ -280,11 +281,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             return true;
         }
         // The arrows only act on the focused screen, so the current route is the one they are rendered on
-        const currentRouteParams = navigationRef.getCurrentRoute()?.params;
-        const currentRouteReportID =
-            !!currentRouteParams && typeof currentRouteParams === 'object' && 'reportID' in currentRouteParams && typeof currentRouteParams.reportID === 'string'
-                ? currentRouteParams.reportID
-                : undefined;
+        const currentRouteReportID = getReportParamsFromRoute(navigationRef.getCurrentRoute())?.reportID;
         const isShowingExpenseThread = !!currentRouteReportID && currentRouteReportID !== currentTransaction?.reportID;
         return !isShowingExpenseThread;
     };
@@ -318,9 +315,9 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             return undefined;
         }
 
-        // A report holding a single expense *is* that expense's view, so open it directly rather than its thread.
-        // Home's "Review expenses" entry point applies the same rule, so stepping back returns the user to the
-        // screen they came from.
+        // A single-expense report that shows the expense itself is that expense's view, so open it directly rather
+        // than its thread (see shouldOpenSiblingReport for the table view). Home's "Review expenses" entry point applies
+        // the same rule, so stepping back returns the user to the screen they came from.
         if (shouldOpenSiblingReport(siblingTransaction, siblingParentReport)) {
             return siblingTransaction?.reportID;
         }

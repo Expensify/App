@@ -130,9 +130,10 @@ function DynamicConfirmationPage() {
         });
         // Discarding the last expense of the report the review was started from deletes that report, so going back to it
         // in the super wide RHP would show the "Not here" page.
-        const discardedTransactionIDs = new Set(mergeParams.transactionList.map((transaction) => transaction.transactionID));
-        const isSourceReportDeleted = !doesReportKeepExpensesAfterMerge(Object.values(sourceReportTransactions), discardedTransactionIDs);
-        const isDeletedReportInSuperWideRHP = isSourceReportDeleted && !!sourceReportID && Navigation.getTopmostSuperWideRHPReportID() === sourceReportID;
+        const isDeletedReportInSuperWideRHP =
+            !!sourceReportID &&
+            Navigation.getTopmostSuperWideRHPReportID() === sourceReportID &&
+            !doesReportKeepExpensesAfterMerge(Object.values(sourceReportTransactions), new Set(transactionIDList));
         if (isSuperWideRHPDisplayed && !isDeletedReportInSuperWideRHP) {
             Navigation.dismissToSuperWideRHP();
             return;
@@ -169,6 +170,7 @@ function DynamicConfirmationPage() {
         isSuperWideRHPDisplayed,
         sourceReportID,
         sourceReportTransactions,
+        transactionIDList,
         allTransactionViolations,
         allReportActions,
         allReports,
