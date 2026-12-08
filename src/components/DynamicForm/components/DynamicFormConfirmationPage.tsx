@@ -51,6 +51,7 @@ function DynamicFormConfirmationPage({
         ...(submitFieldError ? {[submitFieldError.inputID]: submitFieldError.message} : {}),
         ...fieldErrors,
     });
+    // A validation or server error on the same answer takes the row, so the message is looked up in the rows rather than by its key
     const hasSubmitFieldErrorRow = !!submitFieldError && groups.some((group) => group.rows.some((row) => 'errorText' in row && row.errorText === submitFieldError.message));
     const submitFieldErrorWithoutRow = hasSubmitFieldErrorRow ? undefined : submitFieldError?.message;
 
