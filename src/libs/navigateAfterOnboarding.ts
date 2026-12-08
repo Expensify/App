@@ -171,6 +171,8 @@ function exitOnboardingAfterAccountMerge() {
     dismissOnboardingModalBeforeExit(() => {
         Navigation.setNavigationActionToMicrotaskQueue(() => {
             setDisableDismissOnEscape(false);
+            // The merged account keeps its own landing screen, so only a route the user asked for before signing up changes it.
+            consumeDeepLinkToOpenAfterOnboarding();
             openPendingNativeShare({afterOnboarding: true});
         });
     });

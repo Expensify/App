@@ -10,6 +10,7 @@ import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import * as AppActions from '@libs/actions/App';
 import {openOldDotLink} from '@libs/actions/Link';
 import {addWorkEmail} from '@libs/actions/Session';
 import * as SessionActions from '@libs/actions/Session';
@@ -77,6 +78,8 @@ TestHelper.setupGlobalFetchMock();
 
 const Stack = createPlatformStackNavigator<OnboardingModalNavigatorParamList>();
 const workEmail = 'testprivateemail@privateEmail.com';
+// Only a successful OpenApp or ReconnectApp writes a new refresh ID, so tests set it to mark the work account's data as loaded.
+const destinationAppDataRefreshID = 'destination-app-data';
 
 function HTMLProviderWrapper({children}: {children: React.ReactNode}) {
     return <HTMLEngineProvider>{children}</HTMLEngineProvider>;
@@ -1472,6 +1475,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         expect(exitOnboarding).not.toHaveBeenCalled();
         expect(navigate).not.toHaveBeenCalled();
         await act(async () => {
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             await waitForBatchedUpdates();
@@ -1576,6 +1580,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
             screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             await waitForBatchedUpdates();
         });
@@ -1593,6 +1598,75 @@ describe('OnboardingWorkEmailValidation Page', () => {
         merge.mockRestore();
         completeMerge.mockRestore();
         dismissModal.mockRestore();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('retries a failed work account load without resubmitting the consumed validation code', async () => {
+        // Given a successful merge into a group workspace member whose work account data has not loaded yet.
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockResolvedValueOnce({
+            didMerge: true,
+            shouldRedirectToClassicAfterMerge: false,
+            conciergeReportID: undefined,
+            destinationAccountID: 2,
+        });
+        const openApp = jest.spyOn(AppActions, 'openApp').mockImplementation(() => {
+            Onyx.merge(ONYXKEYS.IS_LOADING_APP, true);
+            return Promise.resolve();
+        });
+        const exitOnboarding = jest.spyOn(OnboardingNavigation, 'exitOnboardingAfterAccountMerge').mockImplementation(() => {});
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, false);
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION);
+        await waitForBatchedUpdatesWithAct();
+        navigate.mockClear();
+
+        // When OpenApp fails, which clears the loading flag even though the work account's memberships never arrived.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the member isn't sent through onboarding, and the form unlocks with an error so they can retry.
+        expect(exitOnboarding).not.toHaveBeenCalled();
+        expect(navigate).not.toHaveBeenCalled();
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(false);
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.validateError).toEqual({invalidCodeError: TestHelper.translateLocal('common.genericErrorMessage')});
+
+        // When the user retries, because the work account is already signed in and the code is used up.
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.skip')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the load runs again, and the form stays locked until it finishes.
+        expect(merge).toHaveBeenCalledTimes(1);
+        expect(openApp).toHaveBeenCalledTimes(1);
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(true);
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.validateError).toBeUndefined();
+        expect(exitOnboarding).not.toHaveBeenCalled();
+
+        // When the retried load succeeds and brings the work account's group workspace.
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, true);
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+
+        // Then onboarding closes for the member, based on the data that just loaded.
+        expect(exitOnboarding).toHaveBeenCalledTimes(1);
+        expect(navigate).not.toHaveBeenCalled();
+        expect(merge).toHaveBeenCalledTimes(1);
+        merge.mockRestore();
+        openApp.mockRestore();
+        exitOnboarding.mockRestore();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -1623,6 +1697,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
             // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
             screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             await waitForBatchedUpdates();
         });
@@ -1707,6 +1782,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
             // eslint-disable-next-line @typescript-eslint/no-unsafe-call
             screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             await waitForBatchedUpdates();
         });
@@ -1773,6 +1849,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
             // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
             screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             await waitForBatchedUpdates();
         });
@@ -1876,6 +1953,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await act(async () => {
             resolveMerge({didMerge: true, shouldRedirectToClassicAfterMerge: false, conciergeReportID: 'target-concierge-report'});
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             await pendingMerge;
             await waitForBatchedUpdates();

@@ -448,6 +448,22 @@ describe('navigateAfterOnboarding', () => {
         queueNavigation.mockRestore();
     });
 
+    it('opens a deep link parked before sign-up when the merge closes onboarding', () => {
+        // Given a route the user opened before signing up, parked while onboarding owned the screen.
+        const openDeepLink = jest.fn(() => true);
+        setDeepLinkToOpenAfterOnboarding(openDeepLink);
+        jest.mocked(dismissOnboardingModalBeforeExit).mockImplementation((afterTransition) => afterTransition());
+        const queueNavigation = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((action) => action());
+
+        // When an established account exits onboarding after the merge, twice to check the link isn't replayed.
+        exitOnboardingAfterAccountMerge();
+        exitOnboardingAfterAccountMerge();
+
+        // Then the parked route opens once, the same way the regular onboarding exit replays it.
+        expect(openDeepLink).toHaveBeenCalledTimes(1);
+        queueNavigation.mockRestore();
+    });
+
     describe('parked native share', () => {
         function exitOnboarding(exit: () => void) {
             jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((navigationAction) => navigationAction());

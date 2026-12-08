@@ -16,6 +16,7 @@ import useReturnToOriginReport from '@hooks/useReturnToOriginReport';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import AccountUtils from '@libs/AccountUtils';
+import {openApp} from '@libs/actions/App';
 import {openOldDotLink} from '@libs/actions/Link';
 import {
     clearOnboardingMergeAccountBlocked,
@@ -51,7 +52,16 @@ import {View} from 'react-native';
 import type {BaseOnboardingWorkEmailValidationProps} from './types';
 
 type AccountMergeResult = Awaited<ReturnType<typeof MergeIntoAccountAndLogin>>;
-type PendingAccountMerge = AccountMergeResult & {sourceAccountID: number | undefined};
+type PendingAccountMerge = AccountMergeResult & {sourceAccountID: number | undefined; appDataRefreshIDBeforeMerge: string | undefined};
+
+function isMergedAccountActive(activeAccountID: number | undefined, mergeResult: PendingAccountMerge) {
+    if (!activeAccountID || !Number.isSafeInteger(activeAccountID) || activeAccountID <= 0) {
+        return false;
+    }
+    // If a merge response omits SESSION, this onboarding merge still signs into the existing work account,
+    // so never accept the source account as ready merely because an offline OpenApp promise resolved.
+    return mergeResult.destinationAccountID ? activeAccountID === mergeResult.destinationAccountID : !!mergeResult.sourceAccountID && activeAccountID !== mergeResult.sourceAccountID;
+}
 
 function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseOnboardingWorkEmailValidationProps) {
     const styles = useThemeStyles();
@@ -59,6 +69,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+    const [appDataRefreshID] = useOnyx(ONYXKEYS.APP_DATA_REFRESH_ID);
     const [hasNonPersonalPolicy] = useOnyx(ONYXKEYS.HAS_NON_PERSONAL_POLICY);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
@@ -113,7 +124,13 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     const isVsb = onboardingValues && 'signupQualifier' in onboardingValues && onboardingValues.signupQualifier === CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB;
     const isSmb = onboardingValues?.signupQualifier === CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB;
     const [onboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
-    const isValidateCodeFormSubmitting = isSubmittingAccountMerge || AccountUtils.isValidateCodeFormSubmitting(account);
+    const hasLoadedMergedAccount = !!mergedAccountResult && appDataRefreshID !== mergedAccountResult.appDataRefreshIDBeforeMerge;
+    // OpenApp clears IS_LOADING_APP when it fails too, but only a successful OpenApp or ReconnectApp sets a new refresh ID. Without
+    // one the work account's memberships may be missing, so deciding the next screen could send a workspace member through onboarding.
+    const hasFailedToLoadMergedAccount =
+        !!mergedAccountResult?.didMerge && isLoadingApp === false && !hasLoadedMergedAccount && isMergedAccountActive(session?.accountID, mergedAccountResult);
+    const isValidateCodeFormSubmitting = (isSubmittingAccountMerge && !hasFailedToLoadMergedAccount) || AccountUtils.isValidateCodeFormSubmitting(account);
+    const validateErrorMessage = onboardingErrorMessage ?? (hasFailedToLoadMergedAccount ? 'common.genericErrorMessage' : undefined);
     const isFocused = useIsFocused();
 
     useEffect(() => {
@@ -184,19 +201,15 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     ]);
 
     useEffect(() => {
-        if (!mergedAccountResult?.didMerge || !isSubmittingAccountMerge || hasHandledAccountMerge.current || isLoadingApp !== false || !completeMergeNavigation.current) {
-            return;
-        }
-        const activeAccountID = session?.accountID;
-        if (!activeAccountID || !Number.isSafeInteger(activeAccountID) || activeAccountID <= 0) {
-            return;
-        }
-        // If a merge response omits SESSION, this onboarding merge still signs into the existing work account,
-        // so never accept the source account as ready merely because an offline OpenApp promise resolved.
-        const isDestinationAccount = mergedAccountResult.destinationAccountID
-            ? activeAccountID === mergedAccountResult.destinationAccountID
-            : !!mergedAccountResult.sourceAccountID && activeAccountID !== mergedAccountResult.sourceAccountID;
-        if (!isDestinationAccount) {
+        if (
+            !mergedAccountResult?.didMerge ||
+            !isSubmittingAccountMerge ||
+            hasHandledAccountMerge.current ||
+            isLoadingApp !== false ||
+            !hasLoadedMergedAccount ||
+            !completeMergeNavigation.current ||
+            !isMergedAccountActive(session?.accountID, mergedAccountResult)
+        ) {
             return;
         }
 
@@ -216,7 +229,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                 setIsSubmittingAccountMerge(false);
                 setOnboardingErrorMessage('common.genericErrorMessage');
             });
-    }, [mergedAccountResult, isSubmittingAccountMerge, isLoadingApp, session?.accountID, onboardingValues, introSelected, hasNonPersonalPolicy]);
+    }, [mergedAccountResult, isSubmittingAccountMerge, isLoadingApp, hasLoadedMergedAccount, session?.accountID, onboardingValues, introSelected, hasNonPersonalPolicy]);
 
     const handleBackPress = () => {
         // The merge request cannot be cancelled. Leaving mid-flight lets the work email screen consume the success
@@ -255,8 +268,13 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         shouldContinueAfterAccountMerge.current = true;
         // After a successful merge, retry only navigation preparation, never the already-consumed validation code.
         if (mergedAccountResult) {
+            // The work account is already signed in, so a failed load can be retried without asking for another code.
+            if (hasFailedToLoadMergedAccount) {
+                openApp();
+            }
             return;
         }
+        const appDataRefreshIDBeforeMerge = appDataRefreshID;
         completeMergeNavigation.current = async (result, destinationOnboarding, shouldSkip) => {
             const {didMerge, shouldRedirectToClassicAfterMerge, conciergeReportID: mergedConciergeReportID} = result;
             if (!didMerge) {
@@ -320,7 +338,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                     setIsSubmittingAccountMerge(false);
                     return;
                 }
-                setMergedAccountResult({...result, sourceAccountID: session?.accountID});
+                setMergedAccountResult({...result, sourceAccountID: session?.accountID, appDataRefreshIDBeforeMerge});
             })
             .catch(() => {
                 if (!shouldContinueAfterAccountMerge.current) {
@@ -409,8 +427,8 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                             if (isValidateCodeFormSubmitting) {
                                 return;
                             }
-                            // A prior merge succeeded but local completion failed. Skip retries only completion
-                            // using the cached result, without resubmitting the consumed validation code.
+                            // A prior merge succeeded but loading the work account or local completion failed. Skip retries
+                            // only that step using the cached result, without resubmitting the consumed validation code.
                             if (mergedAccountResult) {
                                 validateAccountAndMerge('');
                                 return;
@@ -423,7 +441,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                             setOnboardingMergeAccountStepValue(true, true);
                         }}
                         isLoading={isValidateCodeFormSubmitting}
-                        validateError={onboardingErrorMessage ? {invalidCodeError: translate(onboardingErrorMessage)} : undefined}
+                        validateError={validateErrorMessage ? {invalidCodeError: translate(validateErrorMessage)} : undefined}
                     />
                 </View>
             )}
