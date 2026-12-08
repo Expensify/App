@@ -52,7 +52,7 @@ function useRequestInsightsDetails(
         if (isOffline || !biggestChangesRequest) {
             return;
         }
-        getInsightsBiggestChanges(biggestChangesRequest.query.hash, biggestChangesRequest.query.jsonQuery);
+        getInsightsBiggestChanges(biggestChangesRequest.query.hash, biggestChangesRequest.query.jsonQuery, biggestChangesRequest.groupBy);
     };
 
     // An expense edit moves the spend signature and can change the panel's numbers and expenses, so they're fetched again.

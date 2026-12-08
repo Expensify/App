@@ -35,7 +35,7 @@ const pendingExplanations = new Map<string, Promise<void>>();
 function requestInsights<TKey extends OnyxKey>(
     command: typeof READ_COMMANDS.GET_INSIGHTS | typeof READ_COMMANDS.GET_INSIGHTS_DETAILS,
     jsonQuery: string,
-    key: `${typeof ONYXKEYS.COLLECTION.INSIGHTS | typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${string}`,
+    storeFailedResponse: (jsonCode: number) => Promise<void>,
     onyxData: OnyxData<TKey>,
     snapshotHashes: number[],
 ): Promise<Response<TKey> | undefined> {
@@ -51,9 +51,7 @@ function requestInsights<TKey extends OnyxKey>(
                     return result ?? undefined;
                 }
                 if (typeof result.jsonCode === 'number') {
-                    Onyx.merge(key, {responseJsonCode: result.jsonCode}).catch((error: unknown) =>
-                        Log.hmmm(`[Insights] failed to store the ${command} response code`, {error: String(error)}),
-                    );
+                    storeFailedResponse(result.jsonCode).catch((error: unknown) => Log.hmmm(`[Insights] failed to store the ${command} response code`, {error: String(error)}));
                 }
                 return undefined;
             })
@@ -137,7 +135,8 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
     const responseTagLevelsKey = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboard}_${hash}` as const;
     const requestedAt = Date.now();
     latestTagLevelsRequestIDs.set(responseTagLevelsKey, requestID);
-    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, key, {optimisticData, successData, failureData}, snapshotHashes).then((response) => {
+    const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {responseJsonCode: jsonCode});
+    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData}, snapshotHashes).then((response) => {
         if (!response || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
             return;
         }
@@ -157,7 +156,7 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
-            value: {errors: null, biggestChangesErrors: null, responseJsonCode: null},
+            value: {detailsErrors: null, detailsResponseJsonCode: null, biggestChangesErrors: null, biggestChangesResponseJsonCode: null},
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -179,23 +178,24 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
             onyxMethod: Onyx.METHOD.MERGE,
             key,
             value: {
-                responseJsonCode: CONST.JSON_CODE.NO_RESPONSE,
-                errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                detailsResponseJsonCode: CONST.JSON_CODE.NO_RESPONSE,
+                detailsErrors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
             },
         },
     ];
+    const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {detailsResponseJsonCode: jsonCode});
 
-    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
+    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
 }
 
 /** Fetches only the Details panel's Biggest changes and persists the section's grouping */
-function getInsightsBiggestChanges(hash: number, jsonQuery: string) {
+function getInsightsBiggestChanges(hash: number, jsonQuery: string, groupBy: InsightsBiggestChangesGroupBy) {
     const key = `${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${hash}` as const;
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
-            value: {biggestChangesErrors: null, responseJsonCode: null},
+            value: {biggestChangesErrors: {[groupBy]: null}, biggestChangesResponseJsonCode: {[groupBy]: null}},
         },
     ];
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
@@ -203,13 +203,14 @@ function getInsightsBiggestChanges(hash: number, jsonQuery: string) {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
             value: {
-                responseJsonCode: CONST.JSON_CODE.NO_RESPONSE,
-                biggestChangesErrors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                biggestChangesResponseJsonCode: {[groupBy]: CONST.JSON_CODE.NO_RESPONSE},
+                biggestChangesErrors: {[groupBy]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
             },
         },
     ];
+    const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {biggestChangesResponseJsonCode: {[groupBy]: jsonCode}});
 
-    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, failureData}, []);
+    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, storeFailedResponse, {optimisticData, failureData}, []);
 }
 
 /** Saves what Biggest changes groups by, which the next Details request fetches and sends to the backend */

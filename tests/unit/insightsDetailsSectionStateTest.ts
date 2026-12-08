@@ -61,8 +61,8 @@ describe('getInsightsDetailsSectionStates', () => {
         const details: InsightsDetails = {
             summary: SUMMARY,
             biggestChanges: {[CONST.SEARCH.GROUP_BY.CATEGORY]: []},
-            biggestChangesErrors: {error: 'No response'},
-            responseJsonCode: CONST.JSON_CODE.NO_RESPONSE,
+            biggestChangesErrors: {[CONST.SEARCH.GROUP_BY.MERCHANT]: {error: 'No response'}},
+            biggestChangesResponseJsonCode: {[CONST.SEARCH.GROUP_BY.MERCHANT]: CONST.JSON_CODE.NO_RESPONSE},
         };
 
         // When the states are resolved
@@ -77,6 +77,41 @@ describe('getInsightsDetailsSectionStates', () => {
             topExpenses: INSIGHTS_DETAILS_SECTION_STATE.READY,
             isEverySectionOffline: false,
         });
+    });
+
+    it("keeps the whole panel's error and response code apart from a Biggest changes request's", () => {
+        // Given the panel's request failed on the backend, then a request for another grouping got no response
+        const details: InsightsDetails = {
+            biggestChanges: {[CONST.SEARCH.GROUP_BY.MERCHANT]: []},
+            detailsErrors: {error: 'Backend error'},
+            detailsResponseJsonCode: 666,
+            biggestChangesErrors: {[CONST.SEARCH.GROUP_BY.MERCHANT]: {error: 'No response'}},
+            biggestChangesResponseJsonCode: {[CONST.SEARCH.GROUP_BY.MERCHANT]: CONST.JSON_CODE.NO_RESPONSE},
+        };
+
+        // When the states are resolved for the grouping that came back
+        const states = getStates(details, false, CONST.SEARCH.GROUP_BY.MERCHANT);
+
+        // Then the panel still shows its error with a retry instead of loading forever, and each section reports its own request's failure
+        expect(states.hasErrors).toBe(true);
+        expect(states.summary).toBe(INSIGHTS_DETAILS_SECTION_STATE.ERROR);
+        expect(states.biggestChanges).toBe(INSIGHTS_DETAILS_SECTION_STATE.STALE);
+    });
+
+    it("keeps a grouping's loaded rows when a request for another grouping fails", () => {
+        // Given Categories loaded, then the user switched to Merchants and back before the Merchants request failed
+        const details: InsightsDetails = {
+            summary: SUMMARY,
+            biggestChanges: {[CONST.SEARCH.GROUP_BY.CATEGORY]: []},
+            biggestChangesErrors: {[CONST.SEARCH.GROUP_BY.MERCHANT]: {error: 'No response'}},
+            biggestChangesResponseJsonCode: {[CONST.SEARCH.GROUP_BY.MERCHANT]: CONST.JSON_CODE.NO_RESPONSE},
+        };
+
+        // When the states are resolved for Categories
+        const states = getStates(details, false, CONST.SEARCH.GROUP_BY.CATEGORY);
+
+        // Then the Categories rows stay on screen, since the failure belongs to Merchants
+        expect(states.biggestChanges).toBe(INSIGHTS_DETAILS_SECTION_STATE.READY);
     });
 
     it('shows one offline message for the panel when no shown section has data offline', () => {

@@ -211,6 +211,7 @@ describe('useRequestInsightsDetails', () => {
         expect(getInsightsBiggestChanges).toHaveBeenLastCalledWith(
             QUERY.hash,
             withGroupBy(QUERY, CONST.SEARCH.GROUP_BY.MERCHANT, [CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES]).jsonQuery,
+            CONST.SEARCH.GROUP_BY.MERCHANT,
         );
     });
 

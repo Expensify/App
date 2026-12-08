@@ -56,16 +56,20 @@ type InsightsDetails = {
     /** Items with the largest change from their own average, largest first, keyed by grouping */
     biggestChanges?: {[TGroupBy in InsightsBiggestChangesGroupBy]?: Array<InsightsDetailsBiggestChange<TGroupBy>>};
 
-    errors?: Errors;
+    /** Errors of the request for the whole panel */
+    detailsErrors?: Errors;
+
+    /** JSON code of the failed request for the whole panel */
+    detailsResponseJsonCode?: number;
 
     /** Errors of a request for Biggest changes alone, which leave the other sections on screen */
-    biggestChangesErrors?: Errors;
+    biggestChangesErrors?: Partial<Record<InsightsBiggestChangesGroupBy, Errors>>;
+
+    /** JSON code of the failed request for Biggest changes alone */
+    biggestChangesResponseJsonCode?: Partial<Record<InsightsBiggestChangesGroupBy, number>>;
 
     /** Workspaces in the Top spenders panel that View all must keep in scope */
     eligiblePolicyIDs?: string[];
-
-    /** JSON code of the failed GetInsightsDetails request stored with errors */
-    responseJsonCode?: number;
 };
 
 export type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary};

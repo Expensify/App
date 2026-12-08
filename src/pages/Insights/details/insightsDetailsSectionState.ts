@@ -56,16 +56,17 @@ type GetInsightsDetailsSectionStatesParams = {
 
 /** Returns the state of each Details panel section. The ones GetInsightsDetails fills share the request's errors, and Biggest changes also shows its own request's errors and is loaded only once it has rows for the grouping it shows. */
 function getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState, shownSections}: GetInsightsDetailsSectionStatesParams): InsightsDetailsSectionStates {
-    const hasErrors = !isEmptyObject(details?.errors);
-    const getState = (isLoaded: boolean) => getInsightsDetailsSectionState({isOffline, isLoaded, hasErrors, responseJsonCode: details?.responseJsonCode});
+    const hasErrors = !isEmptyObject(details?.detailsErrors);
+    const hasBiggestChangesErrors = !isEmptyObject(details?.biggestChangesErrors?.[biggestChangesGroupBy]);
+    const getState = (isLoaded: boolean) => getInsightsDetailsSectionState({isOffline, isLoaded, hasErrors, responseJsonCode: details?.detailsResponseJsonCode});
     const stateBySection: Record<InsightsDetailsSection, InsightsDetailsSectionState> = {
         [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY]: getState(details?.summary !== undefined),
         [CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY]: getState(details?.recentHistory !== undefined),
         [CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES]: getInsightsDetailsSectionState({
             isOffline,
             isLoaded: details?.biggestChanges?.[biggestChangesGroupBy] !== undefined,
-            hasErrors: hasErrors || !isEmptyObject(details?.biggestChangesErrors),
-            responseJsonCode: details?.responseJsonCode,
+            hasErrors: hasErrors || hasBiggestChangesErrors,
+            responseJsonCode: hasBiggestChangesErrors ? details?.biggestChangesResponseJsonCode?.[biggestChangesGroupBy] : details?.detailsResponseJsonCode,
         }),
         [CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES]: topExpensesState,
     };

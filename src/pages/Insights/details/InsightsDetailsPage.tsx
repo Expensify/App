@@ -139,7 +139,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                     {sectionStates.isEverySectionOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
                     {hasDetailsFailed && (
                         <InsightsDetailsSectionError
-                            isStale={details?.responseJsonCode === CONST.JSON_CODE.NO_RESPONSE}
+                            isStale={details?.detailsResponseJsonCode === CONST.JSON_CODE.NO_RESPONSE}
                             onRetry={requestDetails}
                         />
                     )}
