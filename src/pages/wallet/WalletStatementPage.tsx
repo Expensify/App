@@ -1,3 +1,4 @@
+import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Header from '@components/Header';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
@@ -38,6 +39,7 @@ type WalletStatementPageProps = PlatformStackScreenProps<WalletStatementNavigato
 
 function WalletStatementPage({route}: WalletStatementPageProps) {
     const [walletStatement] = useOnyx(ONYXKEYS.WALLET_STATEMENT);
+    const [currentDate] = useOnyx(ONYXKEYS.CURRENT_DATE);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const {translate, dateFnsLocale} = useLocalize();
     const {environment} = useEnvironment();
@@ -56,14 +58,19 @@ function WalletStatementPage({route}: WalletStatementPageProps) {
     const cachedFileName = yearMonth ? walletStatement?.[yearMonth] : undefined;
     const url = `${baseURL}statement.php?period=${yearMonth}${getBaseTheme(themePreference) === CONST.THEME.DARK ? '&isDarkMode=true' : ''}`;
 
-    // Dismiss if the yearMonth route param is missing, malformed, or not yet finalized.
+    const hasValidYearMonth = yearMonth?.length === 6;
+    // CURRENT_DATE is stored as yyyy-MM-dd; strip the dashes to compare against the yyyyMM period.
+    const currentYearMonth = currentDate?.replaceAll('-', '').slice(0, 6);
     // A statement only exists once a month ends, so the backend serves an empty body for the current or any future month.
+    const isStatementPending = !!currentYearMonth && hasValidYearMonth && yearMonth >= currentYearMonth;
+
+    // Dismiss only when the yearMonth route param is missing or malformed; a valid but not-yet-ready period shows a not-found view instead.
     useEffect(() => {
-        const currentYearMonth = format(new Date(), CONST.DATE.YEAR_MONTH_FORMAT);
-        if (yearMonth?.length !== 6 || yearMonth >= currentYearMonth) {
-            Navigation.dismissModal();
+        if (hasValidYearMonth) {
+            return;
         }
-    }, [yearMonth]);
+        Navigation.dismissModal();
+    }, [hasValidYearMonth]);
 
     const processDownload = () => {
         if (isDownloading || !currentUserLogin || !yearMonth) {
@@ -99,17 +106,22 @@ function WalletStatementPage({route}: WalletStatementPageProps) {
             enableEdgeToEdgeBottomSafeAreaPadding
             testID="WalletStatementPage"
         >
-            <HeaderWithBackButtonAndTitle title={Str.recapitalize(translate('statementPage.title', year, monthName))}>
-                {(!isOffline || isDownloading) && (
-                    <Header.DownloadButton
-                        onPress={processDownload}
-                        isLoading={isDownloading}
-                    />
-                )}
-            </HeaderWithBackButtonAndTitle>
-            <FullPageOfflineBlockingView addBottomSafeAreaPadding>
-                <WalletStatementModal statementPageURL={url} />
-            </FullPageOfflineBlockingView>
+            <FullPageNotFoundView
+                shouldShow={isStatementPending}
+                subtitleKey="statementPage.notReadySubtitle"
+            >
+                <HeaderWithBackButtonAndTitle title={Str.recapitalize(translate('statementPage.title', year, monthName))}>
+                    {(!isOffline || isDownloading) && (
+                        <Header.DownloadButton
+                            onPress={processDownload}
+                            isLoading={isDownloading}
+                        />
+                    )}
+                </HeaderWithBackButtonAndTitle>
+                <FullPageOfflineBlockingView addBottomSafeAreaPadding>
+                    <WalletStatementModal statementPageURL={url} />
+                </FullPageOfflineBlockingView>
+            </FullPageNotFoundView>
         </ScreenWrapper>
     );
 }

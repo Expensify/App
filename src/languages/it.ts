@@ -11477,6 +11477,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Estratto conto di ${monthName} ${year}`,
+        notReadySubtitle: 'Questo estratto conto sarà disponibile al termine del mese.',
     },
     keyboardShortcutsPage: {
         title: 'Scorciatoie da tastiera',

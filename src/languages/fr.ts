@@ -11565,6 +11565,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Relevé de ${monthName} ${year}`,
+        notReadySubtitle: 'Ce relevé sera disponible une fois le mois terminé.',
     },
     keyboardShortcutsPage: {
         title: 'Raccourcis clavier',

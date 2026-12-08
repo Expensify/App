@@ -11532,6 +11532,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Wyciąg za ${monthName} ${year}`,
+        notReadySubtitle: 'Ten wyciąg będzie dostępny po zakończeniu miesiąca.',
     },
     keyboardShortcutsPage: {
         title: 'Skróty klawiaturowe',

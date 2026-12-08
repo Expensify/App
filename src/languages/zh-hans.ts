@@ -11007,6 +11007,7 @@ ${reportName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `${year}年${monthName}对账单`,
+        notReadySubtitle: '此对账单将在月底后可用。',
     },
     keyboardShortcutsPage: {
         title: '键盘快捷键',

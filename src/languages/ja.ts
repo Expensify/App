@@ -11295,6 +11295,7 @@ ${reportName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `${year}年${monthName}の明細書`,
+        notReadySubtitle: 'この明細書は月末以降にご利用いただけます。',
     },
     keyboardShortcutsPage: {
         title: 'キーボードショートカット',

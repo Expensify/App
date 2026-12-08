@@ -11707,6 +11707,7 @@ ${reportName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `αντίγραφο κίνησης ${monthName} ${year}`,
+        notReadySubtitle: 'Αυτό το αντίγραφο κίνησης θα είναι διαθέσιμο μόλις τελειώσει ο μήνας.',
     },
     keyboardShortcutsPage: {
         title: 'Συντομεύσεις πληκτρολογίου',

@@ -11419,6 +11419,7 @@ ${reportName}`,
     },
     statementPage: {
         title: (year, monthName) => `Estado de cuenta de ${monthName} ${year}`,
+        notReadySubtitle: 'Este estado de cuenta estará disponible cuando termine el mes.',
     },
     keyboardShortcutsPage: {
         title: 'Atajos de teclado',
