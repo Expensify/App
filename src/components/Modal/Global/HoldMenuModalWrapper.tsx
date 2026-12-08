@@ -62,7 +62,7 @@ function HoldMenuModalWrapper({
         paymentType,
         paymentMethod,
         methodID,
-        // The choice runs once this modal has hidden and left the modal stack, so a modal it opens, like the Wise quote, doesn't stack on top of it
+        // The choice runs once this modal has hidden, so a modal it opens, like the Wise quote, doesn't stack on top of it
         onClose: waitForMenuToHide,
         onConfirm,
     });
