@@ -247,7 +247,8 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const titleAccountIDToName = useMentionedAccountIDToNameMap(title);
     const reportDescription = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportDescriptionHTML, {accountIDToName, reportIDToName: descriptionReportIDToName}));
     const policyName = getPolicyName({report, returnEmptyIfNotFound: true});
-    const policyDescription = StringUtils.lineBreaksToSpaces(getPolicyDescriptionText(policy, descriptionReportIDToName));
+    // Only policy expense chats show the workspace description, and only for them does descriptionReportIDToName hold its room mentions
+    const policyDescription = isPolicyExpenseChat ? StringUtils.lineBreaksToSpaces(getPolicyDescriptionText(policy, descriptionReportIDToName)) : '';
     const isPersonalExpenseChat = isPolicyExpenseChat && isCurrentUserSubmitter(report);
     const hasTeam2025Pricing = useHasTeam2025Pricing();
     // This is used to ensure that we display the text exactly as the user entered it when displaying thread header text, instead of parsing their text to HTML.
