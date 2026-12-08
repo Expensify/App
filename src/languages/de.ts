@@ -9925,6 +9925,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 createRule: 'Regel erstellen',
                 saveAnyway: 'Trotzdem speichern',
                 checkingRule: 'Ihre Regel wird geprüft...',
+                standardRuleExplanation: 'Eine Standardregel kann das ohne Agent erledigen, und Sie können sie vor dem Speichern prüfen.',
+                useStandardRule: 'Standardregel verwenden',
                 fallbackBanner:
                     'Dies ist keine Standardregel, daher haben wir eine Agentenregel erstellt. Agentenregeln werden ausgeführt, wenn eine Ausgabe oder ein Bericht erstellt oder aktualisiert wird.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -10020,9 +10022,9 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     historyLimit: 'Regeln können nicht so weit zurückblicken.',
                     useSuggestion: 'Vorschlag verwenden',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Probieren Sie stattdessen den Vorschlag unten aus:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `„${suggestedPrompt}“`,
-                    createAnyway: 'Trotzdem erstellen',
                 },
+                quotedText: (text: string) => `„${text}“`,
+                createAnyway: 'Trotzdem erstellen',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Typ',
