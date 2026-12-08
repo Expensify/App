@@ -2701,7 +2701,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
 };
 
 const normalizedConfigs = Object.keys(config.screens)
-    .map((key) =>
+    .flatMap((key) =>
         createNormalizedConfigs(
             key,
             config.screens,
@@ -2717,7 +2717,6 @@ const normalizedConfigs = Object.keys(config.screens)
             [],
         ),
     )
-    .flat()
     .reduce<Record<string, RouteConfig>>((acc, route) => {
         acc[route.screen] = route;
         return acc;
