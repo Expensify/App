@@ -7,10 +7,11 @@ import type {CreateTodosReportsAndTransactionsParams} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 
-import {useDeferredValue, useState} from 'react';
+import {startTransition, useEffect, useState} from 'react';
 
 import type {TodoCounts} from './useTodoCounts';
 
+import useDebounce from './useDebounce';
 import useTodoClassificationParams from './useTodoClassificationParams';
 import {TODO_KEYS} from './useTodoCounts';
 
@@ -20,19 +21,32 @@ type ClassifiedCounts = {
 };
 
 /**
- * Classifies only in the deferred render that has caught up with the latest Onyx data, so the pass runs at transition
- * priority after the write has been painted, and writes that land before it starts share one pass. Until then it
- * returns the last counts, undefined before the first pass. It classifies the live params, never older ones, because
- * the classification keeps only its last result: on screens where another consumer classifies the same data, such as
- * Home or the Spend subnav, the pass here reuses that result. A render with the data already classified runs no pass.
+ * Classifies once the to-do data has stopped changing for a moment, at transition priority, so a burst of writes such
+ * as app start, reconnecting or opening a chat costs one pass, after it has been painted. The pass needs the data it
+ * settled on to still be the live data: the classification keeps only its last result, and on screens where another
+ * consumer classifies the live data, such as Home or the Spend subnav, the pass here reuses that result. A write landing
+ * after the data settled schedules another settle, so the render in between keeps the last counts without a pass, and so
+ * does a render with the data already classified. Returns undefined before the first pass.
  */
 function useDeferredTodoCounts(): TodoCounts | undefined {
     const params = useTodoClassificationParams();
-    // React skips the deferral on mount when the initial value is undefined, so null keeps the first pass off the mount render.
-    const deferredParams = useDeferredValue<CreateTodosReportsAndTransactionsParams | null>(params, null);
+    const [settledParams, setSettledParams] = useState<CreateTodosReportsAndTransactionsParams>();
     const [classified, setClassified] = useState<ClassifiedCounts>();
 
-    if (!deferredParams || !areTodosParamsEqual(deferredParams, params) || (classified && areTodosParamsEqual(classified.params, params))) {
+    const settle = useDebounce(
+        (nextParams: CreateTodosReportsAndTransactionsParams) => {
+            startTransition(() => setSettledParams(nextParams));
+        },
+        CONST.TIMING.TODO_COUNTS_SETTLE_WAIT,
+        {maxWait: CONST.TIMING.TODO_COUNTS_SETTLE_MAX_WAIT},
+    );
+
+    // The data comes from Onyx subscriptions that write in bursts, and the timer is what folds a burst into one pass.
+    useEffect(() => {
+        settle(params);
+    }, [params, settle]);
+
+    if (!settledParams || !areTodosParamsEqual(settledParams, params) || (classified && areTodosParamsEqual(classified.params, params))) {
         return classified?.counts;
     }
 

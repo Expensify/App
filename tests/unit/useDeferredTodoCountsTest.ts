@@ -1,4 +1,4 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import useDeferredTodoCounts from '@hooks/useDeferredTodoCounts';
 import useTodoClassificationParams from '@hooks/useTodoClassificationParams';
@@ -46,7 +46,7 @@ function mockTodos(reportsToSubmit: number, reportsToApprove: number) {
     });
 }
 
-/** Renders the hook and records how many classification passes each render ran, to tell urgent renders from deferred ones. */
+/** Renders the hook and records how many classification passes each render ran, to tell urgent renders from the settled ones. */
 function renderCountingPasses() {
     const passesPerRender: number[] = [];
     const rendered = renderHook(() => {
@@ -58,9 +58,25 @@ function renderCountingPasses() {
     return {...rendered, passesPerRender};
 }
 
+/** Lets the data settle, which is when the hook classifies. */
+function settle() {
+    act(() => {
+        jest.advanceTimersByTime(CONST.TIMING.TODO_COUNTS_SETTLE_WAIT);
+    });
+}
+
+function countPasses() {
+    return jest.mocked(getTodosReportsAndTransactions).mock.calls.length;
+}
+
 describe('useDeferredTodoCounts', () => {
     beforeEach(() => {
+        jest.useFakeTimers();
         jest.clearAllMocks();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
     });
 
     it('should count the to-dos of the latest data', () => {
@@ -70,6 +86,7 @@ describe('useDeferredTodoCounts', () => {
 
         // When the hook settles after mounting
         const {result} = renderHook(() => useDeferredTodoCounts());
+        settle();
 
         // Then it returns their counts, classified from the live data
         expect(result.current).toEqual({
@@ -85,11 +102,13 @@ describe('useDeferredTodoCounts', () => {
         jest.mocked(useTodoClassificationParams).mockReturnValue(createParams());
         mockTodos(2, 1);
         const {result, rerender} = renderHook(() => useDeferredTodoCounts());
+        settle();
         const firstCounts = result.current;
 
         // When a write replaces the reports without changing any count, such as a chat message
         jest.mocked(useTodoClassificationParams).mockReturnValue(createParams({[`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1'}}));
         rerender({});
+        settle();
 
         // Then the counts object is the same, so the rows that read it do not re-render
         expect(result.current).toBe(firstCounts);
@@ -100,11 +119,13 @@ describe('useDeferredTodoCounts', () => {
         jest.mocked(useTodoClassificationParams).mockReturnValue(createParams());
         mockTodos(2, 1);
         const {result, rerender} = renderHook(() => useDeferredTodoCounts());
+        settle();
 
         // When a report to approve arrives
         jest.mocked(useTodoClassificationParams).mockReturnValue(createParams({[`${ONYXKEYS.COLLECTION.REPORT}2`]: {reportID: '2'}}));
         mockTodos(2, 2);
         rerender({});
+        settle();
 
         // Then the counts follow
         expect(result.current?.[SEARCH_KEYS.APPROVE]).toBe(2);
@@ -118,9 +139,11 @@ describe('useDeferredTodoCounts', () => {
         // When the hook mounts
         const {passesPerRender, result} = renderCountingPasses();
 
-        // Then the mount render runs no pass, and a later deferred render does, so app start does not wait for it
-        expect(passesPerRender.at(0)).toBe(0);
-        expect(passesPerRender.slice(1).some((passes) => passes > 0)).toBe(true);
+        // Then no render runs a pass until the data settles, so app start does not wait for it
+        expect(countPasses()).toBe(0);
+        expect(result.current).toBeUndefined();
+        settle();
+        expect(passesPerRender.reduce((sum, passes) => sum + passes, 0)).toBe(1);
         expect(result.current?.[SEARCH_KEYS.SUBMIT]).toBe(2);
     });
 
@@ -129,29 +152,77 @@ describe('useDeferredTodoCounts', () => {
         jest.mocked(useTodoClassificationParams).mockReturnValue(createParams());
         mockTodos(2, 1);
         const {passesPerRender, rerender} = renderCountingPasses();
+        settle();
         const rendersBeforeWrite = passesPerRender.length;
 
         // When a write changes the reports
         jest.mocked(useTodoClassificationParams).mockReturnValue(createParams({[`${ONYXKEYS.COLLECTION.REPORT}3`]: {reportID: '3'}}));
         rerender({});
 
-        // Then the urgent render keeps the old counts without a pass, and the deferred render that follows runs it
+        // Then the render that applies it keeps the old counts without a pass, and one pass follows once it settles
         expect(passesPerRender.at(rendersBeforeWrite)).toBe(0);
-        expect(passesPerRender.slice(rendersBeforeWrite + 1).reduce((sum, passes) => sum + passes, 0)).toBe(1);
+        settle();
+        expect(passesPerRender.slice(rendersBeforeWrite).reduce((sum, passes) => sum + passes, 0)).toBe(1);
+    });
+
+    it('should classify a burst of writes once', () => {
+        // Given counts already classified
+        jest.mocked(useTodoClassificationParams).mockReturnValue(createParams());
+        mockTodos(2, 1);
+        const {rerender} = renderHook(() => useDeferredTodoCounts());
+        settle();
+        const passesBeforeBurst = countPasses();
+
+        // When five writes land closer together than the settle wait, as on reconnecting or opening a chat
+        for (let index = 0; index < 5; index++) {
+            jest.mocked(useTodoClassificationParams).mockReturnValue(createParams({[`${ONYXKEYS.COLLECTION.REPORT}${index}`]: {reportID: `${index}`}}));
+            rerender({});
+            act(() => {
+                jest.advanceTimersByTime(CONST.TIMING.TODO_COUNTS_SETTLE_WAIT / 3);
+            });
+        }
+        settle();
+
+        // Then the burst costs one pass
+        expect(countPasses() - passesBeforeBurst).toBe(1);
+    });
+
+    it('should not hold the counts back for longer than the max wait while writes keep landing', () => {
+        // Given counts already classified
+        jest.mocked(useTodoClassificationParams).mockReturnValue(createParams());
+        mockTodos(2, 1);
+        const {rerender} = renderHook(() => useDeferredTodoCounts());
+        settle();
+        const passesBeforeStream = countPasses();
+
+        // When writes keep landing closer together than the settle wait for longer than the max wait, and then stop
+        const writeInterval = CONST.TIMING.TODO_COUNTS_SETTLE_WAIT / 3;
+        for (let elapsed = 0, index = 0; elapsed <= CONST.TIMING.TODO_COUNTS_SETTLE_MAX_WAIT; elapsed += writeInterval, index++) {
+            jest.mocked(useTodoClassificationParams).mockReturnValue(createParams({[`${ONYXKEYS.COLLECTION.REPORT}${index}`]: {reportID: `${index}`}}));
+            rerender({});
+            act(() => {
+                jest.advanceTimersByTime(writeInterval);
+            });
+        }
+        settle();
+
+        // Then a pass ran during the stream as well as after it, so the counts never wait for the stream to end
+        expect(countPasses() - passesBeforeStream).toBeGreaterThanOrEqual(2);
     });
 
     it('should run no pass when the bar re-renders on data it has already classified', () => {
         // Given counts already classified
-        const params = createParams();
-        jest.mocked(useTodoClassificationParams).mockReturnValue(params);
+        jest.mocked(useTodoClassificationParams).mockReturnValue(createParams());
         mockTodos(2, 1);
         const {passesPerRender, rerender, result} = renderCountingPasses();
+        settle();
         const rendersBeforeRerender = passesPerRender.length;
 
         // When the bar re-renders for a reason other than data, such as collapsing, while the data is the same
         rerender({});
+        settle();
 
-        // Then no render classifies again, so a cache another consumer has since overwritten cannot cost a synchronous pass
+        // Then no render classifies again, so a cache another consumer has since overwritten cannot cost a pass
         expect(passesPerRender.slice(rendersBeforeRerender).reduce((sum, passes) => sum + passes, 0)).toBe(0);
         expect(result.current?.[SEARCH_KEYS.SUBMIT]).toBe(2);
     });
