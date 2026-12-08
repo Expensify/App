@@ -8,7 +8,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
     Card,
-    GuideAccountIDsDerivedValue,
     PersonalDetails,
     PersonalDetailsList,
     PolicyTagLists,
@@ -363,7 +362,7 @@ function getReportsToDisplayInLHN({
     currentUserAccountID: number;
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     reportAttributes?: ReportAttributesDerivedValue['reports'];
-    guideAccountIDs?: GuideAccountIDsDerivedValue;
+    guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
 }) {
@@ -437,7 +436,7 @@ type UpdateReportsToDisplayInLHNProps = {
     isOffline: boolean;
     currentUserLogin: string;
     currentUserAccountID: number;
-    guideAccountIDs?: GuideAccountIDsDerivedValue;
+    guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
 };

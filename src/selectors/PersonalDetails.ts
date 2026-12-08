@@ -113,6 +113,36 @@ const optimisticPersonalDetailsSelector = (personalDetailsList: OnyxEntry<Person
     return optimisticPersonalDetails;
 };
 
+/**
+ * Every useGuideAccountIDs consumer runs this selector, so results are cached per personal details list
+ * and mounted consumers share one scan per write.
+ */
+const guideAccountIDsCache = new WeakMap<PersonalDetailsList, number[]>();
+
+/**
+ * Returns the accountIDs of every Expensify Guide (identified by login domain). Sorted so an unrelated
+ * personal-details change selects a deep-equal array and subscribers don't re-render.
+ */
+const guideAccountIDsSelector = (personalDetailsList: OnyxEntry<PersonalDetailsList>): number[] => {
+    if (!personalDetailsList) {
+        return [];
+    }
+    const cached = guideAccountIDsCache.get(personalDetailsList);
+    if (cached) {
+        return cached;
+    }
+    const guideAccountIDs: number[] = [];
+    for (const personalDetails of Object.values(personalDetailsList)) {
+        if (!personalDetails?.login || Str.extractEmailDomain(personalDetails.login) !== CONST.EMAIL.GUIDES_DOMAIN) {
+            continue;
+        }
+        guideAccountIDs.push(personalDetails.accountID);
+    }
+    guideAccountIDs.sort((a, b) => a - b);
+    guideAccountIDsCache.set(personalDetailsList, guideAccountIDs);
+    return guideAccountIDs;
+};
+
 const newAccountIDsAndLoginsSelector = (invitedEmailsToAccountIDs: InvitedEmailsToAccountIDs | undefined) => (personalDetailsList: OnyxEntry<PersonalDetailsList>) =>
     getNewAccountIDsAndLogins(invitedEmailsToAccountIDs, personalDetailsList);
 
@@ -143,6 +173,7 @@ export {
     accountIDToLoginSelector,
     isPersonalDetailOptimistic,
     optimisticPersonalDetailsSelector,
+    guideAccountIDsSelector,
     createDisplayDetailsByAccountIDsSelector,
     newAccountIDsAndLoginsSelector,
     displayNameSelector,
