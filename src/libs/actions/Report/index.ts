@@ -8520,7 +8520,7 @@ function convertIOUReportToExpenseReport(
     const repricedTransactionIDs: string[] = [];
     for (const [index, transaction] of negatedTransactions.entries()) {
         const updatedTransaction = updatedTransactions.at(index);
-        if (updatedTransaction && (getAmount(transaction, true) !== getAmount(updatedTransaction, true) || getCurrency(transaction) !== getCurrency(updatedTransaction))) {
+        if (updatedTransaction && hasPolicyChangePriceChanged(transaction, updatedTransaction)) {
             repricedTransactionIDs.push(transaction.transactionID);
         }
     }
@@ -8805,6 +8805,11 @@ type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | '
 
 type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
 
+/** Whether moving an expense to another workspace changed its price, given both in expense report amounts. */
+function hasPolicyChangePriceChanged(originalTransaction: Transaction, updatedTransaction: Transaction): boolean {
+    return getAmount(originalTransaction, true) !== getAmount(updatedTransaction, true) || getCurrency(originalTransaction) !== getCurrency(updatedTransaction);
+}
+
 type ReportTotals = Pick<Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'unheldReimbursableTotal' | 'unheldNonReimbursableTotal'>;
 
 /** Adds a signed amount to each report total that counts the transaction. Totals that aren't cached stay unknown. */
@@ -8851,7 +8856,7 @@ function getPolicyChangeReportTotals({
     };
     const hasUnvaluedTransaction = updatedTransactions.some((transaction, index) => {
         const originalTransaction = originalTransactions[index];
-        const isPriceUnchanged = getAmount(transaction, true) === getAmount(originalTransaction, true) && getCurrency(transaction) === getCurrency(originalTransaction);
+        const isPriceUnchanged = !hasPolicyChangePriceChanged(originalTransaction, transaction);
         return getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged) === undefined;
     });
     // Unknown FX may already be included in cached totals, or excluded for an expense added offline.
@@ -8870,7 +8875,7 @@ function getPolicyChangeReportTotals({
 
     for (const [index, transaction] of updatedTransactions.entries()) {
         const originalTransaction = originalTransactions[index];
-        const isPriceUnchanged = getAmount(transaction, true) === getAmount(originalTransaction, true) && getCurrency(transaction) === getCurrency(originalTransaction);
+        const isPriceUnchanged = !hasPolicyChangePriceChanged(originalTransaction, transaction);
         const updatedAmount = getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged);
         let transactionAmount = updatedAmount;
         if (shouldAdjustCachedTotals) {
@@ -9565,7 +9570,7 @@ function buildOptimisticChangePolicyData({
 
     for (const [index, transaction] of updatedReportTransactions.entries()) {
         const originalTransaction = activeReportTransactions[index];
-        const hasChangedPrice = getAmount(transaction, true) !== getAmount(originalTransaction, true) || getCurrency(transaction) !== getCurrency(originalTransaction);
+        const hasChangedPrice = hasPolicyChangePriceChanged(originalTransaction, transaction);
         if (!shouldClearConvertedAmount(transaction, sourceCurrency, destinationCurrency) && !hasChangedPrice) {
             continue;
         }
