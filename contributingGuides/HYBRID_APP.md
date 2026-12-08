@@ -202,8 +202,8 @@ If you'd like to list all available `.apk`s to install them on your device you c
 - **NewDot:** `find android/app/build/outputs -name "*.apk` 
 ### Build HybridApp in the `release` configuration
 If you'd like to build HybridApp in `release` configuration you need to adjust one thing in the code, and run the build manually from the terminal. 
-1. open `./Mobile-Expensify/Android/build.gradle.kts` file
-2. change `signingConfig = signingConfigs.getByName("release")` line to `signingConfig = signingConfigs.getByName("debug")`
+1. open `./Mobile-Expensify/Android/build.gradle.kts` file (`build.gradle` in older versions of the submodule)
+2. change `signingConfig = signingConfigs.getByName("release")` line to `signingConfig = signingConfigs.getByName("debug")` (in `build.gradle`, `signingConfig signingConfigs.release` to `signingConfig signingConfigs.debug`)
 3. cd  to `Mobile-Expensify/Android`
 4. run `./gradlew installRelease`
 ### How to see native logs in Android Studio?
