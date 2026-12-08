@@ -56,15 +56,15 @@ function PinnedGroup({edgeInset, style, children}: PinnedGroupProps) {
             style={[styles.flexRow, styles.alignSelfStretch, PINNED_GROUP_STYLE, edgeStyle, !!backgroundColor && StyleUtils.getBackgroundColorStyle(backgroundColor), style]}
             dataSet={PINNED_GROUP_DATA_SET}
         >
+            {/* Right border, shown as soon as a column is pinned. Before the cells, so the last pinned column's resize line draws over it. */}
+            <View
+                aria-hidden
+                style={[StyleSheet.absoluteFill, styles.pointerEventsNone, styles.borderRight]}
+            />
             {children}
             <div
                 aria-hidden
                 style={getPinnedShadowStyle(theme.shadow, styles.easeInOpacityTransition.transition)}
-            />
-            {/* Right border, shown as soon as a column is pinned. */}
-            <View
-                aria-hidden
-                style={[StyleSheet.absoluteFill, styles.pointerEventsNone, styles.borderRight]}
             />
         </View>
     );
