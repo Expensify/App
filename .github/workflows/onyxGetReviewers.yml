@@ -31,7 +31,7 @@ jobs:
             const pr = context.payload.pull_request;
             const {owner, repo} = context.repo;
 
-            // Trigger only on a net-new production call. Only code under `src/` counts: docs, lint rules and
+            // Request reviewers for a net-new production call. Only code under `src/` counts: docs, lint rules and
             // scripts mention `Onyx.get(` in prose and messages. Jest mocks are excluded. A call matches
             // `Onyx.get(` or `Onyx.multiGet(`, not `Onyx.getAllKeys(` or the dev-console `window.Onyx.get(`.
             // Added and removed call lines are compared per file, so editing a call in place nets to zero and
@@ -62,25 +62,33 @@ jobs:
               return added > removed;
             });
 
-            // A PR can add a read by adding a key to an existing call, with no new call line. So for each changed
-            // file we count the keys of its `Onyx.get` and `Onyx.multiGet` calls before and after the PR, and fire
-            // only when a key's count goes up. Removing a key, renaming a destructured variable or moving a call
-            // doesn't fire. Keys are compared with whitespace and comments removed. "Before" is the commit the PR
-            // branched from, not the base branch tip, so a key `main` changed since isn't mistaken for a new one.
-            // We skip files with no call before the PR: any call they gain is a new call line, caught above.
+            // Adding a key to an existing call adds a read without a new call line, so we also count the keys of each
+            // changed file's calls before and after the PR, and fire when a key's count goes up. "Before" is the commit
+            // the PR branched from, so a key `main` changed since isn't counted as new. We only compare files whose changed
+            // lines mention `ONYXKEYS` or `Onyx.` and that had a call before the PR, because the check above catches any
+            // call a file gains. GitHub leaves out the patch of very large diffs, so those files are always compared.
             const OPENING = '([{';
             const CLOSING = ')]}';
+            // Returns the text between the bracket that opens before `start` and its matching closing bracket.
+            const bracketContent = (code, start) => {
+              let end = start;
+              for (let depth = 1; end < code.length && depth > 0; end++) {
+                if (OPENING.includes(code[end])) depth++;
+                if (CLOSING.includes(code[end])) depth--;
+              }
+              return code.slice(start, end - 1);
+            };
             const keyCounts = (source) => {
               const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
               const counts = new Map();
               for (const match of code.matchAll(new RegExp(CALL.source, 'g'))) {
-                const start = match.index + match[0].length;
-                let end = start;
-                for (let depth = 1; end < code.length && depth > 0; end++) {
-                  if (OPENING.includes(code[end])) depth++;
-                  if (CLOSING.includes(code[end])) depth--;
+                let args = bracketContent(code, match.index + match[0].length).replace(/\s+/g, '').replace(/asconst$/, '');
+                // `as const` doesn't change which keys are read, so it's dropped. A key list passed by name, like
+                // `Onyx.multiGet(duplicateOnyxKeys)`, is counted from its array in the same file.
+                const list = match[0].includes('multiGet') && /^[\w$]+$/.test(args) && new RegExp(`(?:const|let)\\s+${args}\\b[^=]*=\\s*\\[`).exec(code);
+                if (list) {
+                  args = `[${bracketContent(code, list.index + list[0].length).replace(/\s+/g, '')}]`;
                 }
-                let args = code.slice(start, end - 1).replace(/\s+/g, '');
                 if (match[0].includes('multiGet') && args.startsWith('[') && args.endsWith(']')) {
                   args = args.slice(1, -1);
                 }
@@ -103,15 +111,24 @@ jobs:
               const {data} = await github.rest.repos.getContent({owner, repo, path, ref});
               return Buffer.from(data.content, 'base64').toString('utf8');
             };
+            const TOUCHES_ONYX = /ONYXKEYS|Onyx\s*\./;
             const addsNewKey = async () => {
+              const candidates = files.filter(
+                (file) =>
+                  file.status !== 'added' &&
+                  file.status !== 'removed' &&
+                  SOURCE_FILE.test(file.filename) &&
+                  !MOCK_DIRECTORY.test(file.filename) &&
+                  (!file.patch || file.patch.split('\n').some((line) => /^[+-]/.test(line) && TOUCHES_ONYX.test(line))),
+              );
+              if (candidates.length === 0) {
+                return false;
+              }
               const {data: comparison} = await github.rest.repos.compareCommitsWithBasehead({owner, repo, basehead: `${pr.base.sha}...${pr.head.sha}`, per_page: 1});
               const mergeBase = comparison.merge_base_commit.sha;
-              for (const file of files) {
-                if (!file.patch || file.status === 'added' || file.status === 'removed' || !SOURCE_FILE.test(file.filename) || MOCK_DIRECTORY.test(file.filename)) {
-                  continue;
-                }
+              for (const file of candidates) {
                 const before = await readFile(file.previous_filename ?? file.filename, mergeBase);
-                if (!CALL.test(before)) {
+                if (file.patch && !CALL.test(before)) {
                   continue;
                 }
                 const beforeCounts = keyCounts(before);
