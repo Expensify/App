@@ -39,7 +39,7 @@ import {getFinishOnboardingTaskOnyxData, withReviewWorkspaceSettingsTaskData} fr
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ImportedSpreadsheet, Policy, PolicyTag, PolicyTagLists, PolicyTags, RecentlyUsedTags, Report, ReportAction} from '@src/types/onyx';
+import type {ImportedSpreadsheet, Policy, PolicyTag, PolicyTagLists, RecentlyUsedTags, Report, ReportAction} from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommon';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
@@ -335,9 +335,16 @@ async function importPolicyTags(policyID: string, tags: PolicyTag[]): Promise<Im
     }
 }
 
-function keepOwnTagUpdates<T>(updates: Record<string, T>): Record<string, T> {
-    // A user-entered name can change the accumulator's prototype. Onyx should receive only its own properties.
-    return Object.getPrototypeOf(updates) === Object.prototype ? updates : {...updates};
+function buildTagUpdates<T>(keys: readonly string[], getUpdate: (key: string) => T): Record<string, T> {
+    const updates: Record<string, T> = {};
+    for (const key of keys) {
+        // Assigning __proto__ would change the object's prototype instead of adding an update.
+        if (key === '__proto__') {
+            continue;
+        }
+        updates[key] = getUpdate(key);
+    }
+    return updates;
 }
 
 function setWorkspaceTagEnabled(
@@ -355,22 +362,17 @@ function setWorkspaceTagEnabled(
 
     const [policyTagListKey, policyTag] = policyTagListEntry;
     const policyID = policyData.policy?.id;
-    const policyTagsOptimisticData = keepOwnTagUpdates(
-        Object.keys(tagsToUpdate).reduce<PolicyTags>((acc, key) => {
-            acc[key] = {
-                ...policyTag.tags[key],
-                ...tagsToUpdate[key],
-                errors: null,
-                pendingFields: {
-                    ...policyTag.tags[key]?.pendingFields,
-                    enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-            };
-
-            return acc;
-        }, {}),
-    );
+    const tagKeys = Object.keys(tagsToUpdate);
+    const policyTagsOptimisticData = buildTagUpdates<PolicyTag>(tagKeys, (key) => ({
+        ...policyTag.tags[key],
+        ...tagsToUpdate[key],
+        errors: null,
+        pendingFields: {
+            ...policyTag.tags[key]?.pendingFields,
+            enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+        },
+        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+    }));
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_TAGS> = {
         optimisticData: [
             {
@@ -389,22 +391,16 @@ function setWorkspaceTagEnabled(
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
                     [policyTagListKey]: {
-                        tags: keepOwnTagUpdates(
-                            Object.keys(tagsToUpdate).reduce<PolicyTags>((acc, key) => {
-                                acc[key] = {
-                                    ...policyTag.tags[key],
-                                    ...tagsToUpdate[key],
-                                    errors: null,
-                                    pendingFields: {
-                                        ...policyTag.tags[key].pendingFields,
-                                        enabled: null,
-                                    },
-                                    pendingAction: null,
-                                };
-
-                                return acc;
-                            }, {}),
-                        ),
+                        tags: buildTagUpdates<PolicyTag>(tagKeys, (key) => ({
+                            ...policyTag.tags[key],
+                            ...tagsToUpdate[key],
+                            errors: null,
+                            pendingFields: {
+                                ...policyTag.tags[key].pendingFields,
+                                enabled: null,
+                            },
+                            pendingAction: null,
+                        })),
                     },
                 },
             },
@@ -415,22 +411,16 @@ function setWorkspaceTagEnabled(
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
                     [policyTagListKey]: {
-                        tags: keepOwnTagUpdates(
-                            Object.keys(tagsToUpdate).reduce<PolicyTags>((acc, key) => {
-                                acc[key] = {
-                                    ...policyTag.tags[key],
-                                    ...tagsToUpdate[key],
-                                    errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.genericFailureMessage'),
-                                    pendingFields: {
-                                        ...policyTag.tags[key].pendingFields,
-                                        enabled: null,
-                                    },
-                                    pendingAction: null,
-                                };
-
-                                return acc;
-                            }, {}),
-                        ),
+                        tags: buildTagUpdates<PolicyTag>(tagKeys, (key) => ({
+                            ...policyTag.tags[key],
+                            ...tagsToUpdate[key],
+                            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.genericFailureMessage'),
+                            pendingFields: {
+                                ...policyTag.tags[key].pendingFields,
+                                enabled: null,
+                            },
+                            pendingAction: null,
+                        })),
                     },
                 },
             },
@@ -464,7 +454,7 @@ function setWorkspaceTagEnabled(
 
     const parameters: SetPolicyTagsEnabled = {
         policyID,
-        tags: JSON.stringify(Object.keys(tagsToUpdate).map((key) => tagsToUpdate[key])),
+        tags: JSON.stringify(tagKeys.map((key) => tagsToUpdate[key])),
         tagListIndex,
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
@@ -487,12 +477,10 @@ function deletePolicyTags(
 
     const policyTagsOptimisticData: Record<string, Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>> = {
         [policyTag.name]: {
-            tags: keepOwnTagUpdates(
-                tagsToDelete.reduce<Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, tagName) => {
-                    acc[tagName] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, enabled: false};
-                    return acc;
-                }, {}),
-            ),
+            tags: buildTagUpdates<Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>(tagsToDelete, () => ({
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                enabled: false,
+            })),
         },
     };
 
@@ -510,12 +498,7 @@ function deletePolicyTags(
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
                     [policyTag.name]: {
-                        tags: keepOwnTagUpdates(
-                            tagsToDelete.reduce<Record<string, null | Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, tagName) => {
-                                acc[tagName] = null;
-                                return acc;
-                            }, {}),
-                        ),
+                        tags: buildTagUpdates(tagsToDelete, () => null),
                     },
                 },
             },
@@ -526,16 +509,11 @@ function deletePolicyTags(
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
                     [policyTag.name]: {
-                        tags: keepOwnTagUpdates(
-                            tagsToDelete.reduce<Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, tagName) => {
-                                acc[tagName] = {
-                                    pendingAction: null,
-                                    errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.deleteFailureMessage'),
-                                    enabled: !!policyTag?.tags[tagName]?.enabled,
-                                };
-                                return acc;
-                            }, {}),
-                        ),
+                        tags: buildTagUpdates(tagsToDelete, (tagName) => ({
+                            pendingAction: null,
+                            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.deleteFailureMessage'),
+                            enabled: !!policyTag.tags[tagName]?.enabled,
+                        })),
                     },
                 },
             },
@@ -1121,21 +1099,13 @@ function setPolicyRequiresTag(
         ],
     };
 
-    const getUpdatedTagsData = (required: boolean): PolicyTagLists =>
-        keepOwnTagUpdates(
-            Object.keys(policyData.tags).reduce<PolicyTagLists>((acc, key) => {
-                acc[key] = {
-                    ...acc[key],
-                    required,
-                };
-                return acc;
-            }, {}),
-        );
+    const tagListKeys = Object.keys(policyData.tags);
+    const getUpdatedTagsData = (required: boolean) => buildTagUpdates(tagListKeys, () => ({required}));
 
     const getUpdatedTagsOnyxData = (required: boolean): OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_TAGS> => ({
         key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
         onyxMethod: Onyx.METHOD.MERGE,
-        value: {...getUpdatedTagsData(required)},
+        value: getUpdatedTagsData(required),
     });
 
     onyxData.optimisticData?.push(getUpdatedTagsOnyxData(requiresTag));
