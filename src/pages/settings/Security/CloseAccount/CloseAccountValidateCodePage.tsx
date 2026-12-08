@@ -13,6 +13,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {clearError} from '@userActions/CloseAccount';
 import {closeAccount} from '@userActions/User';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
@@ -66,7 +67,7 @@ function CloseAccountValidateCodePage() {
             return;
         }
 
-        requestValidateCodeAction();
+        requestValidateCodeAction({reasonCode: CONST.CLOSE_ACCOUNT_VALIDATE_CODE_REASON});
     };
 
     const handleSubmitForm = (validateCode: string) => {
@@ -85,6 +86,7 @@ function CloseAccountValidateCodePage() {
             title={translate('delegate.makeSureItIsYou')}
             descriptionPrimary={translate('contacts.enterSecurityCode', primaryLogin ?? '')}
             sendValidateCode={handleSendValidateCode}
+            validateCodeReasonCode={CONST.CLOSE_ACCOUNT_VALIDATE_CODE_REASON}
             validateCodeActionErrorField="closeAccount"
             handleSubmitForm={handleSubmitForm}
             validateError={closeAccountError}
