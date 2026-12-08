@@ -17,6 +17,8 @@ import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import Onyx from 'react-native-onyx';
+
 import createMock from '../../utils/createMock';
 
 jest.mock('@libs/ReportActionsUtils', () => ({
@@ -63,7 +65,6 @@ function renderTracking(hash: number, overrides: Partial<Parameters<typeof useOp
             queryJSON: makeQueryJSON(hash),
             currentUserAccountID: 1,
             transactions,
-            reportActions: undefined,
             ...overrides,
         }),
     );
@@ -169,35 +170,40 @@ describe('useOptimisticSearchTracking', () => {
         expect(result.current.showPendingExpensePlaceholder).toBe(false);
     });
 
-    it('adds only matching optimistic IOU actions and preserves snapshot entries', () => {
+    it('adds only matching optimistic IOU actions and preserves snapshot entries', async () => {
         // Given a pending expense and real IOU actions with matching, missing and different metadata
         markPendingSearchWrite();
         setSearchWriteWatchKey(TRANSACTION_KEY);
         const matchingActions = createMock<ReportActions>({
             matching: {actionName: CONST.REPORT.ACTIONS.TYPE.IOU, originalMessage: {IOUTransactionID: TRANSACTION_ID}},
         });
-        const actions: OnyxCollection<ReportActions> = {
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`]: matchingActions,
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}2`]: createMock<ReportActions>({missing: {actionName: CONST.REPORT.ACTIONS.TYPE.IOU}}),
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}3`]: createMock<ReportActions>({different: {actionName: CONST.REPORT.ACTIONS.TYPE.IOU, originalMessage: {IOUTransactionID: 'other'}}}),
-            [ONYXKEYS.NETWORK]: matchingActions,
-        };
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`, matchingActions);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}2`, createMock<ReportActions>({missing: {actionName: CONST.REPORT.ACTIONS.TYPE.IOU}}));
+            await Onyx.set(
+                `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}3`,
+                createMock<ReportActions>({different: {actionName: CONST.REPORT.ACTIONS.TYPE.IOU, originalMessage: {IOUTransactionID: 'other'}}}),
+            );
+        });
         const snapshot = makeSearchResults(333);
         snapshot.data[`${ONYXKEYS.COLLECTION.TRANSACTION}existing`] = createMock<Transaction>({transactionID: 'existing'});
 
         // When the actual hook augments the snapshot using the production guards and accessor
-        const {result} = renderTracking(333, {reportActions: actions, searchResults: snapshot});
+        const {result} = renderTracking(333, {searchResults: snapshot});
         const data = result.current.searchDataWithOptimisticTransaction;
 
         // Then the matching action collection and transaction are retained without rewriting the input
         expect(data?.[TRANSACTION_KEY]).toBe(transactions[TRANSACTION_KEY]);
-        expect(data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`]).toBe(matchingActions);
+        expect(data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`]).toEqual(matchingActions);
         expect(data).not.toHaveProperty(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}2`);
         expect(data).not.toHaveProperty(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}3`);
-        expect(data).not.toHaveProperty(ONYXKEYS.NETWORK);
         expect(data?.personalDetailsList).toBe(snapshot.data.personalDetailsList);
         expect(data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}existing`]).toBe(snapshot.data[`${ONYXKEYS.COLLECTION.TRANSACTION}existing`]);
         expect(snapshot.data).not.toHaveProperty(TRANSACTION_KEY);
+
+        await act(async () => {
+            await Onyx.clear();
+        });
     });
 
     it('preserves an existing transaction snapshot and excludes split parents and invalid watch prefixes', () => {

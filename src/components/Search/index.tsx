@@ -52,7 +52,7 @@ import {isCreatedTaskReportAction} from '@libs/ReportActionsUtils';
 import {isOneTransactionReport} from '@libs/ReportUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import {getPinnedColumnOrder, getQueryWithPinnedColumns, NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
-import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery, canEditShownSearchTable, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery, canEditShownSearchTable, getValidGroupBy, shouldRefetchSearchOnReportActionChange} from '@libs/SearchQueryUtils';
 import {
     canEditSearchColumns,
     canGroupsShareExpenses,
@@ -101,13 +101,13 @@ import SCREENS from '@src/SCREENS';
 import {hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector} from '@src/selectors/Onboarding';
 import {createMemberCustomFieldsSelector, fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@src/selectors/Policy';
 import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
-import type {PersonalDetailsList, SaveSearch} from '@src/types/onyx';
+import type {PersonalDetailsList, ReportActions, SaveSearch} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {NativeScrollEvent, NativeSyntheticEvent, StyleProp, ViewStyle} from 'react-native';
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {findFocusedRoute, useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
@@ -167,6 +167,10 @@ type SearchProps = {
     onDestinationVisible?: (wasListEmpty: boolean, source: 'focus' | 'layout') => void;
 };
 
+const selectNoReportActions = (): OnyxCollection<ReportActions> => undefined;
+
+const hasReportActionsSelector = (reportActions: OnyxCollection<ReportActions>) => Object.values(reportActions ?? {}).some((actions) => !isEmptyObject(actions));
+
 function Search({
     shownQueryJSON,
     currentSearchQueryJSON,
@@ -223,7 +227,10 @@ function Search({
     const [fullPolicySnapshotLastModifiedByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT, {
         selector: fullPolicySnapshotLastModifiedByPolicyIDSelector,
     });
-    const [reportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
+    // Only chat and workflow searches diff report actions, so other searches skip the full collection value
+    const shouldDiffReportActions = type === CONST.SEARCH.DATA_TYPES.CHAT || shouldRefetchSearchOnReportActionChange(shownQueryJSON);
+    const [reportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {selector: shouldDiffReportActions ? undefined : selectNoReportActions});
+    const [hasReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {selector: hasReportActionsSelector});
     const {accountID, email} = useCurrentUserPersonalDetails();
     const isActionLoadingSet = useActionLoadingReportIDs();
     const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
@@ -285,7 +292,10 @@ function Search({
     // must be evaluated as if we're on the first page rather than the (possibly paginated) offset.
     const shouldCalculateTotalsOnRetry = useSearchShouldCalculateTotals(currentSearchKey, true, areAllMatchingItemsSelected);
 
-    const previousReportActions = usePrevious(reportActions);
+    const lastReportActions = usePrevious(reportActions);
+    const wasDiffingReportActions = usePrevious(shouldDiffReportActions);
+    // Switching the selector changes the value's shape, so that render compares against itself and finds no new actions
+    const previousReportActions = wasDiffingReportActions === shouldDiffReportActions ? lastReportActions : reportActions;
     const searchResultPolicyIDs = useStableArrayReference(getPolicyIDsFromSearchResults(searchResults?.data));
     const memberCustomFieldsSelector = useMemo(() => createMemberCustomFieldsSelector(searchResultPolicyIDs), [searchResultPolicyIDs]);
     const [memberCustomFields] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: memberCustomFieldsSelector});
@@ -329,6 +339,7 @@ function Search({
         shouldCalculateFirstPageTotals: shouldCalculateTotalsOnRetry,
         reportActions,
         previousReportActions,
+        hasReportActions,
         memberCustomFields,
         previousMemberCustomFields,
     });
@@ -355,7 +366,6 @@ function Search({
         queryJSON: shownQueryJSON,
         searchResults,
         transactions,
-        reportActions,
         visibleRowLimit: shouldUseLiveData ? liveRowLimit : undefined,
         selectedTransactions,
     });

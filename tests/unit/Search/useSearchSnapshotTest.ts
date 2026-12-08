@@ -199,7 +199,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -224,7 +223,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults: undefined,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -242,7 +240,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -261,7 +258,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -283,7 +279,6 @@ describe('useSearchSnapshot', () => {
                 }),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -303,7 +298,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -327,7 +321,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -354,7 +347,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -380,7 +372,6 @@ describe('useSearchSnapshot', () => {
                     queryJSON: makeQueryJSON({type}),
                     searchResults,
                     transactions: undefined,
-                    reportActions: undefined,
                 }),
             );
 
@@ -403,7 +394,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON({type: CONST.SEARCH.DATA_TYPES.TRIP}),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -425,7 +415,6 @@ describe('useSearchSnapshot', () => {
             queryJSON: makeQueryJSON(),
             searchResults,
             transactions: undefined,
-            reportActions: undefined,
         };
 
         const {result, rerender} = renderHook(() => useSearchSnapshot(props));
@@ -455,7 +444,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
                 visibleRowLimit,
             }),
         );
@@ -488,7 +476,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
                 visibleRowLimit: 2,
             }),
         );
@@ -511,7 +498,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
                 visibleRowLimit: 3,
             }),
         );
@@ -533,7 +519,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
                 visibleRowLimit: 2,
             }),
         );
@@ -562,7 +547,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON({groupBy: CONST.SEARCH.GROUP_BY.FROM}),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
                 visibleRowLimit: 2,
             }),
         );
@@ -610,7 +594,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON({groupBy: CONST.SEARCH.GROUP_BY.FROM}),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
             }),
         );
 
@@ -650,7 +633,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
                 visibleRowLimit: 2,
             }),
         );
@@ -678,7 +660,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON({groupBy: CONST.SEARCH.GROUP_BY.FROM}),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
                 visibleRowLimit: 2,
                 selectedTransactions: {transaction4: createMock<SelectedTransactionInfo>({isSelected: true})},
             }),
@@ -707,7 +688,6 @@ describe('useSearchSnapshot', () => {
                 queryJSON: makeQueryJSON(),
                 searchResults,
                 transactions: undefined,
-                reportActions: undefined,
                 visibleRowLimit: 2,
             }),
         );
