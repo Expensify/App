@@ -3666,6 +3666,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         chooseWorkflow: '选择工作流程',
         createNewWorkflow: '创建新工作流程',
         memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} is the first approver in more than one workflow. Choose the one ${member} should join.`,
         memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
         memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
         memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,

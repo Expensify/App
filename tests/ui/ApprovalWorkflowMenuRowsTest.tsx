@@ -8,6 +8,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type * as WorkflowUtils from '@libs/WorkflowUtils';
 
 import ApprovalWorkflowEditor from '@pages/workspace/workflows/approvals/ApprovalWorkflowEditor';
+import ChooseMemberApprovalWorkflow from '@pages/workspace/workflows/approvals/ChooseMemberApprovalWorkflow';
 import WorkspaceWorkflowsApprovalsApprovalLimitPage from '@pages/workspace/workflows/approvals/WorkspaceWorkflowsApprovalsApprovalLimitPage';
 
 import CONST from '@src/CONST';
@@ -28,7 +29,10 @@ type NativeText = React.ComponentType<React.PropsWithChildren>;
 
 jest.mock('@hooks/useOnyx', () => (key: string) => [key === mockApprovalWorkflowKey ? mockWorkflow : undefined]);
 jest.mock('@hooks/useLocalize', () => () => ({
-    translate: (key: string, params?: {member: string}) => {
+    translate: (key: string, params?: {member: string; approver?: string}) => {
+        if (key === 'workflowsEditApprovalsPage.chooseWorkflowDescription') {
+            return `${params?.approver} is the first approver in more than one workflow. Choose the one ${params?.member} should join.`;
+        }
         if (key === 'workflowsEditApprovalsPage.memberChangeDescription') {
             return `Changing the first approver moves only ${params?.member} to a different workflow.`;
         }
@@ -130,6 +134,26 @@ beforeEach(() => {
 });
 
 describe('Approval workflow composed rows', () => {
+    it('explains which approver has multiple workflows and which member should join', () => {
+        // Given a chooser opened for the moved member and their selected first approver
+        const onSelect = jest.fn();
+
+        // When the chooser renders below its title
+        render(
+            <ChooseMemberApprovalWorkflow
+                matches={[]}
+                approverName="Selected Approver"
+                memberName="Moving Member"
+                onSelect={onSelect}
+                onBack={jest.fn()}
+            />,
+        );
+
+        // Then the supporting copy identifies both people without selecting a destination
+        expect(screen.getByText('Selected Approver is the first approver in more than one workflow. Choose the one Moving Member should join.')).toBeOnTheScreen();
+        expect(onSelect).not.toHaveBeenCalled();
+    });
+
     it.each([false, true])('describes a confirmed join and keeps destination submitters read-only (default: %s)', (isDefault) => {
         // Given a member joining an existing workflow whose submitters are not the moved member
         mockWorkflow.isDefault = isDefault;

@@ -4,6 +4,7 @@ import Button from '@components/Button';
 import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
+import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -18,12 +19,14 @@ import React from 'react';
 type ChooseMemberApprovalWorkflowProps = {
     matches: ApprovalWorkflow[];
     currency?: string;
+    approverName: string;
+    memberName: string;
     onSelect: (workflow?: ApprovalWorkflow) => void;
     onBack: () => void;
 };
 
-function ChooseMemberApprovalWorkflow({matches, currency, onSelect, onBack}: ChooseMemberApprovalWorkflowProps) {
-    const {translate} = useLocalize();
+function ChooseMemberApprovalWorkflow({matches, currency, approverName, memberName, onSelect, onBack}: ChooseMemberApprovalWorkflowProps) {
+    const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     return (
         <ScreenWrapper
@@ -35,6 +38,9 @@ function ChooseMemberApprovalWorkflow({matches, currency, onSelect, onBack}: Cho
                 <Header.Title title={translate('workflowsEditApprovalsPage.chooseWorkflow')} />
             </Header>
             <ScrollView contentContainerStyle={styles.ph5}>
+                <Text style={[styles.textSupporting, styles.mt3]}>
+                    {translate('workflowsEditApprovalsPage.chooseWorkflowDescription', {approver: formatPhoneNumber(approverName), member: formatPhoneNumber(memberName)})}
+                </Text>
                 {matches.map((workflow) => (
                     <ApprovalWorkflowSection
                         key={`${getApproverChainKey(workflow.approvers)}-${workflow.isDefault}-${workflow.members.at(0)?.email}`}

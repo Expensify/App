@@ -383,6 +383,8 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
                 <ChooseMemberApprovalWorkflow
                     matches={matchingWorkflows}
                     currency={policy?.outputCurrency}
+                    approverName={choosingApprover.displayName}
+                    memberName={approvalWorkflow?.memberWorkflow?.member.displayName ?? ''}
                     onSelect={(workflow) => selectDestination(choosingApprover, workflow)}
                     onBack={() => setChoosingApprover(undefined)}
                 />

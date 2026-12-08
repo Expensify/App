@@ -3971,6 +3971,8 @@ const translations = {
     },
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Choose workflow',
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} is the first approver in more than one workflow. Choose the one ${member} should join.`,
         createNewWorkflow: 'Create new workflow',
         memberNewWorkflowHeader: 'Add more approvers and confirm.',
         memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,

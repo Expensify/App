@@ -457,6 +457,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         await confirmMemberSelection();
         expect(ChooseMemberApprovalWorkflow).toHaveBeenCalled();
         expect(jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].matches).toHaveLength(2);
+        expect(jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0]).toEqual(expect.objectContaining({approverName: 'bob', memberName: 'dave'}));
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.memberWorkflow?.isConfirmed).toBe(false);
         await act(async () => jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].onSelect(joinExisting ? destinations[1] : undefined));
         await waitForBatchedUpdatesWithAct();
