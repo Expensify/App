@@ -4,7 +4,7 @@ import parseDomain from '@components/HTMLEngineProvider/HTMLRenderers/VictoryCha
 import parseDomainPadding from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseDomainPadding';
 import parsePadding from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parsePadding';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 /**
  * Parse chart config from a `<victorychart>` node.

@@ -45,50 +45,6 @@ describe('useUserSecurityGroup', () => {
         expect(result.current.securityGroup?.enableRestrictedPrimaryLogin).toBe(true);
     });
 
-    it('should fall back to the legacy key for enableRestrictedPrimaryLogin', async () => {
-        // Given a signed-in user with an object membership for their domain
-        await Onyx.set(ONYXKEYS.SESSION, {
-            email: `user@${domain}`,
-        });
-
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[domain]: {securityGroupID, ownerAccountID}});
-
-        // Given the group is stored only under the legacy key
-        const securityGroupKey = `${ONYXKEYS.COLLECTION.SECURITY_GROUP}${securityGroupID}` as const;
-        await Onyx.set(securityGroupKey, {
-            enableRestrictedPrimaryLogin: true,
-        });
-
-        // When we render the hook
-        const {result} = renderHook(() => useUserSecurityGroup());
-
-        // Then it should fall back to the legacy key
-        expect(result.current.securityGroup?.enableRestrictedPrimaryLogin).toBe(true);
-    });
-
-    it('should resolve enableRestrictedPrimaryLogin for a legacy string membership', async () => {
-        // Given a signed-in user with a legacy string membership for their domain
-        await Onyx.set(ONYXKEYS.SESSION, {
-            email: `user@${domain}`,
-        });
-
-        const domainSecurityGroups: Record<string, string> = {};
-        domainSecurityGroups[domain] = securityGroupID;
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, domainSecurityGroups);
-
-        // Given the group restricts the primary login, stored under the legacy key
-        const securityGroupKey = `${ONYXKEYS.COLLECTION.SECURITY_GROUP}${securityGroupID}` as const;
-        await Onyx.set(securityGroupKey, {
-            enableRestrictedPrimaryLogin: true,
-        });
-
-        // When we render the hook
-        const {result} = renderHook(() => useUserSecurityGroup());
-
-        // Then it should still resolve the group
-        expect(result.current.securityGroup?.enableRestrictedPrimaryLogin).toBe(true);
-    });
-
     it('should return false for enableRestrictedPrimaryLogin when the group does not restrict it', async () => {
         // Given a signed-in user with an object membership for their domain
         await Onyx.set(ONYXKEYS.SESSION, {

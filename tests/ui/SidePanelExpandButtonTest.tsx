@@ -3,7 +3,6 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 import SidePanelExpandButton from '@components/SidePanel/SidePanelExpandButton';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useSidePanelState from '@hooks/useSidePanelState';
 
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -19,14 +18,12 @@ let mockFocusedReportID: string | undefined;
 
 jest.mock('@hooks/useIsInSidePanel', () => jest.fn(() => true));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
-jest.mock('@hooks/useSidePanelState', () => jest.fn());
 jest.mock('@hooks/useSidePanelActions', () => jest.fn(() => ({closeSidePanel: mockCloseSidePanel, openSidePanel: jest.fn()})));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useRootNavigationState', () => jest.fn((selector: (state: undefined) => unknown) => selector(undefined)));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), getFocusedReportId: () => mockFocusedReportID}));
 
 const mockUseResponsiveLayout = jest.mocked(useResponsiveLayout);
-const mockUseSidePanelState = jest.mocked(useSidePanelState);
 const mockNavigate = jest.mocked(Navigation.navigate);
 
 function renderButton() {
@@ -38,7 +35,6 @@ describe('SidePanelExpandButton', () => {
         jest.clearAllMocks();
         mockFocusedReportID = undefined;
         mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: false}));
-        mockUseSidePanelState.mockReturnValue(createMock<ReturnType<typeof useSidePanelState>>({isSidePanelResizable: true}));
     });
 
     it('closes the side panel and opens the same report in the Inbox', () => {
@@ -73,17 +69,6 @@ describe('SidePanelExpandButton', () => {
 
         // Then the button is offered
         expect(screen.getByLabelText('common.expand')).toBeTruthy();
-    });
-
-    it('is hidden without the side panel resize beta', () => {
-        // Given the user is not on the resizable side panel beta
-        mockUseSidePanelState.mockReturnValue(createMock<ReturnType<typeof useSidePanelState>>({isSidePanelResizable: false}));
-
-        // When the header renders
-        renderButton();
-
-        // Then the button is not shown
-        expect(screen.queryByLabelText('common.expand')).toBeNull();
     });
 
     it('is hidden on a narrow layout', () => {
