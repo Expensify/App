@@ -173,8 +173,8 @@ function BaseSelectionListWithSectionsImpl({
     });
     const focusedIndex = (interactionRefs ? searchFocusedIndex : undefined) ?? keyboardFocusedIndex;
 
-    const {innerTextInputRef, isTextInputFocusedRef: legacyInputFocusedRef, focusTextInput: focusLegacyInput, textInputKeyPress} = useSelectionListTextInput(setHasKeyBeenPressed);
-    const isTextInputFocusedRef = interactionRefs?.isTextInputFocusedRef ?? legacyInputFocusedRef;
+    const {innerTextInputRef, isTextInputFocusedRef: isLegacyInputFocusedRef, focusTextInput: focusLegacyInput, textInputKeyPress} = useSelectionListTextInput(setHasKeyBeenPressed);
+    const isTextInputFocusedRef = interactionRefs?.isTextInputFocusedRef ?? isLegacyInputFocusedRef;
 
     function focusTextInput() {
         if (interactionRefs) {
@@ -252,7 +252,7 @@ function BaseSelectionListWithSectionsImpl({
      * Handles isTextInputFocusedRef value when using external TextInput, so external TextInput does not lose focus when typing in it.
      */
     const updateExternalTextInputFocus = (isTextInputFocused: boolean) => {
-        legacyInputFocusedRef.current = isTextInputFocused;
+        isLegacyInputFocusedRef.current = isTextInputFocused;
     };
 
     useImperativeHandle(

@@ -25,7 +25,7 @@ type TagPickerModel = {
     searchInputThreshold: number;
     shouldOrderListByTagName: boolean;
     shouldShowGLCode: boolean;
-    canSearch: boolean;
+    shouldShowSearchInput: boolean;
     hasSearchablePolicyTags: boolean;
     isLoading: boolean;
 };
@@ -37,7 +37,7 @@ type TagPickerResultsProps = {
     searchQuery: string;
     onSelectTag: (tag: Partial<OptionData>) => void;
     unfilteredSections?: TagPickerSections;
-    addBottomSafeAreaPadding: boolean;
+    shouldAddBottomSafeAreaPadding: boolean;
 };
 
 function buildTagPickerSections(
@@ -49,8 +49,8 @@ function buildTagPickerSections(
     return getTagListSections({searchValue: searchQuery, selectedOptions, tags, recentlyUsedTags, localeCompare, translate, shouldShowGLCode, searchInputThreshold});
 }
 
-function TagPickerResults({model, searchQuery, onSelectTag, unfilteredSections, addBottomSafeAreaPadding}: TagPickerResultsProps) {
-    const {selectedTag, shouldOrderListByTagName, canSearch, isLoading} = model;
+function TagPickerResults({model, searchQuery, onSelectTag, unfilteredSections, shouldAddBottomSafeAreaPadding}: TagPickerResultsProps) {
+    const {selectedTag, shouldOrderListByTagName, shouldShowSearchInput, isLoading} = model;
     const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
 
@@ -66,7 +66,7 @@ function TagPickerResults({model, searchQuery, onSelectTag, unfilteredSections, 
 
     return (
         <>
-            {canSearch && (
+            {shouldShowSearchInput && (
                 <SelectionListWithSections.SearchStatus
                     query={searchQuery}
                     itemCount={itemCount}
@@ -82,7 +82,7 @@ function TagPickerResults({model, searchQuery, onSelectTag, unfilteredSections, 
                 loading={isLoading ? <OptionsListSkeletonView /> : undefined}
                 initiallyFocusedItemKey={selectedOptionKey}
                 onSelectRow={onSelectTag}
-                addBottomSafeAreaPadding={addBottomSafeAreaPadding}
+                shouldAddBottomSafeAreaPadding={shouldAddBottomSafeAreaPadding}
                 titleNumberOfLines={CONST.TRANSACTION_TAG_AND_CATEGORY_PICKER_MAX_TITLE_LINES}
             />
         </>

@@ -55,18 +55,18 @@ function useSearchFocusSync<TItem extends ListItem, TData = TItem>({
     const prevSearchValue = usePrevious(searchValue);
     const prevSelectedOptionsCount = usePrevious(selectedOptionsCount);
     const prevItemsLength = usePrevious(data.length);
-    const searchChanged = prevSearchValue !== searchValue;
-    const selectedOptionsChanged = selectedOptionsCount !== prevSelectedOptionsCount;
-    const selectionChangedByClicking = !searchChanged && selectedOptionsChanged && shouldUpdateFocusedIndex;
+    const didSearchChange = prevSearchValue !== searchValue;
+    const didSelectedOptionsChange = selectedOptionsCount !== prevSelectedOptionsCount;
+    const didSelectionChangeByClicking = !didSearchChange && didSelectedOptionsChange && shouldUpdateFocusedIndex;
 
     let nextFocusedIndex: number | undefined;
     let scrollIndex: number | undefined;
     let shouldScrollToTop = false;
-    if ((searchChanged || selectedOptionsChanged) && data.length > 0 && !selectionChangedByClicking) {
+    if ((didSearchChange || didSelectedOptionsChange) && data.length > 0 && !didSelectionChangeByClicking) {
         const selectedIndex = prevSearchValue && !searchValue && !canSelectMultiple ? data.findIndex(isItemSelected) : -1;
         const isSearchIdle = !prevSearchValue && !searchValue;
         // Toggling a selection without changing the number of results should not jump back to the first row.
-        const shouldResetFocus = isSearchIdle || (selectedOptionsChanged && prevItemsLength === data.length);
+        const shouldResetFocus = isSearchIdle || (didSelectedOptionsChange && prevItemsLength === data.length);
         if (selectedIndex !== -1) {
             nextFocusedIndex = selectedIndex;
             scrollIndex = selectedIndex;
@@ -95,7 +95,7 @@ function useSearchFocusSync<TItem extends ListItem, TData = TItem>({
     }, [nextFocusedIndex, scrollIndex, shouldScrollToTop, scrollToTop, scrollToIndex, setFocusedIndex, searchValue]);
 
     // The displayed rows and their focus must agree at commit, before the scroll effect runs.
-    return searchChanged ? nextFocusedIndex : undefined;
+    return didSearchChange ? nextFocusedIndex : undefined;
 }
 
 export default useSearchFocusSync;

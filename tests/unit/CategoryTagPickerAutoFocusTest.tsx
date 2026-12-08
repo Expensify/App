@@ -28,12 +28,12 @@ jest.mock('@libs/API');
 // Capture the props the pickers pass down to SelectionList so we can assert on `textInputOptions.disableAutoFocus`.
 // Prefix `mock` so jest allows the variable inside the factory below.
 const mockSelectionList = jest.fn<null, [SelectionListWithSectionsProps<ListItem>]>(() => null);
-const mockTagSearchInput = jest.fn<null, [{autoFocus: boolean}]>(() => null);
+const mockTagSearchInput = jest.fn<null, [{shouldAutoFocus: boolean}]>(() => null);
 jest.mock('@components/SelectionList/SelectionListWithSections', () => ({
     __esModule: true,
     default: Object.assign((props: SelectionListWithSectionsProps<ListItem>) => mockSelectionList(props), {
         Root: ({children}: {children: React.ReactNode}) => children,
-        SearchInput: (props: {autoFocus: boolean}) => mockTagSearchInput(props),
+        SearchInput: (props: {shouldAutoFocus: boolean}) => mockTagSearchInput(props),
         SearchStatus: () => null,
         Viewport: () => null,
     }),
@@ -90,7 +90,7 @@ const renderTagPicker = (shouldAutoFocusSearchInput?: boolean) => {
 
 const pickers = [
     {name: 'CategoryPicker', renderPicker: renderCategoryPicker, getDisableAutoFocus: getLastDisableAutoFocus},
-    {name: 'TagPicker', renderPicker: renderTagPicker, getDisableAutoFocus: () => mockTagSearchInput.mock.lastCall?.[0].autoFocus === false},
+    {name: 'TagPicker', renderPicker: renderTagPicker, getDisableAutoFocus: () => mockTagSearchInput.mock.lastCall?.[0].shouldAutoFocus === false},
 ] as const;
 
 // Truth table for `disableAutoFocus: !(shouldAutoFocusSearchInput && canFocusInputOnScreenFocus())`.

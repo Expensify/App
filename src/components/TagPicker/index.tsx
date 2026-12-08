@@ -184,20 +184,20 @@ function getTagPickerModel(
         shouldShowGLCode: !!(shouldShowGLCode ?? shouldShowGLCodeFromPolicy),
         shouldOrderListByTagName,
         searchInputThreshold,
-        canSearch: availableTagsCount >= searchInputThreshold,
+        shouldShowSearchInput: availableTagsCount >= searchInputThreshold,
         hasSearchablePolicyTags: policyTagCount >= searchInputThreshold,
         isLoading: isLoadingNewOptions,
     };
 }
 
-function TagPicker({policyID, tagListName, onSubmit, shouldAutoFocusSearchInput, addBottomSafeAreaPadding, ...options}: TagPickerProps) {
+function TagPicker({policyID, tagListName, onSubmit, shouldAutoFocusSearchInput, addBottomSafeAreaPadding: shouldAddBottomSafeAreaPadding, ...options}: TagPickerProps) {
     const data = useTagPickerData({policyID, tagListName, tagListIndex: options.tagListIndex, additionalTagsToInclude: options.additionalTagsToInclude});
     return (
         <TagPickerSearch
             model={getTagPickerModel(data, options)}
             onSubmit={onSubmit}
             shouldAutoFocusSearchInput={shouldAutoFocusSearchInput}
-            addBottomSafeAreaPadding={addBottomSafeAreaPadding}
+            shouldAddBottomSafeAreaPadding={shouldAddBottomSafeAreaPadding}
         />
     );
 }

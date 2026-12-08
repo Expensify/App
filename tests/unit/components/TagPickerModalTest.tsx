@@ -144,7 +144,7 @@ describe('TagPickerModal', () => {
         );
 
         // Then the list shows its search input at that threshold rather than the standard one
-        expect(mockTagPickerProps?.model.canSearch).toBe(true);
+        expect(mockTagPickerProps?.model.shouldShowSearchInput).toBe(true);
     });
 
     it('fills the screen on a phone in landscape, however short the list', () => {

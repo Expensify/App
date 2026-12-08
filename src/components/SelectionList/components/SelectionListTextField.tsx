@@ -41,7 +41,7 @@ type SelectionListTextFieldProps = {
     onKeyPress?: (event: TextInputKeyPressEvent) => void;
 
     /** Function called when the text input focus changes */
-    onFocusChange: (focused: boolean) => void;
+    onFocusChange: (isFocused: boolean) => void;
 
     shouldShowTextInput?: boolean;
     focusTextInput: () => void;

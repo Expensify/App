@@ -10,18 +10,18 @@ import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
 import React, {startTransition, useState} from 'react';
 
 type TagPickerSearchFieldProps = {
-    canSearch: boolean;
+    shouldShowSearchInput: boolean;
     isLoading: boolean;
     shouldAutoFocusSearchInput: boolean;
     onQueryChange: (query: string) => void;
 };
 
-function TagPickerSearchField({canSearch, isLoading, shouldAutoFocusSearchInput, onQueryChange}: TagPickerSearchFieldProps) {
+function TagPickerSearchField({shouldShowSearchInput, isLoading, shouldAutoFocusSearchInput, onQueryChange}: TagPickerSearchFieldProps) {
     const {inputCallbackRef} = useAutoFocusInput();
     const {translate} = useLocalize();
     const [query, setQuery] = useState('');
 
-    if (!canSearch) {
+    if (!shouldShowSearchInput) {
         return null;
     }
 
@@ -37,7 +37,7 @@ function TagPickerSearchField({canSearch, isLoading, shouldAutoFocusSearchInput,
             label={translate('common.search')}
             value={query}
             onChangeText={updateQuery}
-            autoFocus={shouldAutoFocusSearchInput && canFocusInputOnScreenFocus()}
+            shouldAutoFocus={shouldAutoFocusSearchInput && canFocusInputOnScreenFocus()}
             isLoading={isLoading}
         />
     );

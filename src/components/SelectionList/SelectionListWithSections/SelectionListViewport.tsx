@@ -21,7 +21,7 @@ type SelectionListViewportProps<TItem extends ListItem> = {
     loading?: ReactElement;
     empty?: ReactElement;
     style?: SelectionListStyle;
-    addBottomSafeAreaPadding?: boolean;
+    shouldAddBottomSafeAreaPadding?: boolean;
     titleNumberOfLines?: number;
 };
 
@@ -34,7 +34,7 @@ function SelectionListViewport<TItem extends ListItem>({
     loading,
     empty,
     style,
-    addBottomSafeAreaPadding,
+    shouldAddBottomSafeAreaPadding,
     titleNumberOfLines,
 }: SelectionListViewportProps<TItem>) {
     const interactionRefs = useSelectionListInteractionRefs();
@@ -49,7 +49,7 @@ function SelectionListViewport<TItem extends ListItem>({
                 initiallyFocusedItemKey={initiallyFocusedItemKey}
                 listEmptyContent={loading ?? empty}
                 style={style}
-                addBottomSafeAreaPadding={addBottomSafeAreaPadding}
+                addBottomSafeAreaPadding={shouldAddBottomSafeAreaPadding}
                 titleNumberOfLines={titleNumberOfLines}
             />
         </SelectionListViewportContext.Provider>

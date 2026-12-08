@@ -9,13 +9,14 @@ import type {TagPickerModel, TagPickerSections} from './TagPickerResults';
 import TagPickerResults from './TagPickerResults';
 import TagPickerSearchField from './TagPickerSearchField';
 
-type TagPickerSearchProps = Pick<TagPickerProps, 'onSubmit' | 'shouldAutoFocusSearchInput' | 'addBottomSafeAreaPadding'> & {
+type TagPickerSearchProps = Pick<TagPickerProps, 'onSubmit' | 'shouldAutoFocusSearchInput'> & {
     model: TagPickerModel;
+    shouldAddBottomSafeAreaPadding?: boolean;
     unfilteredSections?: TagPickerSections;
     setRowCountFrozen?: (shouldFreeze: boolean) => void;
 };
 
-function TagPickerSearch({model, shouldAutoFocusSearchInput = false, onSubmit, addBottomSafeAreaPadding = false, unfilteredSections, setRowCountFrozen}: TagPickerSearchProps) {
+function TagPickerSearch({model, shouldAutoFocusSearchInput = false, onSubmit, shouldAddBottomSafeAreaPadding = false, unfilteredSections, setRowCountFrozen}: TagPickerSearchProps) {
     const [searchQuery, setSearchQuery] = useState('');
     const updateResultsQuery = (query: string) => {
         setSearchQuery(query);
@@ -25,7 +26,7 @@ function TagPickerSearch({model, shouldAutoFocusSearchInput = false, onSubmit, a
     return (
         <SelectionListWithSections.Root>
             <TagPickerSearchField
-                canSearch={model.canSearch}
+                shouldShowSearchInput={model.shouldShowSearchInput}
                 isLoading={model.isLoading}
                 shouldAutoFocusSearchInput={shouldAutoFocusSearchInput}
                 onQueryChange={updateResultsQuery}
@@ -35,7 +36,7 @@ function TagPickerSearch({model, shouldAutoFocusSearchInput = false, onSubmit, a
                 searchQuery={searchQuery}
                 onSelectTag={onSubmit}
                 unfilteredSections={unfilteredSections}
-                addBottomSafeAreaPadding={addBottomSafeAreaPadding}
+                shouldAddBottomSafeAreaPadding={shouldAddBottomSafeAreaPadding}
             />
         </SelectionListWithSections.Root>
     );

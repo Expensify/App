@@ -13,12 +13,12 @@ type SelectionListSearchInputProps = {
     label: string;
     value: string;
     onChangeText: (value: string) => void;
-    autoFocus?: boolean;
+    shouldAutoFocus?: boolean;
     isLoading?: boolean;
     ref?: Ref<BaseTextInputRef | null>;
 };
 
-function SelectionListSearchInput({label, value, onChangeText, autoFocus = false, isLoading, ref}: SelectionListSearchInputProps) {
+function SelectionListSearchInput({label, value, onChangeText, shouldAutoFocus = false, isLoading, ref}: SelectionListSearchInputProps) {
     const {inputRef, isTextInputFocusedRef, viewportRef} = useSelectionListInteractionRefs();
 
     const focusInput = () => inputRef.current?.focus();
@@ -46,7 +46,7 @@ function SelectionListSearchInput({label, value, onChangeText, autoFocus = false
     return (
         <SelectionListTextField
             ref={inputRef}
-            options={{label, value, onChangeText, disableAutoFocus: !autoFocus, ref}}
+            options={{label, value, onChangeText, disableAutoFocus: !shouldAutoFocus, ref}}
             focusTextInput={focusInput}
             onFocusChange={updateInputFocus}
             onKeyPress={handleKeyPress}
