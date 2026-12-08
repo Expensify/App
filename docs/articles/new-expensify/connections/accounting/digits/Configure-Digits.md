@@ -10,7 +10,7 @@ order: 2
 
 Configure how Expensify imports accounting data from Digits and exports expenses back to Digits.
 
-If you haven't connected Digits yet, learn how to [connect to Digits](/articles/new-expensify/connections/digits/Connect-to-Digits).
+If you haven't connected Digits yet, learn how to [connect to Digits](/articles/new-expensify/connections/accounting/digits/Connect-to-Digits).
 
 Once configured, you can:
 

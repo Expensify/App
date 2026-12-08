@@ -10,7 +10,7 @@ order: 2
 
 Configure how Expensify imports accounting data from Campfire and exports expenses back to Campfire.
 
-If you haven't connected Campfire yet, learn how to [connect to Campfire](/articles/new-expensify/connections/campfire/Connect-to-Campfire).
+If you haven't connected Campfire yet, learn how to [connect to Campfire](/articles/new-expensify/connections/accounting/campfire/Connect-to-Campfire).
 
 Once configured, you can:
 

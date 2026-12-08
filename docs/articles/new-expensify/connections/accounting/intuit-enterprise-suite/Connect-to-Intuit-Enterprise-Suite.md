@@ -15,7 +15,7 @@ Once connected, the integration imports:
  - Your custom dimensions as tags (when enabled).
  - Tax rates (when enabled).
 
-Custom dimensions are turned off until you enable each one. Learn how to [configure Intuit Enterprise Suite](/articles/new-expensify/connections/intuit-enterprise-suite/Configure-Intuit-Enterprise-Suite).
+Custom dimensions are turned off until you enable each one. Learn how to [configure Intuit Enterprise Suite](/articles/new-expensify/connections/accounting/intuit-enterprise-suite/Configure-Intuit-Enterprise-Suite).
 
 ---
 

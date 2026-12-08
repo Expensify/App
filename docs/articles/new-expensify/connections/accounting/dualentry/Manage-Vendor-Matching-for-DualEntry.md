@@ -17,7 +17,7 @@ This feature is available to workspace admins whose workspace:
  - Is connected to DualEntry.
  - Has finished configuring the DualEntry connection.
 
-If your workspace isn't connected to DualEntry yet, learn how to [connect to DualEntry](/articles/new-expensify/connections/dualentry/Connect-to-DualEntry).
+If your workspace isn't connected to DualEntry yet, learn how to [connect to DualEntry](/articles/new-expensify/connections/accounting/dualentry/Connect-to-DualEntry).
 
 ## Which DualEntry vendors are available in Expensify
 

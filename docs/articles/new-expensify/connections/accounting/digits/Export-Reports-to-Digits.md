@@ -22,7 +22,7 @@ To export a report to Digits, you must:
 - Have an approved, paid, or closed expense report.
 - Use a workspace connected to Digits.
 
-Learn how to [connect to Digits](/articles/new-expensify/connections/digits/Connect-to-Digits).
+Learn how to [connect to Digits](/articles/new-expensify/connections/accounting/digits/Connect-to-Digits).
 
 ---
 
@@ -79,7 +79,7 @@ When an export fails, the report history shows **failed to export this report to
 - **Please map the Reimbursement accounts payable label to a category in Digits** means the **Reimbursement accounts payable** label in Digits isn't linked to a category, so vendor bills have no accounts payable category to use. Map that label to your accounts payable category in Digits, then export the report again.
 - **Digits only supports workspaces that use USD** means the report isn't in USD. Digits only accepts USD reports, so this report can't be exported to Digits.
 
-Learn how to [configure Digits export settings](/articles/new-expensify/connections/digits/Configure-Digits).
+Learn how to [configure Digits export settings](/articles/new-expensify/connections/accounting/digits/Configure-Digits).
 
 ---
 

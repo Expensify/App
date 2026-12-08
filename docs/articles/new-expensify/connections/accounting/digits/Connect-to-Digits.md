@@ -74,7 +74,7 @@ After the connection is set up, select **Configure** next to Digits on the **Con
 
 You can't change the **Entity** in Expensify. Each Digits sign-in authorizes one company, so the workspace syncs with that company.
 
-After the first sync, you can choose how data imports and exports. Learn how to [configure Digits import, export, and advanced settings](/articles/new-expensify/connections/digits/Configure-Digits).
+After the first sync, you can choose how data imports and exports. Learn how to [configure Digits import, export, and advanced settings](/articles/new-expensify/connections/accounting/digits/Configure-Digits).
 
 ---
 

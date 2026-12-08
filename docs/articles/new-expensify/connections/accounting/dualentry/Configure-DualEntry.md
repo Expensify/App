@@ -10,7 +10,7 @@ order: 2
 
 Configure how Expensify imports accounting data from DualEntry and exports expenses back to your accounting system.
 
-If you haven't connected DualEntry yet, learn how to [connect to DualEntry](/articles/new-expensify/connections/dualentry/Connect-to-DualEntry).
+If you haven't connected DualEntry yet, learn how to [connect to DualEntry](/articles/new-expensify/connections/accounting/dualentry/Connect-to-DualEntry).
 
 Once configured, you can:
 
@@ -68,7 +68,7 @@ An individual card uses its per-card account when one is configured. Otherwise, 
 
 You can also change an individual company card's DualEntry export account from its card details.
 
-To review or change the vendor on an individual expense before it exports, learn how to [manage vendor matching for DualEntry](/articles/new-expensify/connections/dualentry/Manage-Vendor-Matching-for-DualEntry).
+To review or change the vendor on an individual expense before it exports, learn how to [manage vendor matching for DualEntry](/articles/new-expensify/connections/accounting/dualentry/Manage-Vendor-Matching-for-DualEntry).
 
 ---
 

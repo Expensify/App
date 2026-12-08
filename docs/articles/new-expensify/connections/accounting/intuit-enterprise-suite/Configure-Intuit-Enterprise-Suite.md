@@ -9,7 +9,7 @@ internalScope: Audience is workspace admins configuring an existing Intuit Enter
 
 Configure how Expensify imports accounting data from Intuit Enterprise Suite and exports expenses back to your accounting system.
 
-If you haven't connected Intuit Enterprise Suite yet, learn how to [connect to Intuit Enterprise Suite](/articles/new-expensify/connections/intuit-enterprise-suite/Connect-to-Intuit-Enterprise-Suite).
+If you haven't connected Intuit Enterprise Suite yet, learn how to [connect to Intuit Enterprise Suite](/articles/new-expensify/connections/accounting/intuit-enterprise-suite/Connect-to-Intuit-Enterprise-Suite).
 
 Once configured, you can:
 

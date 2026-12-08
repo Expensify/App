@@ -22,7 +22,7 @@ Certinia vendor matching isn't available for Certinia PSA or SRP connections.
 
 The **Vendors** feature and the **Vendor** field are available to all workspaces with a configured Certinia FFA connection.
 
-If your workspace isn't connected to Certinia yet, learn how to [connect to Certinia](/articles/new-expensify/connections/certinia/Connect-To-Certinia).
+If your workspace isn't connected to Certinia yet, learn how to [connect to Certinia](/articles/new-expensify/connections/accounting/certinia/Connect-To-Certinia).
 
 ## How vendors are matched to expenses
 
