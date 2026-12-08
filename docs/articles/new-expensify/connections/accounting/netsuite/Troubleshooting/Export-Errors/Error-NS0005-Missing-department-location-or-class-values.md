@@ -89,7 +89,7 @@ NetSuite requires a value for the named field. The requirement may apply to the 
 - If the field must remain required, confirm its mapping and selected values in Expensify. For custom segments, report-level coding uses a **Report Field** and expense-line coding uses a **Tag**. Check both levels if NetSuite requires both.
 - If the administrator confirms the field does not need to appear on the export form, follow the form steps below. Do not remove a business-required field just to bypass the error.
 
-Learn how to [configure NetSuite custom segments and records](/articles/new-expensify/connections/netsuite/Configure-Netsuite).
+Learn how to [configure NetSuite custom segments and records](/articles/new-expensify/connections/accounting/netsuite/Configure-Netsuite).
 
 1. In NetSuite, go to **Customization > Forms > Transaction Forms**.
 2. Select **Edit** next to the preferred vendor bill form.
@@ -98,7 +98,7 @@ Learn how to [configure NetSuite custom segments and records](/articles/new-expe
 5. Select **Save**.
 6. Sync the workspace using the steps above, then retry the export.
 
-If the next export returns a billable-expense error, troubleshoot it separately. Learn how to [correct NetSuite billable expense coding](/articles/new-expensify/connections/netsuite/Troubleshooting/Export-Errors/Error-NS0046-Billable-expenses-missing-a-customer-or-project).
+If the next export returns a billable-expense error, troubleshoot it separately. Learn how to [correct NetSuite billable expense coding](/articles/new-expensify/connections/accounting/netsuite/Troubleshooting/Export-Errors/Error-NS0046-Billable-expenses-missing-a-customer-or-project).
 
 ---
 

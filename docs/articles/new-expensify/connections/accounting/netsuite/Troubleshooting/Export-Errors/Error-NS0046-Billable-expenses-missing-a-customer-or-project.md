@@ -48,7 +48,7 @@ If an expense should be billed to a customer, make sure the workspace imports th
 4. Select **More (⋮)**, then select **Sync now**.
 5. Apply a valid imported **Customer** or **Project** to each billable expense before retrying the export.
 
-Learn how to [configure NetSuite customer and project imports](/articles/new-expensify/connections/netsuite/Configure-Netsuite).
+Learn how to [configure NetSuite customer and project imports](/articles/new-expensify/connections/accounting/netsuite/Configure-Netsuite).
 
 ---
 

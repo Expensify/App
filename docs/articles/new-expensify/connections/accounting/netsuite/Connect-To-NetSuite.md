@@ -200,7 +200,7 @@ Purpose: Members expect to stay in Expensify and may abandon the flow when NetSu
 
 - The NetSuite connection syncs within 1–2 minutes
 - Newly approved and paid reports export to NetSuite
-- Next, choose your import, export, and advanced settings. [Learn how to configure NetSuite in Expensify](/articles/new-expensify/connections/netsuite/Configure-Netsuite).
+- Next, choose your import, export, and advanced settings. [Learn how to configure NetSuite in Expensify](/articles/new-expensify/connections/accounting/netsuite/Configure-Netsuite).
 
 ---
 
