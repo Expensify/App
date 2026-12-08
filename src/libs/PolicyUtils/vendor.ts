@@ -404,7 +404,9 @@ function getDefaultVendorID(policy: OnyxEntry<Policy>, origin?: ConnectionName):
         }
     } else if (integrationOrigin === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
         const intacctConfig = policy.connections[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]?.config;
-        return intacctConfig?.export?.nonReimbursableCreditCardChargeDefaultVendor ?? undefined;
+        if (intacctConfig?.export?.nonReimbursable === CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE) {
+            return intacctConfig.export.nonReimbursableCreditCardChargeDefaultVendor ?? undefined;
+        }
     } else if (integrationOrigin === CONST.POLICY.CONNECTIONS.NAME.XERO) {
         const xeroConfig = policy.connections[CONST.POLICY.CONNECTIONS.NAME.XERO]?.config;
         return xeroConfig?.defaultVendor ?? undefined;
