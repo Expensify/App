@@ -15,14 +15,14 @@ import useSignOut from '@hooks/useSignOut';
 
 import {resetExitSurveyForm} from '@libs/actions/ExitSurvey';
 import {closeReactNativeApp} from '@libs/actions/HybridApp';
-import {hasAgentErrorsSelector} from '@libs/AgentUtils';
+import {hasPersonalAgentErrors} from '@libs/AgentUtils';
 import {hasPartiallySetupBankAccount, hasPersonalBankAccountMissingInfo} from '@libs/BankAccountUtils';
 import {hasCardPendingDigitalWalletApproval, hasPendingExpensifyCardAction, hasVirtualExpensifyCardMissingPersonalDetails} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {hasGmailConnectionErrorSelector} from '@libs/OAuthConnectionUtils';
 import {getFreeTrialText, hasSubscriptionRedDotError, shouldShowSubscriptionExpiringSoonUI} from '@libs/SubscriptionUtils';
-import {isTryNewDotLoading, shouldHideOldAppRedirect} from '@libs/TryNewDotUtils';
+import {getDaysSinceClassicRedirectTimestamp, isTryNewDotLoading, shouldHideOldAppRedirect} from '@libs/TryNewDotUtils';
 import {expensifyLoginsSelector, getProfilePageBrickRoadIndicator, hasDeviceManagementError, hasIntegrationServerLoginError} from '@libs/UserUtils';
 
 import useTimeSensitiveHomeAddress from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress';
@@ -41,8 +41,6 @@ import {isTrackingSelector} from '@src/selectors/GPSDraftDetails';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ValueOf} from 'type-fest';
-
-import {differenceInDays} from 'date-fns';
 
 import type {MenuData, MenuSection} from './useSettingsNavigationMenuData';
 
@@ -95,7 +93,7 @@ function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; g
     const [unsharedBankAccount] = useOnyx(ONYXKEYS.UNSHARE_BANK_ACCOUNT);
     const [stashedCredentials] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
     const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
-    const [hasAgentError] = useOnyx(ONYXKEYS.COLLECTION.AGENT, {selector: hasAgentErrorsSelector});
+    const [hasAgentError] = useOnyx(ONYXKEYS.COLLECTION.AGENT, {selector: (agents) => hasPersonalAgentErrors(agents, session?.accountID)});
     const [hasGmailConnectionError] = useOnyx(ONYXKEYS.NVP_PRIVATE_OAUTH_CONNECTIONS, {selector: hasGmailConnectionErrorSelector});
     const privateSubscription = usePrivateSubscription();
     const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
@@ -144,7 +142,7 @@ function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; g
     const surveyThresholdInDays = 30;
     let surveyCompletedWithinLastMonth = false;
     if (tryNewDot?.classicRedirect?.timestamp && tryNewDot?.classicRedirect?.dismissed) {
-        const daysSinceLastSurvey = differenceInDays(new Date(), new Date(tryNewDot.classicRedirect.timestamp));
+        const daysSinceLastSurvey = getDaysSinceClassicRedirectTimestamp(tryNewDot.classicRedirect.timestamp);
         surveyCompletedWithinLastMonth = daysSinceLastSurvey < surveyThresholdInDays;
     }
 

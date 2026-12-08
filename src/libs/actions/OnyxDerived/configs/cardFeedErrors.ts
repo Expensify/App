@@ -75,17 +75,6 @@ export default createOnyxDerivedValueConfig({
             // update), so they stay actionable no matter how old the connection is. The error itself stays on the card.
             const isPastDismissThreshold = isLastScrapePastDismissThreshold(card);
             const hasCardErrors = (!isPastDismissThreshold && !isEmptyObject(card.errors)) || !isEmptyObject(card.errorFields);
-            const cardErrors = {
-                ...(hasCardErrors
-                    ? {
-                          [card.cardID]: {
-                              errors: card.errors,
-                              errorFields: card.errorFields,
-                              pendingAction: card.pendingAction,
-                          },
-                      }
-                    : {}),
-            } as Record<string, CardErrors>;
 
             const isFeedConnectionBroken = hasCardConnectionIssue(card) && !isPastDismissThreshold;
             // Track personal cards with broken feed connection
@@ -97,7 +86,7 @@ export default createOnyxDerivedValueConfig({
                 // A personal card is fixed from its own details page, which reads the card directly, so there is no
                 // separate capability signal to preserve here. Prompting follows the same grace period.
                 shouldPromptBrokenConnection: isFeedConnectionBroken,
-                hasFeedErrors: !isEmptyObject(cardErrors),
+                hasFeedErrors: hasCardErrors,
                 hasWorkspaceErrors: false,
                 hasFeedConnectionIssue: hasCardConnectionIssue(card),
             };
