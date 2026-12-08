@@ -156,7 +156,6 @@ const previewActions = previewIndexes.map((previewIndex) =>
 
 const noop = () => {};
 
-/** Workspace list rows, each subscribed to whether its own workspace shows the card feed RBR */
 function WorkspaceRows() {
     return (
         <View testID="workspace-rows">
@@ -170,7 +169,7 @@ function WorkspaceRows() {
     );
 }
 
-/** Expense previews, the report-action items that read the whole card feed errors value */
+/** These read the whole card feed errors value, not a selected flag */
 function TransactionPreviews() {
     return (
         <>
@@ -203,7 +202,7 @@ function TransactionPreviews() {
     );
 }
 
-/** Report-action previews and workspace rows mounted together, so every write reaches many card feed error consumers */
+/** Mounted together so every write reaches many consumers */
 function CardFeedErrorsConsumers() {
     return (
         <ComposeProviders components={[OnyxListItemProvider]}>
@@ -224,7 +223,6 @@ async function seed(cardsPerWorkspace: number) {
     await waitForBatchedUpdates();
 }
 
-/** Renames a healthy card, which changes no error */
 async function renameHealthyCard(label: string) {
     for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
         await Onyx.merge(getWorkspaceCardsKey(0), {[getCardID(0, 0)]: {cardName: `Renamed ${label}-${index}`}});
@@ -232,7 +230,7 @@ async function renameHealthyCard(label: string) {
     }
 }
 
-/** Breaks and repairs one card's bank connection, so every write changes the errors; ends healthy so runs can repeat */
+/** Ends healthy so Reassure can repeat the scenario */
 async function toggleBrokenCard() {
     for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
         const lastScrapeResult = index % 2 === 0 ? BROKEN_SCRAPE_RESULT : HEALTHY_SCRAPE_RESULT;

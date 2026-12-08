@@ -248,12 +248,7 @@ function getOrCreate<TKey, TValue>(cache: {get: (key: TKey) => TValue | undefine
     return value;
 }
 
-/**
- * Every hook instance runs its own selector on each write, so the result is cached on the input references, which Onyx
- * keeps stable until they change: all mounted consumers share one compute per write. The cache is keyed by the inputs
- * rather than holding a single last result, so consumers reading different inputs at the same time don't evict each
- * other. The current date is part of the key because the grace-period checks read the clock.
- */
+/** Keyed by every input, including the date the grace-period checks read, so all mounted consumers share one compute per write */
 function getCardFeedErrors(
     globalCardList: OnyxEntry<CardList>,
     allWorkspaceCards: OnyxCollection<WorkspaceCardsList>,
