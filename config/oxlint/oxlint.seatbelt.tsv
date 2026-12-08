@@ -847,7 +847,6 @@
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	30
 "../../src/libs/ReportUtils.ts"	"import/no-cycle"	4
 "../../src/libs/ReportUtils.ts"	"rulesdir/no-onyx-connect"	12
-"../../src/libs/ReportUtils.ts"	"unicorn/prefer-array-some"	1
 "../../src/libs/RequireFieldsRulesUtils.ts"	"oxc/no-accumulating-spread"	1
 "../../src/libs/sanitizeLogParams.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/libs/SearchQueryUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
@@ -1616,7 +1615,6 @@
 "../../tests/ui/MoneyRequestReportActionsListSystemMessagesTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/ui/MoneyRequestReportPreview.test.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../tests/ui/MoneyRequestReportPreview.test.tsx"	"no-restricted-imports"	1
-"../../tests/ui/MoneyRequestReportUnifiedListFocusTest.tsx"	"unicorn/no-useless-spread"	1
 "../../tests/ui/MoneyRequestViewReceiptTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/ui/NumberWithSymbolFormTest.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX"	1
 "../../tests/ui/NumberWithSymbolFormTest.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
@@ -1629,7 +1627,6 @@
 "../../tests/ui/PublicProfilePageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/ui/RecentlyAddedSectionTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/ui/ReportActionItemTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
-"../../tests/ui/ReportActionItemTest.tsx"	"unicorn/prefer-array-some"	1
 "../../tests/ui/ReportActionsListTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/ui/ReportActionsListTest.tsx"	"no-unsafe-optional-chaining"	2
 "../../tests/ui/SearchMoneyRequestReportPageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	3
@@ -1783,7 +1780,6 @@
 "../../tests/unit/ReportUtilsCanShowReportRecipientLocalTimeTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/ReportUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	7
 "../../tests/unit/ReportUtilsTest.ts"	"no-restricted-imports"	1
-"../../tests/unit/ReportUtilsTest.ts"	"unicorn/no-useless-spread"	1
 "../../tests/unit/Search/AmountFilterContentTest.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	6
 "../../tests/unit/Search/AmountFilterContentTest.tsx"	"no-restricted-imports"	1
 "../../tests/unit/Search/applyShiftRangeBatchToSelectionTest.ts"	"@typescript-eslint/consistent-generic-constructors"	2
@@ -1809,7 +1805,6 @@
 "../../tests/unit/TransactionTest.ts"	"no-restricted-imports"	1
 "../../tests/unit/TransactionUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/useAccountIDToNameMapTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/useExpandedSystemMessageFocusTest.ts"	"unicorn/no-useless-spread"	2
 "../../tests/unit/useGPSWaypointMarkersTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/useIsDomainUsingCardTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/useMarkAsReadTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
