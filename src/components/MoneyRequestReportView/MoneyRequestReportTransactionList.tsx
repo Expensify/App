@@ -15,6 +15,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 
 import {turnOnMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {CAROUSEL_SOURCE} from '@libs/actions/TransactionThreadNavigation';
@@ -267,6 +268,8 @@ function MoneyRequestReportTransactionList({
         setListWidth(event.nativeEvent.layout.width);
         onListLayout(event);
     };
+    // A classic vertical scrollbar takes width from the table (0 for overlay bars).
+    const {scrollbarWidth, measureScrollbarRef} = useVerticalScrollbarWidth();
 
     const {
         columnsToShow,
@@ -278,7 +281,7 @@ function MoneyRequestReportTransactionList({
         minTableWidth,
         shouldScrollHorizontally,
         isExpenseReportViewFromIOUReport,
-    } = useMoneyRequestReportColumns({report, policy, transactions, reportActions, availableWidth: listWidth});
+    } = useMoneyRequestReportColumns({report, policy, transactions, reportActions, availableWidth: listWidth === undefined ? undefined : listWidth - scrollbarWidth});
 
     // The toggle is rebuilt whenever the ordered transactions change, so rows read the latest one through a ref instead of re-rendering every time
     const toggleTransactionRef = useRef(toggleTransaction);
@@ -538,6 +541,7 @@ function MoneyRequestReportTransactionList({
             focusRequestedReportActionID={focusRequestedReportActionID}
             newTransactionID={newTransactions.at(0)?.transactionID}
             listRef={listRef}
+            measureScrollbarRef={measureScrollbarRef}
             onLastItemIndexChange={onLastItemIndexChange}
             accessibilityLabel={accessibilityLabel}
             onLayout={updateListLayout}
