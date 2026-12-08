@@ -3675,6 +3675,7 @@ const CONST = {
         HYBRID_APP_TRANSITION: 'hybridAppTransition',
         ACCOUNT_DELETED: 'accountDeleted',
         LOGIN_AS_NEW_USER: 'loginAsNewUser',
+        SERVER_SWITCH: 'serverSwitch',
     },
     NETWORK: {
         METHOD: {
