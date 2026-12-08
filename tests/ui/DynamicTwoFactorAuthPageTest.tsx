@@ -9,7 +9,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import DynamicTwoFactorAuthPage from '@pages/settings/Security/TwoFactorAuth/DynamicTwoFactorAuthPage';
 
 import {toggleTwoFactorAuth} from '@userActions/Session';
-import {setCodesAreCopied, setEnteredSecurityCode} from '@userActions/TwoFactorAuthActions';
+import {getEnteredSecurityCode, setCodesAreCopied, setEnteredSecurityCode} from '@userActions/TwoFactorAuthActions';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -248,12 +248,14 @@ describe('DynamicTwoFactorAuthPage', () => {
     it('asks for the security code before creating and showing the recovery codes', async () => {
         // Given a validated account starting a fresh 2FA setup
         await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
 
         // When the setup opens
         const view = await renderPage();
 
         // Then it asks for the emailed security code first and does not create the secret and recovery codes yet, so the user
-        // proves they can read their email before anything else
+        // proves they can read their email before anything else. It only looks for a code the signed-in account entered.
+        expect(jest.mocked(getEnteredSecurityCode)).toHaveBeenCalledWith(1);
         expect(screen.getByTestId('security-code-form')).toBeTruthy();
         expect(mockToggleTwoFactorAuth).not.toHaveBeenCalled();
 
@@ -264,9 +266,9 @@ describe('DynamicTwoFactorAuthPage', () => {
         });
         await updateAccount({recoveryCodes: RECOVERY_CODES});
 
-        // Then the code is kept for the verify step, which sends it with the authenticator code, and the recovery codes are
-        // created and shown
-        expect(jest.mocked(setEnteredSecurityCode)).toHaveBeenCalledWith('123456');
+        // Then the code is kept for the verify step under the signed-in account, which sends it with the authenticator code,
+        // and the recovery codes are created and shown
+        expect(jest.mocked(setEnteredSecurityCode)).toHaveBeenCalledWith(1, '123456');
         expect(mockToggleTwoFactorAuth).toHaveBeenCalledTimes(1);
         expect(screen.queryByTestId('security-code-form')).toBeNull();
         expect(screen.getByText('aaaa1111')).toBeTruthy();

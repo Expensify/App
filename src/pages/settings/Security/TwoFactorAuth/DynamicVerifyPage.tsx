@@ -22,7 +22,7 @@ import {getContactMethod} from '@libs/UserUtils';
 import createDynamicRoute from '@navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 
 import {clearAccountMessages} from '@userActions/Session';
-import {getEnteredSecurityCode, setEnteredSecurityCode} from '@userActions/TwoFactorAuthActions';
+import {clearEnteredSecurityCode, getEnteredSecurityCode} from '@userActions/TwoFactorAuthActions';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -47,7 +47,7 @@ function DynamicVerifyPage() {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const icons = useMemoizedLazyExpensifyIcons(['Copy']);
-    const [validateCode, setValidateCode] = useState(getEnteredSecurityCode);
+    const [validateCode, setValidateCode] = useState(() => getEnteredSecurityCode(session?.accountID));
     const [isValidateCodeRejected, setIsValidateCodeRejected] = useState(false);
     const contactMethod = getContactMethod(account?.primaryLogin, session?.email);
     const formRef = useRef<BaseTwoFactorAuthFormRef>(null);
@@ -179,7 +179,7 @@ function DynamicVerifyPage() {
                         onInvalidValidateCode={() => {
                             // Showing the security code form again emails a new code, since the rejected one may have expired
                             setIsValidateCodeRejected(true);
-                            setEnteredSecurityCode(undefined);
+                            clearEnteredSecurityCode();
                             setValidateCode(undefined);
                         }}
                         shouldAutoFocusOnMobile={false}

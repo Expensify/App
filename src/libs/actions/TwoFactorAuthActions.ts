@@ -10,30 +10,24 @@ import Onyx from 'react-native-onyx';
 // The security code the user entered on the first step of 2FA setup, which the verify step sends with the authenticator
 // code. It is only kept in memory, so it never lands in a URL or in stored Onyx data. If the app reloads, the verify step
 // asks for a new code.
-let enteredSecurityCode: string | undefined;
-let currentAccountID: number | undefined;
+let enteredSecurityCode: {accountID: number; securityCode: string} | undefined;
 
-// The code lives outside Onyx, so Onyx.clear on sign-out doesn't drop it, and web signs out without reloading the page.
-// Without this, the next account to sign in in the same tab skips the email and sends the previous account's code.
-// This uses connectWithoutView because no component renders it, and the code must be dropped even if 2FA setup isn't open.
-Onyx.connectWithoutView({
-    key: ONYXKEYS.SESSION,
-    callback: (session) => {
-        // The session also updates for the same user mid-setup, such as with a new authToken, so only a different account drops the code
-        if (session?.accountID === currentAccountID) {
-            return;
-        }
-        currentAccountID = session?.accountID;
-        enteredSecurityCode = undefined;
-    },
-});
-
-function setEnteredSecurityCode(securityCode: string | undefined) {
-    enteredSecurityCode = securityCode;
+function setEnteredSecurityCode(accountID: number | undefined, securityCode: string) {
+    // With no signed-in account the getter can't match the code, so nothing is kept and the verify step asks for it again
+    enteredSecurityCode = accountID ? {accountID, securityCode} : undefined;
 }
 
-function getEnteredSecurityCode() {
-    return enteredSecurityCode;
+function clearEnteredSecurityCode() {
+    enteredSecurityCode = undefined;
+}
+
+// Signing out on web doesn't reload the page, so the code outlives the session. Matching the account keeps the next
+// account to sign in on the same tab from sending this one's code instead of getting its own email.
+function getEnteredSecurityCode(accountID: number | undefined) {
+    if (!accountID || enteredSecurityCode?.accountID !== accountID) {
+        return undefined;
+    }
+    return enteredSecurityCode.securityCode;
 }
 
 /**
@@ -43,7 +37,7 @@ function getEnteredSecurityCode() {
  */
 function clearTwoFactorAuthData(is2FAEnabled: boolean, clearProgress = false) {
     // A security code is used up once 2FA is on and expires soon after, so the next setup asks for a new one
-    enteredSecurityCode = undefined;
+    clearEnteredSecurityCode();
 
     const data: OnyxMergeInput<typeof ONYXKEYS.ACCOUNT> = {codesAreCopied: false};
 
@@ -68,4 +62,4 @@ function quitAndNavigateBack(is2FAEnabled: boolean, backTo?: Route) {
     Navigation.goBack(backTo, {afterTransition: () => clearTwoFactorAuthData(is2FAEnabled)});
 }
 
-export {clearTwoFactorAuthData, getEnteredSecurityCode, quitAndNavigateBack, setCodesAreCopied, setEnteredSecurityCode};
+export {clearEnteredSecurityCode, clearTwoFactorAuthData, getEnteredSecurityCode, quitAndNavigateBack, setCodesAreCopied, setEnteredSecurityCode};

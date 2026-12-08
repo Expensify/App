@@ -31,6 +31,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {CommonActions, useIsFocused} from '@react-navigation/native';
+import {accountIDSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -63,9 +64,10 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
     };
 
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
 
     // Kept when the user comes back to this page from the verify step, so they don't have to enter the code again
-    const [securityCode, setSecurityCode] = useState(getEnteredSecurityCode);
+    const [securityCode, setSecurityCode] = useState(() => getEnteredSecurityCode(accountID));
 
     // EnableTwoFactorAuth mints a new secret on every call. Guard the in-flight request so a focus
     // flicker before recovery codes land cannot send a second Toggle and invalidate the first QR code.

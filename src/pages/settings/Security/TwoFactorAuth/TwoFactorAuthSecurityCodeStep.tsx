@@ -23,7 +23,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {ValueOf} from 'type-fest';
 
 import {primaryLoginSelector} from '@selectors/Account';
-import {emailSelector} from '@selectors/Session';
+import {accountIDSelector, emailSelector} from '@selectors/Session';
 import React from 'react';
 
 import TwoFactorAuthWrapper from './TwoFactorAuthWrapper';
@@ -47,6 +47,7 @@ function TwoFactorAuthSecurityCodeStep({stepName, stepCounter, onBackButtonPress
     const styles = useThemeStyles();
     const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
 
     return (
         <TwoFactorAuthWrapper
@@ -64,7 +65,7 @@ function TwoFactorAuthSecurityCodeStep({stepName, stepCounter, onBackButtonPress
                     initialValidateCodeError={initialValidateCodeError}
                     sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.ENABLE_TWO_FACTOR_AUTH_VALIDATE_CODE_REASON})}
                     handleSubmitForm={(code) => {
-                        setEnteredSecurityCode(code);
+                        setEnteredSecurityCode(accountID, code);
                         onSubmit(code);
                     }}
                     clearError={clearAccountMessages}

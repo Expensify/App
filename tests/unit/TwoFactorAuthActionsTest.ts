@@ -66,24 +66,15 @@ describe('TwoFactorAuthActions', () => {
         expect(account?.twoFactorAuthSetupInProgress ?? null).toBeNull();
     });
 
-    it('drops the entered security code when the account signs out', async () => {
-        // Given an account that entered its emailed security code on the first setup step
-        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'firstToken'});
-        await waitForBatchedUpdates();
-        setEnteredSecurityCode('123456');
+    it('returns the entered security code only to the account that entered it', () => {
+        // Given account 1 entered its emailed security code on the first setup step
+        setEnteredSecurityCode(1, '123456');
 
-        // When the session gets a new authToken for the same account
-        await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'secondToken'});
-        await waitForBatchedUpdates();
+        // When account 1 reaches the verify step, then it gets its code back to send with the authenticator code
+        expect(getEnteredSecurityCode(1)).toBe('123456');
 
-        // Then the code is kept, because the same user is still mid-setup
-        expect(getEnteredSecurityCode()).toBe('123456');
-
-        // When the account signs out, which clears Onyx without reloading the page on web
-        await Onyx.clear();
-        await waitForBatchedUpdates();
-
-        // Then the code is gone, so the next account to sign in gets its own email instead of sending this code
-        expect(getEnteredSecurityCode()).toBeUndefined();
+        // When account 1 signs out mid-setup and account 2 signs in on the same tab, which on web keeps memory because the page
+        // doesn't reload, then account 2 doesn't get the code, so it is emailed its own instead of sending account 1's
+        expect(getEnteredSecurityCode(2)).toBeUndefined();
     });
 });
