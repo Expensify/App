@@ -234,22 +234,18 @@ function ConfirmationStep({
             );
         }
         if ('kind' in row) {
-            // MenuItemAvatarNavigation takes no FullStory class, so the mask goes on a View around it
             return (
-                <View
+                <MenuItemAvatarNavigation
                     key={row.id}
-                    fsClass={forwardedFSClass}
-                >
-                    <MenuItemAvatarNavigation
-                        sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.EDIT}
-                        testID={row.id}
-                        title={row.title}
-                        description={row.description}
-                        accountID={CONST.DEFAULT_NUMBER_ID}
-                        avatarSource={row.avatarSource}
-                        onPress={row.onPress}
-                    />
-                </View>
+                    sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.EDIT}
+                    testID={row.id}
+                    title={row.title}
+                    description={row.description}
+                    accountID={CONST.DEFAULT_NUMBER_ID}
+                    avatarSource={row.avatarSource}
+                    onPress={row.onPress}
+                    forwardedFSClass={forwardedFSClass}
+                />
             );
         }
         const {id, description, title, shouldShowRightIcon, onPress, interactive, disabled, brickRoadIndicator, errorText, testID, accessibilityLabel} = row;

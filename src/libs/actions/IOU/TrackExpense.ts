@@ -231,6 +231,7 @@ type DeleteTrackExpenseParams = {
     chatReportID: string | undefined;
     chatReport: OnyxEntry<OnyxTypes.Report> | undefined;
     chatReportActions: OnyxEntry<OnyxTypes.ReportActions>;
+    transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     transactionThreadReportActions: OnyxEntry<OnyxTypes.ReportActions>;
     transactionID: string | undefined;
     reportAction: OnyxTypes.ReportAction;
@@ -384,9 +385,7 @@ function buildOnyxDataForTrackExpense({
                     ...iouReport,
                     lastMessageText: getReportActionText(iouAction),
                     lastMessageHtml: getReportActionHtml(iouAction),
-                    pendingFields: {
-                        ...(shouldCreateNewMoneyRequestReport ? {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-                    },
+                    pendingFields: shouldCreateNewMoneyRequestReport ? {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 },
             },
             shouldCreateNewMoneyRequestReport
@@ -583,30 +582,26 @@ function buildOnyxDataForTrackExpense({
                 value: {
                     ...previousIOUReportState,
                     pendingFields: null,
-                    errorFields: {
-                        ...(shouldCreateNewMoneyRequestReport ? {createChat: getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage')} : {}),
-                    },
+                    errorFields: shouldCreateNewMoneyRequestReport ? {createChat: getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage')} : {},
                 },
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`,
-                value: {
-                    ...(shouldCreateNewMoneyRequestReport
-                        ? {
-                              [iouCreatedAction.reportActionID]: {
-                                  errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
-                              },
-                              [iouAction.reportActionID]: {
-                                  errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage'),
-                              },
-                          }
-                        : {
-                              [iouAction.reportActionID]: {
-                                  errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
-                              },
-                          }),
-                },
+                value: shouldCreateNewMoneyRequestReport
+                    ? {
+                          [iouCreatedAction.reportActionID]: {
+                              errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
+                          },
+                          [iouAction.reportActionID]: {
+                              errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage'),
+                          },
+                      }
+                    : {
+                          [iouAction.reportActionID]: {
+                              errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
+                          },
+                      },
             },
         );
     } else {
@@ -2413,11 +2408,9 @@ function moveTrackedExpenseToPolicy(trackedExpenseParams: TrackedExpenseParams, 
     successData?.push(...moveTransactionSuccessData);
     failureData?.push(...moveTransactionFailureData);
 
-    const parameters: AddTrackedExpenseToPolicyParams = {
-        ...{
-            ...reportInformation,
-            linkedTrackedExpenseReportAction: undefined,
-        },
+    const parameters: AddTrackedExpenseToPolicyParams & {linkedTrackedExpenseReportAction: undefined} = {
+        ...reportInformation,
+        linkedTrackedExpenseReportAction: undefined,
         ...policyApiParams,
         ...transactionParams,
         modifiedExpenseReportActionID,
@@ -3179,6 +3172,7 @@ type GetNavigationUrlAfterTrackExpenseDeleteParams = {
     chatReport: OnyxEntry<OnyxTypes.Report> | undefined;
     transactionID: string | undefined;
     reportAction: OnyxTypes.ReportAction;
+    transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     iouReport: OnyxEntry<OnyxTypes.Report>;
     iouReportTransactions: OnyxTypes.Transaction[];
     chatIOUReport: OnyxEntry<OnyxTypes.Report>;
@@ -3197,6 +3191,7 @@ function getNavigationUrlAfterTrackExpenseDelete({
     chatReport,
     transactionID,
     reportAction,
+    transactionThreadReport,
     iouReport,
     iouReportTransactions,
     chatIOUReport,
@@ -3211,8 +3206,6 @@ function getNavigationUrlAfterTrackExpenseDelete({
 
     // If not a self DM, handle it as a regular money request
     if (!isSelfDM(chatReport)) {
-        const allReports = getAllReports();
-        const transactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`];
         return getNavigationUrlOnMoneyRequestDelete({
             transactionID,
             reportAction,
@@ -3240,6 +3233,7 @@ function deleteTrackExpense({
     chatReportID,
     chatReport,
     chatReportActions,
+    transactionThreadReport,
     transactionThreadReportActions,
     transactionID,
     reportAction,
@@ -3267,6 +3261,7 @@ function deleteTrackExpense({
         chatReport,
         transactionID,
         reportAction,
+        transactionThreadReport,
         iouReport,
         iouReportTransactions,
         chatIOUReport,
@@ -3275,9 +3270,6 @@ function deleteTrackExpense({
         isSingleTransactionView,
         currentUserAccountID,
     });
-
-    const allReports = getAllReports();
-    const transactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`];
 
     // STEP 1: Get all collections we're updating
     if (!isSelfDM(chatReport)) {

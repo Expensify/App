@@ -6,7 +6,7 @@ import * as API from '@libs/API';
 import type {MarkReportPaymentReceivedParams, PayInvoiceParams, PayMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
-import {getBusinessBankAccountForPayment, shouldGetWiseQuote, shouldSetUpGlobalReimbursementsBeforePaying} from '@libs/BankAccountUtils';
+import {getBusinessBankAccountForPayment, getWiseBankAccountForPayment, shouldGetWiseQuote, shouldSetUpGlobalReimbursementsBeforePaying} from '@libs/BankAccountUtils';
 import DateUtils from '@libs/DateUtils';
 import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
@@ -35,6 +35,7 @@ import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {shouldSplitScanFailedTransactions} from '@libs/TransactionUtils';
 
 import {showEnableGlobalReimbursementsModal} from '@userActions/App';
+import {followPaymentWithoutWiseQuote} from '@userActions/PaymentsWithoutWiseQuote';
 import {buildPolicyData, generatePolicyID} from '@userActions/Policy/Policy';
 import type {BuildPolicyDataKeys} from '@userActions/Policy/Policy';
 import {completeOnboarding} from '@userActions/Report';
@@ -140,6 +141,9 @@ type PayMoneyRequestFunctionParams = {
 
     /** The Wise quote the admin confirmed */
     wiseQuoteID?: string;
+
+    /** True when the admin paid from the Wise quote modal, so a rejection doesn't reopen the quote */
+    isPaidFromWiseQuote?: boolean;
 };
 
 type MarkReportPaymentReceivedFunctionParams = {
@@ -1035,6 +1039,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         bankAccountList,
         isChatIOUReportArchived,
         wiseQuoteID,
+        isPaidFromWiseQuote,
     } = params;
     const policyForBillingRestriction = chatReportPolicy ?? (policy?.id === chatReport.policyID ? policy : undefined);
     if (
@@ -1110,6 +1115,12 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         if (shouldPlaySuccessSound) {
             playSound(SOUNDS.SUCCESS);
         }
+    }
+
+    // App can't always tell a Wise payment converts currency, so the payment is kept to pay again with a quote if the backend asks for one,
+    // unless the admin already paid from the quote, which would reopen it with no end
+    if (!wiseQuoteID && !isPaidFromWiseQuote && iouReport?.reportID && getWiseBankAccountForPayment(params)) {
+        followPaymentWithoutWiseQuote(iouReport.reportID, params);
     }
     API.write(apiCommand, {...payMoneyRequestParams, wiseQuoteID}, mergeAdditionalPayOnyxData(requestOnyxData, additionalOnyxData));
     notifyNewAction(!full ? (Navigation.getTopmostReportId() ?? iouReport?.reportID) : iouReport?.reportID, undefined, true);

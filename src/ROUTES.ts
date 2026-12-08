@@ -1590,6 +1590,7 @@ const DYNAMIC_ROUTES = {
             SCREENS.WORKSPACE.ACCOUNTING.RILLET_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_CARD_ACCOUNT_CARD_LIST,
+            SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.ZOHO_BOOKS_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_CARD_ACCOUNT_CARD_LIST,
         ],
@@ -2521,7 +2522,9 @@ const ROUTES = {
             dashboardID,
             graphKey,
             itemKey,
+            periodStart,
             periodEnd,
+            periodGroupBy,
             tagLevel,
             parentTagPath,
             asOfDate,
@@ -2530,13 +2533,15 @@ const ROUTES = {
             dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>;
             graphKey: ValueOf<typeof CONST.INSIGHTS.GRAPH>;
             itemKey: string;
+            periodStart?: string;
             periodEnd?: string;
+            periodGroupBy?: string;
             tagLevel?: number;
             parentTagPath?: string;
             asOfDate?: string;
             violationStage?: ValueOf<typeof CONST.INSIGHTS.VIOLATION_STAGE>;
         }) =>
-            `insights/${dashboardID}/details/${graphKey}?item=${encodeURIComponent(itemKey)}${periodEnd ? `&end=${periodEnd}` : ''}${tagLevel ? `&level=${tagLevel}` : ''}${parentTagPath ? `&parent=${encodeURIComponent(parentTagPath)}` : ''}${asOfDate ? `&asOf=${asOfDate}` : ''}${violationStage ? `&stage=${violationStage}` : ''}` as const,
+            `insights/${dashboardID}/details/${graphKey}?item=${encodeURIComponent(itemKey)}${periodStart ? `&start=${periodStart}` : ''}${periodEnd ? `&end=${periodEnd}` : ''}${periodGroupBy ? `&period=${periodGroupBy}` : ''}${tagLevel ? `&level=${tagLevel}` : ''}${parentTagPath ? `&parent=${encodeURIComponent(parentTagPath)}` : ''}${asOfDate ? `&asOf=${asOfDate}` : ''}${violationStage ? `&stage=${violationStage}` : ''}` as const,
     },
 
     INSIGHTS_EXCLUDE: {
@@ -3958,9 +3963,14 @@ const ROUTES = {
     },
     WORKSPACE_UPGRADE: {
         route: 'workspaces/:policyID?/upgrade/:featureName?',
-        getRoute: (policyID?: string, featureName?: string, backTo?: string, reportID?: string, upgradePlanType?: string, governmentRateCountry?: string) => {
+        getRoute: (policyID?: string, featureName?: string, backTo?: string, reportID?: string, upgradePlanType?: string, governmentRateCountry?: string, isReclaimVATOnFuel?: boolean) => {
             const base = policyID ? (`workspaces/${policyID}/upgrade/${encodeURIComponent(featureName ?? '')}` as const) : (`workspaces/upgrade` as const);
-            const urlWithParams = reportID || upgradePlanType || governmentRateCountry ? getUrlWithParams(base, {reportID, upgradePlanType, governmentRateCountry}) : base;
+            // A false choice still has to reach the upgrade page, so it's sent as a string
+            const reclaimVATOnFuel = isReclaimVATOnFuel === undefined ? undefined : String(isReclaimVATOnFuel);
+            const urlWithParams =
+                reportID || upgradePlanType || governmentRateCountry || reclaimVATOnFuel
+                    ? getUrlWithParams(base, {reportID, upgradePlanType, governmentRateCountry, isReclaimVATOnFuel: reclaimVATOnFuel})
+                    : base;
             return getUrlWithBackToParam(urlWithParams, backTo);
         },
     },
@@ -5838,6 +5848,22 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/digits/export/company-card-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/digits/export/company-card-account` as const,
     },
+    POLICY_ACCOUNTING_DIGITS_CARD_PROGRAM_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/digits/export/card-program-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/digits/export/card-program-account` as const,
+    },
+    POLICY_ACCOUNTING_DIGITS_CARD_PROGRAM_ACCOUNT_SELECTOR: {
+        route: 'workspaces/:policyID/accounting/digits/export/card-program-account/:feed',
+        getRoute: (policyID: string, feed: CardFeedWithDomainID) => `workspaces/${policyID}/accounting/digits/export/card-program-account/${encodeURIComponent(feed)}` as const,
+    },
+    POLICY_ACCOUNTING_DIGITS_CARD_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/digits/export/card-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/digits/export/card-account` as const,
+    },
+    POLICY_ACCOUNTING_DIGITS_CARD_ACCOUNT_CARD_LIST: {
+        route: 'workspaces/:policyID/accounting/digits/export/card-account/:feed',
+        getRoute: (policyID: string, feed: CardFeedWithDomainID) => `workspaces/${policyID}/accounting/digits/export/card-account/${encodeURIComponent(feed)}` as const,
+    },
     POLICY_ACCOUNTING_DIGITS_ADVANCED: {
         route: 'workspaces/:policyID/accounting/digits/advanced',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/digits/advanced` as const,
@@ -6193,6 +6219,11 @@ const ROUTES = {
     MULTIFACTOR_AUTHENTICATION_AUTHORIZE_TRANSACTION: {
         route: 'multifactor-authentication/authorize-transaction/:transactionID',
         getRoute: (transactionID: string) => `multifactor-authentication/authorize-transaction/${transactionID}` as const,
+    },
+
+    MULTIFACTOR_AUTHENTICATION_REVIEW_TRANSACTION: {
+        route: 'multifactor-authentication/review-transaction/:transactionID',
+        getRoute: (transactionID: string) => `multifactor-authentication/review-transaction/${transactionID}` as const,
     },
     DOMAIN_LOCK_ACCOUNT: {
         route: 'domain/:domainAccountID/members/:accountID/lock-account',

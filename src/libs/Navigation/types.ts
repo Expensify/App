@@ -1608,8 +1608,14 @@ type InsightsDetailsParamList = {
         /** The clicked member's account ID, merchant, category, tag, violation, or the first day of the clicked period */
         item: string;
 
+        /** First day of a period the panel covers instead of the dashboard's Date range */
+        start?: string;
+
         /** Last day of the clicked period, trimmed to the date range like the chart's label */
         end?: string;
+
+        /** Whether the panel summarizes a day, week, month, quarter or year */
+        period?: string;
 
         /** Tag level of the clicked tag, absent when the chart groups by every level of the tag together */
         level?: string;
@@ -1722,6 +1728,9 @@ type TestToolsModalModalNavigatorParamList = {
 
 type MultifactorAuthenticationParamList = {
     [SCREENS.MULTIFACTOR_AUTHENTICATION.AUTHORIZE_TRANSACTION]: {
+        transactionID: string;
+    };
+    [SCREENS.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION]: {
         transactionID: string;
     };
     [SCREENS.MULTIFACTOR_AUTHENTICATION.REVOKE]: undefined;

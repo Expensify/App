@@ -368,7 +368,8 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
                     ) : (
                         <View style={[styles.justifyContentAround, styles.alignItemsCenter, styles.p3, !shouldUseLandscapeLayout && styles.flexRow]}>
                             <PressableWithFeedback
-                                role={CONST.ROLE.BUTTON}
+                                role={CONST.ROLE.SWITCH}
+                                aria-checked={flash}
                                 accessibilityLabel={translate('receipt.flash')}
                                 style={[styles.alignItemsStart, !hasFlash && styles.opacity0]}
                                 disabled={cameraPermissionStatus !== RESULTS.GRANTED || !hasFlash}
