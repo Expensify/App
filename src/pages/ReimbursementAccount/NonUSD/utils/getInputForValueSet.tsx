@@ -1,12 +1,13 @@
 import InputWrapper from '@components/Form/InputWrapper';
+import FSClassView from '@components/FSClassView';
 import PushRowWithModal from '@components/PushRowWithModal';
 
+import CONST from '@src/CONST';
 import type {ThemeStyles} from '@src/styles';
 import type {CorpayFormField} from '@src/types/onyx';
 
 import {Str} from 'expensify-common';
 import React from 'react';
-import {View} from 'react-native';
 
 type ValueToMap = {
     code?: string;
@@ -26,14 +27,22 @@ function mapToPushRowWithModalListOptions(values: ValueToMap[]): Record<string, 
     );
 }
 
-function getInputForValueSet(field: CorpayFormField, defaultValue: string, isEditing: boolean, styles: ThemeStyles) {
+type ValueSetInputProps = {
+    value?: string;
+    onValueChange?: (value: string) => void;
+    disabled?: boolean;
+};
+
+function getInputForValueSet(field: CorpayFormField, defaultValue: string, isEditing: boolean, styles: ThemeStyles, inputProps?: ValueSetInputProps) {
     return (
-        <View
+        <FSClassView
             style={[styles.mb6, styles.mhn5]}
             key={field.id}
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         >
             <InputWrapper
                 InputComponent={PushRowWithModal}
+                valueType="string"
                 optionsList={field.valueSet ? mapToPushRowWithModalListOptions(field.valueSet) : {}}
                 description={field.label}
                 shouldSaveDraft={!isEditing}
@@ -41,8 +50,9 @@ function getInputForValueSet(field: CorpayFormField, defaultValue: string, isEdi
                 modalHeaderTitle={field.label}
                 searchInputTitle={field.label}
                 inputID={field.id}
+                {...inputProps}
             />
-        </View>
+        </FSClassView>
     );
 }
 
