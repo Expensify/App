@@ -94,7 +94,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
     const pendingNativeLayoutRef = useRef<PendingNativeLayout | null>(null);
     const settledNativeLayoutChangeRef = useRef<SettledNativeLayoutChange | null>(null);
     const nativeKeyboardFallbackRef = useRef(false);
-    const contentRef = useRef<View>(null);
+    const contentRef = useRef<ComponentRef<typeof View>>(null);
     const contentLayoutRef = useRef({width: 0, height: 0});
     const containerWidthRef = useRef(0);
     const measurementGenerationRef = useRef(0);
