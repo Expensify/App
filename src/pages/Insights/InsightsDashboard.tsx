@@ -3,6 +3,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
 import ChartTooltipPortalHost from '@components/Charts/components/ChartTooltipPortalHost';
 import {ChartCaptureContext} from '@components/Charts/context/ChartCaptureContext';
+import useShouldUseFlatNavigationBar from '@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import TabRootScrollViewMarker from '@components/Navigation/TabBarBottomContent/TabRootScrollViewMarker';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
@@ -60,6 +61,7 @@ import InsightsAICardRow from './ai/InsightsAICardRow';
 import useShownAIInsights from './ai/useShownAIInsights';
 import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
+import InsightsFlatNavControls from './controls/InsightsFlatNavControls';
 import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
 import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
@@ -646,28 +648,39 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         }));
     };
 
+    // The flat navigation bar lists the dashboards and Reports-style controls replace the page's own, so the page carries neither tabs nor the right-hand controls there.
+    const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
+
     const tabSelector =
-        accessibleDashboards.length > 1 ? (
+        !shouldUseFlatNavigationBar && accessibleDashboards.length > 1 ? (
             <InsightsTabSelector
                 activeDashboardID={dashboardID}
                 dashboardIDs={accessibleDashboards}
             />
         ) : null;
 
-    const pageControls =
-        state !== INSIGHTS_DASHBOARD_STATE.NO_EXPENSES && state !== INSIGHTS_DASHBOARD_STATE.LOADING ? (
+    const shouldShowPageControls = state !== INSIGHTS_DASHBOARD_STATE.NO_EXPENSES && state !== INSIGHTS_DASHBOARD_STATE.LOADING;
+    const pageControlsProps = {
+        filters,
+        defaultFilters,
+        onChange: updateFilters,
+        isPolicyAvailable,
+        captureRef: controlsRef,
+        onExport: exportDashboard,
+        isExporting,
+        isExportDisabled: isChartLoading,
+    };
+    let pageControls: React.ReactNode = null;
+    if (shouldShowPageControls && shouldUseFlatNavigationBar) {
+        pageControls = <InsightsFlatNavControls {...pageControlsProps} />;
+    } else if (shouldShowPageControls) {
+        pageControls = (
             <InsightsPageControls
-                filters={filters}
-                defaultFilters={defaultFilters}
-                onChange={updateFilters}
-                isPolicyAvailable={isPolicyAvailable}
+                {...pageControlsProps}
                 shouldShowWorkspaceControl={shouldShowWorkspaceControl}
-                captureRef={controlsRef}
-                onExport={exportDashboard}
-                isExporting={isExporting}
-                isExportDisabled={isChartLoading}
             />
-        ) : null;
+        );
+    }
 
     const dashboardControls = shouldUseNarrowLayout ? (
         <>
@@ -707,7 +720,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                     collapsable={false}
                 >
                     <TopBar
-                        breadcrumbLabel={translate('common.insights')}
+                        breadcrumbLabel={translate(shouldUseFlatNavigationBar ? INSIGHTS_DASHBOARD_SPECS[dashboardID].labelKey : 'common.insights')}
                         shouldDisplayHelpButton
                     />
                 </View>

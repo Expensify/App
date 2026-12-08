@@ -22,14 +22,16 @@ import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
 const INSIGHTS_ALLOWED_CUSTOM_DATE_MODIFIERS: readonly CustomDateModifier[] = [CONST.SEARCH.DATE_MODIFIERS.ON];
 const INSIGHTS_DATE_PRESETS = getDatePresets(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, false);
 
-function InsightsDateControl({value, onChange}: InsightsControlProps<InsightsFilters['date']>) {
-    const {translate, dateFnsLocale} = useLocalize();
-    const label = translate('common.date');
+type InsightsDatePopupProps = InsightsControlProps<InsightsFilters['date']> & Pick<PopoverComponentProps, 'closeOverlay' | 'setPopoverWidth'> & {onBackButtonPress?: () => void};
 
-    const datePopover = ({closeOverlay, setPopoverWidth}: PopoverComponentProps) => (
+function InsightsDatePopup({value, onChange, closeOverlay, setPopoverWidth, onBackButtonPress}: InsightsDatePopupProps) {
+    const {translate} = useLocalize();
+
+    return (
         <DateSelectPopup
-            label={label}
+            label={translate('common.date')}
             value={toSearchDateValues(value)}
+            onBackButtonPress={onBackButtonPress}
             presets={INSIGHTS_DATE_PRESETS}
             allowedCustomDateModifiers={INSIGHTS_ALLOWED_CUSTOM_DATE_MODIFIERS}
             onChange={(dateValues) => onChange(fromSearchDateValues(dateValues) ?? value)}
@@ -38,10 +40,23 @@ function InsightsDateControl({value, onChange}: InsightsControlProps<InsightsFil
             applySentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_APPLY.DATE}
         />
     );
+}
+
+function InsightsDateControl({value, onChange}: InsightsControlProps<InsightsFilters['date']>) {
+    const {translate, dateFnsLocale} = useLocalize();
+
+    const datePopover = ({closeOverlay, setPopoverWidth}: PopoverComponentProps) => (
+        <InsightsDatePopup
+            value={value}
+            onChange={onChange}
+            closeOverlay={closeOverlay}
+            setPopoverWidth={setPopoverWidth}
+        />
+    );
 
     return (
         <DropdownButton
-            label={label}
+            label={translate('common.date')}
             value={getDateDisplayValue(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, buildDateFormValues(value), translate, dateFnsLocale)}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_DATE}
             popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
@@ -51,3 +66,4 @@ function InsightsDateControl({value, onChange}: InsightsControlProps<InsightsFil
 }
 
 export default InsightsDateControl;
+export {InsightsDatePopup};

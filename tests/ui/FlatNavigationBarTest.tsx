@@ -40,7 +40,11 @@ let mockInboxIndicator = NO_INDICATOR;
 let mockWorkspacesIndicator = NO_INDICATOR;
 
 jest.mock('@components/Navigation/NavigationTabBar/useWideInboxNavigation', () => () => mockNavigateToInbox);
-jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => () => mockNavigateToInsights);
+let mockInsightsNavigationArgs: unknown[] = [];
+jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => (...args: unknown[]) => {
+    mockInsightsNavigationArgs = args;
+    return mockNavigateToInsights;
+});
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateToWorkspaces);
 jest.mock('@hooks/useInboxTabIndicatorStatus', () => () => mockInboxIndicator);
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => mockWorkspacesIndicator);
@@ -235,6 +239,37 @@ describe('FlatNavigationBar', () => {
         // Then exactly the row for that tab is selected, so a row wired to another tab shows up here
         expect(selectedRows).toHaveLength(1);
         expect(getRow(rowName)).toBeSelected();
+    });
+
+    it('opens Spend from the Insights row, whichever dashboard was last open', async () => {
+        // Given the bar on the Home tab
+        renderBar(NAVIGATION_TABS.HOME);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the bar hands the Insights row its navigation
+        // Then the row is asked for Spend, so it never restores the last dashboard
+        expect(mockInsightsNavigationArgs[1]).toBe(CONST.INSIGHTS.DASHBOARD.SPEND);
+    });
+
+    it('lists the dashboards under the Insights row only while Insights is selected', async () => {
+        // Given the bar on the Insights tab
+        const {rerender} = renderBar(NAVIGATION_TABS.INSIGHTS);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the rows are read
+        // Then Spend, which every user can open, is listed as a sub-item
+        expect(getRow('Spend')).toBeOnTheScreen();
+
+        // When another tab is selected
+        rerender(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
+                <FlatNavigationBar selectedTab={NAVIGATION_TABS.HOME} />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the sub-items go, so only the Insights tab pays for reading dashboard access
+        expect(screen.queryByRole(CONST.ROLE.TAB, {name: 'Spend'})).toBeNull();
     });
 
     it('drops the Spend hover when the bar goes away while hovered', async () => {
