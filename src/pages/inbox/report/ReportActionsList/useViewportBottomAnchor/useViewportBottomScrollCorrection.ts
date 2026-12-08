@@ -22,6 +22,9 @@ type ViewportAnchor = {
     height: number;
     bottom: number;
 
+    /** Whether LegendList followed the end when the anchor started, so a resize keeps the end in view. */
+    isFollowingEnd?: boolean;
+
     /** A row near the bottom edge and its position when the bottom was recorded. */
     rowKey?: string;
     rowTop?: number;
@@ -50,7 +53,9 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         const state = legendListRef.current?.getState();
         const anchorRow = state ? listData.at(state.end) : undefined;
         const rowKey = anchorRow ? getReportActionKey(anchorRow) : undefined;
-        viewportAnchorRef.current = {height, bottom, rowKey, rowTop: rowKey === undefined ? undefined : state?.positionByKey(rowKey), awaitingScroll};
+        const viewport: ViewportAnchor = {height, bottom, rowKey, rowTop: rowKey === undefined ? undefined : state?.positionByKey(rowKey), awaitingScroll};
+        viewportAnchorRef.current = viewport;
+        return viewport;
     };
 
     // Rows above the bottom edge can be measured after the bottom was recorded, without a scroll event reaching
@@ -75,7 +80,9 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         const state = legendListRef.current?.getState();
         viewportAnchorRef.current = undefined;
         if (state) {
-            recordViewportBottom(state.scrollLength, state.scroll + state.scrollLength);
+            // A chat that returns from behind a thread is still hidden here. LegendList keeps following the end of the
+            // hidden scroller, which has no height, so the offset and the row at the bottom edge read as the top of the chat.
+            recordViewportBottom(state.scrollLength, state.scroll + state.scrollLength).isFollowingEnd = state.isFollowingEnd;
         }
     };
 
@@ -122,7 +129,10 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         // LegendList can follow the end, for example to a sent message, before its scroll event reaches this hook. The
         // composer growing back to its two-line placeholder resizes the list in that frame, so keep the new end in view.
         const isListAtEnd = Math.abs(state.contentLength - state.scroll - viewport.height) <= 1;
-        const offset = isListAtEnd ? maxOffset : Math.max(0, Math.min(getAnchoredViewportBottom(viewport) - height, maxOffset));
+        // A chat that followed its end when a thread covered it reappears at an offset LegendList read from the hidden
+        // scroller, and LegendList measures the rows it rendered there again. Its own scroll to the end follows them.
+        const shouldFollowEnd = !isListAtEnd && !!viewport.isFollowingEnd;
+        const offset = isListAtEnd || shouldFollowEnd ? maxOffset : Math.max(0, Math.min(getAnchoredViewportBottom(viewport) - height, maxOffset));
         const shouldCorrectOffset = offset !== state.scroll;
         // Consecutive keyboard frames can arrive before native scrolling reports the previous correction.
         recordViewportBottom(height, offset + height, shouldCorrectOffset || !!viewport.awaitingScroll);
@@ -135,7 +145,11 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
                     replayScrollEvent(deferredScrollEvent);
                 }
             }, VIEWPORT_CORRECTION_SETTLE_DELAY);
-            legendListRef.current?.scrollToOffset({offset, animated: false});
+            if (shouldFollowEnd) {
+                legendListRef.current?.scrollToEnd({animated: false});
+            } else {
+                legendListRef.current?.scrollToOffset({offset, animated: false});
+            }
         }
         return maxOffset - offset;
     };
