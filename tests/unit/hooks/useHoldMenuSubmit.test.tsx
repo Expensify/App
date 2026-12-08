@@ -325,6 +325,39 @@ describe('useHoldMenuSubmit', () => {
         multiGetSpy.mockRestore();
     });
 
+    it.each([
+        ['an approval', CONST.IOU.REPORT_ACTION_TYPE.APPROVE, undefined],
+        ['a payment', CONST.IOU.REPORT_ACTION_TYPE.PAY, CONST.IOU.PAYMENT_TYPE.ELSEWHERE],
+    ])('starts hiding the menu of %s at the press, without waiting for the Onyx read', async (_, requestType, paymentType) => {
+        // Given the hold menu of a report, and an Onyx read that hasn't finished yet
+        const onClose = jest.fn(() => new Promise<void>(() => {}));
+        const {result} = renderHook(
+            () =>
+                useHoldMenuSubmit({
+                    moneyRequestReport: expenseReport,
+                    chatReport,
+                    requestType,
+                    paymentType,
+                    onClose,
+                }),
+            {wrapper: Wrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+        const multiGetSpy = jest.spyOn(Onyx, 'multiGet').mockImplementation(() => new Promise(() => {}));
+
+        // When an option is picked
+        let submission: Promise<void> | undefined;
+        act(() => {
+            submission = result.current.onSubmit(false);
+        });
+
+        // Then the menu starts hiding while Onyx is still being read, so it doesn't stay on screen where a second tap would run the choice again
+        expect(multiGetSpy).toHaveBeenCalled();
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(submission).toBeInstanceOf(Promise);
+        multiGetSpy.mockRestore();
+    });
+
     it('downloads the ABA file only once the menu has hidden', async () => {
         // Given the hold menu of a report that's paid via ABA, which takes a moment to hide once an option is picked
         const menu = createHidingMenu();
