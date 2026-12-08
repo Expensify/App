@@ -11,6 +11,7 @@ import DateInputField from '@components/ReportActionItem/MoneyRequestViewFields/
 import DescriptionInputField from '@components/ReportActionItem/MoneyRequestViewFields/DescriptionInputField';
 import MerchantInputField from '@components/ReportActionItem/MoneyRequestViewFields/MerchantInputField';
 import TaxAmountInputField from '@components/ReportActionItem/MoneyRequestViewFields/TaxAmountInputField';
+import ScrollView from '@components/ScrollView';
 import TextInput from '@components/TextInput';
 
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
@@ -18,6 +19,8 @@ import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import useUpdateTransactionDate from '@hooks/useUpdateTransactionDate';
+
+import variables from '@styles/variables';
 
 import {
     updateMoneyRequestAmountAndCurrency,
@@ -32,6 +35,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
 
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -92,6 +96,9 @@ jest.mock('@pages/iou/request/step/IOURequestStepCurrencyModal', () => ({onInput
     mockPickCurrency = onInputChange;
     return null;
 });
+// The test renderer is in portrait; a test turns this on to stand in for a phone held in landscape.
+let mockIsInLandscapeMode = false;
+jest.mock('@hooks/useIsInLandscapeMode', () => () => mockIsInLandscapeMode);
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: jest.fn(() => ({
         // Yen has no decimals, unlike the dollar the expenses here start in
@@ -144,6 +151,13 @@ describe('saved expense inline fields', () => {
         const {result} = renderHook(() => useMoneyRequestUpdateParams(TRANSACTION_ID, threadReport), {wrapper: Providers});
         await waitForBatchedUpdatesWithAct();
         updateParams = result.current;
+    });
+
+    // Reset here rather than in the tests that change them, so a test that fails early can't leave the rest of the file
+    // running on a landscape phone or a device without a touch screen
+    afterEach(() => {
+        mockIsInLandscapeMode = false;
+        mockCanUseTouchScreen = true;
     });
 
     describe('MerchantInputField', () => {
@@ -301,6 +315,34 @@ describe('saved expense inline fields', () => {
             return screen.getByLabelText('Description');
         };
 
+        it('focuses the input when the row is pressed in landscape', async () => {
+            // Given a saved description on a phone held in landscape, where inputs do not take focus on their own
+            mockIsInLandscapeMode = true;
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row is pressed
+            const input = editDescription();
+
+            // Then the input still asks for focus, since the press is the user asking to edit. Left unfocused it would
+            // show the description's markdown with no keyboard until the user tapped into it.
+            expect(input.props.autoFocus).toBe(true);
+        });
+
+        it('shows four lines of a long description and scrolls the rest inside the field', async () => {
+            // Given a saved description much longer than four lines
+            render(descriptionField(undefined, Array.from({length: 20}, (_, index) => `Line ${index + 1}`).join('<br />')));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row renders
+            // Then its value sits in a scroller no taller than four lines, so the rest of the expense stays in view, and the
+            // scroller takes part in nested scrolling, which Android needs before a scroller inside the report's list moves
+            const scroller = screen.UNSAFE_getByType(ScrollView);
+            expect(StyleSheet.flatten(scroller.props.style)).toEqual(expect.objectContaining({maxHeight: 4 * variables.fontSizeNormalHeight}));
+            expect(scroller.props.nestedScrollEnabled).toBe(true);
+            expect(screen.getByText(/Line 20/)).toBeOnTheScreen();
+        });
+
         it.each([
             ['google.com', '<a href="https://google.com">google.com</a>', '[google.com](https://google.com)'],
             ['https://google.com', '<a href="https://google.com">https://google.com</a>', '[https://google.com](https://google.com)'],
@@ -369,7 +411,6 @@ describe('saved expense inline fields', () => {
             // When the input shows
             // Then Enter blurs it, which saves on blur, the way the description page saves on Enter
             const {submitBehavior} = editDescription().props;
-            mockCanUseTouchScreen = true;
             expect(submitBehavior).toBe('blurAndSubmit');
         });
 
