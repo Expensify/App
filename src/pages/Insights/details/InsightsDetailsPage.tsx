@@ -4,7 +4,6 @@ import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import {buildChartDrillDownQuery, buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
-import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
@@ -38,7 +37,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {getYear, parseISO} from 'date-fns';
 import React from 'react';
-import {View} from 'react-native';
 
 import buildInsightsDetailsQuery from './buildInsightsDetailsQuery';
 import getInsightsItemColor from './getInsightsItemColor';
@@ -167,22 +165,16 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         >
             <Header>
                 <Header.BackButton />
-                <Header.Title title={translate('common.details')} />
+                <Header.Title
+                    title={item.title}
+                    subtitle={chartTitle}
+                />
             </Header>
             {!!item && !!drillDownQuery && (
                 <ScrollView
                     contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}
                     addBottomSafeAreaPadding
                 >
-                    <View style={styles.gap1}>
-                        <Text
-                            variant="label"
-                            style={styles.textSupporting}
-                        >
-                            {chartTitle}
-                        </Text>
-                        <Text variant="h1">{item.title}</Text>
-                    </View>
                     {hasDetailsFailed ? (
                         <InsightsDetailsSectionError
                             isStale={details?.responseJsonCode === CONST.JSON_CODE.NO_RESPONSE}

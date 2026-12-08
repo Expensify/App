@@ -72,7 +72,8 @@ function InsightsRecentHistory({query, history, summary, state, currency, color,
 
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
     const averageGroupBy = periodGroupBy === CONST.SEARCH.GROUP_BY.YEAR ? undefined : periodGroupBy;
-    const shouldShowAverage = !!averageGroupBy && comparison?.type === INSIGHTS_AVERAGE_COMPARISON.CHANGE;
+    const shouldShowAverage =
+        !!averageGroupBy && !!comparison && comparison.type !== INSIGHTS_AVERAGE_COMPARISON.NOT_ENOUGH_HISTORY && comparison.type !== INSIGHTS_AVERAGE_COMPARISON.ZERO_AVERAGE;
     const {rows, averageWidthPercent} = buildRecentHistoryRows(history ?? [], shouldShowAverage ? (summary?.average ?? undefined) : undefined, isPeriodInProgress);
     const shouldShowAverageKey = !!averageGroupBy && averageWidthPercent !== undefined && !!summary;
 
@@ -86,12 +87,12 @@ function InsightsRecentHistory({query, history, summary, state, currency, color,
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsRecentHistorySkeleton />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && (
                 <>
-                    {rows.map((row, index) => {
+                    {rows.map((row) => {
                         const amount = convertToDisplayString(row.total, currency);
                         return (
                             <View
                                 key={row.start}
-                                style={[styles.p4, styles.gap1, (index < rows.length - 1 || shouldShowAverageKey) && styles.borderBottom]}
+                                style={[styles.p4, styles.gap1]}
                             >
                                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap4]}>
                                     <Text style={styles.flex1}>

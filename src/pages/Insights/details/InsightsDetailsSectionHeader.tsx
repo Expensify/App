@@ -34,7 +34,7 @@ function InsightsDetailsSectionHeader({title, viewAll}: InsightsDetailsSectionHe
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpRight']);
 
     return (
-        <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.p4, styles.borderBottom]}>
+        <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.p4]}>
             <Text
                 variant="label"
                 style={styles.textSupporting}

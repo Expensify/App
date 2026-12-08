@@ -11277,6 +11277,8 @@ const CONST = {
             RECENT_HISTORY: 'recentHistory',
             TOP_EXPENSES: 'topExpenses',
         },
+        /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
+        MAX_SHOWN_CHANGE_PERCENT: 1000,
     },
 
     SECTION_LIST_ITEM_TYPE: {

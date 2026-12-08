@@ -19,7 +19,7 @@ function InsightsRecentHistorySkeleton() {
     return Array.from({length: RECENT_HISTORY_PERIOD_COUNT}, (_, index) => (
         <View
             key={index}
-            style={[styles.p4, styles.gap1, index < RECENT_HISTORY_PERIOD_COUNT - 1 && styles.borderBottom]}
+            style={[styles.p4, styles.gap1]}
         >
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap4]}>
                 <View style={styles.flex1}>
