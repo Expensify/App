@@ -57,4 +57,3 @@ const FormHeader = Object.assign(FormHeaderRoot, {
 });
 
 export default FormHeader;
-export type {FormHeaderProps};

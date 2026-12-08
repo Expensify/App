@@ -22,4 +22,3 @@ function FormFields({children, style}: FormFieldsProps) {
 }
 
 export default FormFields;
-export type {FormFieldsProps};

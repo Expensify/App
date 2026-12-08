@@ -64,4 +64,3 @@ function FormSection({title, children, shouldShowDivider = true}: FormSectionPro
 }
 
 export default FormSection;
-export type {FormSectionProps};

@@ -21,4 +21,3 @@ function Divider({style}: DividerProps) {
 }
 
 export default Divider;
-export type {DividerProps};
