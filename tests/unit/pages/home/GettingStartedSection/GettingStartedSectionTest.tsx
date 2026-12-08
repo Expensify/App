@@ -48,10 +48,10 @@ jest.mock('@hooks/useLocalize', () =>
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({shouldUseNarrowLayout: false})));
 
-const renderGettingStartedSection = () =>
+const renderGettingStartedSection = (onVisibilityChange?: (isVisible: boolean) => void) =>
     render(
         <OnyxListItemProvider>
-            <GettingStartedSection />
+            <GettingStartedSection onVisibilityChange={onVisibilityChange} />
         </OnyxListItemProvider>,
     );
 
@@ -596,6 +596,47 @@ describe('GettingStartedSection', () => {
             const setupRulesItem = result.current.items.find((item) => item.key === 'setupRules');
             expect(setupRulesItem).toBeDefined();
             expect(setupRulesItem?.isComplete).toBe(true);
+        });
+    });
+
+    describe('visibility reporting', () => {
+        it('reports that it shows, so Home keeps Suggested hidden', async () => {
+            // Given an admin within the Getting started window
+            await setManageTeamUserState();
+            const onVisibilityChange = jest.fn();
+
+            // When the section renders
+            renderGettingStartedSection(onVisibilityChange);
+            await waitForBatchedUpdates();
+
+            // Then it reports that it shows
+            expect(onVisibilityChange).toHaveBeenLastCalledWith(true);
+        });
+
+        it('reports that it is hidden once the window has passed', async () => {
+            // Given an admin past the 60-day window
+            await setManageTeamUserState({trialStartDate: '2026-01-01'});
+            const onVisibilityChange = jest.fn();
+
+            // When the section renders
+            renderGettingStartedSection(onVisibilityChange);
+            await waitForBatchedUpdates();
+
+            // Then it reports that it is hidden, so Suggested can take its place
+            expect(onVisibilityChange).toHaveBeenLastCalledWith(false);
+        });
+
+        it('reports for the employee list of a workspace invitee', async () => {
+            // Given a new invitee
+            await setWorkspaceInviteeState();
+            const onVisibilityChange = jest.fn();
+
+            // When the section renders
+            renderGettingStartedSection(onVisibilityChange);
+            await waitForBatchedUpdates();
+
+            // Then the employee list reports that it shows
+            expect(onVisibilityChange).toHaveBeenLastCalledWith(true);
         });
     });
 

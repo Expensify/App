@@ -1202,6 +1202,30 @@ const translations: TranslationDeepObject<typeof en> = {
             reportMarkedAsDone: 'Note de frais marquée comme terminée',
             allReportsMarkedAsDone: 'Vous avez marqué toutes vos notes de frais comme terminées, bon travail.',
         },
+        suggestedSection: {
+            title: 'Suggestions',
+            addToWallet: {
+                title: 'Vous n’avez pas encore ajouté votre Carte Expensify au portefeuille de votre téléphone.',
+                subtitle: 'Ajoutez-la pour payer d’un simple geste.',
+                cta: 'Ajouter au portefeuille',
+            },
+            downloadApp: {
+                title: 'Vous avez ajouté plus de 5 reçus depuis un ordinateur.',
+                subtitle: 'Téléchargez l’application Expensify pour scanner des reçus et approuver des notes de frais en déplacement.',
+                memberSubtitle: 'Téléchargez l’application Expensify pour scanner des reçus en déplacement.',
+                cta: 'Obtenir l’application',
+            },
+            addDisplayName: {
+                title: 'Vous n’avez pas encore ajouté de nom d’affichage.',
+                subtitle: 'Ajoutez-en un pour que vos collègues vous reconnaissent d’un coup d’œil.',
+                cta: 'Ajouter un nom',
+            },
+            connectCard: {
+                title: 'Vous avez ajouté plus de 5 reçus pour des dépenses non remboursables.',
+                subtitle: 'Connectez votre carte pour ne plus marquer ces dépenses à la main.',
+                cta: 'Connecter la carte',
+            },
+        },
         upcomingTravel: 'Voyages à venir',
         upcomingTravelSection: {
             flightTo: ({destination}: {destination: string}) => `Vol vers ${destination}`,

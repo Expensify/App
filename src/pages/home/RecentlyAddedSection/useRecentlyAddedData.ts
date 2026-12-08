@@ -149,15 +149,20 @@ type RecentlyAddedData = {
  * fall back to the snapshot and reappear as a live expense. Deleted IDs are therefore remembered and suppressed
  * until the snapshot stops listing them.
  */
-function useRecentlyAddedData(): RecentlyAddedData {
-    const {accountID} = useCurrentUserPersonalDetails();
-    const {isOffline} = useNetwork();
-
+/** The search behind Recently added: every expense the user created, newest first. Other Home slots read its snapshot too. */
+function buildRecentlyAddedQueryJSON(accountID: number) {
     const query = buildQueryStringFromFilterFormValues({
         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
         from: [String(accountID)],
     });
-    const queryJSON = buildSearchQueryJSON(query);
+    return buildSearchQueryJSON(query);
+}
+
+function useRecentlyAddedData(): RecentlyAddedData {
+    const {accountID} = useCurrentUserPersonalDetails();
+    const {isOffline} = useNetwork();
+
+    const queryJSON = buildRecentlyAddedQueryJSON(accountID);
     const hash = queryJSON?.hash;
 
     const [searchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`);
@@ -392,5 +397,5 @@ function useRecentlyAddedExpense(item: RecentlyAddedItem): RecentlyAddedExpense 
     return buildRecentlyAddedExpense(item, localTransaction, localReport, translate);
 }
 
-export {buildRecentlyAddedExpense, useRecentlyAddedData, useRecentlyAddedExpense};
+export {buildRecentlyAddedExpense, buildRecentlyAddedQueryJSON, useRecentlyAddedData, useRecentlyAddedExpense};
 export type {RecentlyAddedItem};

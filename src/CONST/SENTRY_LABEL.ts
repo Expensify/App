@@ -1608,6 +1608,18 @@ const SENTRY_LABEL = {
             DOWNLOAD_APP: 'HomePage-GettingStartedBeginButton-DownloadApp',
         },
         GETTING_STARTED_FOOTER_HELP: 'HomePage-GettingStartedFooterHelp',
+        SUGGESTED_ITEM: {
+            ADD_TO_WALLET: 'HomePage-SuggestedItem-AddToWallet',
+            DOWNLOAD_APP: 'HomePage-SuggestedItem-DownloadApp',
+            ADD_DISPLAY_NAME: 'HomePage-SuggestedItem-AddDisplayName',
+            CONNECT_CARD: 'HomePage-SuggestedItem-ConnectCard',
+        },
+        SUGGESTED_ITEM_BUTTON: {
+            ADD_TO_WALLET: 'HomePage-SuggestedItemButton-AddToWallet',
+            DOWNLOAD_APP: 'HomePage-SuggestedItemButton-DownloadApp',
+            ADD_DISPLAY_NAME: 'HomePage-SuggestedItemButton-AddDisplayName',
+            CONNECT_CARD: 'HomePage-SuggestedItemButton-ConnectCard',
+        },
         QUICK_CREATE: {
             EXPENSE: 'HomePage-QuickCreate-Expense',
             REPORT: 'HomePage-QuickCreate-Report',

@@ -1197,6 +1197,26 @@ const translations: TranslationDeepObject<typeof en> = {
             reportMarkedAsDone: 'Rapport als voltooid gemarkeerd',
             allReportsMarkedAsDone: 'Je hebt al je rapporten als voltooid gemarkeerd, goed bezig.',
         },
+        suggestedSection: {
+            title: 'Voorgesteld',
+            addToWallet: {
+                title: 'Je hebt je Expensify Kaart nog niet aan de wallet op je telefoon toegevoegd.',
+                subtitle: 'Voeg hem toe om met één tik te betalen.',
+                cta: 'Aan wallet toevoegen',
+            },
+            downloadApp: {
+                title: 'Je hebt meer dan 5 bonnetjes op de desktop toegevoegd.',
+                subtitle: 'Download de Expensify-app om onderweg bonnetjes te scannen en rapporten goed te keuren.',
+                memberSubtitle: 'Download de Expensify-app om onderweg bonnetjes te scannen.',
+                cta: 'App downloaden',
+            },
+            addDisplayName: {title: 'Je hebt nog geen weergavenaam toegevoegd.', subtitle: 'Voeg er een toe zodat teamgenoten je in één oogopslag herkennen.', cta: 'Naam toevoegen'},
+            connectCard: {
+                title: 'Je hebt meer dan 5 bonnetjes voor niet-vergoedbare uitgaven toegevoegd.',
+                subtitle: 'Koppel je kaart, zodat je die uitgaven niet meer handmatig hoeft te markeren.',
+                cta: 'Kaart koppelen',
+            },
+        },
         upcomingTravel: 'Aankomende reizen',
         upcomingTravelSection: {
             flightTo: ({destination}: {destination: string}) => `Vlucht naar ${destination}`,

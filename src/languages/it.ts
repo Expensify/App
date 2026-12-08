@@ -1201,6 +1201,22 @@ const translations: TranslationDeepObject<typeof en> = {
             reportMarkedAsDone: 'Report contrassegnato come completato',
             allReportsMarkedAsDone: 'Hai contrassegnato tutti i tuoi report come completati, bel lavoro.',
         },
+        suggestedSection: {
+            title: 'Suggeriti',
+            addToWallet: {title: 'Non hai ancora aggiunto la tua Carta Expensify al wallet del telefono.', subtitle: 'Aggiungila per pagare con un tocco.', cta: 'Aggiungi al wallet'},
+            downloadApp: {
+                title: 'Hai aggiunto più di 5 ricevute da desktop.',
+                subtitle: 'Scarica l’app Expensify per scansionare ricevute e approvare report ovunque ti trovi.',
+                memberSubtitle: 'Scarica l’app Expensify per scansionare ricevute ovunque ti trovi.',
+                cta: 'Scarica l’app',
+            },
+            addDisplayName: {title: 'Non hai ancora aggiunto un nome visualizzato.', subtitle: 'Aggiungine uno così i colleghi ti riconoscono a colpo d’occhio.', cta: 'Aggiungi nome'},
+            connectCard: {
+                title: 'Hai aggiunto più di 5 ricevute per spese non rimborsabili.',
+                subtitle: 'Collega la tua carta per non dover più contrassegnare queste spese a mano.',
+                cta: 'Collega carta',
+            },
+        },
         upcomingTravel: 'Prossimi viaggi',
         upcomingTravelSection: {
             flightTo: ({destination}: {destination: string}) => `Volo per ${destination}`,

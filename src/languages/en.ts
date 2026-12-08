@@ -1410,6 +1410,18 @@ const translations = {
             talkToAccountExecutive: 'Talk to your account executive',
             forGuidedSetup: 'for guided setup.',
         },
+        suggestedSection: {
+            title: 'Suggested',
+            addToWallet: {title: 'You haven’t added your Expensify Card to your phone’s wallet.', subtitle: 'Add it to pay with a tap.', cta: 'Add to wallet'},
+            downloadApp: {
+                title: 'You’ve added over 5 receipts on desktop.',
+                subtitle: 'Get the Expensify app to scan receipts and approve reports on the go.',
+                memberSubtitle: 'Get the Expensify app to scan receipts on the go.',
+                cta: 'Get the app',
+            },
+            addDisplayName: {title: 'You haven’t added a display name yet.', subtitle: 'Add one so teammates can recognize you at a glance.', cta: 'Add name'},
+            connectCard: {title: 'You’ve added over 5 receipts for non-reimbursable expenses.', subtitle: 'Connect your card to skip marking those expenses by hand.', cta: 'Connect card'},
+        },
         upcomingTravel: 'Upcoming travel',
         upcomingTravelSection: {
             flightTo: ({destination}: {destination: string}) => `Flight to ${destination}`,

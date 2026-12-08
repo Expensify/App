@@ -40,6 +40,7 @@ import GettingStartedSection from './GettingStartedSection';
 import {HomePageSkeletonRowCards, HomePageSkeletonSpinnerCard} from './HomePageSkeleton';
 import InsightsSection from './InsightsSection';
 import RecentlyAddedSection from './RecentlyAddedSection';
+import SuggestedSection from './SuggestedSection';
 import UpcomingTravelSection from './UpcomingTravelSection';
 import YourSpendSection from './YourSpendSection';
 
@@ -76,6 +77,9 @@ function HomePage() {
     // happens on breakpoint change, converting between anchored popover and bottom-docked modal instead of vanishing.
     const [isConciergeMenuVisible, setIsConciergeMenuVisible] = useState(false);
 
+    // Suggested takes the place of Getting started, so it waits until that section reports it is hidden
+    const [isGettingStartedVisible, setIsGettingStartedVisible] = useState<boolean>();
+
     // Held at the same array index in both states, and keyed so the match never depends on that index holding:
     // a match that costs it a move relocates the host node, which blurs a focused Concierge input.
     const forYouSection = (
@@ -102,7 +106,8 @@ function HomePage() {
                 </>
             ) : (
                 <>
-                    <GettingStartedSection />
+                    <GettingStartedSection onVisibilityChange={setIsGettingStartedVisible} />
+                    <SuggestedSection isGettingStartedVisible={isGettingStartedVisible} />
                     <UpcomingTravelSection />
                     <YourSpendSection />
                     <RecentlyAddedSection />
@@ -121,7 +126,7 @@ function HomePage() {
                     <HomePageSkeletonSpinnerCard />
                 ) : (
                     <>
-                        <GettingStartedSection />
+                        <GettingStartedSection onVisibilityChange={setIsGettingStartedVisible} />
                         <InsightsSection />
                     </>
                 )}
@@ -136,6 +141,7 @@ function HomePage() {
                     <>
                         <EarlyRenewalOfferSection />
                         <FreeTrialSection />
+                        <SuggestedSection isGettingStartedVisible={isGettingStartedVisible} />
                         <YourSpendSection />
                         <RecentlyAddedSection />
                         <UpcomingTravelSection />
