@@ -72,14 +72,22 @@ function DynamicSuccessPage({route}: DynamicSuccessPageProps) {
     // listener does not swap Home a second time when their dismiss arrives.
     const isLeavingForcedFlowRef = useRef(false);
 
-    const completeForcedOnboarding2FAHandoff = () => {
+    // Both forced-onboarding exits clear 2FA data, build the resume params, and resume onboarding.
+    // The caller only chooses how Home is revealed: the buttons dismiss the panel, and an in-flight back swaps Home underneath it.
+    const handOffForcedOnboarding = (revealHome: (resumeOnboarding: () => void) => void) => {
         isLeavingForcedFlowRef.current = true;
         clearTwoFactorAuthData(is2FAEnabled, true);
         const onboardingFlowParams = buildOnboardingFlowParams(account, onboardingValues, onboardingCompanySize, onboardingPurposeSelected, onboardingInitialPath);
-        Navigation.revealRouteBeforeDismissingModal(ROUTES.HOME, {
-            afterTransition: () => {
-                resumeOnboardingAfterRequired2FASetup(onboardingFlowParams);
-            },
+        revealHome(() => {
+            resumeOnboardingAfterRequired2FASetup(onboardingFlowParams);
+        });
+    };
+
+    const completeForcedOnboarding2FAHandoff = () => {
+        handOffForcedOnboarding((resumeOnboarding) => {
+            Navigation.revealRouteBeforeDismissingModal(ROUTES.HOME, {
+                afterTransition: resumeOnboarding,
+            });
         });
     };
 
@@ -99,17 +107,17 @@ function DynamicSuccessPage({route}: DynamicSuccessPageProps) {
         if (isLeavingForcedFlowRef.current || !(isForcedSetupFlow || shouldReturnToOnboardingAfter2FA)) {
             return;
         }
-        isLeavingForcedFlowRef.current = true;
         if (shouldReturnToOnboardingAfter2FA) {
-            clearTwoFactorAuthData(is2FAEnabled, true);
-            const onboardingFlowParams = buildOnboardingFlowParams(account, onboardingValues, onboardingCompanySize, onboardingPurposeSelected, onboardingInitialPath);
-            Navigation.replaceFullscreenUnderRHP(ROUTES.HOME);
-            TransitionTracker.runAfterTransitions({
-                callback: () => resumeOnboardingAfterRequired2FASetup(onboardingFlowParams),
-                waitForUpcomingTransition: 'navigation',
+            handOffForcedOnboarding((resumeOnboarding) => {
+                Navigation.replaceFullscreenUnderRHP(ROUTES.HOME);
+                TransitionTracker.runAfterTransitions({
+                    callback: resumeOnboarding,
+                    waitForUpcomingTransition: 'navigation',
+                });
             });
             return;
         }
+        isLeavingForcedFlowRef.current = true;
         Navigation.replaceFullscreenUnderRHP(ROUTES.HOME);
     });
 
