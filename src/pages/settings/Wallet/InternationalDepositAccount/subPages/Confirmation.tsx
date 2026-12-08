@@ -103,7 +103,7 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
             id: 'bankCurrency',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.INTERNATIONAL_CONFIRMATION_EDIT.BANK_ACCOUNT_DETAILS,
             description: translate('common.currency'),
-            title: `${formValues.bankCurrency} - ${getCurrencySymbol(formValues.bankCurrency)}`,
+            title: `${formValues.bankCurrency} - ${getCurrencySymbol(formValues.bankCurrency ?? '')}`,
             onPress: () => {
                 onMove(STEP_INDEXES.BANK_ACCOUNT_DETAILS);
             },

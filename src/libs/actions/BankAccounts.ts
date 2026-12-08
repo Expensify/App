@@ -1838,7 +1838,7 @@ function updateBankAccountName(bankAccountID: number, newName: string, oldName?:
     API.write(WRITE_COMMANDS.UPDATE_BANK_ACCOUNT, parameters, onyxData);
 }
 
-function createCorpayBankAccountForWalletFlow(data: InternationalBankAccountForm, classification: string, destinationCountry: string, preferredMethod: string) {
+function createCorpayBankAccountForWalletFlow(data: Partial<InternationalBankAccountForm>, classification: string, destinationCountry: string, preferredMethod: string) {
     const inputData = {
         ...data,
         classification,

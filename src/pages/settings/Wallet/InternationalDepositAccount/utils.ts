@@ -16,7 +16,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import lodashSortBy from 'lodash/sortBy';
 
-import type {CorpayFieldsMapByPage} from './types';
+import type {CorpayFieldsMapByPage, InternationalBankAccountFormValues} from './types';
 
 function getFieldsMap(corpayFields: OnyxEntry<CorpayFields>): CorpayFieldsMapByPage {
     return (corpayFields?.formFields ?? []).reduce<CorpayFieldsMapByPage>((acc, field) => {
@@ -44,10 +44,11 @@ function getSubstepValues(
     privatePersonalDetails: OnyxEntry<PrivatePersonalDetails>,
     corpayFields: OnyxEntry<CorpayFields>,
     bankAccountList: OnyxEntry<BankAccountList>,
-    internationalBankAccountDraft: OnyxEntry<InternationalBankAccountForm>,
+    // The draft holds only field values
+    internationalBankAccountDraft: OnyxEntry<Partial<Record<string, string>>>,
     country: OnyxEntry<string>,
     fieldsMap: CorpayFieldsMapByPage,
-): InternationalBankAccountForm {
+): InternationalBankAccountFormValues {
     const address = getCurrentAddress(privatePersonalDetails);
     const personalDetailsFieldMap = fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_HOLDER_DETAILS];
     const {street} = address ?? {};
@@ -56,8 +57,7 @@ function getSubstepValues(
     const lastName = privatePersonalDetails?.legalLastName ?? '';
     const fullName = `${firstName} ${lastName}`.trim() ? `${firstName} ${lastName}`.trim() : undefined;
     const latestBankAccount = getLatestCreatedBankAccount(bankAccountList);
-    // The undefined values below clear draft values for fields this country does not use, so the result holds undefined values that the form type does not allow
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    // The undefined values below clear draft values for fields this country does not use
     return {
         ...internationalBankAccountDraft,
         bankCountry: internationalBankAccountDraft?.bankCountry ?? corpayFields?.bankCountry ?? address?.country ?? latestBankAccount?.bankCountry ?? country ?? '',
@@ -73,7 +73,7 @@ function getSubstepValues(
         accountHolderPhoneNumber: !isEmptyObject(personalDetailsFieldMap?.accountHolderPhoneNumber)
             ? (internationalBankAccountDraft?.accountHolderPhoneNumber ?? privatePersonalDetails?.phoneNumber)
             : undefined,
-    } as unknown as InternationalBankAccountForm;
+    };
 }
 
 function getInitialPersonalDetailsValues(privatePersonalDetails: OnyxEntry<PrivatePersonalDetails>): InternationalBankAccountForm {
@@ -94,7 +94,7 @@ function getInitialPersonalDetailsValues(privatePersonalDetails: OnyxEntry<Priva
     };
 }
 
-function testValidation(values: InternationalBankAccountForm, fieldsMap: CorpayFieldsMap = {}) {
+function testValidation(values: Partial<InternationalBankAccountForm>, fieldsMap: CorpayFieldsMap = {}) {
     for (const fieldName in fieldsMap) {
         if (!fieldName) {
             continue;
@@ -112,7 +112,7 @@ function testValidation(values: InternationalBankAccountForm, fieldsMap: CorpayF
     return true;
 }
 
-function getInitialSubstep(values: InternationalBankAccountForm, fieldsMap: CorpayFieldsMapByPage) {
+function getInitialSubstep(values: InternationalBankAccountFormValues, fieldsMap: CorpayFieldsMapByPage) {
     if (values.bankCountry === '' || isEmptyObject(fieldsMap)) {
         return CONST.CORPAY_FIELDS.INDEXES.MAPPING.COUNTRY_SELECTOR;
     }
