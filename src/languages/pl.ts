@@ -7686,7 +7686,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                     turnOnTravel: 'Włącz podróże',
                     turnOffTravel: 'Wyłącz podróże',
                     manageMembers: 'Zarządzaj członkami',
-                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Mogą rezerwować podróże: ${enabledCount} z ${totalCount}`,
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Może rezerwować podróże: ${enabledCount} z ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {
@@ -11501,7 +11501,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `zmienił obieg akceptacji dla ${member}, aby przekazywać raporty powyżej ${limit} (wcześniej ${previousLimit})`,
         updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
-            enabled ? 'włączył(a) rezerwowanie podróży dla nowych członków' : 'wyłączył(a) rezerwowanie podróży dla nowych członków',
+            enabled ? 'włączył rezerwację podróży dla nowych członków' : 'wyłączył rezerwacje podróży dla nowych członków',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `włączył(a) rezerwację podróży dla ${displayName}` : `wyłączył(a) rezerwację podróży dla ${displayName}`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `wyłączył rezerwację podróży dla ${memberNames}`,

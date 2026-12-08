@@ -7602,8 +7602,8 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                         subtitle: 'Envie as categorias, tags e campos de relatório deste workspace para o Expensify Travel para que os viajantes os respondam no momento da reserva.',
                     },
                     autoEnableNewMembers: {
-                        title: 'Ativar viagens automaticamente para novos membros',
-                        subtitle: 'Qualquer pessoa que entrar neste espaço de trabalho pode reservar viagens imediatamente.',
+                        title: 'Ativar automaticamente viagens para novos membros',
+                        subtitle: 'Qualquer pessoa que entrar neste workspace pode reservar viagens imediatamente.',
                     },
                 },
                 members: {
@@ -7614,7 +7614,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                     turnOnTravel: 'Ativar viagens',
                     turnOffTravel: 'Desativar viagens',
                     manageMembers: 'Gerenciar membros',
-                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Podem reservar viagens: ${enabledCount} de ${totalCount}`,
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Pode reservar viagens: ${enabledCount} de ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {

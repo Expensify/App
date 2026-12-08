@@ -7611,7 +7611,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                     turnOnTravel: 'Attiva i viaggi',
                     turnOffTravel: 'Disattiva i viaggi',
                     manageMembers: 'Gestisci membri',
-                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Possono prenotare viaggi: ${enabledCount} su ${totalCount}`,
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Può prenotare viaggi: ${enabledCount} di ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {
@@ -11446,7 +11446,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `ha modificato il flusso di approvazione per ${member} per inoltrare i report superiori a ${limit} (in precedenza ${previousLimit})`,
         updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
-            enabled ? 'ha attivato la prenotazione dei viaggi per i nuovi membri' : 'ha disattivato la prenotazione dei viaggi per i nuovi membri',
+            enabled ? 'ha attivato la prenotazione viaggi per i nuovi membri' : 'ha disattivato la prenotazione viaggi per i nuovi membri',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `ha attivato la prenotazione viaggi per ${displayName}` : `ha disattivato la prenotazione viaggi per ${displayName}`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `ha disattivato la prenotazione viaggi per ${memberNames}`,
