@@ -325,7 +325,18 @@ function ConfirmationStep({
                     <DotIndicatorMessage
                         textStyles={[styles.formError]}
                         type="error"
-                        messages={{error: errorFSClass ? <Text fsClass={errorFSClass}>{error}</Text> : error}}
+                        messages={{
+                            error: errorFSClass ? (
+                                <Text
+                                    fsClass={errorFSClass}
+                                    accessibilityLabel=""
+                                >
+                                    {error}
+                                </Text>
+                            ) : (
+                                error
+                            ),
+                        }}
                     />
                 )}
                 <FormAlertWrapper

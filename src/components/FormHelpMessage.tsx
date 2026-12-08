@@ -1,5 +1,6 @@
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -81,6 +82,7 @@ function FormHelpMessage({
     const icons = useMemoizedLazyExpensifyIcons(['DotIndicator', 'Exclamation']);
     const {getErrorAnnouncementKey} = useContext(FormContext);
     const errorAnnouncementKey = getErrorAnnouncementKey();
+    const isMasked = useIsFSMasked(forwardedFSClass);
 
     const isWeb = getPlatform() === CONST.PLATFORM.WEB;
     const shouldAnnounceError = isError && typeof message === 'string' && !!message && !shouldRenderMessageAsHTML && children == null;
@@ -172,6 +174,7 @@ function FormHelpMessage({
                             role={visibleMessageRole}
                             accessibilityRole={!isWeb && shouldAnnounceError ? CONST.ROLE.ALERT : undefined}
                             accessibilityLiveRegion={visibleMessageLiveRegion}
+                            {...(isMasked ? {accessibilityLabel: ''} : {})}
                         >
                             {message}
                         </Text>
