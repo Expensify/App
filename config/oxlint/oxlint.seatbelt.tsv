@@ -870,7 +870,6 @@
 "../../src/libs/ReportUtils.ts"	"unicorn/prefer-array-some"	1
 "../../src/libs/RequireFieldsRulesUtils.ts"	"oxc/no-accumulating-spread"	1
 "../../src/libs/sanitizeLogParams.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
-"../../src/libs/SearchAutocompleteUtils.ts"	"unicorn/prefer-array-flat-map"	1
 "../../src/libs/SearchQueryUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/libs/SearchQueryUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	46
 "../../src/libs/SearchQueryUtils.ts"	"unicorn/prefer-array-flat-map"	1
@@ -1150,13 +1149,10 @@
 "../../src/pages/RoomDescriptionPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/ScheduleCall/ScheduleCallConfirmationPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/ScheduleCall/ScheduleCallPage.tsx"	"no-restricted-imports"	1
-"../../src/pages/Search/EmptySearchView.tsx"	"unicorn/prefer-array-flat-map"	1
-"../../src/pages/Search/EmptySearchView.tsx"	"unicorn/prefer-array-some"	2
 "../../src/pages/Search/SavedSearchRenamePage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/Search/SavedSearchRenamePage.tsx"	"no-restricted-imports"	1
 "../../src/pages/Search/SearchAdvancedFiltersContentPage/SearchAdvancedFiltersContentBase.tsx"	"no-restricted-imports"	1
 "../../src/pages/Search/SearchAdvancedFiltersPage/SearchAdvancedFiltersBase.tsx"	"no-restricted-imports"	1
-"../../src/pages/Search/SearchAdvancedFiltersProvider.tsx"	"unicorn/prefer-array-some"	1
 "../../src/pages/Search/SearchChangeApproverPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/Search/SearchChangeApproverPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/Search/SearchEditMultiple/SearchEditMultipleAttendeesPage.tsx"	"no-restricted-imports"	1
@@ -1829,7 +1825,6 @@
 "../../tests/unit/Search/LazyGroupSelectionTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/Search/SearchQueryUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../tests/unit/Search/SearchUIUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
-"../../tests/unit/Search/SearchUIUtilsTest.ts"	"unicorn/prefer-array-flat-map"	2
 "../../tests/unit/Search/yourSpendApplicabilityTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/SearchActionsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	5
 "../../tests/unit/SearchAutocompleteListTest.tsx"	"import/no-duplicates"	1
