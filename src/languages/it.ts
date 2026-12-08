@@ -7598,10 +7598,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                         subtitle:
                             'Invia le categorie, i tag e i campi di rendiconto di questo spazio di lavoro a Expensify Travel così che chi viaggia li compili al momento della prenotazione.',
                     },
-                    autoEnableNewMembers: {
-                        title: 'Attiva automaticamente i viaggi per i nuovi membri',
-                        subtitle: 'Chiunque si unisca a questo spazio di lavoro può prenotare viaggi subito.',
-                    },
+                    autoEnableNewMembers: {title: 'Attiva automaticamente i viaggi per i nuovi membri', subtitle: 'Chiunque si unisca a questo workspace può prenotare viaggi subito.'},
                 },
                 members: {
                     offDescription: 'Impossibile prenotare viaggi',
@@ -7611,7 +7608,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                     turnOnTravel: 'Attiva i viaggi',
                     turnOffTravel: 'Disattiva i viaggi',
                     manageMembers: 'Gestisci membri',
-                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Può prenotare viaggi: ${enabledCount} di ${totalCount}`,
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Può prenotare viaggi: ${enabledCount} su ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {

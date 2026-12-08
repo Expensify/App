@@ -7759,7 +7759,10 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                         subtitle:
                             'Σπρώξτε τις κατηγορίες, τις ετικέτες και τα πεδία αναφοράς αυτού του χώρου εργασίας στο Expensify Travel, ώστε οι ταξιδιώτες να τα απαντούν κατά την ώρα της κράτησης.',
                     },
-                    autoEnableNewMembers: {title: 'Ενεργοποίηση ταξιδιών αυτόματα για νέα μέλη', subtitle: 'Όποιος/α συμμετέχει σε αυτόν τον χώρο εργασίας μπορεί να κλείσει ταξίδι αμέσως.'},
+                    autoEnableNewMembers: {
+                        title: 'Ενεργοποίηση ταξιδιών αυτόματα για νέα μέλη',
+                        subtitle: 'Όποιος/όποια συμμετέχει σε αυτόν τον χώρο εργασίας μπορεί να κλείνει ταξίδια αμέσως.',
+                    },
                 },
                 members: {
                     offDescription: 'Δεν είναι δυνατή η κράτηση ταξιδιού',
@@ -7769,7 +7772,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                     turnOnTravel: 'Ενεργοποίηση ταξιδιών',
                     turnOffTravel: 'Απενεργοποίηση ταξιδιών',
                     manageMembers: 'Διαχείριση μελών',
-                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Μπορεί να κλείνει ταξίδια: ${enabledCount} από ${totalCount}`,
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Μπορούν να κλείνουν ταξίδια: ${enabledCount} από ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {
