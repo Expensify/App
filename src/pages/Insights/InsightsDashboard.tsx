@@ -74,7 +74,7 @@ import {getQueryGroupBy} from './insightsGroupByUtils';
 import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
-import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE} from './resolveDashboardState';
+import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
 import InsightsUpsellState from './states/InsightsUpsellState';
@@ -447,20 +447,6 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const rankingGraphKeys = [headlineSpec, ...supportingSpecs].filter((chart) => !!chart.rankedItems).map((chart) => chart.graphKey);
     const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, rankingGraphKeys)});
     const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions);
-    // A selection that leaves the dashboard as it is renders nothing new, so a span started for it would have no load to end on.
-    const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages) => {
-        if (getInsightsLoadKey(dashboardID, nextFilters, nextViolationStages, exclusions) === loadKey) {
-            return;
-        }
-        startInsightsDashboardContentLoadSpan();
-    };
-    const updateFilters = (update: Partial<InsightsFilters>) => {
-        if (isExporting) {
-            return;
-        }
-        startContentLoadSpan({...filters, ...update}, violationStages);
-        setFilters(update);
-    };
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
     const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
@@ -472,18 +458,6 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const snapshotHashes = query?.snapshotHashes.join(',');
     // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
     useShowSearchSnapshots(query?.snapshotHashes);
-    const updateViolationStage = (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => {
-        const chartSpec = [headlineSpec, ...supportingSpecs].find((spec) => spec.graphKey === graphKey);
-        const isStageAlreadyShown = !!chartSpec && getViolationStage(chartSpec, violationStages) === stage;
-        if (isExporting || isStageAlreadyShown) {
-            return;
-        }
-        startContentLoadSpan(filters, {...violationStages, [graphKey]: stage});
-        setViolationStages((currentStages) => ({
-            ...currentStages,
-            [graphKey]: stage,
-        }));
-    };
     // The bucket actually queried, which Running total resolves to a real day/month bucket. Toggling Running total alone leaves this unchanged, so it stays a client-side transform with no refetch.
     const queryGroupBy = getQueryGroupBy(filters);
 
@@ -602,6 +576,41 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const state = getDashboardState(dashboard, isOffline, charts, shouldUpsell, hasLoadedBefore);
     // Kept below the request effect, so the effect in here sees a request sent in the same commit
     useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline, failureRetryCountRef});
+
+    // A selection that leaves the dashboard as it is renders nothing new, so a span started for it would have no load to end on.
+    const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages) => {
+        if (getInsightsLoadKey(dashboardID, nextFilters, nextViolationStages, exclusions) === loadKey) {
+            return;
+        }
+        // Without a request, a selection made before the charts show is part of the load still running, and a new span would cancel the span of that load
+        if (!isDashboardContentVisible(state, charts, filters)) {
+            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions);
+            const needsRequest = nextQuery?.hash !== hash || nextQuery?.snapshotHashes.join(',') !== snapshotHashes || getQueryGroupBy(nextFilters) !== queryGroupBy;
+            if (!needsRequest) {
+                return;
+            }
+        }
+        startInsightsDashboardContentLoadSpan();
+    };
+    const updateFilters = (update: Partial<InsightsFilters>) => {
+        if (isExporting) {
+            return;
+        }
+        startContentLoadSpan({...filters, ...update}, violationStages);
+        setFilters(update);
+    };
+    const updateViolationStage = (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => {
+        const chartSpec = [headlineSpec, ...supportingSpecs].find((spec) => spec.graphKey === graphKey);
+        const isStageAlreadyShown = !!chartSpec && getViolationStage(chartSpec, violationStages) === stage;
+        if (isExporting || isStageAlreadyShown) {
+            return;
+        }
+        startContentLoadSpan(filters, {...violationStages, [graphKey]: stage});
+        setViolationStages((currentStages) => ({
+            ...currentStages,
+            [graphKey]: stage,
+        }));
+    };
 
     const tabSelector =
         accessibleDashboards.length > 1 ? (
