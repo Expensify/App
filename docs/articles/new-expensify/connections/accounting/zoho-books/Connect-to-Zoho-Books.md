@@ -39,7 +39,7 @@ Select **Configure** to view:
 - The connected Zoho Books organization.
 - The **Import**, **Export**, and **Advanced** settings.
 
-Learn how to [configure Zoho Books import, export, and advanced settings](/articles/new-expensify/connections/zoho-books/Configure-Zoho-Books).
+Learn how to [configure Zoho Books import, export, and advanced settings](/articles/new-expensify/connections/accounting/zoho-books/Configure-Zoho-Books).
 
 ![Connections page showing active Zoho Books integration]({{site.url}}/assets/images/Connections_Zoho.png){:width="100%"}
 

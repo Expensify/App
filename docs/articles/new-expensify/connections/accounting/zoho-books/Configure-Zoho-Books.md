@@ -10,7 +10,7 @@ order: 2
 
 Configure how Expensify imports accounting data from Zoho Books, exports expenses, and syncs payments and settlements.
 
-If you haven't connected your organization yet, learn how to [connect to Zoho Books](/articles/new-expensify/connections/zoho-books/Connect-to-Zoho-Books).
+If you haven't connected your organization yet, learn how to [connect to Zoho Books](/articles/new-expensify/connections/accounting/zoho-books/Connect-to-Zoho-Books).
 
 ## Where to find Zoho Books configuration settings
 
@@ -44,7 +44,7 @@ Select **Export** to configure:
 
 Note: For reimbursable expenses, the employee must exist as a vendor in Zoho Books with an email address matching their Expensify email address. The vendor and exported bill must also use the same currency.
 
-Learn how to [manage Zoho Books vendor matching](/articles/new-expensify/connections/zoho-books/Manage-Vendor-Matching-for-Zoho-Books).
+Learn how to [manage Zoho Books vendor matching](/articles/new-expensify/connections/accounting/zoho-books/Manage-Vendor-Matching-for-Zoho-Books).
 
 ## How to export company card expenses to multiple Zoho Books accounts
 
@@ -104,7 +104,7 @@ The **Tax rates** setting only appears when tax rates are available in your conn
 
 Each employee submitting reimbursable expenses must exist as a vendor in Zoho Books with an email address matching their Expensify email address. The vendor and exported bill must also use the same currency.
 
-Learn how to [manage Zoho Books vendor matching](/articles/new-expensify/connections/zoho-books/Manage-Vendor-Matching-for-Zoho-Books).
+Learn how to [manage Zoho Books vendor matching](/articles/new-expensify/connections/accounting/zoho-books/Manage-Vendor-Matching-for-Zoho-Books).
 
 ## What's the difference between Accrual and Cash exports in Zoho Books?
 

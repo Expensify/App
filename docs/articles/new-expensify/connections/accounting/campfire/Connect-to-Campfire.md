@@ -52,7 +52,7 @@ After the connection is established, Campfire appears as connected on the **Conn
 
 If your Campfire organization has multiple entities, you can choose which one to connect. If only one eligible entity is available, Expensify selects it automatically. The selected entity determines which accounting data is available in Expensify.
 
-After the first sync, you can configure how data imports and exports. Learn how to [configure Campfire import, export, and advanced settings](/articles/new-expensify/connections/campfire/Configure-Campfire).
+After the first sync, you can configure how data imports and exports. Learn how to [configure Campfire import, export, and advanced settings](/articles/new-expensify/connections/accounting/campfire/Configure-Campfire).
 
 ---
 

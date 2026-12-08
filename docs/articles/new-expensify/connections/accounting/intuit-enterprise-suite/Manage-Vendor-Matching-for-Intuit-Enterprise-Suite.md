@@ -16,7 +16,7 @@ This feature is available to workspace admins whose workspace:
  - Is connected to Intuit Enterprise Suite.
  - Has **Export company card expenses as** set **Credit card** or **Debit card** in the Intuit Enterprise Suite configuration in Expensify.
 
-If your workspace isn't connected to Intuit Enterprise Suite yet, learn how to [connect to Intuit Enterprise Suite](/articles/new-expensify/connections/intuit-enterprise-suite/Connect-to-Intuit-Enterprise-Suite).
+If your workspace isn't connected to Intuit Enterprise Suite yet, learn how to [connect to Intuit Enterprise Suite](/articles/new-expensify/connections/accounting/intuit-enterprise-suite/Connect-to-Intuit-Enterprise-Suite).
 
 ## How vendors are matched to Intuit Enterprise Suite company card expenses
 

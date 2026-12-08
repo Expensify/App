@@ -53,7 +53,7 @@ After the connection is established, DualEntry appears as connected on the **Con
 
 If your DualEntry organization has multiple companies, you can choose which one to connect. If only one eligible company is available, Expensify selects it automatically. The selected company determines which accounting data is available in Expensify.
 
-After the initial sync completes, you can configure your import, export, and advanced accounting settings. Learn how to [configure your DualEntry import, export, and advanced settings](/articles/new-expensify/connections/dualentry/Configure-DualEntry).
+After the initial sync completes, you can configure your import, export, and advanced accounting settings. Learn how to [configure your DualEntry import, export, and advanced settings](/articles/new-expensify/connections/accounting/dualentry/Configure-DualEntry).
 
 ---
 

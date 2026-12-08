@@ -22,7 +22,7 @@ To export reports to Campfire, you must:
 - Have an approved, paid, or closed expense report.
 - Use a workspace connected to Campfire.
 
-Learn how to [connect to Campfire](/articles/new-expensify/connections/campfire/Connect-to-Campfire).
+Learn how to [connect to Campfire](/articles/new-expensify/connections/accounting/campfire/Connect-to-Campfire).
 
 ---
 
@@ -87,7 +87,7 @@ When an export fails, the report history shows **failed to export this report to
 - **No Campfire vendor found for** – Reimbursable expenses export as vendor bills to the Campfire vendor whose email matches the report submitter’s email. Add the submitter as a vendor in Campfire using that email, then export the report again.
 - **Please select a Campfire company card account** – Company card expenses need a Campfire account. Choose a **Company card account** in your Campfire export settings, then export the report again.
 
-Learn how to [configure Campfire export settings](/articles/new-expensify/connections/campfire/Configure-Campfire).
+Learn how to [configure Campfire export settings](/articles/new-expensify/connections/accounting/campfire/Configure-Campfire).
 
 ---
 

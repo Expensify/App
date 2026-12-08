@@ -16,7 +16,7 @@ Workspace admins can configure the default vendor for a connected Zoho Books org
 
 The **Vendor** field is available on non-reimbursable expenses with a configured Zoho Books connection. It isn't shown on reimbursable expenses or invoices.
 
-If your organization isn't connected yet, learn how to [connect to Zoho Books](/articles/new-expensify/connections/zoho-books/Connect-to-Zoho-Books).
+If your organization isn't connected yet, learn how to [connect to Zoho Books](/articles/new-expensify/connections/accounting/zoho-books/Connect-to-Zoho-Books).
 
 ## How to select a Zoho Books vendor on an expense
 
