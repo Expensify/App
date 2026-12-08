@@ -2825,11 +2825,17 @@ function getApprovalWorkflowRulesOfflineFeedback(members: Member[], rules: OnyxC
             continue;
         }
 
+        if (!errors) {
+            errors = {};
+            // Error keys are data, so assigning them must never call a setter on Object.prototype.
+            Object.setPrototypeOf(errors, null);
+        }
+
         // A failed rule decides how the workflow shows its error: a rule that failed to be added stays pending until it's dismissed
-        errors = {...errors, ...rule.errors};
+        Object.assign(errors, rule.errors);
         pendingAction = rulePendingAction ?? pendingAction;
     }
-    return {pendingAction, errors};
+    return {pendingAction, errors: errors && {...errors}};
 }
 
 /** Whether a workflow has an invalid approver, including its over-limit approver. */
