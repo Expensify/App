@@ -438,9 +438,18 @@ function extractTransactionIDsFromSearchResults(searchResultsData: Partial<Searc
  * Helper function to extract report action IDs from search results data.
  */
 function extractReportActionIDsFromSearchResults(searchResultsData: Partial<SearchResults['data']>): string[] {
-    return Object.keys(searchResultsData ?? {})
-        .filter(isReportActionEntry)
-        .flatMap((key) => Object.keys(searchResultsData[key] ?? {}));
+    const reportActionIDs: string[] = [];
+
+    for (const key of Object.keys(searchResultsData ?? {})) {
+        if (!isReportActionEntry(key)) {
+            continue;
+        }
+        for (const reportActionID of Object.keys(searchResultsData[key] ?? {})) {
+            reportActionIDs.push(reportActionID);
+        }
+    }
+
+    return reportActionIDs;
 }
 
 function getIDsWrittenSince(writeIDs: Record<string, number> | undefined, handledWriteID: number): string[] {

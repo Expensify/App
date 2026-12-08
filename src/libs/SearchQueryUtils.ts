@@ -2843,20 +2843,37 @@ function getDisplayQueryFiltersForKey(
     bankAccountList?: OnyxTypes.BankAccountList,
 ) {
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE) {
-        const taxRateIDs = queryFilter.map((filter) => filter.value.toString());
-        const taxRateNames = taxRateIDs.flatMap((id) => {
-            const taxRate = Object.entries(taxRates)
-                .filter(([, IDs]) => IDs.includes(id))
-                .map(([name]) => name);
-            return taxRate.length > 0 ? taxRate : id;
-        });
+        if (queryFilter.length === 0) {
+            return [];
+        }
 
-        const uniqueTaxRateNames = [...new Set(taxRateNames)];
+        const taxRateNamesByID = new Map<string, string[]>();
+        for (const [name, taxRateIDs] of Object.entries(taxRates)) {
+            for (const taxRateID of taxRateIDs) {
+                const names = taxRateNamesByID.get(taxRateID);
+                if (names) {
+                    names.push(name);
+                } else {
+                    taxRateNamesByID.set(taxRateID, [name]);
+                }
+            }
+        }
 
-        return uniqueTaxRateNames.map((taxRate) => ({
-            operator: queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND,
-            value: taxRate,
-        }));
+        const operator = queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND;
+        const seenValues = new Set<string>();
+        const displayFilters: QueryFilter[] = [];
+        for (const filter of queryFilter) {
+            const taxRateID = filter.value.toString();
+            for (const value of taxRateNamesByID.get(taxRateID) ?? [taxRateID]) {
+                if (seenValues.has(value)) {
+                    continue;
+                }
+                seenValues.add(value);
+                displayFilters.push({operator, value});
+            }
+        }
+
+        return displayFilters;
     }
 
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED) {
