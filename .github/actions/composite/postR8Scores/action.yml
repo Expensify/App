@@ -40,23 +40,30 @@ runs:
         github-token: ${{ inputs.GITHUB_TOKEN }}
         script: |
           const {owner, repo} = context.repo;
+          let mergeBase;
           try {
               const {data: comparison} = await github.rest.repos.compareCommitsWithBasehead({owner, repo, basehead: `main...${process.env.APP_SHA}`, per_page: 1});
-              const mergeBase = comparison.merge_base_commit.sha;
+              mergeBase = comparison.merge_base_commit.sha;
+          } catch (error) {
+              core.warning(`Could not find the main commit of ${process.env.APP_SHA}: ${error.message}`);
+              return;
+          }
+          core.setOutput('mergeBase', mergeBase);
+          core.setOutput('baselineKey', `r8-scores-main-${mergeBase}`);
+
+          try {
               // listCommits mixes in the commits of merged branches, so it reads the API maximum of 100 to cover 10 first-parent ancestors.
               const {data: commits} = await github.rest.repos.listCommits({owner, repo, sha: mergeBase, per_page: 100});
               const firstParents = new Map(commits.map((commit) => [commit.sha, commit.parents[0]?.sha]));
 
               // A cache restore takes at most 10 keys, so the search covers the merge base and its 9 closest first-parent ancestors.
-              const keys = [];
-              for (let sha = mergeBase; sha && keys.length < 10; sha = firstParents.get(sha)) {
-                  keys.push(`r8-scores-main-${sha}`);
+              const restoreKeys = [];
+              for (let sha = firstParents.get(mergeBase); sha && restoreKeys.length < 9; sha = firstParents.get(sha)) {
+                  restoreKeys.push(`r8-scores-main-${sha}`);
               }
-              core.setOutput('mergeBase', mergeBase);
-              core.setOutput('baselineKey', keys[0]);
-              core.setOutput('baselineRestoreKeys', keys.slice(1).join('\n'));
+              core.setOutput('baselineRestoreKeys', restoreKeys.join('\n'));
           } catch (error) {
-              core.warning(`Could not find the main commit of ${process.env.APP_SHA}: ${error.message}`);
+              core.warning(`Could not list the main commits before ${mergeBase}: ${error.message}`);
           }
 
     - name: Restore the R8 scores of the main commit
@@ -92,7 +99,7 @@ runs:
           const COMMENT_PREFIX = ':bar_chart: R8 scores';
           const SCORE_NAMES = {optimization: 'Optimization', obfuscation: 'Obfuscation', shrinking: 'Shrinking'};
           // A change to any of these paths can change what R8 compiles, so scores recorded before it do not describe later commits.
-          const NATIVE_PATH = /^(Mobile-Expensify|android|patches|modules|package\.json|package-lock\.json|react-native\.config\.js|rock\.config\.mjs)(\/|$)/;
+          const NATIVE_PATH = /^(Mobile-Expensify|android|patches|modules|package\.json|package-lock\.json|react-native\.config\.js|rock\.config\.mjs|scripts\/postInstall\.sh|scripts\/applyPatches\.ts|scripts\/artifacts-utils)(\/|$)/;
           const {serverUrl, runId, repo: {owner, repo}} = context;
 
           // The scores come from a build of pull request code, so every value is checked before it goes into the comment.
@@ -130,10 +137,15 @@ runs:
           }
 
           async function changedNativeCode(fromSha, toSha) {
-              const {data: comparison} = await github.rest.repos.compareCommitsWithBasehead({owner, repo, basehead: `${fromSha}...${toSha}`});
-              const files = comparison.files ?? [];
-              // The comparison lists at most 300 files, so a full list may hide a native change.
-              return files.length >= 300 || files.some((file) => NATIVE_PATH.test(file.filename) || NATIVE_PATH.test(file.previous_filename ?? ''));
+              try {
+                  const {data: comparison} = await github.rest.repos.compareCommitsWithBasehead({owner, repo, basehead: `${fromSha}...${toSha}`});
+                  const files = comparison.files ?? [];
+                  // The comparison lists at most 300 files, so a full list may hide a native change.
+                  return files.length >= 300 || files.some((file) => NATIVE_PATH.test(file.filename) || NATIVE_PATH.test(file.previous_filename ?? ''));
+              } catch (error) {
+                  core.warning(`Could not compare main at ${fromSha} with ${toSha}: ${error.message}`);
+                  return undefined;
+              }
           }
 
           function formatChange(score, baselineScore) {
@@ -150,8 +162,9 @@ runs:
           const baselineSha = (process.env.BASELINE_KEY ?? '').replace('r8-scores-main-', '');
           const record = /^[0-9a-f]{40}$/.test(baselineSha) ? readBaseline(baselineSha) : undefined;
           const isFallback = baselineSha !== mergeBaseSha;
-          const nativeChanged = record !== undefined && !record.unknown && isFallback && (await changedNativeCode(baselineSha, mergeBaseSha));
-          const baseline = record !== undefined && !record.unknown && !nativeChanged ? record : undefined;
+          const hasRecord = record !== undefined && !record.unknown;
+          const nativeChanged = hasRecord && isFallback ? await changedNativeCode(baselineSha, mergeBaseSha) : false;
+          const baseline = hasRecord && nativeChanged === false ? record : undefined;
           const hasBaseline = baseline !== undefined;
           const variant = /^[A-Za-z]+$/.test(process.env.VARIANT) ? process.env.VARIANT : 'Android';
           const appPullRequest = /^\d+$/.test(process.env.APP_PR_NUMBER) ? ` (Expensify/App#${process.env.APP_PR_NUMBER})` : '';
@@ -181,6 +194,8 @@ runs:
               );
           } else if (nativeChanged) {
               lines.push(`Main changed native code between ${recordCommit}, the closest commit with recorded scores, and ${mergeBase}, the newest main commit in this build, so there is nothing to compare with yet.`);
+          } else if (nativeChanged === undefined) {
+              lines.push(`Main could not be checked for native changes between ${recordCommit}, the closest commit with recorded scores, and ${mergeBase}, the newest main commit in this build, so there is nothing to compare with.`);
           } else if (record?.unknown) {
               lines.push(`Main at ${recordCommit}, ${isFallback ? `the closest record before ${mergeBase},` : 'the newest main commit in this build,'} has no recorded R8 scores, so there is nothing to compare with.`);
           } else if (mergeBaseSha) {
@@ -242,6 +257,8 @@ runs:
 
     - name: Post the scores on the Expensify/App pull request
       if: ${{ steps.checkAppHead.outputs.isHead == 'true' && (inputs.MOBILE_EXPENSIFY_PR_NUMBER == '' || steps.checkMobileExpensifyHead.outputs.isHead == 'true') }}
+      # A failed post here must not skip the post on the Expensify/Mobile-Expensify pull request.
+      continue-on-error: true
       uses: ./.github/actions/javascript/postOrReplaceComment
       with:
         REPO: App
