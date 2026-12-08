@@ -52,7 +52,7 @@ type ColumnResizeController = {
     setScopeElement: (element: HTMLElement | null) => void;
 
     /** Props for a column's handle and the range input inside it, or `undefined` when its edge doesn't drag. */
-    getHandleProps: (columnKey: string) => ColumnResizeHandleParts | undefined;
+    getHandleParts: (columnKey: string) => ColumnResizeHandleParts | undefined;
 
     /** Whether the column has a resize handle. */
     hasHandle: (columnKey: string) => boolean;

@@ -1,7 +1,8 @@
 import {isCancellingDndKeyboardDrag} from '@libs/cancelDndKeyboardDrag';
+import {isNonRangeInputOrEditable} from '@libs/FormElementUtils';
 import getKeyEventModifiers from '@libs/KeyboardShortcut/getKeyEventModifiers';
 import isEnterWhileComposition from '@libs/KeyboardShortcut/isEnterWhileComposition';
-import {isRangeInput, isRangeInputKey, isTextEntryElement} from '@libs/RangeInputUtils';
+import {isRangeInput, isRangeInputKey} from '@libs/RangeInputUtils';
 
 import type BindHandlerToKeydownEvent from './types';
 
@@ -44,7 +45,7 @@ const bindHandlerToKeydownEvent: BindHandlerToKeydownEvent = (getDisplayName, ev
         }
 
         // If configured to do so, prevent input text control to trigger this event
-        if (!callback.captureOnInputs && isTextEntryElement(event.target)) {
+        if (!callback.captureOnInputs && isNonRangeInputOrEditable(event.target)) {
             return true;
         }
 

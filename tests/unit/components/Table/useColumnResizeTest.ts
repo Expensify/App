@@ -141,7 +141,7 @@ function renderColumnResize(params?: Partial<UseColumnResizeParams>) {
     hook.result.current?.setScopeElement(scopeElement);
 
     const getHandleParts = (columnKey = NAME_COLUMN_KEY) => {
-        const handleParts = hook.result.current?.getHandleProps(columnKey);
+        const handleParts = hook.result.current?.getHandleParts(columnKey);
 
         if (!handleParts) {
             throw new Error('Expected the column to be resizable');
@@ -230,7 +230,7 @@ describe('useColumnResize', () => {
         // Then it still hands back a controller, so the scope element renders from the start and the header and list
         // don't remount once the table is measured, while no column gets a handle yet
         expect(result.current).toBeDefined();
-        expect(result.current?.getHandleProps(NAME_COLUMN_KEY)).toBeUndefined();
+        expect(result.current?.getHandleParts(NAME_COLUMN_KEY)).toBeUndefined();
     });
 
     it('offers no reset while no column has been resized', () => {

@@ -230,7 +230,7 @@ function useColumnResize({
 
     const hasHandle = (columnKey: string) => resizableColumnKeys.includes(columnKey);
 
-    const getHandleProps = (columnKey: string): ColumnResizeHandleParts | undefined => {
+    const getHandleParts = (columnKey: string): ColumnResizeHandleParts | undefined => {
         if (!hasHandle(columnKey)) {
             return undefined;
         }
@@ -249,7 +249,7 @@ function useColumnResize({
 
     const resetColumnWidths = hasStoredColumnWidths ? () => setTableColumnWidths(columnResizingID, null) : undefined;
 
-    return {setScopeElement, getHandleProps, hasHandle, resetColumnWidths};
+    return {setScopeElement, getHandleParts, hasHandle, resetColumnWidths};
 }
 
 export default useColumnResize;

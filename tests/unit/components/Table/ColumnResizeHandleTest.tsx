@@ -30,7 +30,7 @@ function createController(overrides?: Partial<ColumnResizeController>): ColumnRe
 
     return {
         setScopeElement: jest.fn(),
-        getHandleProps: () => handleParts,
+        getHandleParts: () => handleParts,
         hasHandle: () => true,
         resetColumnWidths: undefined,
         ...overrides,
@@ -54,7 +54,7 @@ describe('ColumnResizeHandle', () => {
     it('puts the pointer handling on the handle and the keyboard handling on a range input inside it, named after the column', () => {
         // Given a table whose Merchant column has a resizable edge
         const controller = createController();
-        const handleParts = controller.getHandleProps(COLUMN_KEY);
+        const handleParts = controller.getHandleParts(COLUMN_KEY);
 
         // When the column's heading renders the edge
         const screen = renderHandle(controller);
@@ -72,7 +72,7 @@ describe('ColumnResizeHandle', () => {
 
     it('renders nothing for a column whose edge has no handle', () => {
         // Given a column the table doesn't let resize, so the controller has no props for its edge
-        const controller = createController({getHandleProps: () => undefined});
+        const controller = createController({getHandleParts: () => undefined});
 
         // When its heading renders
         const screen = renderHandle(controller);
