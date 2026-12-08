@@ -1,13 +1,9 @@
 package com.expensify.chat.bootsplash;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.Context;
 import android.content.DialogInterface;
-import android.content.res.Resources;
 import android.os.Build;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewTreeObserver;
 import android.window.SplashScreen;
 import android.window.SplashScreenView;
@@ -23,12 +19,7 @@ import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.UiThreadUtil;
 import com.facebook.react.common.ReactConstants;
 import com.facebook.react.module.annotations.ReactModule;
-import com.facebook.react.uimanager.PixelUtil;
 import java.lang.reflect.Field;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Timer;
-import java.util.TimerTask;
 
 @ReactModule(name = BootSplashModule.NAME)
 public class BootSplashModule extends ReactContextBaseJavaModule implements LifecycleEventListener {
@@ -80,25 +71,6 @@ public class BootSplashModule extends ReactContextBaseJavaModule implements Life
     } catch (Exception ignored) {
       return false;
     }
-  }
-
-  @Override
-  public Map<String, Object> getConstants() {
-    final HashMap<String, Object> constants = new HashMap<>();
-    final Context context = getReactApplicationContext();
-    final Resources resources = context.getResources();
-
-    @SuppressLint({"DiscouragedApi", "InternalInsetResource"}) final int heightResId =
-        resources.getIdentifier("navigation_bar_height", "dimen", "android");
-
-    final float height =
-        heightResId > 0 && !ViewConfiguration.get(context).hasPermanentMenuKey()
-            ? Math.round(PixelUtil.toDIPFromPixel(resources.getDimensionPixelSize(heightResId)))
-            : 0;
-
-    constants.put("logoSizeRatio", isSamsungOneUI4() ? 0.5 : 1);
-    constants.put("navigationBarHeight", height);
-    return constants;
   }
 
   protected static void init(@Nullable final Activity activity) {
@@ -196,11 +168,16 @@ public class BootSplashModule extends ReactContextBaseJavaModule implements Life
       }
     });
 
-    try {
-      dialog.dismiss();
-    } catch (Exception exception) {
-      callback.run();
-    }
+    dialog.playExitAnimation(new Runnable() {
+      @Override
+      public void run() {
+        try {
+          dialog.dismiss();
+        } catch (Exception exception) {
+          callback.run();
+        }
+      }
+    });
   }
 
   private void clearPromiseQueue() {
@@ -219,12 +196,9 @@ public class BootSplashModule extends ReactContextBaseJavaModule implements Life
         final Activity activity = getReactApplicationContext().getCurrentActivity();
 
         if (mShouldKeepOnScreen || activity == null || activity.isFinishing() || activity.isDestroyed()) {
-          final Timer timer = new Timer();
-
-          timer.schedule(new TimerTask() {
+          UiThreadUtil.runOnUiThread(new Runnable() {
             @Override
             public void run() {
-              timer.cancel();
               hideAndClearPromiseQueue();
             }
           }, 100);
@@ -247,10 +221,5 @@ public class BootSplashModule extends ReactContextBaseJavaModule implements Life
   public void hide(final Promise promise) {
     mPromiseQueue.push(promise);
     hideAndClearPromiseQueue();
-  }
-
-  @ReactMethod
-  public void getVisibilityStatus(final Promise promise) {
-    promise.resolve(mShouldKeepOnScreen || mDialog != null ? "visible" : "hidden");
   }
 }

@@ -24,8 +24,4 @@ function hide(): Promise<void> {
     });
 }
 
-export default {
-    hide,
-    logoSizeRatio: 1,
-    navigationBarHeight: 0,
-};
+export default {hide};

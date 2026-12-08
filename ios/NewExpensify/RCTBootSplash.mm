@@ -7,18 +7,20 @@
 #define DIC_SHOULD_BLOCK_SPLASH false
 #endif
 
+#import <QuartzCore/QuartzCore.h>
+#import <React/RCTSurfaceHostingProxyRootView.h>
 #import <React/RCTUtils.h>
 
-#import <React/RCTSurfaceHostingProxyRootView.h>
-#import <React/RCTSurfaceHostingView.h>
-#import <React/RCTRootView.h>
+typedef NS_ENUM(NSInteger, RCTBootSplashExit) {
+  RCTBootSplashExitNone,
+  RCTBootSplashExitCrossfade,
+  RCTBootSplashExitShrinkLogo,
+};
 
-static RCTSurfaceHostingProxyRootView *_rootView = nil;
-
+static UIView *_rootView = nil;
 static UIView *_loadingView = nil;
+static BOOL _isHiding = NO;
 static NSMutableArray<RCTPromiseResolveBlock> *_resolveQueue = [[NSMutableArray alloc] init];
-static bool _fade = false;
-static bool _nativeHidden = false;
 
 @implementation RCTBootSplash
 
@@ -32,106 +34,59 @@ RCT_EXPORT_MODULE();
   return NO;
 }
 
-+ (bool)isLoadingViewVisible {
-  return _loadingView != nil && ![_loadingView isHidden];
-}
-
 + (BOOL)isInitialized {
   return _loadingView && _rootView;
 }
 
-+ (bool)hasResolveQueue {
-  return _resolveQueue != nil;
-}
++ (void)resolvePendingPromises {
+  NSArray<RCTPromiseResolveBlock> *pending = [_resolveQueue copy];
+  [_resolveQueue removeAllObjects];
 
-+ (void)clearResolveQueue {
-  if (![self hasResolveQueue])
-    return;
-
-  while ([_resolveQueue count] > 0) {
-    RCTPromiseResolveBlock resolve = [_resolveQueue objectAtIndex:0];
-    [_resolveQueue removeObjectAtIndex:0];
+  for (RCTPromiseResolveBlock resolve in pending) {
     resolve(@(true));
   }
 }
 
-+ (void)hideAndClearPromiseQueue {
-  if (![self isLoadingViewVisible]) {
-    return [RCTBootSplash clearResolveQueue];
-  }
++ (void)removeLoadingView {
+  [_loadingView removeFromSuperview];
+  _loadingView = nil;
+  _isHiding = NO;
 
-  if (_fade) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [UIView transitionWithView:_rootView
-                        duration:0.250
-                         options:UIViewAnimationOptionTransitionCrossDissolve
-                      animations:^{
-        _loadingView.hidden = YES;
-      }
-                      completion:^(__unused BOOL finished) {
-        [_loadingView removeFromSuperview];
-        _loadingView = nil;
-
-        return [RCTBootSplash clearResolveQueue];
-      }];
-    });
-  } else {
-    _loadingView.hidden = YES;
-    [_loadingView removeFromSuperview];
-    _loadingView = nil;
-
-    return [RCTBootSplash clearResolveQueue];
-  }
+  [self resolvePendingPromises];
 }
 
 + (void)initWithStoryboard:(NSString * _Nonnull)storyboardName
                   rootView:(UIView * _Nullable)rootView {
-  if (RCTRunningInAppExtension() || [self isInitialized]) {
+  if (RCTRunningInAppExtension() || [self isInitialized] || rootView == nil) {
     return;
   }
 
-  [NSTimer scheduledTimerWithTimeInterval:0.35
-                                  repeats:NO
-                                    block:^(NSTimer * _Nonnull timer) {
-    // wait for native iOS launch screen to fade out
-    _nativeHidden = true;
+  _rootView = rootView;
 
-    // hide has been called before native launch screen fade out
-    if ([_resolveQueue count] > 0) {
-      [self hideAndClearPromiseQueue];
-    }
-  }];
+  UIStoryboard *storyboard = [UIStoryboard storyboardWithName:storyboardName bundle:nil];
 
-  if (rootView != nil) {
-    _rootView = (RCTSurfaceHostingProxyRootView *)rootView;
+  _loadingView = [[storyboard instantiateInitialViewController] view];
+  _loadingView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  _loadingView.frame = _rootView.bounds;
 
-    UIStoryboard *storyboard = [UIStoryboard storyboardWithName:storyboardName bundle:nil];
+  [_rootView addSubview:_loadingView];
 
-    _loadingView = [[storyboard instantiateInitialViewController] view];
-    _loadingView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _loadingView.frame = _rootView.bounds;
-    _loadingView.center = (CGPoint){CGRectGetMidX(_rootView.bounds), CGRectGetMidY(_rootView.bounds)};
-    _loadingView.hidden = NO;
-
-    [_rootView addSubview:_loadingView];
-
-    if ([_rootView respondsToSelector:@selector(disableActivityIndicatorAutoHide:)]) {
-      [_rootView disableActivityIndicatorAutoHide:YES];
-    }
-    if ([_rootView respondsToSelector:@selector(setLoadingView:)]) {
-      [_rootView setLoadingView:_loadingView];
-    }
-
-    [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(onJavaScriptDidLoad)
-                                                 name:RCTJavaScriptDidLoadNotification
-                                               object:nil];
-
-    [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(onJavaScriptDidFailToLoad)
-                                                 name:RCTJavaScriptDidFailToLoadNotification
-                                               object:nil];
+  // A React Native root view would otherwise mount the surface above the splash.
+  if ([_rootView isKindOfClass:[RCTSurfaceHostingProxyRootView class]]) {
+    RCTSurfaceHostingProxyRootView *reactRootView = (RCTSurfaceHostingProxyRootView *)_rootView;
+    [reactRootView disableActivityIndicatorAutoHide:YES];
+    reactRootView.loadingView = _loadingView;
   }
+
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(onJavaScriptDidLoad)
+                                               name:RCTJavaScriptDidLoadNotification
+                                             object:nil];
+
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(onJavaScriptDidFailToLoad)
+                                               name:RCTJavaScriptDidFailToLoadNotification
+                                             object:nil];
 }
 
 + (void)onJavaScriptDidLoad {
@@ -139,30 +94,15 @@ RCT_EXPORT_MODULE();
 }
 
 + (void)onJavaScriptDidFailToLoad {
-  if (DIC_SHOULD_BLOCK_SPLASH) {
-    [[NSNotificationCenter defaultCenter] removeObserver:self];
-    return;
-  }
-
-  [self hideAndClearPromiseQueue];
   [[NSNotificationCenter defaultCenter] removeObserver:self];
-}
 
-- (NSDictionary *)constantsToExport {
-  UIWindow *window = RCTKeyWindow();
-  __block bool darkModeEnabled = false;
-
-  RCTUnsafeExecuteOnMainQueueSync(^{
-    darkModeEnabled = window != nil && window.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
-  });
-
-  return @{
-    @"darkModeEnabled": @(darkModeEnabled)
-  };
+  if (!DIC_SHOULD_BLOCK_SPLASH) {
+    [self hideWithExit:RCTBootSplashExitNone];
+  }
 }
 
 + (void)bringSubviewToFrontIfInitialized {
-  if(![self isInitialized]) {
+  if (![self isInitialized]) {
     return;
   }
 
@@ -170,26 +110,77 @@ RCT_EXPORT_MODULE();
 }
 
 + (void)hide:(BOOL)fade {
-  if (DIC_SHOULD_BLOCK_SPLASH) {
-    return [RCTBootSplash clearResolveQueue];
-  }
-
-  if (![RCTBootSplash isLoadingViewVisible] || RCTRunningInAppExtension())
-    return [RCTBootSplash clearResolveQueue];
-
-  _fade = fade;
-
-  return [RCTBootSplash hideAndClearPromiseQueue];
+  [self hideWithExit:fade ? RCTBootSplashExitCrossfade : RCTBootSplashExitNone];
 }
 
-- (void)hideImpl:(BOOL)fade
-         resolve:(RCTPromiseResolveBlock)resolve {
-  if (_resolveQueue == nil)
-    _resolveQueue = [[NSMutableArray alloc] init];
++ (void)hideWithExit:(RCTBootSplashExit)exit {
+  if (DIC_SHOULD_BLOCK_SPLASH || RCTRunningInAppExtension() || _loadingView == nil) {
+    return [self resolvePendingPromises];
+  }
 
-  [_resolveQueue addObject:resolve];
+  // The running exit resolves every queued promise once it finishes.
+  if (_isHiding) {
+    return;
+  }
+  _isHiding = YES;
 
-  [RCTBootSplash hide:fade];
+  switch (exit) {
+    case RCTBootSplashExitNone:
+      return [self removeLoadingView];
+
+    case RCTBootSplashExitCrossfade:
+      return [self crossfadeOut];
+
+    case RCTBootSplashExitShrinkLogo:
+      return [self shrinkLogoOut];
+  }
+}
+
++ (void)crossfadeOut {
+  [UIView transitionWithView:_rootView
+                    duration:0.25
+                     options:UIViewAnimationOptionTransitionCrossDissolve
+                  animations:^{
+    _loadingView.hidden = YES;
+  }
+                  completion:^(__unused BOOL finished) {
+    [self removeLoadingView];
+  }];
+}
+
+// Core Animation runs these in the render server, so a busy main thread (e.g. React mounting the first
+// screen) cannot drop their frames.
++ (void)shrinkLogoOut {
+  CALayer *backgroundLayer = _loadingView.layer;
+  CALayer *logoLayer = _loadingView.subviews.firstObject.layer;
+
+  // Swallow touches while the splash is still on screen, like the React Native overlay this replaced.
+  _loadingView.userInteractionEnabled = YES;
+
+  [CATransaction begin];
+  [CATransaction setCompletionBlock:^{
+    [self removeLoadingView];
+  }];
+
+  CABasicAnimation *fadeOut = [CABasicAnimation animationWithKeyPath:@"opacity"];
+  fadeOut.fromValue = @1;
+  fadeOut.toValue = @0;
+  fadeOut.duration = 0.25;
+  // Reanimated `Easing.out(Easing.ease)`.
+  fadeOut.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.0f :0.0f :0.58f :1.0f];
+  backgroundLayer.opacity = 0;
+  [backgroundLayer addAnimation:fadeOut forKey:@"bootSplashFadeOut"];
+
+  CABasicAnimation *shrink = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+  shrink.fromValue = @1;
+  shrink.toValue = @0;
+  shrink.duration = 0.2;
+  // Reanimated `Easing.back(2)`, 3t³ - 2t², which is exactly this cubic Bézier.
+  shrink.timingFunction = [CAMediaTimingFunction functionWithControlPoints:1.0f / 3 :0.0f :2.0f / 3 :-2.0f / 3];
+  logoLayer.transform = CATransform3DMakeScale(0, 0, 1);
+  [logoLayer addAnimation:shrink forKey:@"bootSplashShrink"];
+
+  [CATransaction commit];
 }
 
 RCT_EXPORT_METHOD(hide:(RCTPromiseResolveBlock)resolve
@@ -199,7 +190,8 @@ RCT_EXPORT_METHOD(hide:(RCTPromiseResolveBlock)resolve
     return;
   }
 
-  [self hideImpl:0 resolve:resolve];
+  [_resolveQueue addObject:resolve];
+  [RCTBootSplash hideWithExit:RCTBootSplashExitShrinkLogo];
 }
 
 @end

@@ -1,6 +1,4 @@
 type BootSplashModule = {
-    logoSizeRatio: number;
-    navigationBarHeight: number;
     hide: () => Promise<void>;
 };
 

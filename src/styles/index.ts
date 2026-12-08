@@ -5245,13 +5245,6 @@ const staticStyles = (theme: ThemeColors) =>
             margin: 'auto',
         },
 
-        splashScreenHider: {
-            backgroundColor: theme.splashBG,
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 20,
-        },
-
         headerEnvBadge: {
             height: 12,
             paddingLeft: 4,

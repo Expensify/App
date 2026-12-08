@@ -9,8 +9,4 @@ function hide(): Promise<void> {
     return BootSplash.hide();
 }
 
-export default {
-    hide,
-    logoSizeRatio: BootSplash.logoSizeRatio || 1,
-    navigationBarHeight: BootSplash.navigationBarHeight || 0,
-};
+export default {hide};
