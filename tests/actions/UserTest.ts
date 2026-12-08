@@ -1691,6 +1691,11 @@ describe('actions/User', () => {
                 reportActions: {[TASK_ACTION_ID]: {reportActionID: TASK_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED}, [DELETED_ACTION_ID]: null},
                 expectedSoundCalls: [[SOUNDS.SUCCESS]],
             },
+            {
+                name: 'skips a pushed value without a report action ID, so a completed task without one plays no sound',
+                reportActions: {[TASK_ACTION_ID]: {actionName: CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED}},
+                expectedSoundCalls: [],
+            },
         ])('$name, and logs no parse error', async ({reportActions, expectedSoundCalls}) => {
             // Given the user is looking at an unmuted report while the app is visible and focused, so a push to it can play a sound
             const logSpy = jest.spyOn(Log, 'client');
