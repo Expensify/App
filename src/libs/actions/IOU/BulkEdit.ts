@@ -50,7 +50,7 @@ import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
+import type {Entries, ValueOf} from 'type-fest';
 
 import {deepEqual} from 'fast-equals';
 // lodashUnionBy de-dupes recent attendees by email/displayName in one pass; no lodash-free equivalent is used here
@@ -128,7 +128,7 @@ function removeUnchangedBulkEditFields(
         return transactionChanges;
     }
 
-    const filteredChanges: Array<[keyof TransactionChanges, TransactionChanges[keyof TransactionChanges]]> = [];
+    const filteredChanges: Entries<TransactionChanges> = [];
 
     for (const field of changeKeys) {
         const nextValue = transactionChanges[field];
