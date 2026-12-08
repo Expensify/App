@@ -13,6 +13,8 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
+import type {ComponentRef} from 'react';
+
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
@@ -69,7 +71,7 @@ function TravelMemberPickerModal({
 }: TravelMemberPickerModalProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const anchorRef = useRef<View>(null);
+    const anchorRef = useRef<ComponentRef<typeof View>>(null);
 
     const selectOption = (option: TravelMemberOption) => {
         onSelected(option.value);
