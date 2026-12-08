@@ -85,7 +85,8 @@ function getMentionedReportIDsInReportActions(reportActions: Array<OnyxEntry<Rep
 
 /**
  * Maps every room the HTML mentions by reportID to a placeholder name. Use it only when the converted text is never shown,
- * so the conversion doesn't need a subscription to the reports and doesn't log a missing report name for each mention.
+ * so the conversion doesn't need a subscription to the reports.
+ * An empty map isn't enough: Parser sends a "Missing report name" alert to the server for each mention that has no name in the map.
  */
 function buildMentionedRoomPlaceholderMap(html: string | undefined): ReportIDToNameMap {
     return buildRoomPlaceholderMap(getMentionedReportIDs(html));
