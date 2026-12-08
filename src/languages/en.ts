@@ -10687,9 +10687,9 @@ const translations = {
                     historyLimit: "Rules can't look back that far.",
                     useSuggestion: 'Use suggestion',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Try the suggestion below instead:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `"${suggestedPrompt}"`,
-                    createAnyway: 'Create anyway',
                 },
+                quotedText: (text: string) => `"${text}"`,
+                createAnyway: 'Create anyway',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Type',
@@ -11005,6 +11005,8 @@ const translations = {
                 createRule: 'Create rule',
                 saveAnyway: 'Save anyway',
                 checkingRule: 'Checking your rule...',
+                standardRuleExplanation: 'A standard rule can do this without an agent, and you can review it before you save it.',
+                useStandardRule: 'Use standard rule',
                 fallbackBanner: "This isn't a standard rule, so we drafted an agent rule. Agent rules run when an expense or report is created or updated.",
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `This isn't a standard rule, so we drafted an agent rule. Agent rules run when an expense or report is created or updated. ${explanation}`,
@@ -12332,6 +12334,11 @@ const translations = {
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integration`,
         // @context Screen reader label for a saved CSV export template. “Export template” is the noun for a reusable file format, never an instruction to export a template.
         exportTemplateAccessibilityLabel: (name: string) => `${name}, export template`,
+        // @context Shown in place of the selection's count and total while the selected groups can't be counted, because one expense can sit in several of them.
+        groupsSelected: () => ({
+            one: '1 group selected',
+            other: (count: number) => `${count} groups selected`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Select all matching items',
             allMatchingItemsSelected: 'All matching items selected',

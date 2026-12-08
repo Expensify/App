@@ -8,7 +8,7 @@ import parseOffset from '@components/HTMLEngineProvider/HTMLRenderers/VictoryCha
 import parseStyles from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseStyles';
 import scalePixels from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/scalePixels';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import React from 'react';
 import {BarGroup} from 'victory-native';
