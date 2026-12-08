@@ -379,7 +379,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                                     </MenuItem.Trailing>
                                 </MenuItem.Row>
                                 {!!bankConnectionMessage && (
-                                    <View style={styles.mb2}>
+                                    <View style={styles.mt3}>
                                         <ConnectionStatusMessage
                                             message={bankConnectionMessage}
                                             actionText={bankConnectionActionText}
