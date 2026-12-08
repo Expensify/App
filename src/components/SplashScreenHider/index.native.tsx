@@ -1,0 +1,29 @@
+import BootSplash from '@libs/BootSplash';
+
+import {useEffect} from 'react';
+
+import type {SplashScreenHiderProps, SplashScreenHiderReturnType} from './types';
+
+// The native exit starts as soon as it is called, so wait for React to finish rendering the first screen.
+// Fabric mounts on the main thread in order, so that content lands before the animation.
+const MAX_WAIT_FOR_IDLE_MS = 1000;
+
+function SplashScreenHider({onHide, shouldHideSplash}: SplashScreenHiderProps): SplashScreenHiderReturnType {
+    useEffect(() => {
+        if (!shouldHideSplash) {
+            return;
+        }
+
+        const idleCallbackID = requestIdleCallback(
+            () => {
+                BootSplash.hide().then(() => onHide());
+            },
+            {timeout: MAX_WAIT_FOR_IDLE_MS},
+        );
+        return () => cancelIdleCallback(idleCallbackID);
+    }, [shouldHideSplash, onHide]);
+
+    return null;
+}
+
+export default SplashScreenHider;
