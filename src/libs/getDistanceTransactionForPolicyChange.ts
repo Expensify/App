@@ -43,6 +43,11 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
         return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
     }
     const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
+    // Auth prices a P2P expense saved without a unit in the default unit of the currency it was created in, and that mapping only exists in Auth.
+    // Repricing it here would read the distance in the wrong unit, so the expense waits for Auth's response.
+    if (currentRateID === CONST.CUSTOM_UNITS.FAKE_P2P_ID && !transaction.comment?.customUnit?.distanceUnit) {
+        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+    }
     const currentRate =
         currentRateID && currentRateID !== CONST.CUSTOM_UNITS.FAKE_P2P_ID
             ? DistanceRequestUtils.getRateByCustomUnitRateIDAcrossPolicies({customUnitRateID: currentRateID, policy: sourcePolicy, policies})
