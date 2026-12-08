@@ -8,8 +8,6 @@ import Image from '@components/Image';
 import ImageSVG from '@components/ImageSVG';
 import Modal from '@components/Modal';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
-import ScrollView from '@components/ScrollView';
-import Text from '@components/Text';
 
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useHasVerticalBar from '@hooks/useHasVerticalBar';
@@ -36,6 +34,7 @@ import ReceiptStorage from '@libs/ReceiptStorage';
 import {logCameraCaptureFailed, logCameraRuntimeError} from '@libs/telemetry/ReceiptObservability';
 
 import CameraPermission from '@pages/iou/request/step/IOURequestStepScan/CameraPermission';
+import CameraPermissionPrompt from '@pages/iou/request/step/IOURequestStepScan/components/CameraPermissionPrompt';
 
 import variables from '@styles/variables';
 
@@ -88,7 +87,7 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
     const StyleUtils = useStyleUtils();
     const shouldUseLandscapeLayout = useShouldUseCameraLandscapeLayout();
     const lazyIcons = useMemoizedLazyExpensifyIcons(['Bolt', 'boltSlash', 'CameraFlip', 'Close']);
-    const lazyIllustrations = useMemoizedLazyIllustrations(['Shutter', 'Hand']);
+    const lazyIllustrations = useMemoizedLazyIllustrations(['Shutter']);
     const isPlatformMuted = useIsPlatformMuted();
 
     const [cameraPosition, setCameraPosition] = useState<'back' | 'front'>('back');
@@ -294,28 +293,10 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
                 <View style={[styles.flex1, shouldUseLandscapeLayout && styles.flexRow]}>
                     <View style={styles.flex1}>
                         {cameraPermissionStatus !== RESULTS.GRANTED && (
-                            <ScrollView contentContainerStyle={styles.flexGrow1}>
-                                <View style={[styles.cameraView, shouldUseLandscapeLayout ? styles.permissionViewLandscape : styles.permissionView, styles.userSelectNone]}>
-                                    <ImageSVG
-                                        contentFit="contain"
-                                        src={lazyIllustrations.Hand}
-                                        width={CONST.RECEIPT.HAND_ICON_WIDTH}
-                                        height={CONST.RECEIPT.HAND_ICON_HEIGHT}
-                                        style={styles.pb5}
-                                    />
-                                    <Text style={[styles.textFileUpload]}>{translate('receipt.takePhoto')}</Text>
-                                    <Text style={[styles.subTextFileUpload]}>{translate('receipt.cameraAccess')}</Text>
-                                    <Button
-                                        variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                        accessibilityLabel={translate('common.continue')}
-                                        style={[styles.p9, styles.pt5]}
-                                        onPress={askForPermissions}
-                                        sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_CAMERA.PERMISSION_PROMPT_BUTTON}
-                                    >
-                                        <Button.Text>{translate('common.continue')}</Button.Text>
-                                    </Button>
-                                </View>
-                            </ScrollView>
+                            <CameraPermissionPrompt
+                                onPress={askForPermissions}
+                                sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_CAMERA.PERMISSION_PROMPT_BUTTON}
+                            />
                         )}
                         {cameraPermissionStatus === RESULTS.GRANTED && device == null && (
                             <View style={[styles.cameraView, styles.justifyContentCenter, styles.alignItemsCenter]}>

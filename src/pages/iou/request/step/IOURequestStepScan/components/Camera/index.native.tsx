@@ -416,12 +416,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             >
                 <View style={[styles.flex1, shouldUseLandscapeLayout && styles.flexRow]}>
                     <View style={[styles.flex1]}>
-                        {cameraPermissionStatus !== RESULTS.GRANTED && (
-                            <CameraPermissionPrompt
-                                isInLandscapeMode={shouldUseLandscapeLayout}
-                                onPress={capturePhoto}
-                            />
-                        )}
+                        {cameraPermissionStatus !== RESULTS.GRANTED && <CameraPermissionPrompt onPress={capturePhoto} />}
                         {cameraPermissionStatus === RESULTS.GRANTED && device == null && (
                             <View style={[styles.cameraView]}>
                                 <ActivityIndicator

@@ -1664,13 +1664,6 @@ const staticStyles = (theme: ThemeColors) =>
             justifyContent: 'center',
         },
 
-        permissionViewLandscape: {
-            paddingVertical: variables.permissionViewPaddingVerticalLandscape,
-            paddingHorizontal: variables.permissionViewPaddingHorizontal,
-            alignItems: 'center',
-            justifyContent: 'center',
-        },
-
         invisiblePDF: {
             position: 'absolute',
             opacity: 0,

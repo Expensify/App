@@ -290,7 +290,6 @@ function IOURequestStepOdometerImage({
                 <View style={[styles.flex1]}>
                     {cameraPermissionStatus !== RESULTS.GRANTED && (
                         <CameraPermissionPrompt
-                            isInLandscapeMode={shouldUseLandscapeLayout}
                             onPress={capturePhoto}
                             subtitle={translate('distance.odometer.cameraAccessRequired')}
                             sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.ODOMETER_IMAGE.CONTINUE_BUTTON}

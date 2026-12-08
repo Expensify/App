@@ -694,9 +694,8 @@ export default {
     paddingOdometerPhotoInformationContainer: 13.5,
 
     // Camera permission view padding
-    permissionViewPaddingVertical: 108,
+    permissionViewPaddingVertical: 16,
     permissionViewPaddingHorizontal: 61,
-    permissionViewPaddingVerticalLandscape: 16,
 
     // Search table chrome, shared by the dynamic column sizing and the horizontal scroller.
     // The gap a row renders between two adjacent columns, matching its `gap3` styling.
