@@ -54,7 +54,7 @@ function useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup = true}: De
         });
     };
 
-    const blockIfCannotBookTravel = () => {
+    const blockIfTravelUnavailable = () => {
         if (!defaultPolicy) {
             return false;
         }
@@ -80,7 +80,7 @@ function useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup = true}: De
         return false;
     };
 
-    return blockIfCannotBookTravel;
+    return blockIfTravelUnavailable;
 }
 
 export default useDefaultWorkspaceTravelGuard;

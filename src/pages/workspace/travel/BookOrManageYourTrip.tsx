@@ -41,7 +41,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
     const illustrations = useMemoizedLazyIllustrations(['RocketDude']);
     const {isBetaEnabled} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
-    const blockIfCannotBookTravel = useDefaultWorkspaceTravelGuard();
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard();
     const isPreventSpotnanaTravelEnabled = isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL);
 
     const autoAddTripName = policy?.travelSettings?.autoAddTripName !== false;
@@ -74,7 +74,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
             return;
         }
 
-        if (blockIfCannotBookTravel()) {
+        if (blockIfTravelUnavailable()) {
             return;
         }
 
