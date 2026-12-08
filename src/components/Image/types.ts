@@ -41,6 +41,9 @@ type BaseImageProps = {
     /** Identity of the picture for the native view. Defaults to a key derived from the source, which clears the view every
      *  time the same picture changes URI (a fresh attachment goes picker path, cache copy, remote URL). Ignored on web. */
     recyclingKey?: string;
+
+    /** Decodes the picture at the view's size off the main thread instead of shrinking it on the main thread. iOS only. */
+    enforceEarlyResizing?: boolean;
 };
 
 type ImageOwnProps = BaseImageProps & {
