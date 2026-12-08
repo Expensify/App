@@ -263,6 +263,22 @@ describe('getDistanceTransactionForPolicyChange', () => {
         expect(result.repricedTransaction).toBeUndefined();
     });
 
+    it('leaves a P2P expense saved without a unit for Auth to reprice', () => {
+        // Given an older P2P expense that predates saving the distance unit
+        const params = createParams();
+        params.transaction.comment = {
+            ...params.transaction.comment,
+            customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID, defaultP2PRate: 50, quantity: 10},
+        };
+
+        // When selecting the destination rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then nothing changes, because only Auth knows which unit its distance is in
+        expect(result.updatedTransaction).toBe(params.transaction);
+        expect(result.repricedTransaction).toBeUndefined();
+    });
+
     it('uses positive stored amounts and taxes outside an expense report', () => {
         // Given a personal money request rather than an expense-report transaction
         const params = createParams();
