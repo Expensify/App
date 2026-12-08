@@ -178,6 +178,44 @@ describe('TextInputFilterContent', () => {
             expect(mockTextInput.mock.calls.at(-1)?.[0].hasError).toBe(true);
             expect(onChange).not.toHaveBeenCalled();
         });
+
+        it('applies once when one Enter reaches both the input and the Confirm shortcut, and again after an edit', () => {
+            // Given a growing Description filter with a typed value.
+            const onChange = jest.fn<void, [string | undefined, boolean]>();
+            render(
+                <Wrapper
+                    baseFilterKey={CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION}
+                    value=""
+                    isNegated={false}
+                    onChange={onChange}
+                />,
+            );
+            act(() => mockTextInput.mock.calls.at(-1)?.[0].onChangeText?.('abc'));
+
+            // When one hardware Enter submits the input and also triggers the Confirm button's shortcut.
+            mockTextInput.mock.calls.at(-1)?.[0].onSubmitEditing?.();
+            fireEvent.press(screen.getByTestId('confirm-button'));
+
+            // Then the value is applied only once.
+            expect(onChange).toHaveBeenCalledTimes(1);
+            expect(onChange).toHaveBeenLastCalledWith('abc', false);
+
+            // When the value is edited and confirmed again while the content stays mounted.
+            act(() => mockTextInput.mock.calls.at(-1)?.[0].onChangeText?.('abcd'));
+            fireEvent.press(screen.getByTestId('confirm-button'));
+
+            // Then the new value is applied.
+            expect(onChange).toHaveBeenCalledTimes(2);
+            expect(onChange).toHaveBeenLastCalledWith('abcd', false);
+
+            // When only the negation changes and it is confirmed.
+            act(() => mockNegatableFilter.mock.calls.at(-1)?.[0].onNegationChange?.(true));
+            fireEvent.press(screen.getByTestId('confirm-button'));
+
+            // Then the negated value is applied.
+            expect(onChange).toHaveBeenCalledTimes(3);
+            expect(onChange).toHaveBeenLastCalledWith('abcd', true);
+        });
     });
 
     it.each([CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION, CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE])('keeps the growing %s chip editor normalized and validated', (baseFilterKey) => {
