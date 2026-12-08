@@ -124,10 +124,11 @@ describe('focusComposerWithDelay command categories', () => {
     it('keeps native top-level selection and requests the keyboard for an already focused input', async () => {
         // Given native selection belongs to the input itself, without a wrapper.
         const focus = jest.fn<ReturnType<ComponentRef<typeof TextInput>['focus']>, Parameters<ComponentRef<typeof TextInput>['focus']>>();
+        const setSelection = jest.fn<ReturnType<ComponentRef<typeof TextInput>['setSelection']>, Parameters<ComponentRef<typeof TextInput>['setSelection']>>();
         const input = createMock<ComponentRef<typeof TextInput>>({
             focus,
             isFocused: () => false,
-            setSelection: jest.fn<ReturnType<ComponentRef<typeof TextInput>['setSelection']>, Parameters<ComponentRef<typeof TextInput>['setSelection']>>(),
+            setSelection,
         });
         const requestKeyboard = jest.mocked(requestKeyboardForFocusedComposer);
 
@@ -138,7 +139,7 @@ describe('focusComposerWithDelay command categories', () => {
 
         // Then selection uses the top-level native command and the focused branch delegates its keyboard request.
         expect(focus).toHaveBeenCalledTimes(1);
-        expect(input.setSelection).toHaveBeenCalledWith(1, 3);
+        expect(setSelection).toHaveBeenCalledWith(1, 3);
         expect(requestKeyboard).toHaveBeenCalledWith(input, {start: 2, end: 2});
     });
 });
