@@ -509,13 +509,14 @@ function buildRuleViolationMessage(
 function extractErrorMessages(errors: Errors | ReceiptErrors, errorActions: ReportAction[], translate: LocaleContextProps['translate']): string[] {
     const uniqueMessages = new Set<string>();
 
-    // Combine transaction and action errors
-    let allErrors: Record<string, string | Errors | ReceiptError | null | undefined> = {...errors};
+    const allErrors: Record<string, string | Errors | ReceiptError | null | undefined> = {...errors};
+    // Error keys are data, so assigning them must never call a setter on Object.prototype.
+    Object.setPrototypeOf(allErrors, null);
     for (const action of errorActions) {
         if (!action.errors) {
             continue;
         }
-        allErrors = {...allErrors, ...action.errors};
+        Object.assign(allErrors, action.errors);
     }
 
     // Extract error messages
