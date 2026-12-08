@@ -12920,6 +12920,7 @@ describe('ReportUtils', () => {
     describe('getWorkspaceNameUpdatedMessage', () => {
         it('return the encoded workspace name updated message', () => {
             const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_NAME,
                 originalMessage: {
                     newName: '&#104;&#101;&#108;&#108;&#111;',
                     oldName: 'workspace 1',
