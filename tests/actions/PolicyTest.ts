@@ -185,6 +185,7 @@ describe('actions/Policy', () => {
             mockFetch?.pause?.();
             const policyID = Policy.generatePolicyID();
 
+            // When a Control (corporate) workspace is created
             Policy.createWorkspace({
                 conciergeChat: undefined,
                 policyOwner: {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID},
@@ -205,6 +206,7 @@ describe('actions/Policy', () => {
             });
             await waitForBatchedUpdates();
 
+            // Then Control workspaces require categories, so Rules must be enabled
             const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(policy?.type).toBe(CONST.POLICY.TYPE.CORPORATE);
             expect(policy?.requiresCategory).toBe(true);

@@ -1469,8 +1469,6 @@ function deleteWorkspaceCategories(
 
 function enablePolicyCategories(policyData: PolicyData, enabled: boolean, isVendorMatchingBetaEnabled: boolean | undefined, shouldGoBack = true) {
     const policyID = policyData.policy?.id;
-
-    // Turning categories on does not require them, since requiring categories is a rule the admin turns on separately
     const policyUpdate: Partial<Policy> = {
         areCategoriesEnabled: enabled,
         ...(!enabled ? {requiresCategory: false} : {}),
