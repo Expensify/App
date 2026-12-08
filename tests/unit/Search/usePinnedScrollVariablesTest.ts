@@ -142,7 +142,7 @@ function scrollTo(scroller: HTMLElement, scrollLeft: number) {
 type HookProps = {leftPinned: SearchColumnType[]; dataKey?: string};
 
 /** Renders the hook with `leftPinned` pins; pins and data can change later. */
-function renderVariables(containerRef: RefObject<View | null>, isListScrollingBothAxes: boolean, initialProps: HookProps) {
+function renderVariables(containerRef: RefObject<ComponentRef<typeof View> | null>, isListScrollingBothAxes: boolean, initialProps: HookProps) {
     let props = initialProps;
     const wrapper = ({children}: React.PropsWithChildren) => React.createElement(PinnedColumnsContext.Provider, {value: props.leftPinned}, children);
     const hook = renderHook(() => usePinnedScrollVariables(containerRef, isListScrollingBothAxes, props.dataKey), {wrapper});

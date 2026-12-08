@@ -1,5 +1,5 @@
 /** Styles for pinned rows. Read only while pins hold, which never happens on native. */
-import {toDimensionValue, toViewStyle} from '@libs/WebOnlyStyleUtils';
+import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import type {ViewStyle} from 'react-native';
 
@@ -21,7 +21,7 @@ function getPinnedLineStyle(rowPaddingHorizontal: number): ViewStyle {
  */
 function getPinnedGroupFlexStyle(basisParts: Array<number | string>, flexGrow: number, canShrink: boolean): ViewStyle {
     const basis = basisParts.map((part) => (typeof part === 'number' ? `${part}px` : part)).join(' + ');
-    return {flexGrow, flexShrink: canShrink ? 1 : 0, flexBasis: toDimensionValue(`calc(${basis})`)};
+    return {flexGrow, flexShrink: canShrink ? 1 : 0, flexBasis: `calc(${basis})`};
 }
 
 export {getPinnedGroupFlexStyle, getPinnedLineStyle};
