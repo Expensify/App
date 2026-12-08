@@ -5,6 +5,7 @@ import KeypadAmountEditor from '@components/KeypadAmountEditor';
 import ScreenWrapper from '@components/ScreenWrapper';
 import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
+import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
@@ -46,8 +47,16 @@ function ValuePage({
     // The tax rate can load after mount, so the value is derived instead of seeded into state.
     const currentValue = typedValue ?? defaultValue ?? '';
     const [formError, setFormError] = useState('');
+    const [rejectedSaveCount, setRejectedSaveCount] = useState(0);
     const isTouchedRef = useRef(false);
     const editorRef = useRef<AmountEditingRef>(null);
+
+    // Re-announce repeated invalid Saves with the same error; the first rejection is announced by the alert itself.
+    useAccessibilityAnnouncement(formError, rejectedSaveCount > 1 && !!formError, {
+        shouldAnnounceOnNative: true,
+        shouldAnnounceOnWeb: true,
+        announcementKey: rejectedSaveCount,
+    });
 
     // The editor only reads `value` on mount, so a rate that changes later is pushed in. A value the user typed is kept.
     useEffect(() => {
@@ -66,6 +75,7 @@ function ValuePage({
         const valueError = validate(currentValue);
         if (valueError) {
             setFormError(valueError);
+            setRejectedSaveCount((count) => count + 1);
             return;
         }
         if (defaultValue === currentValue || !policy?.taxRates?.taxes[taxID]) {

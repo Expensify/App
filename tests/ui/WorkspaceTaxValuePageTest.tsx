@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
@@ -17,6 +17,7 @@ import type {Policy} from '@src/types/onyx';
 import type * as NativeNavigation from '@react-navigation/native';
 
 import React from 'react';
+import {AccessibilityInfo} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import currencyList from '../unit/currencyList.json';
@@ -139,6 +140,31 @@ describe('Workspace tax ValuePage', () => {
         expect(await screen.findByText(translateLocal('common.error.fieldRequired'))).toBeOnTheScreen();
         expect(updatePolicyTaxValue).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+
+    it('announces the error again when Save is pressed again with the same invalid value', async () => {
+        // Given the page showing the current tax value, with the screen reader announcements observed
+        const announceSpy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        const requiredError = translateLocal('common.error.fieldRequired');
+
+        // When the user clears the value and presses Save
+        fireEvent.changeText(screen.getByDisplayValue('10'), '');
+        fireEvent.press(screen.getByText(translateLocal('workspace.editor.save')));
+        await screen.findByText(requiredError);
+        await waitFor(() => expect(announceSpy).toHaveBeenCalledWith(requiredError));
+
+        // Then the new error is announced once, by the error message itself and not again by the page
+        expect(announceSpy.mock.calls.filter(([message]) => message === requiredError)).toHaveLength(1);
+
+        // When the user presses Save again without editing, so the visible error text does not change
+        fireEvent.press(screen.getByText(translateLocal('workspace.editor.save')));
+
+        // Then the error is announced again, so screen reader users learn the Save was rejected
+        await waitFor(() => expect(announceSpy.mock.calls.filter(([message]) => message === requiredError)).toHaveLength(2));
+        expect(updatePolicyTaxValue).not.toHaveBeenCalled();
+        announceSpy.mockRestore();
     });
 
     it('shows the range error for a value above 100 and clears it once the user edits the value', async () => {
