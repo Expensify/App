@@ -7669,7 +7669,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                             'Envoyez les catégories, tags et champs de note de frais de cet espace de travail vers Expensify Travel pour que les voyageurs y répondent au moment de la réservation.',
                     },
                     autoEnableNewMembers: {
-                        title: 'Activer automatiquement les voyages pour les nouveaux membres',
+                        title: 'Activer automatiquement les déplacements pour les nouveaux membres',
                         subtitle: 'Toute personne qui rejoint cet espace de travail peut réserver un voyage immédiatement.',
                     },
                 },
@@ -11534,7 +11534,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `a modifié le circuit d’approbation pour ${member} afin de transférer les notes de frais supérieures à ${limit} (auparavant ${previousLimit})`,
         updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
-            enabled ? 'a activé la réservation de voyage pour les nouveaux membres' : 'a désactivé la réservation de voyages pour les nouveaux membres',
+            enabled ? 'a activé la réservation de voyages pour les nouveaux membres' : 'a désactivé la réservation de voyages pour les nouveaux membres',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `a activé la réservation de voyages pour ${displayName}` : `a désactivé la réservation de voyage pour ${displayName}`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `a désactivé la réservation de voyage pour ${memberNames}`,

@@ -7675,7 +7675,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                     },
                     autoEnableNewMembers: {
                         title: 'Automatycznie włączaj podróże dla nowych członków',
-                        subtitle: 'Każdy, kto dołączy do tego obszaru roboczego, może od razu rezerwować podróże.',
+                        subtitle: 'Każdy, kto dołączy do tej przestrzeni roboczej, może od razu zarezerwować podróż.',
                     },
                 },
                 members: {
@@ -11501,7 +11501,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `zmienił obieg akceptacji dla ${member}, aby przekazywać raporty powyżej ${limit} (wcześniej ${previousLimit})`,
         updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
-            enabled ? 'włączył rezerwację podróży dla nowych członków' : 'wyłączył rezerwacje podróży dla nowych członków',
+            enabled ? 'włączył(a) rezerwację podróży dla nowych członków' : 'wyłączył(-a) rezerwację podróży dla nowych członków',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `włączył(a) rezerwację podróży dla ${displayName}` : `wyłączył(a) rezerwację podróży dla ${displayName}`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `wyłączył rezerwację podróży dla ${memberNames}`,
