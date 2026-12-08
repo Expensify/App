@@ -3658,6 +3658,35 @@ describe('actions/Workflow', () => {
                 expect(workflows.at(0)?.members.map(({email}) => email)).toContain(employee3Email);
             });
 
+            it('keeps a workflow only the owner approves when the removed approver is not in it', async () => {
+                // Given a default workflow that employee1 approves, a workflow for employee3 that only the owner approves, and a
+                // workflow for employee1 that only employee2 approves, so employee2 approves through rules alone
+                await setUpDefaultWorkflowRules([employee1Email]);
+                for (const [memberEmail, approverEmail] of [
+                    [employee3Email, ownerEmail],
+                    [employee1Email, employee2Email],
+                ]) {
+                    updateApprovalWorkflowRules({
+                        approvalWorkflow: {members: [buildMember(memberEmail)], approvers: [buildApprover(approverEmail)], isDefault: false},
+                        initialApprovalWorkflow: {members: [], approvers: [buildApprover(approverEmail)], isDefault: false},
+                        policy: await getOnyxValue(policyKey),
+                        rules: await getRulesCollection(),
+                    });
+                    await waitForBatchedUpdates();
+                }
+
+                // When employee2 is removed from the workspace
+                await removeApprovers([employee2Email]);
+
+                // Then employee3's reports still go to the owner. Before, the removal also dropped the owner's workflow and moved
+                // employee3 to the default workflow, which employee1 approves.
+                expect(await doRulesRouteThrough(employee2Email)).toBe(false);
+                const workflows = await getWorkflows([employee2Email]);
+                const employee3Workflow = workflows.find((workflow) => workflow.members.some(({email}) => email === employee3Email));
+                expect(employee3Workflow?.isDefault).toBeFalsy();
+                expect(employee3Workflow?.approvers.map(({email}) => email)).toEqual([ownerEmail]);
+            });
+
             it('leaves the workflows alone when none of the removed members approves reports', async () => {
                 // Given a default workflow saved as rules that only the owner approves
                 await setUpDefaultWorkflowRules([ownerEmail]);

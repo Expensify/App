@@ -725,7 +725,15 @@ function saveApprovalWorkflowsOnApproversRemoval({
             continue;
         }
 
-        const updatedWorkflows = updateWorkflowDataOnApproverRemoval({approvalWorkflows: currentWorkflows, removedApproverEmail: removedMemberEmail, ownerEmail, ownerDetails});
+        // The removal helper also drops every custom workflow the owner alone approves. Rules route each workflow on its own, so with
+        // rules it only gets the workflows the removed approver is in, plus the default one it reads, and the others keep their routing.
+        const isAffectedByRemoval = (workflow: ApprovalWorkflow) =>
+            !shouldSaveAsRules || !!workflow.isDefault || workflow.approvers.some((approver) => approver.email === removedMemberEmail);
+        const unaffectedWorkflows = currentWorkflows.filter((workflow) => !isAffectedByRemoval(workflow));
+        const updatedWorkflows: ReturnType<typeof updateWorkflowDataOnApproverRemoval> = [
+            ...updateWorkflowDataOnApproverRemoval({approvalWorkflows: currentWorkflows.filter(isAffectedByRemoval), removedApproverEmail: removedMemberEmail, ownerEmail, ownerDetails}),
+            ...unaffectedWorkflows,
+        ];
         const keptWorkflows = updatedWorkflows.filter((workflow) => !workflow.removeApprovalWorkflow);
 
         // Members of a removed workflow now submit through the default workflow. The next removal saves the default workflow
