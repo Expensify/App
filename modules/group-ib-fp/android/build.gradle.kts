@@ -110,7 +110,7 @@ dependencies {
 if (isNewArchitectureEnabled()) {
     configure<ReactExtension> {
         jsRootDir = file("../src/")
-        libraryName = "ModuleFhpIos"
+        libraryName.set("ModuleFhpIos")
         codegenJavaPackageName = "com.group_ib.react"
     }
 }
