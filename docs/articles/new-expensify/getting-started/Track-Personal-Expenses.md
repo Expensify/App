@@ -100,7 +100,7 @@ View expenses in your Expense chat or the **Spend** page. [Export to CSV](https:
 ---
 
 # How to mark a report as done
-
+## How to mark a report as done
 When you track your own expenses, no one else needs to review them. Instead of submitting a report for approval, you close it out yourself.
 
 1. Open a draft report that includes at least one expense.
