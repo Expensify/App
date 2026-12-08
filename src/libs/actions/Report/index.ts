@@ -8498,6 +8498,7 @@ function convertIOUReportToExpenseReport(
         successData: distanceRateSuccessData,
         failureData: distanceRateFailureData,
         updatedTransactions,
+        hasRepricedTransaction,
         distanceRateUpdatedReportActionID,
         transactionIDToReportActionAndThreadData,
     } = buildDistanceRatePolicyChangeData({
@@ -8519,21 +8520,26 @@ function convertIOUReportToExpenseReport(
     const repricedTransactionIDs: string[] = [];
     for (const [index, transaction] of negatedTransactions.entries()) {
         const updatedTransaction = updatedTransactions.at(index);
-        if (!updatedTransaction) {
-            continue;
-        }
-        if (getAmount(transaction, true) !== getAmount(updatedTransaction, true) || getCurrency(transaction) !== getCurrency(updatedTransaction)) {
+        if (updatedTransaction && (getAmount(transaction, true) !== getAmount(updatedTransaction, true) || getCurrency(transaction) !== getCurrency(updatedTransaction))) {
             repricedTransactionIDs.push(transaction.transactionID);
         }
+    }
 
-        // Auth recalculates the total after repricing. Expenses in another currency need a conversion, so only same-currency differences apply here.
-        if (getCurrency(transaction) !== iouReport.currency || getCurrency(updatedTransaction) !== iouReport.currency) {
-            continue;
-        }
-        const difference = getAmount(transaction, true) - getAmount(updatedTransaction, true);
-        if (difference) {
-            Object.assign(expenseReport, addTransactionAmountToReportTotals(expenseReport, updatedTransaction, difference));
-        }
+    // Auth moves the report to the workspace currency and totals the repriced expenses in it. Converting the other expenses needs
+    // exchange rates only Auth has, so the report keeps its currency and total until Auth responds unless every expense is already in the workspace currency.
+    const isEveryExpenseInWorkspaceCurrency = updatedTransactions.length > 0 && updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
+    const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
+    if (reportCurrency && (reportCurrency !== iouReport.currency || hasRepricedTransaction)) {
+        Object.assign(expenseReport, {
+            currency: reportCurrency,
+            ...getPolicyChangeReportTotals({
+                report: expenseReport,
+                originalTransactions: negatedTransactions,
+                updatedTransactions,
+                sourceCurrency: iouReport.currency,
+                destinationCurrency: reportCurrency,
+            }),
+        });
     }
 
     // Convert transactions array to Record<string, Transaction> for computeOptimisticReportName
