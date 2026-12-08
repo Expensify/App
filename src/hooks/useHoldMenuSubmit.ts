@@ -3,7 +3,7 @@ import type {PaymentMethod} from '@components/KYCWall/types';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
-import {getReportOrDraftReport, hasViolations as hasViolationsReportUtils} from '@libs/ReportUtils';
+import {hasViolations as hasViolationsReportUtils} from '@libs/ReportUtils';
 
 import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
 
@@ -100,11 +100,11 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
 
         // moneyRequestReport/chatReport can be lightweight versions of the report (the report list drops fields
         // like the last message text/time so it doesn't re-render on every new message). The pay/approve actions
-        // restore the report on failure by merging it back in, so we grab the full reports here to make sure the
-        // chat's last message comes back correctly if the payment fails.
-        // A report can only be paid or approved once its workspace exists, so neither of these is still a REPORT_DRAFT entry.
-        const currentMoneyRequestReport = getReportOrDraftReport({reportID: moneyRequestReport?.reportID, reportDraft: {}}) ?? moneyRequestReport;
-        const currentChatReport = getReportOrDraftReport({reportID: chatReport?.reportID, reportDraft: {}}) ?? chatReport;
+        // restore the report on failure by merging it back in. We read the full reports once the menu has hidden,
+        // so a message that arrived meanwhile isn't rolled back if the payment or approval fails.
+        const getFullReports = () =>
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live, not the Search snapshot: the pay/approve failure data merges these reports back into live Onyx
+            Onyx.multiGet([`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReport?.reportID}`, `${ONYXKEYS.COLLECTION.REPORT}${chatReport?.reportID}`]);
 
         if (isApprove) {
             const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, rules, introSelected, account] = await Onyx.multiGet([
@@ -116,12 +116,13 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 ONYXKEYS.ACCOUNT,
             ]);
             await menuHidden;
+            const [fullMoneyRequestReport] = await getFullReports();
             const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             confirmApproveReportViolations(() => {
                 approveMoneyRequest({
                     personalDetailsByLogins: getPersonalDetailsByLogin(),
                     getCurrencyDecimals,
-                    expenseReport: currentMoneyRequestReport,
+                    expenseReport: fullMoneyRequestReport ?? moneyRequestReport,
                     expenseReportTransactions: moneyRequestReportTransactions,
                     rules,
                     currentUserAccountIDParam: currentUserDetails.accountID,
@@ -144,10 +145,11 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
             }, full);
         } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
             await menuHidden;
-            if (currentMoneyRequestReport?.reportID) {
-                payReportsViaABA([currentMoneyRequestReport], policy, {shouldReimburseHeldTransactions: full, onPaid: animationCallback});
+            if (moneyRequestReport?.reportID) {
+                const [fullMoneyRequestReport] = await getFullReports();
+                payReportsViaABA([fullMoneyRequestReport ?? moneyRequestReport], policy, {shouldReimburseHeldTransactions: full, onPaid: animationCallback});
             }
-        } else if (currentChatReport && paymentType) {
+        } else if (chatReport && paymentType) {
             const [bankAccountList, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, rules, introSelected, onboarding, conciergeChat] = await Onyx.multiGet([
                 ONYXKEYS.BANK_ACCOUNT_LIST,
                 ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
@@ -159,14 +161,15 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
             ]);
             await menuHidden;
+            const [fullMoneyRequestReport, fullChatReport] = await getFullReports();
             const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             payWithWiseQuote({
                 bankAccountList,
                 isASAPSubmitBetaEnabled,
                 getCurrencyDecimals,
                 paymentType,
-                chatReport: currentChatReport,
-                iouReport: currentMoneyRequestReport,
+                chatReport: fullChatReport ?? chatReport,
+                iouReport: fullMoneyRequestReport ?? moneyRequestReport,
                 iouReportTransactions: moneyRequestReportTransactions,
                 introSelected,
                 currentUserAccountID: currentUserDetails.accountID,

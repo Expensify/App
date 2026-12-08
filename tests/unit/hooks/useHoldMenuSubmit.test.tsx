@@ -325,6 +325,50 @@ describe('useHoldMenuSubmit', () => {
         multiGetSpy.mockRestore();
     });
 
+    it('pays with the chat report as it is once the menu has hidden, so a failed payment does not roll back a message that arrived meanwhile', async () => {
+        // Given a stored chat report, and the hold menu of a payment, which takes a moment to hide once an option is picked
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, {...chatReport, lastMessageText: 'Before the press'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {...expenseReport, lastMessageText: 'Before the press'});
+        });
+        const menu = createHidingMenu();
+        const {result} = renderHook(
+            () =>
+                useHoldMenuSubmit({
+                    moneyRequestReport: expenseReport,
+                    chatReport,
+                    requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                    paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+                    onClose: menu.onClose,
+                }),
+            {wrapper: Wrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the payer picks an option, and a new message reaches both reports while the menu is hiding
+        let submission: Promise<void> | undefined;
+        act(() => {
+            submission = result.current.onSubmit(true);
+        });
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, {lastMessageText: 'While the menu hides'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {lastMessageText: 'While the menu hides'});
+        });
+        await act(async () => {
+            menu.finishHiding();
+            await submission;
+        });
+
+        // Then the payment gets the reports with the new message, since it merges them back if the payment fails
+        expect(payMoneyRequest).toHaveBeenCalledWith(
+            expect.objectContaining({
+                chatReport: expect.objectContaining({lastMessageText: 'While the menu hides'}),
+                iouReport: expect.objectContaining({lastMessageText: 'While the menu hides'}),
+            }),
+        );
+    });
+
     it.each([
         ['an approval', CONST.IOU.REPORT_ACTION_TYPE.APPROVE, undefined],
         ['a payment', CONST.IOU.REPORT_ACTION_TYPE.PAY, CONST.IOU.PAYMENT_TYPE.ELSEWHERE],
