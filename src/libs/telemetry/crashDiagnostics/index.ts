@@ -1,6 +1,7 @@
 import Navigation from '@libs/Navigation/Navigation';
 import getMemoryInfo from '@libs/telemetry/getMemoryInfo';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
@@ -26,9 +27,6 @@ const MAX_SAMPLES = 60;
 const BYTES_PER_MB = 1024 * 1024;
 
 const MS_PER_MINUTE = 60 * 1000;
-
-// Used JS heap at or above this share of the hard limit means the tab is close to an out-of-memory kill
-const HEAP_PRESSURE_PCT = 80;
 
 // Normal screens stay at a few thousand DOM nodes (crashed sessions we inspected peaked around 3-8k). A tab
 // past this count is rendering something runaway, like the iOS search report that grew from 16k to 45k nodes
@@ -172,7 +170,7 @@ function captureLivePressure(kind: LivePressureKind, currentSession: Session, sa
 /** Reports a sample that shows the tab is close to being killed. */
 function reportLivePressure(currentSession: Session, sample: HeapSample) {
     const heapUsagePercent = getHeapUsagePercent(sample.usedJSHeapSizeMB, sample.jsHeapSizeLimitMB);
-    if (heapUsagePercent !== null && heapUsagePercent >= HEAP_PRESSURE_PCT) {
+    if (heapUsagePercent !== null && heapUsagePercent > CONST.TELEMETRY.CONFIG.MEMORY_THRESHOLD_WEB_CRITICAL) {
         captureLivePressure('heap', currentSession, sample, heapUsagePercent);
     }
     if (sample.domNodes >= DOM_NODES_PRESSURE_THRESHOLD) {
@@ -204,7 +202,10 @@ function recordSample() {
         });
 }
 
-/** Removes records left in localStorage by the removed abnormal-exit detection, so they don't stay there forever. */
+/**
+ * Removes records left in localStorage by the removed abnormal-exit detection.
+ * Can be deleted a few releases after December 2026.
+ */
 function removeLegacySessionRecords() {
     try {
         for (const storageKey of Object.keys(window.localStorage)) {
