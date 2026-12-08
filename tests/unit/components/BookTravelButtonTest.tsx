@@ -315,6 +315,7 @@ describe('BookTravelButton', () => {
             // Given a member whose default workspace is ready for travel, but whose admin turned their travel access off
             const turnedOffPolicy: Policy = {
                 ...travelEnabledPolicy,
+                role: CONST.POLICY.ROLE.USER,
                 employeeList: {
                     ...travelEnabledPolicy.employeeList,
                     [USER_LOGIN]: {role: CONST.POLICY.ROLE.USER, canUseTravel: false},
@@ -332,9 +333,66 @@ describe('BookTravelButton', () => {
             fireEvent.press(screen.getByText('Book a trip'));
             await waitForBatchedUpdatesWithAct();
 
-            // Then the shared travel guard explains that travel isn't turned on for them, and no travel session opens
+            // Then the shared travel guard tells them to ask their admin, and no travel session opens
             expect(mockShowConfirmModal).toHaveBeenCalled();
-            expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain("hasn't turned on Expensify Travel for you");
+            expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain('Reach out to your admin');
+            expect(openTravelDotLink).not.toHaveBeenCalled();
+        });
+
+        it('tells an admin whose travel is turned off where to turn it back on', async () => {
+            // Given an admin whose default workspace is ready for travel, but whose own travel access is turned off
+            const turnedOffPolicy: Policy = {
+                ...travelEnabledPolicy,
+                role: CONST.POLICY.ROLE.ADMIN,
+                employeeList: {
+                    ...travelEnabledPolicy.employeeList,
+                    [USER_LOGIN]: {role: CONST.POLICY.ROLE.ADMIN, canUseTravel: false},
+                },
+            };
+            await seedWorkspaces(turnedOffPolicy, POLICY_ID);
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {email: USER_LOGIN});
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_MEMBER_ACCESS]);
+                await waitForBatchedUpdatesWithAct();
+            });
+            renderBookTravelButton();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Book a trip
+            fireEvent.press(screen.getByText('Book a trip'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they are pointed to the Members page they can fix it from, instead of being told to ask an admin
+            expect(mockShowConfirmModal).toHaveBeenCalled();
+            expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain('Members > Travel access');
+            expect(openTravelDotLink).not.toHaveBeenCalled();
+        });
+
+        it('tells an admin without the travel member access beta to reach out to an admin, since they have no control to turn it back on', async () => {
+            // Given an admin whose travel access is turned off, without the beta that shows the Members page control
+            const turnedOffPolicy: Policy = {
+                ...travelEnabledPolicy,
+                role: CONST.POLICY.ROLE.ADMIN,
+                employeeList: {
+                    ...travelEnabledPolicy.employeeList,
+                    [USER_LOGIN]: {role: CONST.POLICY.ROLE.ADMIN, canUseTravel: false},
+                },
+            };
+            await seedWorkspaces(turnedOffPolicy, POLICY_ID);
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {email: USER_LOGIN});
+                await Onyx.set(ONYXKEYS.BETAS, []);
+                await waitForBatchedUpdatesWithAct();
+            });
+            renderBookTravelButton();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Book a trip
+            fireEvent.press(screen.getByText('Book a trip'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they get the member message instead of being sent to a control they can't see
+            expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain('Reach out to your admin');
             expect(openTravelDotLink).not.toHaveBeenCalled();
         });
 

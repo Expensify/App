@@ -21,14 +21,14 @@ import {personalDetailsSelector} from '@src/selectors/PersonalDetails';
 import asMutable from '@src/types/utils/asMutable';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import {Str} from 'expensify-common';
 import cloneDeep from 'lodash/cloneDeep';
 import isEmpty from 'lodash/isEmpty';
 import React from 'react';
 import {StyleSheet} from 'react-native';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 type MentionUserRendererProps = WithCurrentUserPersonalDetailsProps & CustomRendererProps<TText | TPhrasing>;
 
@@ -42,7 +42,7 @@ type MentionUserLinkProps = Omit<MentionUserRendererProps, 'TDefaultRenderer' | 
 function MentionUserLink({style, tnode, accountID, mentionDisplayText, navigationRoute, currentUserAccountID, ...defaultRendererProps}: MentionUserLinkProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID} = useShowContextMenuState();
+    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
     const htmlAttribAccountID = tnode.attributes.accountid;
 
@@ -58,7 +58,7 @@ function MentionUserLink({style, tnode, accountID, mentionDisplayText, navigatio
                 if (isDisabled || !shouldDisplayContextMenu) {
                     return;
                 }
-                return onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID));
+                return onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel));
             }}
             onPress={(event) => {
                 event.preventDefault();

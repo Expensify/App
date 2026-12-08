@@ -4,7 +4,7 @@ import documentReader from '@pages/iou/request/step/IOURequestStepScan/documentD
 import type {DetectedDocument, DocumentCorner} from '@expensify/nitro-utils';
 import type {Image} from 'react-native-nitro-image';
 
-const mockDetectInImage = jest.fn<Promise<DetectedDocument | undefined>, [Image]>();
+const mockDetectInImage = jest.fn<Promise<DetectedDocument | undefined>, [Image, DocumentCorner[] | undefined]>();
 const mockWarpImage = jest.fn<Promise<Image>, [Image, DocumentCorner[], number]>();
 
 jest.mock('@expensify/nitro-utils', () => ({

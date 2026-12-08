@@ -166,11 +166,11 @@ function reportPolicyFieldsSelector(report: OnyxEntry<Report>): Pick<Report, 'po
     return {policyID: report.policyID, policyName: report.policyName, oldPolicyName: report.oldPolicyName, policyAvatar: report.policyAvatar};
 }
 
-function reportTypeAndParentIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'type' | 'chatReportID' | 'parentReportID'> | undefined {
+function reportTypeAndParentIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'type' | 'chatReportID' | 'parentReportID' | 'transactionCount'> | undefined {
     if (!report) {
         return undefined;
     }
-    return {type: report.type, chatReportID: report.chatReportID, parentReportID: report.parentReportID};
+    return {type: report.type, chatReportID: report.chatReportID, parentReportID: report.parentReportID, transactionCount: report.transactionCount};
 }
 
 function reportPolicyAndChatReportIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'policyID' | 'chatReportID'> | undefined {
@@ -446,6 +446,29 @@ function reportParentChainSelector(reportID: string | undefined) {
     };
 }
 
+/**
+ * Creates a selector telling whether the report sits anywhere below the Concierge chat, so replies nested in a Concierge thread count too.
+ */
+function isConciergeDescendantSelector(reportID: string | undefined, conciergeReportID: string | undefined) {
+    return function selectIsConciergeDescendant(reports: OnyxCollection<Report>): boolean {
+        if (!reportID || !conciergeReportID || reportID === conciergeReportID) {
+            return false;
+        }
+        const visitedReportIDs = new Set<string>();
+        let currentReportID: string | undefined = reportID;
+        // Stop at an already visited report in case the links form a cycle
+        while (currentReportID && !visitedReportIDs.has(currentReportID)) {
+            visitedReportIDs.add(currentReportID);
+            const parentReportID: string | undefined = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReportID}`]?.parentReportID;
+            if (parentReportID === conciergeReportID) {
+                return true;
+            }
+            currentReportID = parentReportID;
+        }
+        return false;
+    };
+}
+
 const policyExpenseChatSelector = (ownerAccountID: number | undefined, policyID: string | undefined) => (reports: OnyxCollection<Report>) =>
     getPolicyExpenseChat(ownerAccountID, policyID, reports ?? {});
 
@@ -489,6 +512,7 @@ export {
     isDraftReportSelector,
     hasDraftCommentSelector,
     reportParentChainSelector,
+    isConciergeDescendantSelector,
     policyExpenseChatSelector,
     reportsByIDsSelector,
 };

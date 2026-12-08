@@ -78,7 +78,7 @@ function buildCreateNavigationItems(items: CreateNavigationItem[]): NavigationSu
 
 // Search Router is already hidden when this runs, so the topmost modal is an underlying RHP.
 // Wait for it to close before opening the Create flow to avoid stacking modal routes.
-function replaceTopmostModalWithAction(action: () => void) {
+function replaceTopmostModalWithAction(action: () => void | Promise<void>) {
     if (!Navigation.isTopmostRouteModalScreen()) {
         action();
         return;
@@ -130,7 +130,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const hasTravelEnabledPolicySelector = createHasTravelEnabledPolicySelector(sessionEmail);
     const [hasTravelEnabledPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasTravelEnabledPolicySelector});
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
@@ -272,7 +272,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
             action: () =>
                 replaceTopmostModalWithAction(() => {
                     interceptAnonymousUser(() => {
-                        if (blockIfDefaultWorkspaceLacksTravel()) {
+                        if (blockIfTravelUnavailable()) {
                             return;
                         }
                         openBookTravel(activePolicy?.id, isTravelEnabled);

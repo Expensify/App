@@ -218,6 +218,8 @@ export default {
     insightsRankingTableShareLabelSpace: 56,
     insightsRankingTableAverageMarkerWidth: 2,
     insightsRankingTableAverageMarkerOverhang: 6,
+    insightsBiggestChangeIconFrameWidth: 36,
+    insightsBiggestChangeIconFrameHeight: 40,
     minScanTooltipWidth: 320,
     chartTooltipMinWidth: 200,
     uploadViewMargin: 20,
@@ -232,6 +234,9 @@ export default {
     searchSidebarExpandedWidth: 260,
     searchSidebarCollapsedWidth: 76,
     navigationTabBarSize: 72,
+    // Short windows use one FAB to leave more room for the navigation tabs.
+    leftNavigationTabBarCompactHeight: 640,
+    leftNavigationTabBarScrollFadeHeight: 24,
     navigationTabBarCompactItemHeight: 64,
     flatNavigationBarWidth: 232,
     // Expanded, the collapse toggle sits this far from the bar's right edge. Collapsed, the bar narrows until the toggle lands on the icon column.
