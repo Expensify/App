@@ -11,6 +11,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import FS from '@libs/Fullstory';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 
 import variables from '@styles/variables';
 
@@ -38,13 +39,13 @@ function TaskListItem<TItem extends ListItem>({
     onFocus,
     onLongPressRow,
     shouldSyncFocus,
-    allReports,
     isLastItem,
 }: TaskListItemProps<TItem>) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
     const taskItem = item as unknown as TaskListItemType;
-    const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${taskItem?.parentReportID}`];
     const parentReportID = taskItem?.parentReportID;
+    // The task is masked like the chat it belongs to, so the row reads that chat itself and keeps only its class
+    const [fsClass] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(parentReportID)}`, {selector: FS.getChatFSClass});
     const [liveParentReportAttributeName] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {
         selector: (value: OnyxEntry<ReportAttributesDerivedValue>) => (parentReportID ? value?.reports?.[parentReportID]?.reportName : undefined),
     });
@@ -73,8 +74,6 @@ function TaskListItem<TItem extends ListItem>({
         styles.userSelectNone,
         isLargeScreenWidth ? {...styles.flexRow, ...styles.justifyContentBetween, ...styles.alignItemsCenter} : {...styles.flexColumn, ...styles.alignItemsStretch},
     ];
-
-    const fsClass = FS.getChatFSClass(parentReport);
 
     return (
         <ListItemComposed

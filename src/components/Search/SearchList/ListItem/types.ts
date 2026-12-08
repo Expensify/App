@@ -394,8 +394,6 @@ type TaskListItemProps<TItem extends ListItem> = ListItemProps<TItem> & {
 
     /** Called on long press of the row (opens the hold menu) */
     onLongPressRow?: (item: TItem, itemTransactions?: TransactionListItemType[]) => void;
-
-    allReports?: OnyxCollection<Report>;
 };
 
 type TaskListItemType = ListItem &
