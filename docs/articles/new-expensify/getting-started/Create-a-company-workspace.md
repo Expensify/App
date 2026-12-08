@@ -31,7 +31,7 @@ If your team uses **QuickBooks Online**, **Xero**, **NetSuite**, or **Sage Intac
 
 ## Accounting Integration Guides
 - [Connect to QuickBooks Online](https://help.expensify.com/articles/new-expensify/connections/accounting/quickbooks-online/Connect-to-QuickBooks-Online)
-- [Connect to Xero](https://help.expensify.com/articles/new-expensify/connections/xero/Connect-to-Xero)
+- [Connect to Xero](https://help.expensify.com/articles/new-expensify/connections/accounting/xero/Connect-to-Xero)
 - [Connect to NetSuite](https://help.expensify.com/articles/new-expensify/connections/accounting/netsuite/Connect-To-NetSuite)
 - [Connect to Sage Intacct](https://help.expensify.com/articles/new-expensify/connections/accounting/sage-intacct/Connect-to-Sage-Intacct)
 
