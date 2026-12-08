@@ -3,6 +3,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setColumnName} from '@libs/actions/ImportSpreadsheet';
+import getSpreadsheetColumnPreview from '@libs/getSpreadsheetColumnPreview';
 import {findColumnName} from '@libs/importSpreadsheetUtils';
 
 import CONST from '@src/CONST';
@@ -65,10 +66,7 @@ function ImportColumn({column, columnName, columnRoles, columnIndex, shouldShowD
         sentryLabel: CONST.SENTRY_LABEL.IMPORT_SPREADSHEET.COLUMN_ROLE_OPTION,
     }));
 
-    const columnValuesString = column
-        .slice(containsHeader ? 1 : 0)
-        .filter((value) => String(value).trim() !== '')
-        .join(', ');
+    const columnValuesString = getSpreadsheetColumnPreview(column, containsHeader);
 
     const currentColumnValue = spreadsheet?.columns?.[columnIndex];
     // Treat 'ignore' as unmapped so auto-detection can still run
