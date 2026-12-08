@@ -1,6 +1,5 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import VictoryTheme from '@components/Charts/VictoryTheme';
-import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import {buildChartDrillDownQuery, buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
@@ -40,6 +39,7 @@ import React from 'react';
 
 import buildInsightsDetailsQuery from './buildInsightsDetailsQuery';
 import getInsightsItemColor from './getInsightsItemColor';
+import InsightsDetailsHeader from './InsightsDetailsHeader';
 import {resolveInsightsDetailsItem} from './insightsDetailsItem';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import {getInsightsDetailsSectionState} from './insightsDetailsSectionState';
@@ -163,13 +163,10 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
             shouldShowOfflineIndicatorInWideScreen
             includeSafeAreaPaddingBottom={false}
         >
-            <Header>
-                <Header.BackButton />
-                <Header.Title
-                    title={item.title}
-                    subtitle={chartTitle}
-                />
-            </Header>
+            <InsightsDetailsHeader
+                title={item.title}
+                subtitle={chartTitle}
+            />
             {!!item && !!drillDownQuery && (
                 <ScrollView
                     contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}
