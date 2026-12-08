@@ -71,7 +71,7 @@ describe('ApprovalWorkflowSection', () => {
         jest.clearAllMocks();
     });
 
-    it('preserves the legacy gap between the default workflow title and its members', () => {
+    it('preserves legacy row sizing and the gap between the default workflow title and its members', () => {
         // Given a default workflow whose members are described as Everyone.
         const approvalWorkflow = {...baseWorkflow, isDefault: true};
 
@@ -80,6 +80,20 @@ describe('ApprovalWorkflowSection', () => {
 
         // Then the description retains the legacy four-pixel separation below the title.
         expect(screen.getByText('Everyone')).toHaveStyle({marginTop: 4});
+        const rows = screen
+            .UNSAFE_getAllByType(PressableWithoutFeedback)
+            .filter(
+                ({props}) =>
+                    props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_EXPENSES_FROM ||
+                    props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_APPROVER,
+            );
+
+        // Then both member and approver rows retain a minimum height without fixing their height.
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+            expect(row.props.style).toEqual(expect.arrayContaining([expect.objectContaining({minHeight: 40})]));
+            expect(row.props.style).not.toEqual(expect.arrayContaining([expect.objectContaining({height: expect.anything()})]));
+        }
     });
 
     it('renders the Edit pill that triggers the onPress handler', () => {

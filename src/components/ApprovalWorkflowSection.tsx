@@ -86,7 +86,7 @@ function ApprovalWorkflowRow({title, icon, onPress, sentryLabel, children}: Appr
             sentryLabel={sentryLabel}
             accessible={false}
             tabIndex={-1}
-            style={[styles.popoverMenuItem, styles.p0]}
+            style={[styles.popoverMenuItem, styles.p0, styles.mnh40]}
         >
             <View style={styles.popoverMenuIcon}>
                 <Icon
