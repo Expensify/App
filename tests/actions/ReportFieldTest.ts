@@ -322,7 +322,8 @@ describe('actions/ReportField', () => {
             ];
             const reports = Object.fromEntries([report, legacyReport, ...excludedReports].map((entry) => [`${ONYXKEYS.COLLECTION.REPORT}${entry.reportID}`, entry]));
             // A report whose ID was cleared (e.g. last expense deleted offline) must not produce a report_undefined key
-            const reportWithoutID = {...report, reportID: undefined} as unknown as Report;
+            // @ts-expect-error reportID is intentionally missing to cover the cleared-ID guard
+            const reportWithoutID: Report = {...report, reportID: undefined};
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
             await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, reports);
 

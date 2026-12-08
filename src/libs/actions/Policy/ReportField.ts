@@ -72,7 +72,7 @@ type CreateReportFieldParams = Pick<WorkspaceReportFieldForm, 'name' | 'type' | 
 type DeleteReportFieldsParams = {
     reportFieldsToUpdate: string[];
     policy: OnyxEntry<Policy>;
-    reports: OnyxCollection<Report>;
+    reports?: OnyxCollection<Report>;
     reviewWorkspaceSettingsTaskData?: OnboardingTaskCompletionOnyxData;
 };
 
