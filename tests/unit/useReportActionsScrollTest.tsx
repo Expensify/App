@@ -280,6 +280,35 @@ describe('useReportActionsScroll', () => {
             expect(result.current.maintainVisibleContentPosition.autoscrollToBottomThreshold).toBeUndefined();
         });
 
+        it('keeps the visible content position at the bottom of a regular chat while newer actions are still to load', async () => {
+            // Given a regular chat at its loaded bottom while newer messages are still on the server, e.g. after opening a link to an older message
+            const params = {hasScrolledOverThreshold: false, hasNewerActions: true};
+
+            // When the list reads its scroll settings
+            const {result} = await renderScroll(params);
+
+            // Then the position is kept, because the bottom is not the live tail yet. Each newer page then loads below the message being read and
+            // moves the scroll offset out of the start zone, so the next scroll down can load the page after it.
+            expect(result.current.maintainVisibleContentPosition.disabled).toBe(false);
+        });
+
+        it('keeps the visible content position for the update that loads the last newer page', async () => {
+            // Given a regular chat at its loaded bottom while newer messages are still on the server
+            const {result, rerender} = await renderScroll({hasScrolledOverThreshold: false, hasNewerActions: true});
+
+            // When the last newer page lands, which is the same update that reports there are no newer messages left
+            rerender(buildParams({hasScrolledOverThreshold: false, hasNewerActions: false}));
+
+            // Then the position is still kept for that update, so the last page loads below the message being read instead of the view jumping to it
+            expect(result.current.maintainVisibleContentPosition.disabled).toBe(false);
+
+            // When the chat updates again with nothing newer left to load
+            rerender(buildParams({hasScrolledOverThreshold: false, hasNewerActions: false}));
+
+            // Then the position is no longer kept, so the chat follows new messages at the bottom again
+            expect(result.current.maintainVisibleContentPosition.disabled).toBe(true);
+        });
+
         it('is aligned to top and focuses to top on mount for a transaction thread report', async () => {
             mockIsTransactionThread = true;
 

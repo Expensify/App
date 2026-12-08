@@ -107,7 +107,8 @@ function ScannerControlsBar({
 
     const flashButton = setFlash ? (
         <PressableWithFeedback
-            role={CONST.ROLE.BUTTON}
+            role={CONST.ROLE.SWITCH}
+            aria-checked={flash}
             accessibilityLabel={translate('receipt.flash')}
             sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.FLASH}
             style={[hasReceiptEnhancementButton ? styles.alignItemsCenter : styles.alignItemsEnd, !hasFlash && styles.opacity0]}
@@ -203,8 +204,8 @@ function ScannerControlsBar({
             )}
             {canUseMultiScan && (
                 <PressableWithFeedback
-                    accessibilityRole="button"
-                    role={CONST.ROLE.BUTTON}
+                    role={CONST.ROLE.SWITCH}
+                    aria-checked={isMultiScanEnabled}
                     accessibilityLabel={translate('receipt.multiScan')}
                     sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.MULTI_SCAN}
                     style={styles.alignItemsEnd}

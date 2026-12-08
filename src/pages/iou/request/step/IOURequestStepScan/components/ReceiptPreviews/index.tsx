@@ -109,6 +109,7 @@ function ReceiptPreviews({submit, isMultiScanEnabled, isCapturingPhoto = false, 
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
     const styles = useThemeStyles();
     const theme = useTheme();
+    const {translate} = useLocalize();
     const isPreviewsVisible = useSharedValue(false);
     const {previewsSize, previewItemSize, initialReceiptsAmount} = useReceiptPreviewsSizes(isInLandscapeMode);
 
@@ -199,6 +200,7 @@ function ReceiptPreviews({submit, isMultiScanEnabled, isCapturingPhoto = false, 
                         isDisabled={!optimisticTransactionsReceipts.length || isCapturingPhoto}
                         innerStyles={[styles.singleAvatarXLarge, styles.bgGreenSuccess]}
                         onPress={submit}
+                        accessibilityLabel={translate('common.next')}
                         sentryLabel={pageCapture ? CONST.SENTRY_LABEL.IOU_REQUEST_STEP.RECEIPT_PAGES_SUBMIT_BUTTON : CONST.SENTRY_LABEL.IOU_REQUEST_STEP.RECEIPT_PREVIEW_SUBMIT_BUTTON}
                     >
                         <Button.Icon
