@@ -1,13 +1,13 @@
 ---
 ruleId: ONYX-2
-title: useOnyx for single-key reads, useOnyxState for small results derived from multiple keys
+title: useOnyx for single-key reads, useOnyxState for results derived from multiple keys
 ---
 
-## [ONYX-2] useOnyx for single-key reads, useOnyxState for small results derived from multiple keys
+## [ONYX-2] useOnyx for single-key reads, useOnyxState for results derived from multiple keys
 
 ### Reasoning
 
-`useOnyx` subscribes to one key. `useOnyxState` runs one selector over the store, subscribes to the keys it read through `state`, and re-renders only when the output changes. So a single-key read (A) belongs on `useOnyx`, several `useOnyx` calls reduced to one small value (B) belong in one `useOnyxState`, a `useOnyxState` selector should not return records (C), must not read Onyx outside `state` (D), and should not scan a collection root when it can build member keys (E). See [Choosing between `useOnyx` and `useOnyxState`](../../../../contributingGuides/philosophies/ONYX-DATA-MANAGEMENT.md#choosing-between-useonyx-and-useonyxstate).
+`useOnyx` subscribes to one key. `useOnyxState` runs one selector over the store, subscribes to the keys it read through `state`, and re-renders only when the output changes. So a single-key read (A) belongs on `useOnyx`, several `useOnyx` calls reduced to one derived value (B) belong in one `useOnyxState`, a `useOnyxState` selector should not return records (C), must not read Onyx outside `state` (D), and should not scan a collection root when it can build member keys (E). See [Choosing between `useOnyx` and `useOnyxState`](../../../../contributingGuides/philosophies/ONYX-DATA-MANAGEMENT.md#choosing-between-useonyx-and-useonyxstate).
 
 ### Incorrect
 
@@ -92,16 +92,7 @@ return <ReportHeader report={report} policy={policy} />;
 ```
 
 ```tsx
-// The loading status decides what renders, and useOnyxState has none.
-const [report, reportResult] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
-if (isLoadingOnyxValue(reportResult)) {
-    return <FullScreenLoadingIndicator />;
-}
-```
-
-```tsx
-// Each useOnyx already narrows to a scalar, so neither re-renders on unrelated fields.
+// Two independent values that are never combined, so there is nothing to derive.
 const [reportName] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: (report) => report?.reportName});
 const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: (session) => session?.accountID});
 ```
@@ -112,7 +103,7 @@ const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: (session) => session?.a
 
 Terms used below:
 
-- **Small value:** a primitive, an ID, an array of IDs or primitives, or a flat object whose fields are all primitives.
+- **Derived value:** a value computed from what was read that changes less often than the records it came from, such as a boolean, an ID, a flat object of primitives, or a sorted or filtered list.
 - **Record:** an Onyx value with fields of its own, such as a report, policy or transaction, or an array or keyed object of them.
 
 **Flag A when ALL of these are true:**
@@ -124,16 +115,14 @@ Terms used below:
 **Flag B when ALL of these are true:**
 
 - The diff adds or changes at least one of two or more `useOnyx` calls in the same component or hook.
-- At least one of them has no `selector`, or has a selector that returns a record.
-- The values those calls return reach the rest of the component only through a small value. Follow each value, and every object or array built from it, through intermediate calls, aliases and destructuring. Do not flag if a record, or an object or array built from one, reaches JSX, a prop, `useState`, a context value, a ref, a hook argument, an event handler, or the return value of the hook. The small value itself may go anywhere.
+- The values those calls return reach the rest of the component only through one derived value, however much each call's own `selector` already narrows its output. Follow each value, and every object or array built from it, through intermediate calls, aliases and destructuring. Do not flag if a record, or an object or array built from one, reaches JSX, a prop, `useState`, a context value, a ref, a hook argument, an event handler, or the return value of the hook. The derived value itself may go anywhere.
 - The selector may close over props, state, `translate` or any other render value, so needing them is no reason to skip.
-- None of the calls' loading status (the second tuple element, `isLoadingOnyxValue`, `status`) is used.
 
 **Flag C when ALL of these are true:**
 
 - The diff adds or changes a `useOnyxState` call.
 - Its selector returns a record or an object holding one.
-- The component uses only small values from that output, or passes the records to children that could read them by ID.
+- The component uses only some fields of those records, or passes the records to children that could read them by ID.
 
 **Flag D when ALL of these are true:**
 
@@ -153,8 +142,6 @@ Increase confidence (not required):
 
 **DO NOT flag if:**
 
-- The code is under `tests/`.
-- B: every `useOnyx` call already narrows to a small value with its selector.
 - C: the records must reach the component whole and no child can read them by ID.
 - E: the selector needs the whole collection, for example to count or search all members.
 
