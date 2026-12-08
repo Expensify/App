@@ -44,7 +44,7 @@ function AddReceiptPageButton() {
             sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.ADD_RECEIPT_PAGE}
         >
             <Button.Icon src={icons.Plus} />
-            <Button.Text>{translate('receipt.addPage')}</Button.Text>
+            <Button.Text>{translate('receipt.addImage')}</Button.Text>
         </Button>
     );
 }

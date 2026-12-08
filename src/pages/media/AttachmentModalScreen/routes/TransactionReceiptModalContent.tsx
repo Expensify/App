@@ -578,11 +578,11 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         if (isMultiPageDraftReceipt && !isRotating && !isCropSaving) {
             menuItems.push({
                 icon: expensifyIcons.Trashcan,
-                text: translate('receipt.deletePage'),
+                text: translate('receipt.deleteImage'),
                 onSelected: async () => {
                     const result = await showConfirmModal({
-                        title: translate('receipt.deletePage'),
-                        prompt: translate('receipt.deletePageConfirmation'),
+                        title: translate('receipt.deleteImage'),
+                        prompt: translate('receipt.deleteImageConfirmation'),
                         confirmText: translate('common.delete'),
                         cancelText: translate('common.cancel'),
                         buttonVariant: CONST.BUTTON_VARIANT.DANGER,

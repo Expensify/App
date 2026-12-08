@@ -1773,10 +1773,10 @@ const translations = {
             generic: "We couldn't translate this receipt. Please try again.",
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Page ${page} of ${pageCount}`,
-        addPage: 'Add page',
+        addImage: 'Add image',
         addPageHint: 'Take one photo per page, in order. For a long receipt, overlap each part a little.',
-        deletePage: 'Delete page',
-        deletePageConfirmation: 'Are you sure you want to delete this page?',
+        deleteImage: 'Delete image',
+        deleteImageConfirmation: 'Are you sure you want to delete this image?',
         addAReceipt: {
             phrase1: 'Add a receipt',
             phrase2: 'or drag and drop one here',

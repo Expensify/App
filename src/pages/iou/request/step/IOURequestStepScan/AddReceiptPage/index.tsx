@@ -96,7 +96,7 @@ function AddReceiptPage({route}: AddReceiptPageProps) {
             >
                 <Header>
                     <Header.BackButton onPress={goBack} />
-                    <Header.Title title={translate('receipt.addPage')} />
+                    <Header.Title title={translate('receipt.addImage')} />
                 </Header>
                 <Text style={[styles.textSupporting, styles.ph5, styles.pb4]}>{translate('receipt.addPageHint')}</Text>
                 <ReceiptPageCaptureContext.Provider value={pageCapture}>
