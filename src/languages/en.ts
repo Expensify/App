@@ -1193,8 +1193,8 @@ const translations = {
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             addShippingAddress: {
-                title: 'We need your shipping address',
-                subtitle: 'Provide an address to receive your Expensify Card.',
+                title: 'Add a shipping address',
+                subtitle: 'Expensify Card',
                 cta: 'Add',
             },
             addVirtualCardPersonalDetails: {
@@ -1216,8 +1216,8 @@ const translations = {
                 title: 'Add a bank account to receive payments',
             },
             activateCard: {
-                title: 'Activate your Expensify Card',
-                subtitle: 'Validate your card and start spending.',
+                title: 'Activate your card',
+                subtitle: 'Expensify Card',
                 cta: 'Activate',
             },
             confirmDigitalWalletAddition: {
