@@ -1470,6 +1470,7 @@ function bulkDuplicateExpenses({
     const lastReportBoundIndex = targetPolicy ? transactionsToDuplicate.findLastIndex((t) => !!t.reportID && t.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID) : -1;
     let lastDuplicateTransactionID: string | undefined;
 
+    // eslint-disable-next-line oxc/no-accumulating-spread -- The chat report copies only replace iouReportID, keeping snapshots separate from the shared report and from earlier requests.
     for (let i = 0; i < transactionsToDuplicate.length; i++) {
         const item = transactionsToDuplicate.at(i);
         if (!item) {
