@@ -16,6 +16,7 @@ import {
 import type {FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
@@ -362,11 +363,11 @@ describe('FlatNavUtils', () => {
             };
             const reportsSection = getRequiredSection(buildFlatNavSections(params), FLAT_NAV.SECTION.REPORTS);
 
-            // Then My reports leads the list and keeps only the reports from the user, as design asked on the R4.1 PR
+            // Then My reports leads the list and keeps only the reports from the user
             const myReports = reportsSection.items.at(0);
             expect(myReports?.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH && myReports.translationPath).toBe('search.tabs.myReports');
             expect(myReports?.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH && myReports.searchQuery).toBe(suggestedSearches[SEARCH_KEYS.MY_REPORTS].searchQuery);
-            expect(suggestedSearches[SEARCH_KEYS.MY_REPORTS].searchQueryJSON?.flatFilters).toEqual(
+            expect(myReports?.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH && buildSearchQueryJSON(myReports.searchQuery)?.flatFilters).toEqual(
                 expect.arrayContaining([expect.objectContaining({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, filters: [expect.objectContaining({value: `${ACCOUNT_ID}`})]})]),
             );
             // And the row opens all reports, which no item lists, so landing on Reports highlights no item

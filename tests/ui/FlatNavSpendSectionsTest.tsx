@@ -155,7 +155,7 @@ function getOpenedSection() {
 }
 
 function getItemLabel(key: TestSearchKey) {
-    return translateLocal(key === SEARCH_KEYS.REPORTS ? 'search.tabs.myReports' : suggestedSearches[key].translationPath);
+    return translateLocal(suggestedSearches[key].translationPath);
 }
 
 const EXPENSES = () => translateLocal('search.tabs.expenses');

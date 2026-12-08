@@ -12,6 +12,7 @@ import {buildSearchQueryJSON, doesQueryMatchSearchContext, normalizeDatePresetsI
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
@@ -63,7 +64,12 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
         const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => {
             const lastSearchFilterQuery = getLastSearchQuery(searchFilters, searchKey);
             const lastSearchFilter = lastSearchFilterQuery ? buildSearchQueryJSON(lastSearchFilterQuery) : undefined;
-            return suggestedSearches[searchKey]?.similarSearchHash === queryJSON?.similarSearchHash || lastSearchFilter?.similarSearchHash === queryJSON?.similarSearchHash;
+            const isSimilarSearch = suggestedSearches[searchKey]?.similarSearchHash === queryJSON?.similarSearchHash || lastSearchFilter?.similarSearchHash === queryJSON?.similarSearchHash;
+            if (searchKey !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS) {
+                return isSimilarSearch;
+            }
+            // The similar-search hash ignores the value of from:, which is what tells My reports from Reports.
+            return isSimilarSearch && doesQueryMatchSearchContext(queryJSON, suggestedSearches[searchKey]?.searchQueryJSON, searchKey);
         });
         if (suggestedSearchKey) {
             return suggestedSearchKey;

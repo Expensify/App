@@ -96,7 +96,7 @@ type BuildFlatNavSectionsParams = {
     /** Already sorted */
     savedSearchItems: FlatNavSavedSearchItem[];
 
-    /** Builds the queries of the searches the Spend menu does not list, such as My reports */
+    /** The submitter of the searches the Spend menu does not list, such as My reports */
     currentUserAccountID?: number;
 
     /** Left out by consumers that do not show badges */

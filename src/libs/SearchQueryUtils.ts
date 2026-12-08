@@ -3796,6 +3796,13 @@ function getActionFilters(searchQueryJSON: SearchQueryJSON) {
     return searchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION).flatMap((filter) => filter.filters);
 }
 
+function getFromFilterValues(searchQueryJSON: SearchQueryJSON) {
+    return searchQueryJSON.flatFilters
+        .filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM)
+        .flatMap((filter) => filter.filters.map(({operator, value}) => `${operator}${String(value)}`))
+        .sort();
+}
+
 /**
  * Checks whether filter edits still belong to an explicitly selected search.
  * Submit, Approve, Pay, and Export deliberately use only their type and a single matching positive action,
@@ -3804,6 +3811,15 @@ function getActionFilters(searchQueryJSON: SearchQueryJSON) {
  * Every other search keeps the stricter default-filter-keys check.
  */
 function doesQueryMatchSearchContext(queryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, searchKey?: SearchKey) {
+    // My reports is named after its submitter, so a query from anyone else is a plain Reports search.
+    if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS && queryJSON && defaultQueryJSON) {
+        const fromValues = getFromFilterValues(queryJSON);
+        const defaultFromValues = getFromFilterValues(defaultQueryJSON);
+        if (fromValues.length !== defaultFromValues.length || fromValues.some((value, index) => value !== defaultFromValues.at(index))) {
+            return false;
+        }
+    }
+
     if (!searchKey || !TODO_SEARCH_KEYS.has(searchKey)) {
         return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON);
     }

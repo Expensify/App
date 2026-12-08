@@ -195,6 +195,23 @@ describe('useSearchKeyParam', () => {
             expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
         });
 
+        it('resolves reports from the user to My reports and reports from anyone else to Reports', () => {
+            // Given the suggested searches of a signed in user, whose My reports keeps only their reports
+            const suggestedSearches = getSuggestedSearches(42);
+            mockSearchScreenFocused();
+
+            // When the current search lists reports from the user, then reports from someone else
+            const {result, rerender} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
+            });
+            const keyForUser = result.current.currentSearchKey;
+            rerender(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:7`);
+
+            // Then only the user's own reports carry the My reports name, since the similar-search hash ignores the submitter
+            expect(keyForUser).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
         it('is undefined when the type has no generic key and nothing matches', () => {
             const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.INVOICE}`);
 
