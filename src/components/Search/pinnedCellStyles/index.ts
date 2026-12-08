@@ -21,7 +21,7 @@ function getPinnedLineStyle(rowPaddingHorizontal: number): ViewStyle {
  */
 function getPinnedGroupFlexStyle(basisParts: Array<number | string>, flexGrow: number, canShrink: boolean): ViewStyle {
     const basis = basisParts.map((part) => (typeof part === 'number' ? `${part}px` : part)).join(' + ');
-    return {flexGrow, flexShrink: canShrink ? 1 : 0, flexBasis: `calc(${basis})`};
+    return toViewStyle({flexGrow, flexShrink: canShrink ? 1 : 0, flexBasis: `calc(${basis})`});
 }
 
 export {getPinnedGroupFlexStyle, getPinnedLineStyle};
