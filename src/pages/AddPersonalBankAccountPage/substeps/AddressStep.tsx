@@ -44,7 +44,7 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
         city: bankAccountPersonalDetails?.addressCity ?? normalizedAddress?.city ?? '',
         state: bankAccountPersonalDetails?.addressState ?? normalizedAddress?.state ?? '',
         zip: bankAccountPersonalDetails?.addressZipCode ?? normalizedAddress?.zip ?? '',
-        country: getCountryCode(bankAccountPersonalDetails?.country ?? normalizedAddress?.country) ?? '',
+        country: bankAccountPersonalDetails?.country ?? normalizedAddress?.country ?? '',
     } satisfies Address;
 
     const draftCountry = shouldSaveDraft ? homeAddressFormDraft?.country : undefined;
