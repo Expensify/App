@@ -482,9 +482,9 @@ function createGoogleOpaquePaymentCard({
     // eslint-disable-next-line rulesdir/no-api-side-effects-method -- the OPCs in the response go straight to Google Wallet, they are not stored in Onyx
     const request = () => API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET, params);
 
-    // The backend keeps the wallet provisioning token on a 503, so one retry with the same token can still succeed
+    // A 503 keeps the token and side-effect requests resolve it as UNABLE_TO_RETRY, so one retry can still succeed
     return request()
-        .then((response) => (walletProvisioningToken && response?.jsonCode === CONST.JSON_CODE.SERVICE_UNAVAILABLE ? request() : response))
+        .then((response) => (walletProvisioningToken && response?.jsonCode === CONST.JSON_CODE.UNABLE_TO_RETRY ? request() : response))
         .then((response) => {
             const googleOpaquePaymentCard: unknown = response && 'googleOpaquePaymentCard' in response ? response.googleOpaquePaymentCard : undefined;
             const opaquePaymentCard: unknown = response && 'opaquePaymentCard' in response ? response.opaquePaymentCard : undefined;

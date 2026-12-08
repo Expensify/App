@@ -532,7 +532,7 @@ describe('Android Unified Push Provisioning', () => {
         });
 
         it('retries the Google OPC request once with the same token after a 503', async () => {
-            // Given a token from the verified call and a backend that asks for a retry once
+            // Given a token from the verified call and one 503, which side-effect requests resolve as UNABLE_TO_RETRY
             mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...androidPayloadWithToken}));
             const handlerPromise = new Promise<NonNullable<Parameters<typeof addCardToGoogleWallet>[1]>>((resolve) => {
                 mockGoogle.mockImplementationOnce((_cardData, handler) => {
@@ -542,7 +542,7 @@ describe('Android Unified Push Provisioning', () => {
             });
             addAndroid(card, 'Jane', 'Card', {authentication, isUnifiedPushProvisioningEnabled: true});
             const handler = await handlerPromise;
-            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 503}));
+            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY}));
             mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...credentials}));
 
             // When Google asks for the Google OPC
