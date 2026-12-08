@@ -487,7 +487,6 @@
 "../../src/hooks/useSearchAutoRefetch.ts"	"unicorn/prefer-array-flat-map"	1
 "../../src/hooks/useSearchBulkActions.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/hooks/useSearchBulkActions.ts"	"@typescript-eslint/no-unsafe-type-assertion"	9
-"../../src/hooks/useSelectionModePayment.ts"	"unicorn/no-useless-spread"	1
 "../../src/hooks/useSidebarOrderedReports.tsx"	"react-hooks/refs"	5
 "../../src/hooks/useSingleExecution/index.native.ts"	"react-hooks/refs"	1
 "../../src/hooks/useStableIndexedHandler.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -546,7 +545,6 @@
 "../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	2
 "../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"@typescript-eslint/no-deprecated/translateLocal"	1
 "../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
-"../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"unicorn/no-useless-spread"	4
 "../../src/libs/actions/IOU/PayMoneyRequest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/actions/IOU/PayMoneyRequest.ts"	"no-restricted-imports"	1
 "../../src/libs/actions/IOU/PayMoneyRequest.ts"	"no-restricted-syntax"	1
@@ -866,7 +864,6 @@
 "../../src/libs/ShortcutManager/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/SidebarUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/SidebarUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/SplitExpenseUtils.ts"	"unicorn/prefer-array-some"	1
 "../../src/libs/StatusBar/types.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/telemetry/forwardLogsToSentry.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/telemetry/TelemetrySynchronizer.ts"	"rulesdir/no-direct-personal-details-list"	1
@@ -1021,7 +1018,6 @@
 "../../src/pages/iou/RejectReasonFormView.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/DistanceRequestStartPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/IOURequestStartPage.tsx"	"no-restricted-imports"	1
-"../../src/pages/iou/request/step/confirmation/submission/useRequestMoneySubmission.ts"	"unicorn/prefer-array-some"	1
 "../../src/pages/iou/request/step/confirmation/submission/useTrackExpenseSubmission.ts"	"unicorn/prefer-array-some"	1
 "../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX"	1
 "../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
@@ -1560,7 +1556,6 @@
 "../../tests/actions/IOU/SplitReportTotalsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	10
 "../../tests/actions/IOU/SplitReportTotalsTest.ts"	"no-restricted-imports"	1
 "../../tests/actions/IOUTest/GetUpdateMoneyRequestParamsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
-"../../tests/actions/IOUTest/GetUpdateMoneyRequestParamsTest.ts"	"unicorn/no-useless-spread"	1
 "../../tests/actions/IOUTest/HoldTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/actions/IOUTest/PayMoneyRequestTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/actions/IOUTest/PayMoneyRequestTest.ts"	"no-restricted-imports"	1
