@@ -707,6 +707,9 @@ const CONST = {
             EXPENSE_DEFAULTS: 'expenseDefaults',
             CATEGORY_TAX_RATE: 'categoryTaxRate',
         },
+        DRAFT_ERROR: {
+            CATEGORY_HAS_RULE: 'categoryHasRule',
+        },
     },
 
     EXPORT_DOWNLOAD: {
@@ -4049,7 +4052,6 @@ const CONST = {
     },
 
     CONCIERGE_DISPLAY_NAME: 'Concierge',
-    CONCIERGE_GREETING_ACTION_ID: 'concierge-greeting',
 
     INTEGRATION_ENTITY_MAP_TYPES: {
         DEFAULT: 'DEFAULT',
