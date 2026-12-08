@@ -3,9 +3,8 @@
     "extends": "./tsconfig.base.json",
     "compilerOptions": {
         "tsBuildInfoFile": "./tsconfig.app.web.ts7.tsbuildinfo",
-        // "react-native" here loads `@types/react-native@0.72`, a transitive
-        // leftover of `react-native-render-html`. RN's own types still come in
-        // via imports of `react-native`.
+        // "react-native" resolves to RN's own types (`react-native/types_DEPRECATED`),
+        // the same file that imports of `react-native` load.
         "types": ["react-native", "react-native-web"],
         "lib": ["DOM", "ESNext"],
         "moduleSuffixes": [".web", ""],
