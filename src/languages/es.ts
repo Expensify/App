@@ -3784,6 +3784,7 @@ ${amount} para ${merchant} - ${date}`,
         chooseWorkflow: 'Elegir flujo de trabajo',
         createNewWorkflow: 'Crear nuevo flujo de trabajo',
         memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Add a new workflow for ${member} with ${approver} as the first approver.`,
         chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
             `${approver} is the first approver in more than one workflow. Choose the one ${member} should join.`,
         memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,

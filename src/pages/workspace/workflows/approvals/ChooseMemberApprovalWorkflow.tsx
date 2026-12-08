@@ -1,5 +1,4 @@
 /** Choose a shared destination when the rules engine has several workflows with the selected first approver. */
-import Button from '@components/Button';
 import Header from '@components/Header';
 import MenuItem from '@components/MenuItem';
 import RadioButton from '@components/RadioButton';
@@ -8,6 +7,7 @@ import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -85,6 +85,7 @@ function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprova
 function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, approverName, memberName, onSelect, onBack}: ChooseMemberApprovalWorkflowProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
+    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     return (
         <ScreenWrapper
             testID="ChooseMemberApprovalWorkflow"
@@ -106,13 +107,26 @@ function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, a
                         onSelect={onSelect}
                     />
                 ))}
-                <Button
+                <MenuItem.Root
                     onPress={() => onSelect()}
-                    style={styles.mv6}
+                    style={[styles.ph0, styles.mv3]}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_WORKFLOW_CREATE}
                 >
-                    <Button.Text>{translate('workflowsEditApprovalsPage.createNewWorkflow')}</Button.Text>
-                </Button>
+                    <MenuItem.Row>
+                        <MenuItem.Leading>
+                            <MenuItem.Icon src={icons.Plus} />
+                        </MenuItem.Leading>
+                        <MenuItem.Content>
+                            <MenuItem.Title>{translate('workflowsEditApprovalsPage.createNewWorkflow')}</MenuItem.Title>
+                            <MenuItem.Description numberOfLines={0}>
+                                {translate('workflowsEditApprovalsPage.createNewWorkflowDescription', {member: formatPhoneNumber(memberName), approver: formatPhoneNumber(approverName)})}
+                            </MenuItem.Description>
+                        </MenuItem.Content>
+                        <MenuItem.Trailing>
+                            <MenuItem.Chevron />
+                        </MenuItem.Trailing>
+                    </MenuItem.Row>
+                </MenuItem.Root>
             </ScrollView>
         </ScreenWrapper>
     );

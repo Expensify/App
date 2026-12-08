@@ -3974,6 +3974,7 @@ const translations = {
         chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
             `${approver} is the first approver in more than one workflow. Choose the one ${member} should join.`,
         createNewWorkflow: 'Create new workflow',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Add a new workflow for ${member} with ${approver} as the first approver.`,
         memberNewWorkflowHeader: 'Add more approvers and confirm.',
         memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
         memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,

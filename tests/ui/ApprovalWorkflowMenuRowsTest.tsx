@@ -31,6 +31,9 @@ type NativeText = React.ComponentType<React.PropsWithChildren>;
 jest.mock('@hooks/useOnyx', () => (key: string) => [key === mockApprovalWorkflowKey ? mockWorkflow : undefined]);
 jest.mock('@hooks/useLocalize', () => () => ({
     translate: (key: string, params?: {member: string; approver?: string; amount?: string}) => {
+        if (key === 'workflowsEditApprovalsPage.createNewWorkflowDescription') {
+            return `Add a new workflow for ${params?.member} with ${params?.approver} as the first approver.`;
+        }
         if (key === 'workflowsPage.ifReportIsOver') {
             return `If report is over ${params?.amount}`;
         }
@@ -138,6 +141,30 @@ beforeEach(() => {
 });
 
 describe('Approval workflow composed rows', () => {
+    it('offers creation as a plus-icon row with member-specific supporting copy and a chevron', () => {
+        // Given the chooser knows the moved member and selected first approver
+        const onSelect = jest.fn();
+
+        // When the creation option is displayed
+        const view = render(
+            <ChooseMemberApprovalWorkflow
+                matches={[]}
+                approverName="First Approver"
+                memberName="Moving Member"
+                onSelect={onSelect}
+                onBack={jest.fn()}
+            />,
+        );
+
+        // Then the row includes its description and navigation icons, and pressing it still starts a new workflow
+        expect(screen.getByText('Add a new workflow for Moving Member with First Approver as the first approver.')).toBeOnTheScreen();
+        expect(view.UNSAFE_getAllByType(MenuItem.Icon)).toHaveLength(1);
+        expect(view.UNSAFE_getAllByType(MenuItem.Chevron)).toHaveLength(1);
+        fireEvent.press(screen.getByText('workflowsEditApprovalsPage.createNewWorkflow'), pressEvent);
+        expect(onSelect).toHaveBeenCalledTimes(1);
+        expect(onSelect).toHaveBeenCalledWith();
+    });
+
     it('renders workflow names, ordered conditional chains and radios as immediately selectable rows', () => {
         // Given custom and default destinations, with unsorted submitters and a conditional approver
         const workflow = {
