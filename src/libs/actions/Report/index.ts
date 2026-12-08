@@ -77,6 +77,7 @@ import {trackFullstoryEvent} from '@libs/Fullstory/utils';
 import getDistanceTransactionForPolicyChange from '@libs/getDistanceTransactionForPolicyChange';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import HttpUtils from '@libs/HttpUtils';
+import {translateLocal} from '@libs/Localize';
 import Log from '@libs/Log';
 import {isEmailPublicDomain} from '@libs/LoginUtils';
 import {getMovedReportID} from '@libs/ModifiedExpenseMessage';
@@ -6499,7 +6500,7 @@ function optimisticReportLastData(
     canUserPerformWriteAction?: boolean,
     isReportArchived?: boolean,
 ) {
-    const lastMessageText = getLastVisibleMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID).lastMessageText ?? '';
+    const lastMessageText = getLastVisibleMessage(translateLocal, reportID, isReportArchived, optimisticReportActions, currentUserAccountID).lastMessageText ?? '';
     const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(reportID, canUserPerformWriteAction, optimisticReportActions, undefined, undefined, currentUserAccountID);
     return {
         lastMessageText,
@@ -7114,7 +7115,7 @@ function resolveActionableMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(translateLocal, reportID, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -7265,7 +7266,7 @@ function resolveActionableReportMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(translateLocal, reportId, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -8925,6 +8926,7 @@ function buildOptimisticChangePolicyData({
 
         // Update the expense chat report
         const lastMessageText = getLastVisibleMessage(
+            translateLocal,
             oldWorkspaceChatReportID,
             isReportLastVisibleArchived,
             {
@@ -8933,6 +8935,7 @@ function buildOptimisticChangePolicyData({
             currentUserAccountID,
         )?.lastMessageText;
         const lastVisibleActionCreated = getReportLastMessage(
+            translateLocal,
             oldWorkspaceChatReportID,
             isReportLastVisibleArchived,
             {

@@ -41,7 +41,7 @@ jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => ({
 
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
-        translate: jest.fn((key: string) => key),
+        translate: jest.fn((key: string, fieldName?: string) => (key === 'reportViolations.fieldRequired' ? `${fieldName} is required by the supplied translator` : key)),
         numberFormat: jest.fn((num: number) => num.toString()),
         toLocaleDigit: jest.fn((digit: string) => digit),
         localeCompare: jest.fn((first: string, second: string) => first.localeCompare(second)),
@@ -211,7 +211,6 @@ describe('MoneyRequestViewReportFields', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
         initOnyxDerivedValues();
-        // Field violation copy comes from `translateLocal`, not the mocked `useLocalize`, so the locale has to be real.
         IntlStore.load('en');
         await waitForBatchedUpdatesWithAct();
     });
@@ -413,7 +412,7 @@ describe('MoneyRequestViewReportFields', () => {
         // When the report is shown, before the user has touched the field
         // Then the error is already visible, like the report field rows before inline editing, so a report with empty
         // required fields tells the user what still needs filling in
-        expect(screen.getByText('EmptyField is required')).toBeOnTheScreen();
+        expect(screen.getByText('EmptyField is required by the supplied translator')).toBeOnTheScreen();
     });
 
     it.each([false, true])('shows empty invoice fields without required errors when stored in reportNameValuePairs: %s', async (isStoredInNameValuePairs) => {
@@ -435,7 +434,7 @@ describe('MoneyRequestViewReportFields', () => {
         // Then both fields remain visible and empty without the expense-report required errors
         for (const field of invoiceFields) {
             expect(screen.getByLabelText(field.name)).toHaveProp('value', '');
-            expect(screen.queryByText(`${field.name} is required`)).not.toBeOnTheScreen();
+            expect(screen.queryByText(`${field.name} is required by the supplied translator`)).not.toBeOnTheScreen();
         }
     });
 

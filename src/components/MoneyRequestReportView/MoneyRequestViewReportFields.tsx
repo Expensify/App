@@ -165,7 +165,7 @@ function MoneyRequestViewReportFields({report, policy, pendingAction, style, sho
             const shouldUseRawValue = isEditable && field.type !== CONST.REPORT_FIELD_TYPES.FORMULA;
             const fieldValue = shouldUseRawValue ? (field.value ?? field.defaultValue ?? '') : resolveReportFieldValue(field, report, policy, fieldValues, fieldsByName, getCurrencyDecimals);
             const violation = isFieldDisabled ? undefined : getFieldViolation(field, report);
-            const violationTranslation = getFieldViolationTranslation(field, violation);
+            const violationTranslation = getFieldViolationTranslation(translate, field, violation);
             return {
                 ...field,
                 fieldValue,

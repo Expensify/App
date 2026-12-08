@@ -911,6 +911,42 @@ describe('ReportAlternateTextUtils', () => {
     });
 
     describe('getLastMessageTextForReport', () => {
+        it.each([false, true])('uses the supplied translator for deleted parents through the closed-report fallback: %s', async (useClosedFallback) => {
+            // Given a chat ending in a deleted parent with visible replies
+            const report = makeReport({lastActionType: useClosedFallback ? CONST.REPORT.ACTIONS.TYPE.CLOSED : CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+            const action = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportID: report.reportID,
+                childVisibleActionCount: 1,
+                message: [{type: 'COMMENT', html: '', text: '', isDeletedParentAction: true}],
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[action.reportActionID]: action});
+            await waitForBatchedUpdates();
+            const translateWithMarker: LocalizedTranslate = (path, ...parameters) =>
+                path === 'parentReportAction.deletedMessage' ? 'DeletedParentMarker' : translateLocal(path, ...parameters);
+
+            // When the preview uses either the supplied action or the stored-action fallback
+            const message = getLastMessageTextForReport({
+                lastAction: useClosedFallback ? undefined : action,
+                lastOriginalAction: undefined,
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails: PERSONAL_DETAILS,
+                translate: translateWithMarker,
+                convertToDisplayString,
+                report,
+                lastActorDetails: null,
+                isReportArchived: false,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then every wrapper preserves the caller's translator instead of reading the global locale
+            expect(message).toBe('DeletedParentMarker');
+        });
+
         it('describes the last visible message instead of an invoice hidden for the bill receiver', async () => {
             // Given an invoice room whose newest action previews an invoice that the receiver pays through its linked bill
             const room: Report = {

@@ -746,7 +746,7 @@ function getLastMessageTextForReport({
     } else if (isReimbursementDeQueuedOrCanceledAction(lastReportAction)) {
         lastMessageTextFromReport = getReimbursementDeQueuedOrCanceledActionMessage(translate, formatPhoneNumber, lastReportAction, report?.ownerAccountID, convertToDisplayString);
     } else if (isDeletedParentAction(lastReportAction) && reportUtilsIsChatReport(report)) {
-        lastMessageTextFromReport = getDeletedParentActionMessageForChatReport(lastReportAction);
+        lastMessageTextFromReport = getDeletedParentActionMessageForChatReport(translate, lastReportAction);
     } else if (isPendingRemove(lastReportAction) && report?.reportID && isThreadParentMessage(lastReportAction, report.reportID)) {
         lastMessageTextFromReport = translate('parentReportAction.hiddenMessage');
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED)) {
@@ -1067,7 +1067,7 @@ function getLastMessageTextForReport({
 
     // we do not want to show report closed in LHN for non archived report so use getReportLastMessage as fallback instead of lastMessageText from report
     if (reportID && !isReportArchived && report.lastActionType === CONST.REPORT.ACTIONS.TYPE.CLOSED) {
-        return lastMessageTextFromReport || (getReportLastMessage(reportID, isReportArchived, undefined, currentUserAccountID, reportIDToName).lastMessageText ?? '');
+        return lastMessageTextFromReport || (getReportLastMessage(translate, reportID, isReportArchived, undefined, currentUserAccountID, reportIDToName).lastMessageText ?? '');
     }
 
     // If the last report action is a pending moderation action, get the last message text from the last visible report action

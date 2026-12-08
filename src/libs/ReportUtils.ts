@@ -5173,12 +5173,12 @@ function getUserDetailTooltipText(accountID: number, formatPhoneNumber: LocaleCo
  *
  * @param reportAction - The deleted report action of a chat report for which we need to return message.
  */
-function getDeletedParentActionMessageForChatReport(reportAction: OnyxEntry<ReportAction>): string {
+function getDeletedParentActionMessageForChatReport(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
     // By default, let us display [Deleted message]
-    let deletedMessageText = translateLocal('parentReportAction.deletedMessage');
+    let deletedMessageText = translate('parentReportAction.deletedMessage');
     if (isCreatedTaskReportAction(reportAction)) {
         // For canceled task report, let us display [Deleted task]
-        deletedMessageText = translateLocal('parentReportAction.deletedTask');
+        deletedMessageText = translate('parentReportAction.deletedTask');
     }
     return deletedMessageText;
 }
@@ -5356,6 +5356,7 @@ function buildOptimisticCancelPaymentReportAction(expenseReportID: string, amoun
  * @param [reportIDToName] - names for the rooms the message mentions by reportID, so they aren't shown as #Hidden
  */
 function getLastVisibleMessage(
+    translate: LocalizedTranslate,
     reportID: string | undefined,
     isReportArchived: boolean | undefined,
     actionsToMerge: Record<string, NullishDeep<ReportAction> | null> = {},
@@ -5375,7 +5376,7 @@ function getLastVisibleMessage(
 
     // For Chat Report with deleted parent actions, let us fetch the correct message
     if (isDeletedParentAction(lastVisibleAction) && !isEmptyObject(report) && isChatReport(report)) {
-        const lastMessageText = getDeletedParentActionMessageForChatReport(lastVisibleAction);
+        const lastMessageText = getDeletedParentActionMessageForChatReport(translate, lastVisibleAction);
         return {
             lastMessageText,
         };
@@ -11444,7 +11445,7 @@ function generateIsEmptyReport(report: OnyxEntry<Report>, isReportArchived: bool
         return false;
     }
 
-    const lastVisibleMessage = getLastVisibleMessage(report.reportID, isReportArchived);
+    const lastVisibleMessage = getLastVisibleMessage(translateLocal, report.reportID, isReportArchived);
     return !lastVisibleMessage.lastMessageText;
 }
 
@@ -15261,14 +15262,14 @@ function getFieldViolation(reportField: PolicyReportField, report: OnyxEntry<Rep
 /**
  * Returns translation for given field violation
  */
-function getFieldViolationTranslation(reportField: PolicyReportField, violation?: ReportViolationName): string {
+function getFieldViolationTranslation(translate: LocalizedTranslate, reportField: PolicyReportField, violation?: ReportViolationName): string {
     if (!violation) {
         return '';
     }
 
     switch (violation) {
         case 'fieldRequired':
-            return translateLocal('reportViolations.fieldRequired', reportField.name);
+            return translate('reportViolations.fieldRequired', reportField.name);
         default:
             return '';
     }
@@ -15288,6 +15289,7 @@ function findPolicyExpenseChatByPolicyID(policyID: string): OnyxEntry<Report> {
  * @returns containing the calculated message preview data of the report
  */
 function getReportLastMessage(
+    translate: LocalizedTranslate,
     reportID: string,
     isReportArchived: boolean | undefined,
     actionsToMerge: ReportActions | undefined,
@@ -15299,7 +15301,7 @@ function getReportLastMessage(
         lastVisibleActionCreated: '',
     };
 
-    const {lastMessageText = ''} = getLastVisibleMessage(reportID, isReportArchived, actionsToMerge, currentUserAccountID, reportIDToName);
+    const {lastMessageText = ''} = getLastVisibleMessage(translate, reportID, isReportArchived, actionsToMerge, currentUserAccountID, reportIDToName);
 
     if (lastMessageText) {
         const report = getReport(reportID, deprecatedAllReports);

@@ -107,6 +107,8 @@ import {
     getBankAccountRoute,
     getBillableAndTaxTotal,
     getChatByParticipants,
+    getDeletedParentActionMessageForChatReport,
+    getFieldViolationTranslation,
     getPolicyExpenseChatsByOwnerAccountID,
     getParticipantsChatKey,
     getChatsByParticipantsKey,
@@ -658,6 +660,50 @@ describe('ReportUtils', () => {
         return waitForBatchedUpdates();
     });
     beforeEach(() => IntlStore.load(CONST.LOCALES.DEFAULT).then(waitForBatchedUpdates));
+
+    describe('getDeletedParentActionMessageForChatReport', () => {
+        it.each([false, true])('uses the supplied translator for a deleted parent (task: %s)', (isTask) => {
+            // Given a deleted comment or task and a translator independent of the global locale
+            const action = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                originalMessage: isTask ? {taskReportID: '123'} : {},
+            });
+            const translateWithMarker: LocalizedTranslate = (path, ...parameters) => ['supplied', path, ...parameters].join(':');
+
+            // When the parent placeholder is generated
+            const message = getDeletedParentActionMessageForChatReport(translateWithMarker, action);
+
+            // Then its text comes from the caller's translator for the correct action kind
+            expect(message).toBe(`supplied:parentReportAction.${isTask ? 'deletedTask' : 'deletedMessage'}`);
+        });
+    });
+
+    describe('getFieldViolationTranslation', () => {
+        it('passes the field name to the supplied translator', () => {
+            // Given a required field and a translator independent of the global locale
+            const field = createMock<PolicyReportField>({name: 'Department'});
+            const translateWithMarker: LocalizedTranslate = (path, ...parameters) => `supplied:${path}:${parameters.join(',')}`;
+
+            // When its required-field violation is translated
+            const message = getFieldViolationTranslation(translateWithMarker, field, CONST.REPORT_VIOLATIONS.FIELD_REQUIRED);
+
+            // Then both the translation key and field name reach the supplied translator
+            expect(message).toBe('supplied:reportViolations.fieldRequired:Department');
+        });
+
+        it('does not translate a field without a violation', () => {
+            // Given a field with no validation violation
+            const field = createMock<PolicyReportField>({name: 'Department'});
+            const translateWithMarker = jest.fn(() => '');
+
+            // When its violation text is requested
+            const message = getFieldViolationTranslation(translateWithMarker, field);
+
+            // Then no error is shown and the translator is not called
+            expect(message).toBe('');
+            expect(translateWithMarker).not.toHaveBeenCalled();
+        });
+    });
 
     describe('getIOUReportActionDisplayMessage', () => {
         const iouReportID = '1234567890';
