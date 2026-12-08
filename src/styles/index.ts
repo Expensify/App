@@ -13,6 +13,7 @@ import {toTextStyle, toViewStyle} from '@libs/WebOnlyStyleUtils';
 import CONST from '@src/CONST';
 import type {Dimensions} from '@src/types/utils/Layout';
 
+import type {MixedStyleDeclaration, MixedStyleRecord} from '@native-html/render';
 /* eslint-disable max-lines */
 /* eslint-disable @typescript-eslint/naming-convention */
 import type {LineLayerStyle as LineLayerStyleProps} from '@rnmapbox/maps';
@@ -21,7 +22,6 @@ import type {LineLayerSpecification} from 'react-map-gl/mapbox';
 import type {Animated, DimensionValue, ImageStyle, TextStyle, ViewStyle} from 'react-native';
 import type {PickerStyle} from 'react-native-picker-select';
 import type {SharedValue} from 'react-native-reanimated';
-import type {MixedStyleDeclaration, MixedStyleRecord} from 'react-native-render-html';
 import type {ValueOf} from 'type-fest';
 
 import lodashClamp from 'lodash/clamp';
@@ -245,7 +245,7 @@ const headlineItalicFont = {
 
 const webViewStyles = (theme: ThemeColors) =>
     ({
-        // As of react-native-render-html v6, don't declare distinct styles for
+        // Since react-native-render-html v6 (now @native-html/render), don't declare distinct styles for
         // custom renderers, the API for custom renderers has changed. Declare the
         // styles in the below "tagStyles" instead. If you need to reuse those
         // styles from the renderer, just pass the "style" prop to the underlying
