@@ -12,7 +12,6 @@ import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
-import type * as ReactNative from 'react-native';
 
 import React from 'react';
 
@@ -83,10 +82,7 @@ jest.mock('@components/Avatar/UserAvatar', () => jest.fn(() => null));
 jest.mock('@components/Avatar/WorkspaceAvatar', () => jest.fn(() => null));
 jest.mock('@components/Navigation/AccountAvatarButton', () => jest.fn(() => null));
 jest.mock('@components/HighlightableMenuItem', () => jest.fn());
-jest.mock('@components/Text', () => {
-    const {Text: MockText} = jest.requireActual<typeof ReactNative>('react-native');
-    return MockText;
-});
+jest.mock('@components/Text', () => jest.fn(() => null));
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps', () => () => ({}));
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScrollProps', () => () => ({}));
 jest.mock(
@@ -110,12 +106,12 @@ jest.mock(
 
 /** Reads the menu's section titles and rows in the order they render. It looks for the menu's own components so the page header's text doesn't count as a row. */
 function getRenderedMenuEntries() {
-    return screen.UNSAFE_root
-        .findAll((node) => node.type === NavigationSectionHeader.Title || node.type === HighlightableMenuItem)
-        .map((node) => {
-            const isSectionTitle = node.type === NavigationSectionHeader.Title;
-            return {text: (isSectionTitle ? node.props.children : node.props.title) as string, isSectionTitle};
-        });
+    const menuNodes = screen.UNSAFE_root.findAll((node) => node.type === NavigationSectionHeader.Title || node.type === HighlightableMenuItem);
+    return menuNodes.map((node) => {
+        const isSectionTitle = node.type === NavigationSectionHeader.Title;
+        const text: unknown = isSectionTitle ? node.props.children : node.props.title;
+        return {text: typeof text === 'string' ? text : undefined, isSectionTitle};
+    });
 }
 
 describe('WorkspaceInitialPage', () => {
