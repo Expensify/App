@@ -1047,6 +1047,27 @@ function saveSearch({id, queryJSON, newName}: {id: string; queryJSON: Readonly<S
     write(WRITE_COMMANDS.SAVE_SEARCH, {jsonQuery, savedSearchID: id, newName: saveSearchName}, {optimisticData, failureData, successData});
 }
 
+function markMyExpensesSearchAsSeeded() {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
+            value: true,
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
+            value: false,
+        },
+    ];
+
+    // SaveSearch only persists this flag for the English name. The backend NVP name has no nvp_ prefix.
+    write(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, {name: 'hasSeededMyExpensesSearch', value: true}, {optimisticData, failureData});
+}
+
 function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, savedSearches: OnyxEntry<SaveSearch>) {
     const queryString = `type:expense from:${currentUserAccountID}`;
     const queryJSON = buildSearchQueryJSON(queryString);
@@ -1055,12 +1076,13 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
     }
 
     if (savedSearches?.[queryJSON.hash]) {
+        markMyExpensesSearchAsSeeded();
         return;
     }
 
     const jsonQuery = JSON.stringify(queryJSON);
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SAVED_SEARCHES | typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SAVED_SEARCHES>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.SAVED_SEARCHES,
@@ -1071,11 +1093,6 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
                     query: queryJSON.inputQuery,
                 },
             },
-        },
-        {
-            onyxMethod: Onyx.METHOD.SET,
-            key: ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
-            value: true,
         },
     ];
 
@@ -1107,6 +1124,7 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
     ];
 
     write(WRITE_COMMANDS.SAVE_SEARCH, {jsonQuery, savedSearchID: queryJSON.hash.toString(), newName: searchName}, {optimisticData, failureData, successData});
+    markMyExpensesSearchAsSeeded();
 }
 
 /** Stores the query a Spend tab or Insights dashboard reopens with, for changes that make no request that would save it. */
