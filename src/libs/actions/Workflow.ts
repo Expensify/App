@@ -727,7 +727,7 @@ function saveApprovalWorkflowsOnApproversRemoval({
     // them only expected to save, so when they all fail, rules the backend never saved come back.
     let currentRules = rulesBeforeRemoval;
     const rulesDiffs: ApprovalWorkflowRulesDiff[] = [];
-    const membersWithPendingApprover = new Set<string>();
+    const workflowsToRemoveFromEmployeeList: ApprovalWorkflow[] = [];
     let savedDefaultWorkflow: ApprovalWorkflow | undefined;
     const policyApproverLogins = getPolicyApproverLogins(policy);
     for (const removedMemberEmail of removedMemberEmails) {
@@ -779,7 +779,7 @@ function saveApprovalWorkflowsOnApproversRemoval({
             .sort((workflow, otherWorkflow) => Number(!!otherWorkflow.isDefault) - Number(!!workflow.isDefault));
         for (const workflow of changedWorkflows) {
             if (!workflow.removeApprovalWorkflow) {
-                const {rulesDiff, leavingMemberEmails} = buildApprovalWorkflowRulesDiffForUpdate({
+                const {rulesDiff} = buildApprovalWorkflowRulesDiffForUpdate({
                     approvalWorkflow: workflow,
                     initialApprovalWorkflow: workflow,
                     policy,
@@ -789,9 +789,6 @@ function saveApprovalWorkflowsOnApproversRemoval({
                 });
                 currentRules = applyApprovalWorkflowRulesDiff(currentRules, rulesDiff);
                 rulesDiffs.push(rulesDiff);
-                for (const email of leavingMemberEmails) {
-                    membersWithPendingApprover.add(email);
-                }
                 if (workflow.isDefault) {
                     savedDefaultWorkflow = workflow;
                 }
@@ -804,7 +801,7 @@ function saveApprovalWorkflowsOnApproversRemoval({
                 currentRules = applyApprovalWorkflowRulesDiff(currentRules, rulesDiff);
                 rulesDiffs.push(rulesDiff);
             } else {
-                removeApprovalWorkflow(workflowToRemove, policy);
+                workflowsToRemoveFromEmployeeList.push(workflowToRemove);
             }
         }
         currentWorkflows = workflowsForNextRemoval;
@@ -813,14 +810,18 @@ function saveApprovalWorkflowsOnApproversRemoval({
     if (!shouldSaveAsRules) {
         return;
     }
-    setApprovalWorkflowRules({
-        policyID: policy.id,
-        rulesDiff: mergeApprovalWorkflowRulesDiffs(rulesBeforeRemoval, rulesDiffs),
-        previousRules: rules,
-        membersWithPendingApprover: [...membersWithPendingApprover],
-    });
+    setApprovalWorkflowRules({policyID: policy.id, rulesDiff: mergeApprovalWorkflowRulesDiffs(rulesBeforeRemoval, rulesDiffs), previousRules: rules});
     if (savedDefaultWorkflow) {
         updatePolicyDefaultApprover(savedDefaultWorkflow, policy);
+    }
+
+    // The backend rejects `employeeList` routing changes while the policy has approval rules, so these go after the request that
+    // deletes the last of them. Rules a later removal saved still route these members, since they joined the default workflow.
+    if (!isEmptyObject(currentRules)) {
+        return;
+    }
+    for (const workflow of workflowsToRemoveFromEmployeeList) {
+        removeApprovalWorkflow(workflow, policy);
     }
 }
 

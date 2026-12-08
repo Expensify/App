@@ -1,4 +1,5 @@
 import {WRITE_COMMANDS} from '@libs/API/types';
+import type {WriteCommand} from '@libs/API/types';
 import {INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
@@ -3710,6 +3711,46 @@ describe('actions/Workflow', () => {
                 await waitForBatchedUpdates();
                 const stripOfflineFields = (policyRules: Awaited<ReturnType<typeof getActivePolicyRules>>) => policyRules.map(({pendingAction, errors, ...rule}) => rule);
                 expect(stripOfflineFields(await getActivePolicyRules(policyID))).toEqual(stripOfflineFields(rulesBeforeRemoval));
+            });
+
+            it('removes a workflow on employee settings only after the request that deletes the last rules', async () => {
+                // Given the policy's only rules, which send employee3's reports to employee1, and a workflow on employee settings where
+                // the owner submits to employee2
+                const role = (email: string) => (email === ownerEmail ? CONST.POLICY.ROLE.ADMIN : CONST.POLICY.ROLE.USER);
+                const policy = await setUpPolicy(
+                    Object.fromEntries(
+                        [ownerEmail, employee1Email, employee2Email, employee3Email].map((email) => [
+                            email,
+                            {email, forwardsTo: '', role: role(email), submitsTo: email === ownerEmail ? employee2Email : ownerEmail},
+                        ]),
+                    ),
+                    ownerEmail,
+                );
+                updateApprovalWorkflowRules({
+                    approvalWorkflow: {members: [buildMember(employee3Email)], approvers: [buildApprover(employee1Email)], isDefault: false},
+                    initialApprovalWorkflow: {members: [], approvers: [buildApprover(employee1Email)], isDefault: false},
+                    policy,
+                    rules: await getRulesCollection(),
+                });
+                await mockFetch.resume();
+                await waitForBatchedUpdates();
+                const callCountBeforeRemoval = jest.mocked(globalThis.fetch).mock.calls.length;
+
+                // When employee1 and employee2 are removed together, so the first removal deletes the last rules and the second
+                // removes the owner's workflow on employee settings
+                await removeApprovers([employee1Email, employee2Email]);
+
+                // Then the workflow on employee settings is removed after the rules are deleted. Before, it was removed first, while
+                // the old rules still existed, and the backend rejected the change to employee settings.
+                const callsAfterRemoval = jest.mocked(globalThis.fetch).mock.calls.slice(callCountBeforeRemoval);
+                const findCommandIndex = (command: WriteCommand) => {
+                    const commandCalls = getFetchMockCalls(command);
+                    return callsAfterRemoval.findIndex((call) => commandCalls.includes(call));
+                };
+                const setRulesIndex = findCommandIndex(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW);
+                const removeApprovalIndex = findCommandIndex(WRITE_COMMANDS.REMOVE_WORKSPACE_APPROVAL);
+                expect(setRulesIndex).toBeGreaterThanOrEqual(0);
+                expect(removeApprovalIndex).toBeGreaterThan(setRulesIndex);
             });
 
             it('leaves a workflow with forks on its employee settings when an approver in it is removed', async () => {
