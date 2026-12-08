@@ -172,7 +172,7 @@ describe('ExpenseReportRulesSection', () => {
                 ([props]) => props.switchSentryLabel === CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
             )?.[0];
 
-            // Then the link press goes to the page's tab switch instead of the default link navigation, which would push a second Workflows page that refetches the policy
+            // Then the link press goes to the page's tab switch instead of the default link navigation, which would push a second Workflows page that fetches the policy again
             expect(row?.onSubtitleLinkPress).toBe(mockOnPaymentsLinkPress);
         });
 
