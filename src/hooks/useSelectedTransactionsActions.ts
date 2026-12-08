@@ -359,6 +359,8 @@ function useSelectedTransactionsActions({
                 rules,
                 reportOwnerLogin,
                 reportManagerLogin,
+                // The paginated `reportActions` prop can miss the report's latest forward, so the hold check reads its combined history like the delete check
+                getCombinedReportActions(report?.reportID),
             );
 
             canHoldTransactions = canHoldTransactions && canHoldRequest;

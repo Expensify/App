@@ -829,6 +829,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             personalDetails,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -844,6 +845,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
                 // Only canUnholdRequest is read here, and whether an expense can be unheld never depends on the report manager's login, so none is passed.
                 undefined,
+                moneyRequestReportActions,
             ).canUnholdRequest;
         },
         onPress: (
@@ -923,6 +925,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             personalDetails,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -937,6 +940,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 rules,
                 getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
                 getLoginByAccountID(moneyRequestReport?.managerID, personalDetails),
+                moneyRequestReportActions,
             ).canHoldRequest;
         },
         onPress: (
