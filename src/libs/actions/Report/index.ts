@@ -3152,7 +3152,6 @@ function navigateToAndOpenReportWithAccountIDs(
  * @param parentReport The parent report
  * @param currentUserAccountID the account ID of the current user, used for creating optimistic report if needed
  */
-// TODO: Refactor to use options object parameter to reduce parameter count. Refactor issue: https://github.com/Expensify/App/issues/66425
 // eslint-disable-next-line @typescript-eslint/max-params
 function navigateToAndOpenChildReport(
     childReport: OnyxEntry<Report>,
