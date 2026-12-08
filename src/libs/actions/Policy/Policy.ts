@@ -2100,12 +2100,15 @@ function createPolicyExpenseChats({
         reportCreationData: {},
     };
 
+    // Built once so inviting many members doesn't scan every report for each invitee
+    const policyExpenseChatsByOwnerAccountID = ReportUtils.getPolicyExpenseChatsByOwnerAccountID(policyID);
+
     for (const email of Object.keys(invitedEmailsToAccountIDs)) {
         const accountID = invitedEmailsToAccountIDs[email];
         const cleanAccountID = Number(accountID);
         const login = PhoneNumber.addSMSDomainIfPhoneNumber(email);
 
-        const oldChat = ReportUtils.getPolicyExpenseChat(cleanAccountID, policyID);
+        const oldChat = policyExpenseChatsByOwnerAccountID.get(cleanAccountID);
 
         // If the chat already exists, we don't want to create a new one - just make sure it's not archived
         if (oldChat) {
@@ -5647,7 +5650,13 @@ type EnablePolicyTaxesOptions = {
     policyData?: PolicyData;
 };
 
-function enablePolicyTaxes(policyID: string, enabled: boolean, isVendorMatchingBetaEnabled: boolean | undefined, {policy, governmentMileageRates, policyData}: EnablePolicyTaxesOptions) {
+function enablePolicyTaxes(
+    policyID: string,
+    enabled: boolean,
+    isVendorMatchingBetaEnabled: boolean | undefined,
+    {policy, governmentMileageRates, policyData}: EnablePolicyTaxesOptions,
+    shouldGoBack = true,
+) {
     const currentTaxRates = policy?.taxRates;
     const governmentRateData = buildGovernmentRatesOnTaxEnable(policy, policy ? {...policy, tax: {...policy.tax, trackingEnabled: enabled}} : undefined, governmentMileageRates);
     const defaultTaxRates: TaxRatesWithDefault = CONST.DEFAULT_TAX;
@@ -5782,7 +5791,7 @@ function enablePolicyTaxes(policyID: string, enabled: boolean, isVendorMatchingB
     // Opposite toggles must keep their completion data because enabling taxes can also add tax and distance rates.
     API.write(WRITE_COMMANDS.ENABLE_POLICY_TAXES, parameters, onyxData);
 
-    if (enabled && getIsNarrowLayout()) {
+    if (enabled && getIsNarrowLayout() && shouldGoBack) {
         goBackWhenEnableFeature();
     }
 }

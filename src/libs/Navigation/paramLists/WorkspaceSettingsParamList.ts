@@ -90,6 +90,7 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_ROLE]: {
         policyID: string;
+        shouldOnlyShowExpenseCreatorRoles?: string;
     };
     [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_CATEGORY_VISIBILITY]: {
         policyID: string;
@@ -223,6 +224,9 @@ type WorkspaceSettingsParamList = {
 
         /** Euro country picked in Add rate, which the government rate is turned on for once the upgrade completes */
         governmentRateCountry?: string;
+
+        /** 'true' or 'false' when Add rate shows Reclaim VAT on fuel for a UK government rate, which is applied once the upgrade completes */
+        isReclaimVATOnFuel?: string;
     };
     [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_DOWNGRADE]: {
         policyID?: string;
@@ -1327,6 +1331,20 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.ACCOUNTING.DIGITS_COMPANY_CARD_ACCOUNT]: {
         policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_PROGRAM_ACCOUNT]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_PROGRAM_ACCOUNT_SELECTOR]: {
+        policyID: string;
+        feed: CardFeedWithDomainID;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_ACCOUNT]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_ACCOUNT_CARD_LIST]: {
+        policyID: string;
+        feed: CardFeedWithDomainID;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.DIGITS_ADVANCED]: {
         policyID: string;
