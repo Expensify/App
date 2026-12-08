@@ -1667,10 +1667,11 @@ function Search({
         searchTablePaddingRightStyle = isTransactionListView && validGroupBy ? styles.pr9 : styles.pr8;
     }
     const searchTableHeader = !shouldShowTableHeader ? undefined : (
-        // Match the rows' trailing arrow spacing so the header columns line up with them.
-        <View style={[searchTablePaddingRightStyle, styles.flex1, styles.alignSelfStretch]}>
+        <View style={[styles.flex1, styles.alignSelfStretch]}>
             <SearchTableHeader
                 canSelectMultiple={canSelectMultiple}
+                // Match the rows' trailing arrow spacing so the header columns line up with them.
+                trailingArrowInsetStyle={searchTablePaddingRightStyle}
                 columns={orderedColumns}
                 type={type}
                 onSortPress={onSortPress}

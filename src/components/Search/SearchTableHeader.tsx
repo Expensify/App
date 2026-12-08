@@ -10,6 +10,7 @@ import type {TranslationPaths} from '@src/languages/types';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
 
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
@@ -747,6 +748,9 @@ type SearchTableHeaderProps = {
     /** True when the action column should render in its wider variant (e.g. tasks, deleted expenses). */
     isActionColumnWide?: boolean;
 
+    /** Room the rows' trailing arrow takes, kept at the header's end. */
+    trailingArrowInsetStyle?: StyleProp<ViewStyle>;
+
     /** Replaces each labelled column's heading. See `SortableTableHeader`. */
     children?: React.ReactNode;
 };
@@ -771,6 +775,7 @@ function SearchTableHeader({
     groupBy,
     isExpenseReportView,
     isActionColumnWide,
+    trailingArrowInsetStyle,
     children,
 }: SearchTableHeaderProps) {
     const styles = useThemeStyles();
@@ -854,6 +859,8 @@ function SearchTableHeader({
             isActionColumnWide={isActionColumnWide ?? type === CONST.SEARCH.DATA_TYPES.TASK}
             // Don't butt up against the 'select all' checkbox if present
             containerStyles={canSelectMultiple && !shouldHoldPins && [styles.pl3]}
+            // While pins hold, the header ends with an arrow-wide spacer instead, since padding outside the row would stop its pinned group early.
+            style={!shouldHoldPins && trailingArrowInsetStyle}
             onSortPress={sortByColumn}
         >
             {children}

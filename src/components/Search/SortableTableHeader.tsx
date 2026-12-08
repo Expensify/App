@@ -1,4 +1,7 @@
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -9,7 +12,7 @@ import {View} from 'react-native';
 
 import type {SearchColumnConfig, SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from './types';
 
-import {usePinnedColumnSplit, usePinnedHeaderLeading} from './PinnedColumnsContext';
+import {usePinnedColumnSplit, usePinnedHeaderLeading, useShouldHoldPins} from './PinnedColumnsContext';
 import PinnedGroup from './PinnedGroup';
 import SortableTableHeading from './SortableTableHeading';
 
@@ -28,6 +31,9 @@ type SearchTableHeaderProps = {
     amountColumnSize: TableColumnSize;
     taxAmountColumnSize: TableColumnSize;
     containerStyles?: StyleProp<ViewStyle>;
+
+    /** Styles the header's outer wrapper. */
+    style?: StyleProp<ViewStyle>;
     shouldShowColumn: (columnName: SearchColumnType) => boolean;
     onSortPress: (column: SearchSortBy, order: SortOrder) => void;
     shouldRemoveTotalColumnFlex?: boolean;
@@ -55,6 +61,7 @@ function SortableTableHeader({
     paidColumnSize,
     withdrawnColumnSize,
     containerStyles,
+    style,
     shouldShowSorting,
     onSortPress,
     amountColumnSize,
@@ -64,6 +71,8 @@ function SortableTableHeader({
     children,
 }: SearchTableHeaderProps) {
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+    const shouldHoldPins = useShouldHoldPins();
     const shownColumns = columns.filter(({columnName}) => shouldShowColumn(columnName));
     const pinnedHeaderLeading = usePinnedHeaderLeading();
     const columnStyleOptions = {
@@ -103,7 +112,7 @@ function SortableTableHeader({
     );
 
     return (
-        <View style={[styles.flex1, styles.alignSelfStretch]}>
+        <View style={[styles.flex1, styles.alignSelfStretch, style]}>
             <View style={[styles.flex1, styles.flexRow, styles.gap3, containerStyles]}>
                 <PinnedGroup
                     edgeInset={styles.listTableHeaderCompact.paddingHorizontal}
@@ -113,6 +122,8 @@ function SortableTableHeader({
                     {pinnedColumns.map(renderHeading)}
                 </PinnedGroup>
                 {otherColumns.map(renderHeading)}
+                {/* As wide as the rows' trailing arrow, so the pinned group sticks within a row as wide as theirs. */}
+                {shouldHoldPins && <View style={StyleUtils.getWidthStyle(variables.iconSizeNormal)} />}
             </View>
         </View>
     );
