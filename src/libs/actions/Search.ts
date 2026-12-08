@@ -97,6 +97,7 @@ import {
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
 import {hasOnlyPendingCardTransactions} from '@libs/TransactionUtils';
+import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -147,7 +148,7 @@ import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 import {buildBulkActionOnyxData} from './BulkAction';
 import {markExportInitiatedLocally} from './Export';
 import {payMoneyRequest} from './IOU/PayMoneyRequest';
-import {prepareRejectMoneyRequestData, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
+import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
 import {approveMoneyRequest} from './IOU/ReportWorkflow';
 import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
@@ -1925,6 +1926,14 @@ function getFooterConvertedAmounts({
         filters: backendQueryJSON.filters ?? null,
     });
 
+    // The new stamp would otherwise vouch for the total an earlier request left, both while this one is in flight and
+    // after it fails, so each search total it re-stamps is cleared until this request answers.
+    const staleSearchTotals = sources?.searchTotals
+        ? Object.fromEntries(
+              Object.entries(sources.searchTotals).map(([hash, sourceByCurrency]) => [hash, Object.fromEntries(Object.keys(sourceByCurrency ?? {}).map((currency) => [currency, null]))]),
+          )
+        : undefined;
+
     read(
         READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
         {
@@ -1937,7 +1946,13 @@ function getFooterConvertedAmounts({
             // Stamp the source figures this request converts (and clear any prior failure for this currency) so a later
             // edit that moves them is detected as stale and the footer can retry. The command merges its converted
             // figures into the same key, so the stamp and the converted value live side by side.
-            optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {...(sources && {sources}), failedCurrencies: {[targetCurrency]: null}}}],
+            optimisticData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
+                    value: {...(sources && {sources}), ...(staleSearchTotals && {searchTotals: staleSearchTotals}), failedCurrencies: {[targetCurrency]: null}},
+                },
+            ],
             // A failed read leaves no converted value, so record the failure; the footer then falls back to the default
             // total instead of the stale converted value (or a skeleton that would stay until the next edit/reconnect).
             failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {failedCurrencies: {[targetCurrency]: true}}}],
@@ -2441,6 +2456,70 @@ function rejectMoneyRequestsOnSearch({
         }
     }
     return urlToNavigateBack;
+}
+
+type RejectExpenseReportsOnSearchParams = {
+    hash: number;
+
+    /** Rejected reports leave the snapshot only on the Approve to-do, since they no longer wait on the current user there */
+    currentSearchKey: SearchKey | undefined;
+
+    reportIDs: string[];
+
+    /** The one reason the user entered, posted on every rejected report */
+    comment: string;
+
+    /** The search results, which hold the reports the user selected but hasn't opened */
+    searchData: SearchResultDataType | undefined;
+
+    allReports: OnyxCollection<Report>;
+    currentUserAccountID: number;
+    currentUserDisplayName: string | undefined;
+    currentUserAvatarSource: AvatarSource | undefined;
+    isTrackIntentUser: boolean | undefined;
+    delegateAccountID: number | undefined;
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Rejects each selected report back to its submitter, with one RejectExpenseReport call per report. Each call carries its own
+ * failure data, so a report the server can't reject rolls back and shows its error while the other reports stay rejected.
+ */
+function rejectExpenseReportsOnSearch({
+    hash,
+    currentSearchKey,
+    reportIDs,
+    comment,
+    searchData,
+    allReports,
+    currentUserAccountID,
+    currentUserDisplayName,
+    currentUserAvatarSource,
+    isTrackIntentUser,
+    delegateAccountID,
+    rules,
+}: RejectExpenseReportsOnSearchParams) {
+    for (const reportID of reportIDs) {
+        // The live report comes first because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
+        const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        if (!report?.ownerAccountID) {
+            Log.info('[BulkRejectReports] Skipping report: report or its submitter not found in Onyx or the search snapshot', false, {reportID});
+            continue;
+        }
+
+        rejectExpenseReport(
+            report,
+            report.ownerAccountID,
+            comment,
+            currentUserAccountID,
+            currentUserDisplayName,
+            currentUserAvatarSource,
+            isTrackIntentUser,
+            delegateAccountID,
+            rules,
+            getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.APPROVE]),
+        );
+    }
 }
 
 type Params = Record<string, ExportSearchItemsToCSVParams>;
@@ -3178,6 +3257,7 @@ export {
     getFooterConvertedAmounts,
     clearFooterConversion,
     rejectMoneyRequestsOnSearch,
+    rejectExpenseReportsOnSearch,
     exportSearchItemsToCSV,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,

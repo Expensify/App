@@ -615,6 +615,8 @@ const SENTRY_LABEL = {
             WITHDRAWN: 'Search-Filter-Withdrawn',
             REPORT_FIELD: 'Search-Filter-ReportField',
             VIOLATION: 'Search-Filter-Violation',
+            TRAVEL_TYPE: 'Search-Filter-TravelType',
+            TRAVEL_PLATFORM: 'Search-Filter-TravelPlatform',
         },
         ADVANCED_FILTER: {
             ASSIGNEE: 'Search-AdvancedFilter-Assignee',
@@ -676,6 +678,8 @@ const SENTRY_LABEL = {
             WITHDRAWN: 'Search-AdvancedFilter-Withdrawn',
             REPORT_FIELD: 'Search-AdvancedFilter-ReportField',
             VIOLATION: 'Search-AdvancedFilter-Violation',
+            TRAVEL_TYPE: 'Search-AdvancedFilter-TravelType',
+            TRAVEL_PLATFORM: 'Search-AdvancedFilter-TravelPlatform',
         },
         FILTER_POPUP_APPLY: {
             ASSIGNEE: 'Search-FilterPopupApply-Assignee',
@@ -737,6 +741,8 @@ const SENTRY_LABEL = {
             WITHDRAWN: 'Search-FilterPopupApply-Withdrawn',
             REPORT_FIELD: 'Search-FilterPopupApply-ReportField',
             VIOLATION: 'Search-FilterPopupApply-Violation',
+            TRAVEL_TYPE: 'Search-FilterPopupApply-TravelType',
+            TRAVEL_PLATFORM: 'Search-FilterPopupApply-TravelPlatform',
         },
         FILTER_POPUP_APPLY_VALUE: {
             AMOUNT: 'Search-FilterPopupApplyValue-Amount',
@@ -2909,6 +2915,7 @@ const SENTRY_LABEL = {
             SPEND_RULE_SAVE: 'WorkspaceRules-SpendRuleSave',
             SPEND_RULE_DESCRIBE: 'WorkspaceRules-SpendRuleDescribe',
             DESCRIBE_RULE_TRY_SUGGESTION: 'WorkspaceRules-DescribeRuleTrySuggestion',
+            AGENT_RULE_USE_STANDARD_RULE: 'WorkspaceRules-AgentRuleUseStandardRule',
             DESCRIBE_RULE_INPUT: 'WorkspaceRules-DescribeRuleInput',
             SPEND_RULE_DELETE: 'WorkspaceRules-SpendRuleDelete',
             SPEND_RULE_RESTRICTION_TYPE: 'WorkspaceRules-SpendRuleRestrictionType',
