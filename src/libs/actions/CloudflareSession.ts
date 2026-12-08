@@ -7,7 +7,7 @@ import {isQAAuthConfigured} from '@libs/CloudflareAccess/Config';
 import {generatePKCEPair, generateState} from '@libs/CloudflareAccess/generatePKCE';
 import {buildAuthorizeURL, exchangeCode, OAuthError, refreshTokens} from '@libs/CloudflareAccess/OAuthClient';
 import type {AuthorizationCodeExchange} from '@libs/CloudflareAccess/OAuthClient';
-import {clearPendingAuthFlows, savePendingAuthFlow} from '@libs/CloudflareAccess/PendingAuthFlowStorage';
+import {savePendingAuthFlow} from '@libs/CloudflareAccess/PendingAuthFlowStorage';
 import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 
 import type CloudflareSession from '@src/types/onyx/CloudflareSession';
@@ -25,7 +25,6 @@ let codeExchangeErrorMessage: string | undefined;
 function resetSessionState() {
     sessionGeneration++;
     codeExchangeErrorMessage = undefined;
-    clearPendingAuthFlows();
 }
 
 if (isQAAuthConfigured()) {

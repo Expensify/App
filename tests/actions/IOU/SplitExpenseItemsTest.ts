@@ -1,4 +1,4 @@
-import {getSplitReimbursable, initSplitExpenseItemData} from '@libs/actions/IOU/SplitExpenseItems';
+import {getEvenSplitQuantity, getSplitReimbursable, initSplitExpenseItemData, isUsableSplitRate, updateSplitExpenseDistanceFromAmount} from '@libs/actions/IOU/SplitExpenseItems';
 
 import CONST from '@src/CONST';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
@@ -469,5 +469,72 @@ describe('getSplitReimbursable', () => {
         it('falls through to the parent value when the field is not locked', () => {
             expect(getSplitReimbursable(undefined, true, undefined)).toBe(true);
         });
+    });
+});
+
+describe('isUsableSplitRate', () => {
+    it('accepts a $0 rate and positive rates', () => {
+        // Given a $0 rate and a positive rate
+        // When checking whether a split can be calculated with them
+        // Then both are usable, since $0 is a real rate rather than a missing one
+        expect(isUsableSplitRate(0)).toBe(true);
+        expect(isUsableSplitRate(67)).toBe(true);
+    });
+
+    it('rejects a missing or negative rate', () => {
+        // Given a missing rate and a negative rate
+        // When checking whether a split can be calculated with them
+        // Then neither is usable, since no amount or distance can be worked out from them
+        expect(isUsableSplitRate(undefined)).toBe(false);
+        expect(isUsableSplitRate(-1)).toBe(false);
+    });
+});
+
+describe('updateSplitExpenseDistanceFromAmount', () => {
+    const getCurrencySymbol = (currency: string) => (currency === CONST.CURRENCY.USD ? '$' : currency);
+    const customUnit = {
+        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+        customUnitID: 'distance-unit',
+        customUnitRateID: 'rate-1',
+        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+        quantity: 12,
+    };
+
+    it('calculates the distance from the amount for a positive rate', () => {
+        // Given a $10 split on a $1/mi rate
+        // When the split's distance is calculated from its amount
+        const result = updateSplitExpenseDistanceFromAmount(1000, 100, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, customUnit, {currency: CONST.CURRENCY.USD}, getCurrencySymbol);
+
+        // Then it covers 10 miles, the amount divided by the rate
+        expect(result.customUnit?.quantity).toBe(10);
+    });
+
+    it('leaves the split untouched for a negative rate', () => {
+        // Given a $10 split on a negative rate
+        // When the split's distance is calculated from its amount
+        const result = updateSplitExpenseDistanceFromAmount(1000, -1, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, customUnit, {currency: CONST.CURRENCY.USD}, getCurrencySymbol);
+
+        // Then its distance and merchant aren't changed, since a negative rate can't turn an amount into a distance
+        expect(result.customUnit).toBe(customUnit);
+        expect(result.merchant).toBe('');
+    });
+});
+
+describe('getEvenSplitQuantity', () => {
+    it('splits a distance evenly', () => {
+        // Given a 201 mile distance split two ways
+        // When each split's share is calculated
+        // Then each split gets exactly half
+        expect([0, 1].map((index) => getEvenSplitQuantity(201, 2, index, 1))).toEqual([100.5, 100.5]);
+    });
+
+    it('puts the rounding remainder on the given split so the parts add up to the total', () => {
+        // Given a 10 mile distance split three ways, which doesn't divide evenly into hundredths
+        // When each split's share is calculated with the remainder on the first split
+        const quantities = [0, 1, 2].map((index) => getEvenSplitQuantity(10, 3, index, 0));
+
+        // Then the first split gets the extra hundredth, so the shares still add up to 10 miles
+        expect(quantities).toEqual([3.34, 3.33, 3.33]);
+        expect(Number(quantities.reduce((sum, quantity) => sum + quantity, 0).toFixed(2))).toBe(10);
     });
 });

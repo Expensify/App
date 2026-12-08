@@ -1,6 +1,7 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {SelectedReports, SelectedTransactions} from '@components/Search/types';
 
+import {rejectExpenseReport} from '@libs/actions/IOU/RejectMoneyRequest';
 import {
     deleteSavedSearch,
     exportSearchItemsToCSV,
@@ -10,18 +11,22 @@ import {
     getPayOption,
     openSearch,
     openSearchTagFiltersPage,
+    openSearchUserFiltersPage,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
+    rejectExpenseReportsOnSearch,
     rejectMoneyRequestsOnSearch,
     saveSearch,
     saveSearchFilters,
     search,
+    setSearchUserFiltersState,
 } from '@libs/actions/Search';
 import {makeRequestWithSideEffects, waitForWrites, read, write} from '@libs/API';
-import type {OpenSearchTagFiltersPageResponse} from '@libs/API/parameters';
+import type {OpenSearchTagFiltersPageResponse, OpenSearchUserFiltersPageResponse} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import fileDownload from '@libs/fileDownload';
 import {translate} from '@libs/Localize';
+import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -30,10 +35,11 @@ import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQue
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExportTemplate, Policy, Report, SearchTagFilterItem} from '@src/types/onyx';
+import type {ExportTemplate, Policy, Report, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
 import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import Onyx from 'react-native-onyx';
 
@@ -61,6 +67,7 @@ jest.mock('@libs/Network/enhanceParameters', () => ({
 jest.mock('@libs/actions/IOU/RejectMoneyRequest', () => ({
     rejectMoneyRequest: jest.fn(),
     prepareRejectMoneyRequestData: jest.fn(),
+    rejectExpenseReport: jest.fn(),
 }));
 
 const mockWrite = jest.mocked(write);
@@ -503,6 +510,101 @@ describe('SearchActions', () => {
         });
     });
 
+    describe('rejectExpenseReportsOnSearch', () => {
+        const mockRejectExpenseReport = jest.mocked(rejectExpenseReport);
+        const comment = 'Missing receipts';
+        const LIVE_REPORT_ID = 'liveReport';
+        const SNAPSHOT_ONLY_REPORT_ID = 'snapshotOnlyReport';
+        const liveReport: Report = {...createRandomReport(1, undefined), reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11};
+
+        function rejectReports(reportIDs: string[], searchData?: SearchResultDataType, currentSearchKey?: SearchKey) {
+            rejectExpenseReportsOnSearch({
+                hash: 123,
+                currentSearchKey,
+                reportIDs,
+                comment,
+                searchData,
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport},
+                currentUserAccountID: 1,
+                currentUserDisplayName: 'Approver',
+                currentUserAvatarSource: undefined,
+                isTrackIntentUser: false,
+                delegateAccountID: undefined,
+                rules: undefined,
+            });
+        }
+
+        it('rejects each selected report back to its submitter with the same reason', () => {
+            // Given two selected reports, one the user has opened and one that only the search results hold
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${SNAPSHOT_ONLY_REPORT_ID}`] = {reportID: SNAPSHOT_ONLY_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 22};
+
+            // When both reports are rejected
+            rejectReports([LIVE_REPORT_ID, SNAPSHOT_ONLY_REPORT_ID], searchData);
+
+            // Then each report gets its own reject call to its submitter, so a report the server fails to reject doesn't roll back the other
+            expect(mockRejectExpenseReport.mock.calls.map(([report, targetAccountID, rejectComment]) => [report.reportID, targetAccountID, rejectComment])).toEqual([
+                [LIVE_REPORT_ID, 11, comment],
+                [SNAPSHOT_ONLY_REPORT_ID, 22, comment],
+            ]);
+        });
+
+        it('rejects the live report rather than its search snapshot', () => {
+            // Given a report whose search snapshot is older than the live report, e.g. its approver changed after the search ran
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`] = {reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11, managerID: 99};
+
+            // When the report is rejected
+            rejectReports([LIVE_REPORT_ID], searchData);
+
+            // Then the live report is used, so a failed reject restores the values the report really has
+            const [rejectedReport] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            expect(rejectedReport).toBe(liveReport);
+        });
+
+        it('skips a report it cannot find and still rejects the others', () => {
+            // Given a selection where one report is neither in Onyx nor in the search results
+            const logSpy = jest.spyOn(Log, 'info');
+
+            // When the reports are rejected
+            rejectReports(['missingReport', LIVE_REPORT_ID]);
+
+            // Then the missing report is logged and skipped, because there is no submitter to send it back to, and the other report is still rejected
+            expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('[BulkRejectReports]'), false, {reportID: 'missingReport'});
+            expect(mockRejectExpenseReport.mock.calls.map(([report]) => report.reportID)).toEqual([LIVE_REPORT_ID]);
+            logSpy.mockRestore();
+        });
+
+        it('removes a rejected report from the Approve to-do only after the server confirms it', () => {
+            // Given the user is on the Approve to-do, where a rejected report no longer waits on them
+
+            // When a report is rejected
+            rejectReports([LIVE_REPORT_ID], undefined, CONST.SEARCH.SEARCH_KEYS.APPROVE);
+
+            // Then the row shows a loading state right away and leaves the snapshot on success, so a failed reject keeps the row with its error
+            const [, , , , , , , , , additionalOnyxData] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${LIVE_REPORT_ID}`;
+            expect(additionalOnyxData?.optimisticData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key: loadingKey, value: {isActionLoading: true}});
+            expect(additionalOnyxData?.successData).toContainEqual({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.SNAPSHOT}123`,
+                value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: null}},
+            });
+            expect(additionalOnyxData?.failureData).not.toContainEqual(expect.objectContaining({key: `${ONYXKEYS.COLLECTION.SNAPSHOT}123`}));
+        });
+
+        it('keeps a rejected report in the snapshot of a search that still lists it', () => {
+            // Given the user is on the Reports search, which still lists a rejected report under its new status
+
+            // When a report is rejected
+            rejectReports([LIVE_REPORT_ID], undefined, CONST.SEARCH.SEARCH_KEYS.REPORTS);
+
+            // Then nothing removes the report from the snapshot
+            const [, , , , , , , , , additionalOnyxData] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            expect(additionalOnyxData?.successData).not.toContainEqual(expect.objectContaining({key: `${ONYXKEYS.COLLECTION.SNAPSHOT}123`}));
+        });
+    });
+
     describe('queueExportSearchWithTemplate', () => {
         it('sets optimistic Onyx data with state preparing and returns exportID when tracking progress', () => {
             const exportID = queueExportSearchWithTemplate(
@@ -758,6 +860,19 @@ describe('SearchActions', () => {
             expect(conversionUpdate?.value).toEqual({sources, failedCurrencies: {EUR: null}});
         });
 
+        it('clears the search total it re-stamps until the request answers', () => {
+            // Given a whole-search total stamped against new source figures, while an earlier answer is still cached
+            const sources = {searchTotals: {hash1: {EUR: 600}}};
+
+            // When the conversion is requested
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', sources});
+
+            // Then the earlier answer is cleared with the new stamp, so neither the request in flight nor a failed one leaves it looking fresh
+            const {optimisticData} = getReadOptions();
+            const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            expect(conversionUpdate?.value).toEqual({sources, searchTotals: {hash1: {EUR: null}}, failedCurrencies: {EUR: null}});
+        });
+
         it('marks the target currency as failed on failureData', () => {
             getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
 
@@ -808,6 +923,7 @@ describe('getPayOption', () => {
             canApprove: false,
             canSubmit: false,
             canChangeApprover: false,
+            canReject: false,
         };
     }
 
@@ -848,7 +964,6 @@ describe('getPayOption', () => {
                 canHold: false,
                 canSplit: false,
                 hasBeenSplit: false,
-                canChangeReport: false,
                 isHeld: false,
                 canUnhold: false,
                 action,
@@ -908,6 +1023,72 @@ describe('getPayOption', () => {
 
         // Then bulk pay stays disabled — scoping the type lookup to the snapshot must not drop the check itself
         expect(getShouldEnableBulkPayOption(selectedReports)).toBe(false);
+    });
+
+    describe('with transactions selected next to reports', () => {
+        function makeSelectedTransaction(reportID: string | undefined, action: SelectedTransactions[string]['action']): SelectedTransactions[string] {
+            return {
+                isSelected: true,
+                canReject: false,
+                canHold: false,
+                canSplit: false,
+                hasBeenSplit: false,
+                isHeld: false,
+                canUnhold: false,
+                action,
+                reportID,
+                policyID: 'policy1',
+                amount: 100,
+                displayAmount: 100,
+                currency: 'USD',
+                isFromOneTransactionReport: false,
+            };
+        }
+
+        it('ignores transactions that cannot be paid when they belong to a selected report', () => {
+            // Given two payable reports and an expense that cannot be paid inside one of them, so the report selection already covers it
+            const selectedReports = [makeSelectedReport('1', true), makeSelectedReport('2', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('2', CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1', '2'], undefined);
+
+            // Then bulk pay stays enabled, because only expenses outside the selected reports have to be payable on their own
+            expect(shouldEnableBulkPayOption).toBe(true);
+        });
+
+        it('disables bulk pay when a transaction that cannot be paid belongs to a report that is not selected', () => {
+            // Given a payable report plus an expense from another report and an expense without a report, neither of which can be paid
+            const selectedReports = [makeSelectedReport('1', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.VIEW),
+                tx2: makeSelectedTransaction(undefined, CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1'], undefined);
+
+            // Then bulk pay is disabled by the expense from report 3, while the expense without a report is not checked at all
+            expect(shouldEnableBulkPayOption).toBe(false);
+        });
+
+        it('enables bulk pay when every transaction outside the selected reports is payable', () => {
+            // Given a payable report plus payable expenses from another report, and an expense without a report that cannot be paid, which is never checked
+            const selectedReports = [makeSelectedReport('1', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.PAY),
+                tx2: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.PAY),
+                tx3: makeSelectedTransaction(undefined, CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1'], undefined);
+
+            // Then bulk pay is enabled
+            expect(shouldEnableBulkPayOption).toBe(true);
+        });
     });
 
     describe('openSearchTagFiltersPage', () => {
@@ -990,6 +1171,103 @@ describe('getPayOption', () => {
             connection.unsubscribe();
 
             expect(storedResults).toEqual([...existingTags, ...nextTags]);
+        });
+    });
+
+    describe('setSearchUserFiltersState', () => {
+        it('stores user filter lookup state under the policy scope key or all when unscoped', async () => {
+            // Given a workspace-scoped state and an unscoped state
+            const scopedState: SearchUserFiltersState = {
+                hasLoadedBase: true,
+                hasMore: true,
+                nextCursor: '50',
+                scopedLogins: ['removed@example.com'],
+            };
+            const unscopedState: SearchUserFiltersState = {
+                hasLoadedBase: true,
+                hasMore: false,
+                nextCursor: '',
+            };
+
+            // When setSearchUserFiltersState is called for both scopes
+            setSearchUserFiltersState('policy-1', scopedState);
+            setSearchUserFiltersState('', unscopedState);
+            await waitForBatchedUpdates();
+
+            // Then each state is saved under its RAM-only Onyx collection key
+            let storedScoped: SearchUserFiltersState | undefined;
+            let storedUnscoped: SearchUserFiltersState | undefined;
+            const scopedConnection = Onyx.connect({
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}policy-1`,
+                callback: (val) => {
+                    storedScoped = val;
+                },
+            });
+            const unscopedConnection = Onyx.connect({
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}all`,
+                callback: (val) => {
+                    storedUnscoped = val;
+                },
+            });
+            await waitForBatchedUpdates();
+            scopedConnection.unsubscribe();
+            unscopedConnection.unsubscribe();
+
+            expect(storedScoped).toEqual(scopedState);
+            expect(storedUnscoped).toEqual(unscopedState);
+        });
+    });
+
+    describe('openSearchUserFiltersPage', () => {
+        it('returns pagination and logins when the server responds with jsonCode 200', async () => {
+            // Given a successful OpenSearchUserFiltersPage response with personal details updates
+            const accountID = 101;
+            const response: Response<typeof ONYXKEYS.PERSONAL_DETAILS_LIST> & OpenSearchUserFiltersPageResponse = {
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                hasMore: true,
+                nextCursor: '50',
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: ONYXKEYS.PERSONAL_DETAILS_LIST,
+                        value: {
+                            [accountID]: {accountID, login: 'removed@example.com'},
+                        },
+                    },
+                ],
+            };
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(response);
+
+            // When openSearchUserFiltersPage is called
+            const result = await openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE, policyIDs: 'policy-1'}, true);
+
+            // Then pagination metadata and extracted logins are returned
+            expect(result).toEqual({
+                hasMore: true,
+                nextCursor: '50',
+                logins: ['removed@example.com'],
+            });
+        });
+
+        it('rejects when the request resolves with a non-success jsonCode or undefined response', async () => {
+            // Given Reauthentication resolves a network failure with UNABLE_TO_RETRY
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(
+                createMock<Response<never>>({
+                    jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY,
+                }),
+            );
+
+            // When openSearchUserFiltersPage is called
+            // Then the promise rejects instead of returning an empty page
+            await expect(openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE, policyIDs: 'policy-1'}, true)).rejects.toThrow(
+                'Failed to load search user filters',
+            );
+
+            // Given an undefined response
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(undefined);
+
+            // Then the promise also rejects
+            await expect(openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE}, true)).rejects.toThrow('Failed to load search user filters');
         });
     });
 });

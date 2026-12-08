@@ -83,12 +83,35 @@ describe('PreferencesPage distance preferences', () => {
         expect(screen.getByText('4127 Maple Ridge Dr, Boulder, CO, 80301, US')).toBeOnTheScreen();
 
         // When the member presses the home address row
-        // MenuItem only forwards the press to onPress when it receives an event, so pass a minimal one.
-        fireEvent.press(screen.getByText('Home address'), {nativeEvent: {}});
+        // MenuItem only forwards the press to onPress when it receives an event, and the row is a link that prevents the browser's own navigation, so pass a minimal one.
+        fireEvent.press(screen.getByText('Home address'), {nativeEvent: {}, preventDefault: jest.fn()});
 
         // Then the address-only page opens, so changing the address does not require a legal name, date of birth,
         // phone number or magic code
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS);
+    });
+
+    it('masks the home address in FullStory', async () => {
+        // Given a member on the commuter exclusions beta who saved a home address, which is personal data
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.COMMUTER_EXCLUSIONS]);
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {
+                addresses: [{street: '4127 Maple Ridge Dr', city: 'Boulder', state: 'CO', zip: '80301', country: 'US', current: true}],
+            });
+        });
+
+        // When the preferences page renders
+        renderPreferencesPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the closest FullStory class above the address is fs-mask, so session recordings don't capture it
+        let element: ReturnType<typeof screen.getByText> | null = screen.getByText('4127 Maple Ridge Dr, Boulder, CO, 80301, US');
+        let fsClass: unknown;
+        while (element && !fsClass) {
+            fsClass = (element.props as {fsClass?: string}).fsClass;
+            element = element.parent;
+        }
+        expect(fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
     });
 
     it('hides distance preferences without the commuter exclusions beta', async () => {

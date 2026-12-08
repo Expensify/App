@@ -8,9 +8,11 @@ import usePolicy from '@hooks/usePolicy';
 import {useDerivedReportNamesByReportIDs} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -218,6 +220,8 @@ function AvatarWithDisplayName({
     const [personalDetails] = useAllPersonalDetails() ?? CONST.EMPTY_OBJECT;
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    // Only the title edit button reads these, and it only shows with detail page navigation, so headers without it skip the subscription
+    const submittedAndForwardedActions = useSubmittedAndForwardedReportActions(shouldEnableDetailPageNavigation ? report?.reportID : undefined);
     const policy = usePolicy(report?.policyID);
     const invoiceReceiverPolicy = usePolicy(invoiceReceiverPolicyID);
     const theme = useTheme();
@@ -270,6 +274,11 @@ function AvatarWithDisplayName({
     const displayNamesWithTooltips = getDisplayNamesWithTooltips(Object.values(ownerPersonalDetails), false, localeCompare, formatPhoneNumber, translate);
     const avatarBorderColor = avatarBorderColorProp ?? (isAnonymous ? theme.highlightBG : theme.componentBG);
     const statusText = shouldDisplayStatus ? getReportStatusTranslation({stateNum: report?.stateNum, statusNum: report?.statusNum, translate}) : undefined;
+    const hasParentNavigationSubtitle = Object.keys(parentNavigationSubtitleData).length > 0;
+    // ParentNavigationSubtitle renders nothing without a parent name unless the report is a bill showing its workspace name
+    const isParentNavigationSubtitleShown = !!parentNavigationSubtitleData.reportName || (isBillReport(report) && !!parentNavigationSubtitleData.workspaceName);
+    // The badge is drawn inside the parent subtitle, so it only shows when both render
+    const isStatusBadgeShown = !!report && !!title && isParentNavigationSubtitleShown;
     const statusTooltipText = shouldDisplayStatus ? getReportStatusTooltipTranslation({stateNum: report?.stateNum, statusNum: report?.statusNum, translate}) : undefined;
     const reportStatusColorStyle = shouldDisplayStatus ? getReportStatusColorStyle(theme, report?.stateNum, report?.statusNum) : {};
     const shouldShowReportTitleEditButton =
@@ -282,6 +291,7 @@ function AvatarWithDisplayName({
             rules,
             getLoginByAccountID(report?.ownerAccountID, personalDetails),
             getLoginByAccountID(report?.managerID, personalDetails),
+            submittedAndForwardedActions,
         );
     const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(parentReportAction);
     const humanAgentName = getHumanAgentFirstName(parentReportAction, personalDetails);
@@ -394,7 +404,7 @@ function AvatarWithDisplayName({
                         ) : (
                             displayNameContent
                         )}
-                        {Object.keys(parentNavigationSubtitleData).length > 0 && (
+                        {hasParentNavigationSubtitle && (
                             <ParentNavigationSubtitle
                                 parentNavigationSubtitleData={parentNavigationSubtitleData}
                                 reportID={report?.reportID}
@@ -435,7 +445,8 @@ function AvatarWithDisplayName({
             sentryLabel={CONST.SENTRY_LABEL.AVATAR_WITH_DISPLAY_NAME.GO_TO_DETAILS_PAGE}
             onPress={goToDetailsPage}
             style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}
-            accessibilityLabel={title}
+            // The label hides the header's text from screen readers, so it repeats the status shown on screen
+            accessibilityLabel={[title, isStatusBadgeShown ? statusText : undefined].filter(Boolean).join(', ')}
             role={CONST.ROLE.BUTTON}
         >
             {headerView}

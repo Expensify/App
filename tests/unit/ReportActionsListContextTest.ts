@@ -29,7 +29,6 @@ const readReport: OnyxTypes.Report = {
 function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals> = {}): ReportActionsReadinessSignals {
     return {
         report,
-        reportResult: {status: 'loaded'},
         isOffline: false,
         reportActionIDFromRoute: undefined,
         transactionThreadReport: undefined,
@@ -49,8 +48,6 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         oldestUnreadReportAction: undefined,
         isSingleExpenseReport: false,
         isMissingReportActions: true,
-        isConciergeHiddenHistory: false,
-        showConciergeSidePanelWelcome: false,
         derivedIsEmptyReport: undefined,
         hasUnreadConciergeMessageFromOthers: false,
         ...overrides,

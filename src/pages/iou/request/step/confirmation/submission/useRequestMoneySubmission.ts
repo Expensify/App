@@ -24,7 +24,7 @@ import {
     isManualDistanceRequest as isManualDistanceRequestTransactionUtils,
 } from '@libs/TransactionUtils';
 
-import {requestMoney as requestMoneyIOUActions} from '@userActions/IOU/TrackExpense';
+import {commitRequestMoney, planRequestMoney} from '@userActions/IOU/TrackExpense';
 import type {GPSPoint as GpsPoint} from '@userActions/IOU/types/TrackExpenseTransactionParams';
 
 import CONST from '@src/CONST';
@@ -159,7 +159,7 @@ function useRequestMoneySubmission({
             return;
         }
 
-        // requestMoney bails per-item on malformed SUBMIT too late for UI cleanup — reject the batch upfront.
+        // planRequestMoney bails per-item on malformed SUBMIT too late for UI cleanup — reject the batch upfront.
         const requiresLinkedTracked = action === CONST.IOU.ACTION.SUBMIT;
         if (requiresLinkedTracked && !transactions.every((item) => item.linkedTrackedExpenseReportAction && item.linkedTrackedExpenseReportID)) {
             return;
@@ -246,10 +246,9 @@ function useRequestMoneySubmission({
                 }
             }
 
-            const {iouReport, reportPreviewAction} = requestMoneyIOUActions({
+            const requestMoneyPlan = planRequestMoney({
                 isVendorMatchingBetaEnabled,
                 getCurrencyDecimals,
-                writeBarrier,
                 report,
                 existingIOUReport,
                 existingReportPreviewAction,
@@ -329,11 +328,13 @@ function useRequestMoneySubmission({
                 rules,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
-            existingIOUReport = iouReport;
-            existingReportPreviewAction = reportPreviewAction;
-            if (!iouReport) {
+            if (requestMoneyPlan) {
+                commitRequestMoney(requestMoneyPlan, writeBarrier);
+            } else {
                 allTransactionsCreated = false;
             }
+            existingIOUReport = requestMoneyPlan?.iouReport;
+            existingReportPreviewAction = requestMoneyPlan?.reportPreviewAction;
         }
 
         performPostBatchCleanup({
@@ -359,7 +360,7 @@ function useRequestMoneySubmission({
     }
 
     function createTransaction({locationPermissionGranted, shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
-        const hasAnyReceiptFile = Object.values(receiptFiles).filter((receipt) => !!receipt).length > 0;
+        const hasAnyReceiptFile = Object.values(receiptFiles).some((receipt) => !!receipt);
         // A zero amount means the expense came through the "Scan" flow, which needs GPS coordinates attached.
         const shouldCaptureGpsPoint = hasAnyReceiptFile && !!transaction && transaction.amount === 0 && !isSharingTrackExpense && !isCategorizingTrackExpense && locationPermissionGranted;
 

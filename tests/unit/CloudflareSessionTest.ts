@@ -15,6 +15,7 @@ import type CloudflareSession from '@src/types/onyx/CloudflareSession';
 // Default type import only: a namespace import would pull in the restricted `useOnyx` name
 import type OnyxDefault from 'react-native-onyx';
 
+import interceptWindowNavigation from '../utils/interceptWindowNavigation';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 type PKCEPair = PKCEModule.PKCEPair;
@@ -71,7 +72,8 @@ let pendingAuthFlowStorage: typeof PendingAuthFlowStorageModule;
 let sessionCleanup: typeof SessionCleanupModule;
 let sessionStorage: typeof CloudflareSessionStorageModule;
 let assignSpy: jest.Mock;
-let realLocation: Location;
+let restoreNavigation: () => void;
+let realURL: string;
 let realLocalStorage: Storage;
 
 beforeEach(() => {
@@ -82,13 +84,10 @@ beforeEach(() => {
     realLocalStorage = window.localStorage;
     window.localStorage.clear();
     // jsdom throws "Not implemented: navigation" on a real location.assign
-    realLocation = window.location;
+    realURL = window.location.href;
+    setDocumentURL('http://localhost/settings/troubleshoot');
     assignSpy = jest.fn<void, [string]>();
-    Object.defineProperty(window, 'location', {
-        value: {origin: 'http://localhost', href: 'http://localhost/settings/troubleshoot', pathname: '/settings/troubleshoot', assign: assignSpy},
-        writable: true,
-        configurable: true,
-    });
+    restoreNavigation = interceptWindowNavigation({assign: assignSpy});
     Onyx = require<{default: typeof OnyxDefault}>('react-native-onyx').default;
     ONYXKEYS = require<typeof OnyxKeysModule>('@src/ONYXKEYS').default;
     Onyx.init({keys: ONYXKEYS});
@@ -108,7 +107,8 @@ function replaceLocalStorage(storage: Partial<Storage>) {
 }
 
 afterEach(() => {
-    Object.defineProperty(window, 'location', {value: realLocation, writable: true, configurable: true});
+    restoreNavigation();
+    setDocumentURL(realURL);
     replaceLocalStorage(realLocalStorage);
     // jsdom ships no Web Locks, so the lock test installs one. Every other test must see it absent again
     Object.defineProperty(navigator, 'locks', {value: undefined, writable: true, configurable: true});
@@ -445,7 +445,7 @@ describe('redirectToCloudflareSignIn', () => {
     it.each<{trigger: string; reset: () => void}>([
         {trigger: 'Clear session', reset: () => SessionActions.clearCloudflareSession()},
         {trigger: 'an Expensify sign-out', reset: () => sessionCleanup.runSessionCleanupCallbacks()},
-    ])('drops a round trip still waiting on its callback on $trigger', async ({reset}) => {
+    ])('keeps a round trip still waiting on its callback through $trigger', async ({reset}) => {
         // Given a round trip whose navigation to the Authorize screen has been requested
         jest.mocked(pkce.generatePKCEPair).mockResolvedValue(PAIR_1);
         SessionActions.redirectToCloudflareSignIn();
@@ -454,31 +454,8 @@ describe('redirectToCloudflareSignIn', () => {
         // When the session is reset before the callback arrives
         reset();
 
-        // Then the callback can no longer complete: a record left behind would let a round trip started before the reset sign this browser in after it
-        expect(pendingAuthFlowStorage.consumePendingAuthFlow(OAUTH_STATE)).toBeNull();
-    });
-
-    it('still removes the stored session on Clear session when the pending records cannot be removed', async () => {
-        // Given a stored session, and a storage that lists a pending record but throws when asked to remove it
-        const flowKey = `${CONST.LOCAL_STORAGE_KEYS.QA_AUTH_REDIRECT_FLOW_PREFIX}${OAUTH_STATE}`;
-        const items: Record<string, string> = {[SESSION_STORAGE_KEY]: JSON.stringify(SESSION_A), [flowKey]: '{}'};
-        replaceLocalStorage({
-            ...items,
-            getItem: (key: string) => items[key] ?? null,
-            removeItem: (key: string) => {
-                if (key.startsWith(CONST.LOCAL_STORAGE_KEYS.QA_AUTH_REDIRECT_FLOW_PREFIX)) {
-                    throw new Error('SecurityError');
-                }
-                delete items[key];
-            },
-            setItem: () => {},
-        });
-
-        // When the user presses Clear session
-        SessionActions.clearCloudflareSession();
-
-        // Then the session is still removed: failing to clear the records must not keep it alive
-        expect(items[SESSION_STORAGE_KEY]).toBeUndefined();
+        // Then the record is still there, for another tab that may still be on the consent page
+        expect(pendingAuthFlowStorage.consumePendingAuthFlow(OAUTH_STATE)).toMatchObject({codeVerifier: PAIR_1.codeVerifier});
     });
 });
 
