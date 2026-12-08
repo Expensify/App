@@ -9,7 +9,7 @@ import useLocalize from './useLocalize';
 
 function useTaskCheckboxAccessibility(isCompletedFromOnyx: boolean, taskTitlePlainText: string) {
     const {translate} = useLocalize();
-    // In a masked chat the title stays out of the labels, which FullStory would record
+    // In a masked chat the title stays out of the labels and hints, which FullStory records as they are
     const isTitleMasked = useIsFSMasked();
     const recordableTitle = isTitleMasked ? '' : taskTitlePlainText;
     const isScreenReaderActive = Accessibility.useScreenReaderStatus();
@@ -32,8 +32,15 @@ function useTaskCheckboxAccessibility(isCompletedFromOnyx: boolean, taskTitlePla
 
     useAccessibilityAnnouncement(taskCheckboxAnnouncement?.message ?? '', shouldAnnounceTaskCheckboxState, {announcementKey: taskCheckboxAnnouncement?.key});
 
-    const taskAccessibilityLabel = recordableTitle ? `${translate('task.task')}: ${recordableTitle}` : translate('task.task');
-    const taskCheckboxAccessibilityLabel = shouldSplitTaskAccessibilityTargets ? translate('task.task') : taskAccessibilityLabel;
+    // A masked title gets no label, so screen readers name the card and the title from their (masked) content and each task
+    // still reads differently. The checkbox keeps the generic label because its only content is the check mark.
+    let taskAccessibilityLabel = '';
+    if (recordableTitle) {
+        taskAccessibilityLabel = `${translate('task.task')}: ${recordableTitle}`;
+    } else if (!isTitleMasked) {
+        taskAccessibilityLabel = translate('task.task');
+    }
+    const taskCheckboxAccessibilityLabel = shouldSplitTaskAccessibilityTargets || !taskAccessibilityLabel ? translate('task.task') : taskAccessibilityLabel;
     const taskCheckboxAccessibilityHint = shouldSplitTaskAccessibilityTargets && recordableTitle ? recordableTitle : undefined;
     // NativeGenericPressable falls back to accessibilityLabel when hint is undefined. Use an empty string to avoid
     // duplicating the full task title as a hint on the title pressable, since its label already includes the title.
