@@ -22,7 +22,6 @@
 "../../.github/actions/javascript/reviewerChecklist/reviewerChecklist.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../.github/libs/DeployChecklistUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../.github/libs/GithubUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	5
-"../../.github/libs/GithubUtils.ts"	"unicorn/prefer-array-some"	1
 "../../.github/libs/sanitizeJSONStringValues.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../.github/scripts/createDocsRoutes.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../.storybook/mocks/react-navigation-native.ts"	"import/export"	1
@@ -39,7 +38,6 @@
 "../../scripts/compareKnipReports.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../scripts/createOrUpdateDeployChecklist.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../scripts/generateTranslations.ts"	"@typescript-eslint/no-unsafe-type-assertion"	8
-"../../scripts/lint/processors/Seatbelt.ts"	"unicorn/no-useless-spread"	2
 "../../scripts/react-compiler-compliance-check.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../scripts/sentry/release-adoption-older-than.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../scripts/utils/Git.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -699,7 +697,6 @@
 "../../src/libs/DebugUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	20
 "../../src/libs/DistanceRequestUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/EmojiUtils.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/EmojiUtils.tsx"	"unicorn/prefer-array-some"	2
 "../../src/libs/Environment/Environment.ts"	"import/no-named-as-default"	1
 "../../src/libs/Environment/getEnvironment/index.native.ts"	"import/no-named-as-default"	1
 "../../src/libs/Environment/getEnvironment/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
