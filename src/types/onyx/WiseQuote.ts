@@ -2,6 +2,15 @@ import type CONST from '@src/CONST';
 
 import type {ValueOf} from 'type-fest';
 
+/** A message Wise puts on a quote for the payer to read before paying */
+type WiseQuoteNotice = {
+    /** The message in Wise's own words, shown as sent */
+    text: string;
+
+    /** A web address with more details. Null or missing when Wise gives none */
+    link?: string | null;
+};
+
 /** Wise's price for paying a report through a global provider, held for 30 minutes. Amounts are in cents */
 type WiseQuote = {
     /** Wise's quote UUID, sent back with Pay */
@@ -37,8 +46,8 @@ type WiseQuote = {
     /** True when Wise doesn't guarantee the rate to `paymentCurrency`, so `creditedAmount` is an estimate */
     isFloatingRate?: boolean;
 
-    /** What Wise wants the payer to know about the payment, in Wise's own words. Missing when the server doesn't send notices */
-    notices?: string[];
+    /** What Wise wants the payer to know about the payment. Missing when the server doesn't send notices */
+    notices?: WiseQuoteNotice[];
 };
 
 /** The payment a quote was asked for, kept on the device so a saved quote is reused only for the same payment */
@@ -75,4 +84,4 @@ type WiseQuoteError = {
 };
 
 export default WiseQuote;
-export type {WiseQuoteError, WiseQuoteRequest};
+export type {WiseQuoteError, WiseQuoteNotice, WiseQuoteRequest};

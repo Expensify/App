@@ -1,5 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Text from '@components/Text';
+import TextLink from '@components/TextLink';
 import getWisePaymentSummaryRows, {getAmountsWithoutQuote, WISE_PAYMENT_SUMMARY_ROW_COUNT} from '@components/WisePaymentSummary/utils/getWisePaymentSummaryRows';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -10,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getWiseQuoteErrorMessage from '@libs/getWiseQuoteErrorMessage';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
@@ -58,6 +60,7 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
     const amounts = isQuoteRequired ? report.wiseQuote : getAmountsWithoutQuote({report, isPayingUnheldOnly});
     const floatingRateCurrency = isQuoteRequired && !quoteErrors && report.wiseQuote?.isFloatingRate ? report.wiseQuote.paymentCurrency : undefined;
     const notices = isQuoteRequired && !quoteErrors ? (report.wiseQuote?.notices ?? []) : [];
+    const learnMoreText = translate('common.learnMore');
 
     if (amounts || quoteErrors) {
         return (
@@ -70,10 +73,22 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
                 {!!floatingRateCurrency && <Text style={styles.textLabelSupporting}>{translate('iou.wisePaymentSummary.floatingRateNote', {currency: floatingRateCurrency})}</Text>}
                 {notices.map((notice) => (
                     <Text
-                        key={notice}
+                        key={notice.text}
                         style={styles.textLabelSupporting}
                     >
-                        {notice}
+                        {notice.text}
+                        {!!notice.link && (
+                            <>
+                                {' '}
+                                <TextLink
+                                    href={notice.link}
+                                    style={styles.label}
+                                    sentryLabel={CONST.SENTRY_LABEL.WISE_PAYMENT_SUMMARY.NOTICE_LINK}
+                                >
+                                    {learnMoreText}
+                                </TextLink>
+                            </>
+                        )}
                     </Text>
                 ))}
             </WisePaymentSummary>
