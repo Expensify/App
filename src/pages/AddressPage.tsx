@@ -67,28 +67,35 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
     }, [address?.state, address?.country, address?.city, address?.zip]);
 
     const handleAddressChange = (value: unknown, key: unknown) => {
-        if (typeof value !== 'string' || (key !== INPUT_IDS.COUNTRY && key !== INPUT_IDS.STATE && key !== INPUT_IDS.CITY && key !== INPUT_IDS.ZIP_POST_CODE)) {
+        const addressPartKey = String(key);
+
+        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
             return;
         }
-        if (key === INPUT_IDS.COUNTRY && value !== currentCountry) {
-            setCurrentCountry(getCountryCode(value) ?? '');
+        if (typeof value !== 'string') {
+            return;
+        }
+        const addressPart = value;
+
+        if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
+            setCurrentCountry(getCountryCode(addressPart) ?? '');
             setState('');
             setCity('');
             setZipcode('');
             return;
         }
-        if (key === INPUT_IDS.STATE) {
-            setState(value);
+        if (addressPartKey === INPUT_IDS.STATE) {
+            setState(addressPart);
             setCity('');
             setZipcode('');
             return;
         }
-        if (key === INPUT_IDS.CITY) {
-            setCity(value);
+        if (addressPartKey === INPUT_IDS.CITY) {
+            setCity(addressPart);
             setZipcode('');
             return;
         }
-        setZipcode(value);
+        setZipcode(addressPart);
     };
 
     return (

@@ -62,22 +62,29 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
     const zipcode = addressEdits.zip ?? address.zip;
 
     const handleAddressChange = (value: unknown, key: unknown) => {
-        if (typeof value !== 'string' || (key !== INPUT_IDS.COUNTRY && key !== INPUT_IDS.STATE && key !== INPUT_IDS.CITY && key !== INPUT_IDS.ZIP_POST_CODE)) {
+        const addressPartKey = String(key);
+
+        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
             return;
         }
-        if (key === INPUT_IDS.COUNTRY && value !== currentCountry) {
-            setAddressEdits((previousEdits) => ({...previousEdits, country: getCountryCode(value) ?? '', state: '', city: '', zip: ''}));
+        if (typeof value !== 'string') {
             return;
         }
-        if (key === INPUT_IDS.STATE) {
-            setAddressEdits((previousEdits) => ({...previousEdits, state: value, city: '', zip: ''}));
+        const addressPart = value;
+
+        if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
+            setAddressEdits((previousEdits) => ({...previousEdits, country: getCountryCode(addressPart) ?? '', state: '', city: '', zip: ''}));
             return;
         }
-        if (key === INPUT_IDS.CITY) {
-            setAddressEdits((previousEdits) => ({...previousEdits, city: value, zip: ''}));
+        if (addressPartKey === INPUT_IDS.STATE) {
+            setAddressEdits((previousEdits) => ({...previousEdits, state: addressPart, city: '', zip: ''}));
             return;
         }
-        setAddressEdits((previousEdits) => ({...previousEdits, zip: value}));
+        if (addressPartKey === INPUT_IDS.CITY) {
+            setAddressEdits((previousEdits) => ({...previousEdits, city: addressPart, zip: ''}));
+            return;
+        }
+        setAddressEdits((previousEdits) => ({...previousEdits, zip: addressPart}));
     };
 
     const updateAddress = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.HOME_ADDRESS_FORM>) => {
