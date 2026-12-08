@@ -9490,6 +9490,11 @@ const CONST = {
             LEFT: 'left',
             RIGHT: 'right',
         },
+        /** Fixed-width children of a Search table row that aren't data columns, listed beside them so the table can be sized. */
+        TABLE_ROW_SLOTS: {
+            SELECTION: 'rowSelection',
+            ARROW: 'rowArrow',
+        },
         TABLE_COLUMNS: {
             RECEIPT: 'receipt',
             DATE: 'date',
