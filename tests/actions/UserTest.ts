@@ -1662,15 +1662,21 @@ describe('actions/User', () => {
 
     describe('subscribeToUserEvents notification sound', () => {
         const REPORT_ID = '1001';
+        const ACCOUNT_ID = 1;
+        const TASK_ACTION_ID = '1';
+        const DELETED_ACTION_ID = '2';
 
         beforeEach(async () => {
             jest.spyOn(ActiveClientManager, 'isClientTheLeader').mockReturnValue(false);
             jest.spyOn(Navigation, 'getTopmostReportId').mockReturnValue(REPORT_ID);
             jest.spyOn(Visibility, 'isVisible').mockReturnValue(true);
             jest.spyOn(Visibility, 'hasFocus').mockReturnValue(true);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, participants: {1: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                reportID: REPORT_ID,
+                participants: {[ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            });
             await waitForBatchedUpdates();
-            UserActions.subscribeToUserEvents(1, 'test@example.com', () => undefined, formatPhoneNumber, undefined);
+            UserActions.subscribeToUserEvents(ACCOUNT_ID, 'test@example.com', () => undefined, formatPhoneNumber, undefined);
             await waitForBatchedUpdates();
         });
 
@@ -1679,10 +1685,10 @@ describe('actions/User', () => {
         });
 
         it.each([
-            {name: 'plays no sound for a push that holds only a deleted action', reportActions: {1: null}, expectedSoundCalls: []},
+            {name: 'plays no sound for a push that holds only a deleted action', reportActions: {[DELETED_ACTION_ID]: null}, expectedSoundCalls: []},
             {
                 name: 'still plays the task sound when a completed task comes before a deleted action',
-                reportActions: {1: {reportActionID: '1', actionName: CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED}, 2: null},
+                reportActions: {[TASK_ACTION_ID]: {reportActionID: TASK_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED}, [DELETED_ACTION_ID]: null},
                 expectedSoundCalls: [[SOUNDS.SUCCESS]],
             },
         ])('$name, and logs no parse error', async ({reportActions, expectedSoundCalls}) => {
