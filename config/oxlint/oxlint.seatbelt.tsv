@@ -607,7 +607,6 @@
 "../../src/libs/actions/Policy/Member.ts"	"no-restricted-syntax"	7
 "../../src/libs/actions/Policy/Member.ts"	"rulesdir/no-direct-personal-details-list"	1
 "../../src/libs/actions/Policy/Member.ts"	"rulesdir/no-onyx-connect"	1
-"../../src/libs/actions/Policy/Member.ts"	"unicorn/no-useless-spread"	3
 "../../src/libs/actions/Policy/PerDiem.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/Policy/Plan.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/Policy/Policy.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -826,7 +825,6 @@
 "../../src/libs/Parser.ts"	"rulesdir/no-onyx-connect"	1
 "../../src/libs/ParsingUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/PaymentUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
-"../../src/libs/PersonalDetailOptionsListUtils/index.ts"	"unicorn/prefer-array-some"	1
 "../../src/libs/PersonalDetailsUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/PersonalDetailsUtils.ts"	"unicorn/prefer-at"	1
 "../../src/libs/PolicyUtils/approvals.ts"	"import/no-cycle"	1
@@ -1394,7 +1392,6 @@
 "../../src/pages/workspace/categories/DynamicCategoryRequireReceiptsOverPage.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/pages/workspace/categories/WorkspaceCategoriesPage.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/workspace/companyCards/addNew/SelectCountryStep.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/pages/workspace/companyCards/assignCard/AssigneeStep.tsx"	"unicorn/no-useless-spread"	1
 "../../src/pages/workspace/companyCards/assignCard/TransactionStartDateStep.tsx"	"react-hooks/purity"	1
 "../../src/pages/workspace/companyCards/BankConnection/index.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/workspace/companyCards/DynamicWorkspaceCompanyCardDetailsPage.tsx"	"@typescript-eslint/no-deprecated/MenuItemWithTopDescription"	1
