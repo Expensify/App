@@ -1,4 +1,4 @@
-import type {GoogleSignin as GoogleSigninModule, SignInResponse} from '@react-native-google-signin/google-signin';
+import type {GoogleSignin as GoogleSigninModule, NativeModuleError, SignInResponse} from '@react-native-google-signin/google-signin';
 
 const signInResponse: SignInResponse = {
     type: 'success',
@@ -27,4 +27,8 @@ function isCancelledResponse(response: SignInResponse) {
     return response.type === 'cancelled';
 }
 
-export {GoogleSignin, isCancelledResponse};
+function isErrorWithCode(error: unknown): error is NativeModuleError {
+    return typeof error === 'object' && error !== null && 'code' in error;
+}
+
+export {GoogleSignin, isCancelledResponse, isErrorWithCode};
