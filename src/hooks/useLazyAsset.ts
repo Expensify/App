@@ -42,14 +42,34 @@ function resolveIconComponent(asset: IconAsset | undefined, fallback: IconAsset 
     return asset;
 }
 
-function getCachedIllustration(name: string, chunk = getIllustrationsChunk()): IconAsset | undefined {
+function getCachedIllustration(name: string): IconAsset | undefined {
+    const chunk = getIllustrationsChunk();
     const illustrationName = chunk?.AVAILABLE_ILLUSTRATIONS.find((availableName) => availableName === name);
     return illustrationName ? chunk?.getIllustration(illustrationName) : undefined;
 }
 
-function getCachedExpensifyIcon(name: string, chunk = getExpensifyIconsChunk()): IconAsset | undefined {
+function getCachedExpensifyIcon(name: string): IconAsset | undefined {
+    const chunk = getExpensifyIconsChunk();
     const iconName = chunk?.AVAILABLE_EXPENSIFY_ICONS.find((availableName) => availableName === name);
     return iconName ? chunk?.getExpensifyIcon(iconName) : undefined;
+}
+
+/**
+ * Looks up each requested name in a loaded chunk. One pass over the chunk's names gives each requested name its typed key,
+ * without a scan per name. A name the chunk does not have gets the placeholder.
+ */
+function getRequestedAssets<TName extends string>(requestedNames: string[], availableNames: TName[], getAsset: (name: TName) => IconAsset | undefined): Record<string, IconAsset> {
+    const loaded: Record<string, IconAsset> = {};
+    for (const name of requestedNames) {
+        loaded[name] = PlaceholderIcon;
+    }
+    const requestedNameSet = new Set(requestedNames);
+    for (const name of availableNames) {
+        if (requestedNameSet.has(name)) {
+            loaded[name] = getAsset(name) ?? PlaceholderIcon;
+        }
+    }
+    return loaded;
 }
 
 type LazyAssetResult<T> = {
@@ -182,11 +202,7 @@ function useMemoizedLazyIllustrationsImpl(names: readonly IllustrationName[]): R
                     return;
                 }
 
-                const loaded: Record<string, IconAsset> = {};
-                for (const name of requestedNames) {
-                    loaded[name] = getCachedIllustration(name, chunk) ?? PlaceholderIcon;
-                }
-                setAssets(loaded);
+                setAssets(getRequestedAssets(requestedNames, chunk.AVAILABLE_ILLUSTRATIONS, chunk.getIllustration));
             })
             .catch(() => {
                 if (!isMounted) {
@@ -260,11 +276,7 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
                     return;
                 }
 
-                const loaded: Record<string, IconAsset> = {};
-                for (const name of requestedNames) {
-                    loaded[name] = getCachedExpensifyIcon(name, chunk) ?? PlaceholderIcon;
-                }
-                setAssets(loaded);
+                setAssets(getRequestedAssets(requestedNames, chunk.AVAILABLE_EXPENSIFY_ICONS, chunk.getExpensifyIcon));
             })
             .catch(() => {
                 if (!isMounted) {

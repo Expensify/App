@@ -6,6 +6,7 @@ import isSnapshotCompatibleKey from '@libs/SnapshotUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {SearchResults} from '@src/types/onyx';
 
 import type {OnyxKey, OnyxValue, UseOnyxOptions} from 'react-native-onyx';
 
@@ -15,8 +16,8 @@ import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 type UseOnyxWithoutSnapshots = typeof useOnyxWithoutSnapshots;
 
-// Helper function to get key data from snapshot
-const getKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: unknown, key: TKey): TReturnValue => {
+// Reads key data from a snapshot that Onyx hands to a selector as an untyped value
+const readSnapshotKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: unknown, key: TKey): TReturnValue => {
     const data: Record<string, unknown> = isRecord(snapshotData) && isRecord(snapshotData.data) ? snapshotData.data : {};
     let keyData: unknown;
     if (key.endsWith('_')) {
@@ -38,6 +39,9 @@ const getKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: unknown, k
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the snapshot holds server data under Onyx key strings, so nothing at runtime proves the type the caller reads
     return keyData as TReturnValue;
 };
+
+// Helper function to get key data from snapshot
+const getKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: SearchResults, key: TKey): TReturnValue => readSnapshotKeyData<TKey, TReturnValue>(snapshotData, key);
 
 /**
  * Custom hook for accessing and subscribing to Onyx data with search snapshot support
@@ -65,7 +69,7 @@ const useOnyx: UseOnyxWithoutSnapshots = <TKey extends OnyxKey, TReturnValue = O
     const selector = !shouldUseSnapshot
         ? selectorProp
         : (data: OnyxValue<OnyxKey> | undefined) => {
-              return selectorProp ? selectorProp(getKeyData<OnyxKey, OnyxValue<OnyxKey>>(data, key)) : getKeyData<OnyxKey, TReturnValue>(data, key);
+              return selectorProp ? selectorProp(readSnapshotKeyData<OnyxKey, OnyxValue<OnyxKey>>(data, key)) : readSnapshotKeyData<OnyxKey, TReturnValue>(data, key);
           };
 
     const onyxOptions: UseOnyxOptions<OnyxKey, TReturnValue> = {...optionsWithoutSelector, selector};

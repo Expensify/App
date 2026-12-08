@@ -47,9 +47,9 @@ import {canMemberWrite, getPolicyForAssignedCard, isPolicyAdmin} from './PolicyU
 type AssignedCardForFeedAccess = Pick<Card, 'bank' | 'domainName' | 'fundID'>;
 
 type CardFilterItem = Partial<OptionData> & AdditionalCardProps & {isCardFeed?: boolean; correspondingCards?: string[]; cardFeedKey: string; plaidUrl?: string; keyForList: string};
-type CardFeedForDisplay = {
+type CardFeedForDisplay<TFeed extends CardFeedWithNumber = CardFeedWithNumber> = {
     id: string;
-    feed: CardFeedWithNumber;
+    feed: TFeed;
     fundID: string;
     name: string;
     country?: string;
@@ -62,9 +62,6 @@ type CardFeedForDisplay = {
     subtitle?: string;
 };
 type CardFeedsForDisplay = Record<string, CardFeedForDisplay>;
-
-/** A feed for display that is a company card feed, not the Expensify Card */
-type CompanyCardFeedForDisplay = CardFeedForDisplay & {feed: CompanyCardFeedWithNumber};
 
 /**
  * Resolves the display name of a linked policy when preferredPolicy differs from the current policyID.
@@ -446,8 +443,8 @@ function getVisibleCompanyCardFeedsForSelector(
     policies: OnyxCollection<Policy>,
     domains: OnyxCollection<Domain>,
     currentUserAccountID: number,
-): CompanyCardFeedForDisplay[] {
-    const visibleFeeds: CompanyCardFeedForDisplay[] = [];
+): Array<CardFeedForDisplay<CompanyCardFeedWithNumber>> {
+    const visibleFeeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>> = [];
     const seenFeedIDs = new Set<string>();
 
     // Precompute the fundIDs (policyAccountIDs) backed by non-deleted policies the user can administer.
