@@ -36,7 +36,7 @@ Always prefer to use arrow functions and/or HTML to produce rich text in transla
 nameOfTheKey: ({amount, dateTime}) => `User has sent <strong>${amount}</strong> to you on <a>${datetime}</a>`,
 ```
 
-This is because the order of phrases might vary from one language to another, and LLMs will be able to produce better translations will the full context of the phrase. If rich formatting is needed, use HTML in the string and render it with react-native-render-html.
+This is because the order of phrases might vary from one language to another, and LLMs will be able to produce better translations will the full context of the phrase. If rich formatting is needed, use HTML in the string and render it with @native-html/render.
 
 ### - String concatenation SHOULD NOT be used for translations
 Always prefer whole phrases over string concatenation, even if the result is more verbose:
