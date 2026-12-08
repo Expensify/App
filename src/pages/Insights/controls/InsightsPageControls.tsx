@@ -1,28 +1,20 @@
-import ActivityIndicator from '@components/ActivityIndicator';
-import Button from '@components/Button';
 import ScrollView from '@components/ScrollView';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
-import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
-import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {InsightsCaptureRef} from '@pages/Insights/exportInsightsDashboard/types';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 
-import variables from '@styles/variables';
-
-import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 import viewRef from '@src/types/utils/viewRef';
 
-import React from 'react';
 import {View} from 'react-native';
 
 import InsightsCompareControl from './InsightsCompareControl';
 import InsightsDateControl from './InsightsDateControl';
+import InsightsExportButton from './InsightsExportButton';
 import InsightsGroupCurrencyControl from './InsightsGroupCurrencyControl';
 import InsightsWorkspaceControl from './InsightsWorkspaceControl';
 
@@ -59,11 +51,8 @@ function InsightsPageControls({
     captureRef,
 }: InsightsPageControlsProps) {
     const styles = useThemeStyles();
-    const theme = useTheme();
     const {pageGutter} = useLayoutSpacing();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {translate} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['Export']);
 
     const controls = (
         <>
@@ -91,28 +80,6 @@ function InsightsPageControls({
         </>
     );
 
-    // Keep the label visible during export so the captured button does not become an empty loading state.
-    const exportButton = (
-        <Button
-            size={CONST.BUTTON_SIZE.SMALL}
-            onPress={onExport}
-            isDisabled={isExportDisabled || isExporting}
-            stayNormalOnDisable={isExporting}
-            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_EXPORT}
-            testID="InsightsExportButton"
-        >
-            {isExporting ? (
-                <ActivityIndicator
-                    size={variables.iconSizeSmall}
-                    color={theme.text}
-                />
-            ) : (
-                <Button.Icon src={icons.Export} />
-            )}
-            <Button.Text style={styles.textMicroBold}>{translate('common.export')}</Button.Text>
-        </Button>
-    );
-
     if (shouldUseNarrowLayout) {
         return (
             <ScrollView
@@ -135,7 +102,11 @@ function InsightsPageControls({
             style={[styles.flexRow, styles.flexWrap, styles.flexShrink1, styles.alignItemsCenter, styles.gap2]}
         >
             {controls}
-            {exportButton}
+            <InsightsExportButton
+                onExport={onExport}
+                isExportDisabled={isExportDisabled}
+                isExporting={isExporting}
+            />
         </View>
     );
 }
