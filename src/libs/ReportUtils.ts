@@ -131,7 +131,7 @@ import linkingPrefixes from './Navigation/linkingConfig/prefixes';
 import Navigation, {navigationRef} from './Navigation/Navigation';
 import {getDBTimeWithSkew, getServerAnchoredDBTime} from './NetworkState';
 import {rand64} from './NumberUtils';
-import {getObjectKeys, hasKey, isRecord} from './ObjectUtils';
+import {getObjectKeys, hasKey, hasOwnKey, isRecord} from './ObjectUtils';
 import {isTrackOnboardingChoice} from './OnboardingUtils';
 import Parser from './Parser';
 import {getParsedMessageWithShortMentions} from './ParsingUtils';
@@ -9100,9 +9100,7 @@ function buildOptimisticEmptyReport({
 }
 
 function getWorkspaceNameUpdatedMessage(translate: LocalizedTranslate, action: ReportAction) {
-    const originalMessage = getOriginalMessage(action);
-    const oldName = originalMessage && 'oldName' in originalMessage ? originalMessage.oldName : undefined;
-    const newName = originalMessage && 'newName' in originalMessage ? originalMessage.newName : undefined;
+    const {oldName, newName} = (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_NAME) ? getOriginalMessage(action) : undefined) ?? {};
     const message = oldName && newName ? translate('workspaceActions.renamedWorkspaceNameAction', oldName, newName) : getReportActionText(action);
     return Str.htmlEncode(message);
 }
@@ -10822,10 +10820,10 @@ function buildOptimisticDismissedViolationReportAction(
     originalMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION>['originalMessage'],
 ): OptimisticDismissedViolationReportAction {
     let text = '';
-    // An unknown violation or reason gets empty text instead of throwing; Object.hasOwn keeps inherited names like toString out
-    if (originalMessage && Object.hasOwn(CONST.VIOLATION_DISMISSAL, originalMessage.violationName) && hasKey(CONST.VIOLATION_DISMISSAL, originalMessage.violationName)) {
+    // An unknown violation or reason gets empty text instead of throwing
+    if (originalMessage && hasOwnKey(CONST.VIOLATION_DISMISSAL, originalMessage.violationName)) {
         const reasonTexts = CONST.VIOLATION_DISMISSAL[originalMessage.violationName];
-        if (Object.hasOwn(reasonTexts, originalMessage.reason) && hasKey(reasonTexts, originalMessage.reason)) {
+        if (hasOwnKey(reasonTexts, originalMessage.reason)) {
             text = reasonTexts[originalMessage.reason];
         }
     }
@@ -14539,9 +14537,7 @@ function prepareOnboardingOnyxData({
     }
 
     const mappedIntegrationName =
-        userReportedIntegration && Object.hasOwn(CONST.ONBOARDING_ACCOUNTING_MAPPING, userReportedIntegration) && hasKey(CONST.ONBOARDING_ACCOUNTING_MAPPING, userReportedIntegration)
-            ? CONST.ONBOARDING_ACCOUNTING_MAPPING[userReportedIntegration]
-            : undefined;
+        userReportedIntegration && hasOwnKey(CONST.ONBOARDING_ACCOUNTING_MAPPING, userReportedIntegration) ? CONST.ONBOARDING_ACCOUNTING_MAPPING[userReportedIntegration] : undefined;
     const integrationName = mappedIntegrationName ?? userReportedIntegration ?? '';
     const assignedGuideEmail = getPolicy(targetChatPolicyID)?.assignedGuide?.email ?? CONST.EMAIL.QA_GUIDE;
     const assignedGuidePersonalDetail = getPersonalDetailByEmail(assignedGuideEmail);
