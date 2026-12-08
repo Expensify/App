@@ -18,6 +18,9 @@ import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const userID = 'johndoe12@expensify.com';
+const CURRENT_USER_ACCOUNT_ID = 100;
+const WORKSPACE_OWNER_ACCOUNT_ID = 200;
+const AGENT_ACCOUNT_ID = 300;
 
 const cardFeed = {
     feedName: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE,
@@ -564,7 +567,11 @@ describe('useAccountIndicatorChecks', () => {
             expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_PAYMENT_METHOD_ERROR);
         });
 
-        it('returns HAS_AGENT_ERRORS when wallet has errors', async () => {
+        it('flags agent errors only for the signed-in owner', async () => {
+            const agentKey = `${ONYXKEYS.COLLECTION.AGENT}${AGENT_ACCOUNT_ID}` as const;
+            const agentError = {prompt: 'Test prompt', errors: {error: 'Something went wrong'}};
+
+            // Given a failed action on an agent that the signed-in account does not own
             await act(async () => {
                 await Onyx.multiSet(
                     createMock<OnyxMultiSetInput>({
@@ -576,19 +583,29 @@ describe('useAccountIndicatorChecks', () => {
                         [ONYXKEYS.PRIVATE_PERSONAL_DETAILS]: {},
                         [ONYXKEYS.NVP_PRIVATE_BILLING_DISPUTE_PENDING]: 0,
                         [ONYXKEYS.CARD_LIST]: {},
-                        [`${ONYXKEYS.COLLECTION.AGENT}1` as const]: {
-                            errors: {error: 'Something went wrong'},
-                        },
-                        [ONYXKEYS.SESSION]: {email: userID},
+                        [agentKey]: {...agentError, ownerAccountID: WORKSPACE_OWNER_ACCOUNT_ID},
+                        [ONYXKEYS.SESSION]: {email: userID, accountID: CURRENT_USER_ACCOUNT_ID},
                     }),
                 );
                 await waitForBatchedUpdatesWithAct();
             });
 
+            // When Account checks for errors
             const {result} = renderHook(() => useAccountIndicatorChecks());
             await waitForBatchedUpdatesWithAct();
 
+            // Then a company agent error does not flag Account, even if the owner is unknown.
+            expect(result.current.accountStatus).toBeUndefined();
+            await act(async () => Onyx.set(agentKey, agentError));
+            expect(result.current.accountStatus).toBeUndefined();
+
+            // Given an error on a personal agent
+            // When Account receives the error
+            await act(async () => Onyx.set(agentKey, {...agentError, ownerAccountID: CURRENT_USER_ACCOUNT_ID}));
+
+            // Then the owner sees the Account indicator.
             expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_AGENT_ERRORS);
+            await act(async () => Onyx.set(agentKey, null));
         });
     });
 
