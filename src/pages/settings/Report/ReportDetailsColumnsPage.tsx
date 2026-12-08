@@ -67,15 +67,12 @@ function ReportDetailsColumnsPage() {
     // pass the final value on first render.
     const isLoading = !reportTransactions;
 
-    // When no custom columns are saved, compute which columns getColumnsToShow would
-    // return for this report so data-driven columns (e.g. Exchange rate, Original amount,
-    // Tax rate, Tax amount) appear pre-selected when they have data on the table.
-    let effectiveColumns;
-    const savedColumns = (reportDetailsColumns ?? []).filter(isReportDetailsCustomColumn);
-    if (savedColumns.length > 0) {
-        effectiveColumns = savedColumns;
-    } else if (!reportTransactions?.length) {
-        effectiveColumns = REPORT_DETAILS_DEFAULT_COLUMNS;
+    // Without saved columns the table shows the columns getColumnsToShow picks for this report, so data-driven
+    // columns (e.g. Exchange rate, Card, MCC) appear pre-selected when they have data on the table, and Tag or
+    // Category stay off when no expense has one. Reset returns to these columns too.
+    let defaultColumns;
+    if (!reportTransactions?.length) {
+        defaultColumns = REPORT_DETAILS_DEFAULT_COLUMNS;
     } else {
         const visibleColumns = getReportDetailsColumns({
             transactions: reportTransactions,
@@ -85,10 +82,13 @@ function ReportDetailsColumnsPage() {
         });
 
         // Filter to only columns available in the custom columns list (drops RECEIPT/TYPE/COMMENTS etc.)
-        effectiveColumns = visibleColumns.filter(isReportDetailsCustomColumn);
+        defaultColumns = visibleColumns.filter(isReportDetailsCustomColumn);
     }
+    const savedColumns = (reportDetailsColumns ?? []).filter(isReportDetailsCustomColumn);
+    const effectiveColumns = savedColumns.length > 0 ? savedColumns : defaultColumns;
 
     const allColumns = ALL_REPORT_DETAILS_CUSTOM_COLUMNS.filter(isColumnAvailable);
+    const defaultSelectedColumns = defaultColumns.filter(isColumnAvailable);
     const currentColumns = effectiveColumns.filter(isColumnAvailable);
     const requiredColumns = getRequiredReportDetailsColumns();
 
@@ -116,7 +116,7 @@ function ReportDetailsColumnsPage() {
     return (
         <ColumnsSettingsList
             allColumns={allColumns}
-            defaultSelectedColumns={REPORT_DETAILS_DEFAULT_COLUMNS}
+            defaultSelectedColumns={defaultSelectedColumns}
             currentColumns={currentColumns}
             requiredColumns={requiredColumns}
             onSave={handleSave}
