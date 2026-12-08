@@ -237,7 +237,10 @@ function InsightsDashboardContent({
                         icon={icons.OfflineCloud}
                         iconColor={theme.offline}
                         title={translate('common.youAppearToBeOffline')}
+                        titleStyles={[styles.mt0, styles.mb2]}
                         subtitle={translate('common.thisFeatureRequiresInternet')}
+                        subtitleStyle={styles.textSupporting}
+                        containerStyle={styles.gap5}
                         addBottomSafeAreaPadding
                         addOfflineIndicatorBottomSafeAreaPadding
                     />
