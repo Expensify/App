@@ -72,7 +72,7 @@ If you can view an expense, you can see its **Vendor** field. If you can edit th
 
 ## Can a vendor be assigned on a reimbursable expense? 
 
-No. The **Vendor** field only shows on non-reimbursable expenses. 
+No. The **Vendor** field only shows on non-reimbursable expenses.
 
 ## Does manually assigning a vendor stop automatic matching?
 
