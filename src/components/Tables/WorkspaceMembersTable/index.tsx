@@ -11,7 +11,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPolicyApproverLogins, isControlPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
-import {getFirstApproverLabel} from '@libs/WorkflowUtils';
+import type {WorkspaceMembersColumn} from '@libs/WorkspaceMembersColumnsUtils';
+import {getWorkspaceMembersColumnLabel} from '@libs/WorkspaceMembersColumnsUtils';
 
 import {fontScale} from '@styles/typography';
 import variables from '@styles/variables';
@@ -28,7 +29,7 @@ import React from 'react';
 
 import WorkspaceMembersTableRow, {getBankAccountLabel} from './WorkspaceMembersTableRow';
 
-type WorkspaceMembersTableColumnKey = 'member' | 'approver' | 'role' | 'actions' | 'officeLocation' | 'customField1' | 'customField2' | 'bankAccount';
+type WorkspaceMembersTableColumnKey = WorkspaceMembersColumn | 'actions';
 
 type WorkspaceMemberRowData = TableData & {
     accountID: number;
@@ -47,8 +48,6 @@ type WorkspaceMemberRowData = TableData & {
     bankAccountLastFour?: string;
     name: string;
     email: string;
-    shouldShowEmployeeUserID: boolean;
-    shouldShowEmployeePayrollID: boolean;
     shouldAnimateInHighlight?: boolean;
     errors?: OnyxCommon.Errors;
     pendingAction?: OnyxCommon.PendingAction;
@@ -65,12 +64,14 @@ type WorkspaceMembersTableProps = {
     policy: OnyxEntry<Policy>;
     canSelectMembers: boolean;
     selectedKeys: string[];
-    shouldShowCustomField1Column: boolean;
-    shouldShowCustomField2Column: boolean;
-    shouldShowApproverColumn: boolean;
+
+    /** The columns the wide layout shows, in order. They also decide the Sort by options on every layout. */
+    visibleColumns: WorkspaceMembersColumn[];
+
     shouldUseOrdinalApproverLabel: boolean;
-    shouldShowOfficeLocationColumn: boolean;
-    shouldShowBankAccountColumn: boolean;
+
+    /** Opens the columns settings page, offered in the Display popup in the wide layout */
+    onEditColumns: () => void;
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
     headerComponent?: React.ReactElement;
 
@@ -96,12 +97,9 @@ export default function WorkspaceMembersTable({
     canSelectMembers,
     policy,
     selectedKeys,
-    shouldShowCustomField1Column,
-    shouldShowCustomField2Column,
-    shouldShowApproverColumn,
+    visibleColumns,
     shouldUseOrdinalApproverLabel,
-    shouldShowOfficeLocationColumn,
-    shouldShowBankAccountColumn,
+    onEditColumns,
     members,
     onRowSelectionChange,
     headerComponent,
@@ -115,10 +113,11 @@ export default function WorkspaceMembersTable({
     const ownerBadgeWidth = getBadgeWidth(styles, translate('common.owner'));
     const hasOwnerBadge = members.some((member) => member.isOwner);
 
-    const workspaceMembersColumns: Array<TableColumn<WorkspaceMembersTableColumnKey, WorkspaceMemberRowData>> = [
-        {
+    const getColumnLabel = (column: WorkspaceMembersColumn) => getWorkspaceMembersColumnLabel(column, {translate, toLocaleOrdinalWithWords}, shouldUseOrdinalApproverLabel);
+    const columnDefinitions: Record<WorkspaceMembersColumn, TableColumn<WorkspaceMembersTableColumnKey, WorkspaceMemberRowData>> = {
+        member: {
             key: 'member',
-            label: translate('common.member'),
+            label: getColumnLabel('member'),
             sortable: true,
             dynamicSizing: {
                 // The cell stacks the member's name, with the owner's badge after it, above their email, so whichever of the
@@ -132,72 +131,50 @@ export default function WorkspaceMembersTable({
                 dragMinWidth: getBadgeColumnDragMinWidth(hasOwnerBadge ? [ownerBadgeWidth] : [], variables.tableMemberCellAvatarWidth),
             },
         },
-
-        ...(shouldShowApproverColumn
-            ? [
-                  {
-                      sortable: true,
-                      key: 'approver' as const,
-                      // One header for the whole table, so it follows the deepest workflow in the workspace.
-                      label: getFirstApproverLabel(shouldUseOrdinalApproverLabel, translate, toLocaleOrdinalWithWords),
-                      dynamicSizing: {
-                          getContentToMeasure: (item: WorkspaceMemberRowData) => (item.approverDisplayName ? [{text: item.approverDisplayName}] : []),
-                          extraWidth: variables.tableInlineAvatarCellWidth,
-                      },
-                  },
-              ]
-            : []),
-        ...(shouldShowOfficeLocationColumn
-            ? [
-                  {
-                      sortable: true,
-                      key: 'officeLocation' as const,
-                      label: translate('workspace.people.officeLocation'),
-                      dynamicSizing: {
-                          getContentToMeasure: (item: WorkspaceMemberRowData) => (item.officeLocationName ? [{text: item.officeLocationName, fontSize: fontScale.text}] : []),
-                      },
-                  },
-              ]
-            : []),
-        ...(shouldShowCustomField1Column
-            ? [
-                  {
-                      sortable: true,
-                      key: 'customField1' as const,
-                      label: translate('workspace.common.customField1'),
-                      dynamicSizing: {
-                          getContentToMeasure: (item: WorkspaceMemberRowData) => (item.employeeUserID ? [{text: item.employeeUserID, fontSize: fontScale.text}] : []),
-                      },
-                  },
-              ]
-            : []),
-        ...(shouldShowCustomField2Column
-            ? [
-                  {
-                      sortable: true,
-                      key: 'customField2' as const,
-                      label: translate('workspace.common.customField2'),
-                      dynamicSizing: {
-                          getContentToMeasure: (item: WorkspaceMemberRowData) => (item.employeePayrollID ? [{text: item.employeePayrollID, fontSize: fontScale.text}] : []),
-                      },
-                  },
-              ]
-            : []),
-        ...(shouldShowBankAccountColumn
-            ? [
-                  {
-                      sortable: true,
-                      key: 'bankAccount' as const,
-                      label: translate('common.bankAccount'),
-                      dynamicSizing: {
-                          getContentToMeasure: (item: WorkspaceMemberRowData) => [{text: getBankAccountLabel(item, translate), fontSize: fontScale.text}],
-                      },
-                  },
-              ]
-            : []),
-        {
+        approver: {
+            sortable: true,
+            key: 'approver',
+            label: getColumnLabel('approver'),
+            dynamicSizing: {
+                getContentToMeasure: (item) => (item.approverDisplayName ? [{text: item.approverDisplayName}] : []),
+                extraWidth: variables.tableInlineAvatarCellWidth,
+            },
+        },
+        officeLocation: {
+            sortable: true,
+            key: 'officeLocation',
+            label: getColumnLabel('officeLocation'),
+            dynamicSizing: {
+                getContentToMeasure: (item) => (item.officeLocationName ? [{text: item.officeLocationName, fontSize: fontScale.text}] : []),
+            },
+        },
+        customField1: {
+            sortable: true,
+            key: 'customField1',
+            label: getColumnLabel('customField1'),
+            dynamicSizing: {
+                getContentToMeasure: (item) => (item.employeeUserID ? [{text: item.employeeUserID, fontSize: fontScale.text}] : []),
+            },
+        },
+        customField2: {
+            sortable: true,
+            key: 'customField2',
+            label: getColumnLabel('customField2'),
+            dynamicSizing: {
+                getContentToMeasure: (item) => (item.employeePayrollID ? [{text: item.employeePayrollID, fontSize: fontScale.text}] : []),
+            },
+        },
+        bankAccount: {
+            sortable: true,
+            key: 'bankAccount',
+            label: getColumnLabel('bankAccount'),
+            dynamicSizing: {
+                getContentToMeasure: (item) => [{text: getBankAccountLabel(item, translate), fontSize: fontScale.text}],
+            },
+        },
+        role: {
             key: 'role',
-            label: translate('common.role'),
+            label: getColumnLabel('role'),
             sortable: true,
             styling: {
                 // editableCellHeader matches the padded role cell so the label and value share an edge.
@@ -210,6 +187,11 @@ export default function WorkspaceMembersTable({
                 extraWidth: variables.editableCellChromeWidth,
             },
         },
+    };
+
+    // The header follows the same ordered list as the rows, so each label stays above its cells
+    const workspaceMembersColumns: Array<TableColumn<WorkspaceMembersTableColumnKey, WorkspaceMemberRowData>> = [
+        ...visibleColumns.map((columnName) => columnDefinitions[columnName]),
         {
             label: '',
             key: 'actions',
@@ -389,16 +371,18 @@ export default function WorkspaceMembersTable({
                 item={item}
                 rowIndex={index}
                 shouldUseNarrowTableLayout={shouldUseNarrowTableLayout}
-                shouldShowCustomField1Column={shouldShowCustomField1Column}
-                shouldShowCustomField2Column={shouldShowCustomField2Column}
-                shouldShowApproverColumn={shouldShowApproverColumn}
-                shouldShowOfficeLocationColumn={shouldShowOfficeLocationColumn}
-                shouldShowBankAccountColumn={shouldShowBankAccountColumn}
+                visibleColumns={visibleColumns}
                 policy={policy}
             />
         );
     };
-    const tableHeaderComponent = composeTableListHeader(headerComponent, <Table.FilterBar label={translate('workspace.people.findMember')} />);
+    const tableHeaderComponent = composeTableListHeader(
+        headerComponent,
+        <Table.FilterBar
+            label={translate('workspace.people.findMember')}
+            onEditColumns={onEditColumns}
+        />,
+    );
 
     return (
         <Table

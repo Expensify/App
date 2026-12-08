@@ -1102,6 +1102,9 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             path: ROUTES.WORKSPACE_COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER.route,
                         },
                         [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE]: DYNAMIC_ROUTES.WORKSPACE_INVITE.path,
+                        [SCREENS.WORKSPACE.MEMBERS_COLUMNS_SETTINGS]: {
+                            path: ROUTES.WORKSPACE_MEMBERS_COLUMNS_SETTINGS.route,
+                        },
                         [SCREENS.WORKSPACE.MEMBERS_IMPORT]: {
                             path: ROUTES.WORKSPACE_MEMBERS_IMPORT.route,
                         },

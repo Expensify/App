@@ -783,6 +783,7 @@ export type {default as GetTransactionsMatchingRuleParams} from './GetTransactio
 export type {default as SetPolicyTimeTrackingDefaultRateParams} from './SetPolicyTimeTrackingDefaultRateParams';
 export type {default as ToggleTwoFactorAuthRequiredForDomainParams} from './ToggleTwoFactorAuthRequiredForDomainParams';
 export type {default as SetReportDetailsColumnsParams} from './SetReportDetailsColumnsParams';
+export type {default as SetTableColumnsParams} from './SetTableColumnsParams';
 export type {default as DeleteVacationDelegateParams} from './DeleteVacationDelegateParams';
 export type {default as SetTwoFactorAuthExemptEmailForDomainParams} from './SetTwoFactorAuthExemptEmailForDomainParams';
 export type {default as ResetDomainMemberTwoFactorAuthParams} from './ResetDomainMemberTwoFactorAuthParams';

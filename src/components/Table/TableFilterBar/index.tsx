@@ -26,10 +26,13 @@ type TableFilterBarProps = PropsWithChildren<
 
         /** Whether to show a "Reset" button that resets all active filters. */
         shouldShowResetFiltersButton?: boolean;
+
+        /** Opens the table's columns settings page. When set, the Display popup offers "Edit columns" in the wide layout. */
+        onEditColumns?: () => void;
     }
 >;
 
-export default function TableFilterBar({label, shouldShowResetFiltersButton, forwardedFSClass, children}: TableFilterBarProps) {
+export default function TableFilterBar({label, shouldShowResetFiltersButton, onEditColumns, forwardedFSClass, children}: TableFilterBarProps) {
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
     const {filterConfig, tableMethods, activeFilters, onSearchStringChange, columns, originalDataLength, shouldUseNarrowTableLayout} = useTableContext();
@@ -100,7 +103,7 @@ export default function TableFilterBar({label, shouldShowResetFiltersButton, for
                 {actionColumnVisible && (
                     <View style={[styles.flexRow, styles.gap1]}>
                         <TableFilterTrigger />
-                        <TableDisplaySettingsTrigger />
+                        <TableDisplaySettingsTrigger onEditColumns={onEditColumns} />
                         {children}
                     </View>
                 )}

@@ -11074,6 +11074,22 @@ const CONST = {
             MAX_FREE_TEXT_COLUMN_WIDTH: 180,
         },
 
+        /** The workspace tables whose columns each user can choose, as the `table` the column selection is saved under */
+        WORKSPACE_CUSTOM_COLUMNS_TABLE_IDS: {
+            MEMBERS: 'members',
+        },
+
+        /** The workspace Members table's columns, in default display order */
+        WORKSPACE_MEMBERS_COLUMNS: {
+            MEMBER: 'member',
+            APPROVER: 'approver',
+            OFFICE_LOCATION: 'officeLocation',
+            CUSTOM_FIELD_1: 'customField1',
+            CUSTOM_FIELD_2: 'customField2',
+            BANK_ACCOUNT: 'bankAccount',
+            ROLE: 'role',
+        },
+
         /** Stored-width keys, one per column set rather than per screen, so tables with the same columns share widths. */
         COLUMN_RESIZING_IDS: {
             WORKSPACE_MEMBERS: 'workspaceMembers',

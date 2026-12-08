@@ -3806,6 +3806,10 @@ const ROUTES = {
         route: 'workspaces/:policyID/members/import',
         getRoute: (policyID: string) => `workspaces/${policyID}/members/import` as const,
     },
+    WORKSPACE_MEMBERS_COLUMNS_SETTINGS: {
+        route: 'workspaces/:policyID/members/columns',
+        getRoute: (policyID: string) => `workspaces/${policyID}/members/columns` as const,
+    },
     WORKSPACE_MEMBERS_CHANGE_OFFICE_LOCATION: {
         route: 'workspaces/:policyID/members/change-office-location',
         getRoute: (policyID: string) => `workspaces/${policyID}/members/change-office-location` as const,
