@@ -467,9 +467,7 @@ async function confirmRecognizedTransaction({
             {optimisticData: getLocallyProcessedFraudReviewOptimisticData(transactionID)},
         );
 
-        const {jsonCode, message} = response ?? {};
-
-        return parseHttpResponse(jsonCode, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CONFIRM_RECOGNIZED_TRANSACTION, message);
+        return parseMFAResponse(response, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CONFIRM_RECOGNIZED_TRANSACTION);
     } catch (error) {
         Log.hmmm('[MFA] Failed to confirm recognized transaction', {error});
         return parseHttpResponse(undefined, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CONFIRM_RECOGNIZED_TRANSACTION, undefined);

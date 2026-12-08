@@ -1,4 +1,4 @@
-import {authorizeTransaction, changePINForCard, troubleshootMultifactorAuthentication} from '@userActions/MultifactorAuthentication';
+import {authorizeTransaction, changePINForCard, confirmRecognizedTransaction, troubleshootMultifactorAuthentication} from '@userActions/MultifactorAuthentication';
 
 import CONST from '@src/CONST';
 
@@ -14,6 +14,7 @@ const SCENARIO_ACTIONS = [
     {name: 'authorizeTransaction', run: () => authorizeTransaction({...SIGNED, transactionID: 'txn-1'})},
     {name: 'troubleshootMultifactorAuthentication', run: () => troubleshootMultifactorAuthentication(SIGNED)},
     {name: 'changePINForCard', run: () => changePINForCard({...SIGNED, cardID: '1', pin: '1234'})},
+    {name: 'confirmRecognizedTransaction', run: () => confirmRecognizedTransaction({...SIGNED, transactionID: 'txn-2'})},
 ];
 
 // `@libs/API` isn't mocked here: a failed request never rejects out of the real API middlewares, so a mock that
