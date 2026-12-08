@@ -4345,6 +4345,7 @@ describe('getSecondaryAction', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: EMPLOYEE_EMAIL,
+                managerLogin: undefined,
                 report,
                 chatReport,
                 reportTransactions: [],
