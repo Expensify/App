@@ -42,8 +42,10 @@ type MFAFlowOutcomeContext = {
     recoveryAttempts: number;
     recoveredFrom: {reason: MultifactorAuthenticationReason; step: string} | undefined;
 
-    /** Automatic retries: a lost authorization challenge requested again, and each re-sent scenario action with why it was re-sent. */
+    /** How many times a lost authorization challenge was requested again automatically. */
     challengeRetries: number;
+
+    /** Why each scenario action that was re-sent automatically was re-sent. */
     resendReasons: ResendReason[];
 
     /** Retries the user started with a fresh challenge after the app couldn't confirm the result. */

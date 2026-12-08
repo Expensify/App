@@ -385,6 +385,23 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
             actor.stop();
         });
 
+        it("can't confirm the result when the request re-sent after a lost answer hangs", async () => {
+            // Given a request whose answer was lost was re-sent
+            const {actor, clock, scenarioActionCalls, settleScenarioAction, isAt} = await startScenarioAction();
+            await settleScenarioAction(LOST);
+
+            // When the re-sent one hangs
+            clock.increment(REQUEST_TIMEOUT_MS);
+            await waitForBatchedUpdates();
+
+            // Then the app says it can't confirm the result without a third request, since both re-sends share one budget
+            expect(isAt(DECISION_UNCONFIRMED)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(2);
+            expect(actor.getSnapshot().context.resendReasons).toEqual([RESEND_REASON.NO_RESPONSE]);
+
+            actor.stop();
+        });
+
         it("can't confirm a hung request without re-sending it when the action is not idempotent", async () => {
             // Given the card order is out
             const {actor, clock, scenarioActionCalls, isAt} = await startScenarioAction(getSetPINOrderCardContext());

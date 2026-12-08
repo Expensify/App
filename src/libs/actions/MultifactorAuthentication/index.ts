@@ -458,12 +458,12 @@ function forgetLocallyProcessed3DSTransactionReview(transactionID: string) {
 
 /**
  * A deny needs no challenge and a repeated one answers "already denied", so a deny whose answer was lost is sent once
- * more when the device is online. Only within `REQUEST_TIMEOUT_MS` of the first one though, so no deny goes out long
+ * more when the device is online. Only within `DENY_RESEND_WINDOW_MS` of the first one though, so no deny goes out long
  * after the user asked for it, when they may have decided again. When no answer arrives, the Review can come back while
- * the transaction is pending.
+ * the transaction is pending. The Review page denies outside the MFA flow, so the re-send lives here and not in the machine.
  */
 async function denyTransaction({transactionID}: DenyTransactionParams) {
-    const resendDeadline = Date.now() + CONST.MULTIFACTOR_AUTHENTICATION.REQUEST_TIMEOUT_MS;
+    const resendDeadline = Date.now() + CONST.MULTIFACTOR_AUTHENTICATION.DENY_RESEND_WINDOW_MS;
     const result = await sendDenyTransaction({transactionID});
     if (result.reason !== CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE) {
         return result;
@@ -477,32 +477,18 @@ async function denyTransaction({transactionID}: DenyTransactionParams) {
     return finalResult;
 }
 
-/** Attempt to deny the transaction without handling errors or waiting for a response. We use this to clean up after something unexpected happened trying to authorize or deny a challenge */
+/**
+ * Sends a deny without making the caller wait for its answer. We use this to clean up after something unexpected
+ * happened trying to authorize or deny a challenge. When the answer is lost, the Review can come back while the
+ * transaction is pending.
+ */
 async function fireAndForgetDenyTransaction({transactionID}: DenyTransactionParams) {
-    makeRequestWithSideEffects(
-        SIDE_EFFECT_REQUEST_COMMANDS.DENY_TRANSACTION,
-        {transactionID},
-        {
-            optimisticData: [
-                {
-                    key: ONYXKEYS.LOCALLY_PROCESSED_3DS_TRANSACTION_REVIEWS,
-                    onyxMethod: Onyx.METHOD.MERGE,
-                    value: {
-                        [transactionID]: CONST.MULTIFACTOR_AUTHENTICATION.LOCALLY_PROCESSED_TRANSACTION_ACTION.DENY,
-                    },
-                },
-            ],
-        },
-    )
-        .then((response) => {
-            if (parseMFAResponse(response, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.DENY_TRANSACTION).reason !== CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE) {
-                return;
-            }
-            forgetLocallyProcessed3DSTransactionReview(transactionID);
-        })
-        .catch((error: unknown) => {
-            Log.hmmm('[MFA] Failed to deny transaction without waiting', {error});
-        });
+    sendDenyTransaction({transactionID}).then((result) => {
+        if (result.reason !== CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE) {
+            return;
+        }
+        forgetLocallyProcessed3DSTransactionReview(transactionID);
+    });
 }
 
 /** Asks the server whether the transaction still awaits fraud review. The response also refreshes the queue in Onyx */

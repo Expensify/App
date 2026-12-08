@@ -301,8 +301,13 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
         });
 
         it('keeps the local decision after a failure that is not unconfirmed', async () => {
-            await runScenario(SCENARIO.AUTHORIZE_TRANSACTION, {error: createLocalMFAError(REASON.LOCAL_ERRORS.HSM.CANCELED, undefined), payload});
+            // Given the authorization failed with a known result, here the user canceling biometrics
+            const error = createLocalMFAError(REASON.LOCAL_ERRORS.HSM.CANCELED, undefined);
 
+            // When the flow finishes with it
+            await runScenario(SCENARIO.AUTHORIZE_TRANSACTION, {error, payload});
+
+            // Then this device keeps its decision, so the Review stays hidden
             expect(forgetLocallyProcessed3DSTransactionReview).not.toHaveBeenCalled();
         });
 

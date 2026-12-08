@@ -35,9 +35,10 @@ function useForcedReviewScreen({transactionID, isTransactionPendingReview, isSub
     };
 
     const showConfirmModal = () => {
-        // Offline, nothing is sent: back leaves without an answer and the review comes back once online.
+        // Offline, nothing is sent: back leaves without an answer and the review comes back once online. An answer the
+        // user already tapped stays their decision.
         if (isOffline) {
-            addBreadcrumb('Offline back-navigation (no answer sent)', {transactionID}, 'warning');
+            addBreadcrumb(isSubmitting ? 'Offline back-navigation (answer already sent)' : 'Offline back-navigation (no answer sent)', {transactionID}, 'warning');
             allowNavigatingAway();
             Navigation.closeRHPFlow();
             return;

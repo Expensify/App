@@ -121,7 +121,7 @@ type MfaContext = {
     /** Why each scenario action re-send in this flow happened, across every signed challenge. Reported with the outcome. */
     resendReasons: ResendReason[];
 
-    /** Why the re-send that still waits for the network was decided. It joins `resendReasons` once its request goes out. */
+    /** Reason of the re-send still waiting for the network. Moved to `resendReasons` once its request goes out. */
     pendingResendReason: ResendReason | undefined;
 
     /** How many times the user tried again with a fresh challenge after the app couldn't confirm the result. */

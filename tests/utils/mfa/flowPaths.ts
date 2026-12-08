@@ -724,7 +724,7 @@ function getMfaShortestPaths() {
 
 /** Returns each driving journey together with the paths the test model builds from its event sequence. */
 function getDrivingJourneyPaths() {
-    // The test model doesn't pass its own options here, and this builds the graph over the journey's events, so it needs the serializer too.
+    // getPathsFromEvents ignores the model options, so it needs the serializer too.
     return DRIVING_JOURNEYS.map((journey) => ({...journey, paths: mfaTestModel.getPathsFromEvents(journey.events, {serializeState: serializeMfaSnapshot})}));
 }
 
