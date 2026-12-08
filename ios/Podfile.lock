@@ -483,7 +483,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - NitroModules (0.37.1):
+  - NitroModules (0.37.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3068,7 +3068,7 @@ PODS:
     - ReactNativeDependencies
     - Turf
     - Yoga
-  - RNNitroSQLite (10.2.0):
+  - RNNitroSQLite (10.5.0):
     - hermes-engine
     - NitroModules
     - RCTRequired
@@ -4160,7 +4160,7 @@ SPEC CHECKSUMS:
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   NitroFetch: 33012cd51aa45bd0e4d443f42055bbfc6958ac90
   NitroImage: 5a5b6333fddfe47a005e935263f06ead7661ca2e
-  NitroModules: 92c2f230ec822ce8be72c8330fe292cdcf24e3a4
+  NitroModules: 7bf29af7ff79c45abd39262df30a18b23dd5b04a
   NWWebSocket: 873eb4b18acd0317da70cdba388d792a3187ce00
   OpenSSL-Universal: ecee7b138fa75a74ecf00d7ffd248fb584739b9e
   PromisesObjC: f5707f49cb48b9636751c5b2e7d227e43fba9f47
@@ -4282,7 +4282,7 @@ SPEC CHECKSUMS:
   RNLiveMarkdown: a72dd059e492e6fcc0f3bac536497f8f40101c4a
   RNLocalize: 680ec6ead065683e16f621b9b385f1418a862067
   rnmapbox-maps: caecd2d438e40bcc9959bf94861c441eac95c761
-  RNNitroSQLite: f895613421b40edf66a3fd1409bcfd06537160b3
+  RNNitroSQLite: 9b7b4963bc77c174fc2840898be3cd8a47f71e4f
   RNPermissions: 06b631418890451fb5564ac813a4a4053dde6f8f
   RNReactNativeHapticFeedback: 8304814aeaf457ff618b68e4a1af509e3a14dd92
   RNReanimated: 231c1b7ed69598f621cdb02e869c9a00bcf23179
