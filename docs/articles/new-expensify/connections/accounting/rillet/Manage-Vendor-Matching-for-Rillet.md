@@ -18,7 +18,7 @@ This feature is available to Workspace Admins whose Workspace:
 
 Rillet vendor matching is rolling out gradually. If the **Vendors** feature and the **Vendor** field don't appear on a configured Rillet Workspace, they aren't enabled for your Workspace yet.
 
-If your Workspace isn't connected to Rillet yet, learn how to [connect to Rillet](/articles/new-expensify/connections/rillet/Connect-to-Rillet).
+If your Workspace isn't connected to Rillet yet, learn how to [connect to Rillet](/articles/new-expensify/connections/accounting/rillet/Connect-to-Rillet).
 
 ## How vendors are matched to Rillet company card expenses
 

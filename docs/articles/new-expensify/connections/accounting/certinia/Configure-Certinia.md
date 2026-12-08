@@ -86,7 +86,7 @@ If a report contains both reimbursable and non-reimbursable expenses, Expensify 
 
 Select **Default vendor**, then choose a vendor from your Certinia FFA account. This vendor is assigned to non-reimbursable expenses that don't already have a vendor assigned.
 
-If vendor matching is enabled for your Workspace, [learn how to manage vendor matching for Certinia](/articles/new-expensify/connections/certinia/Manage-Vendor-Matching-for-Certinia).
+If vendor matching is enabled for your Workspace, [learn how to manage vendor matching for Certinia](/articles/new-expensify/connections/accounting/certinia/Manage-Vendor-Matching-for-Certinia).
 
 ---
 
