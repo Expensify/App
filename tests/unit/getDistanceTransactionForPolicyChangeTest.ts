@@ -234,6 +234,22 @@ describe('getDistanceTransactionForPolicyChange', () => {
         expect(result.updatedTransaction).toMatchObject({taxCode: 'sourceTax', taxValue: '9%', taxAmount: -41});
     });
 
+    it('keeps the price when the fallback rate has the same value as the current rate outside its date range', () => {
+        // Given a destination whose only rate equals the source rate but ended before the expense date
+        const params = createParams(50);
+        params.policy.customUnits.distance.rates.destinationRate = {...params.policy.customUnits.distance.rates.destinationRate, endDate: '2026-03-14'};
+
+        // When selecting the destination rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then the expense moves to that rate without a new price, like Auth does
+        expect(result.updatedTransaction.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+        expect(result.isFallback).toBe(false);
+        expect(result.repricedTransaction).toBeUndefined();
+        expect(result.updatedTransaction).toMatchObject({amount: -500, merchant: '10.00 mi @ $0.50 / mi'});
+        expect(result.updatedTransaction.modifiedAmount).toBeUndefined();
+    });
+
     it('uses positive stored amounts and taxes outside an expense report', () => {
         // Given a personal money request rather than an expense-report transaction
         const params = createParams();
