@@ -92,9 +92,7 @@ function flatten(report: Report): Map<Category, Set<string>> {
                 continue;
             }
             for (const item of items) {
-                // An item is either the name itself or an object with a `symbol` or `name`.
-                const symbolOrName: unknown = isRecord(item) ? (item.symbol ?? item.name) : item;
-                const name = typeof symbolOrName === 'string' ? symbolOrName : JSON.stringify(item);
+                const name = typeof item === 'string' ? item : (item.symbol ?? item.name ?? JSON.stringify(item));
                 out.get(cat)?.add(`${file}::${name}`);
             }
         }
