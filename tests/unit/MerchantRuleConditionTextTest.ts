@@ -120,12 +120,22 @@ describe('Expense default condition text', () => {
         expect(getHasConditionText(values, EQUAL_TO, translateLocal)).toBe('Has "Receipt, Tag"');
     });
 
-    it('falls back to the stored ID when a member has left the workspace', () => {
+    it('names a member who has left the workspace the way the rest of the app does', () => {
         // Given a rule matching on someone who is no longer listed
         const filters: RuleFilterNode = {left: FILTER.FROM, operator: EQUAL_TO, right: ['99999']};
 
         // When the row's condition text is built
-        // Then the row still shows the rule matches on someone rather than dropping the condition
-        expect(getConditionText(filters)).toBe('Submitter is "99999"');
+        // Then the row reads as it would anywhere the app cannot resolve a member, rather than showing the stored ID
+        expect(getConditionText(filters)).toBe('Submitter is "Hidden"');
+    });
+
+    it('names a card the workspace cannot resolve without showing its stored ID', () => {
+        // Given a rule matching on a card that none of the names cover
+        const filters: RuleFilterNode = {left: FILTER.CARD_ID, operator: EQUAL_TO, right: ['99999']};
+
+        // When the row's condition text is built
+        // Then the row reads neutrally, since a card ID says nothing and the client cannot tell a deleted card
+        // from a suspended one or from one still on its way
+        expect(getConditionText(filters)).toBe('Card is "Unavailable card"');
     });
 });
