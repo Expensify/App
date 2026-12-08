@@ -127,6 +127,9 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         }
     };
 
+    // Offline, we can only reuse cached Corpay fields fetched for this exact currency (and, for EUR, this exact country,
+    // because EUR fields differ per country). Fields from a failed fetch are never reused, so we show the offline view
+    // until the reconnect handler fetches them again.
     const hasMatchingFormFields = !!corpayFields?.formFields && corpayFields.bankCurrency === currency && (currency !== CONST.CURRENCY.EUR || corpayFields.bankCountry === country);
     const shouldShowOfflineView = isOffline && (!hasMatchingFormFields || corpayFields?.isSuccess === false);
 
