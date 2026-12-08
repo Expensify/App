@@ -68,8 +68,6 @@ const KEYS_TO_PRESERVE_DELEGATE_ACCESS = [
     // instantly instead of showing a skeleton while OpenApp responds. OpenApp overwrites
     // this key with fresh data when its response lands, so stale entries are short lived.
     ONYXKEYS.COLLECTION.PERSONAL_DETAILS,
-    // Derived values still read the legacy key
-    ONYXKEYS.PERSONAL_DETAILS_LIST,
 ];
 
 /** Atomically reset Onyx for a delegate-access transition. `extraSeeds` are written in the same step as the clear. */

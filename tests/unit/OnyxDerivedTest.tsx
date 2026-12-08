@@ -13,6 +13,7 @@ import * as OnyxDerivedUtils from '@userActions/OnyxDerived/utils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import type {OnyxKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Report, Transaction, TransactionViolation, ReportAction, ReportActions} from '@src/types/onyx';
 
@@ -555,19 +556,12 @@ describe('OnyxDerived', () => {
                 [`${ONYXKEYS.COLLECTION.REPORT}ref_report`]: {...mockReport, reportID: 'ref_report', ownerAccountID: 2},
                 [`${ONYXKEYS.COLLECTION.REPORT}unrelated_report`]: {...mockReport, reportID: 'unrelated_report', policyID: '456', ownerAccountID: 3},
             };
-            const personalDetails = {
-                '2': {accountID: 2, displayName: 'Alice', login: 'alice@example.com'},
-                '3': {accountID: 3, displayName: 'Bob', login: 'bob@example.com'},
-            };
-            const changedPersonalDetails = {...personalDetails, '2': {accountID: 2, displayName: 'Alice Smith', login: 'alice@example.com'}};
-
-            // PERSONAL_DETAILS_LIST is a valid runtime source key (hasKeyTriggeredCompute reads it), but the
-            // sourceValues type only models collection keys, so there's no representable type for this marker.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
-            const personalDetailsSource = {
-                sourceValues: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: true},
-                triggeredKeys: new Set([ONYXKEYS.PERSONAL_DETAILS_LIST]),
-            } as unknown as Parameters<typeof reportAttributes.compute>[1];
+            const alice = {accountID: 2, displayName: 'Alice', login: 'alice@example.com'};
+            const bob = {accountID: 3, displayName: 'Bob', login: 'bob@example.com'};
+            const renamedAlice = {...alice, displayName: 'Alice Smith'};
+            const personalDetails = {[`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}2`]: alice, [`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}3`]: bob};
+            const changedPersonalDetails = {...personalDetails, [`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}2`]: renamedAlice};
+            const triggeredKeys = new Set<OnyxKey>([ONYXKEYS.COLLECTION.PERSONAL_DETAILS]);
 
             reportAttributes.onReset?.();
             // First personal-details compute computes both reports (no prior currentValue) and seeds the baseline.
@@ -591,9 +585,9 @@ describe('OnyxDerived', () => {
                     undefined,
                     undefined,
                 ],
-                personalDetailsSource,
+                {sourceValues: {[ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: personalDetails}, triggeredKeys},
             );
-            // When only account 2's display name changes
+            // When only account 2's display name changes, which the engine hands over as the only changed member
             const afterChange = reportAttributes.compute(
                 [
                     reports,
@@ -614,7 +608,7 @@ describe('OnyxDerived', () => {
                     undefined,
                     undefined,
                 ],
-                {...personalDetailsSource, currentValue: initial},
+                {sourceValues: {[ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: {[`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}2`]: renamedAlice}}, triggeredKeys, currentValue: initial},
             );
 
             // Then only account 2's report is recomputed; the other is kept by reference
@@ -1425,7 +1419,7 @@ describe('OnyxDerived', () => {
             expect(await getOnyxValue(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS)).toEqual([GUIDE_ACCOUNT_ID]);
         });
 
-        it('should restore derived keys after a clear that keeps PERSONAL_DETAILS_LIST', async () => {
+        it('should restore derived keys after a clear that keeps personal details', async () => {
             // Given the derived keys are computed, and Onyx is cleared with the keep list the delegate switch uses.
             // A preserved dependency is never notified, so the engine never resets and keeps the pre-clear value,
             // while Onyx drops the derived keys because they are not preserved.
@@ -1445,7 +1439,7 @@ describe('OnyxDerived', () => {
         });
     });
 
-    describe('consumers without a selector on PERSONAL_DETAILS_LIST writes', () => {
+    describe('consumers without a selector on personal details writes', () => {
         beforeAll(async () => {
             await IntlStore.load(CONST.LOCALES.EN);
         });

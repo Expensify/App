@@ -13,6 +13,7 @@ import {createRandomExpensifyCard} from '../utils/collections/card';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import {buildPersonalDetailsCollection} from '../utils/PersonalDetailsTestUtils';
 
 type ReportAttributesConfig = typeof reportAttributesModuleDefault;
 
@@ -946,15 +947,15 @@ describe('reportAttributes compute — policy change code flow', () => {
         };
         const buildPersonalDetailsArgs = (details: PersonalDetailsList) => {
             const args = buildArgs(policies, namedReports);
-            args[7] = details;
+            args[7] = buildPersonalDetailsCollection(details);
             return args;
         };
 
         it.each([
             ['names restored from disk', ONYXKEYS.CARD_LIST, restoredValue, 0],
-            ['names restored from disk', ONYXKEYS.PERSONAL_DETAILS_LIST, restoredValue, 0],
+            ['names restored from disk', ONYXKEYS.COLLECTION.PERSONAL_DETAILS, restoredValue, 0],
             ['no stored names (fresh install or after Onyx.clear)', ONYXKEYS.CARD_LIST, undefined, 2],
-            ['no stored names (fresh install or after Onyx.clear)', ONYXKEYS.PERSONAL_DETAILS_LIST, undefined, 2],
+            ['no stored names (fresh install or after Onyx.clear)', ONYXKEYS.COLLECTION.PERSONAL_DETAILS, undefined, 2],
         ])(
             'recomputes only the reports of the renamed account on the first personal details change after a startup flush with %s, triggered by %s',
             (_, startupTrigger, currentValue, expectedStartupNameComputes) => {
@@ -971,16 +972,13 @@ describe('reportAttributes compute — policy change code flow', () => {
                 computeReportName.mockClear();
 
                 // When the first personal details write after startup renames only Alice
-                const renamedPersonalDetails: PersonalDetailsList = {
-                    ...personalDetails,
-                    [ALICE_ACCOUNT_ID]: {accountID: ALICE_ACCOUNT_ID, displayName: 'Alice Smith', login: 'alice@example.com'},
-                };
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
-                const sourceValues = {[ONYXKEYS.PERSONAL_DETAILS_LIST]: renamedPersonalDetails} as unknown as Parameters<ReportAttributesConfig['compute']>[1]['sourceValues'];
+                const renamedAlice = {accountID: ALICE_ACCOUNT_ID, displayName: 'Alice Smith', login: 'alice@example.com'};
+                const renamedPersonalDetails: PersonalDetailsList = {...personalDetails, [ALICE_ACCOUNT_ID]: renamedAlice};
                 const result = config.compute(buildPersonalDetailsArgs(renamedPersonalDetails), {
                     currentValue: startupValue,
-                    sourceValues,
-                    triggeredKeys: new Set<OnyxKey>([ONYXKEYS.PERSONAL_DETAILS_LIST]),
+                    // The engine hands over only the members that changed
+                    sourceValues: {[ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: buildPersonalDetailsCollection({[ALICE_ACCOUNT_ID]: renamedAlice})},
+                    triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.PERSONAL_DETAILS]),
                 });
 
                 // Then startup computes only the names that weren't stored, and only Alice's report is renamed
@@ -1010,7 +1008,7 @@ describe('reportAttributes compute — policy change code flow', () => {
             const result = config.compute(buildPersonalDetailsArgs(renamedPersonalDetails), {
                 currentValue: restoredValue,
                 sourceValues: undefined,
-                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.CARD_LIST, ONYXKEYS.PERSONAL_DETAILS_LIST]),
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.CARD_LIST, ONYXKEYS.COLLECTION.PERSONAL_DETAILS]),
             });
 
             // Then only Alice's report is renamed
@@ -1034,7 +1032,7 @@ describe('reportAttributes compute — policy change code flow', () => {
             config.compute(buildPersonalDetailsArgs(personalDetails), {
                 currentValue: restoredValue,
                 sourceValues: undefined,
-                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.CARD_LIST, ONYXKEYS.PERSONAL_DETAILS_LIST]),
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.CARD_LIST, ONYXKEYS.COLLECTION.PERSONAL_DETAILS]),
             });
 
             // Then every report name is recomputed
@@ -1055,12 +1053,11 @@ describe('reportAttributes compute — policy change code flow', () => {
             computeReportName.mockClear();
 
             // When the personal details arrive
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
-            const sourceValues = {[ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails} as unknown as Parameters<ReportAttributesConfig['compute']>[1]['sourceValues'];
             config.compute(buildPersonalDetailsArgs(personalDetails), {
                 currentValue: startupValue,
-                sourceValues,
-                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.PERSONAL_DETAILS_LIST]),
+                // Every member is new, so the engine hands over all of them
+                sourceValues: {[ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: buildPersonalDetailsCollection(personalDetails)},
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.PERSONAL_DETAILS]),
             });
 
             // Then startup keeps the restored names, and every report name is recomputed

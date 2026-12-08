@@ -2,9 +2,9 @@ import {getPersonalDetailsKey, toPersonalDetailsList} from '@libs/PersonalDetail
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList} from '@src/types/onyx';
+import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
-import type {OnyxMergeCollectionInput, OnyxMergeInput} from 'react-native-onyx';
+import type {OnyxCollection, OnyxMergeCollectionInput, OnyxMergeInput} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -23,7 +23,7 @@ function toPersonalDetailsCollection(personalDetails: PersonalDetailsInput): Ony
     return collection as OnyxMergeCollectionInput<typeof ONYXKEYS.COLLECTION.PERSONAL_DETAILS>;
 }
 
-// Like the server, these write both formats: derived values still read the legacy single key
+// Like the server, these write both formats
 
 /** Spread into a multiSet or initial state in place of `[ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails` */
 function withPersonalDetails<TPersonalDetails extends PersonalDetailsInput>(personalDetails: TPersonalDetails) {
@@ -66,10 +66,19 @@ function personalDetailsUpdate(personalDetails: Record<string, unknown>) {
     return {onyxMethod: Onyx.METHOD.MERGE_COLLECTION, key: ONYXKEYS.COLLECTION.PERSONAL_DETAILS, value};
 }
 
+/** Re-keys a personal details list the way Onyx hands the collection to its subscribers */
+function buildPersonalDetailsCollection(personalDetails: PersonalDetailsList): NonNullable<OnyxCollection<PersonalDetails>> {
+    const collection: NonNullable<OnyxCollection<PersonalDetails>> = {};
+    for (const [accountID, personalDetail] of Object.entries(personalDetails)) {
+        collection[getPersonalDetailsKey(accountID)] = personalDetail ?? undefined;
+    }
+    return collection;
+}
+
 /** Reads the stored personal details keyed by accountID */
 async function getPersonalDetailsList(): Promise<PersonalDetailsList | undefined> {
     const collection = await readOnceOnyxValue(ONYXKEYS.COLLECTION.PERSONAL_DETAILS);
     return Object.keys(collection ?? {}).length > 0 ? toPersonalDetailsList(collection) : undefined;
 }
 
-export {personalDetailsUpdate, toPersonalDetailsCollection, withPersonalDetails, setPersonalDetailsList, mergePersonalDetailsList, getPersonalDetailsList};
+export {buildPersonalDetailsCollection, personalDetailsUpdate, toPersonalDetailsCollection, withPersonalDetails, setPersonalDetailsList, mergePersonalDetailsList, getPersonalDetailsList};

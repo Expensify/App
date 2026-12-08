@@ -129,7 +129,7 @@ const ONYXKEYS = {
     // keep edit message focus state
     INPUT_FOCUSED: 'inputFocused',
 
-    /** Legacy single-key form of COLLECTION.PERSONAL_DETAILS, still read by derived values */
+    /** Legacy single-key form of COLLECTION.PERSONAL_DETAILS. Only the migration reads it from storage; Search snapshots still use its name */
     PERSONAL_DETAILS_LIST: 'personalDetailsList',
 
     /** Contains all the private personal details of the user */

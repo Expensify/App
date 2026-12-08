@@ -11,7 +11,7 @@ import Onyx from 'react-native-onyx';
 /**
  * Personal details moved from the single `personalDetailsList` key to the `personalDetails_` collection. ReconnectApp only
  * sends what changed, so a client upgrading with a cached list would otherwise start with an empty collection. The legacy
- * key stays in place because derived values still read it.
+ * key stays in place because the server still sends it.
  */
 export default async function MovePersonalDetailsListToCollection(): Promise<void> {
     const [personalDetailsList, personalDetailsCollection] = await Promise.all([readOnceOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST), readOnceOnyxValue(ONYXKEYS.COLLECTION.PERSONAL_DETAILS)]);
