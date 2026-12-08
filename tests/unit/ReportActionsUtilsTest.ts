@@ -6607,6 +6607,20 @@ describe('ReportActionsUtils', () => {
                 translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: true}),
             );
         });
+
+        it('uses the email when the name is empty, and the server text when neither is sent', () => {
+            // Given one action with an empty name and an email, and one with neither
+            const email = 'member@example.com';
+            const emptyName = buildAction({name: '', email, newValue: false, oldValue: true});
+            const noMember = buildAction({newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then the empty name falls back to the email, and an action naming no member keeps the server's text
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, emptyName)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, noMember)).toBe(ReportActionsUtils.getReportActionText(noMember));
+        });
     });
 
     describe('getUpdatedMemberWorkArrangementMessage', () => {
