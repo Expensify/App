@@ -19,11 +19,14 @@ import {clearReimbursementAccountBankCreation, createCorpayBankAccount, getCorpa
 import {clearErrors} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
+import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {ReimbursementAccountForm} from '@src/types/form/ReimbursementAccountForm';
+import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 
-import React, {useEffect, useRef} from 'react';
+import {useIsFocused} from '@react-navigation/native';
+import React, {useEffect, useRef, useState} from 'react';
 
 import type BankInfoSubStepProps from './types';
 
@@ -42,18 +45,26 @@ const pages = [
 
 function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: NonUSDPageProps) {
     const {translate} = useLocalize();
+    const isFocused = useIsFocused();
 
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
     const [corpayFields] = useOnyx(ONYXKEYS.CORPAY_FIELDS);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const {country, currency} = getCurrencyForNonUSDBankAccount(policy, reimbursementAccountDraft, reimbursementAccount);
+    const isSubmittingRef = useRef(false);
+    const [selectedHolderCountry, setSelectedHolderCountry] = useState<Country | ''>();
+    const holderCountryKey = INPUT_IDS.ADDITIONAL_DATA.CORPAY.ACCOUNT_HOLDER_COUNTRY;
+    const savedHolderCountry = getBankInfoStepValues({[holderCountryKey]: holderCountryKey}, reimbursementAccountDraft, reimbursementAccount)[holderCountryKey];
+    const accountHolderCountry = selectedHolderCountry ?? (savedHolderCountry || country);
     const inputKeys = getInputKeysForBankInfoStep(corpayFields);
     const values = getBankInfoStepValues(inputKeys, reimbursementAccountDraft, reimbursementAccount);
     const startFrom = getInitialSubStepForBankInfoStep(values, corpayFields);
-    const isSubmittingRef = useRef(false);
 
     const submit = () => {
+        if (corpayFields?.isLoading) {
+            return;
+        }
         const {formFields, isLoading, isSuccess, ...corpayData} = corpayFields ?? {};
 
         isSubmittingRef.current = true;
@@ -62,9 +73,19 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
 
     useNetwork({
         onReconnect: () => {
-            getCorpayBankAccountFields(country, currency);
+            if (!country || !isFocused) {
+                return;
+            }
+            getCorpayBankAccountFields(country, currency, accountHolderCountry);
         },
     });
+
+    useEffect(() => {
+        if (!country || !isFocused) {
+            return;
+        }
+        getCorpayBankAccountFields(country, currency, accountHolderCountry);
+    }, [country, currency, accountHolderCountry, isFocused]);
 
     useEffect(() => {
         if (reimbursementAccount?.isLoading === true || !!reimbursementAccount?.errors) {
@@ -79,26 +100,6 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         }
     }, [corpayFields?.bankCurrency, country, currency, onSubmit, reimbursementAccount?.errors, reimbursementAccount?.isLoading, reimbursementAccount?.isSuccess]);
 
-    useEffect(() => {
-        // No fetching when there is no country
-        if (country === '') {
-            return;
-        }
-
-        // When workspace currency is set to EUR we need to refetch if country from Step 1 doesn't match country inside fetched Corpay data
-        if (currency === CONST.CURRENCY.EUR && country !== corpayFields?.bankCountry) {
-            getCorpayBankAccountFields(country, currency);
-            return;
-        }
-
-        // No fetching when workspace currency matches the currency inside fetched Corpay
-        if (currency === corpayFields?.bankCurrency) {
-            return;
-        }
-
-        getCorpayBankAccountFields(country, currency);
-    }, [corpayFields?.bankCurrency, corpayFields?.bankCountry, country, currency]);
-
     const buildRoute = (pageName: string, action?: 'edit') => ROUTES.BANK_ACCOUNT_NON_USD_SETUP.getRoute({policyID, page: PAGE_NAME.BANK_INFO, subPage: pageName, action, backTo});
 
     const {CurrentPage, isEditing, currentPageName, pageIndex, nextPage, prevPage, moveTo, isRedirecting} = useSubPage<BankInfoSubStepProps>({
@@ -111,6 +112,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
     const handleBackButtonPress = () => {
         clearErrors(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM);
         if (isEditing) {
+            setSelectedHolderCountry(undefined);
             Navigation.goBack(buildRoute(SUB_PAGE_NAMES.CONFIRMATION));
             return;
         }
@@ -122,7 +124,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         }
     };
 
-    if (corpayFields !== undefined && corpayFields?.isLoading === false && corpayFields?.isSuccess !== undefined && corpayFields?.isSuccess === false) {
+    if (corpayFields?.isLoading === false && !corpayFields.isSuccess) {
         return <NotFoundPage />;
     }
 
@@ -144,6 +146,8 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
                 onMove={moveTo}
                 currentPageName={currentPageName}
                 corpayFields={corpayFields}
+                accountHolderCountry={accountHolderCountry}
+                onAccountHolderCountryChange={setSelectedHolderCountry}
             />
         </InteractiveStepWrapper>
     );
