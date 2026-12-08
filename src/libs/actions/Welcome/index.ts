@@ -15,6 +15,7 @@ import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/OnboardingWorkEmailForm';
 import type {OnboardingPurpose} from '@src/types/onyx';
 import type Onboarding from '@src/types/onyx/Onboarding';
+import type OnboardingAccountingDraft from '@src/types/onyx/OnboardingAccountingDraft';
 import type OnboardingRHPVariant from '@src/types/onyx/OnboardingRHPVariant';
 import type Report from '@src/types/onyx/Report';
 
@@ -65,6 +66,10 @@ function setOnboardingCompanySize(value: OnboardingCompanySize) {
 
 function setOnboardingUserReportedIntegration(value: OnboardingAccounting | null) {
     Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, value);
+}
+
+function setOnboardingAccountingDraft(value: OnboardingAccountingDraft | null) {
+    Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, value);
 }
 
 function setOnboardingAccountingEnabled(value: boolean | null) {
@@ -326,6 +331,7 @@ export {
     updateOnboardingValuesAndNavigation,
     resetOnboardingWorkEmailValidation,
     setOnboardingUserReportedIntegration,
+    setOnboardingAccountingDraft,
     setOnboardingAccountingEnabled,
     setOnboardingInterestedFeaturesMap,
     setOnboardingPersonalTrackGoal,
