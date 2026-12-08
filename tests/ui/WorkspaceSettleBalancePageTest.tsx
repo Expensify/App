@@ -156,7 +156,11 @@ describe('WorkspaceSettleBalancePage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the full balance is what the confirmation page will show, and no request was needed to get there
-        await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toEqual({settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL});
+        await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toEqual({
+            settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL,
+            domainAccountID: WORKSPACE_ACCOUNT_ID,
+            feedCountry: programKey,
+        });
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE_CONFIRMATION.getRoute(POLICY_ID));
     });
 
@@ -235,7 +239,7 @@ describe('WorkspaceSettleBalancePage', () => {
         expect(screen.queryByText('Enter an amount up to $12.00')).toBeNull();
     });
 
-    it('explains why the backend refused to preview the amount', async () => {
+    it('explains why the backend refused to preview the amount and lets the admin try again with the same amount', async () => {
         // Given a workspace on monthly settlement with a failed settlement outstanding, which the backend answers with 402
         await act(async () => {
             await Onyx.merge(cardSettingsKey, monthlyCardSettings);
@@ -255,6 +259,63 @@ describe('WorkspaceSettleBalancePage', () => {
         // Then the admin stays on the page and sees the reason
         expect(screen.getByText('You can’t settle a partial balance while a previous settlement has failed.')).toBeTruthy();
         expect(Navigation.navigate).not.toHaveBeenCalled();
+
+        // When the failed settlement is resolved and Next is pressed again without changing the amount, after FormProvider's one second
+        // submit debounce, which would otherwise drop the press on its own
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, 1100);
+            });
+        });
+        mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, () => ({
+            jsonCode: CONST.JSON_CODE.SUCCESS,
+            requestedAmount: 400,
+            roundedAmount: 400,
+            maximumAmount: 1700,
+            isAboveMaximum: false,
+            isEverythingEligible: false,
+        }));
+        fireEvent.press(screen.getByText('Next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the amount is previewed again and the confirmation page opens, since the refusal does not block Next until an input changes
+        TestHelper.expectAPICommandToHaveBeenCalled(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, 2);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE_CONFIRMATION.getRoute(POLICY_ID));
+    });
+
+    it('drops the preview when the page closes, even one still waiting for the backend', async () => {
+        // Given a workspace on monthly settlement and a partial amount whose preview is still waiting for its answer
+        await act(async () => {
+            await Onyx.merge(cardSettingsKey, monthlyCardSettings);
+            await waitForBatchedUpdatesWithAct();
+        });
+        mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, () => ({
+            jsonCode: CONST.JSON_CODE.SUCCESS,
+            requestedAmount: 400,
+            roundedAmount: 400,
+            maximumAmount: 1700,
+            isAboveMaximum: false,
+            isEverythingEligible: false,
+        }));
+        const {unmount} = renderPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Settle partial balance'));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(screen.getByLabelText('Amount'), '4');
+        mockFetch.pause();
+        fireEvent.press(screen.getByText('Next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin closes the pane before the answer arrives
+        unmount();
+        await act(async () => {
+            await mockFetch.resume();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the late answer does not reopen the pane on the confirmation page, and no preview is left for browser history to bring it back on
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toBeFalsy();
     });
 
     it('starts clean when an earlier visit left an error or an unfinished request on the saved form', async () => {

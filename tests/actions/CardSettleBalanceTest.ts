@@ -110,6 +110,8 @@ describe('actions/Card', () => {
             expect(result).toEqual({isReady: true});
             await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toEqual({
                 settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL,
+                domainAccountID,
+                feedCountry: CONST.COUNTRY.US,
                 requestedAmount: 350,
                 roundedAmount: 400,
                 isEverythingEligible: false,
@@ -146,11 +148,11 @@ describe('actions/Card', () => {
             const result = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
             await waitForBatchedUpdates();
 
-            // Then the flow stops, and the form shows the failed settlement message rather than a generic error
+            // Then the flow stops, and the amount shows the failed settlement message rather than a generic error
             expect(result).toEqual({isReady: false});
             const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
             expect(form?.isLoading).toBe(false);
-            expect(Object.values(form?.errors ?? {}).at(0)).toBe('You can’t settle a partial balance while a previous settlement has failed.');
+            expect(Object.values(form?.errorFields?.amount ?? {}).at(0)).toBe('You can’t settle a partial balance while a previous settlement has failed.');
         });
 
         it('stops loading and shows a generic error when the preview request itself fails', async () => {
@@ -165,7 +167,38 @@ describe('actions/Card', () => {
             expect(result).toEqual({isReady: false});
             const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
             expect(form?.isLoading).toBe(false);
-            expect(Object.values(form?.errors ?? {}).at(0)).toBe('Oops... something went wrong and your request could not be completed. Please try again later.');
+            expect(Object.values(form?.errorFields?.amount ?? {}).at(0)).toBe('Oops... something went wrong and your request could not be completed. Please try again later.');
+        });
+
+        it('drops a slower answer to a preview that a newer one replaced', async () => {
+            // Given a backend that rounds the first preview it answers to 400 and the second to 750
+            let answeredPreviewCount = 0;
+            mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, () => {
+                answeredPreviewCount += 1;
+                return {jsonCode: CONST.JSON_CODE.SUCCESS, roundedAmount: answeredPreviewCount === 1 ? 400 : 750, isAboveMaximum: false, isEverythingEligible: false};
+            });
+
+            // Given a preview of 350 still waiting for its answer when the admin, who closed and reopened the pane, previews 700 instead
+            mockFetch.pause?.();
+            const firstPreview = previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
+            const secondPreview = previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 700);
+            await waitForBatchedUpdates();
+
+            // When the answer to the first preview arrives before the answer to the second
+            await mockFetch.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the first answer does not open the confirmation page, and the rounded amount shown is the one for the 700 asked for now
+            await expect(firstPreview).resolves.toEqual({isReady: false});
+            await expect(secondPreview).resolves.toEqual({isReady: true});
+            await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toEqual({
+                settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL,
+                domainAccountID,
+                feedCountry: CONST.COUNTRY.US,
+                requestedAmount: 700,
+                roundedAmount: 750,
+                isEverythingEligible: false,
+            });
         });
     });
 });
