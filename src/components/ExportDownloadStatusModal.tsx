@@ -261,6 +261,12 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
 
         if (isFailed) {
             const getDefaultFailedBody = () => {
+                if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.REPORTS_ON_DIFFERENT_WORKSPACES) {
+                    return translate('iou.payViaABADifferentWorkspaces');
+                }
+                if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.MISSING_DEPOSIT_ACCOUNT) {
+                    return translate('iou.submittersMissingABADepositAccount');
+                }
                 if (exportType === CONST.EXPORT_DOWNLOAD.TYPE.CSV) {
                     return translate('exportDownload.csvFailedBody');
                 }

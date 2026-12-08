@@ -312,6 +312,35 @@ describe('ExportDownloadStatusModal', () => {
         expect(screen.getByText('exportDownload.close')).toBeTruthy();
     });
 
+    it.each([
+        [CONST.EXPORT_DOWNLOAD.FAILURE_REASON.REPORTS_ON_DIFFERENT_WORKSPACES, 'iou.payViaABADifferentWorkspaces'],
+        [CONST.EXPORT_DOWNLOAD.FAILURE_REASON.MISSING_DEPOSIT_ACCOUNT, 'iou.submittersMissingABADepositAccount'],
+    ])('explains a Pay via ABA export that failed because of %s', async (failureReason, expectedBody) => {
+        // Given a Pay via ABA export that the backend failed for a reason the user can fix
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'failed', exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA, failureReason});
+
+        // When the modal shows the failed state
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it says why, so the user knows what to change before trying again, instead of the generic failure copy
+        expect(screen.getByText('exportDownload.failedTitle')).toBeTruthy();
+        expect(screen.getByText(expectedBody)).toBeTruthy();
+        expect(screen.queryByText('exportDownload.pdfFailedBody')).toBeNull();
+    });
+
+    it('shows the generic failure copy for a Pay via ABA export that failed without a reason', async () => {
+        // Given a Pay via ABA export that failed for a reason the backend doesn't report, like a timeout
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'failed', exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA});
+
+        // When the modal shows the failed state
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the generic copy is shown, since there's nothing specific for the user to change
+        expect(screen.getByText('exportDownload.pdfFailedBody')).toBeTruthy();
+    });
+
     it('renders nothing when the Onyx record is cleared from another tab', async () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'ready', fileName: CSV_FILE_NAME});
 

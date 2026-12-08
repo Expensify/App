@@ -721,6 +721,10 @@ const CONST = {
             RECEIPTS: 'receipts',
             ABA: 'aba',
         },
+        FAILURE_REASON: {
+            REPORTS_ON_DIFFERENT_WORKSPACES: 'reportsOnDifferentWorkspaces',
+            MISSING_DEPOSIT_ACCOUNT: 'missingDepositAccount',
+        },
     },
     BULK_ACTION: {
         STATE: {
