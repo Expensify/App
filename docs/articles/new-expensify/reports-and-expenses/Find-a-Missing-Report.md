@@ -52,7 +52,7 @@ To narrow your results, select **Filters** and add more criteria. To start over,
 
 ## What happens when a report is deleted?
 
-Deleting a report removes it from **Spend > Reports**. When a report is deleted, the report submitter can find the expenses in their account under **Spend > Expenses** by applying the **Status** filtes **Unreported** and **Deleted**. If you find an eligible expense under **Deleted**, you can [undelete the expense](/articles/new-expensify/reports-and-expenses/How-to-Delete-Expenses#how-to-find-and-undelete-deleted-expenses). 
+Deleting a report removes it from **Spend > Reports**. When a report is deleted, the report submitter can find the expenses in their account under **Spend > Expenses** by applying the **Status** filters **Unreported** and **Deleted**. If you find an eligible expense under **Deleted**, you can [undelete the expense](/articles/new-expensify/reports-and-expenses/How-to-Delete-Expenses#how-to-find-and-undelete-deleted-expenses). 
 
 Only the member who owns the expenses can see them under **Unreported** or **Deleted**. If you’re looking for expenses from another member’s deleted report, ask them to check **Spend > Expenses** in their account.
 
