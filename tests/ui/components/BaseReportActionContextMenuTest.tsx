@@ -109,6 +109,9 @@ jest.mock(
 );
 jest.mock('@hooks/useTransactionsAndViolationsForReport', () => () => ({transactions: {}}));
 
+const mockOpenSidePanel = jest.fn();
+jest.mock('@hooks/useSidePanelActions', () => () => ({openSidePanel: mockOpenSidePanel, closeSidePanel: jest.fn()}));
+
 jest.mock('@userActions/Session', () => ({
     isAnonymousUser: () => false,
     signOutAndRedirectToSignIn: jest.fn(),
@@ -120,6 +123,7 @@ jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({
     hideContextMenu: jest.fn((_: boolean, onHideCallback?: () => void) => onHideCallback?.()),
     showContextMenu: jest.fn(),
     showDeleteModal: (...args: unknown[]) => mockShowDeleteModal(...args),
+    handleHoldEducationalModal: jest.fn((performHold: () => void) => performHold()),
 }));
 
 // Defaults to the real implementation so the hold flow still navigates; the unhold test swaps it for a spy.
@@ -372,6 +376,68 @@ describe('BaseReportActionContextMenu edit action', () => {
         await waitForBatchedUpdates();
         const editItem = mockContextMenuItemProps.find((item) => item.sentryLabel === CONST.SENTRY_LABEL.CONTEXT_MENU.EDIT_COMMENT);
         expect(editItem).toBeUndefined();
+    });
+});
+
+describe('BaseReportActionContextMenu in the side panel', () => {
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockContextMenuItemProps.length = 0;
+        mockPaginatedReportActions.reportActions = [];
+    });
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
+    });
+
+    async function pressReplyInThread(isInSidePanel: boolean) {
+        await seedOnyxData({isOnHold: false});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${originalReportID}`, {
+            [reportActionID]: {
+                reportActionID,
+                actorAccountID: currentUserAccountID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                childReportID,
+                message: [{type: 'COMMENT', html: 'Hello world', text: 'Hello world'}],
+                created: '2025-03-05 16:34:27',
+            },
+        });
+        await waitForBatchedUpdates();
+
+        render(
+            <BaseReportActionContextMenu
+                reportID={originalReportID}
+                originalReportID={originalReportID}
+                reportActionID={reportActionID}
+                isInSidePanel={isInSidePanel}
+                isVisible
+            />,
+        );
+
+        const onPress = await getContextMenuItemOnPress(CONST.SENTRY_LABEL.CONTEXT_MENU.REPLY_IN_THREAD);
+        await act(async () => {
+            onPress({});
+        });
+    }
+
+    it('opens Reply in thread in the side panel when the menu was opened there', async () => {
+        // Given a comment with a thread, whose menu was opened in the side panel
+        // When Reply in thread is pressed
+        await pressReplyInThread(true);
+
+        // Then the side panel switches to the thread and the main pane stays where it was
+        await waitFor(() => expect(mockOpenSidePanel).toHaveBeenCalledWith({reportID: childReportID}));
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('opens Reply in thread in the main pane when the menu was opened there', async () => {
+        // Given the same comment, whose menu was opened in the main pane
+        // When Reply in thread is pressed
+        await pressReplyInThread(false);
+
+        // Then the main pane navigates to the thread and the side panel is left alone
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+        expect(mockOpenSidePanel).not.toHaveBeenCalled();
     });
 });
 

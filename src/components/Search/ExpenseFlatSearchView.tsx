@@ -148,7 +148,8 @@ function ExpenseFlatSearchView({
 
     return (
         <SearchListViewLayout
-            columns={columns}
+            shouldListScrollBothAxes
+            columns={[CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION, ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}
             type={type}
             isActionColumnWide={isActionColumnWide}
             columnSizeOptions={columnSizeOptions}

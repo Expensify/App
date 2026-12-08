@@ -1,4 +1,5 @@
 import type {ChartDataPoint} from '@components/Charts/types';
+import {processDataIntoSlices} from '@components/Charts/utils';
 import VictoryTheme from '@components/Charts/VictoryTheme';
 import {buildChartSeries, CHART_SERIES_KEY, getSliceColorsByDataIndex} from '@components/Search/buildChartSeries';
 import CHART_GROUP_BY_CONFIG from '@components/Search/chartGroupByConfig';
@@ -18,6 +19,10 @@ import themeColors from '@styles/theme/colors';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+
+import type {Locale as DateFnsLocale} from 'date-fns';
+
+import {de} from 'date-fns/locale/de';
 
 import {translateLocal} from '../utils/TestHelper';
 
@@ -246,6 +251,61 @@ describe('buildChartSeries', () => {
         expect(rows.at(0)?.point.color).toBe(VictoryTheme.colors.getColor(2));
     });
 
+    it('keeps tag slices visible when untagged spend makes every reported share tiny', () => {
+        // Given matching child tags under two parents, each below 0.05% of all workspace spend
+        const data: GroupedItem[] = [
+            {
+                groupedBy: CONST.SEARCH.GROUP_BY.TAG,
+                tag: 'Marketing',
+                formattedTagName: 'Marketing',
+                tagLevel: 2,
+                parentTagPath: 'US',
+                keyForList: 'tag_US',
+                count: 3,
+                total: 30000,
+                currency: CONST.CURRENCY.USD,
+                percentOfTotal: 0.03,
+                transactions: [],
+            },
+            {
+                groupedBy: CONST.SEARCH.GROUP_BY.TAG,
+                tag: 'Marketing',
+                formattedTagName: 'Marketing',
+                tagLevel: 2,
+                parentTagPath: 'EU',
+                keyForList: 'tag_EU',
+                count: 1,
+                total: 10000,
+                currency: CONST.CURRENCY.USD,
+                percentOfTotal: 0.01,
+                transactions: [],
+            },
+        ];
+
+        // When those tagged groups alone are turned into the Top tags donut
+        const {rows} = buildChartSeries({
+            data,
+            groupBy: CONST.SEARCH.GROUP_BY.TAG,
+            view: CONST.SEARCH.VIEW.PIE,
+            getLabel: CHART_GROUP_BY_CONFIG[CONST.SEARCH.GROUP_BY.TAG].getLabel,
+            getCurrencyDecimals,
+            translate: translateLocal,
+            dateFnsLocale: undefined,
+            colorScheme: CONST.COLOR_SCHEME.LIGHT,
+        });
+        const slices = processDataIntoSlices(
+            rows.map((row) => row.point),
+            CHART_SERIES_KEY.PRIMARY,
+            {centerX: 0, centerY: 0, radius: 100, innerRadius: 50},
+        );
+
+        // Then both slices and swatches remain visible without redistributing the reported shares
+        expect(slices.map((slice) => slice.percentage)).toEqual([75, 25]);
+        expect(rows.map((row) => row.point.color)).toEqual([VictoryTheme.colors.getColor(0), VictoryTheme.colors.getColor(1)]);
+        expect(rows.map((row) => row.point.percentOfTotal)).toEqual([0.03, 0.01]);
+        expect(rows.map((row) => row.item?.keyForList)).toEqual(['tag_US', 'tag_EU']);
+    });
+
     it('ranks pie colors by magnitude, so a large refund is not treated as the smallest slice', () => {
         // Given a group with a large negative total, which a refund produces
         const data = [merchantGroup('Refund', -900000), merchantGroup('Target', 190000)];
@@ -471,6 +531,60 @@ describe('buildChartSeries', () => {
         expect(rows.map((row) => row.point.seriesColors)).toEqual([{[CHART_SERIES_KEY.PRIMARY]: themeColors.yellow400}, {[CHART_SERIES_KEY.PRIMARY]: themeColors.tangerine400}]);
     });
 
+    it.each([
+        [CONST.SEARCH.GROUP_BY.DAY, '$61k daily avg'],
+        [CONST.SEARCH.GROUP_BY.WEEK, '$61k weekly avg'],
+        [CONST.SEARCH.GROUP_BY.MONTH, '$61k monthly avg'],
+        [CONST.SEARCH.GROUP_BY.QUARTER, '$61k quarterly avg'],
+        [CONST.SEARCH.GROUP_BY.YEAR, '$61k yearly avg'],
+    ] as const)('names the period in the average pill of a chart grouped by %s', (groupBy, expectedLabel) => {
+        // Given buckets of spend and their average, on a chart that names the period its average covers
+        const data = [dayGroup('2026-01-01'), dayGroup('2026-01-02')];
+
+        // When the series is built for a line chart compared against the average
+        const {series} = buildChartSeries({
+            data,
+            comparison: {amount: 6100000},
+            groupBy,
+            shouldNameAveragePeriod: true,
+            translate: translateLocal,
+            dateFnsLocale: undefined,
+            colorScheme: CONST.COLOR_SCHEME.LIGHT,
+            view: CONST.SEARCH.VIEW.LINE,
+            getLabel,
+            getCurrencyDecimals,
+        });
+
+        // Then the pill names the grouping the chart is plotted by, so it isn't read as the average expense
+        expect(series.at(1)?.formatAverageLabel?.('$61k')).toBe(expectedLabel);
+    });
+
+    it.each([
+        {groupBy: CONST.SEARCH.GROUP_BY.DAY, shouldNameAveragePeriod: false},
+        {groupBy: CONST.SEARCH.GROUP_BY.MERCHANT, shouldNameAveragePeriod: true},
+    ])('leaves the period out of the average pill when grouped by $groupBy with shouldNameAveragePeriod $shouldNameAveragePeriod', ({groupBy, shouldNameAveragePeriod}) => {
+        // Given a chart that doesn't ask for the period, or one whose groups aren't periods
+        const data = [merchantGroup('Person', 480000), merchantGroup('Target', 190000)];
+
+        // When the series is built for a chart compared against the average
+        const {series} = buildChartSeries({
+            data,
+            comparison: {amount: 43000},
+            groupBy,
+            shouldNameAveragePeriod,
+            translate: translateLocal,
+            dateFnsLocale: undefined,
+            colorScheme: CONST.COLOR_SCHEME.LIGHT,
+            view: CONST.SEARCH.VIEW.LINE,
+            getLabel,
+            getCurrencyDecimals,
+        });
+
+        // Then the average series carries no pill label of its own, so the chart keeps the plain "avg" pill
+        expect(series.at(1)?.isAverage).toBe(true);
+        expect(series.at(1)?.formatAverageLabel).toBeUndefined();
+    });
+
     it('names each series by the period it covers when comparing periods', () => {
         // Given this month's merchants compared against last month
         const data = [merchantGroup('Person', 480000)];
@@ -633,7 +747,7 @@ describe('buildChartSeries', () => {
         expect(model.rows.map((row) => row.point.values)).toEqual([{[CHART_SERIES_KEY.PRIMARY]: 3000, [CHART_SERIES_KEY.COMPARISON]: 300}, {[CHART_SERIES_KEY.COMPARISON]: 400}]);
     });
 
-    it('ends the compared line at the last period the compared period has expenses in', () => {
+    it('keeps the compared line through the whole date range when the compared period has no expenses at its end', () => {
         // Given this year in its second quarter with nothing dated later, against last year, which had expenses only until Q3
         const rows = [quarterGroup(2, 200000), {...quarterGroup(3, 0), count: 0}, {...quarterGroup(4, 0), count: 0}];
         const previousRows = [quarterGroup(2, 20000, 2025), quarterGroup(3, 30000, 2025), {...quarterGroup(4, 0, 2025), count: 0}];
@@ -652,16 +766,19 @@ describe('buildChartSeries', () => {
             isEmptyLaterPeriod: (item) => item.groupedBy === CONST.SEARCH.GROUP_BY.QUARTER && item.quarter > 2 && !item.count,
         });
 
-        // Then the chart ends at Q3, last year's last quarter with expenses, rather than drawing its empty Q4
-        expect(model.rows.map((row) => row.point.values)).toEqual([{[CHART_SERIES_KEY.PRIMARY]: 2000, [CHART_SERIES_KEY.COMPARISON]: 200}, {[CHART_SERIES_KEY.COMPARISON]: 300}]);
+        // Then last year's line runs through Q4 so the date range stays the same as it fills in, while this year's line stops at Q2
+        expect(model.rows.map((row) => row.point.values)).toEqual([
+            {[CHART_SERIES_KEY.PRIMARY]: 2000, [CHART_SERIES_KEY.COMPARISON]: 200},
+            {[CHART_SERIES_KEY.COMPARISON]: 300},
+            {[CHART_SERIES_KEY.COMPARISON]: 0},
+        ]);
     });
 
-    it('ends the compared running total at the last period the compared period has expenses in', () => {
+    it('keeps the compared running total through the whole date range when the compared period has no expenses at its end', () => {
         // Given the same two years plotted as running totals, where last year's empty Q4 carries its earlier total and count forward
         const rows = [quarterGroup(2, 200000), {...quarterGroup(3, 0), count: 0}, {...quarterGroup(4, 0), count: 0}];
         const previousRows = [quarterGroup(2, 20000, 2025), quarterGroup(3, 30000, 2025), {...quarterGroup(4, 0, 2025), count: 0}];
         const emptyLaterKeys = new Set(rows.filter((item) => !item.count).map((item) => item.keyForList));
-        const comparedKeysWithExpenses = new Set(previousRows.filter((item) => !!item.count).map((item) => item.keyForList));
         const runningTotal = applyRunningTotal({
             data: rows,
             comparison: {data: previousRows, color: themeColors.green200, periods: {primary: {start: '2026-01-01', end: '2026-12-31'}, comparison: {start: '2025-01-01', end: '2025-12-31'}}},
@@ -680,14 +797,17 @@ describe('buildChartSeries', () => {
             dateFnsLocale: undefined,
             colorScheme: CONST.COLOR_SCHEME.LIGHT,
             isEmptyLaterPeriod: (item) => emptyLaterKeys.has(item.keyForList),
-            hasComparedExpenses: (item) => comparedKeysWithExpenses.has(item.keyForList),
         });
 
-        // Then the compared line still ends at Q3, rather than staying flat through a quarter with no expenses
-        expect(model.rows.map((row) => row.point.values)).toEqual([{[CHART_SERIES_KEY.PRIMARY]: 2000, [CHART_SERIES_KEY.COMPARISON]: 200}, {[CHART_SERIES_KEY.COMPARISON]: 500}]);
+        // Then last year's running total stays flat through its empty Q4, while this year's line stops at Q2
+        expect(model.rows.map((row) => row.point.values)).toEqual([
+            {[CHART_SERIES_KEY.PRIMARY]: 2000, [CHART_SERIES_KEY.COMPARISON]: 200},
+            {[CHART_SERIES_KEY.COMPARISON]: 500},
+            {[CHART_SERIES_KEY.COMPARISON]: 500},
+        ]);
     });
 
-    it('keeps the compared days the current period has no day for when the compared period has expenses on them', () => {
+    it('keeps the compared days the current period has no day for', () => {
         // Given February so far plotted by day against January, with February's later days empty and January's 29th to 31st unpaired
         const {rows} = buildChartSeries({
             data: [dayGroup('2026-02-15'), {...dayGroup('2026-02-16'), total: 0, count: 0}, {...dayGroup('2026-02-28'), total: 0, count: 0}],
@@ -937,15 +1057,15 @@ describe('buildChartSeries with the duration metric', () => {
         expect(rows.map((row) => row.point.label)).toEqual(['Alice', 'Carol']);
     });
 
-    it('works out each share among the drawn groups rather than reading the share of spend', () => {
+    it('leaves durations without a share, since averages do not add up to a whole', () => {
         // Given members the search reported shares of total spend for, and one with no duration
         const data = [memberGroup('Alice', 3 * DAY, 10000, 10), memberGroup('Bob', DAY, 90000, 90), memberGroup('Carol', null, 0, 0)];
 
         // When the series is built for a donut plotting durations
         const {rows} = buildDurationSeries({data, view: CONST.SEARCH.VIEW.PIE});
 
-        // Then each share is the member's part of the durations drawn, so the slices split the time and not the money
-        expect(rows.map((row) => row.point.percentOfTotal)).toEqual([75, 25]);
+        // Then no member gets a share, because the share of spend says nothing about time and a share of summed averages shifts when other members change
+        expect(rows.map((row) => row.point.percentOfTotal)).toEqual([undefined, undefined]);
     });
 
     it('compares each group against its own duration in the compared rows', () => {
@@ -973,7 +1093,7 @@ describe('buildChartSeries with the duration metric', () => {
         expect(rows.map((row) => row.point.values[CHART_SERIES_KEY.COMPARISON])).toEqual([2 * DAY, undefined]);
     });
 
-    it('works out the compared shares among the compared durations', () => {
+    it('leaves the compared durations without a share too', () => {
         // Given members and their durations in the previous period
         const data = [memberGroup('Alice', 4 * DAY), memberGroup('Bob', 2 * DAY)];
         const compared = [memberGroup('Alice', DAY), memberGroup('Bob', DAY)];
@@ -981,9 +1101,9 @@ describe('buildChartSeries with the duration metric', () => {
         // When the series is built for a bar chart compared against those rows
         const {rows} = buildDurationSeries({data, comparison: {data: compared, color: themeColors.green200}});
 
-        // Then each series reports its own split of time, because the compared period had a different total
-        expect(rows.map((row) => row.point.seriesPercentOfTotal?.[CHART_SERIES_KEY.PRIMARY])).toEqual([(4 / 6) * 100, (2 / 6) * 100]);
-        expect(rows.map((row) => row.point.seriesPercentOfTotal?.[CHART_SERIES_KEY.COMPARISON])).toEqual([50, 50]);
+        // Then neither series reports a share, so the tooltip shows only the times being compared
+        expect(rows.map((row) => row.point.seriesPercentOfTotal?.[CHART_SERIES_KEY.PRIMARY])).toEqual([undefined, undefined]);
+        expect(rows.map((row) => row.point.seriesPercentOfTotal?.[CHART_SERIES_KEY.COMPARISON])).toEqual([undefined, undefined]);
     });
 
     it('draws the average in seconds, without converting it like an amount', () => {
@@ -1013,7 +1133,7 @@ describe('buildChartSeries with the duration metric', () => {
 
 describe('getSliceColorsByDataIndex', () => {
     it('leaves a group the donut does not draw without a color', () => {
-        // Given a group whose share the table prints as ~0%, so the donut leaves its slice out
+        // Given a group too small relative to the plotted total to draw as a slice
         const points: ChartDataPoint[] = [point('Large', 10000, 99.99), point('Sliver', 1, 0.01)];
 
         // When the colors are resolved back to the order the data came in
@@ -1026,9 +1146,8 @@ describe('getSliceColorsByDataIndex', () => {
     });
 
     it('ranks the palette over the drawn slices only', () => {
-        // Given a dropped group that is not the smallest slice by absolute value, so ranking before dropping would
-        // hand the drawn slices the wrong palette entries
-        const points: ChartDataPoint[] = [point('Spend', 5000, 5000), point('Rounding', 400, 0.01), point('Refund', -4900, -4900)];
+        // Given a thin slice between two drawn groups in the original data order
+        const points: ChartDataPoint[] = [point('Spend', 5000, 5000), point('Rounding', 1, 0.01), point('Refund', -4900, -4900)];
 
         // When the colors are resolved back to the order the data came in
         const colors = getSliceColorsByDataIndex(points);
@@ -1054,8 +1173,9 @@ describe('buildChartSeries with a compared period', () => {
     const PERIODS = {primary: {start: '2026-01-01', end: '2026-12-31'}, comparison: {start: '2025-01-01', end: '2025-12-31'}};
 
     /** Builds the model of a chart plotting one period against the one before it. */
-    function buildComparison(rows: GroupedItem[], previousRows: GroupedItem[], groupBy: SearchGroupBy) {
+    function buildComparison(rows: GroupedItem[], previousRows: GroupedItem[], groupBy: SearchGroupBy, trackedFrom?: string) {
         return buildChartSeries({
+            trackedFrom,
             data: rows,
             comparison: {data: previousRows, color: themeColors.green200, periods: PERIODS},
             view: CONST.SEARCH.VIEW.BAR,
@@ -1082,6 +1202,78 @@ describe('buildChartSeries with a compared period', () => {
             {[CHART_SERIES_KEY.COMPARISON]: 200},
             {[CHART_SERIES_KEY.PRIMARY]: 3000, [CHART_SERIES_KEY.COMPARISON]: 300},
         ]);
+    });
+
+    it('plots nothing for a compared bucket that ends before the data was tracked', () => {
+        // Given this year against last year, where last year's data only starts on June 1 and has no row for Q1
+        const rows = [quarterGroup(1, 100000), quarterGroup(2, 200000)];
+        const previousRows = [quarterGroup(2, 20000, 2025)];
+
+        // When the two periods are plotted against each other
+        const model = buildComparison(rows, previousRows, CONST.SEARCH.GROUP_BY.QUARTER, '2025-06-01');
+
+        // Then last year's Q1 is left blank rather than drawn as 0, since nothing was recorded then
+        expect(model.rows.map((row) => row.point.values)).toEqual([
+            {[CHART_SERIES_KEY.PRIMARY]: 1000, [CHART_SERIES_KEY.COMPARISON]: undefined},
+            {[CHART_SERIES_KEY.PRIMARY]: 2000, [CHART_SERIES_KEY.COMPARISON]: 200},
+        ]);
+    });
+
+    it('plots 0 for a compared bucket that runs into the first tracked day without a row', () => {
+        // Given this year against last year, where last year's data starts on June 1 and has no row for Q2, which ends after it
+        const rows = [quarterGroup(2, 200000), quarterGroup(3, 300000)];
+        const previousRows = [quarterGroup(3, 30000, 2025)];
+
+        // When the two periods are plotted against each other
+        const model = buildComparison(rows, previousRows, CONST.SEARCH.GROUP_BY.QUARTER, '2025-06-01');
+
+        // Then last year's Q2 is drawn as 0, since its tracked days had no expenses
+        expect(model.rows.map((row) => row.point.values)).toEqual([
+            {[CHART_SERIES_KEY.PRIMARY]: 2000, [CHART_SERIES_KEY.COMPARISON]: 0},
+            {[CHART_SERIES_KEY.PRIMARY]: 3000, [CHART_SERIES_KEY.COMPARISON]: 300},
+        ]);
+    });
+
+    it('plots 0 for a compared bucket without a row when the data has no first tracked day', () => {
+        // Given this year against last year, where last year has no row for Q1 and every day was tracked
+        const rows = [quarterGroup(1, 100000), quarterGroup(2, 200000)];
+        const previousRows = [quarterGroup(2, 20000, 2025)];
+
+        // When the two periods are plotted against each other
+        const model = buildComparison(rows, previousRows, CONST.SEARCH.GROUP_BY.QUARTER);
+
+        // Then last year's Q1 is drawn as 0, since it had no expenses
+        expect(model.rows.map((row) => row.point.values)).toEqual([
+            {[CHART_SERIES_KEY.PRIMARY]: 1000, [CHART_SERIES_KEY.COMPARISON]: 0},
+            {[CHART_SERIES_KEY.PRIMARY]: 2000, [CHART_SERIES_KEY.COMPARISON]: 200},
+        ]);
+    });
+});
+
+describe('buildChartSeries without a compared period', () => {
+    beforeAll(() => {
+        IntlStore.load(CONST.LOCALES.EN);
+    });
+
+    it('ends the chart at the last period so far, dropping the empty periods still to come', () => {
+        // Given this year in its second quarter, with Q3 and Q4 still to come and no expenses dated in them
+        const rows = [quarterGroup(1, 100000), quarterGroup(2, 200000), {...quarterGroup(3, 0), count: 0}, {...quarterGroup(4, 0), count: 0}];
+
+        // When the series is built with nothing to compare against
+        const model = buildChartSeries({
+            data: rows,
+            view: CONST.SEARCH.VIEW.LINE,
+            groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
+            getLabel: CHART_GROUP_BY_CONFIG[CONST.SEARCH.GROUP_BY.QUARTER].getLabel,
+            getCurrencyDecimals,
+            translate: translateLocal,
+            dateFnsLocale: undefined,
+            colorScheme: CONST.COLOR_SCHEME.LIGHT,
+            isEmptyLaterPeriod: (item) => item.groupedBy === CONST.SEARCH.GROUP_BY.QUARTER && item.quarter > 2 && !item.count,
+        });
+
+        // Then the chart stops at Q2 instead of drawing $0 through the quarters that haven't come yet
+        expect(model.rows.map((row) => row.point.values)).toEqual([{[CHART_SERIES_KEY.PRIMARY]: 1000}, {[CHART_SERIES_KEY.PRIMARY]: 2000}]);
     });
 });
 
@@ -1225,8 +1417,8 @@ describe('buildChartSeries labels for compared time buckets', () => {
         expect(rows.at(0)?.point.values).toEqual({[CHART_SERIES_KEY.PRIMARY]: 1000, [CHART_SERIES_KEY.COMPARISON]: 500});
     });
 
-    /** Builds a chart plotting the window on screen by day against the one before it. */
-    function buildDays(days: string[], comparedDays: string[], periods: ChartComparisonPeriods) {
+    /** Builds a chart plotting the window on screen by day against the one before it, with English dates unless another language is given. */
+    function buildDays(days: string[], comparedDays: string[], periods: ChartComparisonPeriods, dateFnsLocale?: DateFnsLocale) {
         return buildChartSeries({
             data: days.map(dayGroup),
             comparison: {data: comparedDays.map(dayGroup), color: themeColors.green200, periods},
@@ -1235,7 +1427,7 @@ describe('buildChartSeries labels for compared time buckets', () => {
             getLabel: CHART_GROUP_BY_CONFIG[CONST.SEARCH.GROUP_BY.DAY].getLabel,
             getCurrencyDecimals,
             translate: translateLocal,
-            dateFnsLocale: undefined,
+            dateFnsLocale,
             colorScheme: CONST.COLOR_SCHEME.LIGHT,
         }).rows;
     }
@@ -1266,6 +1458,26 @@ describe('buildChartSeries labels for compared time buckets', () => {
         // Then February 29 sits between February 28 and March 1, so the compared line keeps its date order
         expect(rows.map((row) => row.point.label)).toEqual(['Feb 28', 'Feb 29', 'Mar 1']);
         expect(rows.at(1)?.point.values).toEqual({[CHART_SERIES_KEY.COMPARISON]: 1000});
+    });
+
+    it('orders compared days the way the date language does', () => {
+        // cspell:ignore März
+        // Given the same comparison of 2029 against 2028 by day
+        // When the days are named with German dates
+        const rows = buildDays(
+            ['2029-02-28', '2029-03-01'],
+            ['2028-02-28', '2028-02-29', '2028-03-01'],
+            {
+                primary: {start: '2029-01-01', end: '2029-03-01'},
+                comparison: {start: '2028-01-01', end: '2028-03-01'},
+                monthsApart: 12,
+            },
+            de,
+        );
+
+        // Then each day, paired or not, puts the day before the month as German writes it. The hand-written `MMM d`
+        // produced `Feb. 28`.
+        expect(rows.map((row) => row.point.label)).toEqual(['28. Feb.', '29. Feb.', '1. März']);
     });
 
     it('numbers a compared month the current period has no month for when the months beside it are numbered', () => {

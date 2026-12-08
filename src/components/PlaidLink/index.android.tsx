@@ -1,5 +1,6 @@
+import NativeModules from '@libs/NativeModules';
+
 import {useState} from 'react';
-import {NativeModules} from 'react-native';
 
 import type PlaidLinkProps from './types';
 
@@ -13,7 +14,7 @@ function PlaidLink({onExit = () => {}, ...restProps}: PlaidLinkProps) {
         <BaseNativePlaidLink
             key={key}
             onExit={() => {
-                AppStateTracker.getWasAppRelaunchedFromIcon().then((wasAppRelaunchedFromIcon) => {
+                AppStateTracker.getWasAppRelaunchedFromIcon().then((wasAppRelaunchedFromIcon: boolean) => {
                     if (wasAppRelaunchedFromIcon) {
                         setKey((prevKey) => prevKey + 1);
                         return;
