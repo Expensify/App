@@ -576,22 +576,20 @@ function setPolicyTaxCode(
 
     const optimisticDistanceRateCustomUnit = distanceRateCustomUnit && {
         ...distanceRateCustomUnit,
-        rates: {
-            ...Object.keys(distanceRateCustomUnit.rates).reduce(
-                (rates, rateID) => {
-                    if (distanceRateCustomUnit.rates[rateID].attributes?.taxRateExternalID === oldTaxCode) {
-                        // eslint-disable-next-line no-param-reassign
-                        rates[rateID] = {
-                            attributes: {
-                                taxRateExternalID: newTaxCode,
-                            },
-                        };
-                    }
-                    return rates;
-                },
-                {} as Record<string, NullishDeep<Rate>>,
-            ),
-        },
+        rates: Object.keys(distanceRateCustomUnit.rates).reduce(
+            (rates, rateID) => {
+                if (distanceRateCustomUnit.rates[rateID].attributes?.taxRateExternalID === oldTaxCode) {
+                    // eslint-disable-next-line no-param-reassign
+                    rates[rateID] = {
+                        attributes: {
+                            taxRateExternalID: newTaxCode,
+                        },
+                    };
+                }
+                return rates;
+            },
+            {} as Record<string, NullishDeep<Rate>>,
+        ),
     };
 
     // Mirror the rename history the back-end persists so that expenses referencing any older code keep resolving to

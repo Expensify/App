@@ -219,6 +219,11 @@ function clearPolicyCategoriesLoadingState(policyID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE}${policyID}`, {isLoading: false});
 }
 
+function keepOwnCategoryUpdates<T>(updates: Record<string, T>): Record<string, T> {
+    // A user-entered name can change the accumulator's prototype. Onyx should receive only its own properties.
+    return Object.getPrototypeOf(updates) === Object.prototype ? updates : {...updates};
+}
+
 function setWorkspaceCategoryEnabled({
     policyData,
     categoriesToUpdate,
@@ -238,8 +243,8 @@ function setWorkspaceCategoryEnabled({
     reviewWorkspaceSettingsTaskData = {},
 }: SetWorkspaceCategoryEnabledParams) {
     const policyID = policyData.policy?.id;
-    const policyCategoriesOptimisticData = {
-        ...Object.keys(categoriesToUpdate).reduce<PolicyCategories>((acc, key) => {
+    const policyCategoriesOptimisticData = keepOwnCategoryUpdates(
+        Object.keys(categoriesToUpdate).reduce<PolicyCategories>((acc, key) => {
             acc[key] = {
                 ...categoriesToUpdate[key],
                 errors: null,
@@ -251,7 +256,7 @@ function setWorkspaceCategoryEnabled({
 
             return acc;
         }, {}),
-    };
+    );
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES> = {
         optimisticData: [
@@ -265,8 +270,8 @@ function setWorkspaceCategoryEnabled({
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
-                value: {
-                    ...Object.keys(categoriesToUpdate).reduce<PartialDeep<PolicyCategories>>((acc, key) => {
+                value: keepOwnCategoryUpdates(
+                    Object.keys(categoriesToUpdate).reduce<PartialDeep<PolicyCategories>>((acc, key) => {
                         acc[key] = {
                             errors: null,
                             pendingFields: {
@@ -277,15 +282,15 @@ function setWorkspaceCategoryEnabled({
 
                         return acc;
                     }, {}),
-                },
+                ),
             },
         ],
         failureData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
-                value: {
-                    ...Object.keys(categoriesToUpdate).reduce<PolicyCategories>((acc, key) => {
+                value: keepOwnCategoryUpdates(
+                    Object.keys(categoriesToUpdate).reduce<PolicyCategories>((acc, key) => {
                         acc[key] = {
                             ...policyData.categories[key],
                             errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
@@ -297,7 +302,7 @@ function setWorkspaceCategoryEnabled({
 
                         return acc;
                     }, {}),
-                },
+                ),
             },
         ],
     };
