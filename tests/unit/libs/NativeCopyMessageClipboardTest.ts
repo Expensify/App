@@ -3,6 +3,8 @@ import type * as ContextMenuActionsModule from '@pages/inbox/report/ContextMenu/
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 
+import type * as TurboModuleRegistryModule from 'react-native/Libraries/TurboModule/TurboModuleRegistry';
+
 import createMock from '../../utils/createMock';
 
 jest.mock('expo-web-browser', () => ({
@@ -12,6 +14,7 @@ jest.mock('@components/Reactions/MiniQuickEmojiReactions', () => 'MiniQuickEmoji
 jest.mock('@components/Reactions/QuickEmojiReactions', () => 'QuickEmojiReactions');
 
 const mockWrites: string[][] = [];
+let mockNativeClipboard: {setHtmlAndText?: () => void} | null = {setHtmlAndText: () => {}};
 
 jest.mock('@react-native-clipboard/clipboard', () => ({
     __esModule: true,
@@ -24,6 +27,11 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
         },
     },
 }));
+
+jest.mock('react-native/Libraries/TurboModule/TurboModuleRegistry', () => {
+    const actual = jest.requireActual<typeof TurboModuleRegistryModule>('react-native/Libraries/TurboModule/TurboModuleRegistry');
+    return {...actual, get: (name: string) => (name === 'RNCClipboard' ? mockNativeClipboard : actual.get(name))};
+});
 
 const RICH_HTML = '<strong>hello</strong> <a href="https://expensify.com">Expensify</a>';
 const READABLE_PLAIN = 'hello Expensify';
@@ -50,6 +58,7 @@ const createPayload = (overrides: Parameters<typeof createMock<CopyMessagePayloa
 describe('native Copy message clipboard', () => {
     beforeEach(() => {
         mockWrites.length = 0;
+        mockNativeClipboard = {setHtmlAndText: () => {}};
     });
 
     it.each([
@@ -75,7 +84,7 @@ describe('native Copy message clipboard', () => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Translation parameters are required by the production callback signature; this stub returns markup for one key.
         payload.translate = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>): string => (String(path) === 'iou.addedReceipt' ? RICH_HTML : path);
 
-        // When Copy message runs
+        // When Copy message runs, because a modified expense goes through the same HTML path as a comment
         copyMessageAction.onPress(false, payload);
 
         // Then the expense link is available to a rich consumer and the readable words to a plain consumer
@@ -94,10 +103,21 @@ describe('native Copy message clipboard', () => {
         payload.translate = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>): string =>
             String(path) === 'workspaceActions.renamedWorkspaceNameAction' ? 'Ops <Team>' : path;
 
-        // When Copy message runs
+        // When Copy message runs, because a generated system message takes the plain-text path, not the HTML one
         copyMessageAction.onPress(false, payload);
 
         // Then the angle brackets stay literal, because parsing them as HTML would drop the name
         expect(mockWrites).toEqual([['text', 'Ops <Team>']]);
+    });
+
+    it('copies plain text on a binary whose native clipboard lacks the HTML method', () => {
+        // Given new JavaScript on an older binary, where the patched wrapper exists but the native method does not
+        mockNativeClipboard = {};
+
+        // When Copy message runs, because the capability check decides between the rich and plain writes
+        copyMessageAction.onPress(false, createPayload({reportAction: {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, message: [{html: RICH_HTML}]}, selection: ''}));
+
+        // Then the readable text is still copied, because calling the missing native method would throw
+        expect(mockWrites).toEqual([['text', READABLE_PLAIN]]);
     });
 });

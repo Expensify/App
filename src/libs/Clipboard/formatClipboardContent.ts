@@ -1,3 +1,5 @@
+import {Str} from 'expensify-common';
+
 import getClipboardText from './getClipboardText';
 
 type ClipboardContent = {
@@ -11,6 +13,22 @@ type ClipboardContentExtras = {
 };
 
 type ClipboardSource = {html: string} | {plainText: string};
+
+const EMPTY_ROOM_MENTION = /<mention-report reportID="?(\d+)"?(?: *\/>|><\/mention-report>)/gi;
+
+/**
+ * Puts the room name inside each empty room mention whose name is known.
+ * Apps that read the HTML flavor would otherwise show nothing, turning "Ask #team for an update" into "Ask for an update".
+ */
+function nameRoomMentions(html: string, reportIDToName: Record<string, string> | undefined): string {
+    if (!reportIDToName) {
+        return html;
+    }
+    return html.replaceAll(EMPTY_ROOM_MENTION, (match, reportID: string) => {
+        const name = reportIDToName[reportID];
+        return name ? `<mention-report reportID="${reportID}">${Str.htmlEncode(name)}</mention-report>` : match;
+    });
+}
 
 /**
  * Turns one copied chat string into the two clipboard flavors.
@@ -27,7 +45,7 @@ function formatClipboardContent(source: ClipboardSource, extras?: ClipboardConte
     }
 
     return {
-        html: source.html,
+        html: nameRoomMentions(source.html, extras?.reportIDToName),
         plainText: getClipboardText(source.html, extras?.reportIDToName, extras?.accountIDToName),
     };
 }

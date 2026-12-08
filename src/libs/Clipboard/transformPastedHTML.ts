@@ -1,30 +1,25 @@
-import Log from '@libs/Log';
 /**
  * Turns pasted HTML into the Markdown the native composer stores.
  * A failed conversion keeps the original plain text so the paste still lands.
  */
+import Log from '@libs/Log';
 import Parser from '@libs/Parser';
 
-import type {ChildNode, Element} from 'domhandler';
+import type {Element} from 'domhandler';
 
-import {ElementType} from 'domelementtype';
 import {DomUtils, parseDocument} from 'htmlparser2';
 
 import resolveComposerPaste from './resolveComposerPaste';
 
-function isElement(node: ChildNode): node is Element {
-    return node.type === ElementType.Tag;
-}
-
-function descendantsAreStyleOnly(element: Element): boolean {
+function areDescendantsStyleOnly(element: Element): boolean {
     for (const child of element.children) {
-        if (child.type === ElementType.Text) {
+        if (DomUtils.isText(child)) {
             continue;
         }
-        if (!isElement(child) || (child.name !== 'span' && child.name !== 'br')) {
+        if (!DomUtils.isTag(child) || (child.name !== 'span' && child.name !== 'br')) {
             return false;
         }
-        if (child.name === 'span' && !descendantsAreStyleOnly(child)) {
+        if (child.name === 'span' && !areDescendantsStyleOnly(child)) {
             return false;
         }
     }
@@ -41,11 +36,11 @@ function isEditorMarkdownWrapper(html: string, plainText: string): boolean {
     }
 
     const parsed = parseDocument(html);
-    const root = parsed.children.find((child) => isElement(child));
-    if (!root || root.name !== 'p' || root.attribs.dir !== 'ltr' || parsed.children.some((child) => isElement(child) && child !== root)) {
+    const root = parsed.children.find((child) => DomUtils.isTag(child));
+    if (!root || !DomUtils.isTag(root) || root.name !== 'p' || root.attribs.dir !== 'ltr' || parsed.children.some((child) => DomUtils.isTag(child) && child !== root)) {
         return false;
     }
-    if (!descendantsAreStyleOnly(root)) {
+    if (!areDescendantsStyleOnly(root)) {
         return false;
     }
     return DomUtils.textContent(root) === plainText;

@@ -434,7 +434,7 @@ index 0000000..0000001 100644
      val modifiedId = if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
          android.R.id.pasteAsPlainText
      } else {
-@@ -437,6 +444,68 @@
+@@ -437,6 +444,71 @@
      return super.onTextContextMenuItem(modifiedId)
   }
  
@@ -452,7 +452,8 @@ index 0000000..0000001 100644
 +  private fun consumeHTMLPaste(): Boolean {
 +    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return false
 +    val clip = clipboard.primaryClip ?: return false
-+    if (clip.itemCount == 0) {
++    // A multi-item clip keeps the existing paste path, which inserts every item in order.
++    if (clip.itemCount != 1) {
 +      return false
 +    }
 +    val item = clip.getItemAt(0)
@@ -462,12 +463,14 @@ index 0000000..0000001 100644
 +    val html = item.htmlText ?: return false
 +    val plain = item.text?.toString() ?: ""
 +    val editable = text ?: return false
-+    val start = selectionStart.coerceAtLeast(0)
-+    val end = selectionEnd.coerceAtLeast(start)
++    // A backward selection has its anchor after its end, so order the offsets before replacing.
++    val start = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
++    val end = maxOf(selectionStart, selectionEnd).coerceAtLeast(start)
 +    val startMark = PasteMark()
 +    val endMark = PasteMark()
-+    editable.setSpan(startMark, start, start, android.text.Spanned.SPAN_POINT_MARK)
-+    editable.setSpan(endMark, end, end, android.text.Spanned.SPAN_POINT_MARK)
++    // SPAN_POINT_MARK equals SPAN_EXCLUSIVE_EXCLUSIVE, which Android drops at zero length. MARK_MARK keeps a collapsed caret.
++    editable.setSpan(startMark, start, start, android.text.Spanned.SPAN_MARK_MARK)
++    editable.setSpan(endMark, end, end, android.text.Spanned.SPAN_MARK_MARK)
 +    val requestId = ++nextPasteRequestId
 +    pendingHTMLPastes[requestId] = PendingHTMLPaste(startMark, endMark)
 +    htmlPasteListener?.invoke(requestId, html, plain)

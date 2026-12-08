@@ -524,7 +524,6 @@ describe('Composer imperative refs', () => {
         await act(async () => {
             clear(createMock<Parameters<typeof clear>[0]>({nativeEvent: {text: 'draft'}}));
             paste(createMock<Parameters<typeof paste>[0]>({nativeEvent: {items: [{type: 'text/plain', data: 'hello'}]}}));
-            paste(createMock<Parameters<typeof paste>[0]>({nativeEvent: {items: [{type: 'text/html', data: '<strong>hello</strong>'}]}}));
             paste(createMock<Parameters<typeof paste>[0]>({nativeEvent: {items: [{type: 'image/png', data: 'file:///photo'}]}}));
         });
 
@@ -532,6 +531,39 @@ describe('Composer imperative refs', () => {
         await waitFor(() => expect(onPasteFile).toHaveBeenCalledTimes(1));
         expect(onClear).toHaveBeenCalledWith('draft');
         expect(onPasteFile).toHaveBeenCalledWith({uri: 'file:///photo', name: 'photo.png', type: 'image/png', size: 7, width: 640, height: 480});
+    });
+
+    it('uploads a copied HTML document as a file', async () => {
+        // Given Android reports a copied HTML document as a content URI, because native converts only inline HTML and never sends it here
+        const onPasteFile = jest.fn<ReturnType<NonNullable<ComposerProps['onPasteFile']>>, Parameters<NonNullable<ComposerProps['onPasteFile']>>>();
+        const paste = renderNativeComposerForPaste(onPasteFile);
+
+        // When that document is pasted
+        await act(async () => {
+            paste(createMock<Parameters<typeof paste>[0]>({nativeEvent: {items: [{type: 'text/html', data: 'content://docs/page'}]}}));
+        });
+
+        // Then it still reaches the attachment flow, which is its only upload path
+        await waitFor(() => expect(onPasteFile).toHaveBeenCalledTimes(1));
+        expect(onPasteFile).toHaveBeenCalledWith(expect.objectContaining({uri: 'content://docs/page', type: 'text/html', name: 'page.html'}));
+    });
+
+    it('names a pasted room mention from the derived report names', async () => {
+        // Given a room whose name is known only through the derived report attributes, which Search snapshots never replace
+        const roomReportID = '42';
+        await Onyx.merge(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[roomReportID]: {reportName: '#admins', rawReportName: '#admins'}}, locale: null});
+        await waitForBatchedUpdates();
+        renderNativeComposerForPaste(jest.fn<ReturnType<NonNullable<ComposerProps['onPasteFile']>>, Parameters<NonNullable<ComposerProps['onPasteFile']>>>());
+        const transform = markdownProps().transformPastedHTML;
+        if (!transform) {
+            throw new Error('Expected native HTML paste callback');
+        }
+
+        // When copied HTML that mentions that room is pasted
+        const markdown = await transform('Ask <mention-report reportID="42"/> for an update', 'Ask for an update');
+
+        // Then the draft keeps the room name, because a missing name would paste as #Hidden
+        expect(markdown).toBe('Ask #admins for an update');
     });
 
     it('passes a pasted image on without dimensions when they cannot be read', async () => {

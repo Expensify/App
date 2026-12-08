@@ -124,8 +124,19 @@ describe('formatClipboardContent', () => {
             },
         );
 
-        // Then plain text names the person and the room instead of leaving the raw tags
+        // Then plain text names the person and the room, and the HTML room mention carries the room name for apps that read HTML
         expect(content.plainText).toBe('hey @Ada Lovelace in #general');
+        expect(content.html).toBe('hey <mention-user accountID="42"></mention-user> in <mention-report reportID="7">#general</mention-report>');
+    });
+
+    it('keeps an unknown room mention empty instead of guessing a name', () => {
+        // Given a room mention whose name is not in the caller map
+        const source = 'see <mention-report reportID="9"/>';
+
+        // When the clipboard flavors are built without that room
+        const content = formatClipboardContent({html: source}, {reportIDToName: {}});
+
+        // Then the HTML is unchanged, because inventing a name would mislabel the room
         expect(content.html).toBe(source);
     });
 
@@ -209,7 +220,7 @@ describe('transformPastedHTML', () => {
         // When conversion finds nothing to insert
         const markdown = await transformPastedHTML('<div> </div>', '  kept  ');
 
-        // Then the original plain string is used verbatim
+        // Then the plain flavor is inserted with its spaces, because trimming it would change what the user copied
         expect(markdown).toBe('  kept  ');
     });
 
