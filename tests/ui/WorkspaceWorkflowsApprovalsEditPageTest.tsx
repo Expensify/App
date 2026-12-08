@@ -215,7 +215,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC});
         });
-        renderEditPage({...mockRoute, params: {...mockRoute.params, ...{memberToMove: BOB_EMAIL}}});
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
         await waitForBatchedUpdatesWithAct();
         // When the retained custom destination is saved
         fireEvent.press(screen.getByRole('button', {name: translateLocal('common.save')}));
@@ -233,7 +233,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
             setForceOffline(true);
         });
-        renderEditPage({...mockRoute, params: {...mockRoute.params, ...{memberToMove: BOB_EMAIL}}});
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
         await waitForBatchedUpdatesWithAct();
         expect(getIsOffline()).toBe(true);
         expect(screen.getByText(translateLocal('workspace.common.everyone'))).toBeOnTheScreen();
@@ -270,7 +270,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         await act(async () => {
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
         });
-        renderEditPage({...mockRoute, params: {...mockRoute.params, ...{memberToMove: BOB_EMAIL}}});
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
         await waitForBatchedUpdatesWithAct();
         // When saving is attempted before Confirm
         const save = screen.getByRole('button', {name: translateLocal('common.save')});
@@ -299,7 +299,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[CAROL_EMAIL]: {forwardsTo: ALICE_EMAIL}}});
         });
-        renderEditPage({...mockRoute, params: {...mockRoute.params, ...{memberToMove: BOB_EMAIL}}});
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
         await waitForBatchedUpdatesWithAct();
         expect(screen.getByRole('button', {name: translateLocal('workflowsCreateApprovalsPage.submitButton')})).not.toBeDisabled();
         // When Alice starts submitting through Carol while the editor remains open
@@ -338,7 +338,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         });
 
         // When the member editor is opened
-        renderEditPage({...mockRoute, params: {...mockRoute.params, ...{memberToMove: isPermissionDenied ? BOB_EMAIL : CAROL_EMAIL}}});
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: isPermissionDenied ? BOB_EMAIL : CAROL_EMAIL}});
         await waitForBatchedUpdatesWithAct();
 
         // Then only a permission restriction uses the unauthorized subtitle
@@ -573,7 +573,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
                 });
             });
             mockShowConfirmModal.mockImplementationOnce(() => Promise.resolve({action: confirm ? 'CONFIRM' : 'CLOSE'}));
-            renderEditPage({...bobsWorkflowRoute, params: {...bobsWorkflowRoute.params, ...{memberToMove: BOB_EMAIL}}});
+            renderEditPage({...bobsWorkflowRoute, params: {...bobsWorkflowRoute.params, memberToMove: BOB_EMAIL}});
             await waitForBatchedUpdatesWithAct();
             // When Save is pressed and the admin confirms or cancels the warning
             fireEvent.press(screen.getByText(translateLocal('common.save')));
