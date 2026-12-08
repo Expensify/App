@@ -1,0 +1,86 @@
+diff --git a/node_modules/expo-image/ios/ImageModule.swift b/node_modules/expo-image/ios/ImageModule.swift
+index c480af3..4d0145a 100644
+--- a/node_modules/expo-image/ios/ImageModule.swift
++++ b/node_modules/expo-image/ios/ImageModule.swift
+@@ -38,7 +38,7 @@ public final class ImageModule: Module {
+         if let imageRef: SharedRef<UIImage> = sources?.get() {
+           // Unset an array of traditional sources and just render the image ref right away.
+           view.sources = nil
+-          view.renderSourceImage(imageRef.ref)
++          view.renderImageRef(imageRef.ref)
+         } else {
+           // Update an array of sources. Image will start loading once the all props are updated.
+           view.sources = sources?.get()
+diff --git a/node_modules/expo-image/ios/ImageView.swift b/node_modules/expo-image/ios/ImageView.swift
+index bf865eb..f14c824 100644
+--- a/node_modules/expo-image/ios/ImageView.swift
++++ b/node_modules/expo-image/ios/ImageView.swift
+@@ -82,6 +82,8 @@ public final class ImageView: ExpoView {
+         sdImageView.image = nil
+         placeholderImage = nil
+         sourceImage = nil
++        // `reload()` returns early in a locked view, so a running downscale must not show its image here.
++        loadID += 1
+       }
+     }
+   }
+@@ -108,6 +110,9 @@ public final class ImageView: ExpoView {
+ 
+   private var maskObservation: NSKeyValueObservation?
+ 
++  /// Increased on every load, so a downscale that finishes after the source changed is dropped.
++  private var loadID = 0
++
+   // MARK: - Events
+ 
+   let onLoadStart = EventDispatcher()
+@@ -166,6 +171,7 @@ public final class ImageView: ExpoView {
+     if lockResource && !force {
+       return
+     }
++    loadID += 1
+     if isViewEmpty {
+       if placeholderImage != nil {
+         displayPlaceholderIfNecessary()
+@@ -375,9 +381,27 @@ public final class ImageView: ExpoView {
+       contentFit: contentFit
+     )
+     let imageIdealSize = imageLayoutSize.rounded(.up)
++    let imageCacheType = ImageCacheType.fromSdCacheType(cacheType)
++
++    if !image.sd_isAnimated && !bounds.isEmpty && allowDownscaling && shouldDownscale(image: image, toSize: imageIdealSize, scale: scale) {
++      // The view keeps its current image until the downscaled one is ready.
++      let id = loadID
++      DispatchQueue.global(qos: .userInitiated).async { [weak self] in
++        let resized = resize(image: image, toSize: imageIdealSize, scale: scale)
++        DispatchQueue.main.async {
++          guard let self, id == self.loadID else {
++            return
++          }
++          self.sdImageView.animationTransformer = nil
++          self.applyContentPosition(contentSize: self.imageLayoutSize, containerSize: self.frame.size)
++          self.renderSourceImage(resized, cacheType: imageCacheType)
++        }
++      }
++      return
++    }
+     let image = processImage(image, idealSize: imageIdealSize, scale: scale)
+     applyContentPosition(contentSize: imageLayoutSize, containerSize: frame.size)
+-    renderSourceImage(image, cacheType: ImageCacheType.fromSdCacheType(cacheType))
++    renderSourceImage(image, cacheType: imageCacheType)
+   }
+ 
+   private func renderSFSymbol(from source: ImageSource) {
+@@ -598,6 +622,12 @@ public final class ImageView: ExpoView {
+     }
+   }
+ 
++  /// Displays the image of an image ref. A running downscale doesn't replace it.
++  func renderImageRef(_ image: UIImage) {
++    loadID += 1
++    renderSourceImage(image)
++  }
++
+   internal func renderSourceImage(_ image: UIImage?, cacheType: ImageCacheType = .none) {
+     let isInitialDisplay = sourceImage == nil
+ 
