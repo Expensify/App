@@ -220,7 +220,7 @@ runs:
           }
 
     - name: Post the scores on the Expensify/App pull request
-      if: ${{ steps.checkAppHead.outputs.isHead == 'true' && steps.checkMobileExpensifyHead.outputs.isHead != 'false' }}
+      if: ${{ steps.checkAppHead.outputs.isHead == 'true' && (inputs.MOBILE_EXPENSIFY_PR_NUMBER == '' || steps.checkMobileExpensifyHead.outputs.isHead == 'true') }}
       uses: ./.github/actions/javascript/postOrReplaceComment
       with:
         REPO: App
@@ -230,7 +230,7 @@ runs:
         COMMENT_BODY: ${{ steps.writeComment.outputs.body }}
 
     - name: Post the scores on the Expensify/Mobile-Expensify pull request
-      if: ${{ steps.checkMobileExpensifyHead.outputs.isHead == 'true' && steps.checkAppHead.outputs.isHead != 'false' }}
+      if: ${{ steps.checkMobileExpensifyHead.outputs.isHead == 'true' && (inputs.APP_PR_NUMBER == '' || steps.checkAppHead.outputs.isHead == 'true') }}
       uses: ./.github/actions/javascript/postOrReplaceComment
       with:
         REPO: Mobile-Expensify
