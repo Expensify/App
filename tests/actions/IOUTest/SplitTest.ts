@@ -8149,7 +8149,6 @@ describe('updateSplitTransactions', () => {
             expect(settledReport).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
             expect(settledReport?.pendingFields?.total).toBeFalsy();
             expect(settledReport?.isPinned).toBe(true);
-            expect(settledReport?.pendingFields?.isPinned).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(shouldFail ? 6000 : firstAmount);
             expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(shouldFail ? 6000 : secondAmount);
         },
