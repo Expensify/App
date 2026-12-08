@@ -275,6 +275,15 @@ type SearchSelectionContextValue = {
     areAllMatchingItemsSelected: boolean;
 };
 
+/** The slices that decide whether a row or a group is checked */
+type SearchSelectionCheckSlices = Pick<SearchSelectionContextValue, 'selectedTransactions' | 'excludedTransactions' | 'areAllMatchingItemsSelected'>;
+
+/** Lets a row subscribe to its own checked state instead of re-rendering on every selection change */
+type SearchSelectionStore = {
+    subscribe: (onChange: () => void) => () => void;
+    getSnapshot: () => SearchSelectionCheckSlices;
+};
+
 /** The exclusions and the select-all-matching flag from the same state update as the selection map, so an updater never combines a new map with stale values */
 type PreviousSelectionSlices = {
     excludedTransactions: SelectedTransactions;
@@ -588,6 +597,8 @@ export type {
     SearchResultsContextValue,
     SearchResultsActionsValue,
     SearchSelectionContextValue,
+    SearchSelectionCheckSlices,
+    SearchSelectionStore,
     SearchSelectionActionsValue,
     SearchData,
     SearchRowSelectionActionsValue,

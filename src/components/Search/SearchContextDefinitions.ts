@@ -14,6 +14,7 @@ import type {
     SearchRowSelectionActionsValue,
     SearchSelectionActionsValue,
     SearchSelectionContextValue,
+    SearchSelectionStore,
     SearchShiftRangeGroupsActions,
 } from './types';
 
@@ -101,6 +102,7 @@ const SearchShiftRangeGroupsContext = React.createContext<SearchShiftRangeGroups
 const SearchShouldUseLiveDataContext = React.createContext(false);
 /** Incremented whenever a clear empties the Search selection, so the shift+click range session knows to reset */
 const SearchSelectionClearGenerationContext = React.createContext(0);
+const SearchSelectionStoreContext = React.createContext<SearchSelectionStore | null>(null);
 
 export {
     EMPTY_TRANSACTIONS_BY_REPORT_ID,
@@ -114,4 +116,5 @@ export {
     SearchRowSelectionActionsContext,
     SearchShiftRangeGroupsContext,
     SearchSelectionClearGenerationContext,
+    SearchSelectionStoreContext,
 };
