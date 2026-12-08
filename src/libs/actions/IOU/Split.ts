@@ -68,6 +68,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant, Split} from '@src/types/onyx/IOU';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type RecentlyUsedTags from '@src/types/onyx/RecentlyUsedTags';
 import type {OnyxData} from '@src/types/onyx/Request';
@@ -170,6 +171,9 @@ type CreateDistanceRequestInformation = {
 
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: OnyxTypes.ReusableDistanceRoute[];
+
+    /** The current user, shown as the sender of the new expense in search results. Optional because createExpenseByType and handleMoneyRequestStepDistanceNavigation do not pass it yet. */
+    currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
 
 type DistanceRequestOnyxKeys =
@@ -2174,6 +2178,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
         reusableDistanceRoutes,
+        currentUserPersonalDetails,
     } = distanceRequestInformation;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
     const parsedComment = getParsedComment(transactionParams.comment);
@@ -2382,6 +2387,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             parentChatReportActions: undefined,
             participantChatReportActions: undefined,
             shouldDeferAutoSubmit,
+            currentUserPersonalDetails,
         });
 
         onyxData = moneyRequestOnyxData;
