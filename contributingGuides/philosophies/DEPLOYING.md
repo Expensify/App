@@ -72,4 +72,4 @@ In order to generate a production web build, run `npm run build`, this will gene
 In order to compile a production iOS build, run `npm run ios-build`, this will generate a `Chat.ipa` in the root directory of this project.
 
 ### - Android app local production builds SHOULD use `npm run android-build`
-To build an APK to share run (e.g. via Slack), run `npm run android-build`, this will generate a new APK in the `android/app` folder.
+To build an APK to share (e.g. via Slack), run `npm run android-build`, this will generate a new APK in the `android/app` folder.
