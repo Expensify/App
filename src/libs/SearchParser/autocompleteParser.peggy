@@ -99,6 +99,8 @@ autocompleteKey "key"
       / assignee
       / expenseType
       / receiptType
+      / travelType
+      / travelPlatform
       / violationName
       / transactionStatus
       / withdrawalType
@@ -123,6 +125,7 @@ autocompleteKey "key"
       / anySubmission
       / approved
       / paid
+      / exportedToTemplate
       / exportedTo
       / exported
       / withdrawn
