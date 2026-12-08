@@ -11,7 +11,7 @@ import initOnyxDerivedValues from '@userActions/OnyxDerived';
 import CONST from '@src/CONST';
 import * as SequentialQueue from '@src/libs/Network/SequentialQueue';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
+import {validTransactionDraftIDsSelector, validTransactionDraftsSelector} from '@src/selectors/TransactionDraft';
 
 import Onyx from 'react-native-onyx';
 
@@ -214,6 +214,25 @@ describe('actions/TransactionEdit', () => {
             // Then incomplete drafts are removed without changing the optimistic draft exclusion
             expect(await getOnyxValue(partialDraftKey)).toBeUndefined();
             expect(await getOnyxValue(optimisticDraftKey)).toEqual(shouldExcludeInitialTransaction ? optimisticTransaction : undefined);
+        });
+
+        it('removes incomplete drafts selected by the keys of the drafts map', async () => {
+            // Given a leftover draft containing only split shares, so it has no transactionID
+            const partialDraftID = '123';
+            const participantAccountID = 1;
+            const partialDraftKey = `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${partialDraftID}` as const;
+            await Onyx.merge(partialDraftKey, {splitShares: {[participantAccountID]: {amount: 100}}});
+            await waitForBatchedUpdates();
+
+            // When a flow that reads the drafts map, such as More > Add expense on a report, cleans up the IDs it is keyed by
+            const drafts = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT);
+            const draftIDs = Object.keys(validTransactionDraftsSelector(drafts));
+            expect(draftIDs).toEqual([partialDraftID]);
+            removeDraftTransactionsByIDs(draftIDs);
+            await waitForBatchedUpdates();
+
+            // Then the leftover draft is removed
+            expect(await getOnyxValue(partialDraftKey)).toBeUndefined();
         });
 
         it('should remove draft transactions for the given IDs', async () => {
