@@ -1064,11 +1064,11 @@ const translations: TranslationDeepObject<typeof en> = {
         toDos: 'To-do リスト',
         timeSensitiveSection: {
             title: '時間に敏感',
-            addShippingAddress: {title: '配送先住所が必要です', subtitle: 'Expensify カードを受け取る住所を入力してください。', cta: '追加'},
+            addShippingAddress: {title: '配送先住所を追加', subtitle: 'Expensify カード', cta: '追加'},
             addPaymentCard: {title: 'Expensify を引き続きご利用いただくには、支払いカードを追加してください', subtitle: 'アカウント ＞ サブスクリプション', cta: '追加'},
             addBankAccount: {title: '銀行口座を追加して払い戻しを受け取りましょう'},
             addDepositAccount: {title: '銀行口座を追加して支払いを受け取りましょう'},
-            activateCard: {title: 'Expensify カードを有効化する', subtitle: 'カードを認証して支出を始めましょう。', cta: '有効化'},
+            activateCard: {title: 'カードを有効化', subtitle: 'Expensify カード', cta: '有効化'},
             confirmDigitalWalletAddition: {
                 subtitle: 'Expensify カード',
             },

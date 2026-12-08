@@ -1073,11 +1073,11 @@ const translations: TranslationDeepObject<typeof en> = {
         toDos: 'Attività da fare',
         timeSensitiveSection: {
             title: 'Sensibile al tempo',
-            addShippingAddress: {title: 'Ci serve il tuo indirizzo di spedizione', subtitle: 'Fornisci un indirizzo per ricevere la tua Carta Expensify.', cta: 'Aggiungi'},
+            addShippingAddress: {title: 'Aggiungi un indirizzo di spedizione', subtitle: 'Carta Expensify', cta: 'Aggiungi'},
             addPaymentCard: {title: 'Aggiungi una carta di pagamento per continuare a usare Expensify', subtitle: 'Account > Abbonamento', cta: 'Aggiungi'},
             addBankAccount: {title: 'Aggiungi un conto bancario per ricevere il rimborso'},
             addDepositAccount: {title: 'Aggiungi un conto bancario per ricevere pagamenti'},
-            activateCard: {title: 'Attiva la tua Carta Expensify', subtitle: 'Convalida la tua carta e inizia a spendere.', cta: 'Attiva'},
+            activateCard: {title: 'Attiva la tua carta', subtitle: 'Carta Expensify', cta: 'Attiva'},
             confirmDigitalWalletAddition: {
                 subtitle: 'Carta Expensify',
             },

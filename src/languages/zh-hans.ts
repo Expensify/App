@@ -1043,11 +1043,11 @@ const translations: TranslationDeepObject<typeof en> = {
         toDos: '待办事项',
         timeSensitiveSection: {
             title: '时间敏感',
-            addShippingAddress: {title: '我们需要您的收货地址', subtitle: '请提供一个地址以接收您的 Expensify 卡。', cta: '添加'},
+            addShippingAddress: {title: '添加收货地址', subtitle: 'Expensify 卡', cta: '添加'},
             addPaymentCard: {title: '添加支付卡以继续使用 Expensify', subtitle: '账户 ＞ 订阅', cta: '添加'},
             addBankAccount: {title: '添加银行账户以接收报销'},
             addDepositAccount: {title: '添加银行账户以接收付款'},
-            activateCard: {title: '激活你的 Expensify 卡', subtitle: '验证您的银行卡并开始消费。', cta: '启用'},
+            activateCard: {title: '激活您的卡片', subtitle: 'Expensify 卡', cta: '启用'},
             confirmDigitalWalletAddition: {
                 subtitle: 'Expensify 卡',
             },

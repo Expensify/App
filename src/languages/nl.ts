@@ -1072,11 +1072,11 @@ const translations: TranslationDeepObject<typeof en> = {
         toDos: 'To-do’s',
         timeSensitiveSection: {
             title: 'Tijdgevoelig',
-            addShippingAddress: {title: 'We hebben je verzendadres nodig', subtitle: 'Geef een adres op om je Expensify Kaart te ontvangen.', cta: 'Toevoegen'},
+            addShippingAddress: {title: 'Voeg een verzendadres toe', subtitle: 'Expensify Kaart', cta: 'Toevoegen'},
             addPaymentCard: {title: 'Voeg een betaalkaart toe om Expensify te blijven gebruiken', subtitle: 'Account > Abonnement', cta: 'Toevoegen'},
             addBankAccount: {title: 'Voeg een bankrekening toe om je terugbetaling te ontvangen'},
             addDepositAccount: {title: 'Voeg een bankrekening toe om betalingen te ontvangen'},
-            activateCard: {title: 'Activeer je Expensify Kaart', subtitle: 'Valideer je kaart en begin met uitgeven.', cta: 'Activeren'},
+            activateCard: {title: 'Activeer je kaart', subtitle: 'Expensify Kaart', cta: 'Activeren'},
             confirmDigitalWalletAddition: {
                 subtitle: 'Expensify Kaart',
             },
