@@ -22,6 +22,7 @@ jest.mock('@components/Table', () => {
     const actual = jest.requireActual<typeof TableModule>('@components/Table');
     return {
         ...actual,
+        __esModule: true,
         default: Object.assign(
             jest.fn(() => null),
             actual.default,
