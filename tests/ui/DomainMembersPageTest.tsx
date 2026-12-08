@@ -47,6 +47,7 @@ const MERGE_REQUEST = {
     targetDomainAccountID: 789,
     createdAt: '2026-12-01T00:00:00Z',
 };
+const SECOND_REQUEST_ID = 'request-2';
 const currentUser = {accountID: ADMIN_ACCOUNT_ID, login: `admin@${DOMAIN_NAME}`};
 
 const mockShowCloseAccountModal = jest.fn();
@@ -217,7 +218,7 @@ describe('DomainMembersPage', () => {
             await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
             await Onyx.set(MERGE_REQUESTS_KEY, {
                 [MERGE_REQUEST.requestID]: MERGE_REQUEST,
-                'request-2': {...MERGE_REQUEST, requestID: 'request-2'},
+                [SECOND_REQUEST_ID]: {...MERGE_REQUEST, requestID: SECOND_REQUEST_ID},
             });
         });
         renderPage();

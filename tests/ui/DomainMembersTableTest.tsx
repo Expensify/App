@@ -3,6 +3,7 @@ import {act, render, renderHook} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import Table from '@components/Table';
+import type * as TableModule from '@components/Table';
 import useFiltering from '@components/Table/middlewares/filtering';
 import useSearching from '@components/Table/middlewares/searching';
 import type {TableProps} from '@components/Table/types';
@@ -18,7 +19,7 @@ import Onyx from 'react-native-onyx';
 
 jest.mock('@hooks/useDomainHighlightOnReturn', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@components/Table', () => {
-    const actual = jest.requireActual<typeof import('@components/Table')>('@components/Table');
+    const actual = jest.requireActual<typeof TableModule>('@components/Table');
     return {
         ...actual,
         default: Object.assign(
@@ -45,6 +46,10 @@ const MERGE_REQUESTS: DomainMembersMergeRequestRowData[] = [
         dismissError: jest.fn(),
     },
 ];
+
+function isDomainMembersTableProps(value: unknown): value is TableProps<DomainMembersTableRowData> {
+    return !!value && typeof value === 'object' && 'data' in value;
+}
 
 describe('DomainMembersTable section visibility', () => {
     beforeEach(async () => {
@@ -77,8 +82,8 @@ describe('DomainMembersTable section visibility', () => {
                 />
             </LocaleContextProvider>,
         );
-        const props = jest.mocked(Table).mock.lastCall?.[0] as TableProps<DomainMembersTableRowData> | undefined;
-        if (!props) {
+        const props = jest.mocked(Table).mock.lastCall?.[0];
+        if (!isDomainMembersTableProps(props)) {
             throw new Error('The members table was not rendered');
         }
         const {result} = renderHook(() => ({
@@ -91,7 +96,7 @@ describe('DomainMembersTable section visibility', () => {
             result.current.filtering.methods.updateFilter({key: 'group', value: [group]});
             result.current.searching.methods.updateSearchString(searchString);
         });
-        const filteredData = result.current.filtering.middleware(props.data);
+        const filteredData = result.current.filtering.middleware(props.data ?? []);
         const searchedData = result.current.searching.middleware(filteredData);
 
         // Then no orphaned headers prevent the table from showing its no-results state
