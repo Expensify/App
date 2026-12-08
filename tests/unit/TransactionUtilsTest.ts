@@ -32,7 +32,13 @@ import type {Routes, TransactionCustomUnit} from '../../src/types/onyx/Transacti
 import type {TransactionViolation} from '../../src/types/onyx/TransactionViolation';
 
 import * as TransactionUtils from '../../src/libs/TransactionUtils';
-import {buildMergeDuplicatesParams, buildNewTransactionAfterReviewingDuplicates, canMergeDuplicates, compareDuplicateTransactionFields} from '../../src/libs/TransactionUtils/duplicates';
+import {
+    buildMergeDuplicatesParams,
+    buildNewTransactionAfterReviewingDuplicates,
+    canMergeDuplicates,
+    compareDuplicateTransactionFields,
+    doesReportKeepExpensesAfterMerge,
+} from '../../src/libs/TransactionUtils/duplicates';
 import createRandomPolicy, {createCategoryTaxRulesCollection} from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
@@ -6066,6 +6072,60 @@ describe('TransactionUtils', () => {
         it('blocks merging when there are no duplicates left to merge', () => {
             const report = buildReportWithState(CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN);
             expect(canMergeDuplicates(report, report.reportID, [])).toBe(false);
+        });
+    });
+
+    describe('doesReportKeepExpensesAfterMerge', () => {
+        const DISCARDED_TRANSACTION_ID = 'discarded';
+        const OTHER_TRANSACTION_ID = 'other';
+
+        it('returns true when another expense stays on the report', () => {
+            // Given a report with the discarded expense and another active expense
+            const reportTransactions = [
+                {...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID},
+                {...createRandomTransaction(2), transactionID: OTHER_TRANSACTION_ID},
+            ];
+
+            // When the merge discards one of them
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]));
+
+            // Then the report still has the other one, so it isn't deleted
+            expect(doesKeepExpenses).toBe(true);
+        });
+
+        it('returns false when the merge discards the only expense on the report', () => {
+            // Given a report whose only expense is the one being discarded
+            const reportTransactions = [{...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID}];
+
+            // When the merge discards it
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]));
+
+            // Then the report has no expenses left, so it is deleted and going back to it would show "Not here"
+            expect(doesKeepExpenses).toBe(false);
+        });
+
+        it('returns false when the only other expense is already pending deletion', () => {
+            // Given a report with the discarded expense and another expense that is already being deleted
+            const reportTransactions = [
+                {...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID},
+                {...createRandomTransaction(2), transactionID: OTHER_TRANSACTION_ID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            ];
+
+            // When the merge discards the first one
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]));
+
+            // Then the pending delete doesn't count, so the report has no expenses left
+            expect(doesKeepExpenses).toBe(false);
+        });
+
+        it('returns true when the report transactions are not loaded', () => {
+            // Given no transactions loaded for the report, so there is nothing to tell that it would be emptied
+
+            // When the merge discards an expense
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge([], new Set([DISCARDED_TRANSACTION_ID]));
+
+            // Then the report is treated as keeping its expenses, so the app goes back to it as before
+            expect(doesKeepExpenses).toBe(true);
         });
     });
 

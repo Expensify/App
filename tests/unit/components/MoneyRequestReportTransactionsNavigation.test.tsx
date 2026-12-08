@@ -110,6 +110,13 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
+const mockSingleExpenseReportView = {shouldUseSingleExpenseTableView: false};
+
+jest.mock('@hooks/useSingleExpenseReportView', () => ({
+    __esModule: true,
+    default: () => ({shouldUseSingleExpenseTableView: mockSingleExpenseReportView.shouldUseSingleExpenseTableView}),
+}));
+
 type ReactActual = {createElement: typeof React.createElement; Fragment: typeof React.Fragment};
 type ReactNativeActual = {
     Pressable: React.ComponentType<{testID?: string; accessibilityState?: {disabled?: boolean}; onPress?: () => void}>;
@@ -150,12 +157,14 @@ jest.mock('@navigation/Navigation', () => ({
 
 const makeRootState = (focusedRouteName: string) => ({index: 0, routes: [{key: 'k', name: focusedRouteName}]});
 const mockGetRootState = jest.fn(() => makeRootState('testRoute'));
+// The report of the screen the arrows are rendered on: an expense's thread or a report. Undefined unless a test sets it.
+const mockRouteReportID: {value: string | undefined} = {value: undefined};
 
 jest.mock('@navigation/navigationRef', () => ({
     __esModule: true,
     default: {
         getRootState: () => mockGetRootState(),
-        getCurrentRoute: jest.fn(() => undefined),
+        getCurrentRoute: jest.fn(() => (mockRouteReportID.value ? {key: 'current', name: 'testRoute', params: {reportID: mockRouteReportID.value}} : undefined)),
     },
 }));
 
@@ -198,6 +207,8 @@ const resetMockState = () => {
     mockKeyboardShortcuts.clear();
     mockGetRootState.mockReturnValue(makeRootState('testRoute'));
     mockIsOffline.value = false;
+    mockRouteReportID.value = undefined;
+    mockSingleExpenseReportView.shouldUseSingleExpenseTableView = false;
 };
 
 const setupUseOnyx = () => {
@@ -303,6 +314,59 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
 
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', reportActionID: undefined, anchorTransactionID: PREV_ID}));
             expect(mockMarkReportRHPWidth).toHaveBeenCalledWith('rPrev', 'wide');
+        });
+
+        describe('in the table view', () => {
+            beforeEach(() => {
+                mockSingleExpenseReportView.shouldUseSingleExpenseTableView = true;
+                mockState.reportActionsCollection = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {actionNext: makeIOUAction(NEXT_ID, {childReportID: 'threadNext', reportID: 'rNext'})},
+                };
+                mockState.reportsCollection = {
+                    ...mockState.reportsCollection,
+                    [`${ONYXKEYS.COLLECTION.REPORT}threadNext`]: {reportID: 'threadNext', parentReportID: 'rNext'},
+                };
+            });
+
+            it("opens the sibling's thread from an expense", () => {
+                // Given an expense opened as its thread, as from the duplicate review list. The sibling's single-expense
+                // report would show the sibling as a table row, so opening it would leave the expense view.
+                mockRouteReportID.value = 'threadCur';
+                renderNavigation();
+
+                // When the next arrow is pressed
+                press('next-button');
+
+                // Then the sibling opens as its own thread, so the user keeps seeing an expense
+                expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'threadNext', anchorTransactionID: NEXT_ID}));
+            });
+
+            it("opens the sibling's report from a report", () => {
+                // Given the arrows rendered on the expense's own report, whose screen can't show a thread
+                mockRouteReportID.value = 'rCur';
+                renderNavigation();
+
+                // When the next arrow is pressed
+                press('next-button');
+
+                // Then the sibling's report opens, instead of a thread that this screen would show as an empty report
+                expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', anchorTransactionID: NEXT_ID}));
+            });
+
+            it("waits for the sibling's report actions before opening its thread from an expense", () => {
+                // Given an expense opened as its thread, and a sibling whose report actions haven't loaded, so its thread
+                // isn't known yet
+                mockRouteReportID.value = 'threadCur';
+                mockState.reportActionsCollection = {};
+                renderNavigation();
+
+                // When the next arrow is pressed
+                press('next-button');
+
+                // Then the sibling's report actions are fetched first, instead of opening the sibling's report
+                expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext'}));
+                expect(Navigation.setParams).not.toHaveBeenCalled();
+            });
         });
     });
 

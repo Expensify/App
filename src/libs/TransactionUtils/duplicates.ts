@@ -230,6 +230,18 @@ function canMergeDuplicates(keptReport: OnyxEntry<Report>, keptReportID: string 
 }
 
 /**
+ * Whether a report still has an expense after a duplicate merge discards the given transactions. Expenses that are
+ * already pending deletion don't count. A report whose transactions aren't loaded is treated as keeping its expenses,
+ * because there is nothing to tell that it would be emptied.
+ */
+function doesReportKeepExpensesAfterMerge(reportTransactions: Transaction[], discardedTransactionIDs: Set<string>): boolean {
+    if (reportTransactions.length === 0) {
+        return true;
+    }
+    return reportTransactions.some((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !discardedTransactionIDs.has(transaction.transactionID));
+}
+
+/**
  * This function compares fields of duplicate transactions and determines which fields should be kept and which should be changed.
  *
  * @returns An object with two properties: 'keep' and 'change'.
@@ -484,6 +496,7 @@ export {
     buildNewTransactionAfterReviewingDuplicates,
     canMergeDuplicates,
     compareDuplicateTransactionFields,
+    doesReportKeepExpensesAfterMerge,
     removeSettledAndApprovedTransactions,
     removeTransactionFromDuplicateTransactionViolation,
 };

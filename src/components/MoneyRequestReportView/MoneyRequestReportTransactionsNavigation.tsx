@@ -8,6 +8,7 @@ import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openReport, setOptimisticTransactionThread} from '@libs/actions/Report';
@@ -171,6 +172,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
     const personalDetails = usePersonalDetails();
 
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
+
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
     // The RHP itself marks the modal as visible, so only a popover or modal opened on top of it should take the arrow keys away.
@@ -263,6 +266,29 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         return params?.backTo;
     };
 
+    /**
+     * Whether a sibling opens as its single-expense report instead of its thread. In the expense view that report shows
+     * the expense itself. In the table view it shows the expense as a row, so an expense keeps opening its siblings as
+     * expenses, and a report keeps opening its siblings' reports, because a report screen can't show a thread.
+     */
+    const shouldOpenSiblingReport = (siblingTransaction: OnyxTypes.Transaction | undefined, siblingParentReport: OnyxEntry<OnyxTypes.Report>) => {
+        const isReported = !!siblingTransaction?.reportID && siblingTransaction.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID;
+        if (!isReported || !isOneTransactionReport(siblingParentReport)) {
+            return false;
+        }
+        if (!shouldUseSingleExpenseTableView) {
+            return true;
+        }
+        // The arrows only act on the focused screen, so the current route is the one they are rendered on
+        const currentRouteParams = navigationRef.getCurrentRoute()?.params;
+        const currentRouteReportID =
+            !!currentRouteParams && typeof currentRouteParams === 'object' && 'reportID' in currentRouteParams && typeof currentRouteParams.reportID === 'string'
+                ? currentRouteParams.reportID
+                : undefined;
+        const isShowingExpenseThread = !!currentRouteReportID && currentRouteReportID !== currentTransaction?.reportID;
+        return !isShowingExpenseThread;
+    };
+
     const resolveContext = {
         introSelected,
         conciergeChat,
@@ -292,12 +318,10 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             return undefined;
         }
 
-        const isReported = !!siblingTransaction?.reportID && siblingTransaction.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID;
-
         // A report holding a single expense *is* that expense's view, so open it directly rather than its thread.
         // Home's "Review expenses" entry point applies the same rule, so stepping back returns the user to the
         // screen they came from.
-        if (isReported && isOneTransactionReport(siblingParentReport)) {
+        if (shouldOpenSiblingReport(siblingTransaction, siblingParentReport)) {
             return siblingTransaction?.reportID;
         }
 
@@ -384,14 +408,14 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         // A thread created before the parent action loads would have no parent, so wait for the fetch - but only
         // when there is a fetch that could produce it. A parent report whose actions are already loaded won't grow
         // a creation action by being re-fetched, a descriptor-backed sibling carries its own resolution, and a
-        // one-transaction report is opened directly; all three fall through to the resolver instead of waiting.
+        // sibling that opens as its single-expense report doesn't need its thread; all three fall through to the
+        // resolver instead of waiting.
         const hasDescriptor = !!siblingTransactionID && !!siblingDescriptorsByTransactionID?.[siblingTransactionID];
-        const isSingleExpenseReport = !!siblingTransaction?.reportID && siblingTransaction.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID && isOneTransactionReport(siblingParentReport);
         if (
             !siblingParentReportAction &&
             !hasSiblingParentReportActions &&
             !hasDescriptor &&
-            !isSingleExpenseReport &&
+            !shouldOpenSiblingReport(siblingTransaction, siblingParentReport) &&
             stageSiblingPress(siblingTransactionID, siblingTransaction?.reportID, siblingParentReport?.policyID)
         ) {
             return;
