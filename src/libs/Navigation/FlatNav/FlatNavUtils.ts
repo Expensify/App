@@ -89,6 +89,18 @@ const FLAT_NAV_ONLY_SEARCHES: ReadonlyArray<{searchKey: FlatNavCannedSearchKey; 
     {searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, narrowedSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS},
 ];
 
+let lastFlatNavOnlySearchesAccountID: number | undefined;
+let lastFlatNavOnlySearches: Record<SearchKey, SearchTypeMenuItem> | undefined;
+
+/** The sections are rebuilt on many writes while the searches only change with the user, so they are built once per user. */
+function getFlatNavOnlySuggestedSearches(currentUserAccountID: number | undefined): Record<SearchKey, SearchTypeMenuItem> {
+    if (!lastFlatNavOnlySearches || lastFlatNavOnlySearchesAccountID !== currentUserAccountID) {
+        lastFlatNavOnlySearches = getSuggestedSearches(currentUserAccountID);
+        lastFlatNavOnlySearchesAccountID = currentUserAccountID;
+    }
+    return lastFlatNavOnlySearches;
+}
+
 type BuildFlatNavSectionsParams = {
     /** The Spend sections with insights omitted and travel gated by the travelApproval beta, ensuring all Spend visibility rules apply */
     typeMenuSections: SearchTypeMenuSection[];
@@ -163,7 +175,7 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, currentUserAc
     }
     const flatNavOnlySearches = FLAT_NAV_ONLY_SEARCHES.filter(({narrowedSearchKey}) => menuItemsByKey.has(narrowedSearchKey));
     if (flatNavOnlySearches.length > 0) {
-        const suggestedSearches = getSuggestedSearches(currentUserAccountID);
+        const suggestedSearches = getFlatNavOnlySuggestedSearches(currentUserAccountID);
         for (const {searchKey} of flatNavOnlySearches) {
             menuItemsByKey.set(searchKey, suggestedSearches[searchKey]);
         }
