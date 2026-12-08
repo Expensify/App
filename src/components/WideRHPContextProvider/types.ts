@@ -28,6 +28,9 @@ type WideRHPStateContextType = {
 
     // Whether the currently focused route is inside the super wide RHP set
     isSuperWideRHPFocused: boolean;
+
+    // Key of the focused card when it is wide or super wide and sits on a narrow one, so dismissing it should reveal that card
+    wideRHPOnNarrowRHPRouteKey: string | undefined;
 };
 
 type WideRHPActionsContextType = {

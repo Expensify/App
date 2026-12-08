@@ -9,6 +9,7 @@ const defaultWideRHPStateContextValue: WideRHPStateContextType = {
     shouldRenderTertiaryOverlay: false,
     isWideRHPFocused: false,
     isSuperWideRHPFocused: false,
+    wideRHPOnNarrowRHPRouteKey: undefined,
 };
 
 const defaultWideRHPActionsContextValue: WideRHPActionsContextType = {

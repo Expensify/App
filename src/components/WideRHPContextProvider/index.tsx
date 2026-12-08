@@ -1,3 +1,4 @@
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import calculateReceiptPaneRHPWidth from '@libs/Navigation/helpers/calculateReceiptPaneRHPWidth';
@@ -19,6 +20,7 @@ import type {RHPWidth, RHPWidthHint, WideRHPActionsContextType, WideRHPStateCont
 
 import {defaultWideRHPActionsContextValue, defaultWideRHPStateContextValue} from './default';
 import getIsRHPDisplayedBelow from './getIsRHPDisplayedBelow';
+import getIsWideRHPOnNarrowRHP from './getIsWideRHPOnNarrowRHP';
 import getVisibleRHPKeys, {emptyRHPKeysState} from './getVisibleRHPRouteKeys';
 import {markPendingRHPWidth} from './pendingRHPWidths';
 import useShouldRenderOverlay from './useShouldRenderOverlay';
@@ -134,6 +136,9 @@ function setExpandedRHPProgress(superWideRHPRouteKeys: string[], wideRHPRouteKey
 }
 
 function WideRHPContextProvider({children}: React.PropsWithChildren) {
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth -- wide cards are enabled by the window width, not by being in a narrow pane
+    const {isSmallScreenWidth} = useResponsiveLayout();
+
     // The only stored width state. What is on screen is derived from navigation below.
     const [rhpWidthRegistrations, setRHPWidthRegistrations] = useState<RHPWidthRegistration[]>([]);
 
@@ -181,6 +186,7 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
     const isSuperWideRHPFocused = !!focusedRoute?.key && allSuperWideRHPRouteKeys.includes(focusedRoute.key);
 
     const isRHPFocused = focusedNavigator === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
+    const wideRHPOnNarrowRHPRouteKey = !isSmallScreenWidth && getIsWideRHPOnNarrowRHP(rootNavigationState, focusedRoute?.key, registeredRouteKeys) ? focusedRoute?.key : undefined;
 
     // Whether Wide RHP is displayed below the currently displayed screen. From the displayed keys, since a leaving screen is below nothing.
     const {isWideRHPBelow, isSuperWideRHPBelow} = getIsRHPDisplayedBelow(focusedRoute?.key, displayedSuperWideRHPRouteKeys, displayedWideRHPRouteKeys);
@@ -288,6 +294,7 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
         shouldRenderTertiaryOverlay,
         isWideRHPFocused,
         isSuperWideRHPFocused,
+        wideRHPOnNarrowRHPRouteKey,
     };
 
     // Because of the React Compiler we don't need to memoize it manually

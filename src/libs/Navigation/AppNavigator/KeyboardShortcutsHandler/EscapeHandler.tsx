@@ -47,8 +47,13 @@ function handleEscapeKeyInWorkspaceNavigator() {
 
 function EscapeHandler() {
     const [modal] = useOnyx(ONYXKEYS.MODAL);
-    const {shouldRenderSecondaryOverlayForWideRHP, shouldRenderSecondaryOverlayForRHPOnWideRHP, shouldRenderSecondaryOverlayForRHPOnSuperWideRHP, shouldRenderTertiaryOverlay} =
-        useWideRHPState();
+    const {
+        shouldRenderSecondaryOverlayForWideRHP,
+        shouldRenderSecondaryOverlayForRHPOnWideRHP,
+        shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
+        shouldRenderTertiaryOverlay,
+        wideRHPOnNarrowRHPRouteKey,
+    } = useWideRHPState();
 
     useEffect(() => {
         const shortcutConfig = CONST.KEYBOARD_SHORTCUTS.ESCAPE;
@@ -63,7 +68,7 @@ function EscapeHandler() {
                     return;
                 }
 
-                if (shouldRenderSecondaryOverlayForWideRHP) {
+                if (shouldRenderSecondaryOverlayForWideRHP || !!wideRHPOnNarrowRHPRouteKey) {
                     Navigation.closeRHPFlow();
                     return;
                 }
@@ -103,6 +108,7 @@ function EscapeHandler() {
     }, [
         modal?.disableDismissOnEscape,
         modal?.willAlertModalBecomeVisible,
+        wideRHPOnNarrowRHPRouteKey,
         shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
         shouldRenderSecondaryOverlayForRHPOnWideRHP,
         shouldRenderSecondaryOverlayForWideRHP,

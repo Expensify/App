@@ -197,7 +197,9 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
         isWideRHPFocused,
         isSuperWideRHPFocused,
+        wideRHPOnNarrowRHPRouteKey,
     } = useWideRHPState();
+    const isWideRHPOnNarrowRHP = !!wideRHPOnNarrowRHPRouteKey;
     const {windowWidth} = useWindowDimensions();
     const modalStackScreenOptions = useModalStackScreenOptions();
     const styles = useThemeStyles();
@@ -219,9 +221,10 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         };
     }, [navigation]);
 
-    // Animation should be disabled when we open the wide rhp from the narrow one.
+    // Animation should be disabled when we open the wide rhp from the narrow one, and when we close it back to the narrow one.
     // When the wide rhp page is opened as first one, it will be animated with the entire RightModalNavigator.
-    const animationEnabledOnSearchReport = superWideRHPRouteKeys.length > 0 || wideRHPRouteKeys.length > 0 || isSmallScreenWidth;
+    const getIsSearchReportAnimated = (routeKey: string) =>
+        isSmallScreenWidth || ((superWideRHPRouteKeys.length > 0 || wideRHPRouteKeys.length > 0) && routeKey !== wideRHPOnNarrowRHPRouteKey);
 
     // When the Concierge/Help Side Panel is open on a wide (extra large) layout, it shifts the whole RHP
     // left by its width via paddingRight (see useModalCardStyleInterpolator + SidePanelContextProvider).
@@ -296,7 +299,11 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         // We need to block overlay press function in such case because it would go back from the currently active full screen.
         // Without this, the bug described in https://github.com/Expensify/App/issues/78440 would occur.
         if (currentState.routes.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR) {
-            navigation.goBack();
+            if (isWideRHPOnNarrowRHP) {
+                Navigation.closeRHPFlow();
+            } else {
+                navigation.goBack();
+            }
             setTimeout(() => {
                 isExecutingRef.current = false;
             }, CONST.ANIMATED_TRANSITION);
@@ -305,9 +312,12 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         }
     };
 
+    // A wide card on a narrow one goes back to that narrow card, which dismissToPreviousRHP would skip to reach the wide card under it.
+    const dismissToCardBelow = isWideRHPOnNarrowRHP ? () => Navigation.closeRHPFlow() : Navigation.dismissToPreviousRHP;
+
     // Pressing the dimmed gap around the focused card goes back one level when a card is stacked below, and closes the RHP when it is not.
     const floatingCardGapProgress = shouldRenderTertiaryOverlay ? thirdOverlayProgress : undefined;
-    const handleFloatingCardGapPress = shouldRenderTertiaryOverlay ? Navigation.dismissToPreviousRHP : handleOverlayPress;
+    const handleFloatingCardGapPress = shouldRenderTertiaryOverlay ? dismissToCardBelow : handleOverlayPress;
     // The gap on the right stops before the Side Panel, which shares that edge.
     const floatingCardGapRightBandLeft = Animated.subtract(Animated.subtract(windowWidth, sidePanelOffset.current), variables.rhpFloatingCardMargin);
 
@@ -558,7 +568,10 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                                     getComponent={loadRHPReportScreen}
                                     options={(props) => {
                                         const options = modalStackScreenOptions(props);
-                                        return {...options, animation: animationEnabledOnSearchReport ? Animations.SLIDE_FROM_RIGHT : Animations.NONE};
+                                        return {
+                                            ...options,
+                                            animation: getIsSearchReportAnimated(props.route.key) ? Animations.SLIDE_FROM_RIGHT : Animations.NONE,
+                                        };
                                     }}
                                 />
                                 <Stack.Screen
@@ -612,7 +625,7 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                         <RHPOverlay
                             progress={thirdOverlayProgress}
                             positionRightValue={tertiaryOverlayColumn}
-                            onPress={Navigation.dismissToPreviousRHP}
+                            onPress={dismissToCardBelow}
                             transparent
                         />
                     )}
