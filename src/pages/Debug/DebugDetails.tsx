@@ -13,11 +13,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ObjectType, OnyxDataType} from '@libs/DebugUtils';
 import DebugUtils from '@libs/DebugUtils';
+import {isRecord} from '@libs/ObjectUtils';
 
 import Debug from '@userActions/Debug';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import TRANSACTION_FORM_INPUT_IDS from '@src/types/form/DebugTransactionForm';
 import type {Report, ReportAction, Transaction, TransactionViolation} from '@src/types/onyx';
@@ -104,9 +104,13 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
                 }
 
                 const {message, cause} = e;
-                // DebugUtils throws SyntaxErrors whose message is a translation key and whose cause holds that key's parameters; nothing types them at runtime
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-                newErrors[key] = cause || message === 'debug.missingValue' ? translate(message as TranslationPaths, cause as never) : message;
+                if (message === 'debug.missingValue') {
+                    newErrors[key] = translate('debug.missingValue');
+                } else if (message === 'debug.invalidValue' && isRecord(cause) && typeof cause.expectedValues === 'string') {
+                    newErrors[key] = translate('debug.invalidValue', {expectedValues: cause.expectedValues});
+                } else {
+                    newErrors[key] = message;
+                }
             }
         }
         return newErrors;
@@ -122,10 +126,7 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
                 acc[key] = value;
             } else {
                 const valueType = typeof dataByKey?.[key];
-                acc[key] = DebugUtils.stringToOnyxData(
-                    value,
-                    ONYX_DATA_TYPES.find((type) => type === valueType),
-                );
+                acc[key] = DebugUtils.stringToOnyxData(value, ONYX_DATA_TYPES.find((type) => type === valueType));
             }
             return acc;
         }, {});

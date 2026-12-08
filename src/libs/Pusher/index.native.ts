@@ -115,7 +115,7 @@ function getChannel(channelName: string): PusherChannel | undefined {
  */
 function parseEventData<EventName extends PusherEventName>(eventData: unknown): EventData<EventName> | null {
     if (isObject(eventData)) {
-        return toEventData(eventData);
+        return toEventData<EventName>(eventData);
     }
 
     if (typeof eventData !== 'string') {
@@ -128,10 +128,10 @@ function parseEventData<EventName extends PusherEventName>(eventData: unknown): 
 
         // If result is still a string, it was double-encoded - parse again
         if (typeof firstParse === 'string') {
-            return toEventData(JSON.parse(firstParse));
+            return toEventData<EventName>(JSON.parse(firstParse));
         }
 
-        return toEventData(firstParse);
+        return toEventData<EventName>(firstParse);
     } catch (error) {
         Log.alert('[Pusher] Failed to parse event data', {
             error: error instanceof Error ? error.message : 'Unknown error',
