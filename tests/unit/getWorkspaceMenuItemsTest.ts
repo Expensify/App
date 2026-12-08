@@ -112,8 +112,8 @@ describe('getWorkspaceMenuItems', () => {
         });
 
         expect(items.map((item) => item.translationKey)).toEqual(['workspace.common.profile', 'workspace.common.members', 'workspace.common.rooms']);
-        // Members and Rooms keep their Manage section even though the protected sections are hidden
-        expect(items.map((item) => item.sectionTranslationKey)).toEqual([undefined, 'workspace.moreFeatures.manageSection.title', 'workspace.moreFeatures.manageSection.title']);
+        // A personal policy has too few rows to group, so none of them carries a section title
+        expect(items.map((item) => item.sectionTranslationKey)).toEqual([undefined, undefined, undefined]);
     });
 
     it('highlights the most recently enabled feature', () => {

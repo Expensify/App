@@ -1,6 +1,7 @@
 import {render, screen} from '@testing-library/react-native';
 
 import HighlightableMenuItem from '@components/HighlightableMenuItem';
+import NavigationSectionHeader from '@components/Navigation/NavigationSectionHeader';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {openPolicyInitialPage} from '@libs/actions/Policy/Policy';
@@ -14,7 +15,6 @@ import type * as ReactNavigation from '@react-navigation/native';
 import type * as ReactNative from 'react-native';
 
 import React from 'react';
-import {Text as RNText} from 'react-native';
 
 import createMock from '../utils/createMock';
 
@@ -59,18 +59,21 @@ jest.mock('@hooks/usePolicyConnectionsPrefetch', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: true}));
 jest.mock('@hooks/useSingleExecution', () => () => ({singleExecution: (callback: () => void) => callback, isExecuting: false}));
 jest.mock('@hooks/useThemeStyles', () => () => ({
+    alignItemsCenter: {},
     flexColumn: {},
+    flexRow: {},
+    gap2: {},
+    gap4: {},
     mh3: {},
     mt3: {},
-    mt5: {},
+    mutedNormalTextLabel: {},
     overflowVisible: {},
     pb4: {},
     pb14: {},
-    ph4: {},
     ph5: {},
     pv2: {},
+    searchTypeMenuAccordionPadding: {},
     sectionMenuItem: () => ({}),
-    sectionTitle: {},
 }));
 jest.mock('@hooks/useWaitForNavigation', () => () => (callback: () => void) => callback);
 jest.mock('@hooks/useWorkspaceAccountID', () => jest.fn());
@@ -105,6 +108,16 @@ jest.mock(
             children,
 );
 
+/** Reads the menu's section titles and rows in the order they render. It looks for the menu's own components so the page header's text doesn't count as a row. */
+function getRenderedMenuEntries() {
+    return screen.UNSAFE_root
+        .findAll((node) => node.type === NavigationSectionHeader.Title || node.type === HighlightableMenuItem)
+        .map((node) => {
+            const isSectionTitle = node.type === NavigationSectionHeader.Title;
+            return {text: (isSectionTitle ? node.props.children : node.props.title) as string, isSectionTitle};
+        });
+}
+
 describe('WorkspaceInitialPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
@@ -126,7 +139,6 @@ describe('WorkspaceInitialPage', () => {
 
     it('titles each section above its first visible row and skips sections without rows', () => {
         // Given an admin of a minimal Track workspace, where Categories is the only optional feature enabled
-        jest.mocked(HighlightableMenuItem).mockImplementation(({title}) => <RNText>{title}</RNText>);
         const policy = createMock<Policy>({
             id: '1',
             name: 'Track workspace',
@@ -144,23 +156,38 @@ describe('WorkspaceInitialPage', () => {
         );
 
         // Then Overview has no title, each non-empty section is titled once, and Spend and Earn get no title because none of their features is on
-        expect(screen.getAllByRole(CONST.ROLE.HEADER).map((header) => header.props.children as string)).toEqual([
-            'workspace.moreFeatures.organizeSection.title',
-            'workspace.moreFeatures.manageSection.title',
-            'workspace.moreFeatures.configureSection.title',
+        expect(getRenderedMenuEntries()).toEqual([
+            {text: 'workspace.common.profile', isSectionTitle: false},
+            {text: 'workspace.moreFeatures.organizeSection.title', isSectionTitle: true},
+            {text: 'common.reports', isSectionTitle: false},
+            {text: 'workspace.common.categories', isSectionTitle: false},
+            {text: 'workspace.common.connections', isSectionTitle: false},
+            {text: 'workspace.moreFeatures.manageSection.title', isSectionTitle: true},
+            {text: 'workspace.common.members', isSectionTitle: false},
+            {text: 'agentsPage.title', isSectionTitle: false},
+            {text: 'workspace.common.rooms', isSectionTitle: false},
+            {text: 'workspace.moreFeatures.configureSection.title', isSectionTitle: true},
+            {text: 'workspace.common.moreFeatures', isSectionTitle: false},
         ]);
-        expect(screen.getAllByText(/./).map((node) => node.props.children as string)).toEqual([
-            'workspace.common.profile',
-            'workspace.moreFeatures.organizeSection.title',
-            'common.reports',
-            'workspace.common.categories',
-            'workspace.common.connections',
-            'workspace.moreFeatures.manageSection.title',
-            'workspace.common.members',
-            'agentsPage.title',
-            'workspace.common.rooms',
-            'workspace.moreFeatures.configureSection.title',
-            'workspace.common.moreFeatures',
+    });
+
+    it.each([CONST.POLICY.TYPE.PERSONAL, undefined])('shows no section titles when the policy is not a group policy: %s', (type) => {
+        // Given a personal policy, or a policy that has not loaded yet, where only Overview, Members and Rooms are available
+        const policy = type ? createMock<Policy>({id: '1', name: 'Personal workspace', type, role: CONST.POLICY.ROLE.ADMIN}) : undefined;
+        const props = createMock<React.ComponentProps<typeof WorkspaceInitialPage>>({policy, route: {params: {policyID: '1'}}});
+
+        // When the Workspace menu renders
+        render(
+            <OnyxListItemProvider>
+                <WorkspaceInitialPage {...props} />
+            </OnyxListItemProvider>,
+        );
+
+        // Then the three rows render as one plain list, because three rows are too few to be worth grouping
+        expect(getRenderedMenuEntries()).toEqual([
+            {text: 'workspace.common.profile', isSectionTitle: false},
+            {text: 'workspace.common.members', isSectionTitle: false},
+            {text: 'workspace.common.rooms', isSectionTitle: false},
         ]);
     });
 });

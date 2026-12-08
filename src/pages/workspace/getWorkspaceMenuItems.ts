@@ -91,7 +91,7 @@ type WorkspaceMenuItem = WithRequiredSentryLabel & {
     /** Other screens that render this item's page, so the menu treats them as this item */
     aliasScreenNames?: WorkspaceTopLevelScreens[];
 
-    /** Title of the section the item is grouped under. Undefined for Overview, which sits above every section. */
+    /** Title of the section the item is grouped under. Undefined for Overview, which sits above every section, and for every item of a workspace that isn't a group policy. */
     sectionTranslationKey?: TranslationPaths;
 };
 
@@ -449,6 +449,11 @@ function getWorkspaceMenuItems({
             screenName: SCREENS.WORKSPACE.MORE_FEATURES,
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.INITIAL.MORE_FEATURES,
         });
+    }
+
+    // A workspace that isn't a group policy only ever shows Overview, Members and Rooms, which is too short a list to split under a title.
+    if (!isGroupPolicy(policy)) {
+        return [overviewItem, ...manageItems];
     }
 
     const sectionedItems = [
