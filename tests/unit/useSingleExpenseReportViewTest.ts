@@ -24,8 +24,8 @@ describe('useSingleExpenseReportView', () => {
         mockBetaEnabledOrUnknown = false;
     });
 
-    it('waits for beta access even after the preference has loaded', () => {
-        // Given the saved preference is ready but beta access is not
+    it('waits for beta access even when a preference is stored', () => {
+        // Given a stored preference but unknown beta access
         mockStoredView = 'table';
         mockBetaEnabledOrUnknown = undefined;
 
