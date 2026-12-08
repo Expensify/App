@@ -122,6 +122,39 @@ describe('bootstrapAndroidForDevice', () => {
         expect(patched).toContain('initWith release\n                    minifyEnabled false\n                    signingConfig signingConfigs.debug');
     });
 
+    test('patches a Kotlin DSL build script with Kotlin DSL syntax', () => {
+        // Given the Kotlin DSL build script that Mobile-Expensify has since its Kotlin DSL migration
+        const buildGradle = `
+            defaultConfig {
+                applicationId = "org.me.mobiexpensifyg"
+            }
+            buildTypes {
+                getByName("release") {
+                    signingConfig = signingConfigs.getByName("release")
+                    isMinifyEnabled = true
+                    proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+                }
+                create("adhoc") {
+                    initWith(buildTypes.getByName("release"))
+                    applicationIdSuffix = ".adhoc"
+                }
+            }`;
+
+        // When release and adhoc are patched for a side-by-side install
+        const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch', ['release', 'adhoc'], 'kotlin');
+
+        // Then both use debug signing without R8 in Kotlin DSL syntax, so Gradle can still compile the script
+        expect(patched).toContain('applicationId = "com.example.expensify.branch"');
+        expect(patched).toContain(
+            'getByName("release") {\n                    signingConfig = signingConfigs.getByName("debug")\n                    isMinifyEnabled = false\n                    // proguardFiles(',
+        );
+        expect(patched).toContain(
+            'initWith(buildTypes.getByName("release"))\n                    isMinifyEnabled = false\n                    signingConfig = signingConfigs.getByName("debug")',
+        );
+        // Then a second run changes nothing, so the script can be rerun on an already patched checkout
+        expect(patchAndroidBuildGradle(patched, 'com.example.expensify.branch', ['release', 'adhoc'], 'kotlin')).toBe(patched);
+    });
+
     test('adds a synthetic Google Services client for the release build by default', () => {
         const identifiers = androidApplicationIDs('com.example.expensify', 'branch');
         const patched = patchGoogleServicesConfig(googleServicesFixture, identifiers);
