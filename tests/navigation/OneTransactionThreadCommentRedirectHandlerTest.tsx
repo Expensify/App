@@ -15,7 +15,7 @@ const EXPENSE_REPORT_ID = '54321';
 const THREAD_REPORT_ID = '12345';
 const THREAD_COMMENT_ID = '777';
 const BACK_TO = 'search';
-const REFERRER = 'notification';
+const ANCHOR_TRANSACTION_ID = '888';
 
 const mockNavigate = jest.fn();
 const mockMarkReportRHPWidth = jest.fn();
@@ -64,7 +64,7 @@ jest.mock('@hooks/useReportAction', () => ({
 }));
 
 let mockRouteName: string = SCREENS.RIGHT_MODAL.SEARCH_REPORT;
-let mockRouteParams: {reportID: string; backTo: string; referrer?: string} = {reportID: EXPENSE_REPORT_ID, backTo: BACK_TO};
+let mockRouteParams: {reportID: string; backTo: string; anchorTransactionID?: string} = {reportID: EXPENSE_REPORT_ID, backTo: BACK_TO};
 let mockIsFocused = true;
 
 jest.mock('@react-navigation/native', () => {
@@ -99,7 +99,9 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
 
     it('opens a thread comment linked on a one-expense report from Spend > Expenses in its thread when the report is a table', () => {
         // Given the table view, which lists only the report's own comments
-        // And a Spend > Expenses route of the one-expense report that links a comment of its transaction thread
+        // And a Spend > Expenses route of the one-expense report that links a comment of its transaction thread, with the
+        // expense as the anchor of the previous/next arrows
+        mockRouteParams = {reportID: EXPENSE_REPORT_ID, backTo: BACK_TO, anchorTransactionID: ANCHOR_TRANSACTION_ID};
 
         // When the table is rendered
         render(
@@ -110,9 +112,13 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
         );
 
         // Then the route is replaced with the thread's route, the same one a table row opens, so the comment is shown there
+        // And the thread keeps the anchor, so it shows the same previous/next arrows
         expect(mockMarkReportRHPWidth).toHaveBeenCalledWith(THREAD_REPORT_ID, 'wide');
         expect(mockNavigate).toHaveBeenCalledTimes(1);
-        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: THREAD_REPORT_ID, reportActionID: THREAD_COMMENT_ID, backTo: BACK_TO}), {forceReplace: true});
+        expect(mockNavigate).toHaveBeenCalledWith(
+            ROUTES.SEARCH_REPORT.getRoute({reportID: THREAD_REPORT_ID, reportActionID: THREAD_COMMENT_ID, backTo: BACK_TO, anchorTransactionID: ANCHOR_TRANSACTION_ID}),
+            {forceReplace: true},
+        );
     });
 
     it('opens a thread comment linked on a one-expense report from Spend > Reports in its thread when the report is a table', () => {
@@ -131,10 +137,9 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
         expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: THREAD_REPORT_ID, reportActionID: THREAD_COMMENT_ID, backTo: BACK_TO}), {forceReplace: true});
     });
 
-    it('opens the thread in the central pane when the table is a report screen there', () => {
-        // Given the table view and a report route in the central pane, opened from a notification, that links a comment of the transaction thread
-        mockRouteName = SCREENS.REPORT;
-        mockRouteParams = {reportID: EXPENSE_REPORT_ID, backTo: BACK_TO, referrer: REFERRER};
+    it('opens a thread comment linked on a one-expense report in the right-hand panel opened from a chat in its thread', () => {
+        // Given the table view and the report's right-hand panel route that links a comment of its transaction thread
+        mockRouteName = SCREENS.RIGHT_MODAL.EXPENSE_REPORT;
 
         // When the table is rendered
         render(
@@ -144,9 +149,27 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             />,
         );
 
-        // Then the central report route is replaced with the thread's, keeping where it was opened from and where back returns to
-        expect(mockMarkReportRHPWidth).not.toHaveBeenCalled();
-        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(THREAD_REPORT_ID, THREAD_COMMENT_ID, REFERRER, BACK_TO), {forceReplace: true});
+        // Then the thread replaces the report in the right-hand panel, like a table row opens it
+        expect(mockMarkReportRHPWidth).toHaveBeenCalledWith(THREAD_REPORT_ID, 'wide');
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: THREAD_REPORT_ID, reportActionID: THREAD_COMMENT_ID, backTo: BACK_TO}), {forceReplace: true});
+    });
+
+    it('keeps a report in the central pane and reads nothing', () => {
+        // Given the table view and a report route in the central pane that links a comment of the transaction thread,
+        // which pressing a parent comment never creates there
+        mockRouteName = SCREENS.REPORT;
+
+        // When the table is rendered
+        render(
+            <OneTransactionThreadCommentRedirectHandler
+                reportID={EXPENSE_REPORT_ID}
+                reportActionID={THREAD_COMMENT_ID}
+            />,
+        );
+
+        // Then the route is kept and the thread isn't looked up
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(mockOneTransactionThreadReportIDCalls.every((reportID) => reportID === undefined)).toBe(true);
     });
 
     it('keeps the route and reads nothing in the expense view', () => {

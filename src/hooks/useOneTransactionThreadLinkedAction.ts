@@ -6,13 +6,15 @@ import useOneTransactionThreadReportID from './useOneTransactionThreadReportID';
 import useReportAction from './useReportAction';
 
 /**
- * @returns the linked comment when it belongs to the report's one-transaction thread, or undefined when nothing is linked,
- * the report holds more than one expense, or the comment is one of the report's own actions
+ * @returns the linked comment and the ID of the thread it lives in when it belongs to the report's one-transaction thread.
+ * Both are undefined when nothing is linked, the report holds more than one expense, or the comment is one of the report's
+ * own actions.
  */
 function useOneTransactionThreadLinkedAction(reportID: string | undefined, reportActionID: string | undefined) {
     // Nothing needs to be read while no comment is linked
     const oneTransactionThreadReportID = useOneTransactionThreadReportID(reportActionID ? reportID : undefined);
-    return useReportAction(oneTransactionThreadReportID, reportActionID);
+    const linkedAction = useReportAction(oneTransactionThreadReportID, reportActionID);
+    return {linkedAction, transactionThreadReportID: linkedAction ? oneTransactionThreadReportID : undefined};
 }
 
 export default useOneTransactionThreadLinkedAction;

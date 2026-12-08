@@ -62,7 +62,7 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
     // this report's actions, so it can't anchor this report's pages: they would come back empty for every caller (the action
     // list, the receipt panel, the fetch handler). The thread's comments are read whole, so the comment still shows and is highlighted.
     // Nothing is looked up when the linked comment is ignored anyway.
-    const isLinkedActionInOneTransactionThread = !!useOneTransactionThreadLinkedAction(reportID, treatAsNoPaginationAnchor ? undefined : reportActionID);
+    const isLinkedActionInOneTransactionThread = !!useOneTransactionThreadLinkedAction(reportID, treatAsNoPaginationAnchor ? undefined : reportActionID).linkedAction;
 
     const getPaginationAnchorID = () => {
         if (treatAsNoPaginationAnchor) {
