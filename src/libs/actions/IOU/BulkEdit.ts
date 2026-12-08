@@ -110,41 +110,6 @@ function mergeBulkEditOnyxData(first: BulkEditWriteOnyxData, second: BulkEditWri
     };
 }
 
-function removeUnchangedBulkEditFields(
-    transactionChanges: TransactionChanges,
-    transaction: OnyxTypes.Transaction,
-    baseIOUReport: OnyxEntry<OnyxTypes.Report> | null,
-    policy: OnyxEntry<OnyxTypes.Policy>,
-): void {
-    const changeKeys = Object.keys(transactionChanges) as Array<keyof TransactionChanges>;
-    if (changeKeys.length === 0) {
-        return;
-    }
-
-    const iouType = isInvoiceReportReportUtils(baseIOUReport ?? undefined) ? CONST.IOU.TYPE.INVOICE : CONST.IOU.TYPE.SUBMIT;
-    const allowNegative = shouldEnableNegative(baseIOUReport ?? undefined, policy, iouType);
-    const currentDetails = getTransactionDetails(transaction, policy, allowNegative);
-    if (!currentDetails) {
-        return;
-    }
-
-    for (const field of changeKeys) {
-        const nextValue = transactionChanges[field];
-        const currentValue = currentDetails[field as keyof TransactionDetails];
-
-        const hasChanged = field === CONST.EDIT_REQUEST_FIELD.ATTENDEES ? !deepEqual(nextValue, currentValue) : nextValue !== currentValue;
-        // A failed-scan placeholder amount must always be treated as changed so that bulk-confirming the same
-        // displayed value (e.g. re-entering 0) still submits and clears the scan-failure error, mirroring the
-        // no-op bypass already used in IOUAmountSubmission.ts and TotalCell.tsx.
-        const isFailedScanAmountEdit = field === 'amount' && isFailedScanAmountPlaceholder(transaction);
-
-        if (!isFailedScanAmountEdit && !hasChanged) {
-            // eslint-disable-next-line no-param-reassign -- The caller creates this object for each transaction and owns it until filtering is complete.
-            delete transactionChanges[field];
-        }
-    }
-}
-
 type UpdateMultipleMoneyRequestsParams = {
     translate: LocaleContextProps['translate'];
     transactionIDs: string[];
@@ -320,15 +285,36 @@ function updateMultipleMoneyRequests({
         };
 
         const transactionChanges: TransactionChanges = {};
+        let currentDetails: TransactionDetails | undefined;
+        const addChangedField = <Field extends keyof TransactionChanges & keyof TransactionDetails>(field: Field, value: TransactionChanges[Field]) => {
+            // Re-entering a failed-scan placeholder amount must still submit so it clears the scan error.
+            if (field === 'amount' && isFailedScanAmountPlaceholder(transaction)) {
+                transactionChanges[field] = value;
+                return;
+            }
+
+            if (!currentDetails) {
+                const iouType = isInvoiceReportReportUtils(baseIouReport ?? undefined) ? CONST.IOU.TYPE.INVOICE : CONST.IOU.TYPE.SUBMIT;
+                const allowNegative = shouldEnableNegative(baseIouReport ?? undefined, transactionPolicy, iouType);
+                currentDetails = getTransactionDetails(transaction, transactionPolicy, allowNegative);
+            }
+
+            const currentValue = currentDetails?.[field];
+            const hasChanged = field === CONST.EDIT_REQUEST_FIELD.ATTENDEES ? !deepEqual(value, currentValue) : value !== currentValue;
+            if (!currentDetails || hasChanged) {
+                transactionChanges[field] = value;
+            }
+        };
 
         if (changes.merchant && canEditField(CONST.EDIT_REQUEST_FIELD.MERCHANT)) {
-            transactionChanges.merchant = changes.merchant;
+            addChangedField('merchant', changes.merchant);
         }
         if (changes.created && canEditField(CONST.EDIT_REQUEST_FIELD.DATE)) {
-            transactionChanges.created = changes.created;
+            addChangedField('created', changes.created);
         }
-        if (changes.amount !== undefined && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.AMOUNT)) {
-            transactionChanges.amount = changes.amount;
+        const editableAmount = changes.amount !== undefined && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.AMOUNT) ? changes.amount : undefined;
+        if (editableAmount !== undefined) {
+            addChangedField('amount', editableAmount);
         }
         // When bulk-editing amount on a taxed expense without also changing taxCode, recompute
         // taxAmount from the transaction's existing taxCode so offline optimistic data and the
@@ -340,14 +326,14 @@ function updateMultipleMoneyRequests({
             if (taxValue) {
                 const decimals = getCurrencyDecimals(getCurrency(transaction));
                 const taxAmount = calculateTaxAmount(taxValue, Math.abs(changes.amount), decimals);
-                transactionChanges.taxAmount = convertToBackendAmount(taxAmount);
+                addChangedField('taxAmount', convertToBackendAmount(taxAmount));
             }
         }
         if (changes.currency && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.CURRENCY)) {
-            transactionChanges.currency = changes.currency;
+            addChangedField('currency', changes.currency);
         }
         if (changes.category !== undefined && supportsExpenseFields && canEditField(CONST.EDIT_REQUEST_FIELD.CATEGORY)) {
-            transactionChanges.category = changes.category;
+            addChangedField('category', changes.category);
         }
 
         // Use bulkEditTagChanges to save tag changes. changes.tag is only for display.
@@ -374,32 +360,30 @@ function updateMultipleMoneyRequests({
                     tagListCount: transactionTagListCount,
                 });
             }
-            transactionChanges.tag = reconstructedTag;
+            addChangedField('tag', reconstructedTag);
         }
         if (changes.comment && canEditField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION)) {
-            transactionChanges.comment = getParsedComment(changes.comment);
+            addChangedField('comment', getParsedComment(changes.comment));
         }
         if (changes.taxCode && supportsExpenseFields && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.TAX_RATE)) {
-            transactionChanges.taxCode = changes.taxCode;
+            addChangedField('taxCode', changes.taxCode);
             const taxValue = getTaxValue(transactionPolicy, transaction, changes.taxCode);
-            transactionChanges.taxValue = taxValue;
+            addChangedField('taxValue', taxValue);
             const decimals = getCurrencyDecimals(getCurrency(transaction));
-            const effectiveAmount = transactionChanges.amount !== undefined ? Math.abs(transactionChanges.amount) : Math.abs(getAmount(transaction));
+            const effectiveAmount = Math.abs(editableAmount ?? getAmount(transaction));
             const taxAmount = calculateTaxAmount(taxValue, effectiveAmount, decimals);
-            transactionChanges.taxAmount = convertToBackendAmount(taxAmount);
+            addChangedField('taxAmount', convertToBackendAmount(taxAmount));
         }
 
         if (changes.billable !== undefined && supportsExpenseFields && canEditField(CONST.EDIT_REQUEST_FIELD.BILLABLE)) {
-            transactionChanges.billable = changes.billable;
+            addChangedField('billable', changes.billable);
         }
         if (changes.reimbursable !== undefined && canEditField(CONST.EDIT_REQUEST_FIELD.REIMBURSABLE)) {
-            transactionChanges.reimbursable = changes.reimbursable;
+            addChangedField('reimbursable', changes.reimbursable);
         }
         if (changes.attendees && supportsExpenseFields && canEditField(CONST.EDIT_REQUEST_FIELD.ATTENDEES) && shouldShowAttendees(CONST.IOU.TYPE.SUBMIT, transactionPolicy)) {
-            transactionChanges.attendees = changes.attendees;
+            addChangedField('attendees', changes.attendees);
         }
-
-        removeUnchangedBulkEditFields(transactionChanges, transaction, baseIouReport, transactionPolicy);
 
         const updates: Record<string, string | number | boolean> = {};
         if (transactionChanges.merchant) {
