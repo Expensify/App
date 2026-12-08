@@ -128,8 +128,9 @@ describe('useConfirmApproval', () => {
         await act(waitForBatchedUpdates);
 
         // When the user approves only the unheld expenses
-        act(() => {
+        await act(async () => {
             result.current.onApprove(false);
+            await waitForBatchedUpdates();
         });
 
         // Then the button and the approval both use the snapshot report, so the shown options match what gets approved
@@ -144,8 +145,9 @@ describe('useConfirmApproval', () => {
         await act(waitForBatchedUpdates);
 
         // When the user approves only the unheld expenses, an option offered because of the held snapshot expense
-        act(() => {
+        await act(async () => {
             result.current.onApprove(false);
+            await waitForBatchedUpdates();
         });
 
         // Then approveMoneyRequest also sees the held expense, so it computes the partial total instead of treating the approval as full
@@ -211,7 +213,10 @@ describe('useConfirmApproval', () => {
         await act(waitForBatchedUpdates);
 
         // When the report is approved
-        act(() => result.current.onApprove(true));
+        await act(async () => {
+            result.current.onApprove(true);
+            await waitForBatchedUpdates();
+        });
 
         // Then stale Search data cannot resurrect the cleared warning
         expect(mockShowConfirmModal).not.toHaveBeenCalled();

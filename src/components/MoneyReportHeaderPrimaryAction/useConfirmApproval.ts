@@ -30,7 +30,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import {autoReportedRejectedExpenseViolationsSelector} from '@selectors/TransactionViolations';
 // eslint-disable-next-line no-restricted-imports -- Violations must be live, not from the Search snapshot.
-import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
+import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 type UseConfirmApprovalOptions = {
     getAdditionalOnyxData?: () => AdditionalPayOnyxData;
@@ -67,8 +67,6 @@ function useConfirmApproval(
     const delegateAccountID = useDelegateAccountID();
     const [ownerLogin] = usePersonalDetail(moneyRequestReport?.ownerAccountID, loginSelector);
     const {transactions, violations: warningViolations, liveViolations: transactionViolations} = useReportApprovalWarningData(reportID, fallbackTransactions, fallbackViolations);
-    // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
-    const [autoReportedRejectedExpenseViolations] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: autoReportedRejectedExpenseViolationsSelector});
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
@@ -99,29 +97,34 @@ function useConfirmApproval(
             if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
                 startApprovedAnimation();
             }
-            approveMoneyRequest({
-                personalDetailsByLogins: getPersonalDetailsByLogin(),
-                getCurrencyDecimals,
-                expenseReport: moneyRequestReport,
-                expenseReportTransactions: transactions,
-                expenseReportPolicy: policy,
-                rules,
-                currentUserAccountIDParam: accountID,
-                currentUserEmailParam: email ?? '',
-                hasViolations,
-                isASAPSubmitBetaEnabled,
-                userBillingGracePeriodEnds,
-                amountOwed,
-                ownerBillingGracePeriodEnd,
-                ownerLogin,
-                full,
-                onApproved: shouldAnimateApproval ? startApprovedAnimation : undefined,
-                delegateEmail,
-                delegateAccountID,
-                isTrackIntentUser,
-                allTransactionViolations: {...autoReportedRejectedExpenseViolations, ...transactionViolations},
-                additionalOnyxData: getAdditionalOnyxData?.(),
-                isChatReportArchived,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live: replaces a useOnyx read of this key that never went through the snapshot redirection
+            Onyx.get(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS).then((allViolations) => {
+                // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
+                const autoReportedRejectedExpenseViolations = autoReportedRejectedExpenseViolationsSelector(allViolations);
+                approveMoneyRequest({
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    getCurrencyDecimals,
+                    expenseReport: moneyRequestReport,
+                    expenseReportTransactions: transactions,
+                    expenseReportPolicy: policy,
+                    rules,
+                    currentUserAccountIDParam: accountID,
+                    currentUserEmailParam: email ?? '',
+                    hasViolations,
+                    isASAPSubmitBetaEnabled,
+                    userBillingGracePeriodEnds,
+                    amountOwed,
+                    ownerBillingGracePeriodEnd,
+                    ownerLogin,
+                    full,
+                    onApproved: shouldAnimateApproval ? startApprovedAnimation : undefined,
+                    delegateEmail,
+                    delegateAccountID,
+                    isTrackIntentUser,
+                    allTransactionViolations: {...autoReportedRejectedExpenseViolations, ...transactionViolations},
+                    additionalOnyxData: getAdditionalOnyxData?.(),
+                    isChatReportArchived,
+                });
             });
         }, full);
     };
