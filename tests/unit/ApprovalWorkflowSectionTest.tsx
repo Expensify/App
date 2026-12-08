@@ -71,6 +71,17 @@ describe('ApprovalWorkflowSection', () => {
         jest.clearAllMocks();
     });
 
+    it('preserves the legacy gap between the default workflow title and its members', () => {
+        // Given a default workflow whose members are described as Everyone.
+        const approvalWorkflow = {...baseWorkflow, isDefault: true};
+
+        // When the section renders its title and member description.
+        renderSection({approvalWorkflow});
+
+        // Then the description retains the legacy four-pixel separation below the title.
+        expect(screen.getByText('Everyone')).toHaveStyle({marginTop: 4});
+    });
+
     it('renders the Edit pill that triggers the onPress handler', () => {
         const onPress = jest.fn();
         renderSection({approvalWorkflow: baseWorkflow, onPress});

@@ -226,7 +226,7 @@ function ApprovalWorkflowSection({
                     >
                         {approvalWorkflow.isDefault ? (
                             <Text
-                                style={[styles.textNormalThemeText, styles.lineHeightXLarge]}
+                                style={[styles.textNormalThemeText, styles.lineHeightXLarge, styles.mt1]}
                                 numberOfLines={4}
                             >
                                 {members}
