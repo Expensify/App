@@ -218,8 +218,12 @@ describe('PushRowWithModal', () => {
             </FSClassView>,
         );
 
-        // When its modal is composed
-        // Then the modal is masked too, since it opens a screen of its own that would otherwise record the search unmasked
+        // When the row and its modal are composed
+        const field = mockedFieldRow.mock.lastCall?.[0];
+
+        // Then the modal is masked too, since it opens a screen of its own that would otherwise record the search unmasked,
+        // while the row sets no class and follows the view around it
         expect(getModal()?.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(field?.forwardedFSClass).toBeUndefined();
     });
 });

@@ -72,9 +72,10 @@ type PushRowWithModalProps = PushRowWithModalBaseProps & (PushRowWithModalSingle
 function PushRowWithModal(props: PushRowWithModalProps) {
     const {optionsList, wrapperStyles, description, modalHeaderTitle, searchInputTitle, shouldAllowChange = true, disabled = false, errorText, onBlur = () => {}} = props;
     // The modal opens a screen of its own, which would otherwise record the search and the highlighted selection, so without a
-    // class of its own the row passes on the one of its container
+    // class of its own the row passes on the one of its container. The row itself only takes its own class: the container's
+    // could be the `fs-unmask` a screen sets by default, which would override a masked view around the row.
     const containerFSClass = useContext(FSClassContext);
-    const forwardedFSClass = props.forwardedFSClass ?? containerFSClass;
+    const modalFSClass = props.forwardedFSClass ?? containerFSClass;
     const [isModalVisible, setIsModalVisible] = useState(false);
     const [pendingSelection, setPendingSelection] = useState<string[]>([]);
     const shouldBlurOnCloseRef = useRef(true);
@@ -137,7 +138,7 @@ function PushRowWithModal(props: PushRowWithModalProps) {
                         .map((key) => optionsList[key])
                         .filter(Boolean)
                         .join(', ')}
-                    forwardedFSClass={forwardedFSClass}
+                    forwardedFSClass={props.forwardedFSClass}
                 >
                     {!!errorText && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                     {shouldAllowChange && <MenuItem.Chevron />}
@@ -159,7 +160,7 @@ function PushRowWithModal(props: PushRowWithModalProps) {
                 optionsList={optionsList}
                 headerTitle={modalHeaderTitle}
                 searchInputTitle={searchInputTitle}
-                forwardedFSClass={forwardedFSClass}
+                forwardedFSClass={modalFSClass}
             />
         </>
     );
