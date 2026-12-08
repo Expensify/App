@@ -101,17 +101,17 @@ runs:
               }
               const scores = Object.fromEntries(
                   Object.keys(SCORE_NAMES).map((name) => {
-                      const score = Number(parsed[name]);
-                      if (!Number.isFinite(score) || score < 0 || score > 100) {
+                      const score = parsed[name];
+                      if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 100) {
                           throw new Error(`Could not read the R8 ${name} score from ${json}`);
                       }
                       return [name, Math.round(score * 100) / 100];
                   }),
               );
-              const minimumScore = Number(parsed.minimumScore);
+              const minimumScore = parsed.minimumScore;
               return {
                   buildType: `${buildType.charAt(0).toUpperCase()}${buildType.slice(1)}`,
-                  minimumScore: Number.isFinite(minimumScore) && minimumScore >= 0 && minimumScore <= 100 ? minimumScore : undefined,
+                  minimumScore: typeof minimumScore === 'number' && Number.isFinite(minimumScore) && minimumScore >= 0 && minimumScore <= 100 ? minimumScore : undefined,
                   scores,
               };
           }
@@ -119,7 +119,7 @@ runs:
           function readBaseline(sha) {
               try {
                   const json = fs.readFileSync(process.env.BASELINE_PATH, 'utf8');
-                  return JSON.parse(json).unknown ? {unknown: true} : readScores(json);
+                  return JSON.parse(json).unknown ? undefined : readScores(json);
               } catch (error) {
                   core.warning(`Could not read the R8 scores of main at ${sha}: ${error.message}`);
                   return undefined;
@@ -138,7 +138,7 @@ runs:
           const build = readScores(process.env.R8_SCORES);
           const baselineSha = (process.env.BASELINE_KEY ?? '').replace('r8-scores-main-', '');
           const baseline = /^[0-9a-f]{40}$/.test(baselineSha) ? readBaseline(baselineSha) : undefined;
-          const hasBaseline = baseline && !baseline.unknown;
+          const hasBaseline = baseline !== undefined;
           const variant = /^[A-Za-z]+$/.test(process.env.VARIANT) ? process.env.VARIANT : 'Android';
           const appPullRequest = /^\d+$/.test(process.env.APP_PR_NUMBER) ? ` (Expensify/App#${process.env.APP_PR_NUMBER})` : '';
           const mobileExpensifyPullRequest = /^\d+$/.test(process.env.MOBILE_EXPENSIFY_PR_NUMBER) ? ` (Expensify/Mobile-Expensify#${process.env.MOBILE_EXPENSIFY_PR_NUMBER})` : '';
@@ -157,23 +157,22 @@ runs:
               }),
               '',
           ];
+          const mergeBase = formatCommitLink(repo, process.env.MERGE_BASE);
           if (hasBaseline) {
               lines.push(
                   baselineSha === process.env.MERGE_BASE
-                      ? `The main column is main at ${formatCommitLink(repo, baselineSha)}, the commit this build is based on.`
-                      : `The main column is main at ${formatCommitLink(repo, baselineSha)}, the closest commit with recorded scores before ${formatCommitLink(repo, process.env.MERGE_BASE)}, which this build is based on.`,
+                      ? `The main column is main at ${mergeBase}, the newest main commit in this build.`
+                      : `The main column is main at ${formatCommitLink(repo, baselineSha)}, the closest commit with recorded scores before ${mergeBase}, the newest main commit in this build.`,
               );
-          } else if (baseline?.unknown) {
-              lines.push(`Main at ${formatCommitLink(repo, baselineSha)} reused a native build without recorded R8 scores, so there is nothing to compare with.`);
-          } else if (!process.env.MERGE_BASE) {
-              lines.push('The main commit this build is based on could not be found, so there is nothing to compare with.');
+          } else if (process.env.MERGE_BASE) {
+              lines.push(`No R8 scores were recorded for main at ${mergeBase}, the newest main commit in this build, so there is nothing to compare with.`);
           } else {
-              lines.push('No R8 scores were recorded for the main commit this build is based on, so there is nothing to compare with.');
+              lines.push('The newest main commit in this build could not be found, so there is nothing to compare with.');
           }
           if (build.minimumScore !== undefined) {
               lines.push('', `The Android build fails when a score is below ${build.minimumScore}%, and Google Play requires at least 25% from February 2027.`);
           }
-          // postOrReplaceComment hides the last comment that starts with this prefix, and Release and Adhoc builds share it, so a pull request shows one R8 comment.
+          // postOrReplaceComment hides the last comment that starts with this prefix, and Release and Adhoc builds share it, so each new comment hides the previous one whichever variant posted it.
           core.setOutput('prefix', COMMENT_PREFIX);
           core.setOutput('body', lines.join('\n'));
 

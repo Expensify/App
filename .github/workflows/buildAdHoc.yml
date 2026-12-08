@@ -302,7 +302,7 @@ jobs:
           path: ${{ env.R8_SCORES_PATH }}
           key: r8-scores-fingerprint-${{ env.FINGERPRINT }}
 
-      # A successful build without scores reused a native build whose scores are not recorded, so pull requests based on this commit must not fall back to an older one. A failed build records nothing, so a rerun can still record its scores.
+      # A successful build without scores has no recorded scores for its native code, so pull requests based on this commit must not fall back to an older one. A failed build records nothing, so a rerun can still record its scores.
       - name: Mark the R8 scores of this commit as unknown
         id: markUnknownScores
         if: ${{ github.event_name == 'push' && needs.buildAndroid.result == 'success' && env.R8_SCORES == '' && steps.restoreReusedScores.outputs.cache-hit != 'true' }}

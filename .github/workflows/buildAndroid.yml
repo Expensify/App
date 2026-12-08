@@ -236,10 +236,11 @@ jobs:
           path: Mobile-Expensify/Android/build/reports/profile/
           if-no-files-found: ignore
 
-      # The R8 score check writes this file before it fails a build, so this step also runs after a failure.
+      # The R8 score check writes this file before it fails a build, so this step also runs after a failure. Production deploys run it too, so a bad scores file must not skip the artifact uploads.
       - name: Read the R8 scores
         id: readR8Scores
         if: ${{ !cancelled() }}
+        continue-on-error: true
         run: |
           # The Rock action exports FINGERPRINT through GITHUB_ENV.
           if [[ "${FINGERPRINT:-}" =~ ^[A-Za-z0-9]+$ ]]; then
