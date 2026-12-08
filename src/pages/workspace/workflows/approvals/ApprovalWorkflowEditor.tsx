@@ -223,6 +223,16 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                     )}
                 </MenuItemSectionRoot>
 
+                {!!approvalWorkflow.memberWorkflow && !approvalWorkflow.memberWorkflow.isConfirmed && (
+                    <Text style={[styles.textSupporting, styles.mb3]}>
+                        {translate('workflowsEditApprovalsPage.memberChangeDescription', {
+                            member: Str.isSMSLogin(approvalWorkflow.memberWorkflow.member.displayName)
+                                ? formatPhoneNumber(approvalWorkflow.memberWorkflow.member.displayName)
+                                : approvalWorkflow.memberWorkflow.member.displayName,
+                        })}
+                    </Text>
+                )}
+
                 {approvalWorkflow.approvers.map((approver, approverIndex) => {
                     const errorText = approverErrorMessage(approver, approverIndex);
                     // Without rules an approver has one employeeList entry shared by every workflow they are in, so an edit here

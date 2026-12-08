@@ -3972,6 +3972,7 @@ const translations = {
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Choose workflow',
         createNewWorkflow: 'Create new workflow',
+        memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
         title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',

@@ -28,7 +28,8 @@ type NativeText = React.ComponentType<React.PropsWithChildren>;
 
 jest.mock('@hooks/useOnyx', () => (key: string) => [key === mockApprovalWorkflowKey ? mockWorkflow : undefined]);
 jest.mock('@hooks/useLocalize', () => () => ({
-    translate: (key: string) => key,
+    translate: (key: string, params?: {member: string}) =>
+        key === 'workflowsEditApprovalsPage.memberChangeDescription' ? `Changing the first approver moves only ${params?.member} to a different workflow.` : key,
     formatPhoneNumber: (name: string) => name,
     toLocaleOrdinalWithWords: (index: number) => String(index),
     localeCompare: (a: string, b: string) => a.localeCompare(b),
@@ -116,6 +117,37 @@ beforeEach(() => {
 });
 
 describe('Approval workflow composed rows', () => {
+    it.each([false, true])('explains the single-member move only before confirmation (default workflow: %s)', (isDefault) => {
+        // Given an unconfirmed Members draft, including when its source is the default workflow
+        mockWorkflow.isDefault = isDefault;
+        mockWorkflow.memberWorkflow = {
+            policyID,
+            member: {email: 'moving@example.com', displayName: 'Moving Member'},
+            isConfirmed: false,
+        };
+
+        // When the editor previews changing the first approver
+        const view = renderEditor();
+
+        // Then the helper names only the member being moved, not all workflow members
+        const description = 'Changing the first approver moves only Moving Member to a different workflow.';
+        expect(screen.getByText(description)).toBeOnTheScreen();
+
+        // When the destination is confirmed
+        mockWorkflow = {...mockWorkflow, memberWorkflow: {...mockWorkflow.memberWorkflow, isConfirmed: true}};
+        view.rerender(
+            <ApprovalWorkflowEditor
+                approvalWorkflow={mockWorkflow}
+                policy={policy}
+                policyID={policyID}
+                ref={null}
+            />,
+        );
+
+        // Then the pre-confirmation helper disappears
+        expect(screen.queryByText(description)).toBeNull();
+    });
+
     it('keeps member and approver pills outside text value leaves with readable names and edit navigation', () => {
         // Given a workflow with one submitter and one approver
         const view = renderEditor();
@@ -129,6 +161,7 @@ describe('Approval workflow composed rows', () => {
         expect(screen.getByRole('button', {name: 'Approver One'})).toBeOnTheScreen();
         expect(screen.getByText('Member One')).toBeOnTheScreen();
         expect(screen.getByText('Approver One')).toBeOnTheScreen();
+        expect(screen.queryByText(/Changing the first approver moves only/)).toBeNull();
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0));
     });
 
