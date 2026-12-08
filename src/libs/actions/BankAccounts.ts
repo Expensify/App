@@ -1458,8 +1458,8 @@ function clearWiseBankAccountForm() {
     Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {isSuccess: null, errors: null, errorFields: null, verificationOfPayee: null});
 }
 
-function clearWiseVerificationOfPayee() {
-    Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {verificationOfPayee: null});
+function saveWiseNameCheckedAnswers(answers: string) {
+    Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, {nameCheckedAnswers: answers});
 }
 
 function clearReimbursementAccountBankCreation() {
@@ -2217,6 +2217,7 @@ export {
     createCorpayBankAccountForWalletFlow,
     getCorpayOnboardingFields,
     saveCorpayOnboardingCompanyDetails,
+    saveWiseNameCheckedAnswers,
     unshareBankAccount,
     clearUnshareBankAccountErrors,
     updateBankAccountName,
@@ -2229,7 +2230,6 @@ export {
     clearWiseBankAccountFields,
     clearWiseBankAccountFieldsKeepingCountry,
     clearWiseBankAccountForm,
-    clearWiseVerificationOfPayee,
     createWiseBankAccount,
     finishCorpayBankAccountOnboarding,
     shareBankAccountAndSetPayer,

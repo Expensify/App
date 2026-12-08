@@ -26,9 +26,9 @@ import {
     clearWiseBankAccountFields,
     clearWiseBankAccountFieldsKeepingCountry,
     clearWiseBankAccountForm,
-    clearWiseVerificationOfPayee,
     createWiseBankAccount,
     getWiseBankAccountFields,
+    saveWiseNameCheckedAnswers,
 } from '@userActions/BankAccounts';
 import {clearSensitiveAnswers} from '@userActions/DynamicForm';
 import {clearDraftValues, clearErrors, replaceDraftValues, setDraftValues} from '@userActions/FormActions';
@@ -38,13 +38,12 @@ import CONST, {COUNTRIES_US_BANK_FLOW} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
-import type {DynamicFormPage, DynamicFormSensitiveAnswers, PersonalBankAccount} from '@src/types/onyx';
+import type {DynamicFormSensitiveAnswers, PersonalBankAccount} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {isUserValidatedSelector} from '@selectors/Account';
-import {deepEqual} from 'fast-equals';
 import React, {useContext, useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import getCurrentSchemaAnswers from './getCurrentSchemaAnswers';
@@ -113,7 +112,13 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     const payoutType = wiseBankAccountFields?.payoutType;
     const formCurrency = wiseBankAccountFields?.currency;
     const schema = wiseBankAccountFields?.schema;
-    const verificationOfPayee = formState?.verificationOfPayee;
+    const currentAnswers = JSON.stringify(
+        Object.entries({...draftValues, ...sensitiveAnswers})
+            .filter(([, answer]) => answer !== '' && answer !== undefined && answer !== null)
+            .sort(([firstKey], [secondKey]) => (firstKey < secondKey ? -1 : 1)),
+    );
+    // The bank checked one set of answers, so its result stops applying as soon as any of them differs
+    const verificationOfPayee = wiseBankAccountFields?.nameCheckedAnswers === currentAnswers ? formState?.verificationOfPayee : undefined;
     const nameCheckError = verificationOfPayee
         ? {
               inputID: verificationOfPayee.field,
@@ -239,7 +244,6 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     const startOverWithCurrency = (currency: string) => {
         // One write, since a pick from the confirmation page replaces the screen, and a screen that opened on an empty draft would put the server's currency back
         replaceDraftValues(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {[CURRENCY_INPUT_ID]: currency});
-        clearWiseVerificationOfPayee();
         clearSensitiveAnswers(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM);
         setFormStartCount((count) => count + 1);
         getWiseBankAccountFields(selectedCountry, currency);
@@ -254,7 +258,6 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
             startOverWithCurrency(value);
             return;
         }
-        clearWiseVerificationOfPayee();
         // The answers a change clears, such as the zip of the old country, are cleared in the draft too, so Try again, which reads the draft, does not send them back
         const clearedKeys = getClearedAnswerKeys(otherAnswers);
         if (clearedKeys.length > 0) {
@@ -277,23 +280,13 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
         getWiseBankAccountFields(selectedCountry, getAnswerCurrency(answers), answers);
     };
 
-    const clearNameCheckForChangedAnswers = (_page: DynamicFormPage, answers: DynamicFormValues, pageSensitiveAnswers: DynamicFormValues) => {
-        if (!verificationOfPayee) {
-            return;
-        }
-        const keptAnswers: DynamicFormValues = {...draftValues, ...sensitiveAnswers};
-        const hasChangedAnswer = Object.entries({...answers, ...pageSensitiveAnswers}).some(([key, answer]) => !deepEqual(answer, keptAnswers[key]));
-        if (hasChangedAnswer) {
-            clearWiseVerificationOfPayee();
-        }
-    };
-
     // The flow keeps the answers when nothing is sent, so the user can tick the terms and confirm again. The tick itself is not sent, as in the Corpay flow.
     const submitForm = (answers: DynamicFormValues) => {
         if (!hasAcceptedTerms) {
             setShouldShowTermsError(true);
             return;
         }
+        saveWiseNameCheckedAnswers(currentAnswers);
         createWiseBankAccount(selectedCountry, getAnswerCurrency(answers), answers, !!verificationOfPayee?.canConfirm);
     };
 
@@ -331,7 +324,6 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
                 currency={wiseBankAccountFields.currency}
                 onRefreshRequirements={refreshForm}
                 onSubmit={submitForm}
-                onPageSubmit={clearNameCheckForChangedAnswers}
                 isSubmitting={!!formState?.isLoading}
                 submitError={getLatestErrorMessage(formState)}
                 submitFieldError={nameCheckError}

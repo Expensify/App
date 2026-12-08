@@ -736,15 +736,16 @@ describe('WiseDepositAccountContent', () => {
             // When the user fixes the name
             await saveHolderPage(NAME_ON_ACCOUNT);
 
-            // Then the old result is dropped
-            expect((await getOnyxValue(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM))?.verificationOfPayee).toBeUndefined();
+            // Then the old result no longer shows
             expect(screen.queryByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).not.toBeOnTheScreen();
 
-            // And the next Confirm sends the new answers without accepting anything
+            // And the next Confirm drops it and sends the new answers without accepting anything
+            global.fetch = TestHelper.getGlobalFetchMock();
             await pressConfirm();
-            expect(getCreateRequests()).toHaveLength(2);
-            expect(getCreateRequests().at(1)).not.toHaveProperty('confirmVerificationOfPayee');
-            const inputs = getCreateRequests().at(1)?.inputs;
+            expect((await getOnyxValue(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM))?.verificationOfPayee).toBeUndefined();
+            expect(getCreateRequests()).toHaveLength(1);
+            expect(getCreateRequests().at(0)).not.toHaveProperty('confirmVerificationOfPayee');
+            const inputs = getCreateRequests().at(0)?.inputs;
             expect(typeof inputs === 'string' ? JSON.parse(inputs) : undefined).toMatchObject({accountHolderName: NAME_ON_ACCOUNT});
         });
 
