@@ -5,21 +5,18 @@
 import {getCachedEnvironmentURL} from '@libs/Environment/Environment';
 import {getSharedProductOrigin, hasSharedProductHostBrake, readExperienceCookie} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
+import {getAccountID, getAuthToken, getAuthTokenType} from '@libs/Network/NetworkStore';
 import {waitForIdle} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 
 import {getShortLivedAuthToken} from '@userActions/Link';
-import {getAllIncludingOngoing as getAllPersistedRequests, waitForInitialization as waitForPersistedRequests} from '@userActions/PersistedRequests';
+import {getAllIncludingOngoing as getAllPersistedRequests} from '@userActions/PersistedRequests';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Session} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
 import {isAnonymousSessionSelector, isDelegateSessionSelector, isSupportalSessionSelector} from '@selectors/Session';
-import Onyx from 'react-native-onyx';
 
 import type {RedirectToSharedProductHost, ShouldRedirectToSharedProductHost} from './types';
 
@@ -51,45 +48,15 @@ function markRedirectInThisTab(): boolean {
     }
 }
 
-type SessionWatch = {
-    /** Resolves once the watch has seen the live session. From then on it gets each session value Onyx delivers, which is where the request takes its token from. */
-    waitUntilWatching: () => Promise<void>;
-
-    /** Whether every session seen so far was a signed in, ordinary session of the checked account */
-    hasOnlySeenCheckedAccount: () => boolean;
-
-    stop: () => void;
-};
-
 /**
- * The token request authenticates with whichever session is live when it is sent, and another tab can change that session through Onyx.
- * A renewed token for the same account is fine, but a Copilot session gets its own long-lived token back, so any other session seen while waiting means the token can't go into a URL.
+ * Whether the live session is an ordinary session of the account that passed the checks.
+ * The token request authenticates with the session NetworkStore holds when it is sent, and another tab can change that session through Onyx.
+ * A renewed token for the same account is fine, but a Copilot session gets its own long-lived token back, so any other session means the token can't go into a URL.
  */
-function watchSession(checkedSession: Session): SessionWatch {
-    let hasOnlySeenCheckedAccount = true;
-    let resolveWatching: () => void = () => {};
-    const watching = new Promise<void>((resolve) => {
-        resolveWatching = resolve;
-    });
-
-    // Uses connectWithoutView because this runs outside React and has to see each session value the request could be sent with, while a render only sees the latest one
-    const connection = Onyx.connectWithoutView({
-        key: ONYXKEYS.SESSION,
-        callback: (liveSession: OnyxEntry<Session>) => {
-            // Without an account ID on the checked session, no live session can be confirmed as the same account
-            const isCheckedAccount = !!liveSession?.authToken && checkedSession.accountID !== undefined && liveSession.accountID === checkedSession.accountID;
-            if (!isCheckedAccount || isSupportalSessionSelector(liveSession) || isDelegateSessionSelector(liveSession)) {
-                hasOnlySeenCheckedAccount = false;
-            }
-            resolveWatching();
-        },
-    });
-
-    return {
-        waitUntilWatching: () => watching,
-        hasOnlySeenCheckedAccount: () => hasOnlySeenCheckedAccount,
-        stop: () => connection.unsubscribe(),
-    };
+function isLiveSessionOfCheckedAccount(checkedSession: Session): boolean {
+    const authTokenType = getAuthTokenType();
+    const isCheckedAccount = !!getAuthToken() && getAccountID() === checkedSession.accountID;
+    return isCheckedAccount && authTokenType !== CONST.AUTH_TOKEN_TYPES.SUPPORT && authTokenType !== CONST.AUTH_TOKEN_TYPES.DELEGATE;
 }
 
 function buildTransitionURL(origin: string, shortLivedAuthToken: string, email: string | undefined, exitTo: string): string {
@@ -103,12 +70,21 @@ function buildTransitionURL(origin: string, shortLivedAuthToken: string, email: 
     return `${origin}/${ROUTES.TRANSITION_BETWEEN_APPS}?${params.toString()}`;
 }
 
+/** Whether requests are still queued. Leaving drops them, because the queue is stored on this host and the shared host can't send it. */
+function hasUnsentRequests(): boolean {
+    if (getAllPersistedRequests().length === 0) {
+        return false;
+    }
+    Log.info('[SharedProductHostRedirect] Staying on this host because queued requests have not been sent');
+    return true;
+}
+
 /**
  * Checked before the token request and again before navigating with the token. Offline, the shared host may not open,
  * and leaving drops requests that haven't reached the server, including any queued while the token was fetched.
  */
-function canLeaveWithToken(sessionWatch: SessionWatch): boolean {
-    if (!sessionWatch.hasOnlySeenCheckedAccount()) {
+function canLeaveWithToken(checkedSession: Session): boolean {
+    if (!isLiveSessionOfCheckedAccount(checkedSession)) {
         Log.info('[SharedProductHostRedirect] Staying on this host because the session changed');
         return false;
     }
@@ -116,44 +92,36 @@ function canLeaveWithToken(sessionWatch: SessionWatch): boolean {
         Log.info('[SharedProductHostRedirect] Staying on this host while offline');
         return false;
     }
-    if (getAllPersistedRequests().length > 0) {
-        Log.info('[SharedProductHostRedirect] Staying on this host because queued requests have not been sent');
-        return false;
-    }
-    return true;
+    return !hasUnsentRequests();
 }
 
 /**
  * A token request that failed or timed out while online and in the same session points at the server, which is likely to fail again,
  * so the tab mark stops every reload from repeating it. Offline or after a session change, the next load can try again.
  */
-function markTabAfterFailedTokenRequest(sessionWatch: SessionWatch) {
-    if (navigator.onLine === false || !canLeaveWithToken(sessionWatch)) {
+function markTabAfterFailedTokenRequest(checkedSession: Session) {
+    if (navigator.onLine === false || !canLeaveWithToken(checkedSession)) {
         return;
     }
     markRedirectInThisTab();
 }
 
-/**
- * The token is fetched only once the queue has drained, and only after the session watch has seen the live session the request is sent with.
- */
-async function getShortLivedAuthTokenAfterQueue(sessionWatch: SessionWatch, hasTimedOut: () => boolean, onTokenRequested: () => void): Promise<string | undefined> {
-    await waitForPersistedRequests();
+/** Fetches the token only once the queue has gone idle and the live session is still the checked one */
+async function getShortLivedAuthTokenAfterQueue(checkedSession: Session, hasTimedOut: () => boolean, onTokenRequested: () => void): Promise<string | undefined> {
     await waitForIdle();
-    await sessionWatch.waitUntilWatching();
-    if (hasTimedOut() || !canLeaveWithToken(sessionWatch)) {
+    if (hasTimedOut() || !canLeaveWithToken(checkedSession)) {
         return undefined;
     }
     onTokenRequested();
     const shortLivedAuthToken = await getShortLivedAuthToken();
     if (!shortLivedAuthToken && !hasTimedOut()) {
-        markTabAfterFailedTokenRequest(sessionWatch);
+        markTabAfterFailedTokenRequest(checkedSession);
     }
     return shortLivedAuthToken;
 }
 
 /** Resolves to undefined after the timeout, so a slow queue or token request never holds startup */
-function getShortLivedAuthTokenWithTimeout(sessionWatch: SessionWatch): Promise<string | undefined> {
+function getShortLivedAuthTokenWithTimeout(checkedSession: Session): Promise<string | undefined> {
     let timeoutID: ReturnType<typeof setTimeout> | undefined;
     let hasTimedOut = false;
     let hasRequestedToken = false;
@@ -163,7 +131,7 @@ function getShortLivedAuthTokenWithTimeout(sessionWatch: SessionWatch): Promise<
 
             // A queue that is still draining is shorter on the next load, so only a slow token request marks the tab
             if (hasRequestedToken) {
-                markTabAfterFailedTokenRequest(sessionWatch);
+                markTabAfterFailedTokenRequest(checkedSession);
             }
             Log.hmmm('[SharedProductHostRedirect] Staying on this host because the queue or the short-lived token took too long');
             resolve(undefined);
@@ -171,7 +139,7 @@ function getShortLivedAuthTokenWithTimeout(sessionWatch: SessionWatch): Promise<
     });
     return Promise.race([
         getShortLivedAuthTokenAfterQueue(
-            sessionWatch,
+            checkedSession,
             () => hasTimedOut,
             () => {
                 hasRequestedToken = true;
@@ -179,6 +147,15 @@ function getShortLivedAuthTokenWithTimeout(sessionWatch: SessionWatch): Promise<
         ),
         timeout,
     ]).finally(() => clearTimeout(timeoutID));
+}
+
+/** Resolves once the queue has gone idle or the timeout has passed, so a slow queue never holds startup */
+function waitForIdleWithTimeout(): Promise<void> {
+    let timeoutID: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+        timeoutID = setTimeout(resolve, CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
+    });
+    return Promise.race([waitForIdle().then(() => undefined), timeout]).finally(() => clearTimeout(timeoutID));
 }
 
 const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () => {
@@ -224,7 +201,16 @@ const redirectToSharedProductHost: RedirectToSharedProductHost = async (session)
 
     // A /transition link carries its own token, and a signed out page needs no session, so both move as they are
     const isTransitionLink = pathname === `/${ROUTES.TRANSITION_BETWEEN_APPS}`;
-    if (!session?.authToken || isAnonymousSessionSelector(session) || isTransitionLink) {
+    const isSignedIn = !!session?.authToken && !isAnonymousSessionSelector(session);
+    if (!isSignedIn || isTransitionLink) {
+        // A signed in tab sends its queued requests first, and stays if the App went offline or some are still queued after the wait
+        if (isSignedIn) {
+            await waitForIdleWithTimeout();
+            if (getIsOffline() || hasUnsentRequests()) {
+                return false;
+            }
+        }
+
         // Marked right before leaving, so a tab stopped by a check above can try again on the next load
         if (!markRedirectInThisTab()) {
             return false;
@@ -234,24 +220,19 @@ const redirectToSharedProductHost: RedirectToSharedProductHost = async (session)
         return true;
     }
 
-    const sessionWatch = watchSession(session);
-    try {
-        // A token that arrives after the timeout is dropped here, because only the race's result can navigate
-        const shortLivedAuthToken = await getShortLivedAuthTokenWithTimeout(sessionWatch);
-        if (!shortLivedAuthToken) {
-            Log.hmmm('[SharedProductHostRedirect] Staying on this host without a short-lived token');
-            return false;
-        }
-        if (!canLeaveWithToken(sessionWatch) || !markRedirectInThisTab()) {
-            return false;
-        }
-
-        Log.info('[SharedProductHostRedirect] Moving to the shared host with a short-lived token');
-        window.location.replace(buildTransitionURL(origin, shortLivedAuthToken, session.email, `${pathname.slice(1)}${search}`));
-        return true;
-    } finally {
-        sessionWatch.stop();
+    // A token that arrives after the timeout is dropped here, because only the race's result can navigate
+    const shortLivedAuthToken = await getShortLivedAuthTokenWithTimeout(session);
+    if (!shortLivedAuthToken) {
+        Log.hmmm('[SharedProductHostRedirect] Staying on this host without a short-lived token');
+        return false;
     }
+    if (!canLeaveWithToken(session) || !markRedirectInThisTab()) {
+        return false;
+    }
+
+    Log.info('[SharedProductHostRedirect] Moving to the shared host with a short-lived token');
+    window.location.replace(buildTransitionURL(origin, shortLivedAuthToken, session.email, `${pathname.slice(1)}${search}`));
+    return true;
 };
 
 export {shouldRedirectToSharedProductHost, redirectToSharedProductHost};

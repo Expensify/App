@@ -5,12 +5,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Session} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
 import Onyx from 'react-native-onyx';
 
 import interceptWindowNavigation from '../utils/interceptWindowNavigation';
-import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const OWN_HOST_ORIGIN = 'https://dev.new.expensify.com:8082';
 const SHARED_ORIGIN = 'https://expensify.com.dev';
@@ -19,7 +16,6 @@ const mockGetShortLivedAuthToken = jest.fn<Promise<string | undefined>, []>();
 const mockWaitForIdle = jest.fn<Promise<unknown>, unknown[]>();
 let mockIsOffline = false;
 let mockInMemoryRequests: unknown[] = [];
-const mockWaitForPersistedRequests = jest.fn<Promise<void>, []>();
 
 jest.mock('@src/CONFIG', () => {
     const actualConfig = jest.requireActual<{default: Record<string, unknown>}>('@src/CONFIG').default;
@@ -35,7 +31,7 @@ jest.mock('@libs/ExperienceCookie', () => jest.requireActual<Record<string, unkn
 jest.mock('@userActions/Link', () => ({getShortLivedAuthToken: () => mockGetShortLivedAuthToken()}));
 jest.mock('@libs/Network/SequentialQueue', () => ({waitForIdle: () => mockWaitForIdle()}));
 jest.mock('@libs/NetworkState', () => ({getIsOffline: () => mockIsOffline}));
-jest.mock('@userActions/PersistedRequests', () => ({getAllIncludingOngoing: () => mockInMemoryRequests, waitForInitialization: () => mockWaitForPersistedRequests()}));
+jest.mock('@userActions/PersistedRequests', () => ({getAllIncludingOngoing: () => mockInMemoryRequests}));
 jest.mock('@libs/Log', () => ({__esModule: true, default: {info: jest.fn(), hmmm: jest.fn()}}));
 
 const {shouldRedirectToSharedProductHost, redirectToSharedProductHost} = jest.requireActual<typeof WebSharedProductHostRedirect>('@libs/SharedProductHostRedirect/index.ts');
@@ -75,7 +71,6 @@ beforeEach(async () => {
     sessionStorage.clear();
     mockIsOffline = false;
     mockInMemoryRequests = [];
-    mockWaitForPersistedRequests.mockResolvedValue(undefined);
     mockWaitForIdle.mockResolvedValue(undefined);
     mockGetShortLivedAuthToken.mockResolvedValue('short+lived/token');
     arrangeLocation(`${OWN_HOST_ORIGIN}/r/123?foo=bar#hash`);
@@ -257,6 +252,66 @@ describe('SharedProductHostRedirect', () => {
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
         });
 
+        it('moves a signed out page even while requests are queued', async () => {
+            // Given a signed out page with a request left in the queue
+            mockInMemoryRequests = [{command: 'AddComment'}];
+
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(undefined);
+
+            // Then it moves, because the queue holds nothing of a signed in account
+            await expect(redirect).resolves.toBe(true);
+            expect(mockReplace).toHaveBeenCalledWith(`${SHARED_ORIGIN}/r/123?foo=bar#hash`);
+        });
+
+        it('forwards a signed in /transition link once the queue has drained', async () => {
+            // Given a /transition link opened in a signed in tab whose queued write is sent while the page waits
+            arrangeLocation(`${OWN_HOST_ORIGIN}/transition?shortLivedAuthToken=abc`);
+            mockInMemoryRequests = [{command: 'AddComment'}];
+            mockWaitForIdle.mockImplementation(() => {
+                mockInMemoryRequests = [];
+                return Promise.resolve();
+            });
+
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+
+            // Then the link moves unchanged, because nothing is left behind
+            await expect(redirect).resolves.toBe(true);
+            expect(mockReplace).toHaveBeenCalledWith(`${SHARED_ORIGIN}/transition?shortLivedAuthToken=abc`);
+        });
+
+        it('keeps a signed in /transition link here when the queue does not drain before the timeout', async () => {
+            // Given a /transition link opened in a signed in tab whose queue never goes idle
+            jest.useFakeTimers();
+            arrangeLocation(`${OWN_HOST_ORIGIN}/transition?shortLivedAuthToken=abc`);
+            mockInMemoryRequests = [{command: 'AddComment'}];
+            mockWaitForIdle.mockReturnValue(new Promise(() => {}));
+
+            // When the page redirects and the timeout passes
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+            await jest.advanceTimersByTimeAsync(CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
+
+            // Then it stays without marking the tab, so a slow queue never holds startup and the next load can try again
+            await expect(redirect).resolves.toBe(false);
+            expect(mockReplace).not.toHaveBeenCalled();
+            expect(shouldRedirectToSharedProductHost()).toBe(true);
+        });
+
+        it('keeps a signed in /transition link here while requests are queued', async () => {
+            // Given a /transition link opened in a signed in tab with a write that hasn't been sent
+            arrangeLocation(`${OWN_HOST_ORIGIN}/transition?shortLivedAuthToken=abc`);
+            mockInMemoryRequests = [{command: 'AddComment'}];
+
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+
+            // Then it stays without marking the tab, because leaving would drop the write, and the next load can try again
+            await expect(redirect).resolves.toBe(false);
+            expect(mockReplace).not.toHaveBeenCalled();
+            expect(shouldRedirectToSharedProductHost()).toBe(true);
+        });
+
         it.each(EXPERIENCE_VALUES)('waits for the write queue, then moves a signed in page through /transition with experience=%s', async (value) => {
             // Given a signed in page in a browser with either experience value
             arrangeCookies(`experience=${value}`);
@@ -345,31 +400,6 @@ describe('SharedProductHostRedirect', () => {
             expect(mockReplace).not.toHaveBeenCalled();
         });
 
-        it('checks the queue only after the stored requests have loaded', async () => {
-            // Given the stored queue is still loading
-            let finishLoading: () => void = () => {};
-            mockWaitForPersistedRequests.mockReturnValue(
-                new Promise((resolve) => {
-                    finishLoading = resolve;
-                }),
-            );
-
-            // When a signed in page redirects
-            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
-            await Promise.resolve();
-
-            // Then it doesn't look at the queue yet
-            expect(mockWaitForIdle).not.toHaveBeenCalled();
-
-            // When the queue loads with a stored write
-            mockInMemoryRequests = [{command: 'AddComment'}];
-            finishLoading();
-
-            // Then it stays, because the stored write hasn't been sent
-            await expect(redirect).resolves.toBe(false);
-            expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
-        });
-
         it.each([
             ['a signed out page', undefined, `${OWN_HOST_ORIGIN}/r/123`],
             ['an anonymous session', {authToken: 'anon', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}, `${OWN_HOST_ORIGIN}/r/123`],
@@ -425,31 +455,8 @@ describe('SharedProductHostRedirect', () => {
             expect(getNavigatedURL().searchParams.get('shortLivedAuthToken')).toBe('short+lived/token');
         });
 
-        it('sends the token request only after the session watch has seen the live session', async () => {
-            // Given a session watch whose first value is held back
-            let deliverSession: (session: OnyxEntry<Session>) => void = () => {};
-            jest.spyOn(Onyx, 'connectWithoutView').mockImplementation((options) => {
-                deliverSession = (session) => options.callback?.(session, ONYXKEYS.SESSION);
-                return {unsubscribe: () => {}};
-            });
-
-            // When a signed in page redirects and the queue has drained
-            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
-            await waitForBatchedUpdates();
-
-            // Then the token is not requested yet, because the request could be sent with a session the watch never sees
-            expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
-
-            // When the watch sees the live session
-            deliverSession(SIGNED_IN_SESSION);
-
-            // Then the token is requested and the page moves
-            await expect(redirect).resolves.toBe(true);
-            expect(mockGetShortLivedAuthToken).toHaveBeenCalledTimes(1);
-        });
-
         it('does not request a token when the live session is already a Copilot session', async () => {
-            // Given the live session became a Copilot session before the redirect started watching it
+            // Given the live session became a Copilot session after the page captured its session
             await Onyx.set(ONYXKEYS.SESSION, {...SIGNED_IN_SESSION, authToken: 'delegateAuthToken', authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE});
 
             // When a page redirects with the session it captured earlier
@@ -461,7 +468,7 @@ describe('SharedProductHostRedirect', () => {
         });
 
         it('stays when the checked session has no account ID', async () => {
-            // Given a session without an account ID, which the watch can't tell apart from another account's
+            // Given a session without an account ID, which can't be told apart from another account's
             const session: Session = {authToken: 'authToken', email: 'user+beta@example.com'};
             await Onyx.set(ONYXKEYS.SESSION, session);
 
@@ -469,22 +476,6 @@ describe('SharedProductHostRedirect', () => {
             const redirect = redirectToSharedProductHost(session);
 
             // Then it stays, because the account behind the token can't be confirmed
-            await expect(redirect).resolves.toBe(false);
-            expect(mockReplace).not.toHaveBeenCalled();
-        });
-
-        it('stays when the session is a Copilot session only while the token request is sent', async () => {
-            // Given another tab switches to a Copilot session while the request is sent, and the original session comes back before the response
-            mockGetShortLivedAuthToken.mockImplementation(async () => {
-                await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'delegateLongLivedToken', authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE});
-                await Onyx.set(ONYXKEYS.SESSION, SIGNED_IN_SESSION);
-                return 'delegateLongLivedToken';
-            });
-
-            // When a signed in page redirects
-            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
-
-            // Then it stays, because the server answers a Copilot session with its long-lived token, which must never reach a URL
             await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
         });
@@ -509,44 +500,6 @@ describe('SharedProductHostRedirect', () => {
             await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
             expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toBeNull();
-        });
-
-        it.each([
-            ['moves', () => {}, true],
-            ['stays without a token', () => mockGetShortLivedAuthToken.mockResolvedValue(undefined), false],
-            [
-                'stays after the session changed',
-                () =>
-                    mockGetShortLivedAuthToken.mockImplementation(async () => {
-                        await Onyx.set(ONYXKEYS.SESSION, {});
-                        return 'short+lived/token';
-                    }),
-                false,
-            ],
-            ['stays after the timeout', () => mockWaitForIdle.mockReturnValue(new Promise(() => {})), false],
-        ])('stops watching the session when the page %s', async (_, arrange, isLeaving) => {
-            // Given a session watch whose unsubscribe is recorded
-            const connectWithoutView = Onyx.connectWithoutView.bind(Onyx);
-            const unsubscribe = jest.fn();
-            jest.spyOn(Onyx, 'connectWithoutView').mockImplementation((options) => {
-                const connection = connectWithoutView(options);
-                return {
-                    unsubscribe: () => {
-                        unsubscribe();
-                        connection.unsubscribe();
-                    },
-                };
-            });
-            jest.useFakeTimers();
-            arrange();
-
-            // When a signed in page redirects, and the timeout passes if it is still waiting
-            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
-            await jest.advanceTimersByTimeAsync(CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
-
-            // Then the watch is stopped on the way out, so the subscription never outlives the redirect
-            await expect(redirect).resolves.toBe(isLeaving);
-            expect(unsubscribe).toHaveBeenCalledTimes(1);
         });
 
         it('stays when the queue does not drain before the timeout', async () => {

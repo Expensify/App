@@ -24,7 +24,7 @@ function SharedProductHostRedirectHandler({onStay}: SharedProductHostRedirectHan
             return;
         }
 
-        // A later session change doesn't restart the move, because the move watches the live session itself until it navigates
+        // A later session change doesn't restart the move, because the move checks the live session itself before it navigates
         hasStarted.current = true;
         redirectToSharedProductHost(session)
             .then((isLeaving) => {
