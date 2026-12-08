@@ -44,6 +44,15 @@ function Subtitle({optionItem, viewMode, previewNativeID}: SubtitleProps) {
     const alternateTextFSClass = FS.getChatFSClass(optionItem);
 
     const containsCustomEmojiWithText = containsCustomEmojiUtils(alternateText) && !containsOnlyCustomEmoji(alternateText);
+    const preview = containsCustomEmojiWithText ? (
+        <TextWithEmojiFragment
+            message={alternateText}
+            style={[alternateTextStyle, styles.mh0]}
+            alignCustomEmoji
+        />
+    ) : (
+        alternateText
+    );
 
     return (
         <Text
@@ -52,24 +61,20 @@ function Subtitle({optionItem, viewMode, previewNativeID}: SubtitleProps) {
             accessibilityLabel={translate('accessibilityHints.lastChatMessagePreview')}
             fsClass={alternateTextFSClass}
         >
-            {/* The outer text carries a generic label, so the row is described by this inner one, which holds only the preview.
-                It takes only the text styles, since a nested text keeps its own margins on the web, and no label of its own, which
-                Text would otherwise set from the preview on Android */}
-            <Text
-                style={[styles.sidebarLinkText, styles.textLabelSupporting, styles.pre]}
-                nativeID={previewNativeID}
-                accessibilityLabel={undefined}
-            >
-                {containsCustomEmojiWithText ? (
-                    <TextWithEmojiFragment
-                        message={alternateText}
-                        style={[alternateTextStyle, styles.mh0]}
-                        alignCustomEmoji
-                    />
-                ) : (
-                    alternateText
-                )}
-            </Text>
+            {alternateTextFSClass === CONST.FULLSTORY.CLASS.MASK ? (
+                // A masked row is described by its preview, and the outer text carries a generic label, so the preview goes in an inner
+                // text with only the text styles (a nested text keeps its own margins on the web) and no label of its own, which
+                // Text would otherwise set from the preview on Android
+                <Text
+                    style={[styles.sidebarLinkText, styles.textLabelSupporting, styles.pre]}
+                    nativeID={previewNativeID}
+                    accessibilityLabel={undefined}
+                >
+                    {preview}
+                </Text>
+            ) : (
+                preview
+            )}
         </Text>
     );
 }
