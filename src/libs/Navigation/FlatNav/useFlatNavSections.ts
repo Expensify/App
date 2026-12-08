@@ -3,8 +3,12 @@
  * cheaper `useFlatNavSectionRows` instead.
  * It does not check the flat nav beta: consumers only mount when the beta is on.
  */
+import useOnyx from '@hooks/useOnyx';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useTodoCounts from '@hooks/useTodoCounts';
+
+import ONYXKEYS from '@src/ONYXKEYS';
+import {accountIDSelector} from '@src/selectors/Session';
 
 import type {FlatNavSection} from './types';
 
@@ -20,8 +24,9 @@ function useFlatNavSections({isActive = true}: UseFlatNavSectionsParams = {}): F
     const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isActive);
     const {counts} = useTodoCounts(isActive);
     const savedSearchItems = useFlatNavSavedSearchItems(isActive);
+    const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
 
-    return buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts: counts});
+    return buildFlatNavSections({typeMenuSections, savedSearchItems, currentUserAccountID, todoCounts: counts});
 }
 
 export default useFlatNavSections;

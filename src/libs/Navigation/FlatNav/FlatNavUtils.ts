@@ -10,7 +10,7 @@ import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKe
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
-import {formatBadgeText, getItemBadgeText, isTodoSearchKey, SAVED_SEARCH_FALLBACK_ICON_NAME} from '@libs/SearchUIUtils';
+import {formatBadgeText, getItemBadgeText, getSuggestedSearches, isTodoSearchKey, SAVED_SEARCH_FALLBACK_ICON_NAME} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -52,7 +52,8 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         id: FLAT_NAV.SECTION.REPORTS,
         translationPath: 'common.reports',
         iconName: 'Document',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY],
+        rowSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS,
     },
     {
         id: FLAT_NAV.SECTION.ACCOUNTING,
@@ -80,10 +81,13 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
     },
 ];
 
-/** Labels a search as it reads inside its own section, where repeating the section's label would say nothing. */
-const IN_SECTION_TRANSLATION_PATH_OVERRIDES: Partial<Record<SearchKey, TranslationPaths>> = {
-    [CONST.SEARCH.SEARCH_KEYS.REPORTS]: 'search.tabs.myReports',
-};
+/**
+ * Searches the Spend menu does not list, each shown whenever the Spend menu shows the search it narrows. My reports
+ * narrows all reports to the ones the user submitted.
+ */
+const FLAT_NAV_ONLY_SEARCHES: ReadonlyArray<{searchKey: FlatNavCannedSearchKey; narrowedSearchKey: FlatNavCannedSearchKey}> = [
+    {searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, narrowedSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS},
+];
 
 type BuildFlatNavSectionsParams = {
     /** The Spend sections with insights omitted and travel gated by the travelApproval beta, ensuring all Spend visibility rules apply */
@@ -91,6 +95,9 @@ type BuildFlatNavSectionsParams = {
 
     /** Already sorted */
     savedSearchItems: FlatNavSavedSearchItem[];
+
+    /** Builds the queries of the searches the Spend menu does not list, such as My reports */
+    currentUserAccountID?: number;
 
     /** Left out by consumers that do not show badges */
     todoCounts?: TodoCounts;
@@ -117,7 +124,7 @@ function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): Flat
     if (searchKeyToSavedSearchID(searchKey)) {
         return FLAT_NAV.SECTION.SAVED;
     }
-    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.searchKeys.some((key) => key === searchKey))?.id;
+    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.rowSearchKey === searchKey || definition.searchKeys.some((key) => key === searchKey))?.id;
 }
 
 function getFlatNavSectionBadgeText(items: FlatNavItem[], todoCounts: TodoCounts): string | undefined {
@@ -134,7 +141,7 @@ function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: Sear
         type: FLAT_NAV.ITEM_TYPE.CANNED_SEARCH,
         key: searchKey,
         sectionID,
-        translationPath: IN_SECTION_TRANSLATION_PATH_OVERRIDES[searchKey] ?? menuItem.translationPath,
+        translationPath: menuItem.translationPath,
         iconName: menuItem.icon,
         searchQuery: menuItem.searchQuery,
     };
@@ -145,13 +152,20 @@ function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: Sear
  * it, so flat nav never disagrees with it. The sections carry no badges unless `todoCounts` is given, in which case
  * `applyFlatNavTodoCounts` adds them.
  */
-function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: BuildFlatNavSectionsParams): FlatNavSection[] {
+function buildFlatNavSections({typeMenuSections, savedSearchItems, currentUserAccountID, todoCounts}: BuildFlatNavSectionsParams): FlatNavSection[] {
     const menuItemsByKey = new Map<SearchKey, SearchTypeMenuItem>();
     let hasSavedSearchesSection = false;
     for (const typeMenuSection of typeMenuSections) {
         hasSavedSearchesSection ||= typeMenuSection.translationPath === SAVED_SEARCHES_TRANSLATION_PATH;
         for (const menuItem of typeMenuSection.menuItems) {
             menuItemsByKey.set(menuItem.key, menuItem);
+        }
+    }
+    const flatNavOnlySearches = FLAT_NAV_ONLY_SEARCHES.filter(({narrowedSearchKey}) => menuItemsByKey.has(narrowedSearchKey));
+    if (flatNavOnlySearches.length > 0) {
+        const suggestedSearches = getSuggestedSearches(currentUserAccountID);
+        for (const {searchKey} of flatNavOnlySearches) {
+            menuItemsByKey.set(searchKey, suggestedSearches[searchKey]);
         }
     }
 
@@ -171,11 +185,13 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
         if (items.length === 0) {
             continue;
         }
+        const rowMenuItem = definition.rowSearchKey ? menuItemsByKey.get(definition.rowSearchKey) : undefined;
         sections.push({
             id: definition.id,
             translationPath: definition.translationPath,
             iconName: definition.iconName,
             items,
+            rowItem: definition.rowSearchKey && rowMenuItem ? buildCannedSearchItem(definition.rowSearchKey, rowMenuItem, definition.id) : undefined,
         });
     }
     return todoCounts ? sections.map((section) => applyFlatNavTodoCounts(section, todoCounts)) : sections;
@@ -192,12 +208,13 @@ function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey |
     if (!searchKey || !section) {
         return undefined;
     }
-    return {sectionID: section.id, itemKey: section.items.some((item) => item.key === searchKey) ? searchKey : undefined};
+    const isOpenedFromSection = section.rowItem?.key === searchKey || section.items.some((item) => item.key === searchKey);
+    return {sectionID: section.id, itemKey: isOpenedFromSection ? searchKey : undefined};
 }
 
-/** The item a section opens when its row is pressed: the first one that can be opened. */
+/** The search a section opens when its row is pressed: the row's own search, otherwise the first item that can be opened. */
 function getFlatNavSectionDefaultItem(section: FlatNavSection): FlatNavItem | undefined {
-    return section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
+    return section.rowItem ?? section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
 }
 
 /**
@@ -241,11 +258,11 @@ function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts)
 }
 
 /**
- * A single item list would only repeat what the row opens. The Saved section always lists its items, because each saved
- * search row has a menu to rename, share or delete it.
+ * A single item list would only repeat what the row opens, unless the row opens a search of its own. The Saved section
+ * always lists its items, because each saved search row has a menu to rename, share or delete it.
  */
 function shouldShowFlatNavSectionSubnav(section: FlatNavSection): boolean {
-    return section.id === FLAT_NAV.SECTION.SAVED || section.items.length > 1;
+    return section.id === FLAT_NAV.SECTION.SAVED || section.items.length > 1 || !!section.rowItem;
 }
 
 /**

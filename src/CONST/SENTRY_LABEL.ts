@@ -514,6 +514,7 @@ const SENTRY_LABEL = {
         TYPE_MENU_TAB: {
             EXPENSES: 'Search-TypeMenuTab-Expenses',
             REPORTS: 'Search-TypeMenuTab-Reports',
+            MY_REPORTS: 'Search-TypeMenuTab-MyReports',
             SUBMIT: 'Search-TypeMenuTab-Submit',
             APPROVE: 'Search-TypeMenuTab-Approve',
             PAY: 'Search-TypeMenuTab-Pay',
@@ -781,6 +782,7 @@ const SENTRY_LABEL = {
         TYPE_MENU_ITEM: {
             EXPENSES: 'Search-TypeMenuItem-Expenses',
             REPORTS: 'Search-TypeMenuItem-Reports',
+            MY_REPORTS: 'Search-TypeMenuItem-MyReports',
             SUBMIT: 'Search-TypeMenuItem-Submit',
             APPROVE: 'Search-TypeMenuItem-Approve',
             PAY: 'Search-TypeMenuItem-Pay',
