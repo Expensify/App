@@ -119,10 +119,10 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
 }
 
 const hasTransactionsSelector = (transactions: OnyxCollection<Transaction>) =>
-    Object.values(transactions ?? {}).filter((transaction) => transaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length > 0;
+    Object.values(transactions ?? {}).some((transaction) => transaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
 const hasExpenseReportsSelector = (reports: OnyxCollection<Report>) =>
-    Object.values(reports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length > 0;
+    Object.values(reports ?? {}).some((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
 function EmptySearchViewContent({
     similarSearchHash,
@@ -216,7 +216,7 @@ function EmptySearchViewContent({
         }, session);
     };
 
-    const typeMenuItems = typeMenuSections.map((section) => section.menuItems).flat();
+    const typeMenuItems = typeMenuSections.flatMap((section) => section.menuItems);
 
     // Default 'Folder' illustration styles
     const defaultViewItemHeader = useSearchEmptyStateIllustration();

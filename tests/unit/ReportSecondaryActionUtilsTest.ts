@@ -4372,6 +4372,44 @@ describe('getSecondaryAction', () => {
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.HOLD)).toBe(true);
     });
 
+    it('passes the report actions to the hold check, so it reads the forward since the last submit from them', () => {
+        // Given a submitted expense report with one expense, and the report actions the caller already holds
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const transaction = createMock<Transaction>({transactionID: 'TRANSACTION_ID_R14932', comment: {}});
+        const policy = createMock<Policy>({});
+        const reportActions = [actionR14932];
+        const canHoldSpy = jest.spyOn(ReportUtils, 'canHoldUnholdReportAction').mockReturnValueOnce({canHoldRequest: true, canUnholdRequest: true});
+        jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValueOnce(originalMessageR14932.IOUTransactionID);
+
+        // When the secondary actions are built
+        getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: MANAGER_EMAIL,
+            report,
+            chatReport,
+            reportTransactions: [transaction],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            reportActions,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then the hold check gets those same actions instead of reading the report's actions from Onyx
+        expect(canHoldSpy).toHaveBeenCalledWith(report, actionR14932, undefined, transaction, policy, EMPLOYEE_ACCOUNT_ID, undefined, EMPLOYEE_EMAIL, MANAGER_EMAIL, reportActions);
+    });
+
     it('does not include HOLD option for submitter after first approval', () => {
         const report = createMock<Report>({
             reportID: REPORT_ID,
@@ -6445,6 +6483,41 @@ describe('getSecondaryTransactionThreadActions', () => {
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.HOLD)).toBe(true);
     });
 
+    it('passes the parent report actions to the hold check', () => {
+        // Given an expense on a submitted report, and the parent report's actions the transaction thread already holds
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const transaction = createMock<Transaction>({comment: {}});
+        const policy = createMock<Policy>({});
+        const parentReportActions = {[actionR14932.reportActionID]: actionR14932};
+        const canHoldSpy = jest.spyOn(ReportUtils, 'canHoldUnholdReportAction').mockReturnValueOnce({canHoldRequest: true, canUnholdRequest: true});
+
+        // When the transaction thread's secondary actions are built
+        getSecondaryTransactionThreadActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            parentReport: report,
+            parentReportOwnerLogin: EMPLOYEE_EMAIL,
+            parentReportManagerLogin: MANAGER_EMAIL,
+            parentReportActions,
+            reportTransaction: transaction,
+            reportAction: actionR14932,
+            originalTransaction: createMock<Transaction>({}),
+            policy,
+            isChatReportArchived: false,
+            rules: undefined,
+            cardList: undefined,
+        });
+
+        // Then the hold check judges the parent report's forward from those actions
+        expect(canHoldSpy).toHaveBeenCalledWith(report, actionR14932, undefined, transaction, policy, EMPLOYEE_ACCOUNT_ID, undefined, EMPLOYEE_EMAIL, MANAGER_EMAIL, parentReportActions);
+    });
+
     it('includes HOLD option for a non-admin expense creator while the parent report awaits its first approver', async () => {
         // Given a submitted expense report whose first approver is its manager, a member whose personal details aren't stored
         const TRANSACTION_ID = 'TRANSACTION_ID';
@@ -7376,6 +7449,78 @@ describe('getSecondaryTransactionThreadActions', () => {
             // Then the report's expenses are not read, because that check only matters on Submit & Close workspaces with instant submit
             expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
             hasOnlyNonReimbursableTransactionsSpy.mockRestore();
+        });
+
+        describe('reportActions threading', () => {
+            // A submitter who is not an admin can split only while the report awaits its first approver, which the forward check decides
+            const memberPolicy = createMock<Policy>({
+                ...adminPolicy,
+                role: CONST.POLICY.ROLE.USER,
+                employeeList: {[EMPLOYEE_EMAIL]: {email: EMPLOYEE_EMAIL, role: CONST.POLICY.ROLE.USER, submitsTo: MANAGER_EMAIL}},
+            });
+            const submittedAction = createMock<ReportAction>({reportActionID: 'SUBMITTED_ACTION_ID', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2025-01-02 10:00:00'});
+            const forwardedAction = createMock<ReportAction>({reportActionID: 'FORWARDED_ACTION_ID', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2025-01-02 11:00:00'});
+
+            beforeEach(async () => {
+                // The forward check compares the login the report submits to with the manager's, which it reads from the personal details store
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MANAGER_ACCOUNT_ID]: {accountID: MANAGER_ACCOUNT_ID, login: MANAGER_EMAIL}});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, memberPolicy);
+            });
+
+            it('lets the submitter split when the passed report actions show no forward, even though the cached ones do', async () => {
+                // Given cached actions that already hold a forward after the submit, while the caller's list stops at the submit
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                    [submittedAction.reportActionID]: submittedAction,
+                    [forwardedAction.reportActionID]: forwardedAction,
+                });
+                const checkSplit = (reportActions?: ReportAction[]) =>
+                    isSplitAction(
+                        submittedReport,
+                        [submittedTransaction],
+                        createMock<Transaction>({}),
+                        EMPLOYEE_EMAIL,
+                        EMPLOYEE_ACCOUNT_ID,
+                        {},
+                        EMPLOYEE_EMAIL,
+                        memberPolicy,
+                        undefined,
+                        reportActions,
+                    );
+
+                // When the split check gets the caller's list, Then the submitter can split, because the report still awaits its first approver there
+                expect(checkSplit([submittedAction])).toBe(true);
+
+                // And a caller that leaves the list out still reads the cache, where the forward hides the split
+                expect(checkSplit()).toBe(false);
+            });
+
+            it('hides Split in the transaction thread when the parent report actions show a forward that the cache does not have yet', async () => {
+                // Given cached actions that stop at the submit, while the parent report actions the thread holds include the forward after it
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[submittedAction.reportActionID]: submittedAction});
+
+                const getThreadActions = (parentReportActions: ReportAction[]) =>
+                    getSecondaryTransactionThreadActions({
+                        currentUserLogin: EMPLOYEE_EMAIL,
+                        currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                        parentReport: submittedReport,
+                        parentReportOwnerLogin: EMPLOYEE_EMAIL,
+                        parentReportManagerLogin: undefined,
+                        parentReportActions: Object.fromEntries(parentReportActions.map((action) => [action.reportActionID, action])),
+                        reportTransaction: submittedTransaction,
+                        reportAction: undefined,
+                        originalTransaction: createMock<Transaction>({}),
+                        policy: memberPolicy,
+                        isChatReportArchived: false,
+                        rules: {},
+                        cardList: undefined,
+                    });
+
+                // When the thread's secondary actions are built from the parent history the thread holds,
+                // Then Split is offered while that history stops at the submit, and hidden once it holds the forward the cache lacks,
+                // because the split check reads the same parent history as the delete check
+                expect(getThreadActions([submittedAction])).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
+                expect(getThreadActions([submittedAction, forwardedAction])).not.toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
+            });
         });
     });
 

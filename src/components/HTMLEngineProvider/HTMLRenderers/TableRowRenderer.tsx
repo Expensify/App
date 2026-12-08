@@ -16,7 +16,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {CustomRendererProps, TBlock, TNode} from 'react-native-render-html';
+import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 
 import {useContext} from 'react';
 import {View} from 'react-native';
