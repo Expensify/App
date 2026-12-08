@@ -109,7 +109,6 @@ function ImageWithSizeCalculation({
             loadingIndicatorStyles={loadingIndicatorStyles}
             previewUri={previewUri}
             recyclingKey={recyclingKey}
-            enforceEarlyResizing
             shouldShowTimeoutNotice={false}
         />
     );
