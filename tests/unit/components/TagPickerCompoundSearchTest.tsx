@@ -284,7 +284,15 @@ describe('TagPicker', () => {
     });
 
     it('keeps the skeleton until the loaded tags can render', async () => {
-        // Given a lazy-loaded workspace whose picker only knows the selected tag.
+        // Given an admin opens a lazy-loaded workspace picker that only knows the selected tag.
+        const adminEmail = 'picker@test.com';
+        await Onyx.merge(ONYXKEYS.SESSION, {email: adminEmail, accountID: 1});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            employeeList: {[adminEmail]: {email: adminEmail, role: CONST.POLICY.ROLE.ADMIN}},
+        });
         render(
             <TagPicker
                 policyID={POLICY_ID}
