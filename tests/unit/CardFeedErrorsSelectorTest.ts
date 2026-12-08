@@ -1035,6 +1035,21 @@ describe('getCardFeedErrors', () => {
         expect(second).not.toBe(first);
     });
 
+    it('should keep only the result of the current date for the same card data', () => {
+        // Given errors computed for one day and then the next
+        const globalCardList = createBrokenCardList();
+        const allWorkspaceCards: OnyxCollection<WorkspaceCardsList> = {};
+        const cardFeeds: OnyxCollection<CardFeeds> = {};
+        const first = getCardFeedErrors(globalCardList, allWorkspaceCards, cardFeeds, '2026-10-08');
+        getCardFeedErrors(globalCardList, allWorkspaceCards, cardFeeds, '2026-10-09');
+
+        // When the first day is read again
+        const firstAgain = getCardFeedErrors(globalCardList, allWorkspaceCards, cardFeeds, '2026-10-08');
+
+        // Then it is rebuilt, because a date change replaces the cached result instead of adding one per day
+        expect(firstAgain).not.toBe(first);
+    });
+
     it('should keep the result of each input set when consumers alternate between them', () => {
         // Given two card lists read at the same time, as two mounted consumers on different data would
         const brokenCardList = createBrokenCardList();

@@ -237,7 +237,9 @@ type CacheKey = Record<string, unknown>;
 // WeakMap keys must be objects, so a missing input is keyed by this placeholder
 const MISSING_INPUT: CacheKey = {};
 
-const cardFeedErrorsByInputs = new WeakMap<CacheKey, WeakMap<CacheKey, WeakMap<CacheKey, Map<string | undefined, CardFeedErrors>>>>();
+type DatedCardFeedErrors = {currentDate: string | undefined; cardFeedErrors: CardFeedErrors};
+
+const cardFeedErrorsByInputs = new WeakMap<CacheKey, WeakMap<CacheKey, WeakMap<CacheKey, DatedCardFeedErrors>>>();
 
 function getOrCreate<TKey, TValue>(cache: {get: (key: TKey) => TValue | undefined; set: (key: TKey, value: TValue) => unknown}, key: TKey, create: () => TValue): TValue {
     let value = cache.get(key);
@@ -255,10 +257,17 @@ function getCardFeedErrors(
     cardFeeds: OnyxCollection<CardFeeds>,
     currentDate: OnyxEntry<string>,
 ): CardFeedErrors {
-    const byWorkspaceCards = getOrCreate(cardFeedErrorsByInputs, globalCardList ?? MISSING_INPUT, () => new WeakMap<CacheKey, WeakMap<CacheKey, Map<string | undefined, CardFeedErrors>>>());
-    const byCardFeeds = getOrCreate(byWorkspaceCards, allWorkspaceCards ?? MISSING_INPUT, () => new WeakMap<CacheKey, Map<string | undefined, CardFeedErrors>>());
-    const byCurrentDate = getOrCreate(byCardFeeds, cardFeeds ?? MISSING_INPUT, () => new Map<string | undefined, CardFeedErrors>());
-    return getOrCreate(byCurrentDate, currentDate, () => computeCardFeedErrors(globalCardList, allWorkspaceCards, cardFeeds));
+    const byWorkspaceCards = getOrCreate(cardFeedErrorsByInputs, globalCardList ?? MISSING_INPUT, () => new WeakMap<CacheKey, WeakMap<CacheKey, DatedCardFeedErrors>>());
+    const byCardFeeds = getOrCreate(byWorkspaceCards, allWorkspaceCards ?? MISSING_INPUT, () => new WeakMap<CacheKey, DatedCardFeedErrors>());
+    const cardFeedsKey = cardFeeds ?? MISSING_INPUT;
+    const cached = byCardFeeds.get(cardFeedsKey);
+    // Every consumer reads the same current date, so only that date's result is kept
+    if (cached && cached.currentDate === currentDate) {
+        return cached.cardFeedErrors;
+    }
+    const cardFeedErrors = computeCardFeedErrors(globalCardList, allWorkspaceCards, cardFeeds);
+    byCardFeeds.set(cardFeedsKey, {currentDate, cardFeedErrors});
+    return cardFeedErrors;
 }
 
 export {computeCardFeedErrors, getCardFeedErrors};
