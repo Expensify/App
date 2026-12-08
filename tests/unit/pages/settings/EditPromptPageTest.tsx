@@ -5,6 +5,7 @@ import type {FormOnyxValues} from '@components/Form/types';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 
 import {updateAgentPrompt} from '@libs/actions/Agent';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -38,6 +39,12 @@ const mockPromptProps = jest.fn<void, [{onFocus?: () => void; onBlur?: () => voi
 jest.mock('@pages/settings/Agents/scrollToMultilineInput', () => jest.fn());
 
 jest.mock('@hooks/useIsInLandscapeMode', () => jest.fn(() => false));
+
+const mockScrollWithKeyboard = jest.fn();
+jest.mock('@hooks/useKeyboardDrivenScroll', () => jest.fn(() => mockScrollWithKeyboard));
+
+const mockResetScrollOnKeyboardReopen = jest.fn();
+jest.mock('@hooks/useScrollOnKeyboardReopen', () => jest.fn(() => mockResetScrollOnKeyboardReopen));
 
 jest.mock('@userActions/Agent', () => ({
     updateAgentPrompt: jest.fn(),
@@ -194,6 +201,35 @@ describe('EditPromptPage', () => {
         // Then the page does not scroll to an unfocused field.
         expect(scrollToMultilineInput).not.toHaveBeenCalled();
         platform.restore();
+    });
+
+    it('scrolls to the prompt again when Android reopens the keyboard without a new focus', () => {
+        // Given a measured prompt that is being edited
+        const {UNSAFE_getAllByType: getAllByType} = render(
+            <EditPromptPage
+                route={mockRoute}
+                navigation={mockNavigation}
+            />,
+        );
+        const promptContainer = getAllByType(View).find((view) => {
+            const child: unknown = view.props.children;
+            return React.isValidElement<{inputID?: string}>(child) && child.props.inputID === 'prompt';
+        });
+        if (!promptContainer) {
+            throw new Error('Prompt container not found');
+        }
+        fireEvent(promptContainer, 'layout', {nativeEvent: {layout: {x: 0, y: 120, width: 300, height: 200}}});
+        act(() => mockPromptProps.mock.lastCall?.[0].onFocus?.());
+
+        // Then the focus already scrolls, so the keyboard show that follows it must not scroll a second time
+        expect(mockResetScrollOnKeyboardReopen).toHaveBeenCalledTimes(1);
+
+        // When Back closes the keyboard and a tap on the still-focused prompt reopens it, which sends no focus event
+        const scrollToReopenedInput = jest.mocked(useScrollOnKeyboardReopen).mock.lastCall?.[1];
+        act(() => scrollToReopenedInput?.(false));
+
+        // Then the prompt top goes to the keyboard-driven scroll again, so Save is back above the keyboard
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(120, {shouldIgnoreEarlierDrag: true});
     });
 
     it('leaves the scroll to the prompt so Android does not move the page a second time', () => {

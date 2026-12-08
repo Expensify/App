@@ -1,10 +1,10 @@
 import Button from '@components/Button';
 import ErrorMessageRow from '@components/ErrorMessageRow';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import Section from '@components/Section';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useFetchAfterAppLoaded from '@hooks/useFetchAfterAppLoaded';
 import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
@@ -12,6 +12,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearAgentPromptUpdateError, openProfilePage, updateAgentPrompt} from '@libs/actions/Agent';
@@ -52,7 +53,7 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
     const [showHtmlError, setShowHtmlError] = useState(false);
     const [showSavedConfirmation, setShowSavedConfirmation] = useState(false);
     const [isUserInitiatedSave, setIsUserInitiatedSave] = useState(false);
-    const inputRef = useRef<BaseTextInputRef>(null);
+    const inputRef = useRef<AnimatedTextInputRef>(null);
     const scrollWithKeyboard = useKeyboardDrivenScroll(parentScrollViewRef);
     const wasSavingRef = useRef(false);
     const savedConfirmationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -134,8 +135,14 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
         Keyboard.dismiss();
     };
 
+    // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the page must scroll again
+    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollWithKeyboard(Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true}), true);
+
     // Like scrollToEnd, as the scroll view stops at its end
-    const scrollInputIntoView = () => scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER);
+    const scrollInputIntoView = () => {
+        resetScrollOnKeyboardReopen();
+        scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER);
+    };
 
     const handleSave = () => {
         if (isSaving && isUserInitiatedSave) {

@@ -2,6 +2,7 @@ import {render} from '@testing-library/react-native';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 
 import {AGENT_AVATARS} from '@libs/Avatars/AgentAvatarCatalog';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -158,6 +159,10 @@ jest.mock('@components/ScreenWrapper', () => {
     return MockScreenWrapper;
 });
 
+const mockScrollWithKeyboard = jest.fn();
+jest.mock('@hooks/useKeyboardDrivenScroll', () => jest.fn(() => mockScrollWithKeyboard));
+jest.mock('@hooks/useScrollOnKeyboardReopen', () => jest.fn(() => jest.fn()));
+
 let mockFormOnSubmit: ((values: {firstName: string; prompt: string; role?: ValueOf<typeof CONST.POLICY.ROLE>}) => void) | undefined;
 let mockShouldScrollChildToFocus: boolean | undefined;
 
@@ -245,6 +250,20 @@ describe('AddAgentPage', () => {
 
         // Then Android's own scroll to the focused input is off, else the page jumps before the keyboard-driven scroll
         expect(mockShouldScrollChildToFocus).toBe(false);
+    });
+
+    it('scrolls to the prompt again when Android reopens the keyboard without a new focus', () => {
+        // Given the Build custom agent form
+        renderAddAgentPage();
+
+        // When Back closes the keyboard and a tap on the still-focused prompt reopens it, which sends no focus event
+        const [promptRef, scrollToReopenedInput, isActive] = jest.mocked(useScrollOnKeyboardReopen).mock.lastCall ?? [];
+        scrollToReopenedInput?.(false);
+
+        // Then the prompt's own ref is watched, and the prompt goes to the keyboard-driven scroll again so Create agent is back above the keyboard
+        expect(isActive).toBe(true);
+        expect(promptRef).toEqual({current: null});
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldIgnoreEarlierDrag: true});
     });
 
     it('renders page title', () => {

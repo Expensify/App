@@ -3,6 +3,7 @@ import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -16,6 +17,7 @@ import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -58,8 +60,16 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
     const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
     const promptTopOffsetRef = useRef(0);
     const isPromptFocusedRef = useRef(false);
+    const promptInputRef = useRef<AnimatedTextInputRef>(null);
+    // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the form must scroll again
+    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(
+        promptInputRef,
+        () => scrollWithKeyboard(promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true}),
+        shouldUseScrollableLayout,
+    );
     const scrollToInput = () => {
         isPromptFocusedRef.current = true;
+        resetScrollOnKeyboardReopen();
         scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
     };
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_EDIT_PROMPT.path);
@@ -150,6 +160,7 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                     >
                         <InputWrapper
                             InputComponent={TextInput}
+                            ref={promptInputRef}
                             inputID={INPUT_IDS.PROMPT}
                             label={translate('editAgentPage.instructions')}
                             accessibilityLabel={translate('editAgentPage.instructions')}
