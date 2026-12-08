@@ -214,7 +214,7 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
                 {...pointerDrag.handlers}
             >
                 <input
-                    {...getKeyboardInputProps(null, {size: width, min, max})}
+                    {...getKeyboardInputProps(null, width)}
                     aria-label={translate('common.resizePanel')}
                 />
                 <div

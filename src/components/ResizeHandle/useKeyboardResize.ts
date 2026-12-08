@@ -74,8 +74,8 @@ type KeyboardResizeInputProps = Pick<
 >;
 
 type KeyboardResizeController<Target> = {
-    /** Props for the range input inside the handle, which takes keyboard focus and holds `size`. The caller adds its label. */
-    getKeyboardInputProps: (target: Target, bounds: {size: number; min: number; max: number}) => KeyboardResizeInputProps;
+    /** Props for the range input inside the handle, which takes keyboard focus and holds `size` within `getBounds`. The caller adds its label. */
+    getKeyboardInputProps: (target: Target, size: number) => KeyboardResizeInputProps;
 };
 
 // DOM `input` styles, which the React Native style system can't type. The input fills the handle, so a screen reader outlines
@@ -231,44 +231,48 @@ function useKeyboardResize<Target>({
         commitKeyboardResize();
     };
 
-    const getKeyboardInputProps: KeyboardResizeController<Target>['getKeyboardInputProps'] = (target, {size, min, max}) => ({
-        type: 'range',
-        // A range input is a slider without it, but the Enter shortcut of a page's primary button only stands down for a focused
-        // element whose role attribute is set. Without it, Enter on the handle would reset the size and submit the page.
-        role: CONST.ROLE.SLIDER,
-        // Widened to take in a size already past a bound, which the arrow keys leave alone, since the browser would otherwise
-        // move the value inside the bounds. On a left edge the largest size has the lowest value.
-        min: mirrorOnLeftEdge(target, isLeftEdge ? Math.max(max, size) : Math.min(min, size)),
-        max: mirrorOnLeftEdge(target, isLeftEdge ? Math.min(min, size) : Math.max(max, size)),
-        // The browser rounds a range input's value onto its step, so every whole width has to be a valid value.
-        step: 1,
-        value: mirrorOnLeftEdge(target, size),
-        // Safari leaves form controls other than text fields out of the Tab order by default, unless their tabindex is set.
-        tabIndex: 0,
-        // Screen readers otherwise announce the size as a percentage of the range.
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- the DOM names this attribute, so it can't follow the naming convention
-        'aria-valuetext': translate('common.widthInPixels', {width: size}),
-        style: RANGE_INPUT_STYLE,
-        onKeyDown: (event) => resizeFromKey(target, event),
-        onKeyUp: () => {
-            isModifiedKeyHeldRef.current = false;
-            commitKeyboardResize();
-        },
-        onChange: (event) => resizeFromValue(target, size, event),
-        onFocus: (event) => {
-            // Pointer presses focus the input too, and show nothing until a key acts on it.
-            if (!event.currentTarget.matches(':focus-visible')) {
-                return;
-            }
+    const getKeyboardInputProps: KeyboardResizeController<Target>['getKeyboardInputProps'] = (target, size) => {
+        const {min, max} = getBounds(target);
 
-            showFocus(event.currentTarget);
-        },
-        onBlur: () => {
-            isModifiedKeyHeldRef.current = false;
-            commitKeyboardResize();
-            onBlur();
-        },
-    });
+        return {
+            type: 'range',
+            // A range input is a slider without it, but the Enter shortcut of a page's primary button only stands down for a focused
+            // element whose role attribute is set. Without it, Enter on the handle would reset the size and submit the page.
+            role: CONST.ROLE.SLIDER,
+            // Widened to take in a size already past a bound, which the arrow keys leave alone, since the browser would otherwise
+            // move the value inside the bounds. On a left edge the largest size has the lowest value.
+            min: mirrorOnLeftEdge(target, isLeftEdge ? Math.max(max, size) : Math.min(min, size)),
+            max: mirrorOnLeftEdge(target, isLeftEdge ? Math.min(min, size) : Math.max(max, size)),
+            // The browser rounds a range input's value onto its step, so every whole width has to be a valid value.
+            step: 1,
+            value: mirrorOnLeftEdge(target, size),
+            // Safari leaves form controls other than text fields out of the Tab order by default, unless their tabindex is set.
+            tabIndex: 0,
+            // Screen readers otherwise announce the size as a percentage of the range.
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- the DOM names this attribute, so it can't follow the naming convention
+            'aria-valuetext': translate('common.widthInPixels', {width: size}),
+            style: RANGE_INPUT_STYLE,
+            onKeyDown: (event) => resizeFromKey(target, event),
+            onKeyUp: () => {
+                isModifiedKeyHeldRef.current = false;
+                commitKeyboardResize();
+            },
+            onChange: (event) => resizeFromValue(target, size, event),
+            onFocus: (event) => {
+                // Pointer presses focus the input too, and show nothing until a key acts on it.
+                if (!event.currentTarget.matches(':focus-visible')) {
+                    return;
+                }
+
+                showFocus(event.currentTarget);
+            },
+            onBlur: () => {
+                isModifiedKeyHeldRef.current = false;
+                commitKeyboardResize();
+                onBlur();
+            },
+        };
+    };
 
     return {getKeyboardInputProps};
 }
