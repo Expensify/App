@@ -1,5 +1,5 @@
 ---
-title: Connect Greenhouse to Expensify
+title: Greenhouse
 description: Learn how to connect Greenhouse to your Expensify workspace, choose which candidates to import, and set their expense approver.
 keywords: [New Expensify, Greenhouse, Greenhouse integration, connect Greenhouse, recruiting integration, ATS, applicant tracking system, import candidates, candidate reimbursement, Greenhouse candidates not importing, sync Greenhouse, disconnect Greenhouse, Recruiting, Import settings, Default approver]
 internalScope: Audience is Workspace Admins on Control plans. Covers connecting Greenhouse through the Recruiting page, completing the initial setup, choosing which candidates to import, setting the candidate approval mode, managing Greenhouse syncs, and disconnecting Greenhouse. Does not cover HR integrations, accounting integrations, or the legacy Greenhouse webhook integration in Expensify Classic.
@@ -7,7 +7,7 @@ contentType: task
 platform: new
 ---
 
-# Connect Greenhouse to Expensify
+# Greenhouse
 
 Connect Greenhouse to your Expensify workspace to automatically import candidates so they can submit travel, relocation, and interview expenses for reimbursement. You choose which candidates to import once, and Expensify keeps the workspace in sync with daily candidate syncs.
 

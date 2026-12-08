@@ -1,11 +1,11 @@
 ---
-title: Integrate Deel and Expensify
+title: Deel
 description: Learn how to integrate Expensify with Deel to automate expense syncing for employee reimbursements.
 keywords: [New Expensify, integrate Deel Expensify, Expensify Deel integration, expense syncing Deel, reimbursements Deel Expensify, approval workflow Deel]
 internalScope: Audience is Workspace Admins and Deel Organization Managers. Covers integrating Expensify with Deel and understanding how the sync works. Does not cover employee or contractor usage within Deel.
 ---
 
-# Integrate Deel and Expensify
+# Deel
 
 Expensify’s API allows you to integrate with tools like Deel to automate expense syncing and reimbursements.
 

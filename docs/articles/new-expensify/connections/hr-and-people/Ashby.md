@@ -1,5 +1,5 @@
 ---
-title: Connect Ashby to Expensify
+title: Ashby
 description: Learn how to connect Ashby to your Expensify workspace, choose which candidates to import, and set their expense approver.
 keywords: [New Expensify, Ashby, Ashby integration, connect Ashby, Ashby API key, Ashby sync error, recruiting integration, ATS, applicant tracking system, import candidates, candidate reimbursement, Ashby candidates not importing, sync Ashby, disconnect Ashby, hiring manager approver, Recruiting, Import settings, Default approver]
 internalScope: Audience is workspace admins on Control plans. Covers creating an Ashby API key, connecting Ashby through the Recruiting page, completing the initial setup, choosing which candidates to import, setting the candidate approval mode, managing Ashby syncs, troubleshooting Ashby sync errors, and disconnecting Ashby. Does not cover other ATS integrations such as Greenhouse, HR integrations, or accounting integrations.
@@ -7,7 +7,7 @@ contentType: task
 platform: new
 ---
 
-# Connect Ashby to Expensify
+# Ashby
 
 Connect Ashby to your Expensify workspace to automatically import candidates so they can submit travel, relocation, and interview expenses for reimbursement. You choose which candidates to import once, and Expensify keeps the workspace in sync with daily candidate syncs.
 
