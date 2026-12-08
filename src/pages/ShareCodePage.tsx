@@ -175,9 +175,9 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
         logo = getLogoForWorkspace(report, policy);
     } else if (!LocalAvatarLogo) {
         const avatarURL = getAvatarURL({avatarSource: currentUserPersonalDetails?.avatar, accountID: currentUserPersonalDetails?.accountID});
-        // A URL becomes an image source; an SVG component cannot be a QR logo image
+        // A URL becomes an image source and an empty URL means no logo; an SVG component cannot be a QR logo image
         if (typeof avatarURL === 'string') {
-            logo = {uri: avatarURL};
+            logo = avatarURL ? {uri: avatarURL} : undefined;
         } else if (typeof avatarURL !== 'function') {
             logo = avatarURL;
         }
