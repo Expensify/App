@@ -5554,6 +5554,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
         memberAccessDisabledModal: {
             title: 'まだ「出張」機能が有効になっていません',
             message: 'ご利用のワークスペース管理者が、まだお客様向けに Expensify Travel を有効にしていません。アクセス権を得るには、管理者に連絡してください。',
+            adminMessage: 'このワークスペースでは、Expensify Travel がオフになっています。メンバー > 出張アクセスでオンにできます。',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'まだ旅行を予約できません',

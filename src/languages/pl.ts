@@ -5691,6 +5691,7 @@ ${amount} dla ${merchant} - ${date}`,
         memberAccessDisabledModal: {
             title: 'Moduł Travel nie jest jeszcze dla ciebie włączony',
             message: 'Administrator twojej przestrzeni roboczej nie włączył dla ciebie Expensify Travel. Skontaktuj się z administratorem, żeby uzyskać dostęp.',
+            adminMessage: 'Expensify Travel jest dla Ciebie wyłączony w tej przestrzeni roboczej. Możesz go włączyć w sekcji Członkowie > Dostęp do podróży.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Nie możesz jeszcze rezerwować podróży',
