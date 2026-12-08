@@ -86,6 +86,7 @@ type ApproveMoneyRequestFunctionParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     allTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    isChatReportArchived: boolean;
 };
 
 type SubmitReportFunctionParams = {
@@ -159,6 +160,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         getCurrencyDecimals,
         allTransactionViolations,
         personalDetailsByLogins,
+        isChatReportArchived,
     } = params;
     if (!expenseReport) {
         return;
@@ -286,6 +288,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
                     currentUserAccountIDParam,
                     allTransactionViolations,
                     undefined,
+                    isChatReportArchived,
                 ),
             },
         });
@@ -727,6 +730,8 @@ function retractReport(
         currentUserEmailParam,
         hasViolations,
         isASAPSubmitBetaEnabled,
+        // Retracted reports require manual submission, just like reopened reports.
+        isReopen: true,
         isTrackIntentUser,
         personalDetailsByLogins: undefined,
     });
@@ -855,18 +860,34 @@ function retractReport(
     });
 }
 
-function unapproveExpenseReport(
-    expenseReport: OnyxEntry<OnyxTypes.Report>,
-    policy: OnyxEntry<OnyxTypes.Policy>,
-    currentUserAccountIDParam: number,
-    currentUserEmailParam: string,
-    hasViolations: boolean,
-    isASAPSubmitBetaEnabled: boolean,
-    delegateEmail: string | undefined,
-    isTrackIntentUser: boolean | undefined,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
-    rules: OnyxCollection<OnyxTypes.Rule>,
-) {
+type UnapproveExpenseReportFunctionParams = {
+    expenseReport: OnyxEntry<OnyxTypes.Report>;
+    policy: OnyxEntry<OnyxTypes.Policy>;
+    currentUserAccountIDParam: number;
+    currentUserEmailParam: string;
+    hasViolations: boolean;
+    isASAPSubmitBetaEnabled: boolean;
+    delegateEmail: string | undefined;
+    isTrackIntentUser: boolean | undefined;
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    rules: OnyxCollection<OnyxTypes.Rule>;
+    /** Extra Onyx updates sent with the request, such as Search's row loading state */
+    additionalOnyxData?: AdditionalPayOnyxData;
+};
+
+function unapproveExpenseReport({
+    expenseReport,
+    policy,
+    currentUserAccountIDParam,
+    currentUserEmailParam,
+    hasViolations,
+    isASAPSubmitBetaEnabled,
+    delegateEmail,
+    isTrackIntentUser,
+    getCurrencyDecimals,
+    rules,
+    additionalOnyxData,
+}: UnapproveExpenseReportFunctionParams) {
     if (isEmptyObject(expenseReport)) {
         return;
     }
@@ -1000,11 +1021,7 @@ function unapproveExpenseReport(
         reportActionID: optimisticUnapprovedReportAction.reportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UNAPPROVE_EXPENSE_REPORT, parameters, {
-        optimisticData,
-        successData,
-        failureData,
-    });
+    API.write(WRITE_COMMANDS.UNAPPROVE_EXPENSE_REPORT, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
 }
 
 function submitReport({

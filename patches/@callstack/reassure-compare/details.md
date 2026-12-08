@@ -15,5 +15,5 @@
 
 - Applies together with the `@callstack/reassure-measure` patch of the same name. Patches both the CommonJS and ES module builds.
 - Upstream PR/issue: Not filed yet. Drop this patch once Reassure ships the equivalent.
-- E/App issue: None.
+- E/App issue: https://github.com/Expensify/App/issues/108421
 - PR Introducing Patch: https://github.com/Expensify/App/pull/107158

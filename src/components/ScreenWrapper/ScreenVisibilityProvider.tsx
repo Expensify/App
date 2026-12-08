@@ -28,7 +28,8 @@ function createScreenVisibilityStore(isInitiallyVisible: boolean): ScreenVisibil
                 return;
             }
             isVisible = nextIsVisible;
-            for (const listener of [...listeners]) {
+            // Listeners can change subscriptions during notification, so capture the current listeners first.
+            for (const listener of Array.from(listeners)) {
                 listener();
             }
         },
