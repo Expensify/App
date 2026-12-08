@@ -250,6 +250,19 @@ describe('getDistanceTransactionForPolicyChange', () => {
         expect(result.updatedTransaction.modifiedAmount).toBeUndefined();
     });
 
+    it('leaves the expense on its rate when the new price rounds to zero', () => {
+        // Given a destination rate so small that the 10 mi trip costs less than a cent
+        const params = createParams(0.04);
+
+        // When selecting the destination rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then nothing changes, because Auth skips a reprice to zero
+        expect(result.updatedTransaction).toBe(params.transaction);
+        expect(result.isFallback).toBe(false);
+        expect(result.repricedTransaction).toBeUndefined();
+    });
+
     it('uses positive stored amounts and taxes outside an expense report', () => {
         // Given a personal money request rather than an expense-report transaction
         const params = createParams();
