@@ -1750,7 +1750,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         });
         const completeMergeTask = jest.spyOn(TaskActions, 'completeTaskAfterSuccessfulSideEffect').mockResolvedValue(undefined);
         const completeTask = jest.spyOn(TaskActions, 'completeTask').mockReturnValue({});
-        let finishDismissal: (() => void) | undefined;
+        let finishDismissal: (() => void | Promise<void>) | undefined;
         const dismissModal = jest.spyOn(Navigation, 'dismissModal').mockImplementation((options) => {
             finishDismissal = options?.afterTransition;
         });
@@ -1797,7 +1797,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         expect(navigate).not.toHaveBeenCalled();
         unmount();
         await waitForBatchedUpdatesWithAct();
-        finishDismissal?.();
+        await finishDismissal?.();
         expect(openOldDotLink).toHaveBeenCalledTimes(1);
         expect(openOldDotLink).toHaveBeenCalledWith(CONST.OLDDOT_URLS.INBOX, true);
         merge.mockRestore();
