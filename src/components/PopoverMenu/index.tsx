@@ -62,7 +62,7 @@ type PopoverMenuItem = MenuItemProps &
         /** Badge text to be shown near the right end. */
         badgeText?: string;
 
-        onSelected?: () => void;
+        onSelected?: () => void | Promise<void>;
         subMenuItems?: PopoverMenuItem[];
 
         /** Header text to be displayed when this item's sub menu is opened */
