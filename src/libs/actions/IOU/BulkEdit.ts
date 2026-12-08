@@ -300,7 +300,7 @@ function updateMultipleMoneyRequests({
             }
 
             const currentValue = currentDetails?.[field];
-            const hasChanged = field === CONST.EDIT_REQUEST_FIELD.ATTENDEES ? !deepEqual(value, currentValue) : value !== currentValue;
+            const hasChanged = typeof value === 'object' && value !== null ? !deepEqual(value, currentValue) : value !== currentValue;
             if (!currentDetails || hasChanged) {
                 transactionChanges[field] = value;
             }
