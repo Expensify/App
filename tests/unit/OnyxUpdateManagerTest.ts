@@ -650,6 +650,19 @@ describe('OnyxUpdateManager', () => {
             expect(App.reconnectApp).not.toHaveBeenCalled();
             expect(await getSettledRequests()).toEqual(['request130']);
         });
+
+        it('settles a request that arrives while OpenApp is still loading', async () => {
+            // Given OpenApp has not finished, so the manager drops server updates that its response will replace
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+
+            // When an OpenReport response behind a gap arrives
+            await OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(130, 120));
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+
+            // Then it is dropped without a gap fetch, but its request is settled, so the next send can retry
+            expect(App.getMissingOnyxUpdates).not.toHaveBeenCalled();
+            expect(await getSettledRequests()).toEqual(['request130']);
+        });
     });
 
     it('should retry the gap fetch and escalate again after the back-off expires when the client still has not advanced', async () => {

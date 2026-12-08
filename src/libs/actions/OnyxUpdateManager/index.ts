@@ -234,6 +234,13 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
         // If one of these onyx updates is for the authToken, update it now because our current authToken is probably invalid.
         updateAuthTokenIfNecessary(onyxUpdatesFromServer);
 
+        // OpenApp's response replaces the dropped server data, but not the finallyData that tells a caller its request settled.
+        if (isClientTheLeader() && isValidOnyxUpdateFromServer(onyxUpdatesFromServer)) {
+            settleDroppedRequests({[Number(onyxUpdatesFromServer.lastUpdateID)]: onyxUpdatesFromServer}).catch((error: unknown) =>
+                Log.hmmm('[OnyxUpdateManager] Failed to settle a request dropped while OpenApp loads', {error: error instanceof Error ? error.message : String(error)}),
+            );
+        }
+
         // Nothing reads this key again once we return, but it is persisted, so a restart would replay it and
         // could write a now-stale authToken over a newer session. Drop the consumed copy.
         Onyx.set(ONYXKEYS.ONYX_UPDATES_FROM_SERVER, null);

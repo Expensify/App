@@ -118,7 +118,7 @@ function getApplyingFlushPromise(): Promise<void> {
     return applyingFlushPromise;
 }
 
-/** Read a buffered pagination value. A deletion returns undefined. A whole-collection replacement makes the result indeterminate (null). */
+/** Read a buffered collection member. A deletion returns undefined. A whole-collection replacement makes the result indeterminate (null). */
 function getQueuedCollectionMember<T extends Record<string, unknown> | unknown[]>(
     collectionKey: OnyxCollectionKey,
     id: string,
@@ -150,7 +150,7 @@ function getQueuedCollectionMember<T extends Record<string, unknown> | unknown[]
             const shouldMerge = isCollectionMerge || update.onyxMethod === Onyx.METHOD.MERGE;
             current = onyxValueUtils.fastMerge<T | undefined>(shouldMerge ? current : undefined, value, {shouldRemoveNestedNulls: true, objectRemovalMode: 'replace'}).result;
         } else if (value !== undefined) {
-            Log.hmmm('[Pagination] Ignoring a buffered value with an unexpected shape', {collectionKey, method: update.onyxMethod});
+            Log.hmmm('[QueuedOnyxUpdates] Ignoring a buffered value with an unexpected shape', {collectionKey, method: update.onyxMethod});
         }
     }
     return current;

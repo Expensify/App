@@ -247,6 +247,7 @@ describe('Pagination middleware registration readiness', () => {
             `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
             `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`,
             `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${REPORT_ID}`,
+            `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`,
         ]);
         expect(result?.paginationOnyxData).toBeUndefined();
         expect(request.finallyData).toBeUndefined();
@@ -264,20 +265,28 @@ describe('Pagination middleware registration readiness', () => {
             onyxData: [{key: actionsKey, onyxMethod: 'merge', value: {[CACHED_REPORT_ACTION.reportActionID]: CACHED_REPORT_ACTION}}],
         });
 
-        /** Starts the middleware with the given pages on disk and returns the callback that delivers later page writes. */
+        /** Starts the middleware with the given pages on disk and returns the callbacks that deliver later page and loading state writes. */
         async function loadWithPagesOnDisk(pagesOnDisk: Record<string, unknown>) {
             let deliverPages: MockConnectOptions['callback'] | undefined;
+            let deliverLoadingStates: MockConnectOptions['callback'] | undefined;
             mockConnectWithoutView.mockImplementation(({key, callback}) => {
                 if (key === ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES) {
                     deliverPages = callback;
                     callback(pagesOnDisk);
                     return;
                 }
+                if (key === ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE) {
+                    deliverLoadingStates = callback;
+                }
                 callback(key === ONYXKEYS.COLLECTION.REPORT_ACTIONS ? {[actionsKey]: {[REPORT_ACTION.reportActionID]: REPORT_ACTION}} : {});
             });
             const paginationModule = await loadPaginationModule();
             await registerReportActionsPagination(paginationModule);
-            return {paginationModule, deliverPages};
+            return {paginationModule, deliverPages, deliverLoadingStates};
+        }
+
+        function confirmNewestAction(deliverLoadingStates: MockConnectOptions['callback'] | undefined, reportActionID: string) {
+            deliverLoadingStates?.({[`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`]: {confirmedNewestReportActionID: reportActionID}});
         }
 
         async function getLinkedPages(paginationModule: PaginationModule) {
@@ -308,9 +317,38 @@ describe('Pagination middleware registration readiness', () => {
             expect(pages).toEqual([[REPORT_ACTION.reportActionID], [CACHED_REPORT_ACTION.reportActionID]]);
         });
 
-        it('keeps a marker that a response wrote this session', async () => {
-            // Given a chat without pages on disk, and a newest page that an accepted response wrote after startup
-            const {paginationModule, deliverPages} = await loadWithPagesOnDisk({});
+        it('records the newest action of a newest page it builds', async () => {
+            // Given a chat without pages
+            const {paginationModule} = await loadWithPagesOnDisk({});
+
+            // When a response confirms the newest page
+            const result = await paginationModule.Pagination(Promise.resolve(createResponse()), createRequest(), false);
+
+            // Then the confirmation travels with the page, so it only lands if the update manager accepts the response
+            expect(result?.paginationOnyxData).toContainEqual({
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`,
+                onyxMethod: 'merge',
+                value: {confirmedNewestReportActionID: REPORT_ACTION.reportActionID},
+            });
+        });
+
+        it('drops a marker when the newest page no longer starts with the action an accepted response confirmed', async () => {
+            // Given an accepted response confirmed an earlier newest action, and GetOlderActions then rebuilt the page around a newer Pusher message
+            const {paginationModule, deliverPages, deliverLoadingStates} = await loadWithPagesOnDisk({});
+            confirmNewestAction(deliverLoadingStates, 'confirmedEarlier');
+            deliverPages?.(newestPages);
+
+            // When a linked request returns an older slice
+            const pages = await getLinkedPages(paginationModule);
+
+            // Then the marker is dropped, because no response fetched the messages between the confirmed action and the Pusher message
+            expect(pages).toEqual([[REPORT_ACTION.reportActionID], [CACHED_REPORT_ACTION.reportActionID]]);
+        });
+
+        it('keeps a marker that an accepted response confirmed this session', async () => {
+            // Given a newest page whose first action an accepted response confirmed after startup
+            const {paginationModule, deliverPages, deliverLoadingStates} = await loadWithPagesOnDisk({});
+            confirmNewestAction(deliverLoadingStates, REPORT_ACTION.reportActionID);
             deliverPages?.(newestPages);
 
             // When a linked request returns an older slice that does not reach the newest page

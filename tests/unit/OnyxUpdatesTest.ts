@@ -125,7 +125,8 @@ describe('OnyxUpdatesTest', () => {
         };
         const response = {jsonCode: 200, hasNewerActions: true, hasOlderActions: true, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]};
         const beforeFlush = await Pagination(Promise.resolve(response), request, true);
-        expect(beforeFlush?.onyxData).toEqual([{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]);
+        expect(beforeFlush?.onyxData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key, value: items});
+        expect(beforeFlush?.onyxData?.map((update) => update.key)).not.toContain(pagesKey);
         if (areItemsStored) {
             await queueOnyxUpdates(beforeFlush?.onyxData ?? []);
         }
@@ -134,6 +135,33 @@ describe('OnyxUpdatesTest', () => {
 
         // Then the page follows the flush, so the reader can load the messages around the linked one. A discarded response gets no page.
         expect(await getOnyxValue(pagesKey)).toEqual(areItemsStored ? [[action.reportActionID]] : undefined);
+    });
+
+    it('gives no page to a response discarded as stale during a buffered collection replacement, even when its items are cached', async () => {
+        // Given the linked action is already cached, and a replacement of the pages collection is buffered when its OpenReport response arrives.
+        await registerReportActionsPagination();
+        const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}1` as const;
+        const action = {reportActionID: '5', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: '2026-08-21 09:00:00.000'};
+        const items = {[action.reportActionID]: action};
+        await Onyx.merge(key, items);
+        await queueOnyxUpdates([{onyxMethod: Onyx.METHOD.SET_COLLECTION, key: ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES, value: {}}]);
+
+        // When the middleware defers the page, and the update manager then discards the response as stale, so none of its onyxData is queued.
+        const request = {
+            command: WRITE_COMMANDS.OPEN_REPORT,
+            resourceID: '1',
+            cursorID: action.reportActionID,
+            isPaginated: true as const,
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+        };
+        const response = {jsonCode: 200, hasNewerActions: true, hasOlderActions: true, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]};
+        await Pagination(Promise.resolve(response), request, true);
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then no page is written, because only an accepted response may describe what the server returned.
+        expect(await getOnyxValue(pagesKey)).toBeUndefined();
     });
 
     it('computes a retried newest page only after the collection replacement it waited for has landed', async () => {

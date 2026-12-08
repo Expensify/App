@@ -1,13 +1,14 @@
 import {getApplyingFlushPromise, getCurrentFlushPromise, getQueuedCollectionMember} from '@libs/actions/QueuedOnyxUpdates';
 import type {ApiCommand} from '@libs/API/types';
 import Log from '@libs/Log';
+import {rand64} from '@libs/NumberUtils';
 import {isRecord} from '@libs/ObjectUtils';
 import {mergeAndSortContinuousPages, mergePagesByIDOverlap} from '@libs/PaginationUtils';
 
 import CONST from '@src/CONST';
 import type {OnyxCollectionKey, OnyxPagesKey, OnyxValues} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportPaginationState, Request} from '@src/types/onyx';
+import type {ReportLoadingState, ReportPaginationState, Request} from '@src/types/onyx';
 import type Pages from '@src/types/onyx/Pages';
 import type {AnyOnyxUpdate, PaginatedRequest} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -52,8 +53,14 @@ const resources = new Map<OnyxCollectionKey, OnyxCollection<OnyxValues[OnyxColle
 // Local cache of Onyx pages objects
 const pages = new Map<OnyxPagesKey, OnyxCollection<OnyxValues[OnyxPagesKey]>>();
 
-// Pages as loaded from disk. Only an accepted response moves the newest page's first item away from the one it has here.
-const pagesFromDisk = new Map<OnyxPagesKey, OnyxCollection<OnyxValues[OnyxPagesKey]>>();
+// Updates to this RAM-only state land only when the update manager accepts a response, so it records what accepted responses fetched.
+let reportLoadingStates: OnyxCollection<ReportLoadingState>;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
+    callback: (value) => {
+        reportLoadingStates = value;
+    },
+});
 
 function registerPaginationConfig<TResourceKey extends OnyxCollectionKey, TPageKey extends OnyxPagesKey>({
     initialCommand,
@@ -91,9 +98,6 @@ function registerPaginationConfig<TResourceKey extends OnyxCollectionKey, TPageK
     Onyx.connectWithoutView<OnyxPagesKey>({
         key: config.pageCollectionKey,
         callback: (data) => {
-            if (!pagesFromDisk.has(config.pageCollectionKey)) {
-                pagesFromDisk.set(config.pageCollectionKey, data);
-            }
             pages.set(config.pageCollectionKey, data);
             pageSnapshot.resolve();
         },
@@ -117,6 +121,7 @@ function isPageList(value: unknown): value is Pages {
 function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response<TKey> | void>, request: PaginatedRequest<TKey>, paginationConfig: PaginationConfigMapValue) {
     const {resourceCollectionKey, pageCollectionKey, sortItems, getItemID, type} = paginationConfig;
     const {resourceID, cursorID} = request;
+    const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${resourceID}` as const;
 
     /** Builds the page updates of a response. Returns undefined when there is no page to write, and null while a buffered collection replacement hides what will be stored. */
     const buildPaginationUpdates = (response: Response<TKey>, shouldRequireStoredItems = false): AnyOnyxUpdate[] | null | undefined => {
@@ -162,10 +167,14 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
         const isMiddleInitialSlice = type === 'initial' && !cursorID && response.hasNewerActions === true && response.hasOlderActions === true;
 
         // A historical slice has newer actions by definition. It can only invalidate a newest page confirmed this session if it reaches that page.
-        // A newest page that still starts with the item it had on disk can be stale, so the slice strips its marker.
+        // Any other newest page can be stale, such as one loaded from disk or one GetOlderActions rebuilt around a Pusher message, so the slice strips its marker.
         const isHistoricalSlice = type === 'initial' && !!cursorID && response.hasNewerActions === true;
         const newestKnownID = isHistoricalSlice ? getNewestID(existingPages) : undefined;
-        const isNewestPageConfirmedThisSession = !!newestKnownID && newestKnownID !== getNewestID(pagesFromDisk.get(pageCollectionKey)?.[pageKey]);
+        const isNewestPageConfirmedThisSession =
+            !!newestKnownID &&
+            newestKnownID ===
+                getQueuedCollectionMember<Record<string, unknown>>(ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE, resourceID, reportLoadingStates?.[loadingStateKey] ?? {}, isRecord)
+                    ?.confirmedNewestReportActionID;
         const newestKnownIndex = isNewestPageConfirmedThisSession ? sortedAllItems.findIndex((item) => getItemID(item) === newestKnownID) : -1;
         const incomingNewestID = newPage.at(0);
         const isBeforeKnownNewest = newestKnownIndex >= 0 && newestKnownIndex < sortedAllItems.findIndex((item) => getItemID(item) === incomingNewestID);
@@ -210,6 +219,13 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
                     value,
                 });
             }
+            if (shouldMarkNoNewerActions) {
+                paginationUpdates.push({
+                    key: loadingStateKey,
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    value: {confirmedNewestReportActionID: getNewestID(mergedPages)},
+                });
+            }
         }
 
         return paginationUpdates;
@@ -234,13 +250,18 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
                 return response;
             }
             // The replacement and these items land in the same flush. Without a page the items would be stored with no way to load the ones around them,
-            // so the page is built from what that flush left in Onyx.
+            // so the page is built from what that flush left in Onyx. The marker lands with the items, so a response discarded as stale gets no page.
+            const pageRebuildID = rand64();
+            (response.onyxData as AnyOnyxUpdate[]).push({key: loadingStateKey, onyxMethod: Onyx.METHOD.MERGE, value: {acceptedPageRebuilds: {[pageRebuildID]: true}}});
             getCurrentFlushPromise()
                 // flushQueue already logs a failed flush, and the page is only written for items that are stored.
                 .catch(() => {})
                 .then(() => {
-                    const updatesAfterFlush = buildPaginationUpdates(response, true);
-                    return updatesAfterFlush ? Onyx.update(updatesAfterFlush) : undefined;
+                    if (!reportLoadingStates?.[loadingStateKey]?.acceptedPageRebuilds?.[pageRebuildID]) {
+                        return;
+                    }
+                    const clearMarker: AnyOnyxUpdate = {key: loadingStateKey, onyxMethod: Onyx.METHOD.MERGE, value: {acceptedPageRebuilds: {[pageRebuildID]: null}}};
+                    return Onyx.update([...(buildPaginationUpdates(response, true) ?? []), clearMarker]);
                 })
                 .catch((error: unknown) => Log.hmmm('[Pagination] Failed to write the page after a collection replacement', {error: error instanceof Error ? error.message : String(error)}));
             return response;
