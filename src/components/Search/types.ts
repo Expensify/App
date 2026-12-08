@@ -187,6 +187,12 @@ type BulkPaySelectionData = {
 
 type SortOrder = ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
 type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS>;
+
+/** A row child that isn't a data column: the selection checkbox before the columns, or the arrow after them. */
+type SearchTableRowSlot = ValueOf<typeof CONST.SEARCH.TABLE_ROW_SLOTS>;
+
+/** Everything a Search table row lays out in order, so the table can be sized to exactly what its rows render. */
+type SearchTableColumn = SearchColumnType | SearchTableRowSlot;
 type SearchSortBy = SearchColumnType | ValueOf<typeof CONST.SEARCH.SORT_BY_COLUMNS>;
 type ExpenseSearchStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE>;
 type ExpenseReportSearchStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE_REPORT>;
@@ -568,6 +574,8 @@ export type {
     SelectedTransactionInfo,
     SelectedTransactions,
     SearchColumnType,
+    SearchTableColumn,
+    SearchTableRowSlot,
     SearchSortBy,
     SearchDateFilterKeys,
     SearchDateKey,
