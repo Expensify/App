@@ -1,16 +1,16 @@
 ---
-title: Connect ChatGPT to Expensify using MCP
+title: ChatGPT
 description: Learn how to connect ChatGPT to Expensify using the Expensify MCP server.
 keywords: [ChatGPT Expensify MCP, connect ChatGPT to Expensify, Expensify MCP ChatGPT setup]
 internalScope: Audience is members using ChatGPT. Covers connecting ChatGPT to Expensify using MCP. Does not cover other AI clients or general MCP workflows.
 order: 2
 ---
 
-# Connect ChatGPT to Expensify using MCP
+# ChatGPT
 
 You can connect ChatGPT to Expensify using the Expensify MCP server. Once connected, ChatGPT can search and analyze your Expensify data using natural language.
 
-Learn more about supported AI clients, permissions, and security in [Use the Expensify MCP server with AI assistants](/articles/new-expensify/connections/connect-ai-assistants/Use-the-Expensify-MCP-Server-With-AI-Assistants).
+Learn more about supported AI clients, permissions, and security in [Use the Expensify MCP server with AI assistants](/articles/new-expensify/connections/ai-and-developers/Use-the-Expensify-MCP-Server-With-AI-Assistants).
 
 ---
 

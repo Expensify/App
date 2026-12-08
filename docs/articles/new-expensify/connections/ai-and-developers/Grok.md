@@ -1,12 +1,12 @@
 ---
-title: Connect Grok to Expensify
+title: Grok
 description: Connect Grok to Expensify to search, retrieve, and analyze your Expensify data using the Expensify connector.
 keywords: [Grok Expensify MCP, Grok AI, xAI, Grok connector, Grok custom connector, connect Grok to Expensify, Expensify MCP Grok setup]
 internalScope: Audience is members using Grok. Covers connecting Grok to Expensify using Grok's connectors and MCP. Does not cover other AI clients or general MCP workflows.
 order: 5
 ---
 
-# Connect Grok to Expensify
+# Grok
 
 Connect Grok to Expensify to search and analyze your Expensify data using natural language. Expensify is available as a built-in connector in Grok and uses MCP to securely connect Grok to your Expensify account.
 
